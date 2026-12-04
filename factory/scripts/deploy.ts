@@ -29,7 +29,7 @@ function lastRegistered(sinceMs: number): string[] | null {
       if (Number(BigInt(span.startTimeUnixNano) / 1_000_000n) < sinceMs) return null;
       for (const event of span.events) {
         const match = /"workflows":\s*(\[[^\]]*\])/.exec(event.name);
-        if (match) return JSON.parse(match[1]!) as string[];
+        if (match) return JSON.parse(match[1]) as string[];
       }
     }
   }

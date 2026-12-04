@@ -48,14 +48,14 @@ function chunksOf(source: string): Chunk[] {
     const id = /^(?:export\s+)?(?:const|let|function)\s+(\w+)/.exec(text)?.[1] ?? null;
     if (text.trim() !== "") chunks.push({ id, text, startLine, calls: callsIn(text, startLine) });
   };
-  lines.forEach((line, index) => {
+  for (const [index, line] of lines.entries()) {
     if (/^[^\s})\]]/.test(line) && current.length > 0) {
       flush();
       current = [];
       startLine = index + 1;
     }
     current.push(line);
-  });
+  }
   flush();
   return chunks;
 }

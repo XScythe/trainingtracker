@@ -1,0 +1,97 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "react",
+    "import",
+    "unicorn",
+    "vitest",
+    "jest"
+  ],
+  "jsPlugins": [
+    {
+      "name": "react-hooks-js",
+      "specifier": "eslint-plugin-react-hooks"
+    }
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "ignorePatterns": [
+    "node_modules/",
+    ".expo/",
+    "dist/",
+    "android/",
+    "ios/",
+    "coverage/",
+    ".agents/",
+    "drizzle/"
+  ],
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "react/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error",
+    "unicorn/no-instanceof-array": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/no-array-for-each": "error",
+    "unicorn/prefer-includes": "error",
+    "unicorn/throw-new-error": "error",
+    "unicorn/prefer-array-find": "error",
+    "unicorn/no-useless-spread": "error",
+    "react-hooks-js/hooks": "error",
+    "react-hooks-js/static-components": "error",
+    "react-hooks-js/use-memo": "error",
+    "react-hooks-js/preserve-manual-memoization": "error",
+    "react-hooks-js/immutability": "error",
+    "react-hooks-js/globals": "error",
+    "react-hooks-js/refs": "error",
+    "react-hooks-js/set-state-in-effect": "error",
+    "react-hooks-js/error-boundaries": "error",
+    "react-hooks-js/purity": "error",
+    "react-hooks-js/set-state-in-render": "error",
+    "react-hooks-js/component-hook-factories": "error",
+    "react-hooks-js/incompatible-library": "error",
+    "react/react-in-jsx-scope": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/no-unnecessary-type-parameters": "off",
+    "typescript/require-array-sort-compare": "off",
+    "import/no-unassigned-import": "off",
+    "jest/require-to-throw-message": "off",
+    "vitest/require-to-throw-message": "off",
+    "typescript/consistent-return": "off"
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/domain/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(react(/.*)?|react-native(-.*)?(/.*)?|expo(-.*)?(/.*)?|@expo/.*|drizzle-(orm|kit)(/.*)?|node:sqlite|sqlite3?|bun:.*|better-sqlite3|libsql|@libsql/.*|pg|mysql2)$",
+                "message": "The domain layer must not import React, Expo, Drizzle or the app data API."
+              },
+              {
+                "regex": "(^|/)(data|db|database)(/.*)?$",
+                "message": "The domain layer must not import React, Expo, Drizzle or the app data API."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

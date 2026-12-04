@@ -28,7 +28,7 @@ const changedFiles = () => {
 export const quickChecks = (files: string[]): Check[] => {
   const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
   const checks: Check[] = [];
-  if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "eslint", "--no-warn-ignored", ...lintable] });
+  if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "oxlint", "--type-aware", ...lintable] });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
   checks.push({ name: "vitest", command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"] });
   checks.push({ name: "jest", command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"] });

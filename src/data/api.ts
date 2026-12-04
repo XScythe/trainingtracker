@@ -60,7 +60,7 @@ function profileValues({ name, equipment, barbellKg, plates, dumbbellIncrementKg
 
 export function createAppDataApi(
   db: AppDatabase, exercises: Exercise[] = bundledExercises.map(
-    (e) => ({ ...e, ...(enrichments as Record<string, ExerciseEnrichment>)[e.id] }) as Exercise,
+    (e) => ({ ...e, ...(enrichments as Record<string, ExerciseEnrichment>)[e.id] }),
   ),
   images: Record<string, number[]> = {},
 ): AppDataApi {
