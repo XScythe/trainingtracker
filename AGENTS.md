@@ -15,6 +15,10 @@ TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript 
 - Workout logic lives in the pure domain layer and imports nothing from React, Expo or the database.
 - Use `bun` for every install and script.
 
+## Navigation
+
+- Pure domain layer: `src/domain/`; app data API (database, persistence): `src/data/`; screens: `app/`.
+
 ## Agent skills
 
 ### Issue tracker
