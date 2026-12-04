@@ -8,7 +8,7 @@ const FLAGGED_AREAS: { area: string; paths: string[]; words: RegExp }[] = [
   { area: "CI", paths: [".github/"], words: /\bCI\b|GitHub Actions|\.github/i },
   { area: "the schema or migrations", paths: ["drizzle/", "src/db/schema", "src/db/migrations", "src/data/schema", "src/data/migrations"], words: /schema|migration/i },
   { area: "the Backup format", paths: ["src/backup/"], words: /backup/i },
-  { area: "dependencies", paths: ["bun.lock"], words: /dependenc|package\.json|bun\.lock/i },
+  { area: "dependencies", paths: ["bun.lock"], words: /dependenc|bun\.lock/i },
 ];
 
 const CLOSES = /\bcloses\s+#(\d+)\b/gi;
@@ -63,8 +63,9 @@ if (import.meta.main) {
     "pr", "view", number, "--repo", repo, "--json", "body,headRefName,files,baseRefName,headRefOid",
   ]);
   const files = pr.files.map((file) => file.path);
+  const mergeBase = Bun.spawnSync(["gh", "api", `repos/${repo}/compare/${pr.baseRefName}...${pr.headRefOid}`, "--jq", ".merge_base_commit.sha"], { stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
   const raw = (ref: string) => Bun.spawnSync(["gh", "api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/package.json?ref=${ref}`], { stdout: "pipe", stderr: "pipe" }).stdout.toString();
-  const packageJson = files.includes("package.json") ? { base: raw(pr.baseRefName), head: raw(pr.headRefOid) } : undefined;
+  const packageJson = files.includes("package.json") ? { base: raw(mergeBase || pr.baseRefName), head: raw(pr.headRefOid) } : undefined;
   const problems = checkPrBody({ body: pr.body, branch: pr.headRefName, files, packageJson });
   print({ ok: problems.length === 0, problems });
 }

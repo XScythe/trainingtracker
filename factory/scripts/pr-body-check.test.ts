@@ -64,6 +64,13 @@ describe("checkPrBody", () => {
     expect(checkPrBody({ body: ok, branch: "factory/x", files: ["package.json"], packageJson: { base, head } })).toEqual([]);
   });
 
+  test("a bun.lock change needs the first line to say dependencies or bun.lock, not just package.json", () => {
+    const body = good.replace("Touches factory/: adds a check.", "Touches factory/ and package.json.");
+    expect(checkPrBody({ body, branch: "factory/x", files: ["factory/a.ts", "bun.lock"] })).toHaveLength(1);
+    const ok = good.replace("adds a check", "bumps dependencies");
+    expect(checkPrBody({ body: ok, branch: "factory/x", files: ["factory/a.ts", "bun.lock"] })).toEqual([]);
+  });
+
   test("treats the app data API's schema as the schema", () => {
     const problems = checkPrBody({ body: good, branch: "factory/issue-4-units", files: ["factory/x.ts", "src/data/schema.ts"] });
     expect(problems).toEqual(["touches the schema or migrations (src/data/schema.ts), so the body's first line must say so"]);
