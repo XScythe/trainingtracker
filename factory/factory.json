@@ -6,7 +6,7 @@
   "throttle": {
     "dispatchEnabled": true,
     "maxParallelImplementations": 1,
-    "maxReviewRounds": 2
+    "maxReviewRounds": 3
   },
   "autoMerge": {
     "enabled": false,
