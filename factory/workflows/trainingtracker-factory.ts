@@ -251,6 +251,8 @@ type ReviewFeatures = {
   draftUntilReviewed: boolean;
   /** Runs wait at their start while the factory is paused. */
   pauseGate: boolean;
+  /** The run turns the PR into a draft first and cancels its running PR checks, whatever the PR was opened as. */
+  draftAtStart: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
@@ -265,6 +267,20 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
   Effect.gen(function* () {
     const number = prNumber(pr.url);
     if (features.pauseGate) yield* waitWhilePaused;
+    if (features.draftAtStart) {
+      yield* step(
+        "make-draft",
+        { returns: Schema.String },
+        run("sh", [
+          "-c",
+          // Review pushes must start no CI: drafts skip check.yml and maestro.yml, and runs already started are cancelled.
+          `gh pr ready '${pr.url}' --undo 2>&1 || true; ` +
+            `branch=$(gh pr view '${pr.url}' --json headRefName --jq .headRefName) && ` +
+            `gh run list --branch "$branch" --event pull_request --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' | ` +
+            `while read -r id; do gh run cancel "$id" >/dev/null 2>&1 && echo "cancelled run $id"; done; true`,
+        ]),
+      );
+    }
     const humanAgent = "rework-human";
 
     const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
@@ -624,18 +640,21 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 
 // Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
 // delete them once `t3 workflow list` shows none of theirs still open.
-const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false };
-const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false };
-const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true, pauseGate: false };
+const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, draftAtStart: false };
+const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, draftAtStart: false };
+const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true, pauseGate: false, draftAtStart: false };
 const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true };
+const REVIEW_V6: ReviewFeatures = { ...REVIEW_V5, draftAtStart: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
-reviewWorkflow(5, REVIEW_V5, true);
+reviewWorkflow(5, REVIEW_V5, false);
+reviewWorkflow(6, REVIEW_V6, true);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
 rereviewWorkflow(4, REVIEW_V5);
+rereviewWorkflow(5, REVIEW_V6);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 

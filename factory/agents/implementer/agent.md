@@ -20,6 +20,6 @@ Ticket: {{issueUrl}}
    - Read each slice's diff (`git add -N . && git diff`, so new untracked files show), not the files again. Fix small problems yourself; send larger ones back to `coder` with a sharper brief.
    - After the last slice: the full check suite once, then `code-review` against `origin/main`, and fix its findings.
 4. Every acceptance criterion is met and the repo's full check command is green. For UI changes, attach screenshots: from the phone over adb when a device is connected (`adb devices`), otherwise from the component tests' rendered output.
-5. Push and open a **draft** PR (`gh pr create --draft`; CI skips drafts, and the review workflow marks it ready once review is done) whose body follows the `pr` skill and contains `Closes #{{issueNumber}}`. Then run `bun factory/scripts/pr-body-check.ts <pr-number>` and edit the body until it prints `"ok":true`.
+5. Push and open a **draft** PR (`gh pr create --draft`; CI skips drafts. The review workflow also converts a non-draft PR and marks it ready once review is done) whose body follows the `pr` skill and contains `Closes #{{issueNumber}}`. Then run `bun factory/scripts/pr-body-check.ts <pr-number>` and edit the body until it prints `"ok":true`.
 
 Escalate when blocked (missing decision, failing check you cannot fix in three honest attempts, ticket contradicts an ADR): comment on the ticket with what you tried and what is needed, add the `ready-for-human` label, remove `ready-for-agent`, and submit with no PR.
