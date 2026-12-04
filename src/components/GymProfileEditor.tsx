@@ -7,8 +7,10 @@ import { useAppData } from "./AppDataProvider";
 const show = (kg: number, unit: WeightUnit) => String(Number(kgToDisplay(kg, unit).toFixed(2)));
 const parse = (text: string, unit: WeightUnit) => {
   const value = Number(text.trim().replace(",", "."));
-  return Number.isFinite(value) && value >= 0 ? Number(displayToKg(value, unit).toFixed(4)) : 0;
+  return Number.isFinite(value) && value >= 0 ? displayToKg(value, unit) : 0;
 };
+const unchangedOr = (text: string, initialText: string, initialKg: number, unit: WeightUnit) =>
+  text === initialText ? initialKg : parse(text, unit);
 
 function formatPlates(plates: PlatePair[], unit: WeightUnit) {
   return plates.map((p) => `${show(p.weightKg, unit)}x${p.pairs}`).join(", ");
@@ -110,12 +112,12 @@ export function GymProfileEditor({
           onSubmit({
             name: name.trim() || "Gym",
             equipment,
-            barbellKg: parse(barbell, unit),
-            plates: parsePlates(plates, unit),
-            dumbbellIncrementKg: parse(dumbbellStep, unit) || initial.dumbbellIncrementKg,
-            dumbbellMaxKg: parse(dumbbellMax, unit),
-            machineStackStepKg: parse(stackStep, unit) || initial.machineStackStepKg,
-            machineStackMaxKg: parse(stackMax, unit),
+            barbellKg: unchangedOr(barbell, show(initial.barbellKg, unit), initial.barbellKg, unit),
+            plates: plates === formatPlates(initial.plates, unit) ? initial.plates : parsePlates(plates, unit),
+            dumbbellIncrementKg: unchangedOr(dumbbellStep, show(initial.dumbbellIncrementKg, unit), initial.dumbbellIncrementKg, unit) || initial.dumbbellIncrementKg,
+            dumbbellMaxKg: unchangedOr(dumbbellMax, show(initial.dumbbellMaxKg, unit), initial.dumbbellMaxKg, unit),
+            machineStackStepKg: unchangedOr(stackStep, show(initial.machineStackStepKg, unit), initial.machineStackStepKg, unit) || initial.machineStackStepKg,
+            machineStackMaxKg: unchangedOr(stackMax, show(initial.machineStackMaxKg, unit), initial.machineStackMaxKg, unit),
           })
         }
         className="my-6 items-center rounded-lg bg-black px-8 py-3"

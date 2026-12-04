@@ -2,10 +2,11 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
+import { GymProfileEditor } from "../src/components/GymProfileEditor";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type Exercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
-import { presetSettings } from "../src/domain/gym-profile";
+import { achievableLoads, presetSettings } from "../src/domain/gym-profile";
 
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual("react-native");
@@ -47,6 +48,41 @@ describe("GymProfileGate", () => {
       </AppDataProvider>,
     );
     expect(screen.getByText("Home")).toBeTruthy();
+  });
+});
+
+describe("saving an unchanged Gym Profile in lb", () => {
+  it("keeps stored loads that do not survive a kg to lb round trip", async () => {
+    const api = createAppDataApi(openTestDatabase(), exercises);
+    api.setWeightUnit("lb");
+    const profile = api.createGymProfile({ ...presetSettings("home-dumbbells"), machineStackStepKg: 5 / 2.2046226218, machineStackMaxKg: 50 / 2.2046226218 });
+    const saved: unknown[] = [];
+    await render(
+      <AppDataProvider api={api}>
+        <GymProfileEditor initial={profile} submitLabel="Save" onSubmit={(settings) => saved.push(settings)} />
+      </AppDataProvider>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(saved[0]).toMatchObject({
+      dumbbellMaxKg: 24,
+      machineStackStepKg: profile.machineStackStepKg,
+      machineStackMaxKg: profile.machineStackMaxKg,
+    });
+  });
+
+  it("keeps every step up to a typed lb maximum", async () => {
+    const api = createAppDataApi(openTestDatabase(), exercises);
+    api.setWeightUnit("lb");
+    const profile = api.createGymProfile({ ...presetSettings("blank"), equipment: ["machine"], machineStackStepKg: 5 / 2.2046226218 });
+    const saved: unknown[] = [];
+    await render(
+      <AppDataProvider api={api}>
+        <GymProfileEditor initial={profile} submitLabel="Save" onSubmit={(settings) => saved.push(settings)} />
+      </AppDataProvider>,
+    );
+    await fireEvent.changeText(screen.getByLabelText("Machine stack maximum (lb)"), "50");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(achievableLoads(saved[0] as never).machine).toHaveLength(10);
   });
 });
 

@@ -102,8 +102,13 @@ export function createAppDataApi(
       const all = listGymProfiles();
       const target = getGymProfile(id);
       if (all.length === 1) throw new RangeError("the last Gym Profile cannot be deleted");
-      db.delete(schema.gymProfiles).where(eq(schema.gymProfiles.id, id)).run();
-      if (target.active) setActiveGymProfile(all.find((p) => p.id !== id)!.id);
+      db.transaction((tx) => {
+        tx.delete(schema.gymProfiles).where(eq(schema.gymProfiles.id, id)).run();
+        if (target.active) {
+          const replacement = all.find((p) => p.id !== id)!;
+          tx.update(schema.gymProfiles).set({ active: true }).where(eq(schema.gymProfiles.id, replacement.id)).run();
+        }
+      });
     },
     getExercise: (id) => exercises.find((e) => e.id === id) ?? null,
     getExerciseImages: (id) => images[id] ?? [],
