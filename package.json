@@ -7,7 +7,7 @@
     "start": "expo start",
     "android": "expo start --android",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p factory/tsconfig.json",
     "test": "vitest run && jest",
     "check": "bun scripts/check.ts",
     "check:quick": "bun scripts/check.ts --quick",
@@ -35,9 +35,11 @@
   "devDependencies": {
     "@testing-library/react-native": "^14.1.1",
     "@types/better-sqlite3": "^9.6.0",
+    "@types/bun": "^1.4.5",
     "@types/jest": "^30.0.0",
     "@types/react": "^19.3.3",
     "@types/react-test-renderer": "^19.3.1",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "babel-plugin-inline-import": "^3.0.0",
     "better-sqlite3": "^13.2.0",
     "drizzle-kit": "^0.31.11",
@@ -47,7 +49,7 @@
     "lefthook": "^2.2.4",
     "react-test-renderer": "19",
     "sharp": "^0.35.6",
-    "typescript": "~6.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
   }
