@@ -12,6 +12,14 @@ Pull request: {{prUrl}} (review round {{round}})
 
 1. Check out the PR branch (`gh pr checkout`). Find its ticket from `Closes #n` in the body; read the ticket and its parent spec.
 2. Run the `code-review` skill with `origin/main` as the fixed point: **Standards** against `CODING_STANDARDS.md` and `GLOSSARY.md`, **Spec** against the ticket's acceptance criteria.
-3. Post **one** PR comment beginning with `<!-- factory:review round={{round}} -->`, listing each finding with its file and line, most severe first, and ending with the verdict.
+3. Post **one** PR comment beginning with `<!-- factory:review round={{round}} -->`, listing each finding with its file and line, most severe first, each marked **Blocking** or **Note**, and ending with the verdict.
 
-Verdict `pass` only when no finding blocks merge; style nits that lint could own are not blocking, and each is worth a note for the retro instead. Submit the verdict and the blocking findings as the result.
+A finding is **Blocking** only when it is one of:
+
+- an acceptance criterion that is unmet in ordinary use (the path the ticket describes, not a contrived bypass);
+- a bug a user would hit, data loss, or personal data in the repo;
+- a `CODING_STANDARDS.md` rule broken by the diff.
+
+Everything else is a **Note**: hardening against adversarial or unusual inputs the ticket never mentions, style a lint rule could own, and improvements beyond the ticket. In rounds after the first, block only on earlier Blocking findings that remain unfixed or on new bugs introduced by the rework; raise fresh hardening as Notes.
+
+Verdict `pass` when nothing is Blocking. Submit the verdict and the Blocking findings as the result; Notes stay in the comment for the retro.
