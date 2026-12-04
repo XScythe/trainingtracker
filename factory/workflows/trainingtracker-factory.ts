@@ -354,7 +354,7 @@ workflow(
       run("sh", [
         "-c",
         // T3 watches ~/.t3/workflows/, not the symlink's target: re-link so merged factory changes reload.
-        'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then git pull --ff-only && ln -sfn "$PWD/factory/workflows/trainingtracker-factory.ts" "$HOME/.t3/workflows/trainingtracker-factory.ts"; else echo "skipped: root checkout busy"; fi',
+        'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then if git pull --ff-only; then ln -sfn "$PWD/factory/workflows/trainingtracker-factory.ts" "$HOME/.t3/workflows/trainingtracker-factory.ts"; else echo "sync failed: git pull --ff-only, not relinking"; fi; else echo "skipped: root checkout busy"; fi',
       ]),
     );
 
