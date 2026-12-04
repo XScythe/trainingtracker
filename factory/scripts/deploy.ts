@@ -39,7 +39,6 @@ function lastRegistered(sinceMs: number): string[] | null {
 const expected = (await loadWorkflowFile(FILE)).map((w) => `${w.name}@${w.version}`).sort();
 const missing = (registered: string[]) => expected.filter((tag) => !registered.includes(tag));
 
-
 const started = Date.now();
 rmSync(LINK, { force: true });
 await sleep(6000);
@@ -54,8 +53,14 @@ if (gap.length > 0) {
   const message = `T3 did not register ${gap.join(", ")} after re-linking the workflow file. See the Workflows page for the load error, fix it, then run \`bun factory/scripts/deploy.ts\`.`;
   console.error(`deploy failed: ${message}`);
   const title = "Factory deploy failed";
-  const open = Bun.spawnSync(["gh", "issue", "list", "--state", "open", "--search", `${title} in:title`, "--json", "number", "--jq", "length"], { cwd: factoryDir, stdout: "pipe" }).stdout.toString().trim();
-  if (open === "0") Bun.spawnSync(["gh", "issue", "create", "--title", title, "--label", "ready-for-human", "--body", message], { cwd: factoryDir });
+  const open = Bun.spawnSync(
+    ["gh", "issue", "list", "--state", "open", "--search", `${title} in:title`, "--json", "number", "--jq", "length"],
+    { cwd: factoryDir, stdout: "pipe" },
+  )
+    .stdout.toString()
+    .trim();
+  if (open === "0")
+    Bun.spawnSync(["gh", "issue", "create", "--title", title, "--label", "ready-for-human", "--body", message], { cwd: factoryDir });
   process.exit(1);
 }
 console.log(`deployed: ${expected.length} versions registered`);

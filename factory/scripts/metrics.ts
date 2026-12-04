@@ -16,16 +16,48 @@ const since = isoDaysAgo(1);
 const day = since.slice(0, 10);
 
 const touched = gh<Pr[]>([
-  "pr", "list", "--repo", repo, "--state", "all", "--search", `updated:>=${day}`,
-  "--limit", "100", "--json", "number,url,labels,comments",
+  "pr",
+  "list",
+  "--repo",
+  repo,
+  "--state",
+  "all",
+  "--search",
+  `updated:>=${day}`,
+  "--limit",
+  "100",
+  "--json",
+  "number,url,labels,comments",
 ]);
 const merged = gh<{ url: string }[]>([
-  "pr", "list", "--repo", repo, "--state", "merged", "--search", `merged:>=${day}`,
-  "--limit", "100", "--json", "url",
+  "pr",
+  "list",
+  "--repo",
+  repo,
+  "--state",
+  "merged",
+  "--search",
+  `merged:>=${day}`,
+  "--limit",
+  "100",
+  "--json",
+  "url",
 ]);
 const mainCiFailures = gh<unknown[]>([
-  "run", "list", "--repo", repo, "--branch", baseBranch, "--status", "failure",
-  "--created", `>=${day}`, "--limit", "100", "--json", "databaseId",
+  "run",
+  "list",
+  "--repo",
+  repo,
+  "--branch",
+  baseBranch,
+  "--status",
+  "failure",
+  "--created",
+  `>=${day}`,
+  "--limit",
+  "100",
+  "--json",
+  "databaseId",
 ]).length;
 
 const reviewRounds = touched.map((pr) => ({
@@ -44,7 +76,9 @@ const signals = [
   ...(escalated.length >= t.escalatedPrs ? [{ kind: "escalated", prs: escalated.map((pr) => pr.url) }] : []),
   ...(pausedRuns >= t.pausedRuns ? [{ kind: "paused-runs", count: pausedRuns }] : []),
   ...(mainCiFailures >= t.mainCiFailures ? [{ kind: "main-ci-failures", count: mainCiFailures }] : []),
-  ...(t.dailyCostUsd !== undefined && spend.totalUsd >= t.dailyCostUsd ? [{ kind: "daily-cost", usd: spend.totalUsd, byStep: spend.byStep }] : []),
+  ...(t.dailyCostUsd !== undefined && spend.totalUsd >= t.dailyCostUsd
+    ? [{ kind: "daily-cost", usd: spend.totalUsd, byStep: spend.byStep }]
+    : []),
 ];
 
 print({

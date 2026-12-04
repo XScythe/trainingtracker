@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = path.join(__dirname, "..", "..");
-const fixtureDir = mkdtempSync(path.join(__dirname, "boundary-fixture-"));
+const fixtureDir = mkdtempSync(path.join(__dirname, ".boundary-fixture-"));
 afterAll(() => rmSync(fixtureDir, { recursive: true, force: true }));
 
 type Diagnostic = { code: string; filename: string; severity: string };
@@ -21,7 +21,7 @@ const fixture = (code: string, ext = "ts") => {
 let diagnostics: Diagnostic[] | undefined;
 const lintAll = () => {
   if (diagnostics) return diagnostics;
-  const r = spawnSync("bun", ["run", "oxlint", "-c", ".oxlintrc.json", "--format", "json", ...fixtures], {
+  const r = spawnSync("bun", ["run", "oxlint", "-c", ".oxlintrc.json", "--no-ignore", "--format", "json", ...fixtures], {
     cwd: root,
     encoding: "utf8",
   });
@@ -61,6 +61,20 @@ const cases = [
 ];
 
 describe("domain layer import boundary", () => {
+  it("keeps every generated fixture out of ordinary check discovery", () => {
+    const rel = (f: string) => path.relative(root, f);
+    const run = (args: string[]) => spawnSync("bun", args, { cwd: root, encoding: "utf8" });
+    const lint = run(["run", "oxlint", "--type-aware", "--format", "json", "src/domain"]);
+    const seen = (JSON.parse(lint.stdout) as { diagnostics: Diagnostic[] }).diagnostics.filter((d) =>
+      d.filename.includes(".boundary-fixture-"),
+    );
+    expect(seen).toEqual([]);
+    const fmt = run(["fmt", "--no-script", "--check", ...fixtures.map(rel)]);
+    expect(fmt.stdout + fmt.stderr).not.toMatch(/\.boundary-fixture-/);
+    const tsc = run(["check", "--no-script", "--listFilesOnly"]);
+    expect(tsc.stdout).not.toContain(".boundary-fixture-");
+  }, 120_000);
+
   beforeAll(() => {
     lintAll();
   }, 60_000);

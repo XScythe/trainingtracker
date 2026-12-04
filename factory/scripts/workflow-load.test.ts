@@ -28,9 +28,11 @@ describe("registrationProblems", () => {
   });
 
   test("flags a version registered twice", () => {
-    expect(registrationProblems([
-      { name: "a", version: 1, triggers: 0 },
-      { name: "a", version: 1, triggers: 0 },
-    ])).toEqual(["a registers a version twice: 1, 1"]);
+    expect(
+      registrationProblems([
+        { name: "a", version: 1, triggers: 0 },
+        { name: "a", version: 1, triggers: 0 },
+      ]),
+    ).toEqual(["a registers a version twice: 1, 1"]);
   });
 });

@@ -3,11 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "main": "expo-router/entry",
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "lint": "oxlint --type-aware",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p factory/tsconfig.json",
+    "typecheck": "bun check --no-script && bun check --no-script -p factory/tsconfig.json",
+    "knip": "knip",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
+    "format:changed": "bun fmt --check --changed=origin/main",
     "test": "vitest run && jest",
     "check": "bun scripts/check.ts",
     "check:quick": "bun scripts/check.ts --quick",
@@ -39,19 +44,23 @@
     "@types/jest": "^30.0.0",
     "@types/react": "^19.3.3",
     "@types/react-test-renderer": "^19.3.1",
-    "@typescript/native": "npm:typescript@^7.0.2",
     "babel-plugin-inline-import": "^3.0.0",
     "better-sqlite3": "^13.2.0",
     "drizzle-kit": "^0.31.11",
     "eslint-plugin-react-hooks": "^7.1.1",
     "jest": "^30.5.2",
     "jest-expo": "^58.0.16",
+    "knip": "^6.51.1",
     "lefthook": "^2.2.4",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
     "react-test-renderer": "19",
     "sharp": "^0.35.6",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "eslint": "file:./tooling/eslint-stub"
   }
 }

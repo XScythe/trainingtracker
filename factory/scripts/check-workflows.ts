@@ -5,9 +5,36 @@ import { join } from "node:path";
 import { factoryDir } from "./lib";
 
 const T3_NAMES = new Set([
-  "workflow", "step", "agent", "ask", "wait", "sleep", "title", "tags", "subject", "stop", "skip", "invoke", "within",
-  "store", "signal", "signalAll", "start", "runs", "cancel", "issues", "pullRequests", "every", "daily", "webhook",
-  "Tick", "WebhookRequest", "Issue", "IssueDetail", "PullRequest", "PullRequestStanding",
+  "workflow",
+  "step",
+  "agent",
+  "ask",
+  "wait",
+  "sleep",
+  "title",
+  "tags",
+  "subject",
+  "stop",
+  "skip",
+  "invoke",
+  "within",
+  "store",
+  "signal",
+  "signalAll",
+  "start",
+  "runs",
+  "cancel",
+  "issues",
+  "pullRequests",
+  "every",
+  "daily",
+  "webhook",
+  "Tick",
+  "WebhookRequest",
+  "Issue",
+  "IssueDetail",
+  "PullRequest",
+  "PullRequestStanding",
 ]);
 
 // Primitives that journal under the name they are given, so two of them in one run must not share it.
@@ -19,12 +46,20 @@ type Chunk = { id: string | null; text: string; startLine: number; calls: Call[]
 
 const pattern = (name: string) => name.replace(/\$\{[^}]*\}/g, "*");
 const matcher = (name: string) =>
-  new RegExp(`^${name.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`);
+  new RegExp(
+    `^${name
+      .split("*")
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(".+")}$`,
+  );
 const sample = (name: string) => name.replace(/\*/g, "1");
 const collide = (a: string, b: string) => a === b || matcher(a).test(sample(b)) || matcher(b).test(sample(a));
 
 const withoutComments = (source: string) =>
-  source.split("\n").map((line) => (/^\s*\/\//.test(line) ? "" : line)).join("\n");
+  source
+    .split("\n")
+    .map((line) => (/^\s*\/\//.test(line) ? "" : line))
+    .join("\n");
 
 function callsIn(text: string, startLine: number): Call[] {
   const calls: Call[] = [];
@@ -65,7 +100,12 @@ export function checkWorkflowSource(raw: string): string[] {
   const problems: string[] = [];
 
   const destructured = /const\s*\{([^}]*)\}\s*=\s*T3\s*;/.exec(source);
-  const taken = new Set((destructured?.[1] ?? "").split(",").map((name) => name.trim()).filter(Boolean));
+  const taken = new Set(
+    (destructured?.[1] ?? "")
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean),
+  );
   for (const name of taken) {
     if (!T3_NAMES.has(name)) problems.push(`T3 has no \`${name}\`; remove it from \`const { … } = T3\``);
   }
@@ -116,9 +156,12 @@ export function checkWorkflowSource(raw: string): string[] {
 
 if (import.meta.main) {
   const files = process.argv.slice(2);
-  const targets = files.length > 0
-    ? files
-    : readdirSync(join(factoryDir, "workflows")).filter((f) => f.endsWith(".ts")).map((f) => join(factoryDir, "workflows", f));
+  const targets =
+    files.length > 0
+      ? files
+      : readdirSync(join(factoryDir, "workflows"))
+          .filter((f) => f.endsWith(".ts"))
+          .map((f) => join(factoryDir, "workflows", f));
   let failed = false;
   for (const file of targets) {
     for (const problem of checkWorkflowSource(readFileSync(file, "utf8"))) {

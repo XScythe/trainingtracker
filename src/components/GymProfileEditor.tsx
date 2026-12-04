@@ -67,12 +67,7 @@ export function GymProfileEditor({
   return (
     <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
       <Text className="text-gray-700">Name</Text>
-      <TextInput
-        accessibilityLabel="Name"
-        value={name}
-        onChangeText={setName}
-        className="rounded-lg border border-gray-400 px-3 py-2"
-      />
+      <TextInput accessibilityLabel="Name" value={name} onChangeText={setName} className="rounded-lg border border-gray-400 px-3 py-2" />
       <Text className="mt-4 text-gray-700">Equipment</Text>
       <View className="flex-row flex-wrap">
         {equipmentOptions.map((option) => {
@@ -114,9 +109,13 @@ export function GymProfileEditor({
             equipment,
             barbellKg: unchangedOr(barbell, show(initial.barbellKg, unit), initial.barbellKg, unit),
             plates: plates === formatPlates(initial.plates, unit) ? initial.plates : parsePlates(plates, unit),
-            dumbbellIncrementKg: unchangedOr(dumbbellStep, show(initial.dumbbellIncrementKg, unit), initial.dumbbellIncrementKg, unit) || initial.dumbbellIncrementKg,
+            dumbbellIncrementKg:
+              unchangedOr(dumbbellStep, show(initial.dumbbellIncrementKg, unit), initial.dumbbellIncrementKg, unit) ||
+              initial.dumbbellIncrementKg,
             dumbbellMaxKg: unchangedOr(dumbbellMax, show(initial.dumbbellMaxKg, unit), initial.dumbbellMaxKg, unit),
-            machineStackStepKg: unchangedOr(stackStep, show(initial.machineStackStepKg, unit), initial.machineStackStepKg, unit) || initial.machineStackStepKg,
+            machineStackStepKg:
+              unchangedOr(stackStep, show(initial.machineStackStepKg, unit), initial.machineStackStepKg, unit) ||
+              initial.machineStackStepKg,
             machineStackMaxKg: unchangedOr(stackMax, show(initial.machineStackMaxKg, unit), initial.machineStackMaxKg, unit),
           })
         }

@@ -1,14 +1,32 @@
 import { spawn, spawnSync } from "node:child_process";
 
-export type Check = { name: string; command: string[] };
+type Check = { name: string; command: string[] };
 
-export type CheckResult = { name: string; command: string[]; code: number; output: string; ms: number };
+type CheckResult = { name: string; command: string[]; code: number; output: string; ms: number };
 
 const OUTPUT_CAP_LINES = 40;
 
-export const fullChecks: Check[] = [
+// Git hooks run with GIT_DIR, GIT_INDEX_FILE and friends pointing at the real repository. A check (or a test that
+// creates a scratch repo) inheriting them would read and write the real repo instead: it set core.bare and
+// core.hooksPath on the shared clone. `git rev-parse --local-env-vars` lists exactly those variables.
+const repoLocalGitVars = (): string[] => {
+  const r = spawnSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" });
+  return r.status === 0
+    ? r.stdout.split("\n").filter(Boolean)
+    : ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY"];
+};
+
+export const checkEnv = (env: Record<string, string | undefined> = process.env, drop: string[] = repoLocalGitVars()) => {
+  const clean: Record<string, string | undefined> = { ...env, FORCE_COLOR: "0" };
+  for (const name of drop) delete clean[name];
+  return clean;
+};
+
+const fullChecks: Check[] = [
   { name: "lint", command: ["bun", "run", "lint"] },
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
+  { name: "knip", command: ["bun", "run", "knip"] },
+  { name: "format", command: ["bun", "run", "format:check"] },
   { name: "vitest", command: ["bun", "run", "vitest", "run"] },
   { name: "jest", command: ["bun", "run", "jest"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
@@ -22,38 +40,46 @@ const gitLines = (...args: string[]) => {
 const changedFiles = () => {
   const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
   const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
-  return [...new Set([...gitLines("diff", "--name-only", "--diff-filter=d", mergeBase), ...gitLines("ls-files", "--others", "--exclude-standard")])];
+  return [
+    ...new Set([
+      ...gitLines("diff", "--name-only", "--diff-filter=d", mergeBase),
+      ...gitLines("ls-files", "--others", "--exclude-standard"),
+    ]),
+  ];
 };
 
 export const quickChecks = (files: string[]): Check[] => {
   const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
   const checks: Check[] = [];
-  if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "oxlint", "--type-aware", ...lintable] });
+  if (lintable.length > 0)
+    checks.push({ name: "lint", command: ["bun", "run", "oxlint", "--type-aware", "--no-error-on-unmatched-pattern", ...lintable] });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
+  checks.push({ name: "format", command: ["bun", "run", "format:changed"] });
   checks.push({ name: "vitest", command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"] });
   checks.push({ name: "jest", command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"] });
-  if (files.some((f) => f.startsWith("factory/") || f === "scripts/check.ts")) checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
+  if (files.some((f) => f.startsWith("factory/") || f === "scripts/check.ts"))
+    checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
   return checks;
 };
 
-export const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {
+const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {
   const lines = output.trimEnd().split("\n");
   if (lines.length <= maxLines) return lines.join("\n");
   return [...lines.slice(0, maxLines), `... ${lines.length - maxLines} more lines hidden`].join("\n");
 };
 
-export const runCheck = (check: Check): Promise<CheckResult> =>
+const runCheck = (check: Check): Promise<CheckResult> =>
   new Promise((resolve) => {
     const start = Date.now();
     let output = "";
-    const child = spawn(check.command[0], check.command.slice(1), { env: { ...process.env, FORCE_COLOR: "0" } });
+    const child = spawn(check.command[0], check.command.slice(1), { env: checkEnv() as NodeJS.ProcessEnv });
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
     child.on("error", (e) => resolve({ ...check, code: 127, output: String(e), ms: Date.now() - start }));
     child.on("close", (code) => resolve({ ...check, code: code ?? 1, output, ms: Date.now() - start }));
   });
 
-export const report = (results: CheckResult[], totalMs: number): { text: string; ok: boolean } => {
+const report = (results: CheckResult[], totalMs: number): { text: string; ok: boolean } => {
   const failed = results.filter((r) => r.code !== 0);
   const parts: string[] = [];
   for (const r of failed) {
@@ -65,7 +91,7 @@ export const report = (results: CheckResult[], totalMs: number): { text: string;
   return { text: parts.join("\n\n"), ok: failed.length === 0 };
 };
 
-export const main = async (quick: boolean) => {
+const main = async (quick: boolean) => {
   const checks = quick ? quickChecks(changedFiles()) : fullChecks;
   const start = Date.now();
   const results = await Promise.all(checks.map(runCheck));

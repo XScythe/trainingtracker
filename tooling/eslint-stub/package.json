@@ -1,0 +1,6 @@
+{
+  "name": "eslint",
+  "version": "0.0.0-stub",
+  "private": true,
+  "description": "Empty stand-in so bun does not install ESLint as the auto-installed peer of eslint-plugin-react-hooks; Oxlint loads that plugin and never runs ESLint."
+}

@@ -1,13 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript",
-    "react",
-    "import",
-    "unicorn",
-    "vitest",
-    "jest"
-  ],
+  "plugins": ["typescript", "react", "import", "unicorn", "vitest", "jest"],
   "jsPlugins": [
     {
       "name": "react-hooks-js",
@@ -18,16 +11,7 @@
     "correctness": "error",
     "suspicious": "error"
   },
-  "ignorePatterns": [
-    "node_modules/",
-    ".expo/",
-    "dist/",
-    "android/",
-    "ios/",
-    "coverage/",
-    ".agents/",
-    "drizzle/"
-  ],
+  "ignorePatterns": ["node_modules/", ".expo/", "dist/", "android/", "ios/", "coverage/", ".agents/", "drizzle/"],
   "rules": {
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
@@ -72,9 +56,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "src/domain/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
-      ],
+      "files": ["src/domain/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
       "rules": {
         "no-restricted-imports": [
           "error",

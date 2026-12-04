@@ -11,19 +11,49 @@ jest.mock("expo-router", () => {
 });
 
 const squat: Exercise = {
-  id: "squat", name: "Barbell Squat", equipment: "barbell", level: null, category: "strength",
-  primaryMuscles: ["quadriceps"], secondaryMuscles: ["glutes"], instructions: ["Stand tall.", "Sit down."],
-  movementPattern: "squat", equipmentCategories: ["barbell"], loadType: "external", unilateral: false, cues: ["Brace hard"],
+  id: "squat",
+  name: "Barbell Squat",
+  equipment: "barbell",
+  level: null,
+  category: "strength",
+  primaryMuscles: ["quadriceps"],
+  secondaryMuscles: ["glutes"],
+  instructions: ["Stand tall.", "Sit down."],
+  movementPattern: "squat",
+  equipmentCategories: ["barbell"],
+  loadType: "external",
+  unilateral: false,
+  cues: ["Brace hard"],
 };
 const curl: Exercise = {
-  id: "curl", name: "Dumbbell Curl", equipment: "dumbbell", level: null, category: "strength",
-  primaryMuscles: ["biceps"], secondaryMuscles: [], instructions: ["Curl."],
-  movementPattern: "isolation", equipmentCategories: ["barbell"], loadType: "external", unilateral: false, cues: ["Control it"],
+  id: "curl",
+  name: "Dumbbell Curl",
+  equipment: "dumbbell",
+  level: null,
+  category: "strength",
+  primaryMuscles: ["biceps"],
+  secondaryMuscles: [],
+  instructions: ["Curl."],
+  movementPattern: "isolation",
+  equipmentCategories: ["barbell"],
+  loadType: "external",
+  unilateral: false,
+  cues: ["Control it"],
 };
 const bar: Exercise = {
-  id: "pullup", name: "Scapular Pull-Up", equipment: null, level: null, category: "strength",
-  primaryMuscles: ["lats"], secondaryMuscles: [], instructions: ["Hang from a bar."],
-  movementPattern: "vertical pull", equipmentCategories: ["barbell"], loadType: "external", unilateral: false, cues: ["Shoulders down"],
+  id: "pullup",
+  name: "Scapular Pull-Up",
+  equipment: null,
+  level: null,
+  category: "strength",
+  primaryMuscles: ["lats"],
+  secondaryMuscles: [],
+  instructions: ["Hang from a bar."],
+  movementPattern: "vertical pull",
+  equipmentCategories: ["barbell"],
+  loadType: "external",
+  unilateral: false,
+  cues: ["Shoulders down"],
 };
 const api = createAppDataApi(openTestDatabase(), [squat, curl, bar], { squat: [1, 2] });
 const wrap = (ui: React.ReactElement) => render(<AppDataProvider api={api}>{ui}</AppDataProvider>);

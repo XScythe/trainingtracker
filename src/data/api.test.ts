@@ -87,7 +87,12 @@ describe("Gym Profiles", () => {
     const b = api.createGymProfile({ ...settings(), name: "Away" });
     expect(api.getActiveGymProfile()?.id).toBe(a.id);
     api.setActiveGymProfile(b.id);
-    expect(api.listGymProfiles().filter((p) => p.active).map((p) => p.id)).toEqual([b.id]);
+    expect(
+      api
+        .listGymProfiles()
+        .filter((p) => p.active)
+        .map((p) => p.id),
+    ).toEqual([b.id]);
   });
 
   it("edits and duplicates", () => {
@@ -113,7 +118,19 @@ describe("Gym Profiles", () => {
   it("filters the library by the active Gym Profile unless showing all", () => {
     const db = openTestDatabase();
     const ex = (id: string, equipment: string | null) => ({
-      id, name: id, equipment, level: null, category: "strength", primaryMuscles: [], secondaryMuscles: [], instructions: [], movementPattern: "isolation" as const, equipmentCategories: [] as never[], loadType: "external" as const, unilateral: false, cues: [] as string[],
+      id,
+      name: id,
+      equipment,
+      level: null,
+      category: "strength",
+      primaryMuscles: [],
+      secondaryMuscles: [],
+      instructions: [],
+      movementPattern: "isolation" as const,
+      equipmentCategories: [] as never[],
+      loadType: "external" as const,
+      unilateral: false,
+      cues: [] as string[],
     });
     const api = createAppDataApi(db, [ex("curl", "dumbbell"), ex("squat", "barbell"), ex("plank", null)]);
     expect(api.listExercises({ activeGymProfileOnly: true })).toHaveLength(3);
