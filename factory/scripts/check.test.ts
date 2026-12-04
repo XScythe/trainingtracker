@@ -16,7 +16,7 @@ if (fs.existsSync("fail-" + name)) {
 }
 `;
 
-const checkNames = ["lint", "eslint", "typecheck", "knip", "vitest", "jest"];
+const checkNames = ["lint", "typecheck", "knip", "vitest", "jest"];
 const scripts = Object.fromEntries([
   ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
   ["factory:check", "bun fake.js factory"],
