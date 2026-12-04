@@ -1,6 +1,6 @@
 ---
 instance: opencode
-model: github-copilot/mai-code-2-flash
+model: github-copilot/claude-haiku-5.5
 runtimeMode: full-access
 workspace: root
 timeout: 30 minutes
