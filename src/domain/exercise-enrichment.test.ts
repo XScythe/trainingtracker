@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { enrichmentProblems, type ExerciseEnrichment } from "./exercise-enrichment";
+import enrichments from "../../assets/exercise-enrichment.json";
+
+const bundled = enrichments as Record<string, ExerciseEnrichment>;
 
 const ok: ExerciseEnrichment = {
   movementPattern: "squat",
@@ -18,5 +21,25 @@ describe("enrichmentProblems", () => {
   });
   it("flags empty equipment, cues and missing flag", () => {
     expect(enrichmentProblems({ ...ok, equipmentCategories: [], cues: [], unilateral: undefined as never })).toHaveLength(3);
+  });
+});
+
+describe("bundled enrichments", () => {
+  it("treats box jumps as lower-body jumps, not pushes", () => {
+    for (const id of ["Box_Jump_Multiple_Response", "Dumbbell_Seated_Box_Jump", "Front_Box_Jump", "Lateral_Box_Jump"]) {
+      expect(bundled[id].movementPattern).toBe("squat");
+    }
+  });
+  it("gives band assisted pull-ups the band", () => {
+    expect(bundled["Band_Assisted_Pull-Up"].equipmentCategories).toEqual(["band"]);
+  });
+  it("marks hanging leg raises as repetitions, not a timed hold", () => {
+    expect(bundled.Hanging_Leg_Raise.loadType).toBe("bodyweight");
+  });
+  it("marks weighted pull-ups as bodyweight with added load", () => {
+    expect(bundled.Weighted_Pull_Ups.loadType).toBe("bodyweight");
+  });
+  it("marks glute kickbacks as unilateral", () => {
+    expect(bundled.Glute_Kickback.unilateral).toBe(true);
   });
 });

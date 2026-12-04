@@ -422,7 +422,7 @@
  "Band_Assisted_Pull-Up": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "other"
+   "band"
   ],
   "loadType": "assisted",
   "unilateral": false,
@@ -852,15 +852,15 @@
   ]
  },
  "Bench_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Bench_Press_-_Powerlifting": {
@@ -1188,15 +1188,15 @@
   ]
  },
  "Box_Jump_Multiple_Response": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Box_Skip": {
@@ -2472,15 +2472,15 @@
   ]
  },
  "Depth_Jump_Leap": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Dip_Machine": {
@@ -2892,15 +2892,15 @@
   ]
  },
  "Dumbbell_Seated_Box_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "dumbbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Dumbbell_Seated_One-Leg_Calf_Raise": {
@@ -3379,8 +3379,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Frog_Hops": {
@@ -3432,15 +3432,15 @@
   ]
  },
  "Front_Box_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Front_Cable_Raise": {
@@ -3605,7 +3605,7 @@
    "bodyweight"
   ],
   "loadType": "bodyweight",
-  "unilateral": false,
+  "unilateral": true,
   "cues": [
    "Control the weight on the way down",
    "Keep the target muscle doing the work"
@@ -3808,7 +3808,7 @@
   "equipmentCategories": [
    "barbell"
   ],
-  "loadType": "time",
+  "loadType": "external",
   "unilateral": false,
   "cues": [
    "Push the hips back with a flat back",
@@ -3820,7 +3820,7 @@
   "equipmentCategories": [
    "bodyweight"
   ],
-  "loadType": "time",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Control the weight on the way down",
@@ -3832,7 +3832,7 @@
   "equipmentCategories": [
    "bodyweight"
   ],
-  "loadType": "time",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Lead with the elbows",
@@ -4176,15 +4176,15 @@
   ]
  },
  "Incline_Push-Up_Depth_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Incline_Push-Up_Medium": {
@@ -4716,15 +4716,15 @@
   ]
  },
  "Knee_Tuck_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Kneeling_Arm_Drill": {
@@ -4807,8 +4807,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Kneeling_Single-Arm_High_Pulley_Row": {
@@ -4872,15 +4872,15 @@
   ]
  },
  "Lateral_Box_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Lateral_Cone_Hops": {
@@ -5112,15 +5112,15 @@
   ]
  },
  "Linear_Depth_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Log_Lift": {
@@ -7236,15 +7236,15 @@
   ]
  },
  "Rocket_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Rocking_Standing_Calf_Raise": {
@@ -7327,8 +7327,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Hold a steady, sustainable pace",
-   "Breathe rhythmically"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Rope_Straight-Arm_Pulldown": {
@@ -7440,15 +7440,15 @@
   ]
  },
  "Scissors_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Seated_Band_Hamstring_Curl": {
@@ -8064,15 +8064,15 @@
   ]
  },
  "Side_Standing_Long_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Side_To_Side_Chins": {
@@ -8215,8 +8215,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Keep the torso upright",
-   "Front knee tracks over the toes"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Single_Dumbbell_Raise": {
@@ -8796,15 +8796,15 @@
   ]
  },
  "Split_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Split_Snatch": {
@@ -9252,15 +9252,15 @@
   ]
  },
  "Standing_Long_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Standing_Low-Pulley_Deltoid_Raise": {
@@ -9468,15 +9468,15 @@
   ]
  },
  "Star_Jump": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Step-up_with_Knee_Raise": {
@@ -9607,8 +9607,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Keep the torso upright",
-   "Front knee tracks over the toes"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Sumo_Deadlift": {
@@ -9893,7 +9893,7 @@
    "dumbbell"
   ],
   "loadType": "external",
-  "unilateral": false,
+  "unilateral": true,
   "cues": [
    "Control the weight on the way down",
    "Keep the target muscle doing the work"
@@ -10180,7 +10180,7 @@
   "equipmentCategories": [
    "ball"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Control the weight on the way down",
@@ -10192,7 +10192,7 @@
   "equipmentCategories": [
    "ball"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Control the weight on the way down",
@@ -10204,7 +10204,7 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Shoulder blades down and back",
@@ -10216,7 +10216,7 @@
   "equipmentCategories": [
    "ball"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Control the weight on the way down",
@@ -10228,11 +10228,11 @@
   "equipmentCategories": [
    "barbell"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
  "Weighted_Pull_Ups": {
@@ -10240,7 +10240,7 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Start by pulling the shoulder blades down",
@@ -10252,7 +10252,7 @@
   "equipmentCategories": [
    "barbell"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Brace and keep the chest up",
@@ -10264,7 +10264,7 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Control the weight on the way down",
@@ -10276,7 +10276,7 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Brace and keep the chest up",
