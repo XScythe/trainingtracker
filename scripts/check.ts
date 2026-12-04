@@ -9,8 +9,8 @@ const OUTPUT_CAP_LINES = 40;
 export const fullChecks: Check[] = [
   { name: "lint", command: ["bun", "run", "lint"] },
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
-  { name: "vitest", command: ["bun", "run", "vitest", "run"] },
-  { name: "jest", command: ["bun", "run", "jest"] },
+  { name: "vitest", command: ["bun", "run", "vitest", "run", "--coverage"] },
+  { name: "jest", command: ["bun", "run", "jest", "--coverage"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
 ];
 
