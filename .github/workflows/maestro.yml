@@ -54,7 +54,7 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
       - run: bunx expo prebuild --platform android --no-install
-      - run: ./gradlew assembleRelease --build-cache --configuration-cache -PreactNativeArchitectures=x86_64
+      - run: ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=x86_64
         working-directory: android
       - name: Enable KVM
         run: |
