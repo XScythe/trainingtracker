@@ -27,6 +27,12 @@ describe("achievableLoads", () => {
     expect(loads.machine).toEqual([5, 10, 15, 20, 25, 30, 35, 40, 45, 50]);
   });
 
+  it("never offers a load above the maximum entered in lb", () => {
+    const profile = { ...base, equipment: ["machine"], machineStackStepKg: 5, machineStackMaxKg: 49.990415 };
+    expect(achievableLoads(profile).machine).toEqual([5, 10, 15, 20, 25, 30, 35, 40, 45]);
+    expect(nextLoadAbove(profile, 45, "machine")).toBeNull();
+  });
+
   it("returns nothing for Equipment the profile lacks", () => {
     const loads = achievableLoads({ ...base, equipment: ["body only"], dumbbellMaxKg: 10, plates: [{ weightKg: 5, pairs: 1 }] });
     expect(loads).toEqual({ barbell: [], dumbbell: [], machine: [] });

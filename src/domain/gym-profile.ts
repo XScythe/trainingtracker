@@ -1,3 +1,5 @@
+import { kgToDisplay, type WeightUnit } from "./units";
+
 export interface PlatePair {
   weightKg: number;
   pairs: number;
@@ -98,18 +100,22 @@ export interface AchievableLoads {
 }
 
 const EPSILON = 1e-6;
-/** Maxima are entered to two decimals in either unit, so a stored kg value can sit a few thousandths short. */
-const MAX_TOLERANCE_KG = 0.01;
 
 function sortedUnique(values: number[]): number[] {
   const sorted = values.map((v) => Math.round(v / EPSILON) * EPSILON).sort((a, b) => a - b);
   return sorted.filter((v, i) => i === 0 || v - sorted[i - 1]! > EPSILON).map((v) => Number(v.toFixed(6)));
 }
 
+/** Maxima are entered to two decimals in kg or lb, so a load may round back to the entered maximum in either unit. */
+function matchesMaxAtDisplayPrecision(load: number, max: number): boolean {
+  const atTwoDecimals = (kg: number, unit: WeightUnit) => kgToDisplay(kg, unit).toFixed(2);
+  return atTwoDecimals(load, "kg") === atTwoDecimals(max, "kg") || atTwoDecimals(load, "lb") === atTwoDecimals(max, "lb");
+}
+
 function steps(step: number, max: number): number[] {
   if (step <= 0 || max <= 0) return [];
   const loads: number[] = [];
-  for (let i = 1; i * step <= max + MAX_TOLERANCE_KG; i++) loads.push(i * step);
+  for (let i = 1; i * step <= max + EPSILON || matchesMaxAtDisplayPrecision(i * step, max); i++) loads.push(i * step);
   return loads;
 }
 
