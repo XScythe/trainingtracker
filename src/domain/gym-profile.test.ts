@@ -7,7 +7,10 @@ describe("achievableLoads", () => {
   it("builds barbell loads from the bar and plate pairs", () => {
     const loads = achievableLoads({
       ...base,
-      plates: [{ weightKg: 10, pairs: 1 }, { weightKg: 2.5, pairs: 2 }],
+      plates: [
+        { weightKg: 10, pairs: 1 },
+        { weightKg: 2.5, pairs: 2 },
+      ],
     });
     expect(loads.barbell).toEqual([20, 25, 30, 40, 45, 50]);
   });
