@@ -17,7 +17,12 @@ if (mode === "on") {
   console.log("factory paused");
 } else if (mode === "off") {
   t3(["store", "set", KEY, "false"]);
-  for (const workflow of WAITING_WORKFLOWS) t3(["signal", "null", "--workflow", workflow, "--channel", "tt-resume"]);
+  // One signal wakes one waiter, so send one per run currently parked on the resume wait.
+  const waiting = JSON.parse(t3(["list", "--status", "waiting", "--json"])) as { workflow: string; detail: string | null }[];
+  for (const run of waiting) {
+    if (!WAITING_WORKFLOWS.includes(run.workflow) || !/resume-\d+/.test(run.detail ?? "")) continue;
+    t3(["signal", "null", "--workflow", run.workflow, "--channel", "tt-resume"]);
+  }
   console.log("factory resumed");
 } else if (mode === "status") {
   console.log(t3(["store", "list", KEY]) || `${KEY} not set (running)`);

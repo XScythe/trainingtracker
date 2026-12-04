@@ -17,7 +17,7 @@ Ticket: {{issueUrl}}
    - Split the work into small vertical slices (`tdd` at the seams the ticket or its spec names). For each slice, brief `coder` precisely: the files to touch, the failing test to write first, the behaviour that makes it pass, the glossary terms to use, and the commands to run. Brief one slice at a time.
    - Use the `explore` subagent for searches and doc lookups instead of reading widely yourself.
    - While a subagent works, end your turn without submitting a result; its report wakes you.
-   - Read each slice's diff (`git diff`), not the files again. Fix small problems yourself; send larger ones back to `coder` with a sharper brief.
+   - Read each slice's diff (`git add -N . && git diff`, so new untracked files show), not the files again. Fix small problems yourself; send larger ones back to `coder` with a sharper brief.
    - After the last slice: the full check suite once, then `code-review` against `origin/main`, and fix its findings.
 4. Every acceptance criterion is met and the repo's full check command is green. For UI changes, attach screenshots: from the phone over adb when a device is connected (`adb devices`), otherwise from the component tests' rendered output.
 5. Push and open a **draft** PR (`gh pr create --draft`; CI skips drafts, and the review workflow marks it ready once review is done) whose body follows the `pr` skill and contains `Closes #{{issueNumber}}`. Then run `bun factory/scripts/pr-body-check.ts <pr-number>` and edit the body until it prints `"ok":true`.

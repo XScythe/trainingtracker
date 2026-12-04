@@ -251,8 +251,6 @@ type ReviewFeatures = {
   draftUntilReviewed: boolean;
   /** Runs wait at their start while the factory is paused. */
   pauseGate: boolean;
-  /** Rework that carries a human's words (guidance, rulings, merge-question feedback) uses the Sonnet `rework-human` agent. */
-  humanReworkOnSonnet: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
@@ -267,7 +265,7 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
   Effect.gen(function* () {
     const number = prNumber(pr.url);
     if (features.pauseGate) yield* waitWhilePaused;
-    const humanAgent = features.humanReworkOnSonnet ? "rework-human" : "rework";
+    const humanAgent = "rework-human";
 
     const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
     const size = features.lightReview
@@ -626,10 +624,10 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 
 // Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
 // delete them once `t3 workflow list` shows none of theirs still open.
-const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, humanReworkOnSonnet: false };
-const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, humanReworkOnSonnet: false };
-const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true, pauseGate: false, humanReworkOnSonnet: false };
-const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true, humanReworkOnSonnet: true };
+const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false };
+const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false };
+const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true, pauseGate: false };
+const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
