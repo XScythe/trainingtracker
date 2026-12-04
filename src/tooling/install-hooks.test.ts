@@ -8,7 +8,8 @@ const script = path.resolve(__dirname, "../../scripts/install-hooks.js");
 
 // Isolate fixtures from the developer's global and system git config (e.g. a global core.hooksPath).
 // Hooks export GIT_DIR and friends; fixtures must not inherit them or they would act on the real repo.
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" } as NodeJS.ProcessEnv;
+const env = Object.assign({ ...process.env }, { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" });
+for (const key of Object.keys(env)) if (key.startsWith("GIT_") && !key.startsWith("GIT_CONFIG_")) delete env[key];
 
 const makeRepo = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hooks-"));
