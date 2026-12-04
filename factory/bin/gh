@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# gh without the multi-line "gh event listen" hint that gh 2.106+ prints to stderr after pr commands.
-# Agents read every stderr line, and the hint has no off switch. Interactive terminals get gh unchanged.
-# Install: bun factory/scripts/install-gh-wrapper.ts
-real=/usr/bin/gh
-[ -t 2 ] && exec "$real" "$@"
-exec "$real" "$@" 2> >(awk '/^hint: if you need to wait/ { skip = 1; next } skip && /^ / { next } { skip = 0; print; fflush() }' >&2)
