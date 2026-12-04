@@ -12,3 +12,4 @@ ios/
 *.xlsx
 backups/
 exports/
+coverage/
