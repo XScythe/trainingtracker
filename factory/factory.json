@@ -35,7 +35,8 @@
       "reviewRoundsPerPr": 2,
       "escalatedPrs": 1,
       "pausedRuns": 1,
-      "mainCiFailures": 1
+      "mainCiFailures": 1,
+      "dailyCostUsd": 15
     }
   },
   "budget": {
