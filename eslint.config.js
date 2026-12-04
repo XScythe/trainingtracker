@@ -21,10 +21,17 @@ const forbiddenInDomain = [
   "**/database/*",
   "node:sqlite",
   "sqlite",
+  "sqlite3",
+  "bun:*",
+  "better-sqlite3",
+  "libsql",
+  "@libsql/*",
+  "pg",
+  "mysql2",
 ];
 
 const dynamicForbidden =
-  "^(react(\\/.*)?|react-native(-.*)?(\\/.*)?|expo(-.*)?(\\/.*)?|@expo\\/.*|drizzle-(orm|kit)(\\/.*)?|node:sqlite|sqlite|.*\\/(data|db|database)(\\/.*)?)$";
+  "^(react(\\/.*)?|react-native(-.*)?(\\/.*)?|expo(-.*)?(\\/.*)?|@expo\\/.*|drizzle-(orm|kit)(\\/.*)?|node:sqlite|sqlite3?|bun:.*|better-sqlite3|libsql|@libsql\\/.*|pg|mysql2|.*\\/(data|db|database)(\\/.*)?)$";
 
 module.exports = tseslint.config(
   { ignores: ["node_modules/", ".expo/", "dist/", "android/", "ios/", "coverage/", "factory/", ".agents/"] },
