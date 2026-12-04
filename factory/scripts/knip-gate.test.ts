@@ -43,7 +43,28 @@ describe("knip gate", () => {
     expect(r.out).toContain("left-pad");
   });
 
-  test("expo-router default exports in app/ stay allowed", () => {
-    expect(runKnip({ "app/index.tsx": "export default function Home() { return null; }\n" }).code).toBe(0);
+  test("expo-router default exports tagged @public stay allowed, including re-exported components", () => {
+    const r = runKnip({
+      "app/index.tsx": "/** @public */\nexport default function Home() { return null; }\n",
+      "app/list.tsx": 'import { Screen } from "../src/Screen";\n\n/** @public */\nexport default Screen;\n',
+      "src/Screen.tsx": "export function Screen() { return null; }\n",
+    });
+    expect(r.code).toBe(0);
+  });
+
+  test("an unused named export or type in an app route fails", () => {
+    const r = runKnip({ "app/index.tsx": "/** @public */\nexport default function Home() { return null; }\nexport const dead = 1;\nexport type DeadType = string;\n" });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("dead");
+    expect(r.out).toContain("DeadType");
+  });
+
+  test("an unused export in a component only reached through a route re-export fails", () => {
+    const r = runKnip({
+      "app/list.tsx": 'import { Screen } from "../src/Screen";\n\n/** @public */\nexport default Screen;\n',
+      "src/Screen.tsx": "export function Screen() { return null; }\nexport const dead = 1;\n",
+    });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("dead");
   });
 });

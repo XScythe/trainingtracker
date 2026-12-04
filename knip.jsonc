@@ -10,13 +10,9 @@
     "factory/workflows/*.ts"
   ],
   // Report unused exports in entry files too, so dead exports in scripts/, tests and
-  // factory/ fail. app/** is exempt below: expo-router consumes its default exports.
+  // factory/ fail. expo-router's default route exports are tagged @public in app/**; any
+  // other export there is still reported.
   "includeEntryExports": true,
-  "ignoreIssues": {
-    "app/**": ["exports", "types"],
-    // Only reached through the app/gym-profiles/index.tsx re-export (expo-router default).
-    "src/components/GymProfilesScreen.tsx": ["exports"]
-  },
   "project": ["**/*.{ts,tsx,js,mts}"],
   "ignoreDependencies": [
     // Referenced by app.json plugins, not imported.

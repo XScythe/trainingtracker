@@ -11,6 +11,7 @@ import { createAppDataApi } from "../src/data/api";
 import { exerciseImages } from "../src/data/exerciseImages";
 import { openAppDatabase } from "../src/data/client";
 
+/** @public Consumed by expo-router. */
 export default function RootLayout() {
   const db = useMemo(() => openAppDatabase(), []);
   const { success, error } = useMigrations(db, migrations);
