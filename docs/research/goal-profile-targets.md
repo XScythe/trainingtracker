@@ -66,7 +66,7 @@ Evidence behind each **Goal Profile**'s **Best-Practice Check** targets, scaled 
 | Rest (min) | 1.5-3 | 2-3 | 2-3 | Schoenfeld 2016 | Unchanged from muscle-retention training. |
 | RIR | 2-4 | 1-3 | 1-3 | Helms 2014 [editorial] | Slightly more conservative than bulking to manage fatigue. |
 | Cardio / week (min) | 150-250 | 150-300 | 150-300 | Donnelly 2009; Jensen 2014 | ACSM: 150-250 modest loss; >250 for clinically significant loss. |
-| Trend Weight change / wk | -1.0 to -0.5% | -0.75 to -0.5% | -0.5 to -0.25% | Garthe 2011; Helms 2014; Jensen 2014 [A editorial] | Slower loss (~0.7%/wk) preserved more lean mass than fast (~1.4%/wk) in athletes. Helms 2014 puts leaner lifters at the lower end; the advanced interval halves the intermediate bounds to -0.5 to -0.25%, an editorial extrapolation. Bounds are ordered [min, max] numerically. |
+| Trend Weight change / wk | -1.0 to -0.5% | -0.75 to -0.5% | -0.5 to -0.25% | Garthe 2011; Helms 2014; Jensen 2014 [A editorial] | Slower loss (~0.7%/wk) preserved more lean mass than fast (~1.4%/wk) in athletes. Helms 2014 puts leaner lifters at the lower end; the advanced interval -0.5 to -0.25% steps one notch slower than intermediate, an editorial extrapolation. Bounds are ordered [min, max] numerically. |
 
 ## General Fitness
 
