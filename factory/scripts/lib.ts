@@ -6,6 +6,7 @@ export type FactoryConfig = {
   repo: string;
   baseBranch: string;
   throttle: { dispatchEnabled: boolean; maxParallelImplementations: number; maxReviewRounds: number };
+  prGuard: { maxDeletedFiles: number; maxDeletedShare: number; allowedAuthorEmails: string[] };
   autoMerge: { enabled: boolean; enableAfterCleanPrs: number; maxChangedLines: number; protectedPaths: string[] };
   review: { lightMaxChangedLines: number; lightModel: string };
   nightly: {
