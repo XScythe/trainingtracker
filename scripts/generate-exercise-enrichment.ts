@@ -121,6 +121,14 @@ const BAND_EXERCISES = new Set(
   ),
 );
 
+// Raw "other" is incidental for these (a band or towel, the bar itself); the other bar and band rows need real extra gear
+// (dip belt and weight, bench), so they keep "other".
+const INCIDENTAL_OTHER = new Set(
+  "Band_Assisted_Pull-Up Gironda_Sternum_Chins Mixed_Grip_Chin One_Arm_Chin-Up One_Handed_Hang Rocky_Pull-Ups_Pulldowns Side_To_Side_Chins".split(
+    " ",
+  ),
+);
+
 const out: Record<string, ExerciseEnrichment> = {};
 for (const e of source) {
   const cats = /band assisted/i.test(e.name) ? ["band" as const] : [EQUIPMENT[e.equipment ?? "body only"] ?? "other"];
@@ -128,7 +136,7 @@ for (const e of source) {
   out[e.id] = {
     movementPattern: mp,
     equipmentCategories: [
-      ...cats.filter((c) => c !== "other" || !(BAR_EXERCISES.has(e.id) || BAND_EXERCISES.has(e.id))),
+      ...cats.filter((c) => c !== "other" || !INCIDENTAL_OTHER.has(e.id)),
       ...(BAND_EXERCISES.has(e.id) && !cats.includes("band") ? ["band" as const] : []),
       ...(BAR_EXERCISES.has(e.id) ? ["pull-up bar" as const] : []),
     ],

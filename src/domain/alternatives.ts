@@ -32,10 +32,16 @@ const CATEGORY_TAGS: Record<string, readonly string[]> = {
 const requiredCategories = (e: AlternativeCandidate): string[] | null =>
   e.equipmentCategories?.length ? e.equipmentCategories.filter((c) => c !== "bodyweight").sort() : null;
 
+/** Each category needs the exact tag the Exercise lists when that tag belongs to it, else the category's own tag, so independently selectable options stay distinct. */
 const hasRequiredEquipment = (profile: Pick<GymProfileSettings, "equipment">, e: AlternativeCandidate) => {
   const required = requiredCategories(e);
   if (!required) return supportsExercise(profile, e);
-  return required.every((c) => !CATEGORY_TAGS[c] || CATEGORY_TAGS[c].some((t) => profile.equipment.includes(t)));
+  return required.every((c) => {
+    const tags = CATEGORY_TAGS[c];
+    if (!tags) return true;
+    const own = e.equipment && tags.includes(e.equipment) ? e.equipment : tags[0];
+    return profile.equipment.includes(own);
+  });
 };
 
 const equipmentKey = (e: AlternativeCandidate) => {

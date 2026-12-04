@@ -154,6 +154,15 @@ describe("alternativesFor", () => {
       "Weighted_Sit-Ups_-_With_Bands",
       "Band_Assisted_Pull-Up",
     ];
+    const NO_GENERIC_OTHER = [
+      "Band_Assisted_Pull-Up",
+      "Gironda_Sternum_Chins",
+      "Mixed_Grip_Chin",
+      "One_Arm_Chin-Up",
+      "One_Handed_Hang",
+      "Rocky_Pull-Ups_Pulldowns",
+      "Side_To_Side_Chins",
+    ];
     const byId = (id: string) => catalog.find((e) => e.id === id)!;
 
     it("lists the hand-verified bar and band requirements in the catalog", () => {
@@ -198,6 +207,52 @@ describe("alternativesFor", () => {
       for (const b of others) {
         expect(pattern("Band_Assisted_Pull-Up"), b).toContain(b);
         expect(pattern(b), b).toContain("Band_Assisted_Pull-Up");
+      }
+    });
+    it("keeps independently selectable Equipment distinct, in both directions of each pair", () => {
+      const pairs = [
+        ["barbell", "e-z curl bar"],
+        ["medicine ball", "exercise ball"],
+        ["other", "foam roll"],
+      ];
+      const rawTag = (e: { equipment: string | null }) => e.equipment ?? "body only";
+      for (const [a, b] of pairs)
+        for (const [selected, unselected] of [
+          [a, b],
+          [b, a],
+        ]) {
+          const profile = { equipment: ["body only", "bands", selected] };
+          for (const from of sources) {
+            const { samePattern, sameMuscles } = alternativesFor(from, catalog, profile);
+            for (const e of [...samePattern, ...sameMuscles])
+              expect(rawTag(e) === unselected && !NO_GENERIC_OTHER.includes(e.id), `${e.id} with ${selected} only`).toBe(false);
+          }
+        }
+      const sitUp = byId("3_4_Sit-Up");
+      const foam = alternativesFor(sitUp, catalog, { equipment: ["body only", "foam roll"] }).sameMuscles.map((e) => e.id);
+      expect(foam).not.toContain("Ab_Roller");
+      expect(alternativesFor(sitUp, catalog, { equipment: ["body only", "other"] }).sameMuscles.map((e) => e.id)).toContain("Ab_Roller");
+    });
+    it("matches the hand-verified separate requirements of Exercises whose generic other label was replaced", () => {
+      const table: [string, string[]][] = [
+        ["Weighted_Pull_Ups", ["pull-up bar", "other"]],
+        ["Seated_Band_Hamstring_Curl", ["bands", "other"]],
+        ["Weighted_Sit-Ups_-_With_Bands", ["bands", "other"]],
+        ["Band_Assisted_Pull-Up", ["bands", "pull-up bar"]],
+        ["Gironda_Sternum_Chins", ["pull-up bar"]],
+        ["Mixed_Grip_Chin", ["pull-up bar"]],
+        ["One_Arm_Chin-Up", ["pull-up bar"]],
+        ["One_Handed_Hang", ["pull-up bar"]],
+        ["Rocky_Pull-Ups_Pulldowns", ["pull-up bar"]],
+        ["Side_To_Side_Chins", ["pull-up bar"]],
+      ];
+      for (const [id, needs] of table) {
+        const target = byId(id);
+        const from = { ...target, id: `from ${id}` };
+        const offered = (equipment: string[]) => alternativesFor(from, catalog, { equipment }).sameMuscles.some((e) => e.id === id);
+        expect(offered(["body only", ...needs]), `${id} with ${needs}`).toBe(true);
+        for (const missing of needs)
+          expect(offered(["body only", ...needs.filter((n) => n !== missing)]), `${id} without ${missing}`).toBe(false);
       }
     });
     it("lists every Same Pattern result under Same Muscles", () => {

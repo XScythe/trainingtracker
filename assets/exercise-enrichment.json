@@ -7472,6 +7472,7 @@
  "Seated_Band_Hamstring_Curl": {
   "movementPattern": "isolation",
   "equipmentCategories": [
+   "other",
    "band"
   ],
   "loadType": "external",
@@ -10260,6 +10261,7 @@
  "Weighted_Pull_Ups": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
+   "other",
    "pull-up bar"
   ],
   "loadType": "bodyweight",
@@ -10284,6 +10286,7 @@
  "Weighted_Sit-Ups_-_With_Bands": {
   "movementPattern": "isolation",
   "equipmentCategories": [
+   "other",
    "band"
   ],
   "loadType": "bodyweight",
