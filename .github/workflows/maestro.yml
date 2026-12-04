@@ -1,19 +1,17 @@
 name: maestro
 on:
+  # On main the journey only refreshes the Gradle and AVD caches PRs read from: when their inputs change, and weekly
+  # (GitHub evicts caches unused for 7 days). PRs already ran the journey before merging.
   push:
     branches: [main]
     paths:
-      - "app/**"
-      - "src/**"
-      - "assets/**"
-      - ".maestro/**"
-      - "drizzle/**"
-      - "app.json"
-      - "babel.config.js"
-      - "metro.config.js"
       - "package.json"
       - "bun.lock"
+      - "app.json"
       - ".github/workflows/maestro.yml"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:

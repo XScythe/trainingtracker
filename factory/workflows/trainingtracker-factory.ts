@@ -328,7 +328,7 @@ const resolveConflicts = (pr: { url: string }, tag: string) =>
     const spec = yield* step(
       `${tag}-conflict-brief`,
       { returns: AgentSpec },
-      loadAgent("rework", {
+      loadAgent("rework-light", {
         prUrl: pr.url,
         round: `conflicts ${tag}`,
         findings:
@@ -395,7 +395,7 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
         const fixSpec = yield* step(
           `load-body-fix-${round}-${attempt}`,
           { returns: AgentSpec },
-          loadAgent("rework", { prUrl: pr.url, round, findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n") }),
+          loadAgent("rework-light", { prUrl: pr.url, round, findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n") }),
         );
         const fix = yield* agent(`body-fix-${round}-${attempt}`, {
           ...agentOptions(fixSpec),
@@ -757,7 +757,7 @@ rereviewWorkflow(6, REVIEW_V7);
 const ScorerLabel = Schema.Literals(["excellent", "good", "needs-work", "poor"]);
 const Score = Schema.Struct({ prUrl: Schema.String, codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String });
 
-const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean; pauseGate: boolean }, triggered: boolean) =>
+const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean; pauseGate: boolean; deployScript?: boolean }, triggered: boolean) =>
   workflow(
     "tt-nightly",
     { version, payload: Tick, triggers: triggered ? [daily("03:30")] : [] },
@@ -767,15 +767,27 @@ const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean; p
       yield* tags(["factory", "nightly"]);
       if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* stop("factory paused");
 
-      yield* step(
-        "sync-main",
-        { returns: Schema.String },
-        run("sh", [
-          "-c",
-          // T3 watches ~/.t3/workflows/, not the symlink's target: re-link so merged factory changes reload.
-          'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then if git pull --ff-only; then ln -sfn "$PWD/factory/workflows/trainingtracker-factory.ts" "$HOME/.t3/workflows/trainingtracker-factory.ts"; else echo "sync failed: git pull --ff-only, not relinking"; fi; else echo "skipped: root checkout busy"; fi',
-        ]),
-      );
+      if (features.deployScript) {
+        yield* step(
+          "sync-and-deploy",
+          { returns: Schema.String },
+          run("sh", [
+            "-c",
+            // deploy.ts reloads T3, which restarts this run's engine: run it detached, after this step has returned.
+            'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then before=$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts); if git pull --ff-only; then if test "$before" != "$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts)"; then setsid nohup sh -c "sleep 20; ' + BUN + ' factory/scripts/deploy.ts" > "$HOME/.t3/tt-deploy.log" 2>&1 < /dev/null & echo "pulled; deploy scheduled"; else echo "pulled; workflows unchanged"; fi; else echo "sync failed: git pull --ff-only"; fi; else echo "skipped: root checkout busy"; fi',
+          ]),
+        );
+      } else {
+        yield* step(
+          "sync-main",
+          { returns: Schema.String },
+          run("sh", [
+            "-c",
+            // T3 watches ~/.t3/workflows/, not the symlink's target: re-link so merged factory changes reload.
+            'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then if git pull --ff-only; then ln -sfn "$PWD/factory/workflows/trainingtracker-factory.ts" "$HOME/.t3/workflows/trainingtracker-factory.ts"; else echo "sync failed: git pull --ff-only, not relinking"; fi; else echo "skipped: root checkout busy"; fi',
+          ]),
+        );
+      }
 
       if (features.pruneWorktrees) {
         yield* step("prune-worktrees", { returns: Schema.String }, script("prune-worktrees.ts"));
@@ -842,4 +854,5 @@ const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean; p
 
 nightlyWorkflow(2, { pruneWorktrees: false, pauseGate: false }, false);
 nightlyWorkflow(3, { pruneWorktrees: true, pauseGate: false }, false);
-nightlyWorkflow(4, { pruneWorktrees: true, pauseGate: true }, true);
+nightlyWorkflow(4, { pruneWorktrees: true, pauseGate: true }, false);
+nightlyWorkflow(5, { pruneWorktrees: true, pauseGate: true, deployScript: true }, true);
