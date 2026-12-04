@@ -16,7 +16,7 @@ const CLOSES = /\bcloses\s+#(\d+)\b/gi;
 const DEPENDENCY_WORDS = /dependenc|package\.json|bun\.lock/i;
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "overrides", "resolutions", "trustedDependencies"];
 
-export function dependenciesChanged(base: string, head: string): boolean {
+function dependenciesChanged(base: string, head: string): boolean {
   try {
     const before = JSON.parse(base);
     const after = JSON.parse(head);

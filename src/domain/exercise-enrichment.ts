@@ -1,4 +1,4 @@
-export const MOVEMENT_PATTERNS = [
+const MOVEMENT_PATTERNS = [
   "horizontal push",
   "horizontal pull",
   "vertical push",
@@ -15,7 +15,7 @@ export const MOVEMENT_PATTERNS = [
 ] as const;
 export type MovementPattern = (typeof MOVEMENT_PATTERNS)[number];
 
-export const EQUIPMENT_CATEGORIES = [
+const EQUIPMENT_CATEGORIES = [
   "barbell",
   "dumbbell",
   "kettlebell",
@@ -29,7 +29,7 @@ export const EQUIPMENT_CATEGORIES = [
 ] as const;
 export type EquipmentCategory = (typeof EQUIPMENT_CATEGORIES)[number];
 
-export const LOAD_TYPES = ["external", "bodyweight", "assisted", "time", "distance"] as const;
+const LOAD_TYPES = ["external", "bodyweight", "assisted", "time", "distance"] as const;
 export type LoadType = (typeof LOAD_TYPES)[number];
 
 export interface ExerciseEnrichment {
