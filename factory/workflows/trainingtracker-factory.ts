@@ -215,14 +215,13 @@ const dispatch = workflow(
 
 // Shared by the automatic trigger and the manual re-review; runs in the calling workflow's body.
 // `features` is fixed per workflow version, so older versions replay exactly the steps they journaled.
-type ReviewFeatures = { bodyCheck: boolean; fixFailingChecks: boolean; dispatchAfterMerge: boolean };
+type ReviewFeatures = { bodyCheck: boolean; mergeLoop: boolean };
 const BODY_FIX_ATTEMPTS = 2;
 const CHECK_FIX_ATTEMPTS = 2;
 
 const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewFeatures) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
-    const ref = { project: PROJECT, url: pr.url };
 
     const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
     const maxRounds: number = config.throttle.maxReviewRounds;
@@ -283,37 +282,19 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       }
     }
 
-    let standing = yield* pullRequests.wait("checks", ref, { until: "checks", timeout: "3 hours" });
-    if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
+    return yield* (features.mergeLoop ? mergeWithRework : mergeOnce)(pr, config);
+  });
 
-    // A red check goes back to rework before anyone is asked to merge.
-    for (let attempt = 1; features.fixFailingChecks && standing.value.checks === "failing" && attempt <= CHECK_FIX_ATTEMPTS; attempt++) {
-      const failing = yield* step(
-        `failing-checks-${attempt}`,
-        { returns: Schema.String },
-        // `gh pr checks` exits non-zero while a check fails, so `|| true` keeps its output.
-        run("sh", ["-c", `gh pr checks '${pr.url}' --json name,bucket,link --jq '.[] | select(.bucket == "fail") | .name + ": " + .link' || true`]),
-      );
-      const fixSpec = yield* step(
-        `load-check-fix-${attempt}`,
-        { returns: AgentSpec },
-        loadAgent("rework", {
-          prUrl: pr.url,
-          round: `CI ${attempt}`,
-          findings: `- These CI checks fail. Read their logs (\`gh run view <run-id> --log-failed\`), find the cause and fix it:\n${failing || "  (run `gh pr checks` to list them)"}`,
-        }),
-      );
-      const fix = yield* agent(`check-fix-${attempt}`, {
-        ...agentOptions(fixSpec),
-        returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
-      });
-      if (fix.value.outcome === "disputed") {
-        yield* step("escalate-check-dispute", { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
-        return yield* stop("rework disputed a failing check");
-      }
-      standing = yield* pullRequests.wait(`checks-after-fix-${attempt}`, ref, { until: "checks", timeout: "3 hours" });
-      if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
-    }
+type ReviewedPr = { url: string; title: string };
+type Merged = { merged: "auto" | "human"; risk: string };
+
+// v2's ending, kept step for step so its runs replay: one checks wait, one risk call, merge or hold.
+const mergeOnce = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }) =>
+  Effect.gen(function* () {
+    const number = prNumber(pr.url);
+    const ref = { project: PROJECT, url: pr.url };
+    const standing = yield* pullRequests.wait("checks", ref, { until: "checks", timeout: "3 hours" });
+    if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
 
     const checklist = JSON.parse(
       yield* step("checklist", { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
@@ -333,35 +314,129 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       checklist.eligible &&
       risk.value.level === "low" &&
       standing.value.checks === "passing";
-    let merged: "auto" | "human";
     if (autoMerge) {
       yield* step("auto-merge", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
-      merged = "auto";
-    } else {
-      const decision = yield* ask("merge", {
+      return { merged: "auto", risk: risk.value.level } as Merged;
+    }
+
+    const decision = yield* ask("merge", {
+      kind: "merge",
+      title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}`,
+      choices: ["merge", "hold"],
+      data: { pr: pr.url, risk: risk.value.level, checklist },
+      timeout: "14 days",
+    });
+    if (Option.isNone(decision) || decision.value.choice !== "merge") return yield* stop("held for a human");
+    yield* step("merge-pr", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
+    return { merged: "human", risk: risk.value.level } as Merged;
+  });
+
+const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String });
+
+// v3's ending. Each pass: wait for checks, send red ones to rework, rate the risk, then merge or ask.
+// The human can answer `rework` with a reason: it goes to a rework agent and the pass starts again.
+const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }) =>
+  Effect.gen(function* () {
+    const number = prNumber(pr.url);
+    const ref = { project: PROJECT, url: pr.url };
+    let merged: Merged | undefined;
+
+    for (let pass = 1; merged === undefined; pass++) {
+      let standing = yield* pullRequests.wait(`await-checks-${pass}`, ref, { until: "checks", timeout: "3 hours" });
+      if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
+
+      // A red check goes back to rework before anyone is asked to merge.
+      for (let attempt = 1; standing.value.checks === "failing" && attempt <= CHECK_FIX_ATTEMPTS; attempt++) {
+        const failing = yield* step(
+          `list-failing-${pass}-${attempt}`,
+          { returns: Schema.String },
+          // `gh pr checks` exits non-zero while a check fails, so `|| true` keeps its output.
+          run("sh", ["-c", `gh pr checks '${pr.url}' --json name,bucket,link --jq '.[] | select(.bucket == "fail") | .name + ": " + .link' || true`]),
+        );
+        const fixSpec = yield* step(
+          `load-check-fix-${pass}-${attempt}`,
+          { returns: AgentSpec },
+          loadAgent("rework", {
+            prUrl: pr.url,
+            round: `CI ${pass}.${attempt}`,
+            findings: `- These CI checks fail. Read their logs (\`gh run view <run-id> --log-failed\`), find the cause and fix it:\n${failing || "  (run `gh pr checks` to list them)"}`,
+          }),
+        );
+        const fix = yield* agent(`check-fix-${pass}-${attempt}`, { ...agentOptions(fixSpec), returns: reworkResult });
+        if (fix.value.outcome === "disputed") {
+          yield* step(`escalate-check-dispute-${pass}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+          return yield* stop("rework disputed a failing check");
+        }
+        standing = yield* pullRequests.wait(`recheck-${pass}-${attempt}`, ref, { until: "checks", timeout: "3 hours" });
+        if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
+      }
+
+      const checklist = JSON.parse(
+        yield* step(`checklist-${pass}`, { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
+      );
+      const riskSpec = yield* step(
+        `load-risk-${pass}`,
+        { returns: AgentSpec },
+        loadAgent("risk", { prUrl: pr.url, checklist: JSON.stringify(checklist, null, 2) }),
+      );
+      const risk = yield* agent(`risk-${pass}`, {
+        ...agentOptions(riskSpec),
+        returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
+      });
+
+      const autoMerge =
+        config.autoMerge.enabled &&
+        checklist.eligible &&
+        risk.value.level === "low" &&
+        standing.value.checks === "passing";
+      if (autoMerge) {
+        yield* step(`auto-merge-${pass}`, { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
+        merged = { merged: "auto", risk: risk.value.level };
+        break;
+      }
+
+      const decision = yield* ask(`ask-merge-${pass}`, {
         kind: "merge",
-        title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}`,
-        choices: ["merge", "hold"],
+        title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}. Pick rework and give a reason to send it back.`,
+        choices: ["merge", "rework", "hold"],
         data: { pr: pr.url, risk: risk.value.level, checklist },
         timeout: "14 days",
       });
-      if (Option.isNone(decision) || decision.value.choice !== "merge") return yield* stop("held for a human");
-      yield* step("merge-pr", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
-      merged = "human";
+      if (Option.isNone(decision) || decision.value.choice === "hold") return yield* stop("held for a human");
+      if (decision.value.choice === "merge") {
+        yield* step(`do-merge-${pass}`, { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
+        merged = { merged: "human", risk: risk.value.level };
+        break;
+      }
+
+      const feedback = decision.value.reason?.trim() || "No reason given: read the newest human comments on the PR and address them.";
+      yield* step(
+        `feedback-comment-${pass}`,
+        { returns: Schema.Void },
+        pullRequests.comment(ref, `<!-- factory:human-feedback pass=${pass} -->\n**Sent back by a human:** ${feedback}`),
+      );
+      const feedbackSpec = yield* step(
+        `load-feedback-rework-${pass}`,
+        { returns: AgentSpec },
+        loadAgent("rework", { prUrl: pr.url, round: `human ${pass}`, findings: `- ${feedback}` }),
+      );
+      const rework = yield* agent(`feedback-rework-${pass}`, { ...agentOptions(feedbackSpec), returns: reworkResult });
+      if (rework.value.outcome === "disputed") {
+        yield* step(`escalate-feedback-dispute-${pass}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+        return yield* stop("rework disputed the human's feedback");
+      }
     }
 
     // The merge may unblock the next ticket: dispatch now instead of at the next 10-minute tick.
-    if (features.dispatchAfterMerge) {
-      yield* step(
-        "dispatch-next",
-        { returns: Schema.String },
-        Effect.gen(function* () {
-          const started = yield* start(dispatch, { scheduledAt: new Date().toISOString() }, { key: `after-merge/${number}` });
-          return started.runId;
-        }),
-      );
-    }
-    return { merged, risk: risk.value.level };
+    yield* step(
+      "dispatch-next",
+      { returns: Schema.String },
+      Effect.gen(function* () {
+        const started = yield* start(dispatch, { scheduledAt: new Date().toISOString() }, { key: `after-merge/${number}` });
+        return started.runId;
+      }),
+    );
+    return merged;
   });
 
 const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: boolean) =>
@@ -408,8 +483,8 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 
 // Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
 // delete them once `t3 workflow list` shows none of theirs still open.
-const REVIEW_V2: ReviewFeatures = { bodyCheck: false, fixFailingChecks: false, dispatchAfterMerge: false };
-const REVIEW_V3: ReviewFeatures = { bodyCheck: true, fixFailingChecks: true, dispatchAfterMerge: true };
+const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false };
+const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, true);
 rereviewWorkflow(1, REVIEW_V2);
