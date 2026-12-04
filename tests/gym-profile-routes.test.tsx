@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import EditGymProfileRoute from "../app/gym-profiles/[id]";
 import GymProfilesRoute from "../app/gym-profiles/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
-import { GymProfilesScreen } from "../src/components/GymProfilesScreen";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
@@ -24,8 +23,15 @@ const withProfile = () => {
 };
 
 describe("Gym Profile routes", () => {
-  it("list route is the Gym Profiles screen", () => {
-    expect(GymProfilesRoute).toBe(GymProfilesScreen);
+  it("list route shows the saved Gym Profiles", async () => {
+    const { api } = withProfile();
+    await render(
+      <AppDataProvider api={api}>
+        <GymProfilesRoute />
+      </AppDataProvider>,
+    );
+    expect(screen.getByText(/^Garage/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Edit Garage" })).toBeTruthy();
   });
 
   it("edit route saves the changed Gym Profile and goes back", async () => {

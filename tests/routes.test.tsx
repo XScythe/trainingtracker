@@ -2,7 +2,9 @@ import { render, screen } from "@testing-library/react-native";
 import ExerciseDetailRoute from "../app/exercises/[id]";
 import ExerciseLibraryRoute from "../app/exercises/index";
 import RootLayout from "../app/_layout";
-import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
+import { AppDataProvider } from "../src/components/AppDataProvider";
+import { createAppDataApi } from "../src/data/api";
+import { openTestDatabase } from "../src/data/testing";
 
 jest.setTimeout(60000);
 
@@ -25,8 +27,29 @@ jest.mock("../src/components/ExerciseDetailScreen", () => {
 });
 
 describe("routes", () => {
-  it("exercises index route is the library screen", () => {
-    expect(ExerciseLibraryRoute).toBe(ExerciseLibraryScreen);
+  it("exercises index route lists the exercises", async () => {
+    const exercise = {
+      id: "squat",
+      name: "Barbell Squat",
+      equipment: "barbell",
+      level: null,
+      category: "strength",
+      primaryMuscles: ["quadriceps"],
+      secondaryMuscles: [],
+      instructions: [],
+      movementPattern: "squat" as const,
+      equipmentCategories: ["barbell" as const],
+      loadType: "external" as const,
+      unilateral: false,
+      cues: [],
+    };
+    const api = createAppDataApi(openTestDatabase(), [exercise]);
+    await render(
+      <AppDataProvider api={api}>
+        <ExerciseLibraryRoute />
+      </AppDataProvider>,
+    );
+    expect(screen.getByText("Barbell Squat")).toBeTruthy();
   });
 
   it("exercise detail route passes the id param to the screen", async () => {
