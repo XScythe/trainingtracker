@@ -7,12 +7,13 @@ import migrations from "../drizzle/migrations";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi } from "../src/data/api";
+import { exerciseImages } from "../src/data/exerciseImages";
 import { openAppDatabase } from "../src/data/client";
 
 export default function RootLayout() {
   const db = useMemo(() => openAppDatabase(), []);
   const { success, error } = useMigrations(db, migrations);
-  const api = useMemo(() => createAppDataApi(db), [db]);
+  const api = useMemo(() => createAppDataApi(db, undefined, exerciseImages), [db]);
 
   if (error) {
     return (
