@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverage generated="1796419030360" clover="3.2.0">
+  <project timestamp="1796419030360" name="All files">
+    <metrics statements="53" coveredstatements="52" conditionals="32" coveredconditionals="29" methods="29" coveredmethods="27" elements="114" coveredelements="108" complexity="0" loc="53" ncloc="53" packages="3" files="9" classes="9"/>
+    <package name="app">
+      <metrics statements="8" coveredstatements="8" conditionals="4" coveredconditionals="4" methods="4" coveredmethods="4"/>
+      <file name="_layout.tsx" path="/home/alexk/.t3/worktrees/trainingtracker/t3-c8a62317-01890600d9615245/app/_layout.tsx">
+        <metrics statements="7" coveredstatements="7" conditionals="4" coveredconditionals="4" methods="3" coveredmethods="3"/>
+        <line num="14" count="3" type="stmt"/>
+        <line num="15" count="3" type="stmt"/>
+        <line num="16" count="3" type="stmt"/>
+        <line num="18" count="3" type="cond" truecount="2" falsecount="0"/>
+        <line num="19" count="1" type="stmt"/>
+        <line num="25" count="2" type="cond" truecount="2" falsecount="0"/>
+        <line num="27" count="1" type="stmt"/>
+      </file>
+      <file name="index.tsx" path="/home/alexk/.t3/worktrees/trainingtracker/t3-c8a62317-01890600d9615245/app/index.tsx">
+        <metrics statements="1" coveredstatements="1" conditionals="0" coveredconditionals="0" methods="1" coveredmethods="1"/>
+        <line num="5" count="1" type="stmt"/>
+      </file>
+    </package>
+    <package name="app.exercises">
+      <metrics statements="2" coveredstatements="2" conditionals="0" coveredconditionals="0" methods="1" coveredmethods="1"/>
+      <file name="[id].tsx" path="/home/alexk/.t3/worktrees/trainingtracker/t3-c8a62317-01890600d9615245/app/exercises/[id].tsx">
+        <metrics statements="2" coveredstatements="2" conditionals="0" coveredconditionals="0" methods="1" coveredmethods="1"/>
+        <line num="5" count="1" type="stmt"/>
+        <line num="6" count="1" type="stmt"/>
+      </file>
+      <file name="index.tsx" path="/home/alexk/.t3/worktrees/trainingtracker/t3-c8a62317-01890600d9615245/app/exercises/index.tsx">
+        <metrics statements="0" coveredstatements="0" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0"/>
+      </file>
+    </package>
+    <package name="src.components">
+      <metrics statements="43" coveredstatements="42" conditionals="28" coveredconditionals="25" methods="24" coveredmethods="22"/>
+      <file name="AppDataProvider.tsx" path="/home/alexk/.t3/worktrees/trainingtracker/t3-c8a62317-01890600d9615245/src/components/AppDataProvider.tsx">
+        <metrics statements="5" coveredstatements="5" conditionals="2" coveredconditionals="1" methods="2" coveredmethods="2"/>
+        <line num="4" count="3" type="stmt"/>
+        <line num="7" count="6" type="stmt"/>
+        <line num="11" count="14" type="stmt"/>
+        <line num="12" count="14" type="cond" truecount="1" falsecount="1"/>
+        <line num="13" count="14" type="stmt"/>
+      </file>
+      <file name="ExerciseDetailScreen.tsx" path="/home/alexk/.t3/worktrees/trainingtracker/t3-c8a62317-01890600d9615245/src/components/ExerciseDetailScreen.tsx">
+        <metrics statements="5" coveredstatements="4" conditionals="8" coveredconditionals="6" methods="2" coveredmethods="2"/>
+        <line num="6" count="2" type="stmt"/>
+        <line num="7" count="2" type="cond" truecount="1" falsecount="1"/>
+        <line num="8" count="0" type="stmt"/>
+        <line num="14" count="2" type="stmt"/>
+        <line num="26" count="3" type="stmt"/>
+      </file>
+      <file name="ExerciseImageLoop.tsx" path="/home/alexk/.t3/worktrees/trainingtracker/t3-c8a62317-01890600d9615245/src/components/ExerciseImageLoop.tsx">
+        <metrics statements="8" coveredstatements="8" conditionals="4" coveredconditionals="4" methods="5" coveredmethods="3"/>
+        <line num="6" count="2" type="stmt"/>
+        <line num="7" count="2" type="stmt"/>
+        <line num="9" count="2" type="stmt"/>
+        <line num="10" count="2" type="cond" truecount="2" falsecount="0"/>
+        <line num="11" count="1" type="stmt"/>
+        <line num="12" count="1" type="stmt"/>
+        <line num="15" count="2" type="cond" truecount="2" falsecount="0"/>
+        <line num="16" count="1" type="stmt"/>
+      </file>
+      <file name="ExerciseLibraryScreen.tsx" path="/home/alexk/.t3/worktrees/trainingtracker/t3-c8a62317-01890600d9615245/src/components/ExerciseLibraryScreen.tsx">
+        <metrics statements="14" coveredstatements="14" conditionals="8" coveredconditionals="8" methods="8" coveredmethods="8"/>
+        <line num="17" count="12" type="stmt"/>
+        <line num="20" count="36" type="stmt"/>
+        <line num="21" count="36" type="stmt"/>
+        <line num="27" count="3" type="cond" truecount="2" falsecount="0"/>
+        <line num="39" count="6" type="stmt"/>
+        <line num="40" count="6" type="stmt"/>
+        <line num="41" count="6" type="stmt"/>
+        <line num="42" count="6" type="stmt"/>
+        <line num="43" count="6" type="stmt"/>
+        <line num="44" count="6" type="stmt"/>
+        <line num="45" count="6" type="stmt"/>
+        <line num="49" count="6" type="stmt"/>
+        <line num="64" count="18" type="stmt"/>
+        <line num="69" count="12" type="stmt"/>
+      </file>
+      <file name="UnitsGate.tsx" path="/home/alexk/.t3/worktrees/trainingtracker/t3-c8a62317-01890600d9615245/src/components/UnitsGate.tsx">
+        <metrics statements="11" coveredstatements="11" conditionals="6" coveredconditionals="6" methods="7" coveredmethods="7"/>
+        <line num="7" count="3" type="stmt"/>
+        <line num="8" count="3" type="stmt"/>
+        <line num="13" count="6" type="stmt"/>
+        <line num="17" count="1" type="stmt"/>
+        <line num="26" count="1" type="stmt"/>
+        <line num="36" count="4" type="stmt"/>
+        <line num="37" count="4" type="stmt"/>
+        <line num="39" count="4" type="cond" truecount="2" falsecount="0"/>
+        <line num="40" count="2" type="stmt"/>
+        <line num="43" count="1" type="stmt"/>
+        <line num="44" count="1" type="stmt"/>
+      </file>
+    </package>
+  </project>
+</coverage>

@@ -11,7 +11,7 @@ export default defineConfig({
       reporter: ["text-summary", "text"],
       thresholds: {
         "src/domain/**": { lines: 90, branches: 90 },
-        "src/data/**": { lines: 80 },
+        "src/data/**": { lines: 80, branches: 80 },
       },
     },
   },
