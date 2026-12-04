@@ -12,7 +12,7 @@ appId: app.trainingtracker
 - hideKeyboard
 - tapOn:
     text: "Barbell Squat"
-    index: 0
+    index: 1
 - assertVisible: "Instructions"
 - assertVisible: "Primary muscles"
 - takeScreenshot: exercise-detail
