@@ -40,7 +40,7 @@ The **retro gate** spends nothing unless something failed: `metrics.ts` (free) m
 
 Every accelerator here has a brake, and the throttle starts closed:
 
-- **Automated checks**: lint, typecheck and tests run on the VM before every push; GitHub Actions runs the Maestro flows and the APK build.
+- **Automated checks**: lint, typecheck and tests run on the VM before every push. PRs stay drafts while the review loop runs, so rework pushes start no GitHub Actions; the review run marks the PR ready when review is done, and only then do `check` and the Maestro journey run (a newer push cancels the run it supersedes). Open factory PRs by hand as drafts too, and don't push to a PR while its review run is active: send changes through the run's escalation or merge question instead.
 - **Automated review**: a separate run, on a different model family, reads the diff cold.
 - **Human review**: auto-merge ships **disabled** (`autoMerge.enabled: false`). Turn it on after `enableAfterCleanPrs` PRs have merged with no human fix, and after review re-runs on heads pushed by a CI fix or a human-feedback rework (today those reach the merge question without another reviewer round); even then it only merges PRs that pass the deterministic checklist (no protected paths, ≤ `maxChangedLines`, checks green) **and** the risk agent's "low".
 - One implementation at a time (`maxParallelImplementations: 1`); raise it once runs stop colliding.

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const {
-  workflow, step, agent, ask, stop, skip, title, subject, tags,
+  workflow, step, agent, ask, sleep, stop, skip, title, subject, tags,
   start, runs, store, every, daily, issues, pullRequests, Issue, PullRequest, Tick,
 } = T3;
 
@@ -229,6 +229,8 @@ type ReviewFeatures = {
   verifyRounds: boolean;
   /** Small PRs outside protected paths get one round on the cheaper reviewer model. */
   lightReview: boolean;
+  /** PRs stay drafts (no CI) through review; the run marks them ready once review is done. */
+  draftUntilReviewed: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
@@ -386,6 +388,12 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       }
     }
 
+    if (features.draftUntilReviewed) {
+      // Review is done: CI runs from here on (check.yml and maestro.yml skip draft PRs).
+      yield* step("mark-ready", { returns: Schema.String }, run("sh", ["-c", `gh pr ready '${pr.url}' 2>&1 || true`]));
+      // Give GitHub time to register the new check runs before waiting on them.
+      yield* sleep("ci-registers", "90 seconds");
+    }
     return yield* (features.mergeLoop ? mergeWithRework(pr, config, { note: reviewNote, passed: reviewPassed }) : mergeOnce(pr, config));
   });
 
@@ -594,9 +602,9 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 
 // Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
 // delete them once `t3 workflow list` shows none of theirs still open.
-const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false };
-const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false };
-const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true };
+const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false };
+const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false };
+const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, true);
