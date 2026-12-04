@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from "node:child_process";
 
-export type Check = { name: string; command: string[] };
+type Check = { name: string; command: string[] };
 
-export type CheckResult = { name: string; command: string[]; code: number; output: string; ms: number };
+type CheckResult = { name: string; command: string[]; code: number; output: string; ms: number };
 
 const OUTPUT_CAP_LINES = 40;
 
@@ -22,9 +22,10 @@ export const checkEnv = (env: Record<string, string | undefined> = process.env, 
   return clean;
 };
 
-export const fullChecks: Check[] = [
+const fullChecks: Check[] = [
   { name: "lint", command: ["bun", "run", "lint"] },
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
+  { name: "knip", command: ["bun", "run", "knip"] },
   { name: "format", command: ["bun", "run", "format:check"] },
   { name: "vitest", command: ["bun", "run", "vitest", "run"] },
   { name: "jest", command: ["bun", "run", "jest"] },
@@ -47,7 +48,7 @@ const changedFiles = () => {
   ];
 };
 
-export const quickChecks = (files: string[]): Check[] => {
+const quickChecks = (files: string[]): Check[] => {
   const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
   const checks: Check[] = [];
   if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "eslint", "--no-warn-ignored", ...lintable] });
@@ -60,13 +61,13 @@ export const quickChecks = (files: string[]): Check[] => {
   return checks;
 };
 
-export const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {
+const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {
   const lines = output.trimEnd().split("\n");
   if (lines.length <= maxLines) return lines.join("\n");
   return [...lines.slice(0, maxLines), `... ${lines.length - maxLines} more lines hidden`].join("\n");
 };
 
-export const runCheck = (check: Check): Promise<CheckResult> =>
+const runCheck = (check: Check): Promise<CheckResult> =>
   new Promise((resolve) => {
     const start = Date.now();
     let output = "";
@@ -77,7 +78,7 @@ export const runCheck = (check: Check): Promise<CheckResult> =>
     child.on("close", (code) => resolve({ ...check, code: code ?? 1, output, ms: Date.now() - start }));
   });
 
-export const report = (results: CheckResult[], totalMs: number): { text: string; ok: boolean } => {
+const report = (results: CheckResult[], totalMs: number): { text: string; ok: boolean } => {
   const failed = results.filter((r) => r.code !== 0);
   const parts: string[] = [];
   for (const r of failed) {
@@ -89,7 +90,7 @@ export const report = (results: CheckResult[], totalMs: number): { text: string;
   return { text: parts.join("\n\n"), ok: failed.length === 0 };
 };
 
-export const main = async (quick: boolean) => {
+const main = async (quick: boolean) => {
   const checks = quick ? quickChecks(changedFiles()) : fullChecks;
   const start = Date.now();
   const results = await Promise.all(checks.map(runCheck));

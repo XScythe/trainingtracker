@@ -3,6 +3,7 @@ import { Text } from "react-native";
 import { useAppData } from "../../src/components/AppDataProvider";
 import { GymProfileEditor } from "../../src/components/GymProfileEditor";
 
+/** @public Consumed by expo-router. */
 export default function EditGymProfileRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const api = useAppData();
