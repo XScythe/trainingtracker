@@ -5,7 +5,8 @@ import path from "node:path";
 import { describe, expect, test } from "bun:test";
 
 const root = path.resolve(__dirname, "../..");
-const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+// Hooks export GIT_DIR and friends; fixtures must not inherit them or they would act on the real repo.
+const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
 
 const makeCheckout = (hooksPath?: string) => {

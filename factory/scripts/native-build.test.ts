@@ -19,7 +19,8 @@ describe("native build trigger", () => {
 });
 
 const cli = path.resolve(__dirname, "../../scripts/native-build.ts");
-const isolatedEnv = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+// Hooks export GIT_DIR and friends; fixtures must not inherit them or they would act on the real repo.
+const isolatedEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv, encoding: "utf8" }).trim();
 
