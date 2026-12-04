@@ -1,2 +1,0 @@
-#!/usr/bin/env bash
-exec "$(git rev-parse --show-toplevel)/node_modules/.bin/lefthook" run pre-push

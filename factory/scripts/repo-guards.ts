@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { withoutGitEnv } from "../../scripts/check";
 
 export type Allowlist = { sizeAllowlist: { path: string; reason: string }[] };
 export type Limits = { maxFileBytes: number; maxAssetsBytes: number };
@@ -49,12 +50,12 @@ export const checkPersonalData = (files: FileInfo[]): string[] => {
 };
 
 const gitZ = (root: string, args: string[]): string[] => {
-  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
+  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28, env: withoutGitEnv(process.env) });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
   return r.stdout.split("\0").filter(Boolean);
 };
 
-const blob = (root: string, oid: string) => spawnSync("git", ["-C", root, "cat-file", "blob", oid], { maxBuffer: 1 << 28 }).stdout;
+const blob = (root: string, oid: string) => spawnSync("git", ["-C", root, "cat-file", "blob", oid], { maxBuffer: 1 << 28, env: withoutGitEnv(process.env) }).stdout;
 
 const MAX_TEXT = 5_000_000;
 
@@ -73,7 +74,9 @@ export const snapshot = (root: string, stagedOnly = false): Snapshot => {
       const data = blob(root, e.oid);
       return { path: e.path, bytes: data.length, text: () => (data.length > MAX_TEXT ? "" : data.toString("utf8")) };
     });
-  const diverged = [...new Set([...gitZ(root, ["diff", "-z", "--name-only"]), ...gitZ(root, ["ls-files", "-z", "--others", "--exclude-standard"])])];
+  const diverged = stagedOnly
+    ? []
+    : [...new Set([...gitZ(root, ["diff", "-z", "--name-only"]), ...gitZ(root, ["ls-files", "-z", "--others", "--exclude-standard"])])];
   const working: FileInfo[] = diverged
     .filter((p) => fs.existsSync(path.join(root, p)) && fs.statSync(path.join(root, p)).isFile())
     .map((p) => {

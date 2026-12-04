@@ -1,12 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { withoutGitEnv } from "../../scripts/check";
 import { checkPersonalData, checkSizes, runGuards } from "./repo-guards";
 
 const none = { sizeAllowlist: [] };
 const limits = { maxFileBytes: 100, maxAssetsBytes: 150 };
+const cleanEnv = () => withoutGitEnv(process.env);
 
 describe("size guard", () => {
   test("fails on a file over the limit", () => {
@@ -43,7 +45,7 @@ describe("personal data guard", () => {
 describe("guards read what Git would commit", () => {
   const repo = () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "guards-"));
-    const git = (...a: string[]) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8" });
+    const git = (...a: string[]) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8", env: cleanEnv() });
     git("init", "-q");
     git("config", "user.email", "t@t");
     git("config", "user.name", "t");
@@ -125,8 +127,55 @@ describe("guards read what Git would commit", () => {
     git("add", "harmless.txt");
     write("factory/repo-guards.json", "{");
     const script = path.resolve(__dirname, "repo-guards.ts");
-    const run = (...a: string[]) => spawnSync("bun", [script, ...a], { cwd: root, encoding: "utf8" });
+    const run = (...a: string[]) => spawnSync("bun", [script, ...a], { cwd: root, encoding: "utf8", env: cleanEnv() });
     expect(run("--staged").status).toBe(0);
     expect(run().status).not.toBe(0);
+  });
+  test("staged-only mode never touches unstaged or untracked paths", () => {
+    const { root, git, write } = repo();
+    write("harmless.txt", "ok");
+    git("add", "harmless.txt");
+    write("autosave.tmp", "x");
+    const stat = spyOn(fs, "statSync");
+    const exists = spyOn(fs, "existsSync");
+    try {
+      expect(runGuards(root, true)).toEqual([]);
+      const touched = [...stat.mock.calls, ...exists.mock.calls].map((c) => String(c[0]));
+      expect(touched.some((p) => p.includes("autosave.tmp"))).toBe(false);
+    } finally {
+      stat.mockRestore();
+      exists.mockRestore();
+    }
+  });
+  test("inherited repository-selecting Git variables do not reach the temporary repos", () => {
+    const outer = fs.mkdtempSync(path.join(os.tmpdir(), "outer-"));
+    const clean = { ...cleanEnv(), GIT_AUTHOR_NAME: "o", GIT_AUTHOR_EMAIL: "o@o", GIT_COMMITTER_NAME: "o", GIT_COMMITTER_EMAIL: "o@o" };
+    const og = (...a: string[]) => execFileSync("git", ["-C", outer, ...a], { encoding: "utf8", env: clean });
+    og("init", "-q");
+    fs.writeFileSync(path.join(outer, "o.txt"), "o");
+    og("add", "o.txt");
+    og("commit", "-qm", "outer");
+    fs.writeFileSync(path.join(outer, "staged.txt"), "s");
+    og("add", "staged.txt");
+    const snap = () => [og("rev-parse", "HEAD"), og("ls-files", "--stage"), fs.readFileSync(path.join(outer, ".git/config"), "utf8")];
+    const before = snap();
+    const saved = { ...process.env };
+    Object.assign(process.env, { GIT_DIR: path.join(outer, ".git"), GIT_WORK_TREE: outer, GIT_INDEX_FILE: path.join(outer, ".git/index") });
+    try {
+      const { root, git, write } = repo();
+      write("harmless.txt", "ok");
+      git("add", "harmless.txt");
+      git("commit", "-qm", "init");
+      write("more.txt", "m");
+      git("add", "more.txt");
+      expect(runGuards(root, true)).toEqual([]);
+      const script = path.resolve(__dirname, "repo-guards.ts");
+      const cli = spawnSync("bun", [script, "--staged"], { cwd: root, encoding: "utf8", env: cleanEnv() });
+      expect(cli.status).toBe(0);
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+      Object.assign(process.env, saved);
+    }
+    expect(snap()).toEqual(before);
   });
 });

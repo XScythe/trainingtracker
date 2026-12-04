@@ -13,11 +13,16 @@ const tryRun = (...args) => {
 
 if (!tryRun("rev-parse", "--git-dir")) process.exit(0);
 
-const hooksPath = tryRun("config", "--get", "core.hooksPath");
-if (hooksPath === ".githooks") {
-  // The factory clone: tracked hooks in .githooks run the lefthook jobs, nothing to install.
-  process.exit(0);
+// An earlier factory setup pointed this clone's own core.hooksPath at .githooks or an empty directory, which skips the hooks.
+const localHooksPath = tryRun("config", "--local", "--get", "core.hooksPath");
+if (localHooksPath) {
+  const top = run("rev-parse", "--show-toplevel");
+  const dir = path.resolve(top, localHooksPath);
+  const empty = !fs.existsSync(dir) || (fs.statSync(dir).isDirectory() && fs.readdirSync(dir).length === 0);
+  if (empty) tryRun("config", "--local", "--unset-all", "core.hooksPath");
 }
+
+const hooksPath = tryRun("config", "--get", "core.hooksPath");
 if (hooksPath) {
   console.warn(`install-hooks: core.hooksPath is set (${hooksPath}); not installing. Run "bun run check" before pushing.`);
   process.exit(0);
