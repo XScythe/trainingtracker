@@ -215,8 +215,9 @@ const dispatch = workflow(
 
 // Shared by the automatic trigger and the manual re-review; runs in the calling workflow's body.
 // `features` is fixed per workflow version, so older versions replay exactly the steps they journaled.
-type ReviewFeatures = { bodyCheck: boolean; dispatchAfterMerge: boolean };
+type ReviewFeatures = { bodyCheck: boolean; fixFailingChecks: boolean; dispatchAfterMerge: boolean };
 const BODY_FIX_ATTEMPTS = 2;
+const CHECK_FIX_ATTEMPTS = 2;
 
 const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewFeatures) =>
   Effect.gen(function* () {
@@ -282,8 +283,37 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       }
     }
 
-    const standing = yield* pullRequests.wait("checks", ref, { until: "checks", timeout: "3 hours" });
+    let standing = yield* pullRequests.wait("checks", ref, { until: "checks", timeout: "3 hours" });
     if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
+
+    // A red check goes back to rework before anyone is asked to merge.
+    for (let attempt = 1; features.fixFailingChecks && standing.value.checks === "failing" && attempt <= CHECK_FIX_ATTEMPTS; attempt++) {
+      const failing = yield* step(
+        `failing-checks-${attempt}`,
+        { returns: Schema.String },
+        // `gh pr checks` exits non-zero while a check fails, so `|| true` keeps its output.
+        run("sh", ["-c", `gh pr checks '${pr.url}' --json name,bucket,link --jq '.[] | select(.bucket == "fail") | .name + ": " + .link' || true`]),
+      );
+      const fixSpec = yield* step(
+        `load-check-fix-${attempt}`,
+        { returns: AgentSpec },
+        loadAgent("rework", {
+          prUrl: pr.url,
+          round: `CI ${attempt}`,
+          findings: `- These CI checks fail. Read their logs (\`gh run view <run-id> --log-failed\`), find the cause and fix it:\n${failing || "  (run `gh pr checks` to list them)"}`,
+        }),
+      );
+      const fix = yield* agent(`check-fix-${attempt}`, {
+        ...agentOptions(fixSpec),
+        returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+      });
+      if (fix.value.outcome === "disputed") {
+        yield* step("escalate-check-dispute", { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+        return yield* stop("rework disputed a failing check");
+      }
+      standing = yield* pullRequests.wait(`checks-after-fix-${attempt}`, ref, { until: "checks", timeout: "3 hours" });
+      if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
+    }
 
     const checklist = JSON.parse(
       yield* step("checklist", { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
@@ -378,8 +408,8 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 
 // Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
 // delete them once `t3 workflow list` shows none of theirs still open.
-const REVIEW_V2: ReviewFeatures = { bodyCheck: false, dispatchAfterMerge: false };
-const REVIEW_V3: ReviewFeatures = { bodyCheck: true, dispatchAfterMerge: true };
+const REVIEW_V2: ReviewFeatures = { bodyCheck: false, fixFailingChecks: false, dispatchAfterMerge: false };
+const REVIEW_V3: ReviewFeatures = { bodyCheck: true, fixFailingChecks: true, dispatchAfterMerge: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, true);
 rereviewWorkflow(1, REVIEW_V2);
