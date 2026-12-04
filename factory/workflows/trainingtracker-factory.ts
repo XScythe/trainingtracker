@@ -4,7 +4,8 @@
 // both read inside steps so every run journals the exact brief it used.
 // Bump a workflow's `version` whenever its body changes (T3 replays journals by step name).
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const {
@@ -156,7 +157,9 @@ workflow(
 
 const Ticket = Schema.Struct({ number: Schema.Number, url: Schema.String, title: Schema.String });
 
-const implement = workflow(
+// v2: the agent pushes a branch and hands back the PR text; the workflow opens the PR as a draft itself,
+// so a factory PR never starts CI before review. v1 stays registered, untriggered, until its runs finish.
+workflow(
   "tt-implement",
   { version: 1, payload: Ticket },
   Effect.fn(function* (ticket) {
@@ -183,6 +186,53 @@ const implement = workflow(
     }
     // The PR's own `tt-review` run starts from the pullRequests.opened trigger.
     return { prUrl: built.value.prUrl };
+  }),
+);
+
+
+const Handoff = Schema.Struct({
+  branch: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  body: Schema.String,
+  summary: Schema.String,
+});
+
+const implement = workflow(
+  "tt-implement",
+  { version: 2, payload: Ticket },
+  Effect.fn(function* (ticket) {
+    yield* title(`Implement #${ticket.number} ${ticket.title}`);
+    yield* subject(ticket.url);
+    yield* tags(["factory", "implement"]);
+
+    yield* step("claim", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--add-assignee", "@me"]));
+
+    const spec = yield* step(
+      "load-implementer",
+      { returns: AgentSpec },
+      loadAgent("implementer", { issueUrl: ticket.url, issueNumber: ticket.number }),
+    );
+    const built = yield* agent.try("implement", { ...agentOptions(spec), issue: { project: PROJECT, url: ticket.url }, returns: Handoff });
+
+    if (built.outcome === "failed" || built.value.branch === null) {
+      yield* step("release", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--remove-assignee", "@me"]));
+      return yield* stop(built.outcome === "failed" ? `implementer failed: ${built.reason}` : "escalated to a human");
+    }
+    const handoff = built.value;
+    // Opens the draft PR, or returns the one already open for the branch (a retried step must not open two).
+    const prUrl = yield* step(
+      "open-pr",
+      { returns: Schema.String },
+      Effect.gen(function* () {
+        const existing = yield* run("gh", ["pr", "list", "--head", handoff.branch!, "--state", "open", "--json", "url", "--jq", ".[0].url // empty"]);
+        if (existing !== "") return existing;
+        const file = join(tmpdir(), `tt-pr-${ticket.number}-${Date.now()}.md`);
+        yield* Effect.try({ try: () => writeFileSync(file, handoff.body), catch: (error) => new Error(String(error)) });
+        return yield* run("gh", ["pr", "create", "--draft", "--head", handoff.branch!, "--base", "main", "--title", handoff.title, "--body-file", file]);
+      }),
+    );
+    // The PR's own `tt-review` run starts from the pullRequests.opened trigger.
+    return { prUrl };
   }),
 );
 
@@ -253,6 +303,10 @@ type ReviewFeatures = {
   pauseGate: boolean;
   /** The run turns the PR into a draft first and cancels its running PR checks, whatever the PR was opened as. */
   draftAtStart: boolean;
+  /** v7: convert a PR a human opened as non-draft, without cancelling anything (factory PRs open as drafts). */
+  convertToDraft: boolean;
+  /** v7: a PR that conflicts with main goes to rework (merge main in, regenerate bun.lock) before CI and before merging. */
+  resolveConflicts: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
@@ -263,10 +317,42 @@ const verifyScope = (sha: string) =>
 const BODY_FIX_ATTEMPTS = 2;
 const CHECK_FIX_ATTEMPTS = 2;
 
+// Sends a PR that conflicts with main to rework, then waits for GitHub to see it mergeable. Names steps `${tag}-…`.
+const resolveConflicts = (pr: { url: string }, tag: string) =>
+  Effect.gen(function* () {
+    // GitHub computes mergeability lazily: ask a few times until it is no longer UNKNOWN.
+    const mergeable = () =>
+      run("sh", ["-c", `for i in 1 2 3 4 5 6; do m=$(gh pr view '${pr.url}' --json mergeable --jq .mergeable); [ "$m" != UNKNOWN ] && break; sleep 10; done; echo "$m"`]);
+    const before = yield* step(`${tag}-mergeable`, { returns: Schema.String }, mergeable());
+    if (before !== "CONFLICTING") return false;
+    const spec = yield* step(
+      `${tag}-conflict-brief`,
+      { returns: AgentSpec },
+      loadAgent("rework", {
+        prUrl: pr.url,
+        round: `conflicts ${tag}`,
+        findings:
+          "- The PR conflicts with `main`. Merge `origin/main` into the branch and resolve the conflicts, keeping both sides' intent. Never hand-merge `bun.lock`: take main's and run `bun install` to regenerate it. Run the full check, commit the merge and push.",
+      }),
+    );
+    const fix = yield* agent(`${tag}-conflict-fix`, {
+      ...agentOptions(spec),
+      returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+    });
+    if (fix.value.outcome === "disputed") {
+      yield* step(`${tag}-conflict-escalate`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+      return yield* stop("rework could not resolve conflicts with main");
+    }
+    return true;
+  });
+
 const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewFeatures) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
     if (features.pauseGate) yield* waitWhilePaused;
+    if (features.convertToDraft) {
+      yield* step("to-draft", { returns: Schema.String }, run("sh", ["-c", `gh pr ready '${pr.url}' --undo 2>&1 || true`]));
+    }
     if (features.draftAtStart) {
       yield* step(
         "make-draft",
@@ -426,13 +512,16 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       }
     }
 
+    // Resolve conflicts while the PR is still a draft, so CI runs once on the merged result.
+    if (features.resolveConflicts) yield* resolveConflicts(pr, "pre-ready");
+
     if (features.draftUntilReviewed) {
       // Review is done: CI runs from here on (check.yml and maestro.yml skip draft PRs).
       yield* step("mark-ready", { returns: Schema.String }, run("sh", ["-c", `gh pr ready '${pr.url}' 2>&1 || true`]));
       // Give GitHub time to register the new check runs before waiting on them.
       yield* sleep("ci-registers", "90 seconds");
     }
-    return yield* (features.mergeLoop ? mergeWithRework(pr, config, { note: reviewNote, passed: reviewPassed, humanAgent }) : mergeOnce(pr, config));
+    return yield* (features.mergeLoop ? mergeWithRework(pr, config, { note: reviewNote, passed: reviewPassed, humanAgent, resolveConflicts: features.resolveConflicts }) : mergeOnce(pr, config));
   });
 
 type ReviewedPr = { url: string; title: string };
@@ -486,7 +575,7 @@ const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "dispute
 // v3's ending. Each pass: wait for checks, send red ones to rework, rate the risk, then merge or ask.
 // The human can answer `rework` with a reason: it goes to a rework agent and the pass starts again.
 // `review.passed` is false when a human skipped review or a light review's findings were never re-reviewed.
-const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }, review: { note: string; passed: boolean; humanAgent: string }) =>
+const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }, review: { note: string; passed: boolean; humanAgent: string; resolveConflicts: boolean }) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
     const ref = { project: PROJECT, url: pr.url };
@@ -540,6 +629,9 @@ const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean
         returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
       });
 
+      // Main may have moved while checks ran (parallel tickets): resolve, then go round again for fresh checks.
+      if (review.resolveConflicts && (yield* resolveConflicts(pr, `pass-${pass}`))) continue;
+
       const autoMerge =
         config.autoMerge.enabled &&
         review.passed &&
@@ -561,6 +653,7 @@ const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean
       });
       if (Option.isNone(decision) || decision.value.choice === "hold") return yield* stop("held for a human");
       if (decision.value.choice === "merge") {
+        if (review.resolveConflicts && (yield* resolveConflicts(pr, `merge-${pass}`))) continue;
         yield* step(`do-merge-${pass}`, { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
         merged = { merged: "human", risk: risk.value.level };
         break;
@@ -604,7 +697,7 @@ const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: bo
       payload: PullRequest,
       triggers: triggered ? [pullRequests.opened({ project: PROJECT })] : [],
       asks: { merge: "Merge decision", escalation: "Review escalation" },
-      concurrency: 2,
+      concurrency: 3,
     },
     Effect.fn(function* (pr) {
       yield* title(`Review: ${pr.title}`);
@@ -623,7 +716,7 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
       version,
       payload: Schema.Struct({ url: Schema.String, title: Schema.String }),
       asks: { merge: "Merge decision", escalation: "Review escalation" },
-      concurrency: 2,
+      concurrency: 3,
     },
     Effect.fn(function* (pr) {
       yield* title(`Re-review: ${pr.title}`);
@@ -640,21 +733,24 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 
 // Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
 // delete them once `t3 workflow list` shows none of theirs still open.
-const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, draftAtStart: false };
-const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, draftAtStart: false };
-const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true, pauseGate: false, draftAtStart: false };
-const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true };
+const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, draftAtStart: false, convertToDraft: false, resolveConflicts: false };
+const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, draftAtStart: false, convertToDraft: false, resolveConflicts: false };
+const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true, pauseGate: false, draftAtStart: false, convertToDraft: false, resolveConflicts: false };
+const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true, convertToDraft: false, resolveConflicts: false };
 const REVIEW_V6: ReviewFeatures = { ...REVIEW_V5, draftAtStart: true };
+const REVIEW_V7: ReviewFeatures = { ...REVIEW_V5, convertToDraft: true, resolveConflicts: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
 reviewWorkflow(5, REVIEW_V5, false);
-reviewWorkflow(6, REVIEW_V6, true);
+reviewWorkflow(6, REVIEW_V6, false);
+reviewWorkflow(7, REVIEW_V7, true);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
 rereviewWorkflow(4, REVIEW_V5);
 rereviewWorkflow(5, REVIEW_V6);
+rereviewWorkflow(6, REVIEW_V7);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
