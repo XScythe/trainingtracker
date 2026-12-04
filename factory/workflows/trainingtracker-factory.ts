@@ -213,19 +213,9 @@ workflow(
 
 // ---------- Review → rework → risk → merge, for every opened PR ----------
 
-workflow(
-  "tt-review",
-  {
-    version: 1,
-    payload: PullRequest,
-    triggers: [pullRequests.opened({ project: PROJECT })],
-    asks: { merge: "Merge decision" },
-    concurrency: 2,
-  },
-  Effect.fn(function* (pr) {
-    yield* title(`Review: ${pr.title}`);
-    yield* subject(pr);
-    yield* tags(["factory", "review"]);
+// Shared by the automatic trigger and the manual re-review; runs in the calling workflow's body.
+const reviewPullRequest = (pr: { url: string; title: string }) =>
+  Effect.gen(function* () {
     const number = prNumber(pr.url);
     const ref = { project: PROJECT, url: pr.url };
 
@@ -303,6 +293,45 @@ workflow(
     if (Option.isNone(decision) || decision.value.choice !== "merge") return yield* stop("held for a human");
     yield* step("merge", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
     return { merged: "human", risk: risk.value.level };
+  });
+
+workflow(
+  "tt-review",
+  {
+    version: 2,
+    payload: PullRequest,
+    triggers: [pullRequests.opened({ project: PROJECT })],
+    asks: { merge: "Merge decision" },
+    concurrency: 2,
+  },
+  Effect.fn(function* (pr) {
+    yield* title(`Review: ${pr.title}`);
+    yield* subject(pr);
+    yield* tags(["factory", "review"]);
+    return yield* reviewPullRequest(pr);
+  }),
+);
+
+// Manual re-review after a human unblocks an escalated PR:
+// t3 workflow start tt-rereview --key pr/<n>/<attempt> --input '{"url":"<pr url>","title":"<title>"}'
+workflow(
+  "tt-rereview",
+  {
+    version: 1,
+    payload: Schema.Struct({ url: Schema.String, title: Schema.String }),
+    asks: { merge: "Merge decision" },
+    concurrency: 2,
+  },
+  Effect.fn(function* (pr) {
+    yield* title(`Re-review: ${pr.title}`);
+    yield* subject(pr.url);
+    yield* tags(["factory", "review"]);
+    yield* step(
+      "unescalate",
+      { returns: Schema.String },
+      run("sh", ["-c", `gh pr edit '${pr.url}' --remove-label ready-for-human || true`]),
+    );
+    return yield* reviewPullRequest(pr);
   }),
 );
 
