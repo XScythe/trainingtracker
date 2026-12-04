@@ -75,7 +75,7 @@ export function ExerciseLibraryScreen() {
         ListEmptyComponent={<Text className="py-4 text-gray-600">No exercises match.</Text>}
         renderItem={({ item }) => (
           <Link href={{ pathname: "/exercises/[id]", params: { id: item.id } }} asChild>
-            <Pressable accessibilityRole="link" className="border-b border-gray-200 py-3">
+            <Pressable testID="exercise-row" accessibilityRole="link" className="border-b border-gray-200 py-3">
               <Text className="text-base">{item.name}</Text>
               <Text className="text-sm text-gray-600">
                 {item.primaryMuscles.join(", ")}

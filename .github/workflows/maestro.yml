@@ -1,13 +1,14 @@
 name: maestro
 on:
-  # On main the journey only refreshes the Gradle and AVD caches PRs read from: when their inputs change, and weekly
-  # (GitHub evicts caches unused for 7 days). PRs already ran the journey before merging.
+  # On main the journey only refreshes the APK, Gradle and AVD caches PRs read from: when their inputs change, and
+  # weekly (GitHub evicts caches unused for 7 days). PRs already ran the journey before merging.
   push:
     branches: [main]
     paths:
       - "package.json"
       - "bun.lock"
       - "app.json"
+      - "assets/**"
       - ".github/workflows/maestro.yml"
   schedule:
     - cron: "17 3 * * 1"
@@ -25,6 +26,7 @@ on:
       - "metro.config.js"
       - "package.json"
       - "bun.lock"
+      - "scripts/ci/**"
       - ".github/workflows/maestro.yml"
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
@@ -34,7 +36,7 @@ jobs:
     # Draft PRs are still in factory review; the emulator journey runs once they are ready.
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -47,13 +49,43 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      # The APK's native code and bundled images: when both match a cached APK, only the JS bundle is rebuilt.
+      - name: Native key
+        id: native
+        run: |
+          fingerprint=$(node node_modules/@expo/fingerprint/bin/cli.js fingerprint:generate --platform android | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).hash')
+          media=$(git ls-files -s | grep -E '\.(png|jpe?g|webp|gif|ttf|otf)$' | sha256sum | cut -c1-16)
+          echo "key=journey-apk-v1-${fingerprint}-${media}" >> "$GITHUB_OUTPUT"
+      - name: Cached APK
+        id: apk
+        uses: actions/cache/restore@v4
+        with:
+          path: journey-apk/app-release.apk
+          key: ${{ steps.native.outputs.key }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - run: bun install --frozen-lockfile
       - run: bunx expo prebuild --platform android --no-install
-      - run: ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=x86_64
-        working-directory: android
+      - name: JS bundle into the cached APK
+        if: steps.apk.outputs.cache-hit == 'true'
+        run: |
+          (cd android && ./gradlew :app:createBundleReleaseJsAndAssets --build-cache -PreactNativeArchitectures=x86_64)
+          scripts/ci/swap-js-bundle.sh journey-apk/app-release.apk android/app/build/generated/assets/react/release/index.android.bundle app.apk
+      - name: Full APK build
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: |
+          (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=x86_64)
+          mkdir -p journey-apk
+          cp android/app/build/outputs/apk/release/app-release.apk journey-apk/app-release.apk
+          cp journey-apk/app-release.apk app.apk
+      # Saved from PR runs too: the PR's own later pushes reuse it, and main's copy serves every PR.
+      - name: Save APK
+        if: steps.apk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: journey-apk/app-release.apk
+          key: ${{ steps.native.outputs.key }}
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -90,13 +122,23 @@ jobs:
           arch: x86_64
           target: google_apis
           script: |
-            adb install android/app/build/outputs/apk/release/app-release.apk
-            maestro test .maestro --test-output-dir maestro-out
+            adb install app.apk
+            bash -c 'set -o pipefail; maestro test .maestro --test-output-dir maestro-out 2>&1 | tee maestro.log'
+      - name: Failure summary
+        if: failure()
+        run: |
+          {
+            echo "### Journey failures"
+            grep -E '\[Failed\]' maestro.log || echo "No flow failed: the build or the emulator did. See the step log above."
+            echo
+            echo "Screenshots and Maestro's command log for each flow: the \`maestro-screenshots\` artifact (\`gh run download ${{ github.run_id }} -n maestro-screenshots\`)."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: maestro-screenshots
           path: |
             maestro-out
+            maestro.log
             ~/.maestro/tests
           retention-days: 3

@@ -2,6 +2,10 @@
 
 End-to-end journeys for the Android app. Every `*.yaml` here is a flow; later tickets add more.
 
+Every flow begins with `- runFlow: subflows/start.yaml`, which installs fresh, waits for the app, and passes the first-run screens to Home. A ticket that adds a first-run screen changes that one file. Tap list rows by `testID` (`id:`), not by text that a search field or heading may also show. Wait with `extendedWaitUntil` rather than assuming a screen is already there.
+
+CI (`.github/workflows/maestro.yml`) reuses the last APK built for the same native fingerprint and image/font set, and only rebuilds and swaps in the JS bundle (`scripts/ci/swap-js-bundle.sh`); a change to native dependencies, `app.json` or bundled images builds the full APK.
+
 ## Run against a connected phone
 
 1. Install Maestro: `curl -fsSL "https://get.maestro.mobile.dev" | bash`
