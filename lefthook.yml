@@ -1,0 +1,11 @@
+pre-commit:
+  jobs:
+    - name: lint staged
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts}"
+      run: bunx eslint --fix --no-warn-ignored {staged_files}
+      stage_fixed: true
+
+pre-push:
+  jobs:
+    - name: check
+      run: bun run check

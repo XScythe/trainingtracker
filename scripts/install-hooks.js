@@ -21,13 +21,15 @@ if (hooksPath) {
 
 try {
   const hooksDir = path.resolve(run("rev-parse", "--git-path", "hooks"));
-  const hook = path.join(hooksDir, "pre-push");
-  if (fs.existsSync(hook)) {
-    console.warn(`install-hooks: ${hook} already exists; leaving it alone. Run "bun run check" before pushing.`);
-    process.exit(0);
+  for (const name of ["pre-commit", "pre-push"]) {
+    const hook = path.join(hooksDir, name);
+    if (fs.existsSync(hook)) {
+      console.warn(`install-hooks: ${hook} already exists; leaving it alone. Run "bun run check" before pushing.`);
+      process.exit(0);
+    }
   }
-  fs.mkdirSync(hooksDir, { recursive: true });
-  fs.writeFileSync(hook, "#!/bin/sh\nbun run check || exit 1\n", { mode: 0o755 });
+  const lefthook = path.resolve(__dirname, "../node_modules/.bin/lefthook");
+  execFileSync(lefthook, ["install"], { stdio: "inherit" });
 } catch (error) {
-  console.warn(`install-hooks: could not install pre-push check: ${error.message}`);
+  console.warn(`install-hooks: could not install lefthook hooks: ${error.message}`);
 }

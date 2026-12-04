@@ -19,6 +19,11 @@ TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript 
 
 - Pure domain layer: `src/domain/`; app data API (database, persistence): `src/data/`; screens: `app/`.
 
+## Checks
+
+- `bun run check:quick`: the inner loop while working (lint, typecheck and tests scoped to files changed against `origin/main`).
+- `bun run check`: the full parallel suite; run it before pushing. Hooks (lefthook, installed by `bun install`) lint staged files on commit and run it on push.
+
 ## Agent skills
 
 ### Issue tracker

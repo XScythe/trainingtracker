@@ -13,7 +13,7 @@ Ticket: {{issueUrl}}
 
 1. Read the ticket with its comments, and every ticket it links. Read `AGENTS.md` and the parts of `GLOSSARY.md`, `docs/adr/` and `CODING_STANDARDS.md` that bear on it.
 2. Create branch `factory/issue-{{issueNumber}}-<short-slug>`.
-3. Run the `implement` skill on the ticket, as the planner: you decide the design and the slices, and the `coder` subagent (a cheaper model) does the edit-test-fix loop.
+3. Use `bun run check:quick` while working and `bun run check` before pushing. Run the `implement` skill on the ticket, as the planner: you decide the design and the slices, and the `coder` subagent (a cheaper model) does the edit-test-fix loop.
    - Split the work into small vertical slices (`tdd` at the seams the ticket or its spec names). For each slice, brief `coder` precisely: the files to touch, the failing test to write first, the behaviour that makes it pass, the glossary terms to use, and the commands to run. Brief one slice at a time.
    - Use the `explore` subagent for searches and doc lookups instead of reading widely yourself.
    - While a subagent works, end your turn without submitting a result; its report wakes you.

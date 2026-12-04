@@ -1,0 +1,79 @@
+import { spawn, spawnSync } from "node:child_process";
+
+export type Check = { name: string; command: string[] };
+
+export type CheckResult = { name: string; command: string[]; code: number; output: string; ms: number };
+
+const OUTPUT_CAP_LINES = 40;
+
+export const fullChecks: Check[] = [
+  { name: "lint", command: ["bun", "run", "lint"] },
+  { name: "typecheck", command: ["bun", "run", "typecheck"] },
+  { name: "vitest", command: ["bun", "run", "vitest", "run"] },
+  { name: "jest", command: ["bun", "run", "jest"] },
+  { name: "factory", command: ["bun", "run", "factory:check"] },
+];
+
+const gitLines = (...args: string[]) => {
+  const r = spawnSync("git", args, { encoding: "utf8" });
+  return r.status === 0 ? r.stdout.split("\n").filter(Boolean) : [];
+};
+
+const changedFiles = () => {
+  const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
+  const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
+  return [...new Set([...gitLines("diff", "--name-only", "--diff-filter=d", mergeBase), ...gitLines("ls-files", "--others", "--exclude-standard")])];
+};
+
+export const quickChecks = (files: string[]): Check[] => {
+  const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
+  const checks: Check[] = [];
+  if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "eslint", "--no-warn-ignored", ...lintable] });
+  checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
+  checks.push({ name: "vitest", command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"] });
+  checks.push({ name: "jest", command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"] });
+  if (files.some((f) => f.startsWith("factory/"))) checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
+  return checks;
+};
+
+export const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {
+  const lines = output.trimEnd().split("\n");
+  if (lines.length <= maxLines) return lines.join("\n");
+  return [...lines.slice(0, maxLines), `... ${lines.length - maxLines} more lines hidden`].join("\n");
+};
+
+export const runCheck = (check: Check): Promise<CheckResult> =>
+  new Promise((resolve) => {
+    const start = Date.now();
+    let output = "";
+    const child = spawn(check.command[0], check.command.slice(1), { env: { ...process.env, FORCE_COLOR: "0" } });
+    child.stdout.on("data", (d) => (output += d));
+    child.stderr.on("data", (d) => (output += d));
+    child.on("error", (e) => resolve({ ...check, code: 127, output: String(e), ms: Date.now() - start }));
+    child.on("close", (code) => resolve({ ...check, code: code ?? 1, output, ms: Date.now() - start }));
+  });
+
+export const report = (results: CheckResult[], totalMs: number): { text: string; ok: boolean } => {
+  const failed = results.filter((r) => r.code !== 0);
+  const parts: string[] = [];
+  for (const r of failed) {
+    parts.push(`✗ ${r.name} failed. Re-run: ${r.command.join(" ")}\n${capOutput(r.output)}`);
+  }
+  const timings = results.map((r) => `${r.name} ${(r.ms / 1000).toFixed(1)}s`).join(", ");
+  const status = failed.length === 0 ? "check ok" : `check FAILED (${failed.map((r) => r.name).join(", ")})`;
+  parts.push(`${status} in ${(totalMs / 1000).toFixed(1)}s (${timings})`);
+  return { text: parts.join("\n\n"), ok: failed.length === 0 };
+};
+
+export const main = async (quick: boolean) => {
+  const checks = quick ? quickChecks(changedFiles()) : fullChecks;
+  const start = Date.now();
+  const results = await Promise.all(checks.map(runCheck));
+  const { text, ok } = report(results, Date.now() - start);
+  (ok ? console.log : console.error)(text);
+  return ok ? 0 : 1;
+};
+
+if (import.meta.main) {
+  process.exit(await main(process.argv.includes("--quick")));
+}
