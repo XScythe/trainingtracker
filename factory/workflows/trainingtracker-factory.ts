@@ -342,7 +342,7 @@ const Score = Schema.Struct({ prUrl: Schema.String, codeQuality: ScorerLabel, ef
 
 workflow(
   "tt-nightly",
-  { version: 1, payload: Tick, triggers: [daily("03:30")] },
+  { version: 2, payload: Tick, triggers: [daily("03:30")] },
   Effect.fn(function* (tick) {
     const day = tick.scheduledAt.slice(0, 10);
     yield* title(`Factory nightly ${day}`);
@@ -351,7 +351,11 @@ workflow(
     yield* step(
       "sync-main",
       { returns: Schema.String },
-      run("sh", ["-c", 'test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main && git pull --ff-only || echo "skipped: root checkout busy"']),
+      run("sh", [
+        "-c",
+        // T3 watches ~/.t3/workflows/, not the symlink's target: re-link so merged factory changes reload.
+        'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then git pull --ff-only && ln -sfn "$PWD/factory/workflows/trainingtracker-factory.ts" "$HOME/.t3/workflows/trainingtracker-factory.ts"; else echo "skipped: root checkout busy"; fi',
+      ]),
     );
 
     const budget = JSON.parse(yield* step("budget", { returns: Schema.String }, script("actions-budget.ts")));
