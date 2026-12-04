@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const {
-  workflow, step, agent, ask, sleep, stop, skip, title, subject, tags,
+  workflow, step, agent, ask, wait, sleep, stop, skip, title, subject, tags,
   start, runs, store, every, daily, issues, pullRequests, Issue, PullRequest, Tick,
 } = T3;
 
@@ -42,6 +42,8 @@ const AgentSpec = Schema.Struct({
   runtimeMode: Schema.String,
   workspace: Schema.String,
   timeout: Schema.String,
+  // Idle grace for agents that end turns while a subagent works (frontmatter `quiet:`); absent in older journals.
+  quiet: Schema.optional(Schema.String),
 });
 type AgentSpec = typeof AgentSpec.Type;
 
@@ -63,6 +65,7 @@ const loadAgent = (name: string, vars: Record<string, string | number>) =>
         runtimeMode: meta.runtimeMode ?? "full-access",
         workspace: meta.workspace ?? "root",
         timeout: meta.timeout ?? "1 hour",
+        ...(meta.quiet ? { quiet: meta.quiet } : {}),
       };
     }),
   );
@@ -73,6 +76,7 @@ const agentOptions = (spec: AgentSpec) => ({
   model: { instanceId: spec.instance, model: spec.model },
   runtimeMode: spec.runtimeMode,
   timeout: spec.timeout,
+  ...(spec.quiet ? { quiet: spec.quiet } : {}),
   workspace:
     spec.workspace === "worktree"
       ? { type: "worktree", baseRef: "origin/main", startFromOrigin: true }
@@ -80,6 +84,18 @@ const agentOptions = (spec: AgentSpec) => ({
 });
 
 const readConfig = readText(join(FACTORY, "factory.json"));
+
+// Pause switch: `bun factory/scripts/pause.ts on|off` sets this store key and wakes waiting runs.
+const PAUSED = store.entry("tt/paused", Schema.Boolean);
+const readPaused = PAUSED.get.pipe(Effect.map((value) => Option.getOrElse(value, () => false)));
+// Holds a run at its start while the factory is paused; re-checks hourly in case a wake-up is missed.
+const waitWhilePaused = Effect.gen(function* () {
+  for (let check = 1; ; check++) {
+    const paused = yield* step(`paused-${check}`, { returns: Schema.Boolean }, readPaused);
+    if (!paused) return;
+    yield* wait(`resume-${check}`, { channel: "tt-resume", timeout: "1 hour", returns: Schema.Null });
+  }
+});
 const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? NaN);
 const labelsOf = (url: string, kind: "issue" | "pr") =>
   run("gh", [kind, "view", url, "--json", "labels", "--jq", "[.labels[].name]"]);
@@ -172,7 +188,8 @@ const implement = workflow(
 
 // ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
 
-const dispatchBody = Effect.fn(function* () {
+const dispatchBody = (features: { pauseGate: boolean }) => Effect.fn(function* () {
+  if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* skip("factory paused");
   const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
   if (!config.throttle.dispatchEnabled) return yield* skip("dispatch disabled in factory.json");
 
@@ -208,12 +225,13 @@ const dispatchBody = Effect.fn(function* () {
 });
 
 // v2 adds `concurrency: 1`, so the 10-minute tick and a post-merge start never pick tickets at the same time.
-// v1 stays registered, untriggered, until its runs finish.
-workflow("tt-dispatch", { version: 1, payload: Tick }, dispatchBody);
+// v3 skips while the factory is paused. Older versions stay registered, untriggered, until their runs finish.
+workflow("tt-dispatch", { version: 1, payload: Tick }, dispatchBody({ pauseGate: false }));
+workflow("tt-dispatch", { version: 2, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: false }));
 const dispatch = workflow(
   "tt-dispatch",
-  { version: 2, payload: Tick, triggers: [every("10 minutes")], concurrency: 1 },
-  dispatchBody,
+  { version: 3, payload: Tick, triggers: [every("10 minutes")], concurrency: 1 },
+  dispatchBody({ pauseGate: true }),
 );
 
 // ---------- Review → rework → risk → merge, for every opened PR ----------
@@ -231,6 +249,8 @@ type ReviewFeatures = {
   lightReview: boolean;
   /** PRs stay drafts (no CI) through review; the run marks them ready once review is done. */
   draftUntilReviewed: boolean;
+  /** Runs wait at their start while the factory is paused. */
+  pauseGate: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
@@ -244,6 +264,8 @@ const CHECK_FIX_ATTEMPTS = 2;
 const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewFeatures) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
+    if (features.pauseGate) yield* waitWhilePaused;
+    const humanAgent = "rework-human";
 
     const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
     const size = features.lightReview
@@ -338,7 +360,7 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       const reworkSpec = yield* step(
         `load-rework-${round}`,
         { returns: AgentSpec },
-        loadAgent("rework", { prUrl: pr.url, round, findings: withGuidance }),
+        loadAgent(guidance === "" ? "rework" : humanAgent, { prUrl: pr.url, round, findings: withGuidance }),
       );
       const rework = yield* agent(`rework-${round}`, {
         ...agentOptions(reworkSpec),
@@ -370,7 +392,7 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
         const insistSpec = yield* step(
           `load-insisted-rework-${round}`,
           { returns: AgentSpec },
-          loadAgent("rework", { prUrl: pr.url, round, findings: `${findings}\n- A human ruled on your dispute: ${ruling}` }),
+          loadAgent(humanAgent, { prUrl: pr.url, round, findings: `${findings}\n- A human ruled on your dispute: ${ruling}` }),
         );
         const insisted = yield* agent(`insisted-rework-${round}`, {
           ...agentOptions(insistSpec),
@@ -394,7 +416,7 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       // Give GitHub time to register the new check runs before waiting on them.
       yield* sleep("ci-registers", "90 seconds");
     }
-    return yield* (features.mergeLoop ? mergeWithRework(pr, config, { note: reviewNote, passed: reviewPassed }) : mergeOnce(pr, config));
+    return yield* (features.mergeLoop ? mergeWithRework(pr, config, { note: reviewNote, passed: reviewPassed, humanAgent }) : mergeOnce(pr, config));
   });
 
 type ReviewedPr = { url: string; title: string };
@@ -448,7 +470,7 @@ const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "dispute
 // v3's ending. Each pass: wait for checks, send red ones to rework, rate the risk, then merge or ask.
 // The human can answer `rework` with a reason: it goes to a rework agent and the pass starts again.
 // `review.passed` is false when a human skipped review or a light review's findings were never re-reviewed.
-const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }, review: { note: string; passed: boolean }) =>
+const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }, review: { note: string; passed: boolean; humanAgent: string }) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
     const ref = { project: PROJECT, url: pr.url };
@@ -537,7 +559,7 @@ const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean
       const feedbackSpec = yield* step(
         `load-feedback-rework-${pass}`,
         { returns: AgentSpec },
-        loadAgent("rework", { prUrl: pr.url, round: `human ${pass}`, findings: `- ${feedback}` }),
+        loadAgent(review.humanAgent, { prUrl: pr.url, round: `human ${pass}`, findings: `- ${feedback}` }),
       );
       const rework = yield* agent(`feedback-rework-${pass}`, { ...agentOptions(feedbackSpec), returns: reworkResult });
       if (rework.value.outcome === "disputed") {
@@ -602,22 +624,25 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 
 // Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
 // delete them once `t3 workflow list` shows none of theirs still open.
-const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false };
-const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false };
-const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true };
+const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false };
+const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false };
+const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true, pauseGate: false };
+const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
-reviewWorkflow(4, REVIEW_V4, true);
+reviewWorkflow(4, REVIEW_V4, false);
+reviewWorkflow(5, REVIEW_V5, true);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
+rereviewWorkflow(4, REVIEW_V5);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
 const ScorerLabel = Schema.Literals(["excellent", "good", "needs-work", "poor"]);
 const Score = Schema.Struct({ prUrl: Schema.String, codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String });
 
-const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean }, triggered: boolean) =>
+const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean; pauseGate: boolean }, triggered: boolean) =>
   workflow(
     "tt-nightly",
     { version, payload: Tick, triggers: triggered ? [daily("03:30")] : [] },
@@ -625,6 +650,7 @@ const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean },
       const day = tick.scheduledAt.slice(0, 10);
       yield* title(`Factory nightly ${day}`);
       yield* tags(["factory", "nightly"]);
+      if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* stop("factory paused");
 
       yield* step(
         "sync-main",
@@ -699,5 +725,6 @@ const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean },
     }),
   );
 
-nightlyWorkflow(2, { pruneWorktrees: false }, false);
-nightlyWorkflow(3, { pruneWorktrees: true }, true);
+nightlyWorkflow(2, { pruneWorktrees: false, pauseGate: false }, false);
+nightlyWorkflow(3, { pruneWorktrees: true, pauseGate: false }, false);
+nightlyWorkflow(4, { pruneWorktrees: true, pauseGate: true }, true);
