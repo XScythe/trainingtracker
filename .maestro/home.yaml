@@ -1,0 +1,5 @@
+appId: app.trainingtracker
+---
+- launchApp
+- assertVisible: "Next Up"
+- takeScreenshot: home
