@@ -42,7 +42,7 @@ Every accelerator here has a brake, and the throttle starts closed:
 
 - **Automated checks**: lint, typecheck and tests run on the VM before every push; GitHub Actions runs the Maestro flows and the APK build.
 - **Automated review**: a separate run, on a different model family, reads the diff cold.
-- **Human review**: auto-merge ships **disabled** (`autoMerge.enabled: false`). Turn it on after `enableAfterCleanPrs` PRs have merged with no human fix; even then it only merges PRs that pass the deterministic checklist (no protected paths, ≤ `maxChangedLines`, checks green) **and** the risk agent's "low".
+- **Human review**: auto-merge ships **disabled** (`autoMerge.enabled: false`). Turn it on after `enableAfterCleanPrs` PRs have merged with no human fix, and after review re-runs on heads pushed by a CI fix or a human-feedback rework (today those reach the merge question without another reviewer round); even then it only merges PRs that pass the deterministic checklist (no protected paths, ≤ `maxChangedLines`, checks green) **and** the risk agent's "low".
 - One implementation at a time (`maxParallelImplementations: 1`); raise it once runs stop colliding.
 - Changes to `factory/` are protected: they always wait for a human merge.
 

@@ -1,5 +1,6 @@
 // Removes factory worktrees whose work has landed, so finished runs stop piling up checkouts.
 // Keeps any worktree with uncommitted changes, touched in the last 6 hours, or whose branch still has an open PR.
+// Branches are never deleted: removing a clean worktree loses nothing, since its commits stay on its branch or in the reflog.
 // Usage: bun factory/scripts/prune-worktrees.ts [--dry-run]
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -87,7 +88,6 @@ for (const tree of worktrees) {
     continue;
   }
   removed.push(tree.path);
-  if (tree.branch?.startsWith("factory/") && states.length > 0) git(["branch", "-D", tree.branch]);
 }
 
 if (!dryRun) git(["worktree", "prune"]);

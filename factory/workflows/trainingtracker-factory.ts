@@ -172,43 +172,48 @@ const implement = workflow(
 
 // ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
 
+const dispatchBody = Effect.fn(function* () {
+  const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
+  if (!config.throttle.dispatchEnabled) return yield* skip("dispatch disabled in factory.json");
+
+  const active = yield* step(
+    "active",
+    { returns: Schema.Number },
+    runs({ workflow: implement }).pipe(Effect.map((list) => list.filter((r) => !ENDED.includes(r.status)).length)),
+  );
+  const free = config.throttle.maxParallelImplementations - active;
+  if (free <= 0) return yield* skip(`${active} implementation(s) in flight`);
+
+  const ready: { number: number; url: string; title: string }[] = JSON.parse(
+    yield* step("ready", { returns: Schema.String }, script("ready-tickets.ts")),
+  );
+  if (ready.length === 0) return yield* skip("no ready tickets");
+
+  const picked = ready.slice(0, free);
+  for (const ticket of picked) {
+    yield* step(
+      `start-${ticket.number}`,
+      { returns: Schema.String },
+      Effect.gen(function* () {
+        const previous = yield* runs({ workflow: implement, keyPrefix: `issue/${ticket.number}/` });
+        const started = yield* start(implement, ticket, {
+          key: `issue/${ticket.number}/${previous.length + 1}`,
+          subject: ticket.url,
+        });
+        return started.runId;
+      }),
+    );
+  }
+  return { started: picked.map((ticket) => ticket.number) };
+});
+
+// v2 adds `concurrency: 1`, so the 10-minute tick and a post-merge start never pick tickets at the same time.
+// v1 stays registered, untriggered, until its runs finish.
+workflow("tt-dispatch", { version: 1, payload: Tick }, dispatchBody);
 const dispatch = workflow(
   "tt-dispatch",
-  { version: 1, payload: Tick, triggers: [every("10 minutes")] },
-  Effect.fn(function* () {
-    const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
-    if (!config.throttle.dispatchEnabled) return yield* skip("dispatch disabled in factory.json");
-
-    const active = yield* step(
-      "active",
-      { returns: Schema.Number },
-      runs({ workflow: implement }).pipe(Effect.map((list) => list.filter((r) => !ENDED.includes(r.status)).length)),
-    );
-    const free = config.throttle.maxParallelImplementations - active;
-    if (free <= 0) return yield* skip(`${active} implementation(s) in flight`);
-
-    const ready: { number: number; url: string; title: string }[] = JSON.parse(
-      yield* step("ready", { returns: Schema.String }, script("ready-tickets.ts")),
-    );
-    if (ready.length === 0) return yield* skip("no ready tickets");
-
-    const picked = ready.slice(0, free);
-    for (const ticket of picked) {
-      yield* step(
-        `start-${ticket.number}`,
-        { returns: Schema.String },
-        Effect.gen(function* () {
-          const previous = yield* runs({ workflow: implement, keyPrefix: `issue/${ticket.number}/` });
-          const started = yield* start(implement, ticket, {
-            key: `issue/${ticket.number}/${previous.length + 1}`,
-            subject: ticket.url,
-          });
-          return started.runId;
-        }),
-      );
-    }
-    return { started: picked.map((ticket) => ticket.number) };
-  }),
+  { version: 2, payload: Tick, triggers: [every("10 minutes")], concurrency: 1 },
+  dispatchBody,
 );
 
 // ---------- Review → rework → risk → merge, for every opened PR ----------
@@ -228,11 +233,16 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
 
     for (let round = 1; ; round++) {
       // Mechanical PR body rules go straight to rework, so no reviewer round is spent on them.
-      for (let attempt = 1; features.bodyCheck && attempt <= BODY_FIX_ATTEMPTS; attempt++) {
+      // The check runs once more after the last fix; a body still failing then goes to a human.
+      for (let attempt = 1; features.bodyCheck && attempt <= BODY_FIX_ATTEMPTS + 1; attempt++) {
         const body = JSON.parse(
           yield* step(`body-check-${round}-${attempt}`, { returns: Schema.String }, script("pr-body-check.ts", [String(number)])),
         );
         if (body.ok) break;
+        if (attempt > BODY_FIX_ATTEMPTS) {
+          yield* step(`body-escalate-${round}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+          return yield* stop(`PR body still fails pr-body-check.ts after ${BODY_FIX_ATTEMPTS} fixes`);
+        }
         const fixSpec = yield* step(
           `load-body-fix-${round}-${attempt}`,
           { returns: AgentSpec },

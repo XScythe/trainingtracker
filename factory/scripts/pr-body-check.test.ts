@@ -43,6 +43,11 @@ describe("checkPrBody", () => {
     expect(problems).toEqual(["touches CI (.github/workflows/x.yml), so the body's first line must say so"]);
   });
 
+  test("treats the app data API's schema as the schema", () => {
+    const problems = checkPrBody({ body: good, branch: "factory/issue-4-units", files: ["factory/x.ts", "src/data/schema.ts"] });
+    expect(problems).toEqual(["touches the schema or migrations (src/data/schema.ts), so the body's first line must say so"]);
+  });
+
   test("names each missing template part", () => {
     const problems = checkPrBody({ body: "Just a description.", branch: "factory/x", files: [] });
     expect(problems).toHaveLength(6);

@@ -6,7 +6,7 @@ import { gh, print, readConfig } from "./lib";
 const FLAGGED_AREAS: { area: string; paths: string[]; words: RegExp }[] = [
   { area: "the factory", paths: ["factory/"], words: /factory/i },
   { area: "CI", paths: [".github/"], words: /\bCI\b|GitHub Actions|\.github/i },
-  { area: "the schema or migrations", paths: ["drizzle/", "src/db/schema", "src/db/migrations"], words: /schema|migration/i },
+  { area: "the schema or migrations", paths: ["drizzle/", "src/db/schema", "src/db/migrations", "src/data/schema", "src/data/migrations"], words: /schema|migration/i },
   { area: "the Backup format", paths: ["src/backup/"], words: /backup/i },
   { area: "dependencies", paths: ["package.json", "bun.lock"], words: /dependenc|package\.json|bun\.lock/i },
 ];
