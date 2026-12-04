@@ -427,6 +427,7 @@
   "loadType": "assisted",
   "unilateral": false,
   "cues": [
+   "Hang from the pull-up bar with arms fully extended",
    "Start by pulling the shoulder blades down",
    "Drive the elbows toward the hips"
   ]
@@ -2899,7 +2900,7 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, arms swing to assist",
+   "Load the hips and knees before takeoff, drive up through the legs",
    "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
@@ -3379,7 +3380,7 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, arms swing to assist",
+   "Load the hips and knees before takeoff, drive up through the legs",
    "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
@@ -4176,15 +4177,15 @@
   ]
  },
  "Incline_Push-Up_Depth_Jump": {
-  "movementPattern": "squat",
+  "movementPattern": "horizontal push",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Shoulder blades down and back",
+   "Press through a full range without flaring the elbows"
   ]
  },
  "Incline_Push-Up_Medium": {
@@ -6751,6 +6752,7 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
+   "Hang from the pull-up bar with arms fully extended",
    "Start by pulling the shoulder blades down",
    "Drive the elbows toward the hips"
   ]
@@ -7327,7 +7329,7 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, arms swing to assist",
+   "Load the hips and knees before takeoff, drive up through the legs",
    "Land softly, knees over the toes, hips absorbing the impact"
   ]
  },
@@ -9893,7 +9895,7 @@
    "dumbbell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
    "Control the weight on the way down",
    "Keep the target muscle doing the work"
@@ -10228,7 +10230,7 @@
   "equipmentCategories": [
    "barbell"
   ],
-  "loadType": "bodyweight",
+  "loadType": "external",
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",

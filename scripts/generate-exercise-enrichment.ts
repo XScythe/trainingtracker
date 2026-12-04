@@ -46,6 +46,7 @@ function pattern(e: Source): MovementPattern {
   if (has(n, /curl|extension|crunch|sit-up|raise|shrug|upright row|cable lift|throw|kickback/)) return "isolation";
   if (has(n, /lunge|split squat|step[- ]up|bulgarian|stride/)) return "lunge";
   if (has(n, /deadlift|good morning|hip thrust|glute bridge|swing|romanian|pull[- ]through|back extension|hyperextension|hamstring curl|clean|snatch|rack pull/)) return "hinge";
+  if (has(n, /push[- ]?up.*jump/)) return "horizontal push";
   if (has(n, /squat|leg press|hack|thruster|wall sit|jump/)) return "squat";
   if (has(n, /pull[- ]?up|chin[- ]?up|pulldown|pull-down|lat pull|muscle[- ]up/)) return "vertical pull";
   if (has(n, /overhead press|shoulder press|military press|push press|arnold|jerk|handstand|pike push/)) return "vertical push";
@@ -66,7 +67,7 @@ function loadType(e: Source, cats: EquipmentCategory[]): LoadType {
   if (e.category === "cardio") return /run|walk|row|cycl|bike|jog|elliptical|stair|treadmill/.test(n) ? "distance" : "time";
   if (e.category === "stretching" || /plank|hold|wall sit|isometric|\bhang\b|static/.test(n)) return "time";
   if (/assisted/.test(n)) return "assisted";
-  if (/weighted/.test(n)) return "bodyweight";
+  if (/weighted/.test(n) && !/jump/.test(n)) return "bodyweight";
   if (cats.length === 1 && cats[0] === "bodyweight") return "bodyweight";
   if (cats.length === 1 && cats[0] === "other" && !e.equipment) return "bodyweight";
   return "external";
@@ -76,6 +77,7 @@ function loadType(e: Source, cats: EquipmentCategory[]): LoadType {
 // Essentials of Strength Training and Conditioning, 4th ed. (NSCA, 2016), squat, hinge, pressing and pulling
 // technique sections. The jump cues paraphrase its plyometric technique guidance. Verify page references before merge.
 const JUMP_CUES = ["Load the hips and knees before takeoff, arms swing to assist", "Land softly, knees over the toes, hips absorbing the impact"];
+const ARMS_FREE_JUMP_CUES = ["Load the hips and knees before takeoff, drive up through the legs", "Land softly, knees over the toes, hips absorbing the impact"];
 
 const CUES: Record<MovementPattern, string[]> = {
   "horizontal push": ["Shoulder blades down and back", "Press through a full range without flaring the elbows"],
@@ -93,6 +95,9 @@ const CUES: Record<MovementPattern, string[]> = {
   mobility: ["Ease into the stretch, no bouncing", "Breathe and relax into the position"],
 };
 
+const PULL_UP_BAR_CUE = "Hang from the pull-up bar with arms fully extended";
+const PULL_UP_BAR = /^(Pullups|Band Assisted Pull-Up)$/;
+
 const out: Record<string, ExerciseEnrichment> = {};
 for (const e of source) {
   const cats = /band assisted/i.test(e.name) ? ["band" as const] : [EQUIPMENT[e.equipment ?? "body only"] ?? "other"];
@@ -101,8 +106,8 @@ for (const e of source) {
     movementPattern: mp,
     equipmentCategories: cats,
     loadType: loadType(e, cats),
-    unilateral: /single|one[- ]arm|one[- ]leg|alternat|lunge|split squat|step[- ]up|unilateral|bulgarian|pistol|kickback/i.test(e.name),
-    cues: /jump/i.test(e.name) ? JUMP_CUES : CUES[mp],
+    unilateral: /single|one[- ]arm|one[- ]leg|alternat|lunge|split squat|step[- ]up|unilateral|bulgarian|pistol/i.test(e.name) || (/kickback/i.test(e.name) && !/tricep/i.test(e.name)),
+    cues: PULL_UP_BAR.test(e.name) ? [PULL_UP_BAR_CUE, ...CUES[mp]] : /jump/i.test(e.name) && !/push[- ]?up/i.test(e.name) ? (/seated|rope|freehand/i.test(e.name) ? ARMS_FREE_JUMP_CUES : JUMP_CUES) : CUES[mp],
   };
 }
 writeFileSync(new URL("../assets/exercise-enrichment.json", import.meta.url), JSON.stringify(out, null, 1) + "\n");

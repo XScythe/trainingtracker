@@ -42,4 +42,23 @@ describe("bundled enrichments", () => {
   it("marks glute kickbacks as unilateral", () => {
     expect(bundled.Glute_Kickback.unilateral).toBe(true);
   });
+  it("tells pull-up users about the pull-up bar", () => {
+    for (const id of ["Pullups", "Band_Assisted_Pull-Up"]) {
+      expect(bundled[id].cues.join(" ")).toMatch(/pull-up bar/i);
+    }
+  });
+  it("keeps incline push-up depth jumps as horizontal pushes", () => {
+    expect(bundled["Incline_Push-Up_Depth_Jump"].movementPattern).toBe("horizontal push");
+  });
+  it("does not tell seated, rope or freehand jumps to swing the arms", () => {
+    for (const id of ["Dumbbell_Seated_Box_Jump", "Freehand_Jump_Squat", "Rope_Jumping"]) {
+      expect(bundled[id].cues.join(" ")).not.toMatch(/arm/i);
+    }
+  });
+  it("marks weighted jump squats as external load", () => {
+    expect(bundled.Weighted_Jump_Squat.loadType).toBe("external");
+  });
+  it("does not mark tricep kickbacks as unilateral", () => {
+    expect(bundled.Tricep_Dumbbell_Kickback.unilateral).toBe(false);
+  });
 });
