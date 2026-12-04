@@ -1,6 +1,7 @@
+import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createAppDataApi } from "./api";
-import { migrateToLatest, migrationCount, openTestDatabase } from "./testing";
+import { migrateToLatest, openTestDatabase } from "./testing";
 
 describe("app data API settings", () => {
   it("has no weight unit before one is chosen", () => {
@@ -23,17 +24,17 @@ describe("app data API settings", () => {
 });
 
 describe("migrations", () => {
-  it("migrates a database populated at the previous schema version", () => {
-    // With a single migration the previous version is the latest; the pattern stays the same
-    // when a second migration lands: seed at `previous`, migrate, assert data survived.
-    const previous = Math.max(migrationCount() - 1, 1);
-    const db = openTestDatabase({ version: previous });
-    createAppDataApi(db).setWeightUnit("lb");
-    migrateToLatest(db);
-    expect(createAppDataApi(db).getWeightUnit()).toBe("lb");
-  });
+  it("upgrades a populated version-0 database to the latest schema", () => {
+    const db = openTestDatabase({ version: 0 });
+    db.run(sql`CREATE TABLE seed (id integer PRIMARY KEY, name text)`);
+    db.run(sql`INSERT INTO seed (id, name) VALUES (1, 'bench press')`);
 
-  it("applies to an empty database", () => {
-    expect(() => openTestDatabase({ version: 0 })).not.toThrow();
+    migrateToLatest(db);
+
+    expect(db.all(sql`SELECT id, name FROM seed`)).toEqual([{ id: 1, name: "bench press" }]);
+    const api = createAppDataApi(db);
+    expect(api.getWeightUnit()).toBeNull();
+    api.setWeightUnit("lb");
+    expect(api.getWeightUnit()).toBe("lb");
   });
 });
