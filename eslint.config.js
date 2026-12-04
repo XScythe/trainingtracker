@@ -34,7 +34,7 @@ const dynamicForbidden =
   "^(react(\\/.*)?|react-native(-.*)?(\\/.*)?|expo(-.*)?(\\/.*)?|@expo\\/.*|drizzle-(orm|kit)(\\/.*)?|node:sqlite|sqlite3?|bun:.*|better-sqlite3|libsql|@libsql\\/.*|pg|mysql2|.*\\/(data|db|database)(\\/.*)?)$";
 
 module.exports = tseslint.config(
-  { ignores: ["node_modules/", ".expo/", "dist/", "android/", "ios/", "coverage/", "factory/", ".agents/"] },
+  { ignores: ["node_modules/", ".expo/", "dist/", "android/", "ios/", "coverage/", "factory/", ".agents/", ".drizzle-check-*/", ".drizzle-declared-*/"] },
   ...tseslint.configs.recommended,
   {
     files: ["src/domain/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
