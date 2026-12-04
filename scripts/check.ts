@@ -30,6 +30,7 @@ const fullChecks: Check[] = [
   { name: "vitest", command: ["bun", "run", "vitest", "run", "--coverage"] },
   { name: "jest", command: ["bun", "run", "jest", "--coverage"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
+  { name: "guards", command: ["bun", "run", "guards"] },
 ];
 
 const gitLines = (...args: string[]) => {
@@ -56,6 +57,7 @@ const quickChecks = (files: string[]): Check[] => {
   checks.push({ name: "format", command: ["bun", "run", "format:changed"] });
   checks.push({ name: "vitest", command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"] });
   checks.push({ name: "jest", command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"] });
+  checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
   if (files.some((f) => f.startsWith("factory/") || f === "scripts/check.ts"))
     checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
   return checks;

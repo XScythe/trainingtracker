@@ -16,7 +16,7 @@ if (fs.existsSync("fail-" + name)) {
 }
 `;
 
-const checkNames = ["lint", "eslint", "typecheck", "knip", "vitest", "jest"];
+const checkNames = ["lint", "eslint", "typecheck", "knip", "vitest", "jest", "guards"];
 const scripts = Object.fromEntries([
   ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
   ["factory:check", "bun fake.js factory"],
@@ -53,7 +53,7 @@ describe("check runner CLI", () => {
     const dir = makeRepo();
     const result = runCheck(dir);
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["factory", "format", "jest", "knip", "lint", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["factory", "format", "guards", "jest", "knip", "lint", "typecheck", "vitest"]);
     expect(result.stdout).toContain("check ok");
     expect(result.stdout).not.toContain("ran");
   }, 60_000);
@@ -63,7 +63,7 @@ describe("check runner CLI", () => {
     fs.appendFileSync(path.join(dir, "README.md"), "more\n");
     const result = runCheck(dir, "--quick");
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["format", "jest", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["format", "guards", "jest", "typecheck", "vitest"]);
   }, 60_000);
 
   test("quick run lints changed TypeScript files", () => {

@@ -13,3 +13,4 @@ ios/
 backups/
 exports/
 coverage/
+.tools/
