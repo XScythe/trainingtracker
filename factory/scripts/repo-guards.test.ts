@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -115,5 +115,18 @@ describe("guards read what Git would commit", () => {
     write("Activities – März.csv", "a");
     expect(runGuards(root, true)).toEqual([]);
     expect(runGuards(root)).toHaveLength(1);
+  });
+  test("pre-commit CLI ignores an invalid unstaged working-copy allowlist", () => {
+    const { root, git, write } = repo();
+    write("factory/repo-guards.json", JSON.stringify({ sizeAllowlist: [] }));
+    git("add", ".");
+    git("commit", "-qm", "init");
+    write("harmless.txt", "ok");
+    git("add", "harmless.txt");
+    write("factory/repo-guards.json", "{");
+    const script = path.resolve(__dirname, "repo-guards.ts");
+    const run = (...a: string[]) => spawnSync("bun", [script, ...a], { cwd: root, encoding: "utf8" });
+    expect(run("--staged").status).toBe(0);
+    expect(run().status).not.toBe(0);
   });
 });

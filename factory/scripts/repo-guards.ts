@@ -61,7 +61,7 @@ const MAX_TEXT = 5_000_000;
 export type Snapshot = { staged: FileInfo[]; working: FileInfo[]; allowlist: Allowlist; workingAllowlist: Allowlist };
 
 /** What Git would commit (index blobs and the index allowlist), plus working copies that differ from the index or are untracked. */
-export const snapshot = (root: string): Snapshot => {
+export const snapshot = (root: string, stagedOnly = false): Snapshot => {
   const entries = gitZ(root, ["ls-files", "-z", "--stage"]).map((e) => {
     const tab = e.indexOf("\t");
     const [mode, oid] = e.slice(0, tab).split(" ");
@@ -84,13 +84,13 @@ export const snapshot = (root: string): Snapshot => {
   const workingAllow = path.join(root, "factory/repo-guards.json");
   const parse = (raw: string | null): Allowlist => (raw ? JSON.parse(raw) : { sizeAllowlist: [] });
   const allowlist = parse(allow ? blob(root, allow.oid).toString("utf8") : null);
-  const workingAllowlist = fs.existsSync(workingAllow) ? parse(fs.readFileSync(workingAllow, "utf8")) : allowlist;
+  const workingAllowlist = !stagedOnly && fs.existsSync(workingAllow) ? parse(fs.readFileSync(workingAllow, "utf8")) : allowlist;
   return { staged, working, allowlist, workingAllowlist };
 };
 
 /** `stagedOnly` audits just what a commit would contain (pre-commit); otherwise working copies are audited too. */
 export const runGuards = (root: string, stagedOnly = false): string[] => {
-  const { staged, working, allowlist, workingAllowlist } = snapshot(root);
+  const { staged, working, allowlist, workingAllowlist } = snapshot(root, stagedOnly);
   const audits: [FileInfo[], Allowlist][] = stagedOnly ? [[staged, allowlist]] : [[staged, allowlist], [working, workingAllowlist]];
   const problems = audits.flatMap(([files, list]) => [...checkSizes(files, list), ...checkPersonalData(files)]);
   return [...new Set(problems)];
