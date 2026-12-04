@@ -1,6 +1,6 @@
 # Goal Profile targets: cited ranges
 
-Status: **proposal for human approval** (issue #10). No app code depends on this yet.
+Status: **proposal for human approval** (issue #10). No app code depends on this yet. Experience splits were removed wherever no cited study supports a difference between Training Experience levels.
 
 Evidence behind each **Goal Profile**'s **Best-Practice Check** targets, scaled by **Training Experience**. Every range has citations (key at the bottom) and a one-line rationale.
 
@@ -9,7 +9,7 @@ Evidence behind each **Goal Profile**'s **Best-Practice Check** targets, scaled 
 ## Conventions
 
 - **Reps**: target rep range for working sets, taken close to failure.
-- **Hard Sets / muscle / week**: counted per the glossary (working, drop, failure sets). A set counts in full for each muscle it trains as a prime mover and not at all for synergists. The cited volume studies mix counting methods: Pelland 2025 counts indirect sets fractionally, and several trials in Schoenfeld 2017b and Baz-Valle 2022 count only direct sets or ignore indirect work. The ranges here are prime-mover-only counts and are not converted between methods; where lifters also get indirect volume (e.g. bench press for triceps) the same range is effectively more generous than in a direct-only trial, and a fractional count would put the same training lower. The app does not apply fractional counting, so these ranges are editorial translations, not observed thresholds.
+- **Hard Sets / muscle / week**: counted per the glossary (working, drop, failure sets), **prime-mover only**: a set counts in full for each muscle it trains as a prime mover and not at all for synergists. Fractional methods (Pelland 2025 gives indirect sets half credit) count the *same* training *higher*: 8 direct + 8 indirect sets is 8 here but 12 fractionally. So a fractional-count threshold maps to an equal or lower prime-mover number, and the app's prime-mover ranges are anchored on direct-set evidence (Schoenfeld 2017b; Baz-Valle 2022, whose authors suggest 12-20 direct sets). They are editorial translations, not observed thresholds.
 - **Rest**: between sets of the same Exercise, minutes.
 - **RIR**: reps in reserve on a typical Hard Set (0-5 scale in the app).
 - **Cardio / week**: total minutes of moderate-intensity cardio (vigorous counts double).
@@ -22,7 +22,7 @@ Evidence behind each **Goal Profile**'s **Best-Practice Check** targets, scaled 
 2. **Volume.** Hypertrophy shows a dose-response up to at least ~10 sets/week/muscle, with diminishing returns beyond ~12-20 (Schoenfeld 2017b; Baz-Valle 2022, which compared 12-20 with >20 sets/week and found no difference for quadriceps and biceps but more triceps growth with >20 (SMD about 0.50), so the 20-set ceiling is muscle-dependent and soft; Pelland 2025, peer-reviewed meta-regression reporting diminishing but non-zero returns at higher volumes). Strength shows a graded, small dose-response in weekly sets *per exercise* (Ralston 2017: roughly <5, 5-9 and 10+ sets, with larger gains at higher volume). The 2026 ACSM position stand recommends multiple sets per exercise and does not set a single universal weekly-set target; the per-muscle ranges below are editorial syntheses across these sources.
 3. **Proximity to failure.** Refalo 2023 compared failure with non-failure training (stopping at varied, unspecified distances short of failure) and finds no clear hypertrophy difference; Robinson 2024 models a dose-response with a small benefit from training closer to failure and establishes no universal RIR zone or advanced-specific requirement. The 0-3 RIR bands below are **editorial cutoffs** for the app's Best-Practice Check, not observed thresholds. Halperin 2022 finds RIR prediction is often inaccurate and more accurate closer to failure and with fewer reps; it found no clear influence of training status.
 4. **Rest.** Longer rests (~3 min) beat ~1 min for both strength and hypertrophy in trained men (Schoenfeld 2016).
-5. **Cardio.** Cardio cutoffs below are **Best-Practice Check thresholds and share bands** chosen for the app; where a row says editorial, no study supports a difference between the experience levels. Health guideline: 150-300 min moderate or 75-150 min vigorous per week (WHO 2020; Garber 2011). Where a goal's cardio target is below 150, it is a **goal-specific interference-limiting target, not a health minimum**; the app should still show the 150-minute health guideline separately. Concurrent training does not meaningfully impair hypertrophy or strength at moderate doses (Schumann 2022), though running-heavy volumes can blunt lower-body gains (Wilson 2012).
+5. **Cardio.** Cardio bands are **shared across Training Experience**: no cited study shows training status changing the cardio dose (Schumann 2022 found no training-status moderation; Jakicic 2024 describes a graded dose-response). Health guideline: 150-300 min moderate or 75-150 min vigorous per week (WHO 2020; Garber 2011). Where a goal's cardio target is below 150, it is a **goal-specific interference-limiting target, not a health minimum**; the app should still show the 150-minute health guideline separately. Concurrent training does not meaningfully impair hypertrophy or strength at moderate doses (Schumann 2022), though running-heavy volumes can blunt lower-body gains (Wilson 2012).
 
 ## Strength
 
@@ -32,7 +32,7 @@ Evidence behind each **Goal Profile**'s **Best-Practice Check** targets, scaled 
 | Hard Sets / muscle / week | 6-10 | 8-14 | 10-16 | Ralston 2017; Currier 2023 [partly editorial] | Ralston 2017 shows a graded, small gain per weekly set per exercise (not flat above ~5); per-muscle ranges are an editorial extrapolation that favours recoverability. |
 | Rest (min) | 2-3 | 3-5 | 3-5 | Schoenfeld 2016; ACSM 2009 | 2-3 min or more for heavy multi-joint lifts. |
 | RIR | 2-4 | 1-3 | 0-3 | Zourdos 2016; Halperin 2022 [editorial] | Editorial cutoffs: RIR estimates are imprecise for all lifters (no clear training-status effect), so novices get a wider, more conservative band for safety and technique. |
-| Cardio / week (min) | 60-150 | 60-150 | 60-120 | Wilson 2012; Schumann 2022 [editorial] | Goal-specific interference limit, below the 150-min WHO health guideline (shown separately). The 60-min floor is editorial (a minimal aerobic habit; no cited threshold); the ceilings are editorial, trading aerobic volume for lifting recovery, with advanced capped lower because their lifting volume is higher; the B/I/A difference is a share band chosen for the check, unsupported by a study. Schumann 2022 and Wilson 2012 support only that interference is small at moderate doses. |
+| Cardio / week (min) | 60-150 | 60-150 | 60-150 | Wilson 2012; Schumann 2022 [editorial] | Decision supported: "is cardio crowding out lifting recovery?". Above 150 min the Insight is informational only, never a warning, because interference is small at moderate doses (Schumann 2022) and mainly seen with high running volume (Wilson 2012). The 60-min floor is an editorial minimal aerobic habit. The WHO 150-min health guideline is shown separately. |
 | Trend Weight change / wk | 0 to +0.5% | 0 to +0.25% | 0 to +0.25% | Iraki 2019 [editorial] | Maintenance or slight surplus; strength does not require large gains. |
 
 ## Hypertrophy
@@ -40,7 +40,7 @@ Evidence behind each **Goal Profile**'s **Best-Practice Check** targets, scaled 
 | Target | B | I | A | Source | Rationale |
 |---|---|---|---|---|---|
 | Reps | 6-15 | 6-15 | 5-20 | Schoenfeld 2017a; Lopez 2021; ACSM 2009 | Broad load range works if close to failure; 6-15 is the practical core. |
-| Hard Sets / muscle / week | 6-12 | 10-16 | 12-20 | Schoenfeld 2017b; Baz-Valle 2022; Pelland 2025; ACSM 2026 | >=10 sets beat fewer; Baz-Valle found no gain for >20 over 12-20 in quadriceps and biceps but a gain in triceps, so 20 is a soft ceiling; Pelland counts indirect sets fractionally, so its volumes are not directly comparable with these prime-mover-only ranges; returns diminish but do not clearly stop; novices recover from less. Ranges are editorial syntheses, expressed as prime-mover-only counts although the cited studies mix direct, indirect and fractional counting (see Conventions). |
+| Hard Sets / muscle / week | 6-12 | 10-20 | 10-20 | Schoenfeld 2017b; Baz-Valle 2022; Pelland 2025 | Prime-mover counts (see Conventions). >=10 direct sets beat fewer (Schoenfeld 2017b); Baz-Valle's authors suggest 12-20 direct sets, and its >20-set triceps advantage included multi-joint work, so 20 is a soft upper edge, not a ceiling. Pelland's fractional counts would read higher for the same training, so its thresholds sit at or below these. One band for I and A: no study separates them. Beginners start at 6, where untrained lifters still gain meaningfully (Schoenfeld 2017b, ~5-9 sets). |
 | Rest (min) | 1.5-3 | 2-3 | 2-3 | Schoenfeld 2016; ACSM 2009 | ~2-3 min on compounds; isolation lifts tolerate ~1-2 min. |
 | RIR | 2-4 | 0-3 | 0-2 | Refalo 2023; Robinson 2024; Halperin 2022 [editorial] | Editorial cutoffs: hypertrophy is similar across a range near failure, with at most a small benefit from closer proximity (Robinson). Narrower bands for I and A are editorial, not an observed training-status effect. |
 | Cardio / week (min) | 60-150 | 60-150 | 60-150 | Schumann 2022; Wilson 2012 [editorial] | Goal-specific target below the 150-min WHO health guideline (shown separately) to limit interference with lower-body gains; moderate doses show little interference. Floor (60) and ceiling (150) are editorial, not cited thresholds; the same band for all experience levels reflects no evidence for an experience effect. |
@@ -52,21 +52,21 @@ Evidence behind each **Goal Profile**'s **Best-Practice Check** targets, scaled 
 |---|---|---|---|---|---|
 | Reps | 12-20 | 15-25 | 15-30 | ACSM 2009; Schoenfeld 2017a | ACSM: 10-15+ reps, light-to-moderate loads; local endurance improves with high reps. |
 | Hard Sets / muscle / week | 4-8 | 6-12 | 8-14 | ACSM 2009; Schoenfeld 2017b [partly editorial] | Moderate volume; high-rep sets are fatiguing. |
-| Rest (min) | 1-2 | 1-2 | 1-2 | ACSM 2009; Schoenfeld 2016 [partly editorial] | ACSM 2009 recommends 1-2 min for endurance-oriented (high-rep, light-load) training; the same band for every level because no evidence separates them. Schoenfeld 2016 shows 1 min costs strength and size versus 3 min, so the app does not go below 1 min; going shorter to train fatigue resistance is a possible editorial choice but is not adopted. |
+| Rest (min) | 0.5-2 | 0.5-2 | 0.5-2 | ACSM 2009 [union editorial] | ACSM 2009 gives under 1 min for sets of 10-15 reps and 1-2 min for 15-20+. Using one band (their union) for every rep target is an editorial simplification; no evidence separates experience levels. |
 | RIR | 2-4 | 1-3 | 0-3 | Halperin 2022 [editorial] | Editorial cutoffs: RIR is hard to judge precisely in high-rep sets (Halperin), so leave margin. |
-| Cardio / week (min) | 120-200 | 150-250 | 150-300 | Garber 2011; WHO 2020 [editorial] | Local endurance sits alongside aerobic fitness. Floors below 150 for beginners are editorial ramp-up; the rising ceilings with experience are editorial share bands (greater recovery capacity assumed), not cited. |
-| Trend Weight change / wk | -0.25% to +0.25% | same | same | Iraki 2019; Helms 2014 [editorial extrapolation] | Weight is not the target. The cited rates do not derive this band: it is an editorial symmetric +/-0.25%/wk meaning "no deliberate gain or loss" (its upper edge, +0.25%, equals Iraki's minimum deliberate-gain rate and so is an inclusive cutoff: a Trend Weight of exactly +0.25%/wk counts as maintenance, not a deliberate gain; its lower edge sits at half Helms 2014's 0.5% loss rate). No source is cited for how much a seven-day Trend Weight fluctuates; whether the band exceeds that noise is unverified and should be checked against real Weigh-in data. |
+| Cardio / week (min) | 150-300 | 150-300 | 150-300 | WHO 2020; Garber 2011 | The health guideline itself; local endurance sits alongside aerobic fitness. Shared across experience (no evidence for a split). |
+| Trend Weight change / wk | between -0.25% and +0.25% (exclusive) | same | same | Iraki 2019; Jensen 2014 [editorial] | Decision supported: "is weight drifting when it should hold?". Trend Weight cannot reveal intent, so the band ends where the cited sources start treating a rate as deliberate change: +0.25%/wk is Iraki's minimum lean-gain rate and about -0.2 to -0.4%/wk is Jensen's initial loss goal. A rate of exactly +/-0.25% or beyond is flagged (informational). Whether +/-0.25% exceeds normal seven-day Trend Weight noise is unverified; check against real Weigh-in data. |
 
 ## Fat Loss
 
 | Target | B | I | A | Source | Rationale |
 |---|---|---|---|---|---|
 | Reps | 6-15 | 6-15 | 6-15 | ACSM 2009; Murphy 2022 | Keep load: strength is preserved in a deficit if training continues. |
-| Hard Sets / muscle / week | 6-10 | 8-12 | 8-12 | Murphy 2022 [editorial] | Murphy studied energy deficiency impairing lean-mass gains, not per-muscle Hard Set bands, so these ranges are not derived from it. Relevant volume evidence is thin: no cited study tests weekly sets in a deficit, and muscle retention is plausibly achieved with the lower end of the General Fitness/Hypertrophy ranges (Schoenfeld 2017b, ~5-9 sets give meaningful gains). The bands are therefore editorial and deliberately sit at or just below Hypertrophy intermediate (10-16) because recovery shrinks in a deficit; the lower beginner band is editorial (novices need less stimulus to retain muscle). Treat them as informational, low confidence. |
+| Hard Sets / muscle / week | 6-12 | 10-20 | 10-20 | Roth 2022; Schoenfeld 2017b [low confidence] | Roth 2022 is the review that addresses volume during caloric restriction directly: evidence is limited, and lean mass was retained in programmes with at least ~10 weekly sets. So I and A use the Hypertrophy band (10-20) rather than a reduced one. Beginners keep the Hypertrophy beginner floor of 6, where untrained lifters still respond (Schoenfeld 2017b); this beginner adjustment is editorial. Murphy 2022 is not used for volume (it concerns energy deficiency impairing lean-mass gains). |
 | Rest (min) | 1.5-3 | 2-3 | 2-3 | Schoenfeld 2016 | Unchanged from muscle-retention training. |
 | RIR | 2-4 | 1-3 | 1-3 | Helms 2014 [editorial] | Slightly more conservative than bulking to manage fatigue. |
-| Cardio / week (min) | 150-250 | 150-300 | 150-300 | Donnelly 2009; Jakicic 2024 [partly editorial] | Donnelly 2009 (older position stand): 150-250 min gives modest loss, >250 clinically significant loss. The 2024 ACSM consensus statement on body weight and physical activity (Jakicic 2024) likewise describes a graded dose-response for weight loss rather than a sharp threshold, so 150 is a floor and 250 a soft marker, not a cliff. The 300 ceiling and the experience split (B starts at 150-250) are editorial Best-Practice Check thresholds, favouring recovery in a deficit; no study supports a difference by Training Experience. |
-| Trend Weight change / wk | -1.0 to -0.5% | -0.75 to -0.5% | -0.5 to -0.25% | Garthe 2011; Helms 2014; Jensen 2014 [A editorial] | In Garthe 2011 the slow arm (targeted and achieved ~0.7%/wk) preserved more lean mass than the fast arm (targeted ~1.4%/wk, achieved ~1%/wk) in athletes. Jensen 2014 gives two separate things: an initial weight-loss goal of 5-10% of body weight over six months (about 0.2-0.4%/wk) and, separately, a 500-750 kcal/day deficit to reach it; the goal, not the deficit, is the rate comparator, and it is slower than the B band. Helms 2014 puts leaner lifters at the lower end, but Training Experience does not track leanness, so it is not used as a proxy. The split is instead a risk-management choice: the app has no body-fat input, so more experienced lifters (who have more muscle to protect and less tolerance for lost training quality) get a slower, more cautious band. This is editorial. The advanced interval -0.5 to -0.25% is editorial. Bounds are ordered [min, max] numerically. |
+| Cardio / week (min) | 150-300 | 150-300 | 150-300 | Donnelly 2009; Jakicic 2024 | Graded dose-response for weight loss (Donnelly: 150-250 modest, >250 clinically significant; Jakicic 2024 consensus). 150 is the floor; above 300 the Insight is informational only. Shared across experience: no evidence for a split. |
+| Trend Weight change / wk | -0.75 to -0.5% | same | same | Garthe 2011; Helms 2014; Jensen 2014 | One shared default. In Garthe 2011 the slow arm (~0.7%/wk) preserved more lean mass than the fast arm (~1%/wk) in athletes, so the band stops at -0.75 instead of Helms' -1.0. Rates between -0.5 and -0.25% (Jensen's slower initial goal, ~0.2-0.4%/wk for adults with overweight or obesity) get an informational Insight, not a warning. No independent reason supports an experience split. |
 
 ## General Fitness
 
@@ -77,20 +77,20 @@ Evidence behind each **Goal Profile**'s **Best-Practice Check** targets, scaled 
 | Rest (min) | 1-2 | 1.5-3 | 1.5-3 | ACSM 2009 | 1-2 min for novices; longer for heavy compounds. |
 | RIR | 2-4 | 1-3 | 1-3 | Halperin 2022 [editorial] | Sustainable effort, low injury risk. |
 | Cardio / week (min) | 150-300 | 150-300 | 150-300 | WHO 2020; Garber 2011 | Guideline: 150-300 moderate or 75-150 vigorous. |
-| Trend Weight change / wk | -0.25% to +0.25% | same | same | Iraki 2019; Helms 2014 [editorial extrapolation] | Maintenance; same editorial symmetric +/-0.25% basis as Muscular Endurance. |
+| Trend Weight change / wk | between -0.25% and +0.25% (exclusive) | same | same | Iraki 2019; Jensen 2014 [editorial] | Maintenance; same basis as Muscular Endurance. |
 
-Muscle-strengthening: all muscle groups >= 2 days/week (WHO 2020; Garber 2011). That is a frequency target for every goal.
+Outside #10's six targets, noted for a later ticket: WHO 2020 and Garber 2011 recommend muscle-strengthening work for all major muscle groups on >= 2 days/week.
 
 ## Where sources disagree
 
 | Topic | Disagreement | Recommended | Reason |
 |---|---|---|---|
-| Hypertrophy volume | Meta-analyses find a dose-response up to ~10+ sets (Schoenfeld 2017b); Baz-Valle 2022 compared 12-20 with >20 sets/week and found no difference for quadriceps and biceps but more triceps growth above 20, and Pelland 2025 (fractional set counting) reports diminishing but non-zero returns; Ralston 2017 reports a graded per-exercise relationship for strength; ACSM 2026 gives no single weekly target. | 10-16 intermediate, 12-20 advanced; Insight is **informational** outside 6-25. | Overlap of the ranges; editorial synthesis, upper bound stays soft. |
+| Hypertrophy volume | Meta-analyses find a dose-response up to ~10+ sets (Schoenfeld 2017b); Baz-Valle 2022 compared 12-20 with >20 sets/week and found no difference for quadriceps and biceps but more triceps growth above 20, and Pelland 2025 (fractional set counting) reports diminishing but non-zero returns; Ralston 2017 reports a graded per-exercise relationship for strength; ACSM 2026 gives no single weekly target. | 10-20 prime-mover sets for intermediate and advanced; 6-12 for beginners. | Direct-set evidence anchors the band; fractional counts would read higher; upper edge stays soft. |
 | Rest | ACSM 2009: 1-2 min for hypertrophy; Schoenfeld 2016 finds 3 min better than 1 min. | 2-3 min for compounds. | Newer controlled evidence, albeit small samples. |
 | Proximity to failure | Some find failure training is superior for hypertrophy, but Refalo 2023 finds no clear difference between failure and non-failure training (it did not test a single 0-3 RIR comparator). | 0-3 RIR for intermediate and 0-2 RIR for advanced (editorial cutoffs, matching the Hypertrophy profile); beginner Hypertrophy stays 2-4 as a deliberately wider, safer editorial band; not mandatory failure. | Failure adds fatigue without clear benefit; Robinson 2024 shows no universal zone, so beginner 2-4 and the narrower advanced 0-2 are consistent with the evidence. |
-| Fat-loss rate | Helms 2014: 0.5-1.0%/wk; Garthe 2011 ~0.7%/wk preserved lean mass; Jensen 2014 sets an initial goal of 5-10% body weight over six months (about 0.2-0.4%/wk, slower than the other sources) and separately recommends a 500-750 kcal/day deficit to achieve it. | 0.5-1.0% for B, 0.5-0.75% for I, 0.25-0.5% for A (editorial). | Leaner people lose lean mass faster in a steep deficit (Helms 2014), but Training Experience does not track leanness; the split is an editorial caution for experienced lifters, not a leanness estimate. |
+| Fat-loss rate | Helms 2014: 0.5-1.0%/wk; Garthe 2011 ~0.7%/wk preserved lean mass; Jensen 2014 sets an initial goal of 5-10% body weight over six months (about 0.2-0.4%/wk, slower than the other sources) and separately recommends a 500-750 kcal/day deficit to achieve it. | -0.5 to -0.75%/wk for everyone. | Garthe's lean-mass result favours the slower end; no source justifies an experience split. |
 | Lean-gain rate | Iraki 2019 (practitioner model) quantifies +0.25-0.5%/wk for novice/intermediate; Helms 2023 (controlled surplus) found bigger surpluses mainly added fat. | Iraki for B and I; advanced band editorial, lower-confidence. | Best available; flag as such in the UI. |
-| Concurrent cardio | Wilson 2012 finds interference (especially running); Schumann 2022 finds none for hypertrophy. | Goal-specific cardio targets for Strength/Hypertrophy sit below the WHO minimum; the health guideline is shown separately. | Conservative where the evidence conflicts. |
+| Concurrent cardio | Wilson 2012 finds interference (especially running); Schumann 2022 finds none for hypertrophy. | Strength/Hypertrophy cardio bands (60-150) sit below the WHO minimum and flag only informationally above 150; the health guideline is shown separately. | Interference is small at moderate doses; the band exists to surface recovery trade-offs, not to discourage cardio. |
 
 ## Open questions
 
@@ -108,12 +108,13 @@ For the reviewer: (1) accept `confidence` labelling in the UI; (2) accept the ex
 - Helms 2014: Helms ER et al. Evidence-based recommendations for natural bodybuilding contest preparation: nutrition and supplementation. *J Int Soc Sports Nutr* 11:20.
 - Iraki 2019: Iraki J, Fitschen P, Espinar S, Helms E. Nutrition recommendations for bodybuilders in the off-season: a narrative review. *Sports* 7(7):154. (Practitioner-model; low confidence.)
 - Iversen 2021: Iversen VM et al. No time to lift? Designing time-efficient training programs for strength and hypertrophy: a narrative review. *Sports Med* 51:2079-2095.
-- Jakicic 2024: Jakicic JM et al. Physical activity and body weight: American College of Sports Medicine consensus statement (2024; verify citation details).
+- Jakicic 2024: Jakicic JM et al. Physical activity and body weight: an American College of Sports Medicine consensus statement. *Med Sci Sports Exerc* (2024). doi:10.1249/MSS.0000000000003520
 - Jensen 2014: Jensen MD et al. 2013 AHA/ACC/TOS guideline for the management of overweight and obesity in adults. *Circulation* 129(25 Suppl 2):S102-S138.
 - Lopez 2021: Lopez P et al. Resistance training load effects on muscle hypertrophy and strength gain: systematic review and network meta-analysis. *Med Sci Sports Exerc* 53(6):1206-1216.
 - Murphy 2022: Murphy C, Koehler K. Energy deficiency impairs resistance training gains in lean mass but not strength: a meta-analysis and meta-regression. *Scand J Med Sci Sports* 32(1):125-137.
-- Pelland 2025: Pelland JC et al. The resistance training dose response: meta-regressions exploring the effects of weekly volume and frequency on muscle hypertrophy and strength gain. *Sports Med* (peer-reviewed; verify year and pages).
-- ACSM 2026: American College of Sports Medicine. Position stand on resistance training prescription for healthy adults (2026; verify citation details).
+- Pelland 2025: Pelland JC et al. The resistance training dose response: meta-regressions exploring the effects of weekly volume and frequency on muscle hypertrophy and strength gain. *Sports Med* (2025). doi:10.1007/s40279-025-02344-w
+- ACSM 2026: American College of Sports Medicine. Position stand on resistance training prescription for healthy adults. *Med Sci Sports Exerc* (2026). doi:10.1249/MSS.0000000000003897
+- Roth 2022: Roth C, Schoenfeld BJ, Behringer M. Lean mass sparing in resistance-trained athletes during caloric restriction: the role of resistance training volume. *Eur J Appl Physiol* (2022). doi:10.1007/s00421-022-04896-5
 - Helms 2023: Helms ER et al. Effect of small and large energy surpluses on strength, muscle, and skinfold thickness in resistance-trained individuals: a parallel groups design. *Sports Med Open* 9:102.
 - Ralston 2017: Ralston GW et al. The effect of weekly set volume on strength gain: a meta-analysis. *Sports Med* 47:2585-2601.
 - Refalo 2023: Refalo MC et al. Influence of resistance training proximity-to-failure on skeletal muscle hypertrophy: a systematic review with meta-analysis. *Sports Med* 53:649-665.
@@ -128,7 +129,7 @@ For the reviewer: (1) accept `confidence` labelling in the UI; (2) accept the ex
 
 ## Proposed machine-readable shape (no code yet)
 
-One JSON file per Goal Profile; ranges are `[min, max]`; citations resolve against a shared source table so each Insight can show its reference.
+Partial example (beginner Hypertrophy only). One JSON file per Goal Profile; ranges are `[min, max]`; citations resolve against a shared source table so each Insight can show its reference.
 
 ```jsonc
 {
@@ -137,29 +138,27 @@ One JSON file per Goal Profile; ranges are `[min, max]`; citations resolve again
   "targets": {
     "beginner": {
       "reps":            { "range": [6, 15],      "sources": ["schoenfeld2017a", "lopez2021"],  "confidence": "high" },
-      "hardSetsPerWeek": { "range": [6, 12],      "sources": ["schoenfeld2017b"],              "confidence": "high" },
+      "hardSetsPerMusclePerWeek": { "range": [6, 12], "sources": ["schoenfeld2017b", "bazvalle2022"], "confidence": "medium", "rationale": "Prime-mover counts; untrained lifters respond from ~6 sets." },
       "restMinutes":     { "range": [1.5, 3],     "sources": ["schoenfeld2016"],               "confidence": "medium" },
       "rir":             { "range": [2, 4],       "sources": ["refalo2023", "halperin2022"],   "confidence": "medium" },
-      "cardioMinutesPerWeek": { "range": [60, 150], "healthGuidelineMinutes": 150, "sources": ["schumann2022", "wilson2012"], "confidence": "low" },
+      "cardioMinutesPerWeek": { "range": [60, 150], "sources": ["schumann2022", "wilson2012"], "confidence": "low", "healthGuideline": { "minutes": 150, "sources": ["who2020"] } },
       "trendWeightChangePercentPerWeek": { "range": [0.25, 0.5], "sources": ["iraki2019"],      "confidence": "low" }
     },
-    "intermediate": { },
-    "advanced": { }
-  },
-  "rationale": { "reps": "One-line rationale shown with the Insight." }
+    "intermediate": { /* … */ },
+    "advanced": { /* … */ }
+  }
 }
 ```
 
 ```ts
 type Range = readonly [min: number, max: number];
 type Confidence = "high" | "medium" | "low"; // low = editorial or practitioner model
-interface Target { range: Range; sources: SourceId[]; confidence: Confidence; healthGuidelineMinutes?: number /* cardio only */ }
-type Metric = "reps" | "hardSetsPerWeek" | "restMinutes" | "rir" | "cardioMinutesPerWeek" | "trendWeightChangePercentPerWeek";
+interface Target { range: Range; sources: SourceId[]; confidence: Confidence; rationale: string; healthGuideline?: { minutes: number; sources: SourceId[] } /* cardio only */ }
+type Metric = "reps" | "hardSetsPerMusclePerWeek" | "restMinutes" | "rir" | "cardioMinutesPerWeek" | "trendWeightChangePercentPerWeek";
 type GoalProfileData = {
   goal: "strength" | "hypertrophy" | "muscularEndurance" | "fatLoss" | "generalFitness";
   version: number;
   targets: Record<"beginner" | "intermediate" | "advanced", Record<Metric, Target>>;
-  rationale: Record<Metric, string>;
 };
 // sources.json: Record<SourceId, { citation: string; doi?: string; kind: "position-stand" | "meta-analysis" | "rct" | "guideline" | "practitioner" }>
 ```
