@@ -5,7 +5,7 @@
   "baseBranch": "main",
   "throttle": {
     "dispatchEnabled": true,
-    "maxParallelImplementations": 1,
+    "maxParallelImplementations": 3,
     "maxReviewRounds": 3
   },
   "autoMerge": {
