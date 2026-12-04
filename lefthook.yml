@@ -1,0 +1,14 @@
+pre-commit:
+  jobs:
+    # Formats only what is staged and stages it again; files with unstaged edits too are reported, not rewritten.
+    - name: format staged
+      run: bun fmt --no-script --staged
+    - name: lint staged
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts}"
+      run: bun run eslint --fix --no-warn-ignored {staged_files}
+      stage_fixed: true
+
+pre-push:
+  jobs:
+    - name: check
+      run: bun run check

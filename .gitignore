@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+dist/
+android/
+ios/
+*.apk
+*.aab
+.env*
+!.env.example
+
+# Personal data never enters this public repo
+*.xlsx
+backups/
+exports/
