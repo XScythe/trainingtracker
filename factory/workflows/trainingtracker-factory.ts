@@ -725,7 +725,7 @@ const mergeWithRework = (
 
       const decision = yield* ask(`ask-merge-${pass}`, {
         kind: "merge",
-        title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}${review.note ? `, ${review.note}` : ""}. Pick rework and give a reason to send it back.`,
+        title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}, ${checklist.changedLines} lines changed, ${checklist.deletedFiles} files deleted${checklist.guardProblems?.length ? `, ⚠ ${checklist.guardProblems.join("; ")}` : ""}${review.note ? `, ${review.note}` : ""}. Pick rework and give a reason to send it back.`,
         choices: ["merge", "rework", "hold"],
         data: { pr: pr.url, risk: risk.value.level, checklist },
         timeout: "14 days",
