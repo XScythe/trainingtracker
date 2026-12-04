@@ -328,7 +328,7 @@ const resolveConflicts = (pr: { url: string }, tag: string) =>
     const spec = yield* step(
       `${tag}-conflict-brief`,
       { returns: AgentSpec },
-      loadAgent("rework", {
+      loadAgent("rework-light", {
         prUrl: pr.url,
         round: `conflicts ${tag}`,
         findings:
@@ -395,7 +395,7 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
         const fixSpec = yield* step(
           `load-body-fix-${round}-${attempt}`,
           { returns: AgentSpec },
-          loadAgent("rework", { prUrl: pr.url, round, findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n") }),
+          loadAgent("rework-light", { prUrl: pr.url, round, findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n") }),
         );
         const fix = yield* agent(`body-fix-${round}-${attempt}`, {
           ...agentOptions(fixSpec),
