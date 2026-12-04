@@ -32,7 +32,7 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+Create a GitHub issue. A spec gets the `spec` label, never `ready-for-agent`: the factory's dispatcher starts an implementer on every `ready-for-agent` issue, so only tickets carry it.
 
 ## When a skill says "fetch the relevant ticket"
 
