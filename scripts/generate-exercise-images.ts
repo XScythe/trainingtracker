@@ -1,8 +1,29 @@
-import { readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import sharp from "sharp";
 
 const root = path.join(__dirname, "..");
 const imagesDir = path.join(root, "assets", "free-exercise-db", "images");
+
+const MAX_WIDTH = 400;
+const JPEG_QUALITY = 60;
+
+// Re-encode every source image to MAX_WIDTH wide, quality JPEG_QUALITY. Idempotent: re-running on
+// already-encoded files yields the same dimensions and only rewrites a file when it gets smaller.
+async function reencode(file: string) {
+  const input = readFileSync(file);
+  const output = await sharp(input)
+    .resize({ width: MAX_WIDTH, withoutEnlargement: true })
+    .jpeg({ quality: JPEG_QUALITY, mozjpeg: true })
+    .toBuffer();
+  if (output.length < input.length) writeFileSync(file, output);
+}
+
+for (const id of readdirSync(imagesDir)) {
+  for (const f of readdirSync(path.join(imagesDir, id))) {
+    await reencode(path.join(imagesDir, id, f));
+  }
+}
 
 const lines = [
   "/* eslint-disable @typescript-eslint/no-require-imports */",
