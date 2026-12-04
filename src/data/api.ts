@@ -1,11 +1,6 @@
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import { isWeightUnit, type WeightUnit } from "../domain/units";
-import {
-  filterExercises,
-  libraryFilterOptions,
-  type LibraryExercise,
-  type LibraryFilter,
-} from "../domain/exercise-library";
+import { filterExercises, libraryFilterOptions, type LibraryExercise, type LibraryFilter } from "../domain/exercise-library";
 import bundledExercises from "../../assets/free-exercise-db/exercises.json";
 import { supportsExercise, type GymProfile, type GymProfileSettings } from "../domain/gym-profile";
 import enrichments from "../../assets/exercise-enrichment.json";
@@ -54,14 +49,22 @@ function toGymProfile(row: typeof schema.gymProfiles.$inferSelect): GymProfile {
   };
 }
 
-function profileValues({ name, equipment, barbellKg, plates, dumbbellIncrementKg, dumbbellMaxKg, machineStackStepKg, machineStackMaxKg }: GymProfileSettings) {
+function profileValues({
+  name,
+  equipment,
+  barbellKg,
+  plates,
+  dumbbellIncrementKg,
+  dumbbellMaxKg,
+  machineStackStepKg,
+  machineStackMaxKg,
+}: GymProfileSettings) {
   return { name, equipment, barbellKg, plates, dumbbellIncrementKg, dumbbellMaxKg, machineStackStepKg, machineStackMaxKg };
 }
 
 export function createAppDataApi(
-  db: AppDatabase, exercises: Exercise[] = bundledExercises.map(
-    (e) => ({ ...e, ...(enrichments as Record<string, ExerciseEnrichment>)[e.id] }) as Exercise,
-  ),
+  db: AppDatabase,
+  exercises: Exercise[] = bundledExercises.map((e) => ({ ...e, ...(enrichments as Record<string, ExerciseEnrichment>)[e.id] }) as Exercise),
   images: Record<string, number[]> = {},
 ): AppDataApi {
   const options = libraryFilterOptions(exercises);
@@ -81,7 +84,11 @@ export function createAppDataApi(
   };
   const createGymProfile = (settings: GymProfileSettings) => {
     const first = listGymProfiles().length === 0;
-    const row = db.insert(schema.gymProfiles).values({ ...profileValues(settings), active: first }).returning().get();
+    const row = db
+      .insert(schema.gymProfiles)
+      .values({ ...profileValues(settings), active: first })
+      .returning()
+      .get();
     return toGymProfile(row);
   };
   return {

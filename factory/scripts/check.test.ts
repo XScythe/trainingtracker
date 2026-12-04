@@ -16,10 +16,16 @@ if (fs.existsSync("fail-" + name)) {
 `;
 
 const checkNames = ["lint", "eslint", "typecheck", "knip", "vitest", "jest"];
-const scripts = Object.fromEntries([...checkNames.map((n) => [n, `bun fake.js ${n}`]), ["factory:check", "bun fake.js factory"]]);
+const scripts = Object.fromEntries([
+  ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
+  ["factory:check", "bun fake.js factory"],
+  ["format:check", "bun fake.js format"],
+  ["format:changed", "bun fake.js format"],
+]);
 
 const isolatedEnv = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv });
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv });
 
 const makeRepo = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "check-cli-"));
@@ -46,7 +52,7 @@ describe("check runner CLI", () => {
     const dir = makeRepo();
     const result = runCheck(dir);
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["factory", "jest", "knip", "lint", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["factory", "format", "jest", "knip", "lint", "typecheck", "vitest"]);
     expect(result.stdout).toContain("check ok");
     expect(result.stdout).not.toContain("ran");
   }, 60_000);
@@ -56,7 +62,7 @@ describe("check runner CLI", () => {
     fs.appendFileSync(path.join(dir, "README.md"), "more\n");
     const result = runCheck(dir, "--quick");
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["jest", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["format", "jest", "typecheck", "vitest"]);
   }, 60_000);
 
   test("quick run lints changed TypeScript files", () => {

@@ -9,8 +9,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const {
-  workflow, step, agent, ask, wait, sleep, stop, skip, title, subject, tags,
-  start, runs, store, every, daily, issues, pullRequests, Issue, PullRequest, Tick,
+  workflow,
+  step,
+  agent,
+  ask,
+  wait,
+  sleep,
+  stop,
+  skip,
+  title,
+  subject,
+  tags,
+  start,
+  runs,
+  store,
+  every,
+  daily,
+  issues,
+  pullRequests,
+  Issue,
+  PullRequest,
+  Tick,
 } = T3;
 
 const PROJECT = "/home/alexk/.t3/projects/trainingtracker";
@@ -33,8 +52,7 @@ const run = (command: string, args: string[]) =>
 
 const script = (name: string, args: string[] = []) => run(BUN, [join(FACTORY, "scripts", name), ...args]);
 
-const readText = (path: string) =>
-  Effect.try({ try: () => readFileSync(path, "utf8"), catch: (error) => new Error(String(error)) });
+const readText = (path: string) => Effect.try({ try: () => readFileSync(path, "utf8"), catch: (error) => new Error(String(error)) });
 
 const AgentSpec = Schema.Struct({
   brief: Schema.String,
@@ -78,10 +96,7 @@ const agentOptions = (spec: AgentSpec) => ({
   runtimeMode: spec.runtimeMode,
   timeout: spec.timeout,
   ...(spec.quiet ? { quiet: spec.quiet } : {}),
-  workspace:
-    spec.workspace === "worktree"
-      ? { type: "worktree", baseRef: "origin/main", startFromOrigin: true }
-      : { type: "root" },
+  workspace: spec.workspace === "worktree" ? { type: "worktree", baseRef: "origin/main", startFromOrigin: true } : { type: "root" },
 });
 
 const readConfig = readText(join(FACTORY, "factory.json"));
@@ -98,8 +113,7 @@ const waitWhilePaused = Effect.gen(function* () {
   }
 });
 const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? NaN);
-const labelsOf = (url: string, kind: "issue" | "pr") =>
-  run("gh", [kind, "view", url, "--json", "labels", "--jq", "[.labels[].name]"]);
+const labelsOf = (url: string, kind: "issue" | "pr") => run("gh", [kind, "view", url, "--json", "labels", "--jq", "[.labels[].name]"]);
 
 // ---------- Triage task: a new issue gets explored, a human decides its state ----------
 
@@ -189,7 +203,6 @@ workflow(
   }),
 );
 
-
 const Handoff = Schema.Struct({
   branch: Schema.NullOr(Schema.String),
   title: Schema.String,
@@ -224,11 +237,34 @@ const implement = workflow(
       "open-pr",
       { returns: Schema.String },
       Effect.gen(function* () {
-        const existing = yield* run("gh", ["pr", "list", "--head", handoff.branch!, "--state", "open", "--json", "url", "--jq", ".[0].url // empty"]);
+        const existing = yield* run("gh", [
+          "pr",
+          "list",
+          "--head",
+          handoff.branch!,
+          "--state",
+          "open",
+          "--json",
+          "url",
+          "--jq",
+          ".[0].url // empty",
+        ]);
         if (existing !== "") return existing;
         const file = join(tmpdir(), `tt-pr-${ticket.number}-${Date.now()}.md`);
         yield* Effect.try({ try: () => writeFileSync(file, handoff.body), catch: (error) => new Error(String(error)) });
-        return yield* run("gh", ["pr", "create", "--draft", "--head", handoff.branch!, "--base", "main", "--title", handoff.title, "--body-file", file]);
+        return yield* run("gh", [
+          "pr",
+          "create",
+          "--draft",
+          "--head",
+          handoff.branch!,
+          "--base",
+          "main",
+          "--title",
+          handoff.title,
+          "--body-file",
+          file,
+        ]);
       }),
     );
     // The PR's own `tt-review` run starts from the pullRequests.opened trigger.
@@ -238,41 +274,42 @@ const implement = workflow(
 
 // ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
 
-const dispatchBody = (features: { pauseGate: boolean }) => Effect.fn(function* () {
-  if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* skip("factory paused");
-  const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
-  if (!config.throttle.dispatchEnabled) return yield* skip("dispatch disabled in factory.json");
+const dispatchBody = (features: { pauseGate: boolean }) =>
+  Effect.fn(function* () {
+    if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* skip("factory paused");
+    const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
+    if (!config.throttle.dispatchEnabled) return yield* skip("dispatch disabled in factory.json");
 
-  const active = yield* step(
-    "active",
-    { returns: Schema.Number },
-    runs({ workflow: implement }).pipe(Effect.map((list) => list.filter((r) => !ENDED.includes(r.status)).length)),
-  );
-  const free = config.throttle.maxParallelImplementations - active;
-  if (free <= 0) return yield* skip(`${active} implementation(s) in flight`);
-
-  const ready: { number: number; url: string; title: string }[] = JSON.parse(
-    yield* step("ready", { returns: Schema.String }, script("ready-tickets.ts")),
-  );
-  if (ready.length === 0) return yield* skip("no ready tickets");
-
-  const picked = ready.slice(0, free);
-  for (const ticket of picked) {
-    yield* step(
-      `start-${ticket.number}`,
-      { returns: Schema.String },
-      Effect.gen(function* () {
-        const previous = yield* runs({ workflow: implement, keyPrefix: `issue/${ticket.number}/` });
-        const started = yield* start(implement, ticket, {
-          key: `issue/${ticket.number}/${previous.length + 1}`,
-          subject: ticket.url,
-        });
-        return started.runId;
-      }),
+    const active = yield* step(
+      "active",
+      { returns: Schema.Number },
+      runs({ workflow: implement }).pipe(Effect.map((list) => list.filter((r) => !ENDED.includes(r.status)).length)),
     );
-  }
-  return { started: picked.map((ticket) => ticket.number) };
-});
+    const free = config.throttle.maxParallelImplementations - active;
+    if (free <= 0) return yield* skip(`${active} implementation(s) in flight`);
+
+    const ready: { number: number; url: string; title: string }[] = JSON.parse(
+      yield* step("ready", { returns: Schema.String }, script("ready-tickets.ts")),
+    );
+    if (ready.length === 0) return yield* skip("no ready tickets");
+
+    const picked = ready.slice(0, free);
+    for (const ticket of picked) {
+      yield* step(
+        `start-${ticket.number}`,
+        { returns: Schema.String },
+        Effect.gen(function* () {
+          const previous = yield* runs({ workflow: implement, keyPrefix: `issue/${ticket.number}/` });
+          const started = yield* start(implement, ticket, {
+            key: `issue/${ticket.number}/${previous.length + 1}`,
+            subject: ticket.url,
+          });
+          return started.runId;
+        }),
+      );
+    }
+    return { started: picked.map((ticket) => ticket.number) };
+  });
 
 // v2 adds `concurrency: 1`, so the 10-minute tick and a post-merge start never pick tickets at the same time.
 // v3 skips while the factory is paused. Older versions stay registered, untriggered, until their runs finish.
@@ -322,7 +359,10 @@ const resolveConflicts = (pr: { url: string }, tag: string) =>
   Effect.gen(function* () {
     // GitHub computes mergeability lazily: ask a few times until it is no longer UNKNOWN.
     const mergeable = () =>
-      run("sh", ["-c", `for i in 1 2 3 4 5 6; do m=$(gh pr view '${pr.url}' --json mergeable --jq .mergeable); [ "$m" != UNKNOWN ] && break; sleep 10; done; echo "$m"`]);
+      run("sh", [
+        "-c",
+        `for i in 1 2 3 4 5 6; do m=$(gh pr view '${pr.url}' --json mergeable --jq .mergeable); [ "$m" != UNKNOWN ] && break; sleep 10; done; echo "$m"`,
+      ]);
     const before = yield* step(`${tag}-mergeable`, { returns: Schema.String }, mergeable());
     if (before !== "CONFLICTING") return false;
     const spec = yield* step(
@@ -340,7 +380,11 @@ const resolveConflicts = (pr: { url: string }, tag: string) =>
       returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
     });
     if (fix.value.outcome === "disputed") {
-      yield* step(`${tag}-conflict-escalate`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+      yield* step(
+        `${tag}-conflict-escalate`,
+        { returns: Schema.String },
+        run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+      );
       return yield* stop("rework could not resolve conflicts with main");
     }
     return true;
@@ -389,20 +433,32 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
         );
         if (body.ok) break;
         if (attempt > BODY_FIX_ATTEMPTS) {
-          yield* step(`body-escalate-${round}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+          yield* step(
+            `body-escalate-${round}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
           return yield* stop(`PR body still fails pr-body-check.ts after ${BODY_FIX_ATTEMPTS} fixes`);
         }
         const fixSpec = yield* step(
           `load-body-fix-${round}-${attempt}`,
           { returns: AgentSpec },
-          loadAgent("rework-light", { prUrl: pr.url, round, findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n") }),
+          loadAgent("rework-light", {
+            prUrl: pr.url,
+            round,
+            findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n"),
+          }),
         );
         const fix = yield* agent(`body-fix-${round}-${attempt}`, {
           ...agentOptions(fixSpec),
           returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
         });
         if (fix.value.outcome === "disputed") {
-          yield* step("escalate-body-dispute", { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+          yield* step(
+            "escalate-body-dispute",
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
           return yield* stop("rework disputed a PR body rule");
         }
       }
@@ -446,7 +502,11 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
         });
         const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
         if (choice === "hold") {
-          yield* step(`rounds-hold-label-${round}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+          yield* step(
+            `rounds-hold-label-${round}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
           return yield* stop(`held after ${round} review rounds`);
         }
         if (choice === "skip-review") {
@@ -455,7 +515,7 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
           break;
         }
         maxRounds++;
-        guidance = Option.isSome(answer) ? answer.value.reason?.trim() ?? "" : "";
+        guidance = Option.isSome(answer) ? (answer.value.reason?.trim() ?? "") : "";
       }
 
       const withGuidance = guidance === "" ? findings : `${findings}\n- Human guidance on these findings: ${guidance}`;
@@ -482,7 +542,11 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
         });
         const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
         if (choice === "hold") {
-          yield* step(`dispute-hold-label-${round}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+          yield* step(
+            `dispute-hold-label-${round}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
           return yield* stop("held after rework disputed a finding");
         }
         if (choice === "skip-review") {
@@ -501,7 +565,11 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
           returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
         });
         if (insisted.value.outcome === "disputed") {
-          yield* step(`insisted-dispute-label-${round}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+          yield* step(
+            `insisted-dispute-label-${round}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
           return yield* stop("rework disputed the human's ruling");
         }
       }
@@ -521,7 +589,9 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       // Give GitHub time to register the new check runs before waiting on them.
       yield* sleep("ci-registers", "90 seconds");
     }
-    return yield* (features.mergeLoop ? mergeWithRework(pr, config, { note: reviewNote, passed: reviewPassed, humanAgent, resolveConflicts: features.resolveConflicts }) : mergeOnce(pr, config));
+    return yield* features.mergeLoop
+      ? mergeWithRework(pr, config, { note: reviewNote, passed: reviewPassed, humanAgent, resolveConflicts: features.resolveConflicts })
+      : mergeOnce(pr, config);
   });
 
 type ReviewedPr = { url: string; title: string };
@@ -535,9 +605,7 @@ const mergeOnce = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }) 
     const standing = yield* pullRequests.wait("checks", ref, { until: "checks", timeout: "3 hours" });
     if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
 
-    const checklist = JSON.parse(
-      yield* step("checklist", { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
-    );
+    const checklist = JSON.parse(yield* step("checklist", { returns: Schema.String }, script("risk-checklist.ts", [String(number)])));
     const riskSpec = yield* step(
       "load-risk",
       { returns: AgentSpec },
@@ -548,11 +616,7 @@ const mergeOnce = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }) 
       returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
     });
 
-    const autoMerge =
-      config.autoMerge.enabled &&
-      checklist.eligible &&
-      risk.value.level === "low" &&
-      standing.value.checks === "passing";
+    const autoMerge = config.autoMerge.enabled && checklist.eligible && risk.value.level === "low" && standing.value.checks === "passing";
     if (autoMerge) {
       yield* step("auto-merge", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
       return { merged: "auto", risk: risk.value.level } as Merged;
@@ -575,7 +639,11 @@ const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "dispute
 // v3's ending. Each pass: wait for checks, send red ones to rework, rate the risk, then merge or ask.
 // The human can answer `rework` with a reason: it goes to a rework agent and the pass starts again.
 // `review.passed` is false when a human skipped review or a light review's findings were never re-reviewed.
-const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }, review: { note: string; passed: boolean; humanAgent: string; resolveConflicts: boolean }) =>
+const mergeWithRework = (
+  pr: ReviewedPr,
+  config: { autoMerge: { enabled: boolean } },
+  review: { note: string; passed: boolean; humanAgent: string; resolveConflicts: boolean },
+) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
     const ref = { project: PROJECT, url: pr.url };
@@ -591,7 +659,10 @@ const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean
           `list-failing-${pass}-${attempt}`,
           { returns: Schema.String },
           // `gh pr checks` exits non-zero while a check fails, so `|| true` keeps its output.
-          run("sh", ["-c", `gh pr checks '${pr.url}' --json name,bucket,link --jq '.[] | select(.bucket == "fail") | .name + ": " + .link' || true`]),
+          run("sh", [
+            "-c",
+            `gh pr checks '${pr.url}' --json name,bucket,link --jq '.[] | select(.bucket == "fail") | .name + ": " + .link' || true`,
+          ]),
         );
         const fixSpec = yield* step(
           `load-check-fix-${pass}-${attempt}`,
@@ -604,7 +675,11 @@ const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean
         );
         const fix = yield* agent(`check-fix-${pass}-${attempt}`, { ...agentOptions(fixSpec), returns: reworkResult });
         if (fix.value.outcome === "disputed") {
-          yield* step(`escalate-check-dispute-${pass}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+          yield* step(
+            `escalate-check-dispute-${pass}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
           return yield* stop("rework disputed a failing check");
         }
         standing = yield* pullRequests.wait(`recheck-${pass}-${attempt}`, ref, { until: "checks", timeout: "3 hours" });
@@ -612,7 +687,11 @@ const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean
       }
 
       if (standing.value.checks === "failing") {
-        yield* step(`escalate-red-checks-${pass}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+        yield* step(
+          `escalate-red-checks-${pass}`,
+          { returns: Schema.String },
+          run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+        );
         return yield* stop("checks still failing after the CI fixes");
       }
 
@@ -672,7 +751,11 @@ const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean
       );
       const rework = yield* agent(`feedback-rework-${pass}`, { ...agentOptions(feedbackSpec), returns: reworkResult });
       if (rework.value.outcome === "disputed") {
-        yield* step(`escalate-feedback-dispute-${pass}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+        yield* step(
+          `escalate-feedback-dispute-${pass}`,
+          { returns: Schema.String },
+          run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+        );
         return yield* stop("rework disputed the human's feedback");
       }
     }
@@ -733,9 +816,42 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 
 // Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
 // delete them once `t3 workflow list` shows none of theirs still open.
-const REVIEW_V2: ReviewFeatures = { bodyCheck: false, mergeLoop: false, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, draftAtStart: false, convertToDraft: false, resolveConflicts: false };
-const REVIEW_V3: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: false, verifyRounds: false, lightReview: false, draftUntilReviewed: false, pauseGate: false, draftAtStart: false, convertToDraft: false, resolveConflicts: false };
-const REVIEW_V4: ReviewFeatures = { bodyCheck: true, mergeLoop: true, escalationQuestions: true, verifyRounds: true, lightReview: true, draftUntilReviewed: true, pauseGate: false, draftAtStart: false, convertToDraft: false, resolveConflicts: false };
+const REVIEW_V2: ReviewFeatures = {
+  bodyCheck: false,
+  mergeLoop: false,
+  escalationQuestions: false,
+  verifyRounds: false,
+  lightReview: false,
+  draftUntilReviewed: false,
+  pauseGate: false,
+  draftAtStart: false,
+  convertToDraft: false,
+  resolveConflicts: false,
+};
+const REVIEW_V3: ReviewFeatures = {
+  bodyCheck: true,
+  mergeLoop: true,
+  escalationQuestions: false,
+  verifyRounds: false,
+  lightReview: false,
+  draftUntilReviewed: false,
+  pauseGate: false,
+  draftAtStart: false,
+  convertToDraft: false,
+  resolveConflicts: false,
+};
+const REVIEW_V4: ReviewFeatures = {
+  bodyCheck: true,
+  mergeLoop: true,
+  escalationQuestions: true,
+  verifyRounds: true,
+  lightReview: true,
+  draftUntilReviewed: true,
+  pauseGate: false,
+  draftAtStart: false,
+  convertToDraft: false,
+  resolveConflicts: false,
+};
 const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true, convertToDraft: false, resolveConflicts: false };
 const REVIEW_V6: ReviewFeatures = { ...REVIEW_V5, draftAtStart: true };
 const REVIEW_V7: ReviewFeatures = { ...REVIEW_V5, convertToDraft: true, resolveConflicts: true };
@@ -757,7 +873,11 @@ rereviewWorkflow(6, REVIEW_V7);
 const ScorerLabel = Schema.Literals(["excellent", "good", "needs-work", "poor"]);
 const Score = Schema.Struct({ prUrl: Schema.String, codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String });
 
-const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean; pauseGate: boolean; deployScript?: boolean }, triggered: boolean) =>
+const nightlyWorkflow = (
+  version: number,
+  features: { pruneWorktrees: boolean; pauseGate: boolean; deployScript?: boolean },
+  triggered: boolean,
+) =>
   workflow(
     "tt-nightly",
     { version, payload: Tick, triggers: triggered ? [daily("03:30")] : [] },
@@ -774,7 +894,9 @@ const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean; p
           run("sh", [
             "-c",
             // deploy.ts reloads T3, which restarts this run's engine: run it detached, after this step has returned.
-            'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then before=$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts); if git pull --ff-only; then if test "$before" != "$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts)"; then setsid nohup sh -c "sleep 20; ' + BUN + ' factory/scripts/deploy.ts" > "$HOME/.t3/tt-deploy.log" 2>&1 < /dev/null & echo "pulled; deploy scheduled"; else echo "pulled; workflows unchanged"; fi; else echo "sync failed: git pull --ff-only"; fi; else echo "skipped: root checkout busy"; fi',
+            'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then before=$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts); if git pull --ff-only; then if test "$before" != "$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts)"; then setsid nohup sh -c "sleep 20; ' +
+              BUN +
+              ' factory/scripts/deploy.ts" > "$HOME/.t3/tt-deploy.log" 2>&1 < /dev/null & echo "pulled; deploy scheduled"; else echo "pulled; workflows unchanged"; fi; else echo "sync failed: git pull --ff-only"; fi; else echo "skipped: root checkout busy"; fi',
           ]),
         );
       } else {
@@ -825,7 +947,9 @@ const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean; p
         yield* step(`save-score-${index}`, { returns: Schema.Void }, store.entry(`tt/scores/${day}/${index}`, Score).set(score));
       }
 
-      const failing = scores.filter((s) => s.codeQuality === "needs-work" || s.codeQuality === "poor" || s.efficiency === "needs-work" || s.efficiency === "poor");
+      const failing = scores.filter(
+        (s) => s.codeQuality === "needs-work" || s.codeQuality === "poor" || s.efficiency === "needs-work" || s.efficiency === "poor",
+      );
       if (!metrics.trip && failing.length === 0) return yield* stop("no retro signals");
 
       const gateSpec = yield* step(

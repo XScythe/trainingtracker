@@ -20,10 +20,14 @@ const git = (args: string[], cwd = project) => {
 
 type Worktree = { path: string; head: string; branch: string | null };
 
-const worktrees: Worktree[] = git(["worktree", "list", "--porcelain"]).out
-  .split("\n\n")
+const worktrees: Worktree[] = git(["worktree", "list", "--porcelain"])
+  .out.split("\n\n")
   .map((block) => {
-    const field = (key: string) => block.split("\n").find((line) => line.startsWith(`${key} `))?.slice(key.length + 1);
+    const field = (key: string) =>
+      block
+        .split("\n")
+        .find((line) => line.startsWith(`${key} `))
+        ?.slice(key.length + 1);
     return { path: field("worktree") ?? "", head: field("HEAD") ?? "", branch: field("branch")?.replace("refs/heads/", "") ?? null };
   })
   .filter((tree) => tree.path !== "" && tree.path !== project);
@@ -34,7 +38,10 @@ const prStates = new Map<string, string[]>();
 const prsOf = (branch: string) => {
   if (!prStates.has(branch)) {
     const prs = gh<{ state: string }[]>(["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--json", "state"]) ?? [];
-    prStates.set(branch, prs.map((pr) => pr.state));
+    prStates.set(
+      branch,
+      prs.map((pr) => pr.state),
+    );
   }
   return prStates.get(branch)!;
 };
@@ -80,8 +87,8 @@ for (const tree of worktrees) {
   // A detached checkout (rework agents) counts as the PR branches whose tip contains its commit.
   const branches = tree.branch
     ? [tree.branch]
-    : git(["branch", "-r", "--contains", tree.head, "--format=%(refname:short)"]).out
-        .split("\n")
+    : git(["branch", "-r", "--contains", tree.head, "--format=%(refname:short)"])
+        .out.split("\n")
         .filter((ref) => ref.startsWith("origin/") && ref !== `origin/${baseBranch}`)
         .map((ref) => ref.slice("origin/".length));
   const states = branches.flatMap(prsOf);

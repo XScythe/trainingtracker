@@ -7,7 +7,7 @@
     "scripts/*.{ts,js}",
     "factory/scripts/*.ts",
     // Loaded by the T3 Code workflow runner, not imported.
-    "factory/workflows/*.ts"
+    "factory/workflows/*.ts",
   ],
   // Report unused exports in entry files too, so dead exports in scripts/, tests and
   // factory/ fail. expo-router's default route exports are tagged @public in app/**; any
@@ -25,6 +25,6 @@
     "react-test-renderer",
     "@types/react-test-renderer",
     // Run by git hooks (lefthook.yml), not imported.
-    "lefthook"
-  ]
+    "lefthook",
+  ],
 }

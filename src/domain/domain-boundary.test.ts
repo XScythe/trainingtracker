@@ -42,9 +42,7 @@ describe("domain layer import boundary", () => {
   });
 
   it("fails on static react import in .mts files", async () => {
-    expect(
-      await lintDomain(`import x from "react";\nexport const y = x;\n`, "src/domain/example.mts"),
-    ).toHaveLength(1);
+    expect(await lintDomain(`import x from "react";\nexport const y = x;\n`, "src/domain/example.mts")).toHaveLength(1);
   });
 
   it("allows pure imports", async () => {

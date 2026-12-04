@@ -32,7 +32,10 @@ describe("knip gate", () => {
   });
 
   test("an unused export in a reachable file fails", () => {
-    const r = runKnip({ "scripts/tool.ts": 'import { used } from "../src/lib";\nconsole.log(used);\n', "src/lib.ts": "export const used = 1;\nexport const dead = 2;\n" });
+    const r = runKnip({
+      "scripts/tool.ts": 'import { used } from "../src/lib";\nconsole.log(used);\n',
+      "src/lib.ts": "export const used = 1;\nexport const dead = 2;\n",
+    });
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("dead");
   });
@@ -53,7 +56,10 @@ describe("knip gate", () => {
   });
 
   test("an unused named export or type in an app route fails", () => {
-    const r = runKnip({ "app/index.tsx": "/** @public */\nexport default function Home() { return null; }\nexport const dead = 1;\nexport type DeadType = string;\n" });
+    const r = runKnip({
+      "app/index.tsx":
+        "/** @public */\nexport default function Home() { return null; }\nexport const dead = 1;\nexport type DeadType = string;\n",
+    });
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("dead");
     expect(r.out).toContain("DeadType");

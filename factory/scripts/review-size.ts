@@ -20,7 +20,13 @@ if (import.meta.main) {
   if (!number) throw new Error("usage: review-size.ts <pr-number>");
   const { repo, autoMerge, review } = readConfig();
   const pr = gh<{ additions: number; deletions: number; files: { path: string }[] }>([
-    "pr", "view", number, "--repo", repo, "--json", "additions,deletions,files",
+    "pr",
+    "view",
+    number,
+    "--repo",
+    repo,
+    "--json",
+    "additions,deletions,files",
   ]);
   print(
     classifyReviewSize(
