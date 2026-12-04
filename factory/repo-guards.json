@@ -1,0 +1,5 @@
+{
+  "sizeAllowlist": [
+    { "path": "assets/free-exercise-db/exercises.json", "reason": "Vendored free-exercise-db dataset, the Exercise library source" }
+  ]
+}
