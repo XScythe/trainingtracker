@@ -1,0 +1,6 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agents": {
+    "explore": { "model": "github-copilot/claude-haiku-5.5" }
+  }
+}
