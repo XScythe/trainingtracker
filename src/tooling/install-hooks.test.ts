@@ -17,10 +17,12 @@ const makeRepo = () => {
 const install = (cwd: string) => spawnSync("node", [script], { cwd, env, encoding: "utf8" });
 
 describe("install-hooks", () => {
-  it("installs a pre-push check into a fresh repo", () => {
+  it("installs lefthook pre-commit and pre-push hooks into a fresh repo", () => {
     const repo = makeRepo();
+    fs.copyFileSync(path.resolve(__dirname, "../../lefthook.yml"), path.join(repo, "lefthook.yml"));
     expect(install(repo).status).toBe(0);
-    expect(fs.readFileSync(path.join(repo, ".git/hooks/pre-push"), "utf8")).toContain("bun run check");
+    expect(fs.readFileSync(path.join(repo, ".git/hooks/pre-push"), "utf8")).toContain("lefthook");
+    expect(fs.readFileSync(path.join(repo, ".git/hooks/pre-commit"), "utf8")).toContain("lefthook");
   });
 
   it("warns instead of failing when the developer has a global core.hooksPath", () => {
