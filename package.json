@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run && jest",
     "check": "bun run lint && bun run typecheck && bun run test",
-    "prepare": "git config core.hooksPath .githooks"
+    "prepare": "node scripts/install-hooks.js"
   },
   "dependencies": {
     "expo": "^58.1.1",

@@ -19,14 +19,26 @@ const forbiddenInDomain = [
   "**/db/*",
   "**/database",
   "**/database/*",
+  "node:sqlite",
+  "sqlite",
 ];
+
+const dynamicForbidden =
+  "^(react(\\/.*)?|react-native(-.*)?(\\/.*)?|expo(-.*)?(\\/.*)?|@expo\\/.*|drizzle-(orm|kit)(\\/.*)?|node:sqlite|sqlite|.*\\/(data|db|database)(\\/.*)?)$";
 
 module.exports = tseslint.config(
   { ignores: ["node_modules/", ".expo/", "dist/", "android/", "ios/", "coverage/", "factory/", ".agents/"] },
   ...tseslint.configs.recommended,
   {
-    files: ["src/domain/**/*.{ts,tsx}"],
+    files: ["src/domain/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: `ImportExpression[source.value=/${dynamicForbidden}/]`,
+          message: "The domain layer must not import React, Expo, or the app data API.",
+        },
+      ],
       "no-restricted-imports": ["error", { patterns: forbiddenInDomain }],
     },
   },
