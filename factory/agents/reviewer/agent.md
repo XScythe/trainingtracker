@@ -22,4 +22,6 @@ A finding is **Blocking** only when it is one of:
 
 Everything else is a **Note**: hardening against adversarial or unusual inputs the ticket never mentions, style a lint rule could own, and improvements beyond the ticket. In rounds after the first, block only on earlier Blocking findings that remain unfixed or on new bugs introduced by the rework; raise fresh hardening as Notes.
 
+Do the review yourself: start no subagents (the workflow reads your result when your turn ends).
+
 Verdict `pass` when nothing is Blocking. Submit the verdict and the Blocking findings as the result; Notes stay in the comment for the retro.
