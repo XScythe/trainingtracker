@@ -8,10 +8,6 @@ import * as schema from "./schema";
 
 const migrationsFolder = path.join(__dirname, "..", "..", "drizzle");
 
-export function migrationCount(): number {
-  return readMigrationFiles({ migrationsFolder }).length;
-}
-
 /** In-memory SQLite with the real migrations applied (all of them, or only the first `version`). */
 export function openTestDatabase(options: { version?: number } = {}) {
   const db = drizzle(new Database(":memory:"), { schema });

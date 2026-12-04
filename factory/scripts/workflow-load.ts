@@ -41,7 +41,8 @@ export function registrationProblems(registered: Registered[]): string[] {
     if (new Set(numbers).size !== numbers.length) problems.push(`${name} registers a version twice: ${numbers.join(", ")}`);
     const newest = Math.max(...numbers);
     for (const v of versions) {
-      if (v.triggers > 0 && v.version !== newest) problems.push(`${name}@${v.version} has triggers but ${name}@${newest} is newer; only the newest version should start runs`);
+      if (v.triggers > 0 && v.version !== newest)
+        problems.push(`${name}@${v.version} has triggers but ${name}@${newest} is newer; only the newest version should start runs`);
     }
     if (versions.some((v) => v.triggers > 0) && !versions.some((v) => v.version === newest && v.triggers > 0)) {
       problems.push(`${name}@${newest} is the newest version but has no triggers, while an older one does`);

@@ -21,11 +21,7 @@ function UnitsStep({ onChoose }: { onChoose: (unit: WeightUnit) => void }) {
           </Pressable>
         ))}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => onChoose(unit)}
-        className="mt-8 rounded-lg bg-black px-8 py-3"
-      >
+      <Pressable accessibilityRole="button" onPress={() => onChoose(unit)} className="mt-8 rounded-lg bg-black px-8 py-3">
         <Text className="text-white">Continue</Text>
       </Pressable>
     </View>
