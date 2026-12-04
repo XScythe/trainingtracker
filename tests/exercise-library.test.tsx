@@ -62,9 +62,22 @@ const bar: Exercise = {
   unilateral: false,
   cues: ["Shoulders down"],
 };
-const hackSquat: Exercise = { ...squat, id: "hack", name: "Hack Squat", equipment: "machine" };
-const legPress: Exercise = { ...squat, id: "press", name: "Leg Press", equipment: "machine", movementPattern: "hinge" };
-const kettlebellSquat: Exercise = { ...squat, id: "kb", name: "Kettlebell Squat", equipment: "kettlebells" };
+const hackSquat: Exercise = { ...squat, id: "hack", name: "Hack Squat", equipment: "machine", equipmentCategories: ["machine"] };
+const legPress: Exercise = {
+  ...squat,
+  id: "press",
+  name: "Leg Press",
+  equipment: "machine",
+  equipmentCategories: ["machine"],
+  movementPattern: "hinge",
+};
+const kettlebellSquat: Exercise = {
+  ...squat,
+  id: "kb",
+  name: "Kettlebell Squat",
+  equipment: "kettlebells",
+  equipmentCategories: ["kettlebell"],
+};
 const db = openTestDatabase();
 const api = createAppDataApi(db, [squat, curl, bar, hackSquat, legPress, kettlebellSquat], { squat: [1, 2] });
 const wrap = (ui: React.ReactElement) => render(<AppDataProvider api={api}>{ui}</AppDataProvider>);

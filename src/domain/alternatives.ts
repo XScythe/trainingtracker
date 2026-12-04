@@ -23,14 +23,25 @@ const CATEGORY_TAGS: Record<string, readonly string[]> = {
   machine: ["machine"],
   cable: ["cable"],
   band: ["bands"],
+  ball: ["medicine ball", "exercise ball"],
+  other: ["other", "foam roll"],
   "pull-up bar": [PULL_UP_BAR],
 };
 
-const hasRequiredEquipment = (profile: Pick<GymProfileSettings, "equipment">, e: AlternativeCandidate) =>
-  supportsExercise(profile, e) &&
-  (e.equipmentCategories ?? []).every((c) => !CATEGORY_TAGS[c] || CATEGORY_TAGS[c].some((t) => profile.equipment.includes(t)));
+/** Equipment categories an Exercise needs; null when its enrichment does not say. Bodyweight needs nothing. */
+const requiredCategories = (e: AlternativeCandidate): string[] | null =>
+  e.equipmentCategories?.length ? e.equipmentCategories.filter((c) => c !== "bodyweight").sort() : null;
 
-const equipmentKey = (e: AlternativeCandidate) => e.equipment ?? "body only";
+const hasRequiredEquipment = (profile: Pick<GymProfileSettings, "equipment">, e: AlternativeCandidate) => {
+  const required = requiredCategories(e);
+  if (!required) return supportsExercise(profile, e);
+  return required.every((c) => !CATEGORY_TAGS[c] || CATEGORY_TAGS[c].some((t) => profile.equipment.includes(t)));
+};
+
+const equipmentKey = (e: AlternativeCandidate) => {
+  const required = requiredCategories(e);
+  return required ? required.join("+") || "body only" : (e.equipment ?? "body only");
+};
 
 const overlap = (a: readonly string[], b: readonly string[]) => a.filter((m) => b.includes(m)).length;
 

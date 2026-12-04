@@ -118,6 +118,88 @@ describe("alternativesFor", () => {
         ).not.toContain(id);
       }
     });
+    const BAR = [
+      "Chin-Up",
+      "Gironda_Sternum_Chins",
+      "Gorilla_Chin_Crunch",
+      "Hanging_Leg_Raise",
+      "Hanging_Pike",
+      "Mixed_Grip_Chin",
+      "One_Arm_Chin-Up",
+      "One_Handed_Hang",
+      "Rocky_Pull-Ups_Pulldowns",
+      "Scapular_Pull-Up",
+      "Side_To_Side_Chins",
+      "V-Bar_Pullup",
+      "Weighted_Pull_Ups",
+      "Wide-Grip_Rear_Pull-Up",
+      "Wind_Sprints",
+      "Pullups",
+      "Band_Assisted_Pull-Up",
+    ];
+    const BANDS = [
+      "Box_Squat_with_Bands",
+      "Close-Grip_EZ-Bar_Curl_with_Band",
+      "Deadlift_with_Bands",
+      "Rack_Pull_with_Bands",
+      "Reverse_Band_Bench_Press",
+      "Reverse_Band_Box_Squat",
+      "Reverse_Band_Deadlift",
+      "Reverse_Band_Power_Squat",
+      "Reverse_Band_Sumo_Deadlift",
+      "Seated_Band_Hamstring_Curl",
+      "Speed_Box_Squat",
+      "Squat_with_Bands",
+      "Sumo_Deadlift_with_Bands",
+      "Weighted_Sit-Ups_-_With_Bands",
+      "Band_Assisted_Pull-Up",
+    ];
+    const byId = (id: string) => catalog.find((e) => e.id === id)!;
+
+    it("lists the hand-verified bar and band requirements in the catalog", () => {
+      for (const id of BAR) expect(byId(id).equipmentCategories, id).toContain("pull-up bar");
+      for (const id of BANDS) expect(byId(id).equipmentCategories, id).toContain("band");
+    });
+    it("requires a bar or bands only for the hand-verified Exercises, found by instructions and names", () => {
+      const barText = /(pull|chin)-?up (bar|station)|chinning bar/;
+      const bandName = /with bands?|using bands?|reverse band|band assisted|band hamstring/;
+      for (const e of bundledExercises) {
+        const cats = byId(e.id).equipmentCategories;
+        if (barText.test(e.instructions.join(" ").toLowerCase())) expect(BAR, e.id).toContain(e.id);
+        if (bandName.test(e.name.toLowerCase()) && e.equipment !== "bands") expect(BANDS, e.id).toContain(e.id);
+        if (cats.includes("pull-up bar")) expect(BAR, e.id).toContain(e.id);
+        if (cats.includes("band") && e.equipment !== "bands") expect(BANDS, e.id).toContain(e.id);
+      }
+    });
+    it("recommends bar and band Exercises only with that Equipment, whatever the generic labels", () => {
+      const sitUp = byId("3_4_Sit-Up");
+      const bodyOnly = alternativesFor(sitUp, catalog, { equipment: ["body only"] }).sameMuscles.map((e) => e.id);
+      for (const id of [...BAR, ...BANDS]) expect(bodyOnly, id).not.toContain(id);
+      const chinUp = byId("Chin-Up");
+      const noOther = alternativesFor(chinUp, catalog, { equipment: ["body only", "bands", "pull-up bar"] }).sameMuscles.map((e) => e.id);
+      expect(noOther).toContain("Band_Assisted_Pull-Up");
+      const noBands = alternativesFor(chinUp, catalog, { equipment: ["body only", "other", "barbell", "pull-up bar"] }).sameMuscles.map(
+        (e) => e.id,
+      );
+      for (const id of BANDS) expect(noBands, id).not.toContain(id);
+      const noBar = alternativesFor(chinUp, catalog, { equipment: ["body only", "other", "bands"] }).sameMuscles.map((e) => e.id);
+      for (const id of BAR) expect(noBar, id).not.toContain(id);
+    });
+    it("matches Same Pattern on actual required Equipment, not catalog labels", () => {
+      const all = { equipment: [...gymProfileEquipmentOptions(["body only", "other", "bands"])] };
+      const pattern = (from: string) => alternativesFor(byId(from), catalog, all).samePattern.map((e) => e.id);
+      const sameBar = ["Chin-Up", "Pullups", "Wide-Grip_Rear_Pull-Up"];
+      const others = ["Gironda_Sternum_Chins", "Rocky_Pull-Ups_Pulldowns", "Side_To_Side_Chins"];
+      for (const a of sameBar)
+        for (const b of others) {
+          expect(pattern(a), `${a} -> ${b}`).not.toContain(b);
+          expect(pattern(b), `${b} -> ${a}`).not.toContain(a);
+        }
+      for (const b of others) {
+        expect(pattern("Band_Assisted_Pull-Up"), b).toContain(b);
+        expect(pattern(b), b).toContain("Band_Assisted_Pull-Up");
+      }
+    });
     it("lists every Same Pattern result under Same Muscles", () => {
       for (const profile of [...profiles, { equipment: [...new Set(catalog.flatMap((e) => (e.equipment ? [e.equipment] : [])))] }])
         for (const from of sources) {
