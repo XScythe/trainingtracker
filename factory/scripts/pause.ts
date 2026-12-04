@@ -19,7 +19,9 @@ if (mode === "on") {
   t3(["store", "set", KEY, "false"]);
   // One signal wakes one waiter, so send one per live review run. Running runs count too: one may have read the
   // flag as true and not yet opened its wait, and the buffered signal wakes it. A spurious wake only re-checks the flag.
-  for (const status of ["waiting", "running"]) {
+  // Snapshot running before waiting: a run moving running to waiting between the two snapshots is then caught in the
+  // second, and a run moving waiting to running has already woken, so no run can fall in neither.
+  for (const status of ["running", "waiting"]) {
     const live = JSON.parse(t3(["list", "--status", status, "--json"])) as { workflow: string }[];
     for (const run of live) {
       if (!WAITING_WORKFLOWS.includes(run.workflow)) continue;
