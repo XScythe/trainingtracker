@@ -1,20 +1,42 @@
 name: maestro
 on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "src/**"
+      - "assets/**"
+      - ".maestro/**"
+      - "drizzle/**"
+      - "app.json"
+      - "babel.config.js"
+      - "metro.config.js"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/maestro.yml"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - "docs/**"
-      - "factory/**"
-      - "**/*.md"
+    paths:
+      - "app/**"
+      - "src/**"
+      - "assets/**"
+      - ".maestro/**"
+      - "drizzle/**"
+      - "app.json"
+      - "babel.config.js"
+      - "metro.config.js"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/maestro.yml"
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 jobs:
   journey:
     # Draft PRs are still in factory review; the emulator journey runs once they are ready.
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -27,14 +49,12 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
-      - uses: actions/cache@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          path: ~/.gradle/caches
-          key: gradle-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: gradle-${{ runner.os }}-
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
       - run: bunx expo prebuild --platform android --no-install
-      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+      - run: ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=x86_64
         working-directory: android
       - name: Enable KVM
         run: |
@@ -45,8 +65,29 @@ jobs:
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: AVD cache
+        id: avd-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-x86_64
+      - name: Create AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
       - uses: reactivecircus/android-emulator-runner@v2
         with:
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           api-level: 34
           arch: x86_64
           target: google_apis
