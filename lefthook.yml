@@ -9,3 +9,5 @@ pre-push:
   jobs:
     - name: check
       run: bun run check
+    - name: native build
+      run: bun run check:native

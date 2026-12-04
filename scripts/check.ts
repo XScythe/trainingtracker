@@ -12,6 +12,9 @@ export const fullChecks: Check[] = [
   { name: "vitest", command: ["bun", "run", "vitest", "run"] },
   { name: "jest", command: ["bun", "run", "jest"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
+  { name: "migrations", command: ["bun", "run", "check:migrations"] },
+  { name: "expo-deps", command: ["bun", "run", "check:expo-deps"] },
+  { name: "bundle", command: ["bun", "run", "check:bundle"] },
 ];
 
 const gitLines = (...args: string[]) => {
