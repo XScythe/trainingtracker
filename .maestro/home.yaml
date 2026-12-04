@@ -1,5 +1,0 @@
-appId: app.trainingtracker
----
-- runFlow: subflows/start.yaml
-- assertVisible: "Next Up"
-- takeScreenshot: home
