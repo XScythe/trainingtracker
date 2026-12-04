@@ -28,11 +28,11 @@ factory/
 | Task          | Trigger                                   | Does                                                                     | Triggers next                       | Human re-enters                                  | Stops duplicate work                         |
 | ------------- | ----------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------ | -------------------------------------------- |
 | **Triage**    | Issue opened without a state label        | `triage` agent explores, verifies, comments a brief                      | Dispatch, once labelled             | Picks the state in **Needs you**                 | Skips issues that already carry a state      |
-| **Dispatch**  | Every 10 min                              | Lists unassigned, unblocked `ready-for-agent` tickets; starts implements | Implement                           | Flips `dispatchEnabled`                          | Throttle + assignee claim + run key per issue |
+| **Dispatch**  | Every 10 min, and right after a merge     | Lists unassigned, unblocked `ready-for-agent` tickets; starts implements | Implement                           | Flips `dispatchEnabled`                          | Throttle + assignee claim + run key per issue |
 | **Implement** | Dispatch                                  | `implementer` builds the ticket via `implement`/`tdd`, opens a PR        | Review (by the PR opening)          | Escalation: `ready-for-human` on the ticket      | Assignee claim                               |
-| **Review**    | PR opened, or `tt-rereview` by hand        | `reviewer` (other model family) → `rework`, up to 3 rounds               | Risk                                | Escalation: `ready-for-human` on the PR          | One run per opened PR                        |
+| **Review**    | PR opened, or `tt-rereview` by hand        | `pr-body-check.ts` (fixes go to `rework`), then `reviewer` (other model family) → `rework`, up to 3 rounds | Risk                                | Escalation: `ready-for-human` on the PR          | One run per opened PR                        |
 | **Risk/merge**| Review passed and checks settled          | `risk-checklist.ts`, then `risk` agent (`merge-risk`)                    | Auto-merge only when allowed        | **Needs you** merge question for everything else | Part of the review run                       |
-| **Nightly**   | 03:30 daily                               | Sync main, storage budget, score 20% of merged PRs, gated retro          | Retro PR (always human-merged)      | Reviews the retro PR                             | One run per day                              |
+| **Nightly**   | 03:30 daily                               | Sync main, prune landed worktrees, storage budget, score 20% of merged PRs, gated retro | Retro PR (always human-merged)      | Reviews the retro PR                             | One run per day                              |
 
 The **retro gate** spends nothing unless something failed: `metrics.ts` (free) must trip or a sampled score must fail, then the free `retro-gate` model must agree, before the paid `retro` agent runs.
 
@@ -52,7 +52,9 @@ Every accelerator here has a brake, and the throttle starts closed:
 - **One-time rollout to v2 of the nightly**: an existing v1 installation cannot activate v2 through the nightly pull alone. Once, by hand, pull the merge into the root checkout (even if v1 already pulled it) and recreate the symlink with the `ln -sfn` above; only then does the nightly keep it current.
 - Pause everything: set `throttle.dispatchEnabled` to `false`, or `t3 workflow cancel <run>`.
 - Answer questions: **Open workflows → Needs you**, or `t3 workflow questions`.
-- Changing a workflow body: bump its `version` and keep the old definition until its runs finish.
+- Changing a workflow body: bump its `version` and keep the old definition until its runs finish. The review and nightly bodies take a per-version `features` object for this: register the new version with the new flags and leave the old call in place; delete the old call once `t3 workflow list` shows none of its runs open.
+- `bun run check` includes `factory:check`: the factory scripts' tests and `check-workflows.ts`, which fails on two steps that can share a name in one run, or a T3 name used without being taken from `T3`. T3 itself only reports these when a run reaches them.
+- Reloading by hand: T3 resolves the symlink once per process, so pointing it at a different file (another worktree) still loads the root checkout's copy. Edit or pull in the root checkout, then re-run the `ln -sfn`. T3 skips a file whose text it has already seen; if a reload is ignored, `rm` the link, wait a few seconds, and link it again.
 - Swapping a model: edit the agent's frontmatter; compare before and after with the nightly scores.
 
 ## Devices

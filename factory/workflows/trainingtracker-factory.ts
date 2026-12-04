@@ -172,7 +172,7 @@ const implement = workflow(
 
 // ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
 
-workflow(
+const dispatch = workflow(
   "tt-dispatch",
   { version: 1, payload: Tick, triggers: [every("10 minutes")] },
   Effect.fn(function* () {
@@ -214,7 +214,11 @@ workflow(
 // ---------- Review → rework → risk → merge, for every opened PR ----------
 
 // Shared by the automatic trigger and the manual re-review; runs in the calling workflow's body.
-const reviewPullRequest = (pr: { url: string; title: string }) =>
+// `features` is fixed per workflow version, so older versions replay exactly the steps they journaled.
+type ReviewFeatures = { bodyCheck: boolean; dispatchAfterMerge: boolean };
+const BODY_FIX_ATTEMPTS = 2;
+
+const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewFeatures) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
     const ref = { project: PROJECT, url: pr.url };
@@ -223,6 +227,27 @@ const reviewPullRequest = (pr: { url: string; title: string }) =>
     const maxRounds: number = config.throttle.maxReviewRounds;
 
     for (let round = 1; ; round++) {
+      // Mechanical PR body rules go straight to rework, so no reviewer round is spent on them.
+      for (let attempt = 1; features.bodyCheck && attempt <= BODY_FIX_ATTEMPTS; attempt++) {
+        const body = JSON.parse(
+          yield* step(`body-check-${round}-${attempt}`, { returns: Schema.String }, script("pr-body-check.ts", [String(number)])),
+        );
+        if (body.ok) break;
+        const fixSpec = yield* step(
+          `load-body-fix-${round}-${attempt}`,
+          { returns: AgentSpec },
+          loadAgent("rework", { prUrl: pr.url, round, findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n") }),
+        );
+        const fix = yield* agent(`body-fix-${round}-${attempt}`, {
+          ...agentOptions(fixSpec),
+          returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+        });
+        if (fix.value.outcome === "disputed") {
+          yield* step("escalate-body-dispute", { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+          return yield* stop("rework disputed a PR body rule");
+        }
+      }
+
       const reviewSpec = yield* step(
         `load-reviewer-${round}`,
         { returns: AgentSpec },
@@ -278,141 +303,174 @@ const reviewPullRequest = (pr: { url: string; title: string }) =>
       checklist.eligible &&
       risk.value.level === "low" &&
       standing.value.checks === "passing";
+    let merged: "auto" | "human";
     if (autoMerge) {
       yield* step("auto-merge", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
-      return { merged: "auto", risk: risk.value.level };
+      merged = "auto";
+    } else {
+      const decision = yield* ask("merge", {
+        kind: "merge",
+        title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}`,
+        choices: ["merge", "hold"],
+        data: { pr: pr.url, risk: risk.value.level, checklist },
+        timeout: "14 days",
+      });
+      if (Option.isNone(decision) || decision.value.choice !== "merge") return yield* stop("held for a human");
+      yield* step("merge-pr", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
+      merged = "human";
     }
 
-    const decision = yield* ask("merge", {
-      kind: "merge",
-      title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}`,
-      choices: ["merge", "hold"],
-      data: { pr: pr.url, risk: risk.value.level, checklist },
-      timeout: "14 days",
-    });
-    if (Option.isNone(decision) || decision.value.choice !== "merge") return yield* stop("held for a human");
-    yield* step("merge-pr", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
-    return { merged: "human", risk: risk.value.level };
+    // The merge may unblock the next ticket: dispatch now instead of at the next 10-minute tick.
+    if (features.dispatchAfterMerge) {
+      yield* step(
+        "dispatch-next",
+        { returns: Schema.String },
+        Effect.gen(function* () {
+          const started = yield* start(dispatch, { scheduledAt: new Date().toISOString() }, { key: `after-merge/${number}` });
+          return started.runId;
+        }),
+      );
+    }
+    return { merged, risk: risk.value.level };
   });
 
-workflow(
-  "tt-review",
-  {
-    version: 2,
-    payload: PullRequest,
-    triggers: [pullRequests.opened({ project: PROJECT })],
-    asks: { merge: "Merge decision" },
-    concurrency: 2,
-  },
-  Effect.fn(function* (pr) {
-    yield* title(`Review: ${pr.title}`);
-    yield* subject(pr);
-    yield* tags(["factory", "review"]);
-    return yield* reviewPullRequest(pr);
-  }),
-);
+const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: boolean) =>
+  workflow(
+    "tt-review",
+    {
+      version,
+      payload: PullRequest,
+      triggers: triggered ? [pullRequests.opened({ project: PROJECT })] : [],
+      asks: { merge: "Merge decision" },
+      concurrency: 2,
+    },
+    Effect.fn(function* (pr) {
+      yield* title(`Review: ${pr.title}`);
+      yield* subject(pr);
+      yield* tags(["factory", "review"]);
+      return yield* reviewPullRequest(pr, features);
+    }),
+  );
 
 // Manual re-review after a human unblocks an escalated PR:
 // t3 workflow start tt-rereview --key pr/<n>/<attempt> --input '{"url":"<pr url>","title":"<title>"}'
-workflow(
-  "tt-rereview",
-  {
-    version: 1,
-    payload: Schema.Struct({ url: Schema.String, title: Schema.String }),
-    asks: { merge: "Merge decision" },
-    concurrency: 2,
-  },
-  Effect.fn(function* (pr) {
-    yield* title(`Re-review: ${pr.title}`);
-    yield* subject(pr.url);
-    yield* tags(["factory", "review"]);
-    yield* step(
-      "unescalate",
-      { returns: Schema.String },
-      run("sh", ["-c", `gh pr edit '${pr.url}' --remove-label ready-for-human || true`]),
-    );
-    return yield* reviewPullRequest(pr);
-  }),
-);
+const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
+  workflow(
+    "tt-rereview",
+    {
+      version,
+      payload: Schema.Struct({ url: Schema.String, title: Schema.String }),
+      asks: { merge: "Merge decision" },
+      concurrency: 2,
+    },
+    Effect.fn(function* (pr) {
+      yield* title(`Re-review: ${pr.title}`);
+      yield* subject(pr.url);
+      yield* tags(["factory", "review"]);
+      yield* step(
+        "unescalate",
+        { returns: Schema.String },
+        run("sh", ["-c", `gh pr edit '${pr.url}' --remove-label ready-for-human || true`]),
+      );
+      return yield* reviewPullRequest(pr, features);
+    }),
+  );
+
+// Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
+// delete them once `t3 workflow list` shows none of theirs still open.
+const REVIEW_V2: ReviewFeatures = { bodyCheck: false, dispatchAfterMerge: false };
+const REVIEW_V3: ReviewFeatures = { bodyCheck: true, dispatchAfterMerge: true };
+reviewWorkflow(2, REVIEW_V2, false);
+reviewWorkflow(3, REVIEW_V3, true);
+rereviewWorkflow(1, REVIEW_V2);
+rereviewWorkflow(2, REVIEW_V3);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
 const ScorerLabel = Schema.Literals(["excellent", "good", "needs-work", "poor"]);
 const Score = Schema.Struct({ prUrl: Schema.String, codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String });
 
-workflow(
-  "tt-nightly",
-  { version: 2, payload: Tick, triggers: [daily("03:30")] },
-  Effect.fn(function* (tick) {
-    const day = tick.scheduledAt.slice(0, 10);
-    yield* title(`Factory nightly ${day}`);
-    yield* tags(["factory", "nightly"]);
+const nightlyWorkflow = (version: number, features: { pruneWorktrees: boolean }, triggered: boolean) =>
+  workflow(
+    "tt-nightly",
+    { version, payload: Tick, triggers: triggered ? [daily("03:30")] : [] },
+    Effect.fn(function* (tick) {
+      const day = tick.scheduledAt.slice(0, 10);
+      yield* title(`Factory nightly ${day}`);
+      yield* tags(["factory", "nightly"]);
 
-    yield* step(
-      "sync-main",
-      { returns: Schema.String },
-      run("sh", [
-        "-c",
-        // T3 watches ~/.t3/workflows/, not the symlink's target: re-link so merged factory changes reload.
-        'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then if git pull --ff-only; then ln -sfn "$PWD/factory/workflows/trainingtracker-factory.ts" "$HOME/.t3/workflows/trainingtracker-factory.ts"; else echo "sync failed: git pull --ff-only, not relinking"; fi; else echo "skipped: root checkout busy"; fi',
-      ]),
-    );
-
-    const budget = JSON.parse(yield* step("budget", { returns: Schema.String }, script("actions-budget.ts")));
-    if (budget.warn) {
       yield* step(
-        "budget-issue",
+        "sync-main",
         { returns: Schema.String },
         run("sh", [
           "-c",
-          `gh issue list --state open --search "Actions storage near limit in:title" --json number --jq length | grep -qx 0 && gh issue create --title "Actions storage near limit" --label ready-for-human --body '${JSON.stringify(budget.usage).replace(/'/g, "")}' || echo exists`,
+          // T3 watches ~/.t3/workflows/, not the symlink's target: re-link so merged factory changes reload.
+          'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then if git pull --ff-only; then ln -sfn "$PWD/factory/workflows/trainingtracker-factory.ts" "$HOME/.t3/workflows/trainingtracker-factory.ts"; else echo "sync failed: git pull --ff-only, not relinking"; fi; else echo "skipped: root checkout busy"; fi',
         ]),
       );
-    }
 
-    const paused = yield* step(
-      "paused-runs",
-      { returns: Schema.Number },
-      runs({ status: "paused" }).pipe(Effect.map((list) => list.length)),
-    );
-    const metrics = JSON.parse(yield* step("metrics", { returns: Schema.String }, script("metrics.ts", [String(paused)])));
+      if (features.pruneWorktrees) {
+        yield* step("prune-worktrees", { returns: Schema.String }, script("prune-worktrees.ts"));
+      }
 
-    const scores: (typeof Score.Type)[] = [];
-    for (const [index, prUrl] of (metrics.sample as string[]).entries()) {
-      const spec = yield* step(`load-scorer-${index}`, { returns: AgentSpec }, loadAgent("scorer", { prUrl }));
-      const graded = yield* agent.try(`score-${index}`, {
-        ...agentOptions(spec),
-        returns: Schema.Struct({ codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String }),
+      const budget = JSON.parse(yield* step("budget", { returns: Schema.String }, script("actions-budget.ts")));
+      if (budget.warn) {
+        yield* step(
+          "budget-issue",
+          { returns: Schema.String },
+          run("sh", [
+            "-c",
+            `gh issue list --state open --search "Actions storage near limit in:title" --json number --jq length | grep -qx 0 && gh issue create --title "Actions storage near limit" --label ready-for-human --body '${JSON.stringify(budget.usage).replace(/'/g, "")}' || echo exists`,
+          ]),
+        );
+      }
+
+      const paused = yield* step(
+        "paused-runs",
+        { returns: Schema.Number },
+        runs({ status: "paused" }).pipe(Effect.map((list) => list.length)),
+      );
+      const metrics = JSON.parse(yield* step("metrics", { returns: Schema.String }, script("metrics.ts", [String(paused)])));
+
+      const scores: (typeof Score.Type)[] = [];
+      for (const [index, prUrl] of (metrics.sample as string[]).entries()) {
+        const spec = yield* step(`load-scorer-${index}`, { returns: AgentSpec }, loadAgent("scorer", { prUrl }));
+        const graded = yield* agent.try(`score-${index}`, {
+          ...agentOptions(spec),
+          returns: Schema.Struct({ codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String }),
+        });
+        if (graded.outcome === "failed") continue;
+        const score = { prUrl, ...graded.value };
+        scores.push(score);
+        yield* step(`save-score-${index}`, { returns: Schema.Void }, store.entry(`tt/scores/${day}/${index}`, Score).set(score));
+      }
+
+      const failing = scores.filter((s) => s.codeQuality === "needs-work" || s.codeQuality === "poor" || s.efficiency === "needs-work" || s.efficiency === "poor");
+      if (!metrics.trip && failing.length === 0) return yield* stop("no retro signals");
+
+      const gateSpec = yield* step(
+        "load-retro-gate",
+        { returns: AgentSpec },
+        loadAgent("retro-gate", { signals: JSON.stringify(metrics.signals, null, 2), scores: JSON.stringify(failing, null, 2) }),
+      );
+      const gate = yield* agent("retro-gate", {
+        ...agentOptions(gateSpec),
+        returns: Schema.Struct({ retroNeeded: Schema.Boolean, focus: Schema.String, evidence: Schema.Array(Schema.String) }),
       });
-      if (graded.outcome === "failed") continue;
-      const score = { prUrl, ...graded.value };
-      scores.push(score);
-      yield* step(`save-score-${index}`, { returns: Schema.Void }, store.entry(`tt/scores/${day}/${index}`, Score).set(score));
-    }
+      if (!gate.value.retroNeeded) return yield* stop("gate: no retro needed");
 
-    const failing = scores.filter((s) => s.codeQuality === "needs-work" || s.codeQuality === "poor" || s.efficiency === "needs-work" || s.efficiency === "poor");
-    if (!metrics.trip && failing.length === 0) return yield* stop("no retro signals");
+      const retroSpec = yield* step(
+        "load-retro",
+        { returns: AgentSpec },
+        loadAgent("retro", { focus: gate.value.focus, evidence: gate.value.evidence.join("\n") }),
+      );
+      const retro = yield* agent("retro", {
+        ...agentOptions(retroSpec),
+        returns: Schema.Struct({ prUrl: Schema.NullOr(Schema.String) }),
+      });
+      return { retroPr: retro.value.prUrl };
+    }),
+  );
 
-    const gateSpec = yield* step(
-      "load-retro-gate",
-      { returns: AgentSpec },
-      loadAgent("retro-gate", { signals: JSON.stringify(metrics.signals, null, 2), scores: JSON.stringify(failing, null, 2) }),
-    );
-    const gate = yield* agent("retro-gate", {
-      ...agentOptions(gateSpec),
-      returns: Schema.Struct({ retroNeeded: Schema.Boolean, focus: Schema.String, evidence: Schema.Array(Schema.String) }),
-    });
-    if (!gate.value.retroNeeded) return yield* stop("gate: no retro needed");
-
-    const retroSpec = yield* step(
-      "load-retro",
-      { returns: AgentSpec },
-      loadAgent("retro", { focus: gate.value.focus, evidence: gate.value.evidence.join("\n") }),
-    );
-    const retro = yield* agent("retro", {
-      ...agentOptions(retroSpec),
-      returns: Schema.Struct({ prUrl: Schema.NullOr(Schema.String) }),
-    });
-    return { retroPr: retro.value.prUrl };
-  }),
-);
+nightlyWorkflow(2, { pruneWorktrees: false }, false);
+nightlyWorkflow(3, { pruneWorktrees: true }, true);
