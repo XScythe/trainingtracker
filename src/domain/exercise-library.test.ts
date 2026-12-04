@@ -11,7 +11,13 @@ const ex = (over: Partial<LibraryExercise>): LibraryExercise => ({
   ...over,
 });
 
-const squat = ex({ id: "squat", name: "Barbell Squat", equipment: "barbell", primaryMuscles: ["quadriceps"], secondaryMuscles: ["glutes"] });
+const squat = ex({
+  id: "squat",
+  name: "Barbell Squat",
+  equipment: "barbell",
+  primaryMuscles: ["quadriceps"],
+  secondaryMuscles: ["glutes"],
+});
 const curl = ex({ id: "curl", name: "Dumbbell Curl", equipment: "dumbbell", primaryMuscles: ["biceps"] });
 const pushup = ex({ id: "pushup", name: "Push-Up", equipment: "body only", primaryMuscles: ["chest"], secondaryMuscles: ["triceps"] });
 const all = [squat, curl, pushup];

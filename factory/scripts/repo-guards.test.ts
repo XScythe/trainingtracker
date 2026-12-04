@@ -3,12 +3,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { withoutGitEnv } from "../../scripts/check";
+import { checkEnv } from "../../scripts/check";
 import { checkPersonalData, checkSizes, runGuards } from "./repo-guards";
 
 const none = { sizeAllowlist: [] };
 const limits = { maxFileBytes: 100, maxAssetsBytes: 150 };
-const cleanEnv = () => withoutGitEnv(process.env);
+const cleanEnv = () => checkEnv();
 
 describe("size guard", () => {
   test("fails on a file over the limit", () => {
@@ -20,7 +20,10 @@ describe("size guard", () => {
     expect(checkSizes(f, { sizeAllowlist: [{ path: "big.bin", reason: " " }] }, limits).length).toBeGreaterThan(0);
   });
   test("fails when assets/ exceeds its budget", () => {
-    const f = [{ path: "assets/a.png", bytes: 80 }, { path: "assets/b.png", bytes: 80 }];
+    const f = [
+      { path: "assets/a.png", bytes: 80 },
+      { path: "assets/b.png", bytes: 80 },
+    ];
     expect(checkSizes(f, none, limits)).toHaveLength(1);
   });
 });

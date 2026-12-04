@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { withoutGitEnv } from "../../scripts/check";
+import { checkEnv } from "../../scripts/check";
 
 export type Allowlist = { sizeAllowlist: { path: string; reason: string }[] };
 export type Limits = { maxFileBytes: number; maxAssetsBytes: number };
@@ -19,7 +19,9 @@ export const checkSizes = (files: FileInfo[], allowlist: Allowlist, limits: Limi
   for (const [p, reason] of allowed) if (!reason.trim()) problems.push(`size allowlist entry ${p} needs a reason`);
   for (const f of files) {
     if (f.bytes > limits.maxFileBytes && !allowed.get(f.path)?.trim()) {
-      problems.push(`${f.path} is ${f.bytes} bytes, over ${limits.maxFileBytes}; shrink it or list it with a reason in factory/repo-guards.json`);
+      problems.push(
+        `${f.path} is ${f.bytes} bytes, over ${limits.maxFileBytes}; shrink it or list it with a reason in factory/repo-guards.json`,
+      );
     }
   }
   const assets = files.filter((f) => f.path.startsWith("assets/")).reduce((n, f) => n + f.bytes, 0);
@@ -43,19 +45,21 @@ export const checkPersonalData = (files: FileInfo[]): string[] => {
     const fixture = isFixture(f.path);
     if (PERSONAL_EXT.test(f.path) || (/\.json$/i.test(f.path) && f.text && looksLikeBackup(f.text()))) {
       if (!fixture) problems.push(`${f.path} looks like personal data (export or Backup) outside tests/fixtures/`);
-      else if (!base.startsWith("synthetic-")) problems.push(`${f.path} is a fixture but is not marked synthetic (prefix the name with synthetic-)`);
+      else if (!base.startsWith("synthetic-"))
+        problems.push(`${f.path} is a fixture but is not marked synthetic (prefix the name with synthetic-)`);
     }
   }
   return problems;
 };
 
 const gitZ = (root: string, args: string[]): string[] => {
-  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28, env: withoutGitEnv(process.env) });
+  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28, env: checkEnv() });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
   return r.stdout.split("\0").filter(Boolean);
 };
 
-const blob = (root: string, oid: string) => spawnSync("git", ["-C", root, "cat-file", "blob", oid], { maxBuffer: 1 << 28, env: withoutGitEnv(process.env) }).stdout;
+const blob = (root: string, oid: string) =>
+  spawnSync("git", ["-C", root, "cat-file", "blob", oid], { maxBuffer: 1 << 28, env: checkEnv() }).stdout;
 
 const MAX_TEXT = 5_000_000;
 
@@ -81,7 +85,11 @@ export const snapshot = (root: string, stagedOnly = false): Snapshot => {
     .filter((p) => fs.existsSync(path.join(root, p)) && fs.statSync(path.join(root, p)).isFile())
     .map((p) => {
       const full = path.join(root, p);
-      return { path: p, bytes: fs.statSync(full).size, text: () => (fs.statSync(full).size > MAX_TEXT ? "" : fs.readFileSync(full, "utf8")) };
+      return {
+        path: p,
+        bytes: fs.statSync(full).size,
+        text: () => (fs.statSync(full).size > MAX_TEXT ? "" : fs.readFileSync(full, "utf8")),
+      };
     });
   const allow = entries.find((e) => e.path === "factory/repo-guards.json");
   const workingAllow = path.join(root, "factory/repo-guards.json");
@@ -94,7 +102,12 @@ export const snapshot = (root: string, stagedOnly = false): Snapshot => {
 /** `stagedOnly` audits just what a commit would contain (pre-commit); otherwise working copies are audited too. */
 export const runGuards = (root: string, stagedOnly = false): string[] => {
   const { staged, working, allowlist, workingAllowlist } = snapshot(root, stagedOnly);
-  const audits: [FileInfo[], Allowlist][] = stagedOnly ? [[staged, allowlist]] : [[staged, allowlist], [working, workingAllowlist]];
+  const audits: [FileInfo[], Allowlist][] = stagedOnly
+    ? [[staged, allowlist]]
+    : [
+        [staged, allowlist],
+        [working, workingAllowlist],
+      ];
   const problems = audits.flatMap(([files, list]) => [...checkSizes(files, list), ...checkPersonalData(files)]);
   return [...new Set(problems)];
 };

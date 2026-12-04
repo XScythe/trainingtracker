@@ -10,7 +10,7 @@ export type FactoryConfig = {
   review: { lightMaxChangedLines: number; lightModel: string };
   nightly: {
     scorerSampleRate: number;
-    retroThresholds: { reviewRoundsPerPr: number; escalatedPrs: number; pausedRuns: number; mainCiFailures: number };
+    retroThresholds: { reviewRoundsPerPr: number; escalatedPrs: number; pausedRuns: number; mainCiFailures: number; dailyCostUsd?: number };
   };
   budget: { artifactBytes: number; cacheBytes: number; warnAt: number };
 };

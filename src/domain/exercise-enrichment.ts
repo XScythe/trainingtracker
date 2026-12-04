@@ -1,0 +1,55 @@
+export const MOVEMENT_PATTERNS = [
+  "horizontal push",
+  "horizontal pull",
+  "vertical push",
+  "vertical pull",
+  "squat",
+  "hinge",
+  "lunge",
+  "carry",
+  "rotation",
+  "anti-rotation",
+  "isolation",
+  "cardio",
+  "mobility",
+] as const;
+export type MovementPattern = (typeof MOVEMENT_PATTERNS)[number];
+
+export const EQUIPMENT_CATEGORIES = [
+  "barbell",
+  "dumbbell",
+  "kettlebell",
+  "machine",
+  "cable",
+  "bodyweight",
+  "band",
+  "ball",
+  "pull-up bar",
+  "other",
+] as const;
+export type EquipmentCategory = (typeof EQUIPMENT_CATEGORIES)[number];
+
+export const LOAD_TYPES = ["external", "bodyweight", "assisted", "time", "distance"] as const;
+export type LoadType = (typeof LOAD_TYPES)[number];
+
+export interface ExerciseEnrichment {
+  movementPattern: MovementPattern;
+  equipmentCategories: EquipmentCategory[];
+  loadType: LoadType;
+  unilateral: boolean;
+  cues: string[];
+}
+
+const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
+
+export function enrichmentProblems(e: Partial<ExerciseEnrichment> | undefined): string[] {
+  if (!e) return ["missing enrichment"];
+  const problems: string[] = [];
+  if (!isOneOf(MOVEMENT_PATTERNS, e.movementPattern)) problems.push(`unknown movement pattern: ${e.movementPattern}`);
+  if (!Array.isArray(e.equipmentCategories) || e.equipmentCategories.length === 0) problems.push("no equipment categories");
+  else for (const c of e.equipmentCategories) if (!isOneOf(EQUIPMENT_CATEGORIES, c)) problems.push(`unknown equipment category: ${c}`);
+  if (!isOneOf(LOAD_TYPES, e.loadType)) problems.push(`unknown load type: ${e.loadType}`);
+  if (typeof e.unilateral !== "boolean") problems.push("missing unilateral flag");
+  if (!Array.isArray(e.cues) || e.cues.length === 0) problems.push("no cues");
+  return problems;
+}

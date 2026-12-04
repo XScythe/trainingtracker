@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
+import { checkEnv } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -16,10 +17,16 @@ if (fs.existsSync("fail-" + name)) {
 `;
 
 const checkNames = ["lint", "eslint", "typecheck", "vitest", "jest", "guards"];
-const scripts = Object.fromEntries([...checkNames.map((n) => [n, `bun fake.js ${n}`]), ["factory:check", "bun fake.js factory"]]);
+const scripts = Object.fromEntries([
+  ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
+  ["factory:check", "bun fake.js factory"],
+  ["format:check", "bun fake.js format"],
+  ["format:changed", "bun fake.js format"],
+]);
 
 const isolatedEnv = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv });
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv });
 
 const makeRepo = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "check-cli-"));
@@ -46,7 +53,7 @@ describe("check runner CLI", () => {
     const dir = makeRepo();
     const result = runCheck(dir);
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["factory", "guards", "jest", "lint", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["factory", "format", "guards", "jest", "lint", "typecheck", "vitest"]);
     expect(result.stdout).toContain("check ok");
     expect(result.stdout).not.toContain("ran");
   }, 60_000);
@@ -56,7 +63,7 @@ describe("check runner CLI", () => {
     fs.appendFileSync(path.join(dir, "README.md"), "more\n");
     const result = runCheck(dir, "--quick");
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["guards", "jest", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["format", "guards", "jest", "typecheck", "vitest"]);
   }, 60_000);
 
   test("quick run lints changed TypeScript files", () => {
@@ -92,7 +99,9 @@ describe("check runner CLI", () => {
   }, 60_000);
 });
 
-test("withoutGitEnv drops hook-set git variables only", async () => {
-  const { withoutGitEnv } = await import("../../scripts/check");
-  expect(withoutGitEnv({ GIT_DIR: "x", GIT_INDEX_FILE: "y", GIT_CONFIG_GLOBAL: "g", PATH: "p" })).toEqual({ GIT_CONFIG_GLOBAL: "g", PATH: "p" });
+describe("checkEnv", () => {
+  test("drops the variables a git hook sets, so checks cannot write to the real repository", () => {
+    const env = checkEnv({ PATH: "/bin", GIT_DIR: "/repo/.git", GIT_INDEX_FILE: "/repo/.git/index", GIT_AUTHOR_NAME: "a" });
+    expect(env).toEqual({ PATH: "/bin", GIT_AUTHOR_NAME: "a", FORCE_COLOR: "0" });
+  });
 });

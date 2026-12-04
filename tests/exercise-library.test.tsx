@@ -11,16 +11,49 @@ jest.mock("expo-router", () => {
 });
 
 const squat: Exercise = {
-  id: "squat", name: "Barbell Squat", equipment: "barbell", level: null, category: "strength",
-  primaryMuscles: ["quadriceps"], secondaryMuscles: ["glutes"], instructions: ["Stand tall.", "Sit down."],
+  id: "squat",
+  name: "Barbell Squat",
+  equipment: "barbell",
+  level: null,
+  category: "strength",
+  primaryMuscles: ["quadriceps"],
+  secondaryMuscles: ["glutes"],
+  instructions: ["Stand tall.", "Sit down."],
+  movementPattern: "squat",
+  equipmentCategories: ["barbell"],
+  loadType: "external",
+  unilateral: false,
+  cues: ["Brace hard"],
 };
 const curl: Exercise = {
-  id: "curl", name: "Dumbbell Curl", equipment: "dumbbell", level: null, category: "strength",
-  primaryMuscles: ["biceps"], secondaryMuscles: [], instructions: ["Curl."],
+  id: "curl",
+  name: "Dumbbell Curl",
+  equipment: "dumbbell",
+  level: null,
+  category: "strength",
+  primaryMuscles: ["biceps"],
+  secondaryMuscles: [],
+  instructions: ["Curl."],
+  movementPattern: "isolation",
+  equipmentCategories: ["barbell"],
+  loadType: "external",
+  unilateral: false,
+  cues: ["Control it"],
 };
 const bar: Exercise = {
-  id: "pullup", name: "Scapular Pull-Up", equipment: null, level: null, category: "strength",
-  primaryMuscles: ["lats"], secondaryMuscles: [], instructions: ["Hang from a bar."],
+  id: "pullup",
+  name: "Scapular Pull-Up",
+  equipment: null,
+  level: null,
+  category: "strength",
+  primaryMuscles: ["lats"],
+  secondaryMuscles: [],
+  instructions: ["Hang from a bar."],
+  movementPattern: "vertical pull",
+  equipmentCategories: ["barbell"],
+  loadType: "external",
+  unilateral: false,
+  cues: ["Shoulders down"],
 };
 const api = createAppDataApi(openTestDatabase(), [squat, curl, bar], { squat: [1, 2] });
 const wrap = (ui: React.ReactElement) => render(<AppDataProvider api={api}>{ui}</AppDataProvider>);
@@ -55,6 +88,12 @@ describe("ExerciseDetailScreen", () => {
     expect(screen.getByText("barbell")).toBeTruthy();
     expect(screen.getByText("2. Sit down.")).toBeTruthy();
     expect(screen.getByLabelText("Exercise demonstration")).toBeTruthy();
+  });
+
+  it("shows Movement Pattern and cues", async () => {
+    await wrap(<ExerciseDetailScreen exerciseId="squat" />);
+    expect(screen.getByText("squat")).toBeTruthy();
+    expect(screen.getByText("• Brace hard")).toBeTruthy();
   });
 
   it("shows Not listed when Equipment is missing", async () => {
