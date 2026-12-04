@@ -22,6 +22,8 @@ A finding is **Blocking** only when it is one of:
 
 For a PR that changes `factory/`, judge it at the settings in `factory/factory.json` (parallel implementations, auto-merge, review rounds): a race or failure that needs other settings is a **Note**. `bun run factory:check` already loads every workflow file and checks step names and versions.
 
+Write each Blocking finding as a **class**, not only an instance: the rule that is broken, one example, and how to find every other case (a grep, a command, or "every entry where …"). For generated or classified data, check the whole output against the rule with a script instead of sampling, list every case you found, and block until the PR carries a test that checks the rule over all entries or a hand-verified sample table. In verify rounds, re-run your check, so a fix that breaks other entries is caught in one round.
+
 Everything else is a **Note**: hardening against adversarial or unusual inputs the ticket never mentions, style a lint rule could own, and improvements beyond the ticket. In rounds after the first, block only on earlier Blocking findings that remain unfixed or on new bugs introduced by the rework; raise fresh hardening as Notes.
 
 Do the review yourself: start no subagents (the workflow reads your result when your turn ends).
