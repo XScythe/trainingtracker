@@ -136,15 +136,15 @@ An **Exercise** the user has marked as disliked; it is never offered as an **Alt
 _Avoid_: Blacklisted, hidden, disliked
 
 **Load Type**:
-How an **Exercise** is measured: external weight, bodyweight (with added or assisted load), time held, or distance; unilateral **Exercises** are logged per side.
+How an **Exercise** is measured: external weight, bodyweight (with added or assisted load), time held, or distance (external, bodyweight, assisted, time or distance in code); unilateral **Exercises** are logged per side.
 _Avoid_: Exercise type, metric
 
 **Movement Pattern**:
-The fundamental motion an **Exercise** trains, e.g. horizontal push, vertical pull, hinge, squat, lunge, carry.
+The fundamental motion an **Exercise** trains, one of horizontal push, horizontal pull, vertical push, vertical pull, squat, hinge, lunge, carry, rotation, anti-rotation, isolation, cardio or mobility.
 _Avoid_: Style, category
 
 **Equipment**:
-A category of gear an **Exercise** may require, e.g. barbell, dumbbells, cable, pull-up bar.
+A category of gear an **Exercise** may require, one of barbell, dumbbell, kettlebell, machine, cable, bodyweight, band, ball or other.
 _Avoid_: Gear, apparatus
 
 **Gym Profile**:
