@@ -13,5 +13,7 @@ pre-commit:
 
 pre-push:
   jobs:
+    # Git sets GIT_DIR, GIT_INDEX_FILE, ... for hooks; tests that make scratch repos must not inherit them, or they
+    # write to the real repository (#43 merged a test's commit that replaced main). check.ts clears them too.
     - name: check
-      run: bun run check
+      run: for var in $(git rev-parse --local-env-vars); do unset "$var"; done; bun run check

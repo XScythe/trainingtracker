@@ -8,6 +8,15 @@
     "maxParallelImplementations": 3,
     "maxReviewRounds": 3
   },
+  "prGuard": {
+    "maxDeletedFiles": 100,
+    "maxDeletedShare": 0.2,
+    "allowedAuthorEmails": [
+      "alexk@vmi3798398.contaboserver.net",
+      "76915346+XScythe@users.noreply.github.com",
+      "49699333+dependabot[bot]@users.noreply.github.com"
+    ]
+  },
   "autoMerge": {
     "enabled": false,
     "enableAfterCleanPrs": 10,
