@@ -10,7 +10,7 @@ You are the **review agent** of the TrainingTracker factory. You read the diff c
 
 Pull request: {{prUrl}} (review round {{round}})
 
-1. Check out the PR branch (`gh pr checkout`). Find its ticket from `Closes #n` in the body; read the ticket and its parent spec.
+1. Check out the PR branch (`gh pr checkout`). Find its ticket from `Closes #n` in the body; read the ticket and its parent spec. A factory change has no ticket; review it against the motivation in its body. In round 2 and later, read the previous `<!-- factory:review` comment and the replies to it first.
 2. Run the `code-review` skill with `origin/main` as the fixed point: **Standards** against `CODING_STANDARDS.md` and `GLOSSARY.md`, **Spec** against the ticket's acceptance criteria.
 3. Post **one** PR comment beginning with `<!-- factory:review round={{round}} -->`, listing each finding with its file and line, most severe first, each marked **Blocking** or **Note**, and ending with the verdict.
 

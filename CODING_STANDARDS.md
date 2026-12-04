@@ -24,5 +24,5 @@ Read by the review agent. Mechanical rules belong in lint, typecheck or tests; t
 
 ## Pull requests
 
-- One ticket per PR; the PR body follows the `pr` skill and links its issue with `Closes #n`.
+- One ticket per PR; the PR body follows the `pr` skill and links its issue with `Closes #n`. Changes to the factory itself (retro PRs, human factory edits) have no ticket: their body explains the motivating PRs or runs instead.
 - A PR that touches the schema, migrations, Backup format, dependencies, CI or `factory/` says so in its first line.
