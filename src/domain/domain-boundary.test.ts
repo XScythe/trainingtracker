@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -65,11 +66,18 @@ describe("domain layer import boundary", () => {
     const rel = (f: string) => path.relative(root, f);
     const run = (args: string[]) => spawnSync("bun", args, { cwd: root, encoding: "utf8" });
     const originals = fixtures.map((f) => readFileSync(f, "utf8"));
-    const control = path.join(root, "src", "domain", ".fmt-control.ts");
+    const controlDir = mkdtempSync(path.join(tmpdir(), "boundary-fmt-control-"));
+    const control = path.join(controlDir, "control.ts");
     // Dirty every fixture so a fixture that escapes lint or format discovery is observable.
     for (const f of fixtures) writeFileSync(f, "debugger;\nexport   const   dirty=1\n");
     writeFileSync(control, "export   const   dirty=1\n");
     try {
+      // Every generated path, control included, must be invisible to ordinary repository discovery.
+      expect(path.relative(root, control).startsWith("..")).toBe(true);
+      const git = spawnSync("git", ["ls-files", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" });
+      expect(git.status).toBe(0);
+      for (const f of [...fixtures, fixtureDir]) expect(git.stdout).not.toContain(rel(f));
+      expect(git.stdout).not.toContain(".boundary-fixture-");
       const listed = run(["run", "oxlint", "--type-aware", "--debug=files", "src/domain"]);
       expect(listed.status).toBe(0);
       const listedFiles = (listed.stdout + listed.stderr).split("\n").map((l) => l.trim());
@@ -85,7 +93,7 @@ describe("domain layer import boundary", () => {
       expect(fmt.stdout + fmt.stderr).toContain("1 file needs formatting");
       expect(fmt.stdout + fmt.stderr).not.toMatch(/\.boundary-fixture-/);
     } finally {
-      rmSync(control, { force: true });
+      rmSync(controlDir, { recursive: true, force: true });
       for (const [i, f] of fixtures.entries()) writeFileSync(f, originals[i]);
     }
     const tsc = run(["check", "--no-script", "--listFilesOnly"]);
