@@ -291,7 +291,7 @@ const reviewPullRequest = (pr: { url: string; title: string }) =>
       timeout: "14 days",
     });
     if (Option.isNone(decision) || decision.value.choice !== "merge") return yield* stop("held for a human");
-    yield* step("merge", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
+    yield* step("merge-pr", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
     return { merged: "human", risk: risk.value.level };
   });
 
