@@ -76,12 +76,17 @@ describe("alternativesFor", () => {
   });
 
   describe("bundled catalog", () => {
-    const catalog = bundledExercises.map((e) => ({ ...e, ...(enrichments as Record<string, Partial<AlternativeCandidate>>)[e.id] })) as unknown as (AlternativeCandidate & {
+    const catalog = bundledExercises.map((e) => ({
+      ...e,
+      ...(enrichments as Record<string, Partial<AlternativeCandidate>>)[e.id],
+    })) as unknown as (AlternativeCandidate & {
       equipmentCategories: string[];
     })[];
     const isBodyweightOnly = (e: { equipmentCategories: string[] }) => e.equipmentCategories.every((c) => c === "bodyweight");
     const sources = [
-      ...new Map(catalog.map((e) => [`${e.movementPattern}|${e.primaryMuscles}|${e.equipment ?? "body only"}|${e.equipmentCategories}`, e])).values(),
+      ...new Map(
+        catalog.map((e) => [`${e.movementPattern}|${e.primaryMuscles}|${e.equipment ?? "body only"}|${e.equipmentCategories}`, e]),
+      ).values(),
     ];
     const profiles = GYM_PROFILE_PRESETS.map((p) => p.settings);
 
@@ -103,8 +108,14 @@ describe("alternativesFor", () => {
       const chinUp = catalog.find((e) => e.id === "Chin-Up")!;
       for (const id of ["Pullups", "Band_Assisted_Pull-Up"]) {
         expect(required.has("pull-up bar")).toBe(true);
-        expect(alternativesFor(chinUp, catalog, withBar).sameMuscles.map((e) => e.id), id).toContain(id);
-        expect(alternativesFor(chinUp, catalog, withoutBar).sameMuscles.map((e) => e.id), id).not.toContain(id);
+        expect(
+          alternativesFor(chinUp, catalog, withBar).sameMuscles.map((e) => e.id),
+          id,
+        ).toContain(id);
+        expect(
+          alternativesFor(chinUp, catalog, withoutBar).sameMuscles.map((e) => e.id),
+          id,
+        ).not.toContain(id);
       }
     });
     it("lists every Same Pattern result under Same Muscles", () => {
@@ -112,7 +123,10 @@ describe("alternativesFor", () => {
         for (const from of sources) {
           const { samePattern, sameMuscles } = alternativesFor(from, catalog, profile);
           const ids = new Set(sameMuscles.map((e) => e.id));
-          expect(samePattern.filter((e) => !ids.has(e.id)).map((e) => e.id), from.id).toEqual([]);
+          expect(
+            samePattern.filter((e) => !ids.has(e.id)).map((e) => e.id),
+            from.id,
+          ).toEqual([]);
         }
     });
     it("never offers bodyweight-only Same Pattern alternatives to bodyweight-only Exercises", () => {

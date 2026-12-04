@@ -36,7 +36,8 @@ const overlap = (a: readonly string[], b: readonly string[]) => a.filter((m) => 
 
 function score(from: AlternativeCandidate, to: AlternativeCandidate): number {
   const primary = overlap(from.primaryMuscles, to.primaryMuscles) / new Set([...from.primaryMuscles, ...to.primaryMuscles]).size;
-  const secondary = overlap(from.secondaryMuscles, to.secondaryMuscles) / Math.max(1, new Set([...from.secondaryMuscles, ...to.secondaryMuscles]).size);
+  const secondary =
+    overlap(from.secondaryMuscles, to.secondaryMuscles) / Math.max(1, new Set([...from.secondaryMuscles, ...to.secondaryMuscles]).size);
   return primary * 2 + secondary;
 }
 

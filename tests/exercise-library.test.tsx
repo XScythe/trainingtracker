@@ -10,7 +10,11 @@ const mockNavigate = jest.fn();
 
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual("react-native");
-  return { Link: ({ children, href }: { children: React.ReactElement; href: unknown }) => <Pressable onPress={() => mockNavigate(href)}>{children}</Pressable> };
+  return {
+    Link: ({ children, href }: { children: React.ReactElement; href: unknown }) => (
+      <Pressable onPress={() => mockNavigate(href)}>{children}</Pressable>
+    ),
+  };
 });
 
 const squat: Exercise = {

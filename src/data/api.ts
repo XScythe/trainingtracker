@@ -128,7 +128,11 @@ export function createAppDataApi(
     getAlternatives(id) {
       const exercise = exercises.find((e) => e.id === id);
       if (!exercise) return { samePattern: [], sameMuscles: [] };
-      return alternativesFor(exercise, exercises, getActiveGymProfile() ?? { equipment: [...new Set(exercises.flatMap((e) => (e.equipment ? [e.equipment] : [])))] });
+      return alternativesFor(
+        exercise,
+        exercises,
+        getActiveGymProfile() ?? { equipment: [...new Set(exercises.flatMap((e) => (e.equipment ? [e.equipment] : [])))] },
+      );
     },
     getExerciseImages: (id) => images[id] ?? [],
     getExerciseFilterOptions: () => options,
