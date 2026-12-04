@@ -25,6 +25,10 @@
       "eas.json"
     ]
   },
+  "review": {
+    "lightMaxChangedLines": 30,
+    "lightModel": "github-copilot/gpt-6-luna"
+  },
   "nightly": {
     "scorerSampleRate": 0.2,
     "retroThresholds": {
