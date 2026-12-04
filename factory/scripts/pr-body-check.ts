@@ -8,12 +8,24 @@ const FLAGGED_AREAS: { area: string; paths: string[]; words: RegExp }[] = [
   { area: "CI", paths: [".github/"], words: /\bCI\b|GitHub Actions|\.github/i },
   { area: "the schema or migrations", paths: ["drizzle/", "src/db/schema", "src/db/migrations", "src/data/schema", "src/data/migrations"], words: /schema|migration/i },
   { area: "the Backup format", paths: ["src/backup/"], words: /backup/i },
-  { area: "dependencies", paths: ["package.json", "bun.lock"], words: /dependenc|package\.json|bun\.lock/i },
+  { area: "dependencies", paths: ["bun.lock"], words: /dependenc|package\.json|bun\.lock/i },
 ];
 
-const CLOSES = /\b(?:closes|fixes|resolves)\s+#(\d+)\b/gi;
+const CLOSES = /\bcloses\s+#(\d+)\b/gi;
+const DEPENDENCY_WORDS = /dependenc|package\.json|bun\.lock/i;
+const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "overrides", "resolutions", "trustedDependencies"];
 
-export function checkPrBody(pr: { body: string; branch: string; files: string[] }): string[] {
+export function dependenciesChanged(base: string, head: string): boolean {
+  try {
+    const before = JSON.parse(base);
+    const after = JSON.parse(head);
+    return DEPENDENCY_FIELDS.some((field) => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null));
+  } catch {
+    return true;
+  }
+}
+
+export function checkPrBody(pr: { body: string; branch: string; files: string[]; packageJson?: { base: string; head: string } }): string[] {
   const problems: string[] = [];
   const body = pr.body.replace(/\r\n/g, "\n");
 
@@ -30,8 +42,10 @@ export function checkPrBody(pr: { body: string; branch: string; files: string[] 
   const closed = [...body.matchAll(CLOSES)].map((match) => match[1]);
   if (ticket && !closed.includes(ticket)) problems.push(`a ticket PR links its issue: add \`Closes #${ticket}\``);
 
-  // The first line that is not just "Closes #n".
-  const firstLine = body.split("\n").map((line) => line.trim()).find((line) => line !== "" && !/^(?:closes|fixes|resolves)\s+#\d+\.?$/i.test(line)) ?? "";
+  const firstLine = body.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
+  if (pr.packageJson && dependenciesChanged(pr.packageJson.base, pr.packageJson.head) && !DEPENDENCY_WORDS.test(firstLine)) {
+    problems.push("changes dependencies in package.json, so the body's first line must say so");
+  }
   for (const { area, paths, words } of FLAGGED_AREAS) {
     const touched = pr.files.filter((file) => paths.some((path) => file === path || file.startsWith(path)));
     if (touched.length > 0 && !words.test(firstLine)) {
@@ -45,9 +59,12 @@ if (import.meta.main) {
   const number = process.argv[2];
   if (!number) throw new Error("usage: pr-body-check.ts <pr-number>");
   const { repo } = readConfig();
-  const pr = gh<{ body: string; headRefName: string; files: { path: string }[] }>([
-    "pr", "view", number, "--repo", repo, "--json", "body,headRefName,files",
+  const pr = gh<{ body: string; headRefName: string; files: { path: string }[]; baseRefName: string; headRefOid: string }>([
+    "pr", "view", number, "--repo", repo, "--json", "body,headRefName,files,baseRefName,headRefOid",
   ]);
-  const problems = checkPrBody({ body: pr.body, branch: pr.headRefName, files: pr.files.map((file) => file.path) });
+  const files = pr.files.map((file) => file.path);
+  const raw = (ref: string) => Bun.spawnSync(["gh", "api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/package.json?ref=${ref}`], { stdout: "pipe", stderr: "pipe" }).stdout.toString();
+  const packageJson = files.includes("package.json") ? { base: raw(pr.baseRefName), head: raw(pr.headRefOid) } : undefined;
+  const problems = checkPrBody({ body: pr.body, branch: pr.headRefName, files, packageJson });
   print({ ok: problems.length === 0, problems });
 }

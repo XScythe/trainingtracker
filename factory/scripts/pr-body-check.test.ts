@@ -37,10 +37,31 @@ describe("checkPrBody", () => {
     expect(checkPrBody({ body: good.replace("Closes #4", ""), branch: "factory/retro-2026-12-04", files: [] })).toEqual([]);
   });
 
-  test("asks for the touched area in the first line, skipping a leading Closes line", () => {
-    const body = `Closes #4\n\nAdds the units step.\n${good.split("\n").slice(3).join("\n")}`;
+  test("asks for the touched area in the actual first line, even after a Closes line", () => {
+    const body = `Closes #4\n\nTouches .github/ CI.\n${good.split("\n").slice(3).join("\n")}`;
     const problems = checkPrBody({ body, branch: "factory/issue-4-units", files: [".github/workflows/x.yml", "src/a.ts"] });
     expect(problems).toEqual(["touches CI (.github/workflows/x.yml), so the body's first line must say so"]);
+  });
+
+  test("accepts only Closes, not Fixes or Resolves", () => {
+    const problems = checkPrBody({ body: good.replace("Closes #4", "Fixes #4"), branch: "factory/issue-4-units", files: [] });
+    expect(problems).toEqual(["a ticket PR links its issue: add `Closes #4`"]);
+  });
+
+  test("a scripts-only package.json edit needs no dependency disclosure", () => {
+    const base = '{"scripts":{"a":"1"},"dependencies":{"x":"1"}}';
+    const head = '{"scripts":{"a":"2"},"dependencies":{"x":"1"}}';
+    const body = good.replace("Touches factory/: adds a check.", "Touches factory/.");
+    expect(checkPrBody({ body, branch: "factory/x", files: ["factory/a.ts", "package.json"], packageJson: { base, head } })).toEqual([]);
+  });
+
+  test("a real dependency change needs disclosure in the first line", () => {
+    const base = '{"dependencies":{"x":"1"}}';
+    const head = '{"dependencies":{"x":"2"}}';
+    const problems = checkPrBody({ body: good, branch: "factory/x", files: ["factory/a.ts", "package.json"], packageJson: { base, head } });
+    expect(problems).toEqual(["changes dependencies in package.json, so the body's first line must say so"]);
+    const ok = good.replace("adds a check", "bumps dependencies");
+    expect(checkPrBody({ body: ok, branch: "factory/x", files: ["package.json"], packageJson: { base, head } })).toEqual([]);
   });
 
   test("treats the app data API's schema as the schema", () => {

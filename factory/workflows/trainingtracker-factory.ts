@@ -381,6 +381,11 @@ const mergeWithRework = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean
         if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
       }
 
+      if (standing.value.checks === "failing") {
+        yield* step(`escalate-red-checks-${pass}`, { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+        return yield* stop("checks still failing after the CI fixes");
+      }
+
       const checklist = JSON.parse(
         yield* step(`checklist-${pass}`, { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
       );

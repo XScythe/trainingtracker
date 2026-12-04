@@ -1,5 +1,5 @@
 // Removes factory worktrees whose work has landed, so finished runs stop piling up checkouts.
-// Keeps any worktree with uncommitted changes, touched in the last 6 hours, or whose branch still has an open PR.
+// Keeps any worktree with uncommitted changes, ignored local files (backups, exports), touched in the last 6 hours, or whose branch still has an open PR.
 // Branches are never deleted: removing a clean worktree loses nothing, since its commits stay on its branch or in the reflog.
 // Usage: bun factory/scripts/prune-worktrees.ts [--dry-run]
 import { existsSync, statSync } from "node:fs";
@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { gh, print, readConfig } from "./lib";
 
 const RECENT_MS = 6 * 60 * 60 * 1000;
+// Ignored paths that a fresh install or build recreates; any other ignored file may be a backup or export.
+const REGENERABLE = new Set(["node_modules", ".expo", "dist", "build", "coverage", ".turbo"]);
 const dryRun = process.argv.includes("--dry-run");
 const { project, repo, baseBranch } = readConfig();
 
@@ -58,6 +60,15 @@ for (const tree of worktrees) {
   }
   if (status.out !== "") {
     keep("uncommitted changes");
+    continue;
+  }
+  const ignored = git(["status", "--porcelain", "--ignored"], tree.path)
+    .out.split("\n")
+    .filter((line) => line.startsWith("!! "))
+    .map((line) => line.slice(3).replace(/\/$/, ""))
+    .filter((path) => !REGENERABLE.has(path.split("/")[0]!));
+  if (ignored.length > 0) {
+    keep(`ignored local files git cannot restore: ${ignored.slice(0, 3).join(", ")}`);
     continue;
   }
   if (Date.now() - lastTouched(tree) < RECENT_MS) {
