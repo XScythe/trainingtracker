@@ -44,11 +44,15 @@ export const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string =
   return [...lines.slice(0, maxLines), `... ${lines.length - maxLines} more lines hidden`].join("\n");
 };
 
+// Hooks run with GIT_DIR, GIT_INDEX_FILE and friends set; tests that run git in temp repos would otherwise write to this clone.
+export const withoutGitEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|PREFIX|COMMON_DIR|OBJECT_DIRECTORY|NAMESPACE|ALTERNATE_OBJECT_DIRECTORIES)$/.test(k))) as NodeJS.ProcessEnv;
+
 export const runCheck = (check: Check): Promise<CheckResult> =>
   new Promise((resolve) => {
     const start = Date.now();
     let output = "";
-    const child = spawn(check.command[0], check.command.slice(1), { env: { ...process.env, FORCE_COLOR: "0" } });
+    const child = spawn(check.command[0], check.command.slice(1), { env: { ...withoutGitEnv(process.env), FORCE_COLOR: "0" } });
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
     child.on("error", (e) => resolve({ ...check, code: 127, output: String(e), ms: Date.now() - start }));

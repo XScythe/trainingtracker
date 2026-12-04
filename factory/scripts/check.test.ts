@@ -91,3 +91,8 @@ describe("check runner CLI", () => {
     expect(result.stderr).toContain("check FAILED (jest)");
   }, 60_000);
 });
+
+test("withoutGitEnv drops hook-set git variables only", async () => {
+  const { withoutGitEnv } = await import("../../scripts/check");
+  expect(withoutGitEnv({ GIT_DIR: "x", GIT_INDEX_FILE: "y", GIT_CONFIG_GLOBAL: "g", PATH: "p" })).toEqual({ GIT_CONFIG_GLOBAL: "g", PATH: "p" });
+});
