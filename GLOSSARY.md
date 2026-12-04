@@ -1,0 +1,176 @@
+# TrainingTracker
+
+A personal, local-first Android app for planning, performing and analysing weight training, cardio and body weight.
+
+## Planning
+
+**Program**:
+A multi-week plan built around one **Goal Profile**, made of one or more **Workout Templates**.
+_Avoid_: Routine, plan, split
+
+**Workout Template**:
+One planned training day within a **Program**, e.g. "Upper A", made of ordered **Exercise Slots**.
+_Avoid_: Workout, routine, day
+
+**Exercise Slot**:
+A position in a **Workout Template** that pairs one **Exercise** with a **Set Prescription**.
+_Avoid_: Exercise entry, line
+
+**Superset**:
+Two or more **Exercise Slots** performed back to back; the **Rest Timer** starts only after the last one.
+_Avoid_: Circuit, giant set, pairing
+
+**Set Prescription**:
+The target for an **Exercise Slot**: number of sets, rep range, target effort and rest duration.
+_Avoid_: Scheme, protocol
+
+**Program Builder**:
+The part of the app where a user creates and edits **Programs** and **Workout Templates**.
+_Avoid_: Plan creator, workout builder
+
+**Next Up**:
+The **Workout Template** that follows the last one performed in the active **Program**'s rotation.
+_Avoid_: Scheduled workout, today's workout
+
+**Deload**:
+A planned lighter week, suggested by the **Weekly Review** when **Exercises** stall or fatigue accumulates.
+_Avoid_: Recovery week, rest week
+
+## Performing
+
+**Session**:
+One training occasion actually performed, either following a **Workout Template** or freestyle.
+_Avoid_: Workout, training, log
+
+**Set Log**:
+One performed set of an **Exercise** within a **Session**: load, reps, optional **RIR** and **Set Type**.
+_Avoid_: Set entry, rep log
+
+**Set Type**:
+The role of a **Set Log**: warm-up, working, drop or failure.
+
+**Hard Set**:
+A **Set Log** whose **Set Type** is working, drop or failure; the unit of training volume.
+_Avoid_: Effective set, counted set
+
+**RIR**:
+Reps in reserve: the reps a lifter estimates they could still have done at the end of a set (0–5).
+_Avoid_: RPE, effort score
+
+**Rest Timer**:
+The countdown between sets, started automatically when a **Set Log** is recorded, lasting the **Set Prescription**'s rest duration.
+
+**Cardio Log**:
+A record of a cardio **Exercise** within a **Session**: duration, optional distance and intensity.
+_Avoid_: Cardio set, run
+
+## Progress and analysis
+
+**Double Progression**:
+The progression rule: reach the top of the rep range on all **Hard Sets**, then increase load by the smallest increment the active **Gym Profile** allows; otherwise aim for more reps.
+_Avoid_: Linear progression, overload rule
+
+**Progression Suggestion**:
+The load and reps the app proposes for an **Exercise Slot** in the next **Session**, derived by **Double Progression**.
+_Avoid_: Target, recommendation
+
+**Estimated 1RM**:
+The predicted maximum load for one rep, calculated from a **Set Log**.
+_Avoid_: Max, e1RM
+
+**Personal Record**:
+The best result ever achieved for an **Exercise** in a given measure (load, reps at a load, **Estimated 1RM**, volume).
+_Avoid_: PB, best
+
+**Best-Practice Check**:
+A rule from a **Goal Profile**, with a cited source, evaluated against **Programs** or performed **Sessions** to produce **Insights**.
+_Avoid_: Rule, guideline, lint
+
+**Insight**:
+One result of a **Best-Practice Check**, e.g. "chest: 6 **Hard Sets** this week, Hypertrophy target 10–20".
+_Avoid_: Warning, tip, feedback
+
+**Session Report**:
+The summary shown after a **Session** ends, with comparisons, **Personal Records** and **Insights**.
+_Avoid_: Workout summary
+
+**Weekly Review**:
+The summary of one training week: volume per muscle, cardio, body weight trend and **Insights**.
+_Avoid_: Weekly report
+
+## Import and export
+
+**Import Source**:
+An external app whose exported history can be turned into **Sessions**, e.g. Lyfta's xlsx export.
+_Avoid_: Integration, connector
+
+**Exercise Mapping**:
+A remembered link from an **Import Source**'s exercise name to an **Exercise**, so later imports match automatically.
+_Avoid_: Alias, name match
+
+**Backup**:
+A complete versioned JSON file of all user data that the app can export and restore; distinct from the CSV export of **Set Logs**.
+_Avoid_: Export file, dump
+
+## Body weight
+
+**Weigh-in**:
+One recorded body weight measurement with date and time.
+_Avoid_: Weight entry, measurement
+
+**Trend Weight**:
+The smoothed body weight (7-day moving average of **Weigh-ins**) used for comparison with the **Goal Profile**.
+_Avoid_: Average weight, smoothed weight
+
+## Exercises and equipment
+
+**Exercise**:
+A distinct movement with instructions and demonstration images, defined by its **Movement Pattern**, muscles, required **Equipment** and **Load Type**; either bundled or a **Custom Exercise**.
+_Avoid_: Movement, lift
+
+**Custom Exercise**:
+An **Exercise** created by the user rather than bundled with the app.
+
+**Excluded Exercise**:
+An **Exercise** the user has marked as disliked; it is never offered as an **Alternative** or suggestion.
+_Avoid_: Blacklisted, hidden, disliked
+
+**Load Type**:
+How an **Exercise** is measured: external weight, bodyweight (with added or assisted load), time held, or distance; unilateral **Exercises** are logged per side.
+_Avoid_: Exercise type, metric
+
+**Movement Pattern**:
+The fundamental motion an **Exercise** trains, e.g. horizontal push, vertical pull, hinge, squat, lunge, carry.
+_Avoid_: Style, category
+
+**Equipment**:
+A category of gear an **Exercise** may require, e.g. barbell, dumbbells, cable, pull-up bar.
+_Avoid_: Gear, apparatus
+
+**Gym Profile**:
+A named set of available **Equipment** (with plate and dumbbell increments) at one training location; exactly one is active.
+_Avoid_: Gym, location, equipment builder
+
+**Alternative**:
+An **Exercise** offered in place of another, either **Same Pattern** or **Same Muscles**, restricted to the active **Gym Profile**.
+_Avoid_: Substitute, swap option, similar exercise
+
+**Same Pattern**:
+An **Alternative** sharing the **Movement Pattern** and primary muscle but using different **Equipment**.
+
+**Same Muscles**:
+An **Alternative** sharing primary muscles regardless of **Movement Pattern**.
+
+## Goals
+
+**Goal Profile**:
+A named training goal with cited, evidence-based target ranges (reps, **Hard Sets** per muscle per week, rest, cardio, weekly **Trend Weight** change): Strength, Hypertrophy, Muscular Endurance, Fat Loss, General Fitness.
+_Avoid_: Objective, mode
+
+**Training Experience**:
+The user's level (beginner, intermediate, advanced), which scales a **Goal Profile**'s targets and progression increments.
+_Avoid_: Fitness level, skill level
+
+**Starter Program**:
+A **Program** suggested at onboarding from the chosen **Goal Profile**, **Training Experience** and **Gym Profile**.
+_Avoid_: Template program, default plan

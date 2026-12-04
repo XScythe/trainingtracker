@@ -1,0 +1,42 @@
+{
+  "$comment": "Factory-wide settings, read by factory/workflows at the start of every run. Change through a PR; factory/ PRs always need a human merge.",
+  "project": "/home/alexk/.t3/projects/trainingtracker",
+  "repo": "XScythe/trainingtracker",
+  "baseBranch": "main",
+  "throttle": {
+    "dispatchEnabled": true,
+    "maxParallelImplementations": 1,
+    "maxReviewRounds": 2
+  },
+  "autoMerge": {
+    "enabled": false,
+    "enableAfterCleanPrs": 10,
+    "maxChangedLines": 400,
+    "protectedPaths": [
+      "factory/",
+      ".github/",
+      "drizzle/",
+      "src/db/schema",
+      "src/db/migrations",
+      "src/backup/",
+      "package.json",
+      "bun.lock",
+      "app.json",
+      "eas.json"
+    ]
+  },
+  "nightly": {
+    "scorerSampleRate": 0.2,
+    "retroThresholds": {
+      "reviewRoundsPerPr": 2,
+      "escalatedPrs": 1,
+      "pausedRuns": 1,
+      "mainCiFailures": 1
+    }
+  },
+  "budget": {
+    "artifactBytes": 524288000,
+    "cacheBytes": 10737418240,
+    "warnAt": 0.8
+  }
+}

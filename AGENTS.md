@@ -1,0 +1,30 @@
+# AGENTS.md
+
+TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript on Bun) for planning, performing and analysing weight training, cardio and body weight. Built by a software factory that lives in this repo.
+
+## Read first
+
+- `GLOSSARY.md`: the domain language. Name code, tickets and tests with its terms.
+- `docs/adr/`: decisions that look surprising without their reasons.
+- `factory/README.md`: how tickets become merged PRs here, and which agent you are.
+- `CODING_STANDARDS.md`: the rules review enforces.
+
+## Guardrails
+
+- The repo is **public**. Personal data (real workout exports, Weigh-ins, Backups) stays out of git; tests use synthetic fixtures.
+- Workout logic lives in the pure domain layer and imports nothing from React, Expo or the database.
+- Use `bun` for every install and script.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `XScythe/trainingtracker` via `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` + `docs/adr/` at the root. See `docs/agents/domain.md`.

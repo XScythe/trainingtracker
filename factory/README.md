@@ -1,0 +1,55 @@
+# The TrainingTracker factory
+
+A system of agents that turns tickets into merged code for this repo. Layout follows Ben Holmes's _factory as code_ (Warp); the vocabulary and the brakes follow Matt Pocock's `software-factory` skill; each agent's work follows his engineering skills. Why it runs on T3 Workflows: `docs/adr/0002-factory-as-code-on-t3-workflows.md`.
+
+```
+factory/
+├── factory.json        throttles, auto-merge switch, budgets
+├── agents/<name>/      one agent.md per agent: frontmatter = model + runner, body = brief
+├── scorers/<name>/     LLM-as-judge rubrics for the nightly sample
+├── scripts/            deterministic checks (no LLM): ready tickets, risk checklist, metrics, budget
+├── skills/             vendored skills every agent can load (.agents/skills points here)
+└── workflows/          the Foreman: T3 workflow definitions, symlinked into ~/.t3/workflows/
+```
+
+## Services
+
+| Slot                   | Product                                                        |
+| ---------------------- | -------------------------------------------------------------- |
+| Ticket tracker         | GitHub Issues, `XScythe/trainingtracker`                       |
+| Ticket source          | Humans, `/to-spec` + `/to-tickets`, the nightly budget check   |
+| Git host               | GitHub (public repo: Actions minutes are free)                 |
+| Orchestrator           | T3 Workflows on the always-on VM                               |
+| Runner                 | T3 agent threads in fresh worktrees of `origin/main` on the VM |
+| Observability platform | None: T3's run pages and agent threads suffice                 |
+
+## Tasks
+
+| Task          | Trigger                                   | Does                                                                     | Triggers next                       | Human re-enters                                  | Stops duplicate work                         |
+| ------------- | ----------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------ | -------------------------------------------- |
+| **Triage**    | Issue opened without a state label        | `triage` agent explores, verifies, comments a brief                      | Dispatch, once labelled             | Picks the state in **Needs you**                 | Skips issues that already carry a state      |
+| **Dispatch**  | Every 10 min                              | Lists unassigned, unblocked `ready-for-agent` tickets; starts implements | Implement                           | Flips `dispatchEnabled`                          | Throttle + assignee claim + run key per issue |
+| **Implement** | Dispatch                                  | `implementer` builds the ticket via `implement`/`tdd`, opens a PR        | Review (by the PR opening)          | Escalation: `ready-for-human` on the ticket      | Assignee claim                               |
+| **Review**    | PR opened                                 | `reviewer` (other model family) → `rework`, up to 2 rounds               | Risk                                | Escalation: `ready-for-human` on the PR          | One run per opened PR                        |
+| **Risk/merge**| Review passed and checks settled          | `risk-checklist.ts`, then `risk` agent (`merge-risk`)                    | Auto-merge only when allowed        | **Needs you** merge question for everything else | Part of the review run                       |
+| **Nightly**   | 03:30 daily                               | Sync main, storage budget, score 20% of merged PRs, gated retro          | Retro PR (always human-merged)      | Reviews the retro PR                             | One run per day                              |
+
+The **retro gate** spends nothing unless something failed: `metrics.ts` (free) must trip or a sampled score must fail, then the free `retro-gate` model must agree, before the paid `retro` agent runs.
+
+## Brakes and throttles
+
+Every accelerator here has a brake, and the throttle starts closed:
+
+- **Automated checks**: lint, typecheck and tests run on the VM before every push; GitHub Actions runs the Maestro flows and the APK build.
+- **Automated review**: a separate run, on a different model family, reads the diff cold.
+- **Human review**: auto-merge ships **disabled** (`autoMerge.enabled: false`). Turn it on after `enableAfterCleanPrs` PRs have merged with no human fix; even then it only merges PRs that pass the deterministic checklist (no protected paths, ≤ `maxChangedLines`, checks green) **and** the risk agent's "low".
+- One implementation at a time (`maxParallelImplementations: 1`); raise it once runs stop colliding.
+- Changes to `factory/` are protected: they always wait for a human merge.
+
+## Operating it
+
+- Install: enable **Settings → Labs → Workflows**, then `ln -s "$PWD/factory/workflows/trainingtracker-factory.ts" ~/.t3/workflows/`. Check with `t3 workflow list`.
+- Pause everything: set `throttle.dispatchEnabled` to `false`, or `t3 workflow cancel <run>`.
+- Answer questions: **Open workflows → Needs you**, or `t3 workflow questions`.
+- Changing a workflow body: bump its `version` and keep the old definition until its runs finish.
+- Swapping a model: edit the agent's frontmatter; compare before and after with the nightly scores.

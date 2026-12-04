@@ -1,0 +1,385 @@
+// TrainingTracker software factory: the Foreman, as T3 Code workflows.
+// Lives in the repo; symlinked into ~/.t3/workflows/ (see factory/README.md).
+// Agent briefs and models come from factory/agents/<name>/agent.md, settings from factory/factory.json,
+// both read inside steps so every run journals the exact brief it used.
+// Bump a workflow's `version` whenever its body changes (T3 replays journals by step name).
+import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const {
+  workflow, step, agent, ask, stop, skip, title, subject, tags,
+  start, runs, store, every, daily, issues, pullRequests, Issue, PullRequest, Tick,
+} = T3;
+
+const PROJECT = "/home/alexk/.t3/projects/trainingtracker";
+const FACTORY = join(PROJECT, "factory");
+const BUN = process.env.BUN_BIN ?? "/home/alexk/.bun/bin/bun";
+const ENDED = ["completed", "stopped", "skipped", "cancelled"];
+
+// ---------- helpers (pure or Effect-returning; call only inside step) ----------
+
+const run = (command: string, args: string[]) =>
+  Effect.tryPromise({
+    try: () =>
+      new Promise<string>((resolve, reject) =>
+        execFile(command, args, { cwd: PROJECT, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) =>
+          error ? reject(new Error(`${command} ${args.join(" ")}: ${stderr || error.message}`)) : resolve(stdout.trim()),
+        ),
+      ),
+    catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+  });
+
+const script = (name: string, args: string[] = []) => run(BUN, [join(FACTORY, "scripts", name), ...args]);
+
+const readText = (path: string) =>
+  Effect.try({ try: () => readFileSync(path, "utf8"), catch: (error) => new Error(String(error)) });
+
+const AgentSpec = Schema.Struct({
+  brief: Schema.String,
+  instance: Schema.String,
+  model: Schema.String,
+  runtimeMode: Schema.String,
+  workspace: Schema.String,
+  timeout: Schema.String,
+});
+type AgentSpec = typeof AgentSpec.Type;
+
+const loadAgent = (name: string, vars: Record<string, string | number>) =>
+  readText(join(FACTORY, "agents", name, "agent.md")).pipe(
+    Effect.map((text) => {
+      const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+      if (!match) throw new Error(`factory/agents/${name}/agent.md has no frontmatter`);
+      const meta: Record<string, string> = {};
+      for (const line of match[1].split("\n")) {
+        const at = line.indexOf(":");
+        if (at > 0) meta[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+      }
+      const brief = match[2].replace(/\{\{(\w+)\}\}/g, (_, key) => String(vars[key] ?? `{{${key}}}`));
+      return {
+        brief: `${brief.trim()}\n\nRepository: ${PROJECT} (GitHub XScythe/trainingtracker). Skills live in factory/skills.`,
+        instance: meta.instance ?? "opencode",
+        model: meta.model ?? "github-copilot/mai-code-2-flash",
+        runtimeMode: meta.runtimeMode ?? "full-access",
+        workspace: meta.workspace ?? "root",
+        timeout: meta.timeout ?? "1 hour",
+      };
+    }),
+  );
+
+const agentOptions = (spec: AgentSpec) => ({
+  project: PROJECT,
+  brief: spec.brief,
+  model: { instanceId: spec.instance, model: spec.model },
+  runtimeMode: spec.runtimeMode,
+  timeout: spec.timeout,
+  workspace:
+    spec.workspace === "worktree"
+      ? { type: "worktree", baseRef: "origin/main", startFromOrigin: true }
+      : { type: "root" },
+});
+
+const readConfig = readText(join(FACTORY, "factory.json"));
+const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? NaN);
+const labelsOf = (url: string, kind: "issue" | "pr") =>
+  run("gh", [kind, "view", url, "--json", "labels", "--jq", "[.labels[].name]"]);
+
+// ---------- Triage task: a new issue gets explored, a human decides its state ----------
+
+const TRIAGE_STATES = ["ready-for-agent", "ready-for-human", "needs-info", "wontfix"] as const;
+
+workflow(
+  "tt-triage",
+  {
+    version: 1,
+    payload: Issue,
+    triggers: [issues.opened({ project: PROJECT })],
+    asks: { triage: "Triage decision" },
+    concurrency: 2,
+  },
+  Effect.fn(function* (issue) {
+    yield* title(`Triage: ${issue.title}`);
+    yield* subject(issue);
+    yield* tags(["factory", "triage"]);
+
+    const labels: string[] = JSON.parse(yield* step("labels", { returns: Schema.String }, labelsOf(issue.url, "issue")));
+    if (labels.some((label) => [...TRIAGE_STATES, "spec"].includes(label))) {
+      return yield* skip("already has a state label (spec or ticket from to-tickets)");
+    }
+
+    const spec = yield* step("load-triage", { returns: AgentSpec }, loadAgent("triage", { issueUrl: issue.url }));
+    const found = yield* agent("triage", {
+      ...agentOptions(spec),
+      issue: { project: PROJECT, url: issue.url },
+      returns: Schema.Struct({
+        category: Schema.Literals(["bug", "enhancement"]),
+        recommendation: Schema.Literals([...TRIAGE_STATES]),
+        summary: Schema.String,
+      }),
+    });
+
+    const decision = yield* ask("decide", {
+      kind: "triage",
+      title: `${issue.title}: agent recommends ${found.value.recommendation}`,
+      choices: [...TRIAGE_STATES],
+      data: { ...found.value, issue: issue.url },
+      timeout: "14 days",
+    });
+    if (Option.isNone(decision)) return yield* stop("no triage decision within 14 days");
+
+    const state = decision.value.choice;
+    yield* step("apply-state", { returns: Schema.String }, run("gh", ["issue", "edit", issue.url, "--add-label", state]));
+    if (state === "wontfix") {
+      yield* step("close", { returns: Schema.String }, run("gh", ["issue", "close", issue.url, "--reason", "not planned"]));
+    }
+    return { state };
+  }),
+);
+
+// ---------- Implement task: one ready ticket becomes one PR ----------
+
+const Ticket = Schema.Struct({ number: Schema.Number, url: Schema.String, title: Schema.String });
+
+const implement = workflow(
+  "tt-implement",
+  { version: 1, payload: Ticket },
+  Effect.fn(function* (ticket) {
+    yield* title(`Implement #${ticket.number} ${ticket.title}`);
+    yield* subject(ticket.url);
+    yield* tags(["factory", "implement"]);
+
+    yield* step("claim", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--add-assignee", "@me"]));
+
+    const spec = yield* step(
+      "load-implementer",
+      { returns: AgentSpec },
+      loadAgent("implementer", { issueUrl: ticket.url, issueNumber: ticket.number }),
+    );
+    const built = yield* agent.try("implement", {
+      ...agentOptions(spec),
+      issue: { project: PROJECT, url: ticket.url },
+      returns: Schema.Struct({ prUrl: Schema.NullOr(Schema.String), summary: Schema.String }),
+    });
+
+    if (built.outcome === "failed" || built.value.prUrl === null) {
+      yield* step("release", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--remove-assignee", "@me"]));
+      return yield* stop(built.outcome === "failed" ? `implementer failed: ${built.reason}` : "escalated to a human");
+    }
+    // The PR's own `tt-review` run starts from the pullRequests.opened trigger.
+    return { prUrl: built.value.prUrl };
+  }),
+);
+
+// ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
+
+workflow(
+  "tt-dispatch",
+  { version: 1, payload: Tick, triggers: [every("10 minutes")] },
+  Effect.fn(function* () {
+    const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
+    if (!config.throttle.dispatchEnabled) return yield* skip("dispatch disabled in factory.json");
+
+    const active = yield* step(
+      "active",
+      { returns: Schema.Number },
+      runs({ workflow: implement }).pipe(Effect.map((list) => list.filter((r) => !ENDED.includes(r.status)).length)),
+    );
+    const free = config.throttle.maxParallelImplementations - active;
+    if (free <= 0) return yield* skip(`${active} implementation(s) in flight`);
+
+    const ready: { number: number; url: string; title: string }[] = JSON.parse(
+      yield* step("ready", { returns: Schema.String }, script("ready-tickets.ts")),
+    );
+    if (ready.length === 0) return yield* skip("no ready tickets");
+
+    const picked = ready.slice(0, free);
+    for (const ticket of picked) {
+      yield* step(
+        `start-${ticket.number}`,
+        { returns: Schema.String },
+        Effect.gen(function* () {
+          const previous = yield* runs({ workflow: implement, keyPrefix: `issue/${ticket.number}/` });
+          const started = yield* start(implement, ticket, {
+            key: `issue/${ticket.number}/${previous.length + 1}`,
+            subject: ticket.url,
+          });
+          return started.runId;
+        }),
+      );
+    }
+    return { started: picked.map((ticket) => ticket.number) };
+  }),
+);
+
+// ---------- Review → rework → risk → merge, for every opened PR ----------
+
+workflow(
+  "tt-review",
+  {
+    version: 1,
+    payload: PullRequest,
+    triggers: [pullRequests.opened({ project: PROJECT })],
+    asks: { merge: "Merge decision" },
+    concurrency: 2,
+  },
+  Effect.fn(function* (pr) {
+    yield* title(`Review: ${pr.title}`);
+    yield* subject(pr);
+    yield* tags(["factory", "review"]);
+    const number = prNumber(pr.url);
+    const ref = { project: PROJECT, url: pr.url };
+
+    const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
+    const maxRounds: number = config.throttle.maxReviewRounds;
+
+    for (let round = 1; ; round++) {
+      const reviewSpec = yield* step(
+        `load-reviewer-${round}`,
+        { returns: AgentSpec },
+        loadAgent("reviewer", { prUrl: pr.url, round }),
+      );
+      const review = yield* agent(`review-${round}`, {
+        ...agentOptions(reviewSpec),
+        returns: Schema.Struct({
+          verdict: Schema.Literals(["pass", "fail"]),
+          findings: Schema.Array(Schema.String),
+        }),
+      });
+      if (review.value.verdict === "pass") break;
+
+      if (round >= maxRounds) {
+        yield* step("escalate-rounds", { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+        return yield* stop(`still failing review after ${round} rounds`);
+      }
+
+      const reworkSpec = yield* step(
+        `load-rework-${round}`,
+        { returns: AgentSpec },
+        loadAgent("rework", { prUrl: pr.url, round, findings: review.value.findings.map((f) => `- ${f}`).join("\n") }),
+      );
+      const rework = yield* agent(`rework-${round}`, {
+        ...agentOptions(reworkSpec),
+        returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+      });
+      if (rework.value.outcome === "disputed") {
+        yield* step("escalate-dispute", { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
+        return yield* stop("rework disputed a finding");
+      }
+    }
+
+    const standing = yield* pullRequests.wait("checks", ref, { until: "checks", timeout: "3 hours" });
+    if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
+
+    const checklist = JSON.parse(
+      yield* step("checklist", { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
+    );
+    const riskSpec = yield* step(
+      "load-risk",
+      { returns: AgentSpec },
+      loadAgent("risk", { prUrl: pr.url, checklist: JSON.stringify(checklist, null, 2) }),
+    );
+    const risk = yield* agent("risk", {
+      ...agentOptions(riskSpec),
+      returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
+    });
+
+    const autoMerge =
+      config.autoMerge.enabled &&
+      checklist.eligible &&
+      risk.value.level === "low" &&
+      standing.value.checks === "passing";
+    if (autoMerge) {
+      yield* step("auto-merge", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
+      return { merged: "auto", risk: risk.value.level };
+    }
+
+    const decision = yield* ask("merge", {
+      kind: "merge",
+      title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}`,
+      choices: ["merge", "hold"],
+      data: { pr: pr.url, risk: risk.value.level, checklist },
+      timeout: "14 days",
+    });
+    if (Option.isNone(decision) || decision.value.choice !== "merge") return yield* stop("held for a human");
+    yield* step("merge", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
+    return { merged: "human", risk: risk.value.level };
+  }),
+);
+
+// ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
+
+const ScorerLabel = Schema.Literals(["excellent", "good", "needs-work", "poor"]);
+const Score = Schema.Struct({ prUrl: Schema.String, codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String });
+
+workflow(
+  "tt-nightly",
+  { version: 1, payload: Tick, triggers: [daily("03:30")] },
+  Effect.fn(function* (tick) {
+    const day = tick.scheduledAt.slice(0, 10);
+    yield* title(`Factory nightly ${day}`);
+    yield* tags(["factory", "nightly"]);
+
+    yield* step(
+      "sync-main",
+      { returns: Schema.String },
+      run("sh", ["-c", 'test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main && git pull --ff-only || echo "skipped: root checkout busy"']),
+    );
+
+    const budget = JSON.parse(yield* step("budget", { returns: Schema.String }, script("actions-budget.ts")));
+    if (budget.warn) {
+      yield* step(
+        "budget-issue",
+        { returns: Schema.String },
+        run("sh", [
+          "-c",
+          `gh issue list --state open --search "Actions storage near limit in:title" --json number --jq length | grep -qx 0 && gh issue create --title "Actions storage near limit" --label ready-for-human --body '${JSON.stringify(budget.usage).replace(/'/g, "")}' || echo exists`,
+        ]),
+      );
+    }
+
+    const paused = yield* step(
+      "paused-runs",
+      { returns: Schema.Number },
+      runs({ status: "paused" }).pipe(Effect.map((list) => list.length)),
+    );
+    const metrics = JSON.parse(yield* step("metrics", { returns: Schema.String }, script("metrics.ts", [String(paused)])));
+
+    const scores: (typeof Score.Type)[] = [];
+    for (const [index, prUrl] of (metrics.sample as string[]).entries()) {
+      const spec = yield* step(`load-scorer-${index}`, { returns: AgentSpec }, loadAgent("scorer", { prUrl }));
+      const graded = yield* agent.try(`score-${index}`, {
+        ...agentOptions(spec),
+        returns: Schema.Struct({ codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String }),
+      });
+      if (graded.outcome === "failed") continue;
+      const score = { prUrl, ...graded.value };
+      scores.push(score);
+      yield* step(`save-score-${index}`, { returns: Schema.Void }, store.entry(`tt/scores/${day}/${index}`, Score).set(score));
+    }
+
+    const failing = scores.filter((s) => s.codeQuality === "needs-work" || s.codeQuality === "poor" || s.efficiency === "needs-work" || s.efficiency === "poor");
+    if (!metrics.trip && failing.length === 0) return yield* stop("no retro signals");
+
+    const gateSpec = yield* step(
+      "load-retro-gate",
+      { returns: AgentSpec },
+      loadAgent("retro-gate", { signals: JSON.stringify(metrics.signals, null, 2), scores: JSON.stringify(failing, null, 2) }),
+    );
+    const gate = yield* agent("retro-gate", {
+      ...agentOptions(gateSpec),
+      returns: Schema.Struct({ retroNeeded: Schema.Boolean, focus: Schema.String, evidence: Schema.Array(Schema.String) }),
+    });
+    if (!gate.value.retroNeeded) return yield* stop("gate: no retro needed");
+
+    const retroSpec = yield* step(
+      "load-retro",
+      { returns: AgentSpec },
+      loadAgent("retro", { focus: gate.value.focus, evidence: gate.value.evidence.join("\n") }),
+    );
+    const retro = yield* agent("retro", {
+      ...agentOptions(retroSpec),
+      returns: Schema.Struct({ prUrl: Schema.NullOr(Schema.String) }),
+    });
+    return { retroPr: retro.value.prUrl };
+  }),
+);
