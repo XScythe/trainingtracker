@@ -1,0 +1,137 @@
+export interface PlatePair {
+  weightKg: number;
+  pairs: number;
+}
+
+export interface GymProfileSettings {
+  name: string;
+  equipment: string[];
+  barbellKg: number;
+  plates: PlatePair[];
+  dumbbellIncrementKg: number;
+  dumbbellMaxKg: number;
+  machineStackStepKg: number;
+  machineStackMaxKg: number;
+}
+
+export interface GymProfile extends GymProfileSettings {
+  id: number;
+  active: boolean;
+}
+
+export type GymProfilePresetId = "commercial" | "home-dumbbells" | "bodyweight" | "blank";
+
+export interface GymProfilePreset {
+  id: GymProfilePresetId;
+  label: string;
+  settings: GymProfileSettings;
+}
+
+const blank: GymProfileSettings = {
+  name: "My gym",
+  equipment: [],
+  barbellKg: 20,
+  plates: [],
+  dumbbellIncrementKg: 2.5,
+  dumbbellMaxKg: 0,
+  machineStackStepKg: 5,
+  machineStackMaxKg: 0,
+};
+
+const standardPlates: PlatePair[] = [
+  { weightKg: 25, pairs: 2 },
+  { weightKg: 20, pairs: 2 },
+  { weightKg: 15, pairs: 1 },
+  { weightKg: 10, pairs: 2 },
+  { weightKg: 5, pairs: 2 },
+  { weightKg: 2.5, pairs: 2 },
+  { weightKg: 1.25, pairs: 2 },
+];
+
+export const GYM_PROFILE_PRESETS: readonly GymProfilePreset[] = [
+  {
+    id: "commercial",
+    label: "Commercial gym",
+    settings: {
+      ...blank,
+      name: "Commercial gym",
+      equipment: ["barbell", "dumbbell", "cable", "machine", "e-z curl bar", "kettlebells", "body only", "other"],
+      plates: standardPlates,
+      dumbbellMaxKg: 50,
+      machineStackMaxKg: 100,
+    },
+  },
+  {
+    id: "home-dumbbells",
+    label: "Home dumbbells",
+    settings: {
+      ...blank,
+      name: "Home dumbbells",
+      equipment: ["dumbbell", "body only"],
+      dumbbellIncrementKg: 2,
+      dumbbellMaxKg: 24,
+    },
+  },
+  {
+    id: "bodyweight",
+    label: "Bodyweight only",
+    settings: { ...blank, name: "Bodyweight only", equipment: ["body only"] },
+  },
+  { id: "blank", label: "Blank", settings: blank },
+];
+
+export function presetSettings(id: GymProfilePresetId): GymProfileSettings {
+  const preset = GYM_PROFILE_PRESETS.find((p) => p.id === id);
+  if (!preset) throw new RangeError(`unknown preset ${id}`);
+  return structuredClone(preset.settings);
+}
+
+/** An Exercise needing no Equipment is supported everywhere. */
+export function supportsExercise(profile: Pick<GymProfileSettings, "equipment">, exercise: { equipment: string | null }): boolean {
+  return exercise.equipment === null || profile.equipment.includes(exercise.equipment);
+}
+
+export interface AchievableLoads {
+  barbell: number[];
+  dumbbell: number[];
+  machine: number[];
+}
+
+const EPSILON = 1e-6;
+
+function sortedUnique(values: number[]): number[] {
+  const sorted = values.map((v) => Math.round(v / EPSILON) * EPSILON).sort((a, b) => a - b);
+  return sorted.filter((v, i) => i === 0 || v - sorted[i - 1]! > EPSILON).map((v) => Number(v.toFixed(6)));
+}
+
+function steps(step: number, max: number): number[] {
+  if (step <= 0 || max <= 0) return [];
+  const loads: number[] = [];
+  for (let i = 1; i * step <= max + EPSILON; i++) loads.push(i * step);
+  return loads;
+}
+
+function barbellLoads(bar: number, plates: PlatePair[]): number[] {
+  let perSide = [0];
+  for (const { weightKg, pairs } of plates) {
+    const next: number[] = [];
+    for (const base of perSide) for (let n = 0; n <= pairs; n++) next.push(base + n * weightKg);
+    perSide = next;
+  }
+  return perSide.map((side) => bar + 2 * side);
+}
+
+/** Loads in kg reachable with the profile's ticked Equipment, ascending. */
+export function achievableLoads(profile: GymProfileSettings): AchievableLoads {
+  const has = (e: string) => profile.equipment.includes(e);
+  return {
+    barbell: has("barbell") ? sortedUnique(barbellLoads(profile.barbellKg, profile.plates)) : [],
+    dumbbell: has("dumbbell") ? sortedUnique(steps(profile.dumbbellIncrementKg, profile.dumbbellMaxKg)) : [],
+    machine: has("machine") ? sortedUnique(steps(profile.machineStackStepKg, profile.machineStackMaxKg)) : [],
+  };
+}
+
+/** The smallest load increase the profile allows above `loadKg`, or null when none. */
+export function nextLoadAbove(profile: GymProfileSettings, loadKg: number, kind: keyof AchievableLoads): number | null {
+  return achievableLoads(profile)[kind].find((l) => l > loadKg + EPSILON) ?? null;
+}

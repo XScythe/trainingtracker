@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { presetSettings } from "../domain/gym-profile";
 import { describe, expect, it } from "vitest";
 import { createAppDataApi } from "./api";
 import { createTestAppDataApi, migrateToLatest, openTestDatabase } from "./testing";
@@ -67,5 +68,60 @@ describe("app data API Exercise library", () => {
     const options = api.getExerciseFilterOptions();
     expect(options.muscles).toContain("chest");
     expect(options.equipment).toContain("barbell");
+  });
+});
+
+describe("Gym Profiles", () => {
+  const settings = () => presetSettings("home-dumbbells");
+
+  it("makes the first Gym Profile active and keeps exactly one active", () => {
+    const api = createTestAppDataApi();
+    expect(api.getActiveGymProfile()).toBeNull();
+    const a = api.createGymProfile(settings());
+    const b = api.createGymProfile({ ...settings(), name: "Away" });
+    expect(api.getActiveGymProfile()?.id).toBe(a.id);
+    api.setActiveGymProfile(b.id);
+    expect(api.listGymProfiles().filter((p) => p.active).map((p) => p.id)).toEqual([b.id]);
+  });
+
+  it("edits and duplicates", () => {
+    const api = createTestAppDataApi();
+    const a = api.createGymProfile(settings());
+    api.updateGymProfile(a.id, { ...settings(), name: "Renamed", plates: [{ weightKg: 5, pairs: 2 }] });
+    const copy = api.duplicateGymProfile(a.id);
+    expect(copy.name).toBe("Renamed copy");
+    expect(copy.plates).toEqual([{ weightKg: 5, pairs: 2 }]);
+    expect(copy.active).toBe(false);
+  });
+
+  it("moves the active flag when the active one is deleted, and keeps the last", () => {
+    const api = createTestAppDataApi();
+    const a = api.createGymProfile(settings());
+    const b = api.createGymProfile({ ...settings(), name: "Away" });
+    api.deleteGymProfile(a.id);
+    expect(api.getActiveGymProfile()?.id).toBe(b.id);
+    expect(() => api.deleteGymProfile(b.id)).toThrow();
+    expect(api.listGymProfiles()).toHaveLength(1);
+  });
+
+  it("filters the library by the active Gym Profile unless showing all", () => {
+    const db = openTestDatabase();
+    const ex = (id: string, equipment: string | null) => ({
+      id, name: id, equipment, level: null, category: "strength", primaryMuscles: [], secondaryMuscles: [], instructions: [],
+    });
+    const api = createAppDataApi(db, [ex("curl", "dumbbell"), ex("squat", "barbell"), ex("plank", null)]);
+    expect(api.listExercises({ activeGymProfileOnly: true })).toHaveLength(3);
+    api.createGymProfile(settings());
+    expect(api.listExercises({ activeGymProfileOnly: true }).map((e) => e.id)).toEqual(["curl", "plank"]);
+    expect(api.listExercises().map((e) => e.id)).toEqual(["curl", "squat", "plank"]);
+  });
+
+  it("migrates a database holding settings", () => {
+    const db = openTestDatabase({ version: 1 });
+    createAppDataApi(db).setWeightUnit("lb");
+    migrateToLatest(db);
+    const api = createAppDataApi(db);
+    expect(api.getWeightUnit()).toBe("lb");
+    expect(api.createGymProfile(settings()).active).toBe(true);
   });
 });

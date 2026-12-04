@@ -9,6 +9,9 @@ export default function HomeScreen() {
       <Link href="/exercises" className="mt-6 text-lg text-blue-700">
         Exercises
       </Link>
+      <Link href="/gym-profiles" className="mt-4 text-lg text-blue-700">
+        Gym Profiles
+      </Link>
     </View>
   );
 }
