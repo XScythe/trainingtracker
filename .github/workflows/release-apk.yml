@@ -1,7 +1,8 @@
 name: release-apk
+# Publishes an APK only for version tags: `git tag v0.2.0 && git push origin v0.2.0`.
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
 permissions:
   contents: write
 jobs:
@@ -24,6 +25,10 @@ jobs:
           path: ~/.gradle/caches
           key: gradle-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: gradle-${{ runner.os }}-
+      - name: Tag matches app version
+        run: |
+          version=$(node -p "require('./app.json').expo.version")
+          test "${GITHUB_REF_NAME}" = "v${version}" || { echo "Tag ${GITHUB_REF_NAME} does not match app.json version ${version}"; exit 1; }
       - run: bun install --frozen-lockfile
       - run: bunx expo prebuild --platform android --no-install
       - run: ./gradlew assembleRelease --no-daemon
@@ -33,6 +38,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk trainingtracker.apk
-          gh release create "build-${{ github.run_number }}" trainingtracker.apk \
-            --target "${{ github.sha }}" --title "Build ${{ github.run_number }}" \
+          gh release create "${GITHUB_REF_NAME}" trainingtracker.apk \
+            --verify-tag --title "TrainingTracker ${GITHUB_REF_NAME}" \
             --generate-notes
