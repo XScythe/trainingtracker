@@ -53,3 +53,7 @@ Every accelerator here has a brake, and the throttle starts closed:
 - Answer questions: **Open workflows → Needs you**, or `t3 workflow questions`.
 - Changing a workflow body: bump its `version` and keep the old definition until its runs finish.
 - Swapping a model: edit the agent's frontmatter; compare before and after with the nightly scores.
+
+## Devices
+
+The VPS has no hardware virtualization, so no Android emulator runs here; emulator journeys run in GitHub Actions. The physical phone is reachable over Tailscale with Android wireless debugging (`adb connect <phone-tailscale-ip>:<port>`), and T3's Device panel drives it through `ANDROID_HOME` (`~/Android/Sdk`, set in `~/.t3/service.env`). Wireless debugging switches off after a phone reboot or Wi‑Fi change; agents treat "no device" as "use component-test screenshots instead".
