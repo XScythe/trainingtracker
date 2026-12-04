@@ -3,11 +3,14 @@ import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ExerciseDetailScreen } from "../src/components/ExerciseDetailScreen";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
 import { createAppDataApi, type Exercise } from "../src/data/api";
+import { presetSettings } from "../src/domain/gym-profile";
 import { openTestDatabase } from "../src/data/testing";
+
+const mockNavigate = jest.fn();
 
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual("react-native");
-  return { Link: ({ children }: { children: unknown }) => <Pressable>{children as never}</Pressable> };
+  return { Link: ({ children, href }: { children: React.ReactElement; href: unknown }) => <Pressable onPress={() => mockNavigate(href)}>{children}</Pressable> };
 });
 
 const squat: Exercise = {
@@ -25,7 +28,11 @@ const bar: Exercise = {
   primaryMuscles: ["lats"], secondaryMuscles: [], instructions: ["Hang from a bar."],
   movementPattern: "vertical pull", equipmentCategories: ["barbell"], loadType: "external", unilateral: false, cues: ["Shoulders down"],
 };
-const api = createAppDataApi(openTestDatabase(), [squat, curl, bar], { squat: [1, 2] });
+const hackSquat: Exercise = { ...squat, id: "hack", name: "Hack Squat", equipment: "machine" };
+const legPress: Exercise = { ...squat, id: "press", name: "Leg Press", equipment: "machine", movementPattern: "hinge" };
+const kettlebellSquat: Exercise = { ...squat, id: "kb", name: "Kettlebell Squat", equipment: "kettlebells" };
+const db = openTestDatabase();
+const api = createAppDataApi(db, [squat, curl, bar, hackSquat, legPress, kettlebellSquat], { squat: [1, 2] });
 const wrap = (ui: React.ReactElement) => render(<AppDataProvider api={api}>{ui}</AppDataProvider>);
 
 jest.setTimeout(60000);
@@ -64,6 +71,19 @@ describe("ExerciseDetailScreen", () => {
     await wrap(<ExerciseDetailScreen exerciseId="squat" />);
     expect(screen.getByText("squat")).toBeTruthy();
     expect(screen.getByText("• Brace hard")).toBeTruthy();
+  });
+
+  it("shows Same Pattern and Same Muscles Alternatives the active Gym Profile supports, and opens one", async () => {
+    api.createGymProfile({ ...presetSettings("blank"), equipment: ["barbell", "machine"] });
+    await wrap(<ExerciseDetailScreen exerciseId="squat" />);
+    expect(screen.getByText("Same Pattern")).toBeTruthy();
+    expect(screen.getByText("Same Muscles")).toBeTruthy();
+    expect(screen.getByLabelText("Alternative Hack Squat")).toBeTruthy();
+    expect(screen.getByLabelText("Alternative Leg Press")).toBeTruthy();
+    expect(screen.queryByLabelText("Alternative Kettlebell Squat")).toBeNull();
+    expect(screen.queryByLabelText("Alternative Barbell Squat")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Alternative Hack Squat"));
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: "hack" } });
   });
 
   it("shows Not listed when Equipment is missing", async () => {

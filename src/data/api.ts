@@ -7,6 +7,7 @@ import {
   type LibraryFilter,
 } from "../domain/exercise-library";
 import bundledExercises from "../../assets/free-exercise-db/exercises.json";
+import { alternativesFor, type Alternatives } from "../domain/alternatives";
 import { supportsExercise, type GymProfile, type GymProfileSettings } from "../domain/gym-profile";
 import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment } from "../domain/exercise-enrichment";
@@ -25,6 +26,8 @@ export interface AppDataApi {
   listExercises(filter?: LibraryFilter & { activeGymProfileOnly?: boolean }): Exercise[];
   getExercise(id: string): Exercise | null;
   getExerciseImages(id: string): number[];
+  /** Same Pattern and Same Muscles Alternatives supported by the active Gym Profile (all when none is active). */
+  getAlternatives(id: string): Alternatives<Exercise>;
   getExerciseFilterOptions(): { muscles: string[]; equipment: string[] };
   getWeightUnit(): WeightUnit | null;
   setWeightUnit(unit: WeightUnit): void;
@@ -115,6 +118,11 @@ export function createAppDataApi(
       });
     },
     getExercise: (id) => exercises.find((e) => e.id === id) ?? null,
+    getAlternatives(id) {
+      const exercise = exercises.find((e) => e.id === id);
+      if (!exercise) return { samePattern: [], sameMuscles: [] };
+      return alternativesFor(exercise, exercises, getActiveGymProfile() ?? { equipment: [...new Set(exercises.flatMap((e) => (e.equipment ? [e.equipment] : [])))] });
+    },
     getExerciseImages: (id) => images[id] ?? [],
     getExerciseFilterOptions: () => options,
     getWeightUnit() {

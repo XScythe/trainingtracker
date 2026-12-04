@@ -32,3 +32,18 @@ appId: app.trainingtracker
     timeout: 20000
 - assertVisible: "Instructions"
 - takeScreenshot: exercise-detail
+- scrollUntilVisible:
+    element: "Same Pattern"
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Alternative .*"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: exercise-alternatives
+- tapOn: "Alternative .*"
+- scrollUntilVisible:
+    element: "Primary muscles"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Primary muscles"
