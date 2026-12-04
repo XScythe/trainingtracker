@@ -98,6 +98,8 @@ export interface AchievableLoads {
 }
 
 const EPSILON = 1e-6;
+/** Maxima are entered to two decimals in either unit, so a stored kg value can sit a few thousandths short. */
+const MAX_TOLERANCE_KG = 0.01;
 
 function sortedUnique(values: number[]): number[] {
   const sorted = values.map((v) => Math.round(v / EPSILON) * EPSILON).sort((a, b) => a - b);
@@ -107,7 +109,7 @@ function sortedUnique(values: number[]): number[] {
 function steps(step: number, max: number): number[] {
   if (step <= 0 || max <= 0) return [];
   const loads: number[] = [];
-  for (let i = 1; i * step <= max + EPSILON; i++) loads.push(i * step);
+  for (let i = 1; i * step <= max + MAX_TOLERANCE_KG; i++) loads.push(i * step);
   return loads;
 }
 

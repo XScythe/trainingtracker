@@ -22,6 +22,11 @@ describe("achievableLoads", () => {
     expect(loads.machine).toEqual([5, 10, 15]);
   });
 
+  it("keeps the last stack load when the maximum was entered in lb and rounded back to kg", () => {
+    const loads = achievableLoads({ ...base, machineStackStepKg: 5, machineStackMaxKg: 49.999487 });
+    expect(loads.machine).toEqual([5, 10, 15, 20, 25, 30, 35, 40, 45, 50]);
+  });
+
   it("returns nothing for Equipment the profile lacks", () => {
     const loads = achievableLoads({ ...base, equipment: ["body only"], dumbbellMaxKg: 10, plates: [{ weightKg: 5, pairs: 1 }] });
     expect(loads).toEqual({ barbell: [], dumbbell: [], machine: [] });
