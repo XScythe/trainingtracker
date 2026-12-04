@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import bundledExercises from "../../assets/free-exercise-db/exercises.json";
 import enrichments from "../../assets/exercise-enrichment.json";
 import { alternativesFor, type AlternativeCandidate } from "./alternatives";
-import { GYM_PROFILE_PRESETS } from "./gym-profile";
+import { GYM_PROFILE_PRESETS, gymProfileEquipmentOptions } from "./gym-profile";
 
 const ex = (id: string, over: Partial<AlternativeCandidate>): AlternativeCandidate => ({
   id,
@@ -94,6 +94,18 @@ describe("alternativesFor", () => {
           const { samePattern, sameMuscles } = alternativesFor(from, catalog, profile);
           for (const e of [...samePattern, ...sameMuscles]) expect(lacks(profile.equipment, e), `${e.id} in ${profile.name}`).toBe(false);
         }
+    });
+    it("filters only on Equipment selectable in a Gym Profile", () => {
+      const selectable = gymProfileEquipmentOptions([...new Set(bundledExercises.flatMap((e) => (e.equipment ? [e.equipment] : [])))]);
+      const required = new Set(catalog.flatMap((e) => e.equipmentCategories));
+      const withBar = { equipment: [...selectable] };
+      const withoutBar = { equipment: selectable.filter((o) => o !== "pull-up bar") };
+      const chinUp = catalog.find((e) => e.id === "Chin-Up")!;
+      for (const id of ["Pullups", "Band_Assisted_Pull-Up"]) {
+        expect(required.has("pull-up bar")).toBe(true);
+        expect(alternativesFor(chinUp, catalog, withBar).sameMuscles.map((e) => e.id), id).toContain(id);
+        expect(alternativesFor(chinUp, catalog, withoutBar).sameMuscles.map((e) => e.id), id).not.toContain(id);
+      }
     });
     it("lists every Same Pattern result under Same Muscles", () => {
       for (const profile of [...profiles, { equipment: [...new Set(catalog.flatMap((e) => (e.equipment ? [e.equipment] : [])))] }])

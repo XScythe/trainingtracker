@@ -1,5 +1,5 @@
 import type { GymProfileSettings } from "./gym-profile";
-import { supportsExercise } from "./gym-profile";
+import { PULL_UP_BAR, supportsExercise } from "./gym-profile";
 
 export interface AlternativeCandidate {
   id: string;
@@ -23,7 +23,7 @@ const CATEGORY_TAGS: Record<string, readonly string[]> = {
   machine: ["machine"],
   cable: ["cable"],
   band: ["bands"],
-  "pull-up bar": ["pull-up bar"],
+  "pull-up bar": [PULL_UP_BAR],
 };
 
 const hasRequiredEquipment = (profile: Pick<GymProfileSettings, "equipment">, e: AlternativeCandidate) =>
