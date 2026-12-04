@@ -48,7 +48,8 @@ Every accelerator here has a brake, and the throttle starts closed:
 
 ## Operating it
 
-- Install: enable **Settings → Labs → Workflows**, then `ln -s "$PWD/factory/workflows/trainingtracker-factory.ts" ~/.t3/workflows/`. Check with `t3 workflow list`.
+- Install: enable **Settings → Labs → Workflows**, then `ln -sfn "$PWD/factory/workflows/trainingtracker-factory.ts" ~/.t3/workflows/`. Check with `t3 workflow list`. T3 watches `~/.t3/workflows/`, not the link's target: after pulling factory changes by hand, re-run the `ln -sfn` so they reload (the nightly sync does this itself).
+- **One-time rollout to v2 of the nightly**: an existing v1 installation cannot activate v2 through the nightly pull alone. Once, by hand, pull the merge into the root checkout (even if v1 already pulled it) and recreate the symlink with the `ln -sfn` above; only then does the nightly keep it current.
 - Pause everything: set `throttle.dispatchEnabled` to `false`, or `t3 workflow cancel <run>`.
 - Answer questions: **Open workflows → Needs you**, or `t3 workflow questions`.
 - Changing a workflow body: bump its `version` and keep the old definition until its runs finish.
