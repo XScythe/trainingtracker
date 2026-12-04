@@ -22,6 +22,54 @@ const checkConstraints = (sql: string | null): string[] => {
   return found.sort();
 };
 
+const splitDefinitions = (sql: string | null): string[] => {
+  const text = sql ?? "";
+  const start = text.indexOf("(");
+  if (start < 0) return [];
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let current = "";
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+    } else if (ch === "(") {
+      depth++;
+    } else if (ch === ")") {
+      if (depth === 0) break;
+      depth--;
+    } else if (ch === "," && depth === 0) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current);
+  return parts.map(normalize).filter(Boolean);
+};
+
+const unquote = (name: string) => name.replace(/^["`\[]|["`\]]$/g, "").toLowerCase();
+
+const columnSemantics = (sql: string | null): string[] => {
+  const lines: string[] = [];
+  for (const definition of splitDefinitions(sql)) {
+    const match = /^("[^"]+"|`[^`]+`|\[[^\]]+\]|\w+)\s*(.*)$/s.exec(definition);
+    if (!match || /^(constraint|primary|unique|check|foreign)\b/i.test(definition)) continue;
+    const rest = match[2].replace(/\([^)]*\)/g, "()").replace(/'[^']*'/g, "''");
+    const flags = [
+      ...[...rest.matchAll(/\bcollate\s+("[^"]+"|`[^`]+`|\w+)/gi)].map((m) => `collate=${unquote(m[1])}`),
+      ...(/\bunique\b/i.test(rest) ? ["unique"] : []),
+      ...(/\bautoincrement\b/i.test(rest) ? ["autoincrement"] : []),
+    ];
+    lines.push(`${unquote(match[1])}: ${flags.sort().join(" ")}`);
+  }
+  return lines;
+};
+
 export const describeSchema = (db: Database): string[] => {
   const lines: string[] = [];
   const objects = db.query("select type, name, tbl_name, sql from sqlite_master where name not like 'sqlite_%' and name not like '\\_\\_drizzle%' escape '\\' order by type, name").all() as {
@@ -40,6 +88,17 @@ export const describeSchema = (db: Database): string[] => {
         lines.push(`  fk ${o.name}.${f.from} -> ${f.table}.${f.to} update=${f.on_update} delete=${f.on_delete}`);
       }
       for (const c of checkConstraints(o.sql)) lines.push(`  ${o.name} ${c}`);
+      for (const c of columnSemantics(o.sql)) lines.push(`  semantics ${o.name}.${c}`);
+      const indexes = db.query(`pragma index_list("${o.name}")`).all() as Record<string, unknown>[];
+      for (const ix of indexes) {
+        const columns = (db.query(`pragma index_xinfo("${String(ix.name)}")`).all() as Record<string, unknown>[])
+          .filter((c) => c.key === 1)
+          .map((c) => `${c.name ?? "<expr>"} coll=${String(c.coll).toLowerCase()} desc=${c.desc}`);
+        const label = String(ix.origin) === "c" ? `index ${ix.name}` : `implicit(${ix.origin}) index`;
+        lines.push(`  ${o.name} ${label} unique=${ix.unique} partial=${ix.partial} (${columns.join(", ")})`);
+      }
+      const sequence = o.name !== "sqlite_sequence" && /\bautoincrement\b/i.test(o.sql ?? "");
+      lines.push(`  ${o.name} autoincrement=${sequence}`);
     } else if (o.type === "index") {
       lines.push(`index ${o.name} on ${o.tbl_name}: ${normalize(o.sql ?? "")}`);
     } else {

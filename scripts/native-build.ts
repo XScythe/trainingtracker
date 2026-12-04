@@ -48,9 +48,18 @@ const option = (name: string) => {
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
 
-export const main = (): number => {
-  const head = option("--head") ?? "HEAD";
-  let base = option("--base");
+const ZERO_OID = /^0+$/;
+
+export const pushedRevisions = (stdin: string): string[] => {
+  const oids = stdin
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/)[1])
+    .filter((oid): oid is string => Boolean(oid) && !ZERO_OID.test(oid));
+  return [...new Set(oids)];
+};
+
+const buildRevision = (head: string, explicitBase: string | undefined): number => {
+  let base = explicitBase;
   if (!base) {
     if (git("rev-parse", "--verify", "-q", "origin/main").status !== 0) return 0;
     base = git("merge-base", "origin/main", head).stdout.trim() || "origin/main";
@@ -82,6 +91,16 @@ export const main = (): number => {
     git("worktree", "remove", "--force", checkout);
     fs.rmSync(scratch, { recursive: true, force: true });
   }
+};
+
+export const main = (): number => {
+  if (process.argv.includes("--stdin")) {
+    const revisions = pushedRevisions(fs.readFileSync(0, "utf8"));
+    let status = 0;
+    for (const revision of revisions) if (buildRevision(revision, option("--base")) !== 0) status = 1;
+    return status;
+  }
+  return buildRevision(option("--head") ?? "HEAD", option("--base"));
 };
 
 if (import.meta.main) process.exit(main());

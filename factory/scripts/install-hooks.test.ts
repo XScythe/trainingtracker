@@ -59,4 +59,18 @@ describe("install-hooks", () => {
     install(dir);
     expect(runHook(dir).stdout).toContain("PRE_PUSH_RAN");
   });
+
+  test.each([[".githooks"], [undefined]])("preserves a user wrapper that mentions lefthook (hooksPath %p)", (hooksPath) => {
+    const dir = makeCheckout(hooksPath);
+    const hooks = hooksPath ? path.join(dir, hooksPath) : path.join(dir, ".git/hooks");
+    fs.mkdirSync(hooks, { recursive: true });
+    const wrapper = "#!/bin/sh\n# validation wrapper, not lefthook-generated\necho WRAPPER_RAN\nexit 0\n";
+    for (const name of ["pre-commit", "pre-push"]) fs.writeFileSync(path.join(hooks, name), wrapper, { mode: 0o755 });
+    install(dir);
+    for (const name of ["pre-commit", "pre-push"]) {
+      expect(fs.readFileSync(path.join(hooks, name), "utf8")).toBe(wrapper);
+      expect(fs.existsSync(path.join(hooks, `${name}.old`))).toBe(false);
+    }
+    expect(runHook(dir).stdout).toContain("WRAPPER_RAN");
+  });
 });

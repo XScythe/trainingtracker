@@ -41,6 +41,35 @@ describe("schema from the migration journal", () => {
   });
 });
 
+describe("schema semantics", () => {
+  const withSql = (extra: string) => {
+    const dir = makeProject();
+    fs.writeFileSync(path.join(dir, "drizzle", "0001_extra.sql"), extra);
+    const journalFile = path.join(dir, "drizzle/meta/_journal.json");
+    const journal = JSON.parse(fs.readFileSync(journalFile, "utf8"));
+    journal.entries.push({ idx: 1, version: "6", when: 1, tag: "0001_extra", breakpoints: true });
+    fs.writeFileSync(journalFile, JSON.stringify(journal));
+    return schemaFromJournal(path.join(dir, "drizzle"));
+  };
+  const base = schemaFromJournal(path.join(root, "drizzle"));
+
+  test.each([
+    ["inline UNIQUE", "CREATE TABLE t (a text); --> statement-breakpoint\nCREATE TABLE u (a text UNIQUE);", "CREATE TABLE t (a text); --> statement-breakpoint\nCREATE TABLE u (a text);"],
+    ["COLLATE NOCASE", "CREATE TABLE u (a text COLLATE NOCASE);", "CREATE TABLE u (a text);"],
+    ["AUTOINCREMENT", "CREATE TABLE u (id integer PRIMARY KEY AUTOINCREMENT);", "CREATE TABLE u (id integer PRIMARY KEY);"],
+    ["table-level UNIQUE", "CREATE TABLE u (a text, UNIQUE(a));", "CREATE TABLE u (a text);"],
+  ])("detects %s", (_name, withSemantics, without) => {
+    const a = withSql(withSemantics);
+    const b = withSql(without);
+    expect(schemaDifferences(b, a).length).toBeGreaterThan(0);
+    expect(schemaDifferences(a, a)).toEqual([]);
+  });
+
+  test("detects semantics added to an existing column table", () => {
+    expect(schemaDifferences(base, withSql("CREATE TABLE x (a text UNIQUE);"))).not.toEqual([]);
+  });
+});
+
 describe("check:migrations CLI", () => {
   test("passes on the committed migrations", () => {
     const result = runCli(makeProject());

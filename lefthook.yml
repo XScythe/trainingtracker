@@ -5,9 +5,14 @@ pre-commit:
       run: bun run eslint --fix --no-warn-ignored {staged_files}
       stage_fixed: true
 
+# Script jobs: lefthook skips run-command jobs whenever the checked-out HEAD has no push files,
+# which would skip pushes of branches that are not checked out.
 pre-push:
   jobs:
     - name: check
-      run: bun run check
+      script: check.sh
+      runner: sh
     - name: native build
-      run: bun run check:native
+      script: native-build.sh
+      runner: sh
+      use_stdin: true

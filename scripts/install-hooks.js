@@ -11,6 +11,8 @@ const tryRun = (...args) => {
   }
 };
 
+const isGeneratedByLefthook = (content, name) => content.includes("call_lefthook()") && content.includes(`call_lefthook run "${name}"`);
+
 if (!tryRun("rev-parse", "--git-dir")) process.exit(0);
 
 const hooksPath = tryRun("config", "--get", "core.hooksPath");
@@ -25,7 +27,7 @@ try {
   }
   for (const name of ["pre-commit", "pre-push"]) {
     const hook = path.join(hooksDir, name);
-    if (fs.existsSync(hook) && !fs.readFileSync(hook, "utf8").includes("lefthook")) {
+    if (fs.existsSync(hook) && !isGeneratedByLefthook(fs.readFileSync(hook, "utf8"), name)) {
       console.warn(`install-hooks: ${hook} already exists and is not managed by lefthook; leaving it alone. Run "bun run check" before pushing.`);
       process.exit(0);
     }
