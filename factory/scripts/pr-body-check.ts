@@ -28,7 +28,7 @@ const DEPENDENCY_FIELDS = [
   "trustedDependencies",
 ];
 
-export function dependenciesChanged(base: string, head: string): boolean {
+function dependenciesChanged(base: string, head: string): boolean {
   try {
     const before = JSON.parse(base);
     const after = JSON.parse(head);

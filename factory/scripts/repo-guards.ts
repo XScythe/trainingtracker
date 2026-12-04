@@ -7,7 +7,7 @@ export type Allowlist = { sizeAllowlist: { path: string; reason: string }[] };
 export type Limits = { maxFileBytes: number; maxAssetsBytes: number };
 export type FileInfo = { path: string; bytes: number; text?: () => string };
 
-export const defaultLimits: Limits = { maxFileBytes: 1_000_000, maxAssetsBytes: 30_000_000 };
+const defaultLimits: Limits = { maxFileBytes: 1_000_000, maxAssetsBytes: 30_000_000 };
 
 const PERSONAL_EXT = /\.(xlsx|xls|csv)$/i;
 
@@ -63,10 +63,10 @@ const blob = (root: string, oid: string) =>
 
 const MAX_TEXT = 5_000_000;
 
-export type Snapshot = { staged: FileInfo[]; working: FileInfo[]; allowlist: Allowlist; workingAllowlist: Allowlist };
+type Snapshot = { staged: FileInfo[]; working: FileInfo[]; allowlist: Allowlist; workingAllowlist: Allowlist };
 
 /** What Git would commit (index blobs and the index allowlist), plus working copies that differ from the index or are untracked. */
-export const snapshot = (root: string, stagedOnly = false): Snapshot => {
+const snapshot = (root: string, stagedOnly = false): Snapshot => {
   const entries = gitZ(root, ["ls-files", "-z", "--stage"]).map((e) => {
     const tab = e.indexOf("\t");
     const [mode, oid] = e.slice(0, tab).split(" ");

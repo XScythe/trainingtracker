@@ -10,7 +10,7 @@ export const toolBinDir = (cwd: string): string => {
 const binDir = toolBinDir(process.cwd());
 const tool = (name: string) => (fs.existsSync(path.join(binDir, name)) ? path.join(binDir, name) : name);
 
-export const guardCommands = (quick = false): { name: string; command: string[] }[] => [
+const guardCommands = (quick = false): { name: string; command: string[] }[] => [
   { name: "repo-guards", command: ["bun", "factory/scripts/repo-guards.ts", ...(quick ? ["--staged"] : [])] },
   { name: "gitleaks", command: [tool("gitleaks"), "git", "--no-banner", "--redact", ...(quick ? ["--staged"] : [])] },
   { name: "actionlint", command: [tool("actionlint")] },

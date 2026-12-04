@@ -1,1 +1,4 @@
-export { GymProfilesScreen as default } from "../../src/components/GymProfilesScreen";
+import { GymProfilesScreen } from "../../src/components/GymProfilesScreen";
+
+/** @public Consumed by expo-router. */
+export default GymProfilesScreen;
