@@ -30,8 +30,16 @@ describe("bundled enrichments", () => {
       expect(bundled[id].movementPattern).toBe("squat");
     }
   });
-  it("gives band assisted pull-ups the band", () => {
-    expect(bundled["Band_Assisted_Pull-Up"].equipmentCategories).toEqual(["band"]);
+  it("gives band assisted pull-ups the band and the pull-up bar", () => {
+    expect(bundled["Band_Assisted_Pull-Up"].equipmentCategories).toEqual(["band", "pull-up bar"]);
+  });
+  it("requires the pull-up bar for pull-ups", () => {
+    expect(bundled.Pullups.equipmentCategories).toContain("pull-up bar");
+  });
+  it("tells rope jumpers how to turn the rope and pace themselves", () => {
+    expect(bundled.Rope_Jumping.cues.join(" ")).toMatch(/rope/i);
+    expect(bundled.Rope_Jumping.cues.join(" ")).toMatch(/pace/i);
+    expect(bundled.Rope_Jumping.cues.join(" ")).not.toMatch(/takeoff|landing|land/i);
   });
   it("marks hanging leg raises as repetitions, not a timed hold", () => {
     expect(bundled.Hanging_Leg_Raise.loadType).toBe("bodyweight");

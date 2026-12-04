@@ -144,7 +144,7 @@ The fundamental motion an **Exercise** trains, one of horizontal push, horizonta
 _Avoid_: Style, category
 
 **Equipment**:
-A category of gear an **Exercise** may require, one of barbell, dumbbell, kettlebell, machine, cable, bodyweight, band, ball or other.
+A category of gear an **Exercise** may require, one of barbell, dumbbell, kettlebell, machine, cable, bodyweight, band, ball, pull-up bar or other.
 _Avoid_: Gear, apparatus
 
 **Gym Profile**:

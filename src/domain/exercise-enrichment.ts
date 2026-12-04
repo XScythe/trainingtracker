@@ -24,6 +24,7 @@ export const EQUIPMENT_CATEGORIES = [
   "bodyweight",
   "band",
   "ball",
+  "pull-up bar",
   "other",
 ] as const;
 export type EquipmentCategory = (typeof EQUIPMENT_CATEGORIES)[number];

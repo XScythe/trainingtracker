@@ -422,7 +422,8 @@
  "Band_Assisted_Pull-Up": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "band"
+   "band",
+   "pull-up bar"
   ],
   "loadType": "assisted",
   "unilateral": false,
@@ -6747,7 +6748,8 @@
  "Pullups": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "bodyweight"
+   "bodyweight",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -7329,8 +7331,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, drive up through the legs",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Turn the rope from the wrists and keep the elbows close to the sides",
+   "Hop lightly on the balls of the feet and find a pace you can sustain"
   ]
  },
  "Rope_Straight-Arm_Pulldown": {
