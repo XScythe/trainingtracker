@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { presetSettings } from "../domain/gym-profile";
 import { describe, expect, it } from "vitest";
+import { enrichmentProblems } from "../domain/exercise-enrichment";
 import { createAppDataApi } from "./api";
 import { createTestAppDataApi, migrateToLatest, openTestDatabase } from "./testing";
 
@@ -45,6 +46,11 @@ describe("app data API Exercise library", () => {
 
   it("bundles the full free-exercise-db set", () => {
     expect(api.listExercises().length).toBeGreaterThan(800);
+  });
+
+  it("gives every bundled Exercise a valid Movement Pattern, Equipment categories, Load Type and cues", () => {
+    const bad = api.listExercises().flatMap((e) => enrichmentProblems(e).map((p) => `${e.id}: ${p}`));
+    expect(bad).toEqual([]);
   });
 
   it("searches by name and filters by muscle and equipment", () => {
@@ -107,7 +113,7 @@ describe("Gym Profiles", () => {
   it("filters the library by the active Gym Profile unless showing all", () => {
     const db = openTestDatabase();
     const ex = (id: string, equipment: string | null) => ({
-      id, name: id, equipment, level: null, category: "strength", primaryMuscles: [], secondaryMuscles: [], instructions: [],
+      id, name: id, equipment, level: null, category: "strength", primaryMuscles: [], secondaryMuscles: [], instructions: [], movementPattern: "isolation" as const, equipmentCategories: [] as never[], loadType: "external" as const, unilateral: false, cues: [] as string[],
     });
     const api = createAppDataApi(db, [ex("curl", "dumbbell"), ex("squat", "barbell"), ex("plank", null)]);
     expect(api.listExercises({ activeGymProfileOnly: true })).toHaveLength(3);

@@ -21,6 +21,14 @@ appId: app.trainingtracker
 - tapOn:
     text: "Barbell Squat"
     index: 1
-- assertVisible: "Instructions"
+- scrollUntilVisible:
+    element: "Primary muscles"
+    direction: DOWN
+    timeout: 20000
 - assertVisible: "Primary muscles"
+- scrollUntilVisible:
+    element: "Instructions"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Instructions"
 - takeScreenshot: exercise-detail

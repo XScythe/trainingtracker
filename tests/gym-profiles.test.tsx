@@ -15,7 +15,7 @@ jest.mock("expo-router", () => {
 jest.setTimeout(60000);
 
 const ex = (id: string, name: string, equipment: string | null): Exercise => ({
-  id, name, equipment, level: null, category: "strength", primaryMuscles: ["x"], secondaryMuscles: [], instructions: [],
+  id, name, equipment, level: null, category: "strength", primaryMuscles: ["x"], secondaryMuscles: [], instructions: [], movementPattern: "isolation" as const, equipmentCategories: [] as never[], loadType: "external" as const, unilateral: false, cues: [] as string[],
 });
 const exercises = [ex("curl", "Dumbbell Curl", "dumbbell"), ex("squat", "Barbell Squat", "barbell")];
 

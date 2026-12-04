@@ -5,7 +5,7 @@
   "baseBranch": "main",
   "throttle": {
     "dispatchEnabled": true,
-    "maxParallelImplementations": 1,
+    "maxParallelImplementations": 3,
     "maxReviewRounds": 3
   },
   "autoMerge": {
@@ -35,7 +35,8 @@
       "reviewRoundsPerPr": 2,
       "escalatedPrs": 1,
       "pausedRuns": 1,
-      "mainCiFailures": 1
+      "mainCiFailures": 1,
+      "dailyCostUsd": 15
     }
   },
   "budget": {

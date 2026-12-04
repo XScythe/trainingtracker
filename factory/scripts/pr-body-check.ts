@@ -1,5 +1,6 @@
 // Mechanical PR body rules from CODING_STANDARDS.md and the `pr` skill, checked before a reviewer reads the PR.
 // Usage: bun factory/scripts/pr-body-check.ts <pr-number>   → {"ok":bool,"problems":[...]}, always exit 0
+//        bun factory/scripts/pr-body-check.ts --local <body-file>   (before a PR exists: current branch, files changed against origin/main)
 import { gh, print, readConfig } from "./lib";
 
 // A PR touching these paths names the area in its first line (CODING_STANDARDS.md, "Pull requests").
@@ -53,6 +54,18 @@ export function checkPrBody(pr: { body: string; branch: string; files: string[];
     }
   }
   return problems;
+}
+
+if (import.meta.main && process.argv[2] === "--local") {
+  const file = process.argv[3];
+  if (!file) throw new Error("usage: pr-body-check.ts --local <body-file>");
+  const git = (args: string[]) => Bun.spawnSync(["git", ...args], { stdout: "pipe" }).stdout.toString().trim();
+  const files = git(["diff", "--name-only", "origin/main...HEAD"]).split("\n").filter(Boolean);
+  const base = git(["merge-base", "origin/main", "HEAD"]);
+  const packageJson = files.includes("package.json") ? { base: git(["show", `${base}:package.json`]), head: git(["show", "HEAD:package.json"]) } : undefined;
+  const problems = checkPrBody({ body: await Bun.file(file).text(), branch: git(["branch", "--show-current"]), files, packageJson });
+  print({ ok: problems.length === 0, problems });
+  process.exit(0);
 }
 
 if (import.meta.main) {
