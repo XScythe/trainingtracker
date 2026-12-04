@@ -38,13 +38,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -59,11 +59,11 @@ jobs:
           echo "key=journey-apk-v1-${fingerprint}-${media}" >> "$GITHUB_OUTPUT"
       - name: Cached APK
         id: apk
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: journey-apk/app-release.apk
           key: ${{ steps.native.outputs.key }}
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - run: bunx expo prebuild --platform android --no-install
@@ -82,7 +82,7 @@ jobs:
       # Saved from PR runs too: the PR's own later pushes reuse it, and main's copy serves every PR.
       - name: Save APK
         if: steps.apk.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: journey-apk/app-release.apk
           key: ${{ steps.native.outputs.key }}
@@ -97,7 +97,7 @@ jobs:
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: AVD cache
         id: avd-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.android/avd/*
@@ -133,7 +133,7 @@ jobs:
             echo
             echo "Screenshots and Maestro's command log for each flow: the \`maestro-screenshots\` artifact (\`gh run download ${{ github.run_id }} -n maestro-screenshots\`)."
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: maestro-screenshots

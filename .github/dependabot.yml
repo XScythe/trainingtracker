@@ -1,0 +1,15 @@
+# Keeps GitHub Actions on current majors (deprecated runtimes show up as CI warnings first).
+# One grouped PR a month; the factory reviews it like any other PR.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    ignore:
+      # v6+ requires accepting Gradle's Terms of Use for its caching component; staying on v5 until the human decides.
+      - dependency-name: gradle/actions*
+        versions: [">=6"]
