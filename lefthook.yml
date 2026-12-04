@@ -8,6 +8,9 @@ pre-commit:
       run: bun run eslint --fix --no-warn-ignored {staged_files}
       stage_fixed: true
 
+    - name: secrets and repo guards
+      run: bun run guards --quick
+
 pre-push:
   jobs:
     # Git sets GIT_DIR, GIT_INDEX_FILE, ... for hooks; tests that make scratch repos must not inherit them, or they
