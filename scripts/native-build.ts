@@ -1,42 +1,87 @@
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 export const nativeConfigFiles = (files: string[]): string[] =>
   files.filter((f) => f === "app.json" || f.startsWith("app.config.") || f.startsWith("android/") || f.startsWith("plugins/"));
 
-export const dependenciesChanged = (before: string, after: string): boolean => {
-  const deps = (text: string) => {
-    try {
-      const pkg = JSON.parse(text);
-      return JSON.stringify([pkg.dependencies, pkg.devDependencies]);
-    } catch {
-      return text;
-    }
-  };
-  return deps(before) !== deps(after);
+const sameEntries = (a: unknown, b: unknown): boolean => {
+  const entries = (map: unknown) => Object.entries((map && typeof map === "object" ? map : {}) as Record<string, unknown>);
+  const left = entries(a);
+  const right = entries(b);
+  if (left.length !== right.length) return false;
+  const rightMap = new Map(right);
+  return left.every(([key, value]) => rightMap.has(key) && rightMap.get(key) === value);
 };
 
-const git = (...args: string[]) => spawnSync("git", args, { encoding: "utf8" });
+export const dependenciesChanged = (before: string, after: string): boolean => {
+  let a: Record<string, unknown>;
+  let b: Record<string, unknown>;
+  try {
+    a = JSON.parse(before);
+    b = JSON.parse(after);
+  } catch {
+    return before !== after;
+  }
+  return !sameEntries(a.dependencies, b.dependencies) || !sameEntries(a.devDependencies, b.devDependencies);
+};
 
-const changedFiles = (base: string) => git("diff", "--name-only", "--diff-filter=d", base).stdout.split("\n").filter(Boolean);
+const gitEnv = (): NodeJS.ProcessEnv => {
+  const env = { ...process.env };
+  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"]) delete env[key];
+  return env;
+};
+const git = (...args: string[]) => spawnSync("git", args, { encoding: "utf8", env: gitEnv() });
 
-const main = () => {
-  if (git("rev-parse", "--verify", "-q", "origin/main").status !== 0) return 0;
-  const base = git("merge-base", "origin/main", "HEAD").stdout.trim() || "origin/main";
-  const native = nativeConfigFiles(changedFiles(base));
-  const depsChanged = dependenciesChanged(git("show", `${base}:package.json`).stdout, git("show", "HEAD:package.json").stdout);
+const changedFiles = (base: string, head: string) => git("diff", "--name-only", "--no-renames", base, head).stdout.split("\n").filter(Boolean);
+
+const show = (rev: string, file: string) => git("show", `${rev}:${file}`).stdout;
+
+export const buildSteps: [string, string[], string?][] = [
+  ["bun", ["run", "expo", "prebuild", "--platform", "android", "--no-install"]],
+  ["./gradlew", ["assembleRelease", "-PreactNativeArchitectures=x86_64"], "android"],
+];
+
+const option = (name: string) => {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+
+export const main = (): number => {
+  const head = option("--head") ?? "HEAD";
+  let base = option("--base");
+  if (!base) {
+    if (git("rev-parse", "--verify", "-q", "origin/main").status !== 0) return 0;
+    base = git("merge-base", "origin/main", head).stdout.trim() || "origin/main";
+  }
+  const native = nativeConfigFiles(changedFiles(base, head));
+  const depsChanged = dependenciesChanged(show(base, "package.json"), show(head, "package.json"));
   if (native.length === 0 && !depsChanged) {
-    console.log("native build skipped: no native config changed against origin/main");
+    console.log(`native build skipped: no native config changed between ${base.slice(0, 12)} and ${head}`);
     return 0;
   }
-  console.log(`native build: ${depsChanged ? "package.json dependencies" : native.join(", ")} changed; running Gradle release build`);
-  const steps: [string, string[], string?][] = [
-    ["bun", ["run", "expo", "prebuild", "--platform", "android", "--no-install"]],
-    ["./gradlew", ["assembleRelease", "-PreactNativeArchitectures=x86_64"], "android"],
-  ];
-  for (const [cmd, args, cwd] of steps) {
-    if (spawnSync(cmd, args, { stdio: "inherit", cwd }).status !== 0) return 1;
+  console.log(`native build: ${[...(depsChanged ? ["package.json dependencies"] : []), ...native].join(", ")} changed; running Gradle release build in an isolated checkout of ${head}`);
+
+  const root = git("rev-parse", "--show-toplevel").stdout.trim();
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "native-build-"));
+  const checkout = path.join(scratch, "checkout");
+  try {
+    const add = git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", checkout, head);
+    if (add.status !== 0) {
+      console.error(add.stderr);
+      return 1;
+    }
+    const modules = path.join(root, "node_modules");
+    if (fs.existsSync(modules)) fs.symlinkSync(modules, path.join(checkout, "node_modules"));
+    for (const [cmd, args, cwd] of buildSteps) {
+      if (spawnSync(cmd, args, { stdio: "inherit", cwd: path.join(checkout, cwd ?? ""), env: gitEnv() }).status !== 0) return 1;
+    }
+    return 0;
+  } finally {
+    git("worktree", "remove", "--force", checkout);
+    fs.rmSync(scratch, { recursive: true, force: true });
   }
-  return 0;
 };
 
 if (import.meta.main) process.exit(main());

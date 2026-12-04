@@ -9,6 +9,10 @@ const cli = path.resolve(__dirname, "../../scripts/check.ts");
 const fake = `const fs = require("node:fs");
 const name = process.argv[2];
 console.log(name + " ran");
+if (name === "bundle") {
+  console.log("summary: android bundle 5,170,488 bytes (1 bundle)");
+  console.log("summary: android assets 25,851,881 bytes across 1,747 distinct assets");
+}
 if (fs.existsSync("fail-" + name)) {
   for (let i = 0; i < 100; i++) console.log("line " + i);
   process.exit(1);
@@ -55,6 +59,8 @@ describe("check runner CLI", () => {
     expect(checksRun(result).sort()).toEqual(["bundle", "expo-deps", "factory", "jest", "lint", "migrations", "typecheck", "vitest"]);
     expect(result.stdout).toContain("check ok");
     expect(result.stdout).not.toContain("ran");
+    expect(result.stdout).toContain("android bundle 5,170,488 bytes");
+    expect(result.stdout).toContain("android assets 25,851,881 bytes across 1,747 distinct assets");
   }, 60_000);
 
   test("quick run skips lint and factory when only docs changed", () => {

@@ -1,0 +1,61 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, test } from "bun:test";
+
+const root = path.resolve(__dirname, "../..");
+const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+
+const makeCheckout = (hooksPath?: string) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "install-hooks-"));
+  git(dir, "init", "-q");
+  fs.mkdirSync(path.join(dir, "scripts"));
+  fs.copyFileSync(path.join(root, "scripts/install-hooks.js"), path.join(dir, "scripts/install-hooks.js"));
+  fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"));
+  fs.writeFileSync(path.join(dir, "lefthook.yml"), 'pre-push:\n  jobs:\n    - name: probe\n      run: echo PRE_PUSH_RAN\n');
+  git(dir, "add", "-A");
+  git(dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
+  if (hooksPath) git(dir, "config", "core.hooksPath", hooksPath);
+  return dir;
+};
+
+const install = (dir: string) => spawnSync("node", ["scripts/install-hooks.js"], { cwd: dir, encoding: "utf8", env });
+const activeHook = (dir: string) => path.resolve(dir, git(dir, "rev-parse", "--git-path", "hooks/pre-push"));
+const runHook = (dir: string) => {
+  const r = spawnSync("git", ["hook", "run", "pre-push"], { cwd: dir, encoding: "utf8", env });
+  return { stdout: r.stdout + r.stderr };
+};
+
+describe("install-hooks", () => {
+  test("installs a reachable pre-push hook in a default checkout", () => {
+    const dir = makeCheckout();
+    install(dir);
+    expect(fs.existsSync(activeHook(dir))).toBe(true);
+    expect(runHook(dir).stdout).toContain("PRE_PUSH_RAN");
+  });
+
+  test("installs a reachable pre-push hook when core.hooksPath is set and empty", () => {
+    const dir = makeCheckout(".githooks");
+    install(dir);
+    expect(activeHook(dir)).toBe(path.join(dir, ".githooks/pre-push"));
+    expect(runHook(dir).stdout).toContain("PRE_PUSH_RAN");
+  });
+
+  test("leaves a foreign hook alone", () => {
+    const dir = makeCheckout(".githooks");
+    fs.mkdirSync(path.join(dir, ".githooks"));
+    fs.writeFileSync(path.join(dir, ".githooks/pre-push"), "#!/bin/sh\necho mine\n", { mode: 0o755 });
+    install(dir);
+    expect(runHook(dir).stdout).toContain("mine");
+    expect(runHook(dir).stdout).not.toContain("PRE_PUSH_RAN");
+  });
+
+  test("re-running refreshes a lefthook-managed hook", () => {
+    const dir = makeCheckout(".githooks");
+    install(dir);
+    install(dir);
+    expect(runHook(dir).stdout).toContain("PRE_PUSH_RAN");
+  });
+});
