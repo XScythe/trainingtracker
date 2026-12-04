@@ -4,14 +4,16 @@ import { gh, print, readConfig } from "./lib";
 
 const { repo, budget } = readConfig();
 
-const cacheBytes =
-  gh<number | null>(["api", `repos/${repo}/actions/cache/usage`, "--jq", ".active_caches_size_in_bytes // 0"]) ?? 0;
+const cacheBytes = gh<number | null>(["api", `repos/${repo}/actions/cache/usage`, "--jq", ".active_caches_size_in_bytes // 0"]) ?? 0;
 
 const artifactBytes = Number(
   Bun.spawnSync([
-    "sh", "-c",
+    "sh",
+    "-c",
     `gh api --paginate "repos/${repo}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .size_in_bytes' | awk '{s+=$1} END {print s+0}'`,
-  ]).stdout.toString().trim() || 0,
+  ])
+    .stdout.toString()
+    .trim() || 0,
 );
 
 const usage = [
