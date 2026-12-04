@@ -32,3 +32,7 @@ The five default roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-
 ### Domain docs
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the root. See `docs/agents/domain.md`.
+
+## End-to-end
+
+Maestro flows live in `.maestro/`; see `.maestro/README.md` to run them on a phone over adb.
