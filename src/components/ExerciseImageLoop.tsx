@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Image } from "react-native";
-import { exerciseImages } from "../data/exerciseImages";
+import { useAppData } from "./AppDataProvider";
 
 export function ExerciseImageLoop({ exerciseId }: { exerciseId: string }) {
-  const sources = exerciseImages[exerciseId] ?? [];
+  const sources = useAppData().getExerciseImages(exerciseId);
   const [frame, setFrame] = useState(0);
 
   useEffect(() => {

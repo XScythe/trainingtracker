@@ -19,16 +19,21 @@ export interface Exercise extends LibraryExercise {
 export interface AppDataApi {
   listExercises(filter?: LibraryFilter): Exercise[];
   getExercise(id: string): Exercise | null;
+  getExerciseImages(id: string): number[];
   getExerciseFilterOptions(): { muscles: string[]; equipment: string[] };
   getWeightUnit(): WeightUnit | null;
   setWeightUnit(unit: WeightUnit): void;
 }
 
-export function createAppDataApi(db: AppDatabase, exercises: Exercise[] = bundledExercises): AppDataApi {
+export function createAppDataApi(
+  db: AppDatabase, exercises: Exercise[] = bundledExercises,
+  images: Record<string, number[]> = {},
+): AppDataApi {
   const options = libraryFilterOptions(exercises);
   return {
     listExercises: (filter = {}) => filterExercises(exercises, filter),
     getExercise: (id) => exercises.find((e) => e.id === id) ?? null,
+    getExerciseImages: (id) => images[id] ?? [],
     getExerciseFilterOptions: () => options,
     getWeightUnit() {
       const row = db.select().from(schema.settings).get();

@@ -20,7 +20,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
       <Text className="mt-4 font-semibold">Secondary muscles</Text>
       <Text>{exercise.secondaryMuscles.join(", ") || "None listed"}</Text>
       <Text className="mt-4 font-semibold">Equipment</Text>
-      <Text>{exercise.equipment ?? "None"}</Text>
+      <Text>{exercise.equipment ?? "Not listed"}</Text>
       <Text className="mt-4 font-semibold">Instructions</Text>
       {exercise.instructions.map((step, i) => (
         <Text key={i} className="mt-1">

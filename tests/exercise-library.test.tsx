@@ -9,7 +9,6 @@ jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual("react-native");
   return { Link: ({ children }: { children: unknown }) => <Pressable>{children as never}</Pressable> };
 });
-jest.mock("../src/data/exerciseImages", () => ({ exerciseImages: {} }));
 
 const squat: Exercise = {
   id: "squat", name: "Barbell Squat", equipment: "barbell", level: null, category: "strength",
@@ -19,7 +18,11 @@ const curl: Exercise = {
   id: "curl", name: "Dumbbell Curl", equipment: "dumbbell", level: null, category: "strength",
   primaryMuscles: ["biceps"], secondaryMuscles: [], instructions: ["Curl."],
 };
-const api = createAppDataApi(openTestDatabase(), [squat, curl]);
+const bar: Exercise = {
+  id: "pullup", name: "Scapular Pull-Up", equipment: null, level: null, category: "strength",
+  primaryMuscles: ["lats"], secondaryMuscles: [], instructions: ["Hang from a bar."],
+};
+const api = createAppDataApi(openTestDatabase(), [squat, curl, bar], { squat: [1, 2] });
 const wrap = (ui: React.ReactElement) => render(<AppDataProvider api={api}>{ui}</AppDataProvider>);
 
 jest.setTimeout(60000);
@@ -51,5 +54,12 @@ describe("ExerciseDetailScreen", () => {
     expect(screen.getByText("glutes")).toBeTruthy();
     expect(screen.getByText("barbell")).toBeTruthy();
     expect(screen.getByText("2. Sit down.")).toBeTruthy();
+    expect(screen.getByLabelText("Exercise demonstration")).toBeTruthy();
+  });
+
+  it("shows Not listed when Equipment is missing", async () => {
+    await wrap(<ExerciseDetailScreen exerciseId="pullup" />);
+    expect(screen.getByText("Not listed")).toBeTruthy();
+    expect(screen.queryByText("None")).toBeNull();
   });
 });

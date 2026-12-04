@@ -1,6 +1,11 @@
 appId: app.trainingtracker
 ---
 - launchApp
+- runFlow:
+    when:
+      visible: "Which units do you use?"
+    commands:
+      - tapOn: "Continue"
 - tapOn: "Exercises"
 - tapOn: "Search exercises"
 - inputText: "Barbell Squat"
