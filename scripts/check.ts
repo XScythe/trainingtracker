@@ -32,7 +32,7 @@ export const quickChecks = (files: string[]): Check[] => {
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
   checks.push({ name: "vitest", command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"] });
   checks.push({ name: "jest", command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"] });
-  if (files.some((f) => f.startsWith("factory/"))) checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
+  if (files.some((f) => f.startsWith("factory/") || f === "scripts/check.ts")) checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
   return checks;
 };
 

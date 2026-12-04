@@ -14,6 +14,7 @@
     "factory:check": "bun test factory/scripts && bun factory/scripts/check-workflows.ts",
     "prepare": "node scripts/install-hooks.js"
   },
+  "trustedDependencies": [],
   "dependencies": {
     "drizzle-orm": "^0.45.4",
     "expo": "^58.1.1",
