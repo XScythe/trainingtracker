@@ -15,5 +15,8 @@ test("sums every exported bundle and distinct asset path", () => {
   fs.writeFileSync(path.join(dir, "metadata.json"), JSON.stringify({ fileMetadata: { android: { bundle: "js/entry.hbc", assets } } }));
   const size = measureExport(dir);
   expect(size).toEqual({ bundleBytes: 1000, bundles: 1, assetBytes: 150, assets: 5 });
-  expect(summarize(size)).toEqual(["summary: android bundle 1,000 bytes (1 bundle)", "summary: android assets 150 bytes across 5 distinct assets"]);
+  expect(summarize(size)).toEqual([
+    "summary: android bundle 1,000 bytes (1 bundle)",
+    "summary: android assets 150 bytes across 5 distinct assets",
+  ]);
 });

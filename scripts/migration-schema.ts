@@ -70,9 +70,13 @@ const columnSemantics = (sql: string | null): string[] => {
   return lines;
 };
 
-export const describeSchema = (db: Database): string[] => {
+const describeSchema = (db: Database): string[] => {
   const lines: string[] = [];
-  const objects = db.query("select type, name, tbl_name, sql from sqlite_master where name not like 'sqlite_%' and name not like '\\_\\_drizzle%' escape '\\' order by type, name").all() as {
+  const objects = db
+    .query(
+      "select type, name, tbl_name, sql from sqlite_master where name not like 'sqlite_%' and name not like '\\_\\_drizzle%' escape '\\' order by type, name",
+    )
+    .all() as {
     type: string;
     name: string;
     tbl_name: string;
@@ -82,7 +86,9 @@ export const describeSchema = (db: Database): string[] => {
     if (o.type === "table") {
       lines.push(`table ${o.name}`);
       for (const c of db.query(`pragma table_xinfo("${o.name}")`).all() as Record<string, unknown>[]) {
-        lines.push(`  column ${o.name}.${c.name} ${String(c.type).toLowerCase()} notnull=${c.notnull} default=${c.dflt_value} pk=${c.pk} hidden=${c.hidden}`);
+        lines.push(
+          `  column ${o.name}.${c.name} ${String(c.type).toLowerCase()} notnull=${c.notnull} default=${c.dflt_value} pk=${c.pk} hidden=${c.hidden}`,
+        );
       }
       for (const f of db.query(`pragma foreign_key_list("${o.name}")`).all() as Record<string, unknown>[]) {
         lines.push(`  fk ${o.name}.${f.from} -> ${f.table}.${f.to} update=${f.on_update} delete=${f.on_delete}`);
@@ -128,8 +134,6 @@ export const schemaFromJournal = (drizzleDir: string): string[] => {
     db.close();
   }
 };
-
-export const schemaFromGeneratedDir = (dir: string): string[] => schemaFromJournal(dir);
 
 export const schemaDifferences = (declared: string[], applied: string[]): string[] => [
   ...declared.filter((l) => !applied.includes(l)).map((l) => `missing from migrations: ${l.trim()}`),

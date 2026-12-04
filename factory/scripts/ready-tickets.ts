@@ -6,15 +6,28 @@ type Ticket = { number: number; url: string; title: string; createdAt: string; a
 
 const { repo } = readConfig();
 const tickets = gh<Ticket[]>([
-  "issue", "list", "--repo", repo, "--state", "open", "--label", "ready-for-agent",
-  "--limit", "100", "--json", "number,url,title,createdAt,assignees",
+  "issue",
+  "list",
+  "--repo",
+  repo,
+  "--state",
+  "open",
+  "--label",
+  "ready-for-agent",
+  "--limit",
+  "100",
+  "--json",
+  "number,url,title,createdAt,assignees",
 ]);
 
 const ready = tickets
   .filter((ticket) => ticket.assignees.length === 0)
   .filter((ticket) => {
     const blockers = gh<number | null>([
-      "api", `repos/${repo}/issues/${ticket.number}`, "--jq", ".issue_dependencies_summary.blocked_by // 0",
+      "api",
+      `repos/${repo}/issues/${ticket.number}`,
+      "--jq",
+      ".issue_dependencies_summary.blocked_by // 0",
     ]);
     return (blockers ?? 0) === 0;
   })

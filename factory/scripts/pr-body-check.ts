@@ -7,16 +7,28 @@ import { gh, print, readConfig } from "./lib";
 const FLAGGED_AREAS: { area: string; paths: string[]; words: RegExp }[] = [
   { area: "the factory", paths: ["factory/"], words: /factory/i },
   { area: "CI", paths: [".github/"], words: /\bCI\b|GitHub Actions|\.github/i },
-  { area: "the schema or migrations", paths: ["drizzle/", "src/db/schema", "src/db/migrations", "src/data/schema", "src/data/migrations"], words: /schema|migration/i },
+  {
+    area: "the schema or migrations",
+    paths: ["drizzle/", "src/db/schema", "src/db/migrations", "src/data/schema", "src/data/migrations"],
+    words: /schema|migration/i,
+  },
   { area: "the Backup format", paths: ["src/backup/"], words: /backup/i },
   { area: "dependencies", paths: ["bun.lock"], words: /dependenc|bun\.lock/i },
 ];
 
 const CLOSES = /\bcloses\s+#(\d+)\b/gi;
 const DEPENDENCY_WORDS = /dependenc|package\.json|bun\.lock/i;
-const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "overrides", "resolutions", "trustedDependencies"];
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "peerDependencies",
+  "optionalDependencies",
+  "overrides",
+  "resolutions",
+  "trustedDependencies",
+];
 
-export function dependenciesChanged(base: string, head: string): boolean {
+function dependenciesChanged(base: string, head: string): boolean {
   try {
     const before = JSON.parse(base);
     const after = JSON.parse(head);
@@ -43,14 +55,20 @@ export function checkPrBody(pr: { body: string; branch: string; files: string[];
   const closed = [...body.matchAll(CLOSES)].map((match) => match[1]);
   if (ticket && !closed.includes(ticket)) problems.push(`a ticket PR links its issue: add \`Closes #${ticket}\``);
 
-  const firstLine = body.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
+  const firstLine =
+    body
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => line !== "") ?? "";
   if (pr.packageJson && dependenciesChanged(pr.packageJson.base, pr.packageJson.head) && !DEPENDENCY_WORDS.test(firstLine)) {
     problems.push("changes dependencies in package.json, so the body's first line must say so");
   }
   for (const { area, paths, words } of FLAGGED_AREAS) {
     const touched = pr.files.filter((file) => paths.some((path) => file === path || file.startsWith(path)));
     if (touched.length > 0 && !words.test(firstLine)) {
-      problems.push(`touches ${area} (${touched.slice(0, 3).join(", ")}${touched.length > 3 ? ", …" : ""}), so the body's first line must say so`);
+      problems.push(
+        `touches ${area} (${touched.slice(0, 3).join(", ")}${touched.length > 3 ? ", …" : ""}), so the body's first line must say so`,
+      );
     }
   }
   return problems;
@@ -59,10 +77,15 @@ export function checkPrBody(pr: { body: string; branch: string; files: string[];
 if (import.meta.main && process.argv[2] === "--local") {
   const file = process.argv[3];
   if (!file) throw new Error("usage: pr-body-check.ts --local <body-file>");
-  const git = (args: string[]) => Bun.spawnSync(["git", ...args], { stdout: "pipe" }).stdout.toString().trim();
+  const git = (args: string[]) =>
+    Bun.spawnSync(["git", ...args], { stdout: "pipe" })
+      .stdout.toString()
+      .trim();
   const files = git(["diff", "--name-only", "origin/main...HEAD"]).split("\n").filter(Boolean);
   const base = git(["merge-base", "origin/main", "HEAD"]);
-  const packageJson = files.includes("package.json") ? { base: git(["show", `${base}:package.json`]), head: git(["show", "HEAD:package.json"]) } : undefined;
+  const packageJson = files.includes("package.json")
+    ? { base: git(["show", `${base}:package.json`]), head: git(["show", "HEAD:package.json"]) }
+    : undefined;
   const problems = checkPrBody({ body: await Bun.file(file).text(), branch: git(["branch", "--show-current"]), files, packageJson });
   print({ ok: problems.length === 0, problems });
   process.exit(0);
@@ -73,11 +96,26 @@ if (import.meta.main) {
   if (!number) throw new Error("usage: pr-body-check.ts <pr-number>");
   const { repo } = readConfig();
   const pr = gh<{ body: string; headRefName: string; files: { path: string }[]; baseRefName: string; headRefOid: string }>([
-    "pr", "view", number, "--repo", repo, "--json", "body,headRefName,files,baseRefName,headRefOid",
+    "pr",
+    "view",
+    number,
+    "--repo",
+    repo,
+    "--json",
+    "body,headRefName,files,baseRefName,headRefOid",
   ]);
   const files = pr.files.map((file) => file.path);
-  const mergeBase = Bun.spawnSync(["gh", "api", `repos/${repo}/compare/${pr.baseRefName}...${pr.headRefOid}`, "--jq", ".merge_base_commit.sha"], { stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
-  const raw = (ref: string) => Bun.spawnSync(["gh", "api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/package.json?ref=${ref}`], { stdout: "pipe", stderr: "pipe" }).stdout.toString();
+  const mergeBase = Bun.spawnSync(
+    ["gh", "api", `repos/${repo}/compare/${pr.baseRefName}...${pr.headRefOid}`, "--jq", ".merge_base_commit.sha"],
+    { stdout: "pipe", stderr: "pipe" },
+  )
+    .stdout.toString()
+    .trim();
+  const raw = (ref: string) =>
+    Bun.spawnSync(["gh", "api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/package.json?ref=${ref}`], {
+      stdout: "pipe",
+      stderr: "pipe",
+    }).stdout.toString();
   const packageJson = files.includes("package.json") ? { base: raw(mergeBase || pr.baseRefName), head: raw(pr.headRefOid) } : undefined;
   const problems = checkPrBody({ body: pr.body, branch: pr.headRefName, files, packageJson });
   print({ ok: problems.length === 0, problems });

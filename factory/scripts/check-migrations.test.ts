@@ -54,7 +54,11 @@ describe("schema semantics", () => {
   const base = schemaFromJournal(path.join(root, "drizzle"));
 
   test.each([
-    ["inline UNIQUE", "CREATE TABLE t (a text); --> statement-breakpoint\nCREATE TABLE u (a text UNIQUE);", "CREATE TABLE t (a text); --> statement-breakpoint\nCREATE TABLE u (a text);"],
+    [
+      "inline UNIQUE",
+      "CREATE TABLE t (a text); --> statement-breakpoint\nCREATE TABLE u (a text UNIQUE);",
+      "CREATE TABLE t (a text); --> statement-breakpoint\nCREATE TABLE u (a text);",
+    ],
     ["COLLATE NOCASE", "CREATE TABLE u (a text COLLATE NOCASE);", "CREATE TABLE u (a text);"],
     ["AUTOINCREMENT", "CREATE TABLE u (id integer PRIMARY KEY AUTOINCREMENT);", "CREATE TABLE u (id integer PRIMARY KEY);"],
     ["table-level UNIQUE", "CREATE TABLE u (a text, UNIQUE(a));", "CREATE TABLE u (a text);"],

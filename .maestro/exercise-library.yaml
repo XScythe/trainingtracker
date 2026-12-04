@@ -1,18 +1,20 @@
 appId: app.trainingtracker
 ---
-- launchApp
-- runFlow:
-    when:
-      visible: "Which units do you use?"
-    commands:
-      - tapOn: "Continue"
+- runFlow: subflows/start.yaml
 - tapOn: "Exercises"
 - tapOn: "Search exercises"
 - inputText: "Barbell Squat"
 - hideKeyboard
+# The search field also shows the typed text, so tap the first result row by id, not by text.
 - tapOn:
-    text: "Barbell Squat"
-    index: 1
-- assertVisible: "Instructions"
-- assertVisible: "Primary muscles"
+    id: "exercise-row"
+    index: 0
+- scrollUntilVisible:
+    element: "Primary muscles"
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Instructions"
+    direction: DOWN
+    timeout: 20000
 - takeScreenshot: exercise-detail

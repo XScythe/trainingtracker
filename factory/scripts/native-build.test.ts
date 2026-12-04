@@ -7,7 +7,11 @@ import { dependenciesChanged, nativeConfigFiles, pushedRevisions } from "../../s
 
 describe("native build trigger", () => {
   test("flags native config files only", () => {
-    expect(nativeConfigFiles(["app.json", "android/build.gradle", "plugins/x.js", "src/a.ts", "README.md"])).toEqual(["app.json", "android/build.gradle", "plugins/x.js"]);
+    expect(nativeConfigFiles(["app.json", "android/build.gradle", "plugins/x.js", "src/a.ts", "README.md"])).toEqual([
+      "app.json",
+      "android/build.gradle",
+      "plugins/x.js",
+    ]);
     expect(nativeConfigFiles(["src/a.ts"])).toEqual([]);
   });
 
@@ -20,16 +24,25 @@ describe("native build trigger", () => {
 
 const cli = path.resolve(__dirname, "../../scripts/native-build.ts");
 // Hooks export GIT_DIR and friends; fixtures must not inherit them or they would act on the real repo.
-const isolatedEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+const isolatedEnv = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
+  GIT_CONFIG_GLOBAL: os.devNull,
+  GIT_CONFIG_NOSYSTEM: "1",
+};
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv, encoding: "utf8" }).trim();
 
-const pkg = (deps: Record<string, string>) => JSON.stringify({ name: "fixture", scripts: { android: "expo start --android" }, dependencies: deps }, null, 2);
+const pkg = (deps: Record<string, string>) =>
+  JSON.stringify({ name: "fixture", scripts: { android: "expo start --android" }, dependencies: deps }, null, 2);
 
 const makeRepo = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "native-cli-"));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "native-bin-"));
-  fs.writeFileSync(path.join(bin, "bun"), '#!/bin/sh\nsed -i "s/expo start --android/expo run:android/" package.json\nmkdir -p android\nprintf "#!/bin/sh\\necho gradle >> $FAKE_LOG\\nexit ${FAKE_GRADLE_EXIT:-0}\\n" > android/gradlew\nchmod +x android/gradlew\n', { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(bin, "bun"),
+    '#!/bin/sh\nsed -i "s/expo start --android/expo run:android/" package.json\nmkdir -p android\nprintf "#!/bin/sh\\necho gradle >> $FAKE_LOG\\nexit ${FAKE_GRADLE_EXIT:-0}\\n" > android/gradlew\nchmod +x android/gradlew\n',
+    { mode: 0o755 },
+  );
   fs.mkdirSync(path.join(dir, "plugins"));
   fs.writeFileSync(path.join(dir, "plugins/p.js"), "module.exports = 1;\n");
   fs.writeFileSync(path.join(dir, "app.json"), '{"expo":{"version":"1"}}\n');
@@ -123,8 +136,6 @@ describe("pushed revisions", () => {
 });
 
 describe("the active pre-push hook", () => {
-  const lefthookDir = path.resolve(__dirname, "../../.lefthook/pre-push");
-
   test("builds a pushed branch that is not checked out", () => {
     const repo = makeRepo();
     const remote = fs.mkdtempSync(path.join(os.tmpdir(), "native-remote-"));
@@ -138,17 +149,18 @@ describe("the active pre-push hook", () => {
     git(repo.dir, "checkout", "-q", "main");
 
     const real = fs.readFileSync(path.resolve(__dirname, "../../lefthook.yml"), "utf8");
-    const nativeJob = real.slice(real.indexOf("- name: native build"));
-    fs.mkdirSync(path.join(repo.dir, ".lefthook/pre-push"), { recursive: true });
-    const script = fs.readFileSync(path.join(lefthookDir, "native-build.sh"), "utf8").replace("bun scripts/native-build.ts", `${process.execPath} ${cli}`);
-    fs.writeFileSync(path.join(repo.dir, ".lefthook/pre-push/native-build.sh"), script, { mode: 0o755 });
+    const nativeJob = real.slice(real.indexOf("- name: native build")).replace("bun scripts/native-build.ts", `${process.execPath} ${cli}`);
     fs.writeFileSync(path.join(repo.dir, "lefthook.yml"), `pre-push:\n  jobs:\n    ${nativeJob}`);
     git(repo.dir, "add", "-A");
     git(repo.dir, "commit", "-qm", "hook");
     execFileSync(path.resolve(__dirname, "../../node_modules/.bin/lefthook"), ["install"], { cwd: repo.dir, env: isolatedEnv });
 
     const log = path.join(repo.dir, "gradle.log");
-    const push = spawnSync("git", ["push", "origin", "native"], { cwd: repo.dir, encoding: "utf8", env: { ...isolatedEnv, FAKE_LOG: log, PATH: `${repo.bin}:${process.env.PATH}` } });
+    const push = spawnSync("git", ["push", "origin", "native"], {
+      cwd: repo.dir,
+      encoding: "utf8",
+      env: { ...isolatedEnv, FAKE_LOG: log, PATH: `${repo.bin}:${process.env.PATH}` },
+    });
     expect(push.status).toBe(0);
     expect(push.stdout + push.stderr).toContain("running Gradle release build");
     expect(fs.readFileSync(log, "utf8")).toContain("gradle");

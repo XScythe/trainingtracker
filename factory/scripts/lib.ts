@@ -6,11 +6,12 @@ export type FactoryConfig = {
   repo: string;
   baseBranch: string;
   throttle: { dispatchEnabled: boolean; maxParallelImplementations: number; maxReviewRounds: number };
+  prGuard: { maxDeletedFiles: number; maxDeletedShare: number; allowedAuthorEmails: string[] };
   autoMerge: { enabled: boolean; enableAfterCleanPrs: number; maxChangedLines: number; protectedPaths: string[] };
   review: { lightMaxChangedLines: number; lightModel: string };
   nightly: {
     scorerSampleRate: number;
-    retroThresholds: { reviewRoundsPerPr: number; escalatedPrs: number; pausedRuns: number; mainCiFailures: number };
+    retroThresholds: { reviewRoundsPerPr: number; escalatedPrs: number; pausedRuns: number; mainCiFailures: number; dailyCostUsd?: number };
   };
   budget: { artifactBytes: number; cacheBytes: number; warnAt: number };
 };

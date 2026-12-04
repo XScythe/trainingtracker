@@ -22,13 +22,17 @@ try {
   const toplevel = fs.realpathSync(run("rev-parse", "--show-toplevel"));
   const relative = path.relative(toplevel, fs.existsSync(hooksDir) ? fs.realpathSync(hooksDir) : hooksDir);
   if (hooksPath && (relative.startsWith("..") || path.isAbsolute(relative))) {
-    console.warn(`install-hooks: core.hooksPath is set (${hooksPath}) outside this checkout; not installing. Run "bun run check" before pushing.`);
+    console.warn(
+      `install-hooks: core.hooksPath is set (${hooksPath}) outside this checkout; not installing. Run "bun run check" before pushing.`,
+    );
     process.exit(0);
   }
   for (const name of ["pre-commit", "pre-push"]) {
     const hook = path.join(hooksDir, name);
     if (fs.existsSync(hook) && !isGeneratedByLefthook(fs.readFileSync(hook, "utf8"), name)) {
-      console.warn(`install-hooks: ${hook} already exists and is not managed by lefthook; leaving it alone. Run "bun run check" before pushing.`);
+      console.warn(
+        `install-hooks: ${hook} already exists and is not managed by lefthook; leaving it alone. Run "bun run check" before pushing.`,
+      );
       process.exit(0);
     }
   }

@@ -6,7 +6,11 @@ import { describe, expect, test } from "bun:test";
 
 const root = path.resolve(__dirname, "../..");
 // Hooks export GIT_DIR and friends; fixtures must not inherit them or they would act on the real repo.
-const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+const env = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
+  GIT_CONFIG_GLOBAL: os.devNull,
+  GIT_CONFIG_NOSYSTEM: "1",
+};
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
 
 const makeCheckout = (hooksPath?: string) => {
@@ -15,7 +19,7 @@ const makeCheckout = (hooksPath?: string) => {
   fs.mkdirSync(path.join(dir, "scripts"));
   fs.copyFileSync(path.join(root, "scripts/install-hooks.js"), path.join(dir, "scripts/install-hooks.js"));
   fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"));
-  fs.writeFileSync(path.join(dir, "lefthook.yml"), 'pre-push:\n  jobs:\n    - name: probe\n      run: echo PRE_PUSH_RAN\n');
+  fs.writeFileSync(path.join(dir, "lefthook.yml"), "pre-push:\n  jobs:\n    - name: probe\n      run: echo PRE_PUSH_RAN\n");
   git(dir, "add", "-A");
   git(dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
   if (hooksPath) git(dir, "config", "core.hooksPath", hooksPath);

@@ -34,11 +34,12 @@ const gitEnv = (): NodeJS.ProcessEnv => {
 };
 const git = (...args: string[]) => spawnSync("git", args, { encoding: "utf8", env: gitEnv() });
 
-const changedFiles = (base: string, head: string) => git("diff", "--name-only", "--no-renames", base, head).stdout.split("\n").filter(Boolean);
+const changedFiles = (base: string, head: string) =>
+  git("diff", "--name-only", "--no-renames", base, head).stdout.split("\n").filter(Boolean);
 
 const show = (rev: string, file: string) => git("show", `${rev}:${file}`).stdout;
 
-export const buildSteps: [string, string[], string?][] = [
+const buildSteps: [string, string[], string?][] = [
   ["bun", ["run", "expo", "prebuild", "--platform", "android", "--no-install"]],
   ["./gradlew", ["assembleRelease", "-PreactNativeArchitectures=x86_64"], "android"],
 ];
@@ -70,7 +71,9 @@ const buildRevision = (head: string, explicitBase: string | undefined): number =
     console.log(`native build skipped: no native config changed between ${base.slice(0, 12)} and ${head}`);
     return 0;
   }
-  console.log(`native build: ${[...(depsChanged ? ["package.json dependencies"] : []), ...native].join(", ")} changed; running Gradle release build in an isolated checkout of ${head}`);
+  console.log(
+    `native build: ${[...(depsChanged ? ["package.json dependencies"] : []), ...native].join(", ")} changed; running Gradle release build in an isolated checkout of ${head}`,
+  );
 
   const root = git("rev-parse", "--show-toplevel").stdout.trim();
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "native-build-"));
@@ -93,7 +96,7 @@ const buildRevision = (head: string, explicitBase: string | undefined): number =
   }
 };
 
-export const main = (): number => {
+const main = (): number => {
   if (process.argv.includes("--stdin")) {
     const revisions = pushedRevisions(fs.readFileSync(0, "utf8"));
     let status = 0;

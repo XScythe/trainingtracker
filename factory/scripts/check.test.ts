@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
+import { checkEnv } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -19,18 +20,20 @@ if (fs.existsSync("fail-" + name)) {
 }
 `;
 
-const checkNames = ["lint", "eslint", "typecheck", "vitest", "jest"];
+const checkNames = ["lint", "eslint", "typecheck", "knip", "vitest", "jest"];
 const scripts = Object.fromEntries([
   ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
   ["factory:check", "bun fake.js factory"],
+  ["format:check", "bun fake.js format"],
+  ["format:changed", "bun fake.js format"],
   ["check:migrations", "bun fake.js migrations"],
   ["check:expo-deps", "bun fake.js expo-deps"],
   ["check:bundle", "bun fake.js bundle"],
 ]);
 
-// Hooks export GIT_DIR and friends; fixtures must not inherit them or they would act on the real repo.
-const isolatedEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv });
+const isolatedEnv = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv });
 
 const makeRepo = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "check-cli-"));
@@ -57,7 +60,18 @@ describe("check runner CLI", () => {
     const dir = makeRepo();
     const result = runCheck(dir);
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["bundle", "expo-deps", "factory", "jest", "lint", "migrations", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual([
+      "bundle",
+      "expo-deps",
+      "factory",
+      "format",
+      "jest",
+      "knip",
+      "lint",
+      "migrations",
+      "typecheck",
+      "vitest",
+    ]);
     expect(result.stdout).toContain("check ok");
     expect(result.stdout).not.toContain("ran");
     expect(result.stdout).toContain("android bundle 5,170,488 bytes");
@@ -69,7 +83,7 @@ describe("check runner CLI", () => {
     fs.appendFileSync(path.join(dir, "README.md"), "more\n");
     const result = runCheck(dir, "--quick");
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["jest", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["format", "jest", "typecheck", "vitest"]);
   }, 60_000);
 
   test("quick run lints changed TypeScript files", () => {
@@ -103,4 +117,11 @@ describe("check runner CLI", () => {
     expect(result.stderr).toContain("more lines hidden");
     expect(result.stderr).toContain("check FAILED (jest)");
   }, 60_000);
+});
+
+describe("checkEnv", () => {
+  test("drops the variables a git hook sets, so checks cannot write to the real repository", () => {
+    const env = checkEnv({ PATH: "/bin", GIT_DIR: "/repo/.git", GIT_INDEX_FILE: "/repo/.git/index", GIT_AUTHOR_NAME: "a" });
+    expect(env).toEqual({ PATH: "/bin", GIT_AUTHOR_NAME: "a", FORCE_COLOR: "0" });
+  });
 });

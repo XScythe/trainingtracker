@@ -16,7 +16,17 @@ if (consistency.status !== 0) fail("drizzle-kit check failed", consistency.stdou
 const out = fs.mkdtempSync(path.join(process.cwd(), ".drizzle-check-"));
 try {
   fs.cpSync("drizzle", out, { recursive: true });
-  const generate = run("generate", "--dialect", "sqlite", "--driver", "expo", "--schema", "./src/data/schema.ts", "--out", path.relative(process.cwd(), out));
+  const generate = run(
+    "generate",
+    "--dialect",
+    "sqlite",
+    "--driver",
+    "expo",
+    "--schema",
+    "./src/data/schema.ts",
+    "--out",
+    path.relative(process.cwd(), out),
+  );
   if (generate.status !== 0) fail("drizzle-kit generate failed", generate.stdout + generate.stderr);
   const fresh = fs.readdirSync(out, { recursive: true }).map(String).sort();
   const committed = fs.readdirSync("drizzle", { recursive: true }).map(String).sort();
@@ -25,7 +35,17 @@ try {
   }
   const declaredOut = fs.mkdtempSync(path.join(process.cwd(), ".drizzle-declared-"));
   try {
-    const declared = run("generate", "--dialect", "sqlite", "--driver", "expo", "--schema", "./src/data/schema.ts", "--out", path.relative(process.cwd(), declaredOut));
+    const declared = run(
+      "generate",
+      "--dialect",
+      "sqlite",
+      "--driver",
+      "expo",
+      "--schema",
+      "./src/data/schema.ts",
+      "--out",
+      path.relative(process.cwd(), declaredOut),
+    );
     if (declared.status !== 0) fail("drizzle-kit generate (declared schema) failed", declared.stdout + declared.stderr);
     let differences: string[] = [];
     try {

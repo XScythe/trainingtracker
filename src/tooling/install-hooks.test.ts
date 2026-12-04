@@ -6,10 +6,11 @@ import { describe, expect, it } from "vitest";
 
 const script = path.resolve(__dirname, "../../scripts/install-hooks.js");
 
-// Isolate fixtures from the developer's global and system git config (e.g. a global core.hooksPath).
-// Hooks export GIT_DIR and friends; fixtures must not inherit them or they would act on the real repo.
-const env = Object.assign({ ...process.env }, { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" });
-for (const key of Object.keys(env)) if (key.startsWith("GIT_") && !key.startsWith("GIT_CONFIG_")) delete env[key];
+// Isolate fixtures from the developer's global and system git config (e.g. a global core.hooksPath), and from the
+// GIT_DIR/GIT_INDEX_FILE a git hook sets: inherited, they make `git init` and `git config` below write to the real repo.
+const repoVars = execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n").filter(Boolean);
+const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+for (const name of repoVars) Reflect.deleteProperty(env, name);
 
 const makeRepo = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hooks-"));
