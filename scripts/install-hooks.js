@@ -2,36 +2,32 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const MARKER = "# trainingtracker: pre-push check";
-const BLOCK = `${MARKER}\nbun run check || exit 1\n`;
-
 const run = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const tryRun = (...args) => {
+  try {
+    return run(...args);
+  } catch {
+    return "";
+  }
+};
 
-try {
-  run("rev-parse", "--git-dir");
-} catch {
+if (!tryRun("rev-parse", "--git-dir")) process.exit(0);
+
+const hooksPath = tryRun("config", "--get", "core.hooksPath");
+if (hooksPath) {
+  console.warn(`install-hooks: core.hooksPath is set (${hooksPath}); not installing. Run "bun run check" before pushing.`);
   process.exit(0);
 }
 
 try {
   const hooksDir = path.resolve(run("rev-parse", "--git-path", "hooks"));
   const hook = path.join(hooksDir, "pre-push");
-  fs.mkdirSync(hooksDir, { recursive: true });
-  if (!fs.existsSync(hook)) {
-    fs.writeFileSync(hook, `#!/bin/sh\n${BLOCK}`, { mode: 0o755 });
-  } else {
-    const existing = fs.readFileSync(hook, "utf8");
-    if (existing.includes(MARKER)) process.exit(0);
-    if (!/^#!\s*\/(usr\/)?bin\/(env\s+)?(ba|da)?sh/.test(existing)) {
-      throw new Error(`existing ${hook} is not a shell script; add "bun run check" to it manually`);
-    }
-    if (/^\s*exec\s/m.test(existing)) {
-      throw new Error(`existing ${hook} uses exec; add "bun run check" to it manually`);
-    }
-    fs.writeFileSync(hook, `${existing.replace(/\n*$/, "\n")}${BLOCK}`);
+  if (fs.existsSync(hook)) {
+    console.warn(`install-hooks: ${hook} already exists; leaving it alone. Run "bun run check" before pushing.`);
+    process.exit(0);
   }
-  fs.chmodSync(hook, 0o755);
+  fs.mkdirSync(hooksDir, { recursive: true });
+  fs.writeFileSync(hook, "#!/bin/sh\nbun run check || exit 1\n", { mode: 0o755 });
 } catch (error) {
-  console.error(`install-hooks: could not install pre-push check: ${error.message}`);
-  process.exit(1);
+  console.warn(`install-hooks: could not install pre-push check: ${error.message}`);
 }
