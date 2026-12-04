@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createAppDataApi } from "./api";
-import { migrateToLatest, openTestDatabase } from "./testing";
+import { createTestAppDataApi, migrateToLatest, openTestDatabase } from "./testing";
 
 describe("app data API settings", () => {
   it("has no weight unit before one is chosen", () => {
@@ -36,5 +36,36 @@ describe("migrations", () => {
     expect(api.getWeightUnit()).toBeNull();
     api.setWeightUnit("lb");
     expect(api.getWeightUnit()).toBe("lb");
+  });
+});
+
+describe("app data API Exercise library", () => {
+  const api = createTestAppDataApi();
+
+  it("bundles the full free-exercise-db set", () => {
+    expect(api.listExercises().length).toBeGreaterThan(800);
+  });
+
+  it("searches by name and filters by muscle and equipment", () => {
+    const hits = api.listExercises({ search: "squat", muscle: "quadriceps", equipment: "barbell" });
+    expect(hits.length).toBeGreaterThan(0);
+    for (const e of hits) {
+      expect(e.name.toLowerCase()).toContain("squat");
+      expect(e.equipment).toBe("barbell");
+    }
+  });
+
+  it("opens an Exercise with instructions and muscles, or null when unknown", () => {
+    const first = api.listExercises()[0];
+    const detail = api.getExercise(first.id);
+    expect(detail?.instructions.length).toBeGreaterThan(0);
+    expect(detail?.primaryMuscles.length).toBeGreaterThan(0);
+    expect(api.getExercise("nope")).toBeNull();
+  });
+
+  it("offers filter options", () => {
+    const options = api.getExerciseFilterOptions();
+    expect(options.muscles).toContain("chest");
+    expect(options.equipment).toContain("barbell");
   });
 });
