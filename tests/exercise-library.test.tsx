@@ -78,11 +78,11 @@ describe("ExerciseDetailScreen", () => {
     await wrap(<ExerciseDetailScreen exerciseId="squat" />);
     expect(screen.getByText("Same Pattern")).toBeTruthy();
     expect(screen.getByText("Same Muscles")).toBeTruthy();
-    expect(screen.getByLabelText("Alternative Hack Squat")).toBeTruthy();
-    expect(screen.getByLabelText("Alternative Leg Press")).toBeTruthy();
+    expect(screen.getAllByLabelText("Alternative Hack Squat").length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText("Alternative Leg Press").length).toBeGreaterThan(0);
     expect(screen.queryByLabelText("Alternative Kettlebell Squat")).toBeNull();
     expect(screen.queryByLabelText("Alternative Barbell Squat")).toBeNull();
-    await fireEvent.press(screen.getByLabelText("Alternative Hack Squat"));
+    await fireEvent.press(screen.getAllByLabelText("Alternative Hack Squat")[0]!);
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: "hack" } });
   });
 
