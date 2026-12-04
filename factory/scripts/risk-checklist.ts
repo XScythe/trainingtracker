@@ -14,9 +14,7 @@ const number = process.argv[2];
 if (!number) throw new Error("usage: risk-checklist.ts <pr-number>");
 
 const { repo, autoMerge } = readConfig();
-const pr = gh<Pr>([
-  "pr", "view", number, "--repo", repo, "--json", "additions,deletions,isDraft,files,statusCheckRollup",
-]);
+const pr = gh<Pr>(["pr", "view", number, "--repo", repo, "--json", "additions,deletions,isDraft,files,statusCheckRollup"]);
 
 const changedLines = pr.additions + pr.deletions;
 const protectedTouched = pr.files

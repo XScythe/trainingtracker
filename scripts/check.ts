@@ -9,6 +9,7 @@ const OUTPUT_CAP_LINES = 40;
 export const fullChecks: Check[] = [
   { name: "lint", command: ["bun", "run", "lint"] },
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
+  { name: "format", command: ["bun", "run", "format:check"] },
   { name: "vitest", command: ["bun", "run", "vitest", "run"] },
   { name: "jest", command: ["bun", "run", "jest"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
@@ -22,7 +23,12 @@ const gitLines = (...args: string[]) => {
 const changedFiles = () => {
   const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
   const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
-  return [...new Set([...gitLines("diff", "--name-only", "--diff-filter=d", mergeBase), ...gitLines("ls-files", "--others", "--exclude-standard")])];
+  return [
+    ...new Set([
+      ...gitLines("diff", "--name-only", "--diff-filter=d", mergeBase),
+      ...gitLines("ls-files", "--others", "--exclude-standard"),
+    ]),
+  ];
 };
 
 export const quickChecks = (files: string[]): Check[] => {
@@ -30,9 +36,11 @@ export const quickChecks = (files: string[]): Check[] => {
   const checks: Check[] = [];
   if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "eslint", "--no-warn-ignored", ...lintable] });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
+  checks.push({ name: "format", command: ["bun", "run", "format:changed"] });
   checks.push({ name: "vitest", command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"] });
   checks.push({ name: "jest", command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"] });
-  if (files.some((f) => f.startsWith("factory/") || f === "scripts/check.ts")) checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
+  if (files.some((f) => f.startsWith("factory/") || f === "scripts/check.ts"))
+    checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
   return checks;
 };
 

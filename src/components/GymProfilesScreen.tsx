@@ -7,12 +7,7 @@ import { GymProfilePresetPicker } from "./GymProfilePresetPicker";
 
 function Action({ label, name, onPress }: { label: string; name?: string; onPress: () => void }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={name ? `${label} ${name}` : label}
-      onPress={onPress}
-      className="mr-4 py-1"
-    >
+    <Pressable accessibilityRole="button" accessibilityLabel={name ? `${label} ${name}` : label} onPress={onPress} className="mr-4 py-1">
       <Text className="text-blue-700">{label}</Text>
     </Pressable>
   );
@@ -37,16 +32,37 @@ export function GymProfilesScreen() {
           <Text className="text-sm text-gray-600">{profile.equipment.join(", ") || "No equipment"}</Text>
           <View className="flex-row flex-wrap">
             {!profile.active && (
-              <Action label="Activate" name={profile.name} onPress={() => { api.setActiveGymProfile(profile.id); refresh(); }} />
+              <Action
+                label="Activate"
+                name={profile.name}
+                onPress={() => {
+                  api.setActiveGymProfile(profile.id);
+                  refresh();
+                }}
+              />
             )}
             <Action
               label="Edit"
               name={profile.name}
               onPress={() => router.push({ pathname: "/gym-profiles/[id]", params: { id: String(profile.id) } })}
             />
-            <Action label="Duplicate" name={profile.name} onPress={() => { api.duplicateGymProfile(profile.id); refresh(); }} />
+            <Action
+              label="Duplicate"
+              name={profile.name}
+              onPress={() => {
+                api.duplicateGymProfile(profile.id);
+                refresh();
+              }}
+            />
             {profiles.length > 1 && (
-              <Action label="Delete" name={profile.name} onPress={() => { api.deleteGymProfile(profile.id); refresh(); }} />
+              <Action
+                label="Delete"
+                name={profile.name}
+                onPress={() => {
+                  api.deleteGymProfile(profile.id);
+                  refresh();
+                }}
+              />
             )}
           </View>
         </View>

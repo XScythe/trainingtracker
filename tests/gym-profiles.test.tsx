@@ -15,7 +15,19 @@ jest.mock("expo-router", () => {
 jest.setTimeout(60000);
 
 const ex = (id: string, name: string, equipment: string | null): Exercise => ({
-  id, name, equipment, level: null, category: "strength", primaryMuscles: ["x"], secondaryMuscles: [], instructions: [], movementPattern: "isolation" as const, equipmentCategories: [] as never[], loadType: "external" as const, unilateral: false, cues: [] as string[],
+  id,
+  name,
+  equipment,
+  level: null,
+  category: "strength",
+  primaryMuscles: ["x"],
+  secondaryMuscles: [],
+  instructions: [],
+  movementPattern: "isolation" as const,
+  equipmentCategories: [] as never[],
+  loadType: "external" as const,
+  unilateral: false,
+  cues: [] as string[],
 });
 const exercises = [ex("curl", "Dumbbell Curl", "dumbbell"), ex("squat", "Barbell Squat", "barbell")];
 
@@ -55,7 +67,11 @@ describe("saving an unchanged Gym Profile in lb", () => {
   it("keeps stored loads that do not survive a kg to lb round trip", async () => {
     const api = createAppDataApi(openTestDatabase(), exercises);
     api.setWeightUnit("lb");
-    const profile = api.createGymProfile({ ...presetSettings("home-dumbbells"), machineStackStepKg: 5 / 2.2046226218, machineStackMaxKg: 50 / 2.2046226218 });
+    const profile = api.createGymProfile({
+      ...presetSettings("home-dumbbells"),
+      machineStackStepKg: 5 / 2.2046226218,
+      machineStackMaxKg: 50 / 2.2046226218,
+    });
     const saved: unknown[] = [];
     await render(
       <AppDataProvider api={api}>

@@ -25,5 +25,9 @@ export const gymProfiles = sqliteTable(
     machineStackMaxKg: real("machine_stack_max_kg").notNull(),
     active: integer("active", { mode: "boolean" }).notNull().default(false),
   },
-  (t) => [uniqueIndex("gym_profiles_one_active").on(t.active).where(sql`${t.active} = 1`)],
+  (t) => [
+    uniqueIndex("gym_profiles_one_active")
+      .on(t.active)
+      .where(sql`${t.active} = 1`),
+  ],
 );
