@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { Text, View } from "react-native";
 import migrations from "../drizzle/migrations";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { GymProfileGate } from "../src/components/GymProfileGate";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi } from "../src/data/api";
 import { exerciseImages } from "../src/data/exerciseImages";
@@ -27,7 +28,9 @@ export default function RootLayout() {
   return (
     <AppDataProvider api={api}>
       <UnitsGate>
-        <Stack />
+        <GymProfileGate>
+          <Stack />
+        </GymProfileGate>
       </UnitsGate>
     </AppDataProvider>
   );

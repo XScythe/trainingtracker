@@ -1,6 +1,6 @@
 import { Link } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { useAppData } from "./AppDataProvider";
 
 function FilterRow({
@@ -41,9 +41,11 @@ export function ExerciseLibraryScreen() {
   const [search, setSearch] = useState("");
   const [muscle, setMuscle] = useState<string>();
   const [equipment, setEquipment] = useState<string>();
+  const [showAll, setShowAll] = useState(false);
+  const activeProfile = api.getActiveGymProfile();
   const exercises = useMemo(
-    () => api.listExercises({ search, muscle, equipment }),
-    [api, search, muscle, equipment],
+    () => api.listExercises({ search, muscle, equipment, activeGymProfileOnly: !showAll }),
+    [api, search, muscle, equipment, showAll],
   );
 
   return (
@@ -58,6 +60,12 @@ export function ExerciseLibraryScreen() {
       />
       <FilterRow label="Muscle" options={options.muscles} selected={muscle} onSelect={setMuscle} />
       <FilterRow label="Equipment" options={options.equipment} selected={equipment} onSelect={setEquipment} />
+      {activeProfile && (
+        <View className="flex-row items-center justify-between py-1">
+          <Text>Show all exercises (not just {activeProfile.name})</Text>
+          <Switch accessibilityLabel="Show all exercises" value={showAll} onValueChange={setShowAll} />
+        </View>
+      )}
       <Text className="py-1 text-gray-600">{exercises.length} exercises</Text>
       <FlatList
         data={exercises}

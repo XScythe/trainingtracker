@@ -6,6 +6,14 @@ appId: app.trainingtracker
       visible: "Which units do you use?"
     commands:
       - tapOn: "Continue"
+- runFlow:
+    when:
+      visible: "Set up your first Gym Profile"
+    commands:
+      - tapOn: "Commercial gym"
+      - scrollUntilVisible:
+          element: "Save and continue"
+      - tapOn: "Save and continue"
 - tapOn: "Exercises"
 - tapOn: "Search exercises"
 - inputText: "Barbell Squat"
