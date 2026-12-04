@@ -6,18 +6,30 @@ import { describe, expect, it } from "vitest";
 
 const script = path.resolve(__dirname, "../../scripts/install-hooks.js");
 
+// Isolate fixtures from the developer's global and system git config (e.g. a global core.hooksPath).
+const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+
 const makeRepo = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hooks-"));
-  execFileSync("git", ["init", "-q"], { cwd: dir });
+  execFileSync("git", ["init", "-q"], { cwd: dir, env });
   return dir;
 };
-const install = (cwd: string) => spawnSync("node", [script], { cwd, encoding: "utf8" });
+const install = (cwd: string) => spawnSync("node", [script], { cwd, env, encoding: "utf8" });
 
 describe("install-hooks", () => {
   it("installs a pre-push check into a fresh repo", () => {
     const repo = makeRepo();
     expect(install(repo).status).toBe(0);
     expect(fs.readFileSync(path.join(repo, ".git/hooks/pre-push"), "utf8")).toContain("bun run check");
+  });
+
+  it("warns instead of failing when the developer has a global core.hooksPath", () => {
+    const repo = makeRepo();
+    const globalConfig = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gitcfg-")), "config");
+    fs.writeFileSync(globalConfig, "[core]\n\thooksPath = /nonexistent/shared-hooks\n");
+    const result = spawnSync("node", [script], { cwd: repo, env: { ...env, GIT_CONFIG_GLOBAL: globalConfig }, encoding: "utf8" });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("core.hooksPath is set");
   });
 
   it("leaves an existing pre-push hook untouched and does not fail", () => {
@@ -32,7 +44,7 @@ describe("install-hooks", () => {
   it("does not install into a shared core.hooksPath", () => {
     const repo = makeRepo();
     const shared = fs.mkdtempSync(path.join(os.tmpdir(), "shared-"));
-    execFileSync("git", ["config", "core.hooksPath", shared], { cwd: repo });
+    execFileSync("git", ["config", "core.hooksPath", shared], { cwd: repo, env });
     expect(install(repo).status).toBe(0);
     expect(fs.existsSync(path.join(shared, "pre-push"))).toBe(false);
   });
