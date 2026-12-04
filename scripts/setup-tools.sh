@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Installs the pinned guard binaries (gitleaks, actionlint, zizmor) into ./.tools/bin.
+# Installs the pinned guard binaries (gitleaks, actionlint, zizmor) once per clone, into <git common dir>/tools/bin,
+# so every linked worktree shares them and no ignored file lands in a worktree (the pruner keeps worktrees that have any).
+# Outside a git checkout it falls back to ./.tools/bin.
 # Works on the VPS and in CI (linux x86_64/arm64). Safe to re-run.
 set -euo pipefail
 
@@ -8,7 +10,11 @@ ACTIONLINT_VERSION=1.7.7
 ZIZMOR_VERSION=1.33.1
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-bin="$root/.tools/bin"
+if common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+  bin="$common/tools/bin"
+else
+  bin="$root/.tools/bin"
+fi
 mkdir -p "$bin"
 
 case "$(uname -m)" in

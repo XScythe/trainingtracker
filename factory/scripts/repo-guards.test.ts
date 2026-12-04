@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { checkPersonalData, checkSizes } from "./repo-guards";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { checkPersonalData, checkSizes, runGuards } from "./repo-guards";
 
 const none = { sizeAllowlist: [] };
 const limits = { maxFileBytes: 100, maxAssetsBytes: 150 };
@@ -33,5 +37,67 @@ describe("personal data guard", () => {
   });
   test("ignores ordinary json", () => {
     expect(checkPersonalData([{ path: "a.json", bytes: 1, text: () => '{"name":"x"}' }])).toEqual([]);
+  });
+});
+
+describe("guards read what Git would commit", () => {
+  const repo = () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "guards-"));
+    const git = (...a: string[]) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8" });
+    git("init", "-q");
+    git("config", "user.email", "t@t");
+    git("config", "user.name", "t");
+    const write = (p: string, c: string | Buffer) => {
+      fs.mkdirSync(path.dirname(path.join(root, p)), { recursive: true });
+      fs.writeFileSync(path.join(root, p), c);
+    };
+    return { root, git, write };
+  };
+  const backup = '{"backupVersion":1,"setLogs":[]}';
+
+  test("staged oversized blob fails even when the working copy was shrunk", () => {
+    const { root, git, write } = repo();
+    write("big.bin", Buffer.alloc(1_000_001));
+    git("add", "big.bin");
+    write("big.bin", "small");
+    expect(runGuards(root).some((p) => p.startsWith("big.bin"))).toBe(true);
+  });
+  test("staged assets over budget fail after working copies shrink", () => {
+    const { root, git, write } = repo();
+    for (let i = 0; i < 33; i++) write(`assets/x${i}.bin`, Buffer.alloc(990_000));
+    git("add", "assets");
+    for (let i = 0; i < 33; i++) write(`assets/x${i}.bin`, "s");
+    expect(runGuards(root).some((p) => p.startsWith("assets/ is"))).toBe(true);
+  });
+  test("staged Backup fails after the working copy is replaced", () => {
+    const { root, git, write } = repo();
+    write("notes.json", backup);
+    git("add", "notes.json");
+    write("notes.json", "{}");
+    expect(runGuards(root).some((p) => p.startsWith("notes.json"))).toBe(true);
+  });
+  test("staged allowlist is the one that applies", () => {
+    const { root, git, write } = repo();
+    write("big.bin", Buffer.alloc(1_000_001));
+    write("factory/repo-guards.json", JSON.stringify({ sizeAllowlist: [{ path: "big.bin", reason: "dataset" }] }));
+    git("add", ".");
+    expect(runGuards(root)).toEqual([]);
+    write("factory/repo-guards.json", JSON.stringify({ sizeAllowlist: [] }));
+    expect(runGuards(root)).toEqual([]);
+  });
+  test("untracked export fails", () => {
+    const { root, write } = repo();
+    write("data.csv", "a");
+    expect(runGuards(root)).toHaveLength(1);
+  });
+  test("Git-quoted names and any extension case are checked", () => {
+    const { root, git, write } = repo();
+    const names = ["Activities – März.csv", "Export.XLSX", "old.Xls", "Data.CSV"];
+    for (const n of names) write(n, "a");
+    write("Backup.JSON", backup);
+    write("Backup.Json", backup);
+    git("add", ".");
+    const problems = runGuards(root);
+    for (const n of [...names, "Backup.JSON", "Backup.Json"]) expect(problems.some((p) => p.startsWith(n))).toBe(true);
   });
 });

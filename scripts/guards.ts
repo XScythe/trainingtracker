@@ -2,7 +2,12 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-const binDir = path.resolve(process.cwd(), ".tools/bin");
+export const toolBinDir = (cwd: string): string => {
+  const r = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
+  return r.status === 0 ? path.join(r.stdout.trim(), "tools/bin") : path.join(cwd, ".tools/bin");
+};
+
+const binDir = toolBinDir(process.cwd());
 const tool = (name: string) => (fs.existsSync(path.join(binDir, name)) ? path.join(binDir, name) : name);
 
 export const guardCommands = (quick = false): { name: string; command: string[] }[] => [
@@ -13,6 +18,9 @@ export const guardCommands = (quick = false): { name: string; command: string[] 
 ];
 
 if (import.meta.main) {
+  if (!["gitleaks", "actionlint", "zizmor"].every((n) => fs.existsSync(path.join(binDir, n)))) {
+    spawnSync("bash", [path.resolve(__dirname, "setup-tools.sh")], { stdio: "inherit" });
+  }
   let code = 0;
   for (const g of guardCommands(process.argv.includes("--quick"))) {
     const r = spawnSync(g.command[0], g.command.slice(1), { encoding: "utf8" });

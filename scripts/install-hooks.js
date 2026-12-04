@@ -14,6 +14,10 @@ const tryRun = (...args) => {
 if (!tryRun("rev-parse", "--git-dir")) process.exit(0);
 
 const hooksPath = tryRun("config", "--get", "core.hooksPath");
+if (hooksPath === ".githooks") {
+  // The factory clone: tracked hooks in .githooks run the lefthook jobs, nothing to install.
+  process.exit(0);
+}
 if (hooksPath) {
   console.warn(`install-hooks: core.hooksPath is set (${hooksPath}); not installing. Run "bun run check" before pushing.`);
   process.exit(0);

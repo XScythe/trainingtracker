@@ -40,7 +40,7 @@ export const checkPersonalData = (files: FileInfo[]): string[] => {
   for (const f of files) {
     const base = path.posix.basename(f.path);
     const fixture = isFixture(f.path);
-    if (PERSONAL_EXT.test(f.path) || (f.path.endsWith(".json") && f.text && looksLikeBackup(f.text()))) {
+    if (PERSONAL_EXT.test(f.path) || (/\.json$/i.test(f.path) && f.text && looksLikeBackup(f.text()))) {
       if (!fixture) problems.push(`${f.path} looks like personal data (export or Backup) outside tests/fixtures/`);
       else if (!base.startsWith("synthetic-")) problems.push(`${f.path} is a fixture but is not marked synthetic (prefix the name with synthetic-)`);
     }
@@ -48,25 +48,48 @@ export const checkPersonalData = (files: FileInfo[]): string[] => {
   return problems;
 };
 
-const git = (...args: string[]) => {
-  const r = spawnSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
-  return r.status === 0 ? r.stdout.split("\n").filter(Boolean) : [];
+const gitZ = (root: string, args: string[]): string[] => {
+  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
+  if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
+  return r.stdout.split("\0").filter(Boolean);
 };
 
-export const trackedFiles = (root: string): FileInfo[] =>
-  git("-C", root, "ls-files", "--cached", "--others", "--exclude-standard")
+const blob = (root: string, oid: string) => spawnSync("git", ["-C", root, "cat-file", "blob", oid], { maxBuffer: 1 << 28 }).stdout;
+
+const MAX_TEXT = 5_000_000;
+
+export type Snapshot = { staged: FileInfo[]; working: FileInfo[]; allowlist: Allowlist };
+
+/** What Git would commit (index blobs and the index allowlist), plus working copies that differ from the index or are untracked. */
+export const snapshot = (root: string): Snapshot => {
+  const entries = gitZ(root, ["ls-files", "-z", "--stage"]).map((e) => {
+    const tab = e.indexOf("\t");
+    const [mode, oid] = e.slice(0, tab).split(" ");
+    return { mode: mode!, oid: oid!, path: e.slice(tab + 1) };
+  });
+  const staged: FileInfo[] = entries
+    .filter((e) => e.mode !== "160000")
+    .map((e) => {
+      const data = blob(root, e.oid);
+      return { path: e.path, bytes: data.length, text: () => (data.length > MAX_TEXT ? "" : data.toString("utf8")) };
+    });
+  const diverged = [...new Set([...gitZ(root, ["diff", "-z", "--name-only"]), ...gitZ(root, ["ls-files", "-z", "--others", "--exclude-standard"])])];
+  const working: FileInfo[] = diverged
     .filter((p) => fs.existsSync(path.join(root, p)) && fs.statSync(path.join(root, p)).isFile())
-    .map((p) => ({
-      path: p,
-      bytes: fs.statSync(path.join(root, p)).size,
-      text: () => (fs.statSync(path.join(root, p)).size > 5_000_000 ? "" : fs.readFileSync(path.join(root, p), "utf8")),
-    }));
+    .map((p) => {
+      const full = path.join(root, p);
+      return { path: p, bytes: fs.statSync(full).size, text: () => (fs.statSync(full).size > MAX_TEXT ? "" : fs.readFileSync(full, "utf8")) };
+    });
+  const allow = entries.find((e) => e.path === "factory/repo-guards.json");
+  const workingAllow = path.join(root, "factory/repo-guards.json");
+  const raw = allow ? blob(root, allow.oid).toString("utf8") : fs.existsSync(workingAllow) ? fs.readFileSync(workingAllow, "utf8") : null;
+  return { staged, working, allowlist: raw ? JSON.parse(raw) : { sizeAllowlist: [] } };
+};
 
 export const runGuards = (root: string): string[] => {
-  const allowPath = path.join(root, "factory/repo-guards.json");
-  const allowlist: Allowlist = fs.existsSync(allowPath) ? JSON.parse(fs.readFileSync(allowPath, "utf8")) : { sizeAllowlist: [] };
-  const files = trackedFiles(root);
-  return [...checkSizes(files, allowlist), ...checkPersonalData(files)];
+  const { staged, working, allowlist } = snapshot(root);
+  const problems = [staged, working].flatMap((files) => [...checkSizes(files, allowlist), ...checkPersonalData(files)]);
+  return [...new Set(problems)];
 };
 
 if (import.meta.main) {

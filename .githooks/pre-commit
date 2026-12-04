@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Tracked hooks, active wherever core.hooksPath=.githooks (the factory VPS clone and its worktrees). They run the lefthook jobs.
+exec "$(git rev-parse --show-toplevel)/node_modules/.bin/lefthook" run pre-commit
