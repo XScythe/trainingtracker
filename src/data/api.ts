@@ -7,11 +7,13 @@ import {
   type LibraryFilter,
 } from "../domain/exercise-library";
 import bundledExercises from "../../assets/free-exercise-db/exercises.json";
+import enrichments from "../../assets/exercise-enrichment.json";
+import type { ExerciseEnrichment } from "../domain/exercise-enrichment";
 import * as schema from "./schema";
 
 export type AppDatabase = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
 
-export interface Exercise extends LibraryExercise {
+export interface Exercise extends LibraryExercise, ExerciseEnrichment {
   level: string | null;
   category: string;
 }
@@ -26,7 +28,9 @@ export interface AppDataApi {
 }
 
 export function createAppDataApi(
-  db: AppDatabase, exercises: Exercise[] = bundledExercises,
+  db: AppDatabase, exercises: Exercise[] = bundledExercises.map(
+    (e) => ({ ...e, ...(enrichments as Record<string, ExerciseEnrichment>)[e.id] }) as Exercise,
+  ),
   images: Record<string, number[]> = {},
 ): AppDataApi {
   const options = libraryFilterOptions(exercises);
