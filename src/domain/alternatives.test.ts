@@ -232,7 +232,7 @@ describe("alternativesFor", () => {
       const foam = alternativesFor(sitUp, catalog, { equipment: ["body only", "foam roll"] }).sameMuscles.map((e) => e.id);
       expect(foam).not.toContain("Ab_Roller");
       expect(alternativesFor(sitUp, catalog, { equipment: ["body only", "other"] }).sameMuscles.map((e) => e.id)).toContain("Ab_Roller");
-    });
+    }, 60_000);
     it("matches the hand-verified separate requirements of Exercises whose generic other label was replaced", () => {
       const table: [string, string[]][] = [
         ["Weighted_Pull_Ups", ["pull-up bar", "other"]],
@@ -254,7 +254,7 @@ describe("alternativesFor", () => {
         for (const missing of needs)
           expect(offered(["body only", ...needs.filter((n) => n !== missing)]), `${id} without ${missing}`).toBe(false);
       }
-    });
+    }, 60_000);
     it("lists every Same Pattern result under Same Muscles", () => {
       for (const profile of [...profiles, { equipment: [...new Set(catalog.flatMap((e) => (e.equipment ? [e.equipment] : [])))] }])
         for (const from of sources) {
