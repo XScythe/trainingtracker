@@ -58,7 +58,7 @@ const blob = (root: string, oid: string) => spawnSync("git", ["-C", root, "cat-f
 
 const MAX_TEXT = 5_000_000;
 
-export type Snapshot = { staged: FileInfo[]; working: FileInfo[]; allowlist: Allowlist };
+export type Snapshot = { staged: FileInfo[]; working: FileInfo[]; allowlist: Allowlist; workingAllowlist: Allowlist };
 
 /** What Git would commit (index blobs and the index allowlist), plus working copies that differ from the index or are untracked. */
 export const snapshot = (root: string): Snapshot => {
@@ -82,18 +82,22 @@ export const snapshot = (root: string): Snapshot => {
     });
   const allow = entries.find((e) => e.path === "factory/repo-guards.json");
   const workingAllow = path.join(root, "factory/repo-guards.json");
-  const raw = allow ? blob(root, allow.oid).toString("utf8") : fs.existsSync(workingAllow) ? fs.readFileSync(workingAllow, "utf8") : null;
-  return { staged, working, allowlist: raw ? JSON.parse(raw) : { sizeAllowlist: [] } };
+  const parse = (raw: string | null): Allowlist => (raw ? JSON.parse(raw) : { sizeAllowlist: [] });
+  const allowlist = parse(allow ? blob(root, allow.oid).toString("utf8") : null);
+  const workingAllowlist = fs.existsSync(workingAllow) ? parse(fs.readFileSync(workingAllow, "utf8")) : allowlist;
+  return { staged, working, allowlist, workingAllowlist };
 };
 
-export const runGuards = (root: string): string[] => {
-  const { staged, working, allowlist } = snapshot(root);
-  const problems = [staged, working].flatMap((files) => [...checkSizes(files, allowlist), ...checkPersonalData(files)]);
+/** `stagedOnly` audits just what a commit would contain (pre-commit); otherwise working copies are audited too. */
+export const runGuards = (root: string, stagedOnly = false): string[] => {
+  const { staged, working, allowlist, workingAllowlist } = snapshot(root);
+  const audits: [FileInfo[], Allowlist][] = stagedOnly ? [[staged, allowlist]] : [[staged, allowlist], [working, workingAllowlist]];
+  const problems = audits.flatMap(([files, list]) => [...checkSizes(files, list), ...checkPersonalData(files)]);
   return [...new Set(problems)];
 };
 
 if (import.meta.main) {
-  const problems = runGuards(process.cwd());
+  const problems = runGuards(process.cwd(), process.argv.includes("--staged"));
   if (problems.length > 0) {
     console.error(problems.map((p) => `✗ ${p}`).join("\n"));
     process.exit(1);

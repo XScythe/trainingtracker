@@ -100,4 +100,20 @@ describe("guards read what Git would commit", () => {
     const problems = runGuards(root);
     for (const n of [...names, "Backup.JSON", "Backup.Json"]) expect(problems.some((p) => p.startsWith(n))).toBe(true);
   });
+  test("a working-copy allowlist missing from the index does not authorize a staged blob", () => {
+    const { root, git, write } = repo();
+    write("big.bin", Buffer.alloc(1_000_001));
+    write("factory/repo-guards.json", JSON.stringify({ sizeAllowlist: [{ path: "big.bin", reason: "dataset" }] }));
+    git("add", ".");
+    git("rm", "-q", "--cached", "factory/repo-guards.json");
+    expect(runGuards(root).some((p) => p.startsWith("big.bin"))).toBe(true);
+  });
+  test("staged-only mode ignores unrelated working files", () => {
+    const { root, git, write } = repo();
+    write("harmless.txt", "ok");
+    git("add", "harmless.txt");
+    write("Activities – März.csv", "a");
+    expect(runGuards(root, true)).toEqual([]);
+    expect(runGuards(root)).toHaveLength(1);
+  });
 });
