@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -64,14 +64,32 @@ describe("domain layer import boundary", () => {
   it("keeps every generated fixture out of ordinary check discovery", () => {
     const rel = (f: string) => path.relative(root, f);
     const run = (args: string[]) => spawnSync("bun", args, { cwd: root, encoding: "utf8" });
-    const lint = run(["run", "oxlint", "--type-aware", "--format", "json", "src/domain"]);
-    const seen = (JSON.parse(lint.stdout) as { diagnostics: Diagnostic[] }).diagnostics.filter((d) =>
-      d.filename.includes(".boundary-fixture-"),
-    );
-    expect(seen).toEqual([]);
-    const fmt = run(["fmt", "--no-script", "--check", ...fixtures.map(rel)]);
-    expect(fmt.stdout + fmt.stderr).not.toMatch(/\.boundary-fixture-/);
+    const originals = fixtures.map((f) => readFileSync(f, "utf8"));
+    const control = path.join(root, "src", "domain", ".fmt-control.ts");
+    // Dirty every fixture so a fixture that escapes lint or format discovery is observable.
+    for (const f of fixtures) writeFileSync(f, "debugger;\nexport   const   dirty=1\n");
+    writeFileSync(control, "export   const   dirty=1\n");
+    try {
+      const listed = run(["run", "oxlint", "--type-aware", "--debug=files", "src/domain"]);
+      expect(listed.status).toBe(0);
+      const listedFiles = (listed.stdout + listed.stderr).split("\n").map((l) => l.trim());
+      expect(listedFiles).toContain("src/domain/domain-boundary.test.ts");
+      for (const f of fixtures) expect(listedFiles).not.toContain(rel(f));
+
+      const lint = run(["run", "oxlint", "--type-aware", "--format", "json", "src/domain"]);
+      const lintDiagnostics = (JSON.parse(lint.stdout) as { diagnostics: Diagnostic[] }).diagnostics;
+      expect(lintDiagnostics.filter((d) => d.filename.includes(".boundary-fixture-"))).toEqual([]);
+
+      const fmt = run(["fmt", "--no-script", "--check", ...fixtures.map(rel), rel(control)]);
+      expect(fmt.status).toBe(1);
+      expect(fmt.stdout + fmt.stderr).toContain("1 file needs formatting");
+      expect(fmt.stdout + fmt.stderr).not.toMatch(/\.boundary-fixture-/);
+    } finally {
+      rmSync(control, { force: true });
+      for (const [i, f] of fixtures.entries()) writeFileSync(f, originals[i]);
+    }
     const tsc = run(["check", "--no-script", "--listFilesOnly"]);
+    expect(tsc.status).toBe(0);
     expect(tsc.stdout).not.toContain(".boundary-fixture-");
   }, 120_000);
 
