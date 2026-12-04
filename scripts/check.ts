@@ -6,6 +6,22 @@ export type CheckResult = { name: string; command: string[]; code: number; outpu
 
 const OUTPUT_CAP_LINES = 40;
 
+// Git hooks run with GIT_DIR, GIT_INDEX_FILE and friends pointing at the real repository. A check (or a test that
+// creates a scratch repo) inheriting them would read and write the real repo instead: it set core.bare and
+// core.hooksPath on the shared clone. `git rev-parse --local-env-vars` lists exactly those variables.
+const repoLocalGitVars = (): string[] => {
+  const r = spawnSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" });
+  return r.status === 0
+    ? r.stdout.split("\n").filter(Boolean)
+    : ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY"];
+};
+
+export const checkEnv = (env: Record<string, string | undefined> = process.env, drop: string[] = repoLocalGitVars()) => {
+  const clean: Record<string, string | undefined> = { ...env, FORCE_COLOR: "0" };
+  for (const name of drop) delete clean[name];
+  return clean;
+};
+
 export const fullChecks: Check[] = [
   { name: "lint", command: ["bun", "run", "lint"] },
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
@@ -54,7 +70,7 @@ export const runCheck = (check: Check): Promise<CheckResult> =>
   new Promise((resolve) => {
     const start = Date.now();
     let output = "";
-    const child = spawn(check.command[0], check.command.slice(1), { env: { ...process.env, FORCE_COLOR: "0" } });
+    const child = spawn(check.command[0], check.command.slice(1), { env: checkEnv() as NodeJS.ProcessEnv });
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
     child.on("error", (e) => resolve({ ...check, code: 127, output: String(e), ms: Date.now() - start }));

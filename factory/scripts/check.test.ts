@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
+import { checkEnv } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -96,4 +97,11 @@ describe("check runner CLI", () => {
     expect(result.stderr).toContain("more lines hidden");
     expect(result.stderr).toContain("check FAILED (jest)");
   }, 60_000);
+});
+
+describe("checkEnv", () => {
+  test("drops the variables a git hook sets, so checks cannot write to the real repository", () => {
+    const env = checkEnv({ PATH: "/bin", GIT_DIR: "/repo/.git", GIT_INDEX_FILE: "/repo/.git/index", GIT_AUTHOR_NAME: "a" });
+    expect(env).toEqual({ PATH: "/bin", GIT_AUTHOR_NAME: "a", FORCE_COLOR: "0" });
+  });
 });
