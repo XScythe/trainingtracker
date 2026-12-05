@@ -20,8 +20,10 @@
     "test": "vitest run && jest",
     "check": "bun scripts/check.ts",
     "check:quick": "bun scripts/check.ts --quick",
+    "guards": "bun scripts/guards.ts",
+    "setup-tools": "bash scripts/setup-tools.sh",
     "factory:check": "bun test factory/scripts && bun factory/scripts/check-workflows.ts",
-    "prepare": "node scripts/install-hooks.js"
+    "prepare": "node scripts/install-hooks.js && (bash scripts/setup-tools.sh || echo 'setup-tools failed; bun run guards retries it')"
   },
   "trustedDependencies": [],
   "dependencies": {

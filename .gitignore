@@ -13,3 +13,4 @@ ios/
 *.xlsx
 backups/
 exports/
+.tools/

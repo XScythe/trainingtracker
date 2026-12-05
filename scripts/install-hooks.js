@@ -15,6 +15,15 @@ const isGeneratedByLefthook = (content, name) => content.includes("call_lefthook
 
 if (!tryRun("rev-parse", "--git-dir")) process.exit(0);
 
+// An earlier factory setup pointed this clone's own core.hooksPath at .githooks or an empty directory, which skips the hooks.
+const localHooksPath = tryRun("config", "--local", "--get", "core.hooksPath");
+if (localHooksPath) {
+  const top = run("rev-parse", "--show-toplevel");
+  const dir = path.resolve(top, localHooksPath);
+  const empty = !fs.existsSync(dir) || (fs.statSync(dir).isDirectory() && fs.readdirSync(dir).length === 0);
+  if (empty) tryRun("config", "--local", "--unset-all", "core.hooksPath");
+}
+
 const hooksPath = tryRun("config", "--get", "core.hooksPath");
 
 try {

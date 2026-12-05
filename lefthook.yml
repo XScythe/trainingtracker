@@ -8,6 +8,9 @@ pre-commit:
       run: bun run eslint --fix --no-warn-ignored {staged_files}
       stage_fixed: true
 
+    - name: secrets and repo guards
+      run: bun run guards --quick
+
 # Script jobs: lefthook skips run-command jobs whenever the checked-out HEAD has no push files,
 # which would skip pushes of branches that are not checked out.
 pre-push:

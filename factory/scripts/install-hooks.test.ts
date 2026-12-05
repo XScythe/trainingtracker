@@ -44,7 +44,8 @@ describe("install-hooks", () => {
   test("installs a reachable pre-push hook when core.hooksPath is set and empty", () => {
     const dir = makeCheckout(".githooks");
     install(dir);
-    expect(activeHook(dir)).toBe(path.join(dir, ".githooks/pre-push"));
+    expect(spawnSync("git", ["config", "--local", "--get", "core.hooksPath"], { cwd: dir, env }).status).toBe(1);
+    expect(fs.existsSync(activeHook(dir))).toBe(true);
     expect(runHook(dir).stdout).toContain("PRE_PUSH_RAN");
   });
 
