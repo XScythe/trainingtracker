@@ -1,16 +1,134 @@
 import { describe, expect, test } from "bun:test";
-import { deployState } from "./status";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deployRecord, liveState, verdict } from "./status";
+import { factoryDir } from "./lib";
 
-describe("deployState", () => {
+const ROOT = "/root/factory/workflows/trainingtracker-factory.ts";
+const tags = ["tt-review@8", "tt-review@9"];
+const link = { target: ROOT, changedMs: 1000 };
+
+describe("liveState", () => {
+  test("T3's report after the link changed, with every version of main's file, matches main", () => {
+    expect(liveState({ link, rootFile: ROOT, registered: { atMs: 2000, workflows: [...tags, "other@1"] }, expected: tags })).toStartWith(
+      "matches main",
+    );
+  });
+  test("a version main defines that T3 did not register differs", () => {
+    expect(liveState({ link, rootFile: ROOT, registered: { atMs: 2000, workflows: ["tt-review@8"] }, expected: tags })).toBe(
+      "differs from main (reported 1970-01-01T00:00:02.000Z): missing tt-review@9",
+    );
+  });
+  test("a report older than the link (a manual relink since) is unknown, not current", () => {
+    expect(
+      liveState({ link: { target: ROOT, changedMs: 5000 }, rootFile: ROOT, registered: { atMs: 2000, workflows: tags }, expected: tags }),
+    ).toStartWith("unknown");
+  });
+  test("no report in the rotated trace log is unknown", () => {
+    expect(liveState({ link, rootFile: ROOT, registered: null, expected: tags })).toStartWith("unknown");
+  });
+  test("no link, or a link to another file, is said so", () => {
+    expect(liveState({ link: null, rootFile: ROOT, registered: null, expected: tags })).toStartWith("not deployed");
+    expect(liveState({ link: { target: "/wt/x.ts", changedMs: 0 }, rootFile: ROOT, registered: null, expected: tags })).toStartWith(
+      "wrong link",
+    );
+  });
+  test("main's file that cannot be read is unknown", () => {
+    expect(liveState({ link, rootFile: ROOT, registered: { atMs: 2000, workflows: tags }, expected: { error: "git failed" } })).toStartWith(
+      "unknown",
+    );
+  });
+});
+
+describe("deployRecord", () => {
   const blobs = { checkout: "aaa", main: "bbb" };
-  test("deployed main's file is current", () => {
-    expect(deployState({ blob: "bbb", at: "t" }, blobs)).toStartWith("current");
+  test("is a dated record, whatever it says", () => {
+    expect(deployRecord({ blob: "bbb", at: "t" }, blobs)).toBe("deployed main's file at t");
+    expect(deployRecord({ blob: "aaa", at: "t" }, blobs)).toContain("main has moved on");
+    expect(deployRecord({ blob: "ccc", at: "t" }, blobs)).toContain("neither");
+    expect(deployRecord(null, blobs)).toStartWith("none");
   });
-  test("deployed the checkout's file while main moved on is behind", () => {
-    expect(deployState({ blob: "aaa", at: "t" }, blobs)).toStartWith("behind main");
+  test("is unknown when main's file could not be read or the stamp is unreadable", () => {
+    expect(deployRecord({ blob: "bbb", at: "t" }, { checkout: null, main: null })).toStartWith("unknown");
+    expect(deployRecord({ error: "bad json" }, blobs)).toStartWith("unknown");
   });
-  test("anything else is stale, and no stamp is unknown", () => {
-    expect(deployState({ blob: "ccc", at: "t" }, blobs)).toStartWith("stale");
-    expect(deployState(null, blobs)).toStartWith("unknown");
+});
+
+describe("verdict", () => {
+  const checkout = { branch: "main", clean: true, behindMain: 0 };
+  const live = "matches main: ...";
+  test("ok only when live state matches and nothing is unknown", () => {
+    expect(verdict({ live, checkout, runs: [] })).toBe("ok");
   });
+  test("a stale stamp cannot make it ok: the live state decides", () => {
+    expect(verdict({ live: "unknown: the link changed at …", checkout, runs: [] })).toStartWith("unknown");
+  });
+  test("a failed command anywhere makes it unknown", () => {
+    expect(verdict({ live, checkout, runs: "unknown: t3 workflow list failed" })).toStartWith("unknown");
+    expect(verdict({ live, checkout: { ...checkout, behindMain: "unknown: git fetch failed" }, runs: [] })).toStartWith("unknown");
+    expect(verdict({ live, checkout, runs: [{ model: "unknown: t3 thread show failed" }] })).toStartWith("unknown");
+  });
+  test("a root checkout off main is attention", () => {
+    expect(verdict({ live, checkout: { ...checkout, clean: false }, runs: [] })).toStartWith("attention");
+  });
+});
+
+describe("status.ts at the CLI boundary", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "tt-status-"));
+  const run = (bin: Record<string, string>, setupHome?: (home: string) => void) => {
+    const dir = mkdtempSync(join(scratch, "case-"));
+    const [binDir, home] = [join(dir, "bin"), join(dir, "home")];
+    mkdirSync(binDir);
+    mkdirSync(join(home, ".t3", "workflows"), { recursive: true });
+    for (const [name, script] of Object.entries(bin)) {
+      writeFileSync(join(binDir, name), `#!/bin/sh\n${script}\n`);
+      chmodSync(join(binDir, name), 0o755);
+    }
+    setupHome?.(home);
+    const result = Bun.spawnSync([process.execPath, join(factoryDir, "scripts", "status.ts")], {
+      env: { ...process.env, HOME: home, PATH: `${binDir}:${process.env.PATH}` },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(result.stderr.toString()).toBe("");
+    return JSON.parse(result.stdout.toString());
+  };
+
+  test("failing git and t3 report unknown, never an all-clear with no runs", () => {
+    const out = run({ git: 'echo "git: boom" >&2; exit 1', t3: 'echo "t3: server down" >&2; exit 1' });
+    expect(out.verdict).toStartWith("unknown");
+    expect(out.runs).toBe("unknown: t3 workflow list failed: t3: server down");
+    expect(out.checkout.branch).toStartWith("unknown");
+    expect(out.checkout.clean).toStartWith("unknown");
+    expect(out.checkout.behindMain).toStartWith("unknown");
+    expect(out.live).toStartWith("not deployed");
+  });
+
+  test("a failed detail or thread lookup marks that run's model unknown, not absent", () => {
+    const t3 = [
+      'case "$2" in',
+      `  list) echo '[{"runId":"r1","workflow":"tt-review","version":9,"title":"a","status":"waiting"},{"runId":"r2","workflow":"tt-review","version":9,"title":"b","status":"running"}]';;`,
+      `  show) if [ "$1" = thread ]; then echo "no thread" >&2; exit 1; fi; if [ "$3" = r1 ]; then echo "gone" >&2; exit 1; fi; echo '{"steps":[{"kind":"agent","status":"running","threadId":"t1"}]}';;`,
+      "esac",
+    ].join("\n");
+    const out = run({ git: "exit 1", t3 });
+    expect(out.runs.map((r: { model: string }) => r.model)).toEqual([
+      "unknown: t3 workflow show failed: gone",
+      "unknown: t3 thread show failed: no thread",
+    ]);
+    expect(out.verdict).toStartWith("unknown");
+  });
+
+  test("a stale stamp beside a link changed after it is reported as a record, with live state unknown", () => {
+    const out = run({ git: "exit 1", t3: "echo '[]'" }, (home) => {
+      writeFileSync(join(home, ".t3", "tt-deployed.json"), JSON.stringify({ blob: "bbb", at: "2026-01-01T00:00:00Z" }));
+      symlinkSync("/elsewhere/trainingtracker-factory.ts", join(home, ".t3", "workflows", "trainingtracker-factory.ts"));
+    });
+    expect(out.lastVerifiedDeploy).toStartWith("unknown: deployed 2026-01-01T00:00:00Z");
+    expect(out.live).toStartWith("wrong link");
+    expect(out.verdict).not.toBe("ok");
+  });
+
+  test("cleanup", () => rmSync(scratch, { recursive: true, force: true }));
 });
