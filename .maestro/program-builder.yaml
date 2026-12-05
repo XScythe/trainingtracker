@@ -22,6 +22,35 @@ appId: app.trainingtracker
 - tapOn: "Add Workout Template"
 - assertVisible: "Lower A"
 - takeScreenshot: program-builder
+# Two Exercise Slots in Upper A, picked from the library the active Gym Profile supports.
+- tapOn: "Exercises Upper A"
+- extendedWaitUntil:
+    visible: "No Exercise Slots yet."
+    timeout: 15000
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Barbell Bench Press - Medium"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "exercise-slot-name"
+    timeout: 15000
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Pullups"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- assertVisible: "Barbell Bench Press - Medium Grip"
+- assertVisible: "Pullups"
+# Strength, intermediate: 3-8 reps; rest 3-5 min, midpoint 4 min.
+- assertVisible: "3 × 3–8 reps · rest 4:00"
+- takeScreenshot: exercise-slots
+- back
 - back
 - back
 - extendedWaitUntil:

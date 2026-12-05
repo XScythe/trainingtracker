@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayToKg, isWeightUnit, kgToDisplay } from "./units";
+import { displayToKg, formatWeight, isWeightUnit, kgToDisplay } from "./units";
 
 describe("weight unit conversion", () => {
   it("leaves kg unchanged", () => {
@@ -18,6 +18,13 @@ describe("weight unit conversion", () => {
 
   it("round-trips", () => {
     expect(displayToKg(kgToDisplay(82.5, "lb"), "lb")).toBeCloseTo(82.5, 10);
+  });
+
+  it("formats stored kg in the user's unit to one decimal place", () => {
+    expect(formatWeight(61.23496, "lb")).toBe("135");
+    expect(formatWeight(61.23496, "kg")).toBe("61.2");
+    expect(formatWeight(20, "lb")).toBe("44.1");
+    expect(formatWeight(0, "kg")).toBe("0");
   });
 
   it("recognises weight units", () => {

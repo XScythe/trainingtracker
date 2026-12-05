@@ -15,3 +15,8 @@ export function kgToDisplay(kg: number, unit: WeightUnit): number {
 export function displayToKg(value: number, unit: WeightUnit): number {
   return unit === "kg" ? value : value / LB_PER_KG;
 }
+
+/** Stored kg as the user reads it: in their unit, to one decimal place, without trailing zeros. */
+export function formatWeight(kg: number, unit: WeightUnit): string {
+  return String(Math.round(kgToDisplay(kg, unit) * 10) / 10);
+}

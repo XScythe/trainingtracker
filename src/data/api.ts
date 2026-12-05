@@ -5,8 +5,16 @@ import bundledExercises from "../../assets/free-exercise-db/exercises.json";
 import { alternativesFor, type Alternatives } from "../domain/alternatives";
 import type { GymProfile, GymProfileSettings } from "../domain/gym-profile";
 import enrichments from "../../assets/exercise-enrichment.json";
-import type { ExerciseEnrichment } from "../domain/exercise-enrichment";
-import { asc, desc, eq, isNotNull, max, sql } from "drizzle-orm";
+import type { ExerciseEnrichment, LoadType } from "../domain/exercise-enrichment";
+import {
+  defaultSetPrescription,
+  followLoadType,
+  measureFor,
+  setPrescriptionProblems,
+  type SetPrescription,
+} from "../domain/set-prescription";
+import type { TrainingExperience } from "../domain/goal-profile-targets";
+import { asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
 import {
   applyMetadata,
@@ -61,6 +69,30 @@ export interface WorkoutTemplate {
   programId: string;
   name: string;
 }
+
+export interface ExerciseSlot extends SetPrescription {
+  id: string;
+  workoutTemplateId: string;
+  exerciseId: string;
+  /** The Exercise's current name; null if the Exercise no longer exists. */
+  exerciseName: string | null;
+  /** The Exercise's current Load Type; null if the Exercise no longer exists. The Set Prescription follows it. */
+  loadType: LoadType | null;
+  /**
+   * The Load Type the saved Set Prescription was written for. When it differs from `loadType`, the
+   * targets that no longer mean the same thing are shown as new defaults until the slot is saved again.
+   */
+  prescribedFor: LoadType;
+}
+
+/** A Set Prescription as edited: its measure follows the Exercise's current Load Type. */
+export type SetPrescriptionInput = Omit<SetPrescription, "measure">;
+
+/**
+ * The Training Experience whose Goal Profile targets new Exercise Slots start from. The app does
+ * not record the user's Training Experience yet, so the middle column of the approved tables applies.
+ */
+const TRAINING_EXPERIENCE: TrainingExperience = "intermediate";
 
 interface NextUp {
   program: Program;
@@ -119,6 +151,17 @@ export interface AppDataApi {
   /** Copies everything the Workout Template holds into a new one right after it. */
   duplicateWorkoutTemplate(id: string): WorkoutTemplate;
   deleteWorkoutTemplate(id: string): void;
+  getWorkoutTemplate(id: string): WorkoutTemplate | null;
+  /** A Workout Template's Exercise Slots in order. */
+  listExerciseSlots(workoutTemplateId: string): ExerciseSlot[];
+  /** Appends an Exercise Slot whose Set Prescription starts from the Program's Goal Profile; never for an Excluded Exercise. */
+  addExerciseSlot(workoutTemplateId: string, exerciseId: string): ExerciseSlot;
+  updateSetPrescription(id: string, prescription: SetPrescriptionInput): void;
+  /** `orderedIds` must hold each of the Workout Template's Exercise Slots exactly once. */
+  reorderExerciseSlots(workoutTemplateId: string, orderedIds: string[]): void;
+  /** Copies the Exercise Slot with its Set Prescription right after it. */
+  duplicateExerciseSlot(id: string): ExerciseSlot;
+  deleteExerciseSlot(id: string): void;
   /** The active Program's Next Up, from the Workout Templates past Sessions followed; null without an active Program. */
   getNextUp(): NextUp | null;
 }
@@ -193,6 +236,20 @@ const toWorkoutTemplate = ({ id, programId, name }: typeof schema.workoutTemplat
   programId,
   name,
 });
+
+/** Checks that `orderedIds` lists each of `current` exactly once. */
+function assertSameItems(orderedIds: readonly string[], current: readonly string[], what: string) {
+  const same =
+    orderedIds.length === current.length && new Set(orderedIds).size === current.length && orderedIds.every((id) => current.includes(id));
+  if (!same) throw new RangeError(`a new order must list each of the ${what} once`);
+}
+
+function validSetPrescription(prescription: SetPrescription): SetPrescription {
+  const problems = setPrescriptionProblems(prescription);
+  if (problems.length > 0) throw new RangeError(`invalid Set Prescription: ${problems.join(", ")}`);
+  const { sets, measure, min, max: top, rir, restSeconds, loadKg } = prescription;
+  return { sets, measure, min, max: top, rir, restSeconds, loadKg };
+}
 
 function validMetadata(m: ExerciseMetadata): ExerciseMetadata {
   const problems = metadataProblems(m);
@@ -325,6 +382,52 @@ export function createAppDataApi(
         .returning()
         .get(),
     );
+  type ExerciseSlotRow = typeof schema.exerciseSlots.$inferSelect;
+  const goalProfileOf = (workoutTemplateId: string) => findProgram(findWorkoutTemplate(workoutTemplateId).programId).goalProfile;
+  const toExerciseSlots = (rows: ExerciseSlotRow[]): ExerciseSlot[] => {
+    const exercises = new Map(allExercises().map((e) => [e.id, e]));
+    return rows.map(({ id, workoutTemplateId, exerciseId, prescribedFor, sets, targetMin, targetMax, rir, restSeconds, loadKg }) => {
+      const exercise = exercises.get(exerciseId);
+      const saved = { sets, measure: measureFor(prescribedFor), min: targetMin, max: targetMax, rir, restSeconds, loadKg };
+      const prescription = exercise
+        ? followLoadType(saved, prescribedFor, exercise.loadType, goalProfileOf(workoutTemplateId), TRAINING_EXPERIENCE)
+        : saved;
+      return {
+        id,
+        workoutTemplateId,
+        exerciseId,
+        exerciseName: exercise?.name ?? null,
+        loadType: exercise?.loadType ?? null,
+        prescribedFor,
+        ...prescription,
+      };
+    });
+  };
+  const exerciseSlotRows = (workoutTemplateId: string, from: Pick<AppDatabase, "select"> = db) =>
+    from
+      .select()
+      .from(schema.exerciseSlots)
+      .where(eq(schema.exerciseSlots.workoutTemplateId, workoutTemplateId))
+      .orderBy(asc(schema.exerciseSlots.position))
+      .all();
+  const findExerciseSlot = (id: string) => {
+    const row = db.select().from(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, id)).get();
+    if (!row) throw new RangeError(`no Exercise Slot ${id}`);
+    return row;
+  };
+  const slotValues = ({ min: targetMin, max: targetMax, measure: _measure, ...rest }: SetPrescription, prescribedFor: LoadType) => ({
+    ...rest,
+    prescribedFor,
+    targetMin,
+    targetMax,
+  });
+  type ExerciseSlotContent = Omit<typeof schema.exerciseSlots.$inferInsert, "id">;
+  const insertExerciseSlot = (content: ExerciseSlotContent, into: Pick<AppDatabase, "insert"> = db) =>
+    into
+      .insert(schema.exerciseSlots)
+      .values({ ...content, id: randomUuid() })
+      .returning()
+      .get();
   return {
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
@@ -348,6 +451,9 @@ export function createAppDataApi(
     deleteProgram(id) {
       findProgram(id);
       db.transaction((tx) => {
+        const templateIds = listWorkoutTemplates(id).map((t) => t.id);
+        if (templateIds.length > 0)
+          tx.delete(schema.exerciseSlots).where(inArray(schema.exerciseSlots.workoutTemplateId, templateIds)).run();
         tx.delete(schema.workoutTemplates).where(eq(schema.workoutTemplates.programId, id)).run();
         tx.delete(schema.programs).where(eq(schema.programs.id, id)).run();
       });
@@ -376,12 +482,11 @@ export function createAppDataApi(
       db.update(schema.workoutTemplates).set({ name: valid }).where(eq(schema.workoutTemplates.id, id)).run();
     },
     reorderWorkoutTemplates(programId, orderedIds) {
-      const current = listWorkoutTemplates(programId).map((t) => t.id);
-      const same =
-        orderedIds.length === current.length &&
-        new Set(orderedIds).size === current.length &&
-        orderedIds.every((id) => current.includes(id));
-      if (!same) throw new RangeError("a new order must list each of the Program's Workout Templates once");
+      assertSameItems(
+        orderedIds,
+        listWorkoutTemplates(programId).map((t) => t.id),
+        "Program's Workout Templates",
+      );
       db.transaction((tx) => {
         for (const [position, id] of orderedIds.entries()) {
           tx.update(schema.workoutTemplates).set({ position }).where(eq(schema.workoutTemplates.id, id)).run();
@@ -400,12 +505,77 @@ export function createAppDataApi(
             .where(eq(schema.workoutTemplates.id, siblingId))
             .run();
         }
-        return insertWorkoutTemplateAt(content, at, tx);
+        const copy = insertWorkoutTemplateAt(content, at, tx);
+        for (const { id: _slotId, ...slot } of exerciseSlotRows(id, tx)) insertExerciseSlot({ ...slot, workoutTemplateId: copy.id }, tx);
+        return copy;
       });
     },
     deleteWorkoutTemplate(id) {
       findWorkoutTemplate(id);
-      db.delete(schema.workoutTemplates).where(eq(schema.workoutTemplates.id, id)).run();
+      db.transaction((tx) => {
+        tx.delete(schema.exerciseSlots).where(eq(schema.exerciseSlots.workoutTemplateId, id)).run();
+        tx.delete(schema.workoutTemplates).where(eq(schema.workoutTemplates.id, id)).run();
+      });
+    },
+    getWorkoutTemplate(id) {
+      const row = db.select().from(schema.workoutTemplates).where(eq(schema.workoutTemplates.id, id)).get();
+      return row ? toWorkoutTemplate(row) : null;
+    },
+    listExerciseSlots: (workoutTemplateId) => toExerciseSlots(exerciseSlotRows(workoutTemplateId)),
+    addExerciseSlot(workoutTemplateId, exerciseId) {
+      const template = findWorkoutTemplate(workoutTemplateId);
+      const exercise = findExercise(exerciseId);
+      if (exercise.excluded) throw new RangeError(`an Excluded Exercise is never added: ${exerciseId}`);
+      const prescription = defaultSetPrescription(findProgram(template.programId).goalProfile, exercise.loadType, TRAINING_EXPERIENCE);
+      const last = db
+        .select({ position: max(schema.exerciseSlots.position) })
+        .from(schema.exerciseSlots)
+        .where(eq(schema.exerciseSlots.workoutTemplateId, workoutTemplateId))
+        .get();
+      const row = insertExerciseSlot({
+        workoutTemplateId,
+        exerciseId,
+        position: (last?.position ?? -1) + 1,
+        ...slotValues(prescription, exercise.loadType),
+      });
+      return toExerciseSlots([row])[0];
+    },
+    updateSetPrescription(id, prescription) {
+      const { exerciseId, prescribedFor } = findExerciseSlot(id);
+      const loadType = allExercises().find((e) => e.id === exerciseId)?.loadType ?? prescribedFor;
+      const values = slotValues(validSetPrescription({ ...prescription, measure: measureFor(loadType) }), loadType);
+      db.update(schema.exerciseSlots).set(values).where(eq(schema.exerciseSlots.id, id)).run();
+    },
+    reorderExerciseSlots(workoutTemplateId, orderedIds) {
+      assertSameItems(
+        orderedIds,
+        exerciseSlotRows(workoutTemplateId).map((s) => s.id),
+        "Workout Template's Exercise Slots",
+      );
+      db.transaction((tx) => {
+        for (const [position, id] of orderedIds.entries()) {
+          tx.update(schema.exerciseSlots).set({ position }).where(eq(schema.exerciseSlots.id, id)).run();
+        }
+      });
+    },
+    duplicateExerciseSlot(id) {
+      const { id: _id, ...content } = findExerciseSlot(id);
+      const siblings = exerciseSlotRows(content.workoutTemplateId).map((s) => s.id);
+      const at = siblings.indexOf(id) + 1;
+      const row = db.transaction((tx) => {
+        for (const [index, siblingId] of siblings.entries()) {
+          tx.update(schema.exerciseSlots)
+            .set({ position: index < at ? index : index + 1 })
+            .where(eq(schema.exerciseSlots.id, siblingId))
+            .run();
+        }
+        return insertExerciseSlot({ ...content, position: at }, tx);
+      });
+      return toExerciseSlots([row])[0];
+    },
+    deleteExerciseSlot(id) {
+      findExerciseSlot(id);
+      db.delete(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, id)).run();
     },
     getNextUp() {
       const program = getActiveProgram();

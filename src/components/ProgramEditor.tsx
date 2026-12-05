@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
 import type { Program, WorkoutTemplate } from "../data/api";
@@ -8,6 +9,7 @@ import { ProgramForm } from "./ProgramForm";
 /** Edits a Program's name and Goal Profile and its ordered Workout Templates. */
 export function ProgramEditor({ program }: { program: Program }) {
   const api = useAppData();
+  const router = useRouter();
   const [templates, setTemplates] = useState(() => api.listWorkoutTemplates(program.id));
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -46,6 +48,11 @@ export function ProgramEditor({ program }: { program: Program }) {
           {template.name}
         </Text>
         <View className="flex-row flex-wrap">
+          <Action
+            label="Exercises"
+            name={template.name}
+            onPress={() => router.push({ pathname: "/workout-templates/[id]", params: { id: template.id } })}
+          />
           <Action label="Move up" name={template.name} disabled={index === 0} onPress={() => move(index, -1)} />
           <Action label="Move down" name={template.name} disabled={index === templates.length - 1} onPress={() => move(index, 1)} />
           <Action label="Rename" name={template.name} onPress={() => setRenaming({ id: template.id, name: template.name })} />

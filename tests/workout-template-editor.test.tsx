@@ -1,0 +1,343 @@
+import { Stack } from "expo-router";
+import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { BackHandler } from "react-native";
+import EditProgramRoute from "../app/programs/[id]";
+import AddExerciseRoute from "../app/workout-templates/[id]/add-exercise";
+import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import { AppDataProvider } from "../src/components/AppDataProvider";
+import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
+import { openTestDatabase } from "../src/data/testing";
+import { LOAD_TYPES, type LoadType } from "../src/domain/exercise-enrichment";
+import { presetSettings } from "../src/domain/gym-profile";
+import type { GoalProfile } from "../src/domain/program";
+
+jest.setTimeout(60000);
+
+const exercise = (name: string, equipment: string, loadType: LoadType = "external"): BundledExercise => ({
+  id: name.replaceAll(" ", "_"),
+  name,
+  equipment,
+  level: null,
+  category: "strength",
+  primaryMuscles: ["chest"],
+  secondaryMuscles: [],
+  instructions: ["Move."],
+  movementPattern: "horizontal push",
+  equipmentCategories: [],
+  loadType,
+  unilateral: false,
+  cues: [],
+});
+const library = () => [
+  exercise("Barbell Bench Press", "barbell"),
+  exercise("Dumbbell Bench Press", "dumbbell"),
+  exercise("Dumbbell Fly", "dumbbell"),
+  exercise("Plank", "body only", "time"),
+  exercise("Rowing Stationary", "machine", "distance"),
+  exercise("Weighted Dip", "body only", "bodyweight"),
+];
+
+/** A Program with one Workout Template, with Home dumbbells active. */
+const setup = (goalProfile: GoalProfile = "Hypertrophy", exercises = library()) => {
+  const api = createAppDataApi(openTestDatabase(), exercises);
+  api.createGymProfile(presetSettings("home-dumbbells"));
+  const program = api.createProgram({ name: "Upper Lower", goalProfile });
+  const template = api.addWorkoutTemplate(program.id, "Upper A");
+  return { api, program, template };
+};
+
+/** The app's real routes under a Stack, opened at `url`, so navigation and Back behave as on the phone. */
+const openAt = async (api: AppDataApi, url: string) => {
+  const Layout = () => (
+    <AppDataProvider api={api}>
+      <Stack />
+    </AppDataProvider>
+  );
+  return renderRouter(
+    {
+      _layout: Layout,
+      "programs/[id]": EditProgramRoute,
+      "workout-templates/[id]/index": EditWorkoutTemplateRoute,
+      "workout-templates/[id]/add-exercise": AddExerciseRoute,
+    },
+    { initialUrl: url },
+  );
+};
+/** Opens the Workout Template from its Program, as the user does, so Back has somewhere to leave to. */
+const openTemplate = async (api: AppDataApi, programId: string, templateName = "Upper A") => {
+  await openAt(api, `/programs/${programId}`);
+  await fireEvent.press(screen.getByRole("button", { name: `Exercises ${templateName}` }));
+};
+
+/** Checks that `elements` show `texts`, in order and nothing else. */
+const expectTexts = (elements: ReturnType<typeof screen.queryAllByTestId>, texts: string[]) => {
+  expect(elements).toHaveLength(texts.length);
+  for (const [i, text] of texts.entries()) expect(elements[i]).toHaveTextContent(text, { exact: true });
+};
+const expectPicker = (names: string[]) => {
+  const items = screen.queryAllByTestId("picker-exercise");
+  expect(items).toHaveLength(names.length);
+  for (const [i, name] of names.entries()) expect(items[i]).toHaveAccessibleName(name);
+};
+/** Checks the Exercise Slots on screen, top to bottom, by the Exercise and Set Prescription each shows. */
+const expectSlots = (rows: string[]) => {
+  expectTexts(
+    screen.queryAllByTestId("exercise-slot-name"),
+    rows.map((r) => r.split(": ")[0]),
+  );
+  expectTexts(
+    screen.queryAllByTestId("exercise-slot-prescription"),
+    rows.map((r) => r.split(": ")[1]),
+  );
+};
+const addSlot = async (name: string) => {
+  await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
+  await fireEvent.press(screen.getByRole("button", { name: `Add ${name}` }));
+};
+
+type BackListener = Parameters<typeof BackHandler.addEventListener>[1];
+/** Presses Android's system Back: the listeners registered last run first, until one handles it. */
+const pressSystemBack = (listeners: BackListener[]) => {
+  for (const listener of listeners.toReversed()) if (listener({ type: "hardwareBackPress", timeStamp: Date.now() })) return;
+  throw new Error("nothing handled system Back");
+};
+
+describe("Exercise picker", () => {
+  it("offers what the active Gym Profile supports, everything with show all, and never Excluded Exercises", async () => {
+    const { api, template } = setup();
+    api.excludeExercise("Dumbbell_Fly");
+    await openAt(api, `/workout-templates/${template.id}`);
+    await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
+    expect(screen).toHavePathname(`/workout-templates/${template.id}/add-exercise`);
+    expectPicker(["Add Dumbbell Bench Press", "Add Plank", "Add Weighted Dip"]);
+    await fireEvent(screen.getByLabelText("Show all exercises"), "valueChange", true);
+    expectPicker(["Add Barbell Bench Press", "Add Dumbbell Bench Press", "Add Plank", "Add Rowing Stationary", "Add Weighted Dip"]);
+    await fireEvent.changeText(screen.getByLabelText("Search exercises"), "bench");
+    expectPicker(["Add Barbell Bench Press", "Add Dumbbell Bench Press"]);
+  });
+
+  it("adds the picked Exercise as a slot with the Goal Profile's defaults, or closes on Cancel", async () => {
+    const { api, program, template } = setup("Strength");
+    await openTemplate(api, program.id);
+    expect(screen.getByText("No Exercise Slots yet.")).toBeTruthy();
+    await addSlot("Dumbbell Bench Press");
+    expect(screen).toHavePathname(`/workout-templates/${template.id}`);
+    // Strength, intermediate: 3-8 reps; rest 3-5 min, midpoint 4 min.
+    expectSlots(["Dumbbell Bench Press: 3 × 3–8 reps · rest 4:00"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen).toHavePathname(`/workout-templates/${template.id}`);
+    expectSlots(["Dumbbell Bench Press: 3 × 3–8 reps · rest 4:00"]);
+    expect(api.listExerciseSlots(template.id)).toHaveLength(1);
+  });
+
+  it("closes on the stack's Back, as Cancel does, and the template's Back then leaves to the Program", async () => {
+    const { api, program, template } = setup();
+    await openTemplate(api, program.id);
+    await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
+    await testRouter.back(`/workout-templates/${template.id}`);
+    expect(screen.queryByTestId("picker-exercise")).toBeNull();
+    expect(screen.getByText("No Exercise Slots yet.")).toBeTruthy();
+    await addSlot("Plank");
+    expectSlots(["Plank: 3 × 30–60 s · rest 2:30"]);
+    await testRouter.back(`/programs/${program.id}`);
+  });
+
+  it("closes on Android's system Back, as Cancel does, without adding a slot", async () => {
+    // React Navigation listens for system Back through BackHandler; record its listeners to press it.
+    const listeners: BackListener[] = [];
+    jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, listener) => {
+      listeners.push(listener);
+      return { remove: () => void listeners.splice(listeners.indexOf(listener), 1) };
+    });
+    const { api, program, template } = setup();
+    await openTemplate(api, program.id);
+    await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
+    await fireEvent.changeText(screen.getByLabelText("Search exercises"), "plank");
+    await act(async () => pressSystemBack(listeners));
+    expect(screen).toHavePathname(`/workout-templates/${template.id}`);
+    expect(screen.queryByTestId("picker-exercise")).toBeNull();
+    expect(api.listExerciseSlots(template.id)).toEqual([]);
+    await act(async () => pressSystemBack(listeners));
+    expect(screen).toHavePathname(`/programs/${program.id}`);
+  });
+});
+
+describe("Workout Template editor", () => {
+  it("reorders, duplicates and deletes Exercise Slots", async () => {
+    const { api, program, template } = setup();
+    await openTemplate(api, program.id);
+    expect(screen.getByText("Upper A")).toBeTruthy();
+    await addSlot("Dumbbell Bench Press");
+    await addSlot("Plank");
+    const bench = "Dumbbell Bench Press: 3 × 6–15 reps · rest 2:30";
+    const plank = "Plank: 3 × 30–60 s · rest 2:30";
+    expectSlots([bench, plank]);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Move down Dumbbell Bench Press" }));
+    expectSlots([plank, bench]);
+    await fireEvent.press(screen.getByRole("button", { name: "Move up Dumbbell Bench Press" }));
+    expectSlots([bench, plank]);
+    expect(screen.getByRole("button", { name: "Move up Dumbbell Bench Press", disabled: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Move down Plank", disabled: true })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Duplicate Plank" }));
+    expectSlots([bench, plank, plank]);
+    await fireEvent.press(screen.getAllByRole("button", { name: "Delete Plank" })[0]);
+    await fireEvent.press(screen.getByRole("button", { name: "Delete Dumbbell Bench Press" }));
+    expectSlots([plank]);
+    expect(api.listExerciseSlots(template.id).map((s) => s.exerciseName)).toEqual(["Plank"]);
+  });
+
+  it("edits sets, rep range, target RIR, rest and load, in the user's unit and stored in kg", async () => {
+    const { api, template } = setup();
+    api.setWeightUnit("lb");
+    api.addExerciseSlot(template.id, "Dumbbell_Bench_Press");
+    await openAt(api, `/workout-templates/${template.id}`);
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Dumbbell Bench Press" }));
+    await fireEvent.changeText(screen.getByLabelText("Sets"), "4");
+    await fireEvent.changeText(screen.getByLabelText("Min reps"), "8");
+    await fireEvent.changeText(screen.getByLabelText("Max reps"), "12");
+    await fireEvent.changeText(screen.getByLabelText("Target RIR"), "2");
+    await fireEvent.changeText(screen.getByLabelText("Rest (seconds)"), "90");
+    await fireEvent.changeText(screen.getByLabelText("Target load (lb)"), "135");
+    await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
+    expectSlots(["Dumbbell Bench Press: 4 × 8–12 reps · RIR 2 · rest 1:30 · 135 lb"]);
+    const [slot] = api.listExerciseSlots(template.id);
+    expect(slot).toMatchObject({ sets: 4, min: 8, max: 12, rir: 2, restSeconds: 90 });
+    // 135 lb = 61.235 kg.
+    expect(slot.loadKg).toBeCloseTo(61.235, 3);
+
+    api.setWeightUnit("kg");
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Dumbbell Bench Press" }));
+    expect(screen.getByLabelText("Target load (kg)")).toHaveDisplayValue("61.2");
+  });
+
+  it("blocks saving a minimum above the maximum and clears optional fields", async () => {
+    const { api, template } = setup();
+    const slot = api.addExerciseSlot(template.id, "Dumbbell_Bench_Press");
+    api.updateSetPrescription(slot.id, { ...slot, rir: 1, loadKg: 20 });
+    await openAt(api, `/workout-templates/${template.id}`);
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Dumbbell Bench Press" }));
+    await fireEvent.changeText(screen.getByLabelText("Min reps"), "16");
+    expect(screen.getByText("min reps must not exceed max reps")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save Set Prescription", disabled: true })).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Min reps"), "10");
+    await fireEvent.changeText(screen.getByLabelText("Target RIR"), "");
+    await fireEvent.changeText(screen.getByLabelText("Target load (kg)"), "");
+    await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
+    expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ min: 10, max: 15, rir: null, loadKg: null });
+  });
+
+  it("cancels an edit", async () => {
+    const { api, template } = setup();
+    api.addExerciseSlot(template.id, "Dumbbell_Bench_Press");
+    await openAt(api, `/workout-templates/${template.id}`);
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Dumbbell Bench Press" }));
+    await fireEvent.changeText(screen.getByLabelText("Sets"), "");
+    expect(screen.getByRole("button", { name: "Save Set Prescription", disabled: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(api.listExerciseSlots(template.id)[0].sets).toBe(3);
+    expectSlots(["Dumbbell Bench Press: 3 × 6–15 reps · rest 2:30"]);
+  });
+
+  it("gives time-held Exercises seconds fields and distance Exercises km fields, without load", async () => {
+    const { api, template } = setup();
+    api.addExerciseSlot(template.id, "Plank");
+    api.addExerciseSlot(template.id, "Rowing_Stationary");
+    await openAt(api, `/workout-templates/${template.id}`);
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Plank" }));
+    expect(screen.getByLabelText("Min seconds")).toBeTruthy();
+    expect(screen.queryByLabelText("Min reps")).toBeNull();
+    expect(screen.queryByLabelText(/load|Assistance/)).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Max seconds"), "45");
+    await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Rowing Stationary" }));
+    await fireEvent.changeText(screen.getByLabelText("Min km"), "0.5");
+    await fireEvent.changeText(screen.getByLabelText("Max km"), "1.5");
+    await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
+    expectSlots(["Plank: 3 × 30–45 s · rest 2:30", "Rowing Stationary: 3 × 0.5–1.5 km · rest 2:30"]);
+  });
+
+  it("labels a bodyweight Exercise's load as added load", async () => {
+    const { api, template } = setup();
+    api.addExerciseSlot(template.id, "Weighted_Dip");
+    await openAt(api, `/workout-templates/${template.id}`);
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Weighted Dip" }));
+    await fireEvent.changeText(screen.getByLabelText("Added load (kg)"), "10");
+    await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
+    expectSlots(["Weighted Dip: 3 × 6–15 reps · rest 2:30 · +10 kg"]);
+    expect(api.listExerciseSlots(template.id)[0].loadKg).toBe(10);
+  });
+
+  it("keeps showing and editing a slot's saved load when its Exercise is gone from the library", async () => {
+    const db = openTestDatabase();
+    const before = createAppDataApi(db, [exercise("Weighted Dip", "body only", "bodyweight")]);
+    const template = before.addWorkoutTemplate(before.createProgram({ name: "P", goalProfile: "Hypertrophy" }).id, "Upper A");
+    const slot = before.addExerciseSlot(template.id, "Weighted_Dip");
+    before.updateSetPrescription(slot.id, { ...slot, loadKg: 12.5 });
+    await openAt(createAppDataApi(db, []), `/workout-templates/${template.id}`);
+    expectSlots(["Weighted_Dip: 3 × 6–15 reps · rest 2:30 · +12.5 kg"]);
+    expect(screen.queryByText(/Load Type changed/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Weighted_Dip" }));
+    expect(screen.getByLabelText("Added load (kg)")).toHaveDisplayValue("12.5");
+  });
+
+  it("reports an unknown Workout Template", async () => {
+    await openAt(createAppDataApi(openTestDatabase(), []), "/workout-templates/nope");
+    expect(screen.getByText("Workout Template not found.")).toBeTruthy();
+  });
+
+  it("opens from the Program editor", async () => {
+    const { api, program, template } = setup();
+    await openTemplate(api, program.id);
+    expect(screen).toHavePathname(`/workout-templates/${template.id}`);
+    expect(screen.getByText("No Exercise Slots yet.")).toBeTruthy();
+  });
+});
+
+const MEASURE_UNIT = { reps: "reps", seconds: "s", km: "km" } as const;
+const measureOf = (loadType: LoadType) => (loadType === "time" ? "seconds" : loadType === "distance" ? "km" : "reps");
+const LOAD_FIELD: Partial<Record<LoadType, string>> = { external: "Target load", bodyweight: "Added load", assisted: "Assistance" };
+/** Hypertrophy, intermediate defaults: 6-15 reps, and the editorial 30-60 s and 1-2 km. */
+const DEFAULT_RANGE = { reps: "6–15", seconds: "30–60", km: "1–2" } as const;
+
+/** Checks the form's fields whose label matches `label`: their labels and values, in order. */
+const expectFields = (label: RegExp, names: string[], values: string[]) => {
+  const fields = screen.queryAllByLabelText(label);
+  expect(fields).toHaveLength(names.length);
+  for (const [i, field] of fields.entries()) {
+    expect(field).toHaveAccessibleName(names[i]);
+    expect(field).toHaveDisplayValue(values[i]);
+  }
+};
+
+describe("an Exercise Slot whose Exercise changes Load Type", () => {
+  const transitions = LOAD_TYPES.flatMap((from) => LOAD_TYPES.filter((to) => to !== from).map((to) => [from, to] as const));
+
+  it.each(transitions)("%s to %s: shows and edits the targets in the new Load Type's terms", async (from, to) => {
+    const { api, template } = setup("Hypertrophy", [exercise("Sled", "machine", from)]);
+    const slot = api.addExerciseSlot(template.id, "Sled");
+    const fromMeasure = measureOf(from);
+    const toMeasure = measureOf(to);
+    api.updateSetPrescription(slot.id, { sets: 5, min: 20, max: 25, rir: 1, restSeconds: 200, loadKg: fromMeasure === "reps" ? 40 : null });
+    const metadata = api.getExercise("Sled")!;
+    api.updateExercise("Sled", { ...metadata, loadType: to });
+    await openAt(api, `/workout-templates/${template.id}`);
+
+    const range = fromMeasure === toMeasure ? "20–25" : DEFAULT_RANGE[toMeasure];
+    expectSlots([`Sled: 5 × ${range} ${MEASURE_UNIT[toMeasure]} · RIR 1 · rest 3:20`]);
+    expect(screen.getByText(`Load Type changed from ${from} to ${to}: check this Set Prescription.`)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Sled" }));
+    // Only the new measure's range fields, holding the targets shown above.
+    expectFields(/^M(in|ax) /, [`Min ${toMeasure}`, `Max ${toMeasure}`], range.split("–"));
+    // Only the new Load Type's load field, if it has one, and empty: the old load meant something else.
+    const loadField = LOAD_FIELD[to];
+    expectFields(/\(kg\)$/, loadField ? [`${loadField} (kg)`] : [], loadField ? [""] : []);
+    await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
+    expect(screen.queryByText(/Load Type changed/)).toBeNull();
+    expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ prescribedFor: to, loadKg: null });
+  });
+});

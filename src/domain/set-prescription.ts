@@ -1,0 +1,96 @@
+import type { LoadType } from "./exercise-enrichment";
+import { GOAL_PROFILE_TARGETS, type TrainingExperience } from "./goal-profile-targets";
+import type { GoalProfile } from "./program";
+
+/** What one set of an Exercise Slot counts, following its Exercise's Load Type. Stored in seconds and km. */
+export type Measure = "reps" | "seconds" | "km";
+
+const MEASURES: readonly Measure[] = ["reps", "seconds", "km"];
+
+/** The target for an Exercise Slot: number of sets, a range of reps (or seconds, or km), target RIR and rest. */
+export interface SetPrescription {
+  sets: number;
+  measure: Measure;
+  /** Bottom of the range, in the measure. */
+  min: number;
+  /** Top of the range, in the measure. */
+  max: number;
+  /** Target RIR, 0-5; null when the slot sets none. */
+  rir: number | null;
+  restSeconds: number;
+  /** Optional target load in kg (added or assisted load for bodyweight Exercises); null when the slot sets none. */
+  loadKg: number | null;
+}
+
+export function measureFor(loadType: LoadType): Measure {
+  switch (loadType) {
+    case "time":
+      return "seconds";
+    case "distance":
+      return "km";
+    case "external":
+    case "bodyweight":
+    case "assisted":
+      return "reps";
+  }
+}
+
+/**
+ * Starting ranges for time-held and distance Exercises, which the Goal Profile tables give no
+ * numbers for [editorial]: the user edits them per slot.
+ */
+const NON_REP_DEFAULTS: Record<Exclude<Measure, "reps">, readonly [min: number, max: number]> = {
+  seconds: [30, 60],
+  km: [1, 2],
+};
+
+const DEFAULT_SETS = 3;
+
+/** The midpoint of a range of minutes, in seconds, to the nearest 15 s. */
+const restFrom = ([min, max]: readonly [number, number]) => Math.round(((min + max) / 2) * 4) * 15;
+
+/** A new Exercise Slot's Set Prescription: the Goal Profile's rep range and rest for the Training Experience. */
+export function defaultSetPrescription(goal: GoalProfile, loadType: LoadType, experience: TrainingExperience): SetPrescription {
+  const targets = GOAL_PROFILE_TARGETS[goal];
+  const measure = measureFor(loadType);
+  const [min, max] = measure === "reps" ? targets.reps.range[experience] : NON_REP_DEFAULTS[measure];
+  return { sets: DEFAULT_SETS, measure, min, max, rir: null, restSeconds: restFrom(targets.restMinutes.range[experience]), loadKg: null };
+}
+
+const isWhole = (n: number, from: number) => Number.isInteger(n) && n >= from;
+
+/** Why a Set Prescription cannot be saved; empty when it can. */
+export function setPrescriptionProblems(p: SetPrescription): string[] {
+  if (!MEASURES.includes(p.measure)) return [`unknown measure: ${p.measure}`];
+  const problems: string[] = [];
+  if (!isWhole(p.sets, 1)) problems.push("sets must be a whole number from 1");
+  if (p.measure === "km") {
+    if (!(p.min > 0 && p.max > 0)) problems.push("km must be above 0");
+  } else if (!isWhole(p.min, 1) || !isWhole(p.max, 1)) {
+    problems.push(`${p.measure} must be whole numbers from 1`);
+  }
+  if (p.min > p.max) problems.push(`min ${p.measure} must not exceed max ${p.measure}`);
+  if (p.rir !== null && !(isWhole(p.rir, 0) && p.rir <= 5)) problems.push("RIR must be a whole number from 0 to 5");
+  if (!isWhole(p.restSeconds, 0)) problems.push("rest must be whole seconds from 0");
+  if (p.loadKg !== null && !(p.loadKg >= 0)) problems.push("load must be 0 or more");
+  return problems;
+}
+
+/**
+ * A Set Prescription written for one Load Type, as it applies once its Exercise has another. A target
+ * keeps its value only while it still means the same thing: the range only in the same measure (a range
+ * in a new measure starts again from the Goal Profile), and the load only for the same Load Type, since a
+ * target load, an added load and an assistance are different quantities. Sets, RIR and rest carry over.
+ */
+export function followLoadType(
+  p: SetPrescription,
+  writtenFor: LoadType,
+  current: LoadType,
+  goal: GoalProfile,
+  experience: TrainingExperience,
+): SetPrescription {
+  if (writtenFor === current) return p;
+  const measure = measureFor(current);
+  const range = measure === measureFor(writtenFor) ? p : defaultSetPrescription(goal, current, experience);
+  return { ...p, measure, min: range.min, max: range.max, loadKg: null };
+}

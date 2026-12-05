@@ -89,6 +89,33 @@ export const workoutTemplates = sqliteTable(
   (t) => [index("workout_templates_program").on(t.programId, t.position)],
 );
 
+/** An Exercise Slot: one Exercise with its Set Prescription, at a position in a Workout Template. */
+export const exerciseSlots = sqliteTable(
+  "exercise_slots",
+  {
+    id: text("id").primaryKey(),
+    workoutTemplateId: text("workout_template_id")
+      .notNull()
+      .references(() => workoutTemplates.id, { onDelete: "cascade" }),
+    /** Order within the Workout Template, ascending. */
+    position: integer("position").notNull(),
+    /** A bundled or Custom Exercise; bundled Exercises are not rows, so there is no foreign key. */
+    exerciseId: text("exercise_id").notNull(),
+    sets: integer("sets").notNull(),
+    /**
+     * The Load Type the Set Prescription was written for, which decides what `targetMin` and `targetMax`
+     * count and what `loadKg` means. The Exercise's Load Type can change later; reads follow it.
+     */
+    prescribedFor: text("prescribed_for").$type<LoadType>().notNull(),
+    targetMin: real("target_min").notNull(),
+    targetMax: real("target_max").notNull(),
+    rir: integer("rir"),
+    restSeconds: integer("rest_seconds").notNull(),
+    loadKg: real("load_kg"),
+  },
+  (t) => [index("exercise_slots_template").on(t.workoutTemplateId, t.position)],
+);
+
 /**
  * A Session records what was performed. It refers to the Workout Template it followed by id only,
  * without a foreign key, so editing or deleting the template or its Program never rewrites it.
