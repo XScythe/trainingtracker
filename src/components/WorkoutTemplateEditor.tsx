@@ -1,19 +1,21 @@
-import { useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import type { ExerciseSlot, WorkoutTemplate } from "../data/api";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
-import { ExercisePicker } from "./ExercisePicker";
-import { prescriptionSummary, SetPrescriptionForm } from "./SetPrescriptionForm";
+import { loadTypeChange, prescriptionSummary, SetPrescriptionForm } from "./SetPrescriptionForm";
 
 /** Edits a Workout Template's ordered Exercise Slots and their Set Prescriptions. */
 export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate }) {
   const api = useAppData();
+  const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const [slots, setSlots] = useState(() => api.listExerciseSlots(template.id));
-  const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const refresh = () => setSlots(api.listExerciseSlots(template.id));
+  // The Exercise picker is its own screen; coming back from it shows the slot it added.
+  useFocusEffect(useCallback(() => setSlots(api.listExerciseSlots(template.id)), [api, template.id]));
   const move = (index: number, by: -1 | 1) => {
     const ids = slots.map((s) => s.id);
     [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
@@ -21,26 +23,15 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
     refresh();
   };
 
-  if (picking) {
-    return (
-      <ExercisePicker
-        onCancel={() => setPicking(false)}
-        onPick={(exerciseId) => {
-          api.addExerciseSlot(template.id, exerciseId);
-          setPicking(false);
-          refresh();
-        }}
-      />
-    );
-  }
-
   const row = (slot: ExerciseSlot, index: number) => {
     const name = slot.exerciseName ?? slot.exerciseId;
+    const changed = loadTypeChange(slot);
     return (
       <View key={slot.id} className="border-b border-gray-200 py-3">
         <Text testID="exercise-slot-name" className="text-base">
           {name}
         </Text>
+        {changed && <Text className="text-sm text-amber-700">{changed}</Text>}
         {editing === slot.id ? (
           <SetPrescriptionForm
             slot={slot}
@@ -90,7 +81,10 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
       {slots.length === 0 && <Text className="py-3 text-gray-600">No Exercise Slots yet.</Text>}
       {slots.map(row)}
       <View className="py-4">
-        <Action label="Add Exercise" onPress={() => setPicking(true)} />
+        <Action
+          label="Add Exercise"
+          onPress={() => router.push({ pathname: "/workout-templates/[id]/add-exercise", params: { id: template.id } })}
+        />
       </View>
     </ScrollView>
   );

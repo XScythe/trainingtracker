@@ -12,6 +12,16 @@ const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "s", km:
 const LOAD_LABEL: Partial<Record<LoadType, string>> = { external: "Target load", bodyweight: "Added load", assisted: "Assistance" };
 const LOAD_SIGN: Partial<Record<LoadType, string>> = { bodyweight: "+", assisted: "−" };
 
+/** The Load Type a slot's load field is named for: the Exercise's current one, or the saved one if it no longer exists. */
+const loadTypeOf = (slot: ExerciseSlot) => slot.loadType ?? slot.prescribedFor;
+
+/** Why a slot's Set Prescription needs checking: its Exercise's Load Type changed since it was saved. Null when it did not. */
+export function loadTypeChange(slot: ExerciseSlot): string | null {
+  return slot.loadType !== null && slot.loadType !== slot.prescribedFor
+    ? `Load Type changed from ${slot.prescribedFor} to ${slot.loadType}: check this Set Prescription.`
+    : null;
+}
+
 const restText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 /** One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2:30 · 60 kg". */
@@ -19,7 +29,7 @@ export function prescriptionSummary(slot: ExerciseSlot, unit: WeightUnit): strin
   const parts = [`${slot.sets} × ${slot.min}–${slot.max} ${MEASURE_LABEL[slot.measure]}`];
   if (slot.rir !== null) parts.push(`RIR ${slot.rir}`);
   parts.push(`rest ${restText(slot.restSeconds)}`);
-  if (slot.loadKg !== null) parts.push(`${(slot.loadType && LOAD_SIGN[slot.loadType]) ?? ""}${formatWeight(slot.loadKg, unit)} ${unit}`);
+  if (slot.loadKg !== null) parts.push(`${LOAD_SIGN[loadTypeOf(slot)] ?? ""}${formatWeight(slot.loadKg, unit)} ${unit}`);
   return parts.join(" · ");
 }
 
@@ -63,7 +73,7 @@ export function SetPrescriptionForm({
     load: initialLoad,
   });
   const set = (key: keyof typeof draft) => (text: string) => setDraft({ ...draft, [key]: text });
-  const loadLabel = slot.loadType && LOAD_LABEL[slot.loadType];
+  const loadLabel = LOAD_LABEL[loadTypeOf(slot)];
   const enteredLoad = optional(draft.load);
   const prescription: SetPrescriptionInput = {
     sets: required(draft.sets),

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "40ee7946-6c32-4fe9-bd0e-06ba9f2b3acf",
+  "id": "6d10bea8-0c8b-4f10-828f-2a020443520c",
   "prevId": "e9265613-594e-4c98-a3cb-80e73159e2a3",
   "tables": {
     "custom_exercises": {
@@ -171,8 +171,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "measure": {
-          "name": "measure",
+        "prescribed_for": {
+          "name": "prescribed_for",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

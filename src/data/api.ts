@@ -6,7 +6,13 @@ import { alternativesFor, type Alternatives } from "../domain/alternatives";
 import type { GymProfile, GymProfileSettings } from "../domain/gym-profile";
 import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment, LoadType } from "../domain/exercise-enrichment";
-import { defaultSetPrescription, setPrescriptionProblems, type SetPrescription } from "../domain/set-prescription";
+import {
+  defaultSetPrescription,
+  followLoadType,
+  measureFor,
+  setPrescriptionProblems,
+  type SetPrescription,
+} from "../domain/set-prescription";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import { asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
@@ -70,11 +76,16 @@ export interface ExerciseSlot extends SetPrescription {
   exerciseId: string;
   /** The Exercise's current name; null if the Exercise no longer exists. */
   exerciseName: string | null;
-  /** The Exercise's current Load Type; null if the Exercise no longer exists. */
+  /** The Exercise's current Load Type; null if the Exercise no longer exists. The Set Prescription follows it. */
   loadType: LoadType | null;
+  /**
+   * The Load Type the saved Set Prescription was written for. When it differs from `loadType`, the
+   * targets that no longer mean the same thing are shown as new defaults until the slot is saved again.
+   */
+  prescribedFor: LoadType;
 }
 
-/** A Set Prescription as edited: its measure stays the one the slot was created with. */
+/** A Set Prescription as edited: its measure follows the Exercise's current Load Type. */
 export type SetPrescriptionInput = Omit<SetPrescription, "measure">;
 
 /**
@@ -372,23 +383,23 @@ export function createAppDataApi(
         .get(),
     );
   type ExerciseSlotRow = typeof schema.exerciseSlots.$inferSelect;
+  const goalProfileOf = (workoutTemplateId: string) => findProgram(findWorkoutTemplate(workoutTemplateId).programId).goalProfile;
   const toExerciseSlots = (rows: ExerciseSlotRow[]): ExerciseSlot[] => {
     const exercises = new Map(allExercises().map((e) => [e.id, e]));
-    return rows.map(({ id, workoutTemplateId, exerciseId, sets, measure, targetMin, targetMax, rir, restSeconds, loadKg }) => {
+    return rows.map(({ id, workoutTemplateId, exerciseId, prescribedFor, sets, targetMin, targetMax, rir, restSeconds, loadKg }) => {
       const exercise = exercises.get(exerciseId);
+      const saved = { sets, measure: measureFor(prescribedFor), min: targetMin, max: targetMax, rir, restSeconds, loadKg };
+      const prescription = exercise
+        ? followLoadType(saved, prescribedFor, exercise.loadType, goalProfileOf(workoutTemplateId), TRAINING_EXPERIENCE)
+        : saved;
       return {
         id,
         workoutTemplateId,
         exerciseId,
         exerciseName: exercise?.name ?? null,
         loadType: exercise?.loadType ?? null,
-        sets,
-        measure,
-        min: targetMin,
-        max: targetMax,
-        rir,
-        restSeconds,
-        loadKg,
+        prescribedFor,
+        ...prescription,
       };
     });
   };
@@ -404,7 +415,12 @@ export function createAppDataApi(
     if (!row) throw new RangeError(`no Exercise Slot ${id}`);
     return row;
   };
-  const slotValues = ({ min: targetMin, max: targetMax, ...rest }: SetPrescription) => ({ ...rest, targetMin, targetMax });
+  const slotValues = ({ min: targetMin, max: targetMax, measure: _measure, ...rest }: SetPrescription, prescribedFor: LoadType) => ({
+    ...rest,
+    prescribedFor,
+    targetMin,
+    targetMax,
+  });
   type ExerciseSlotContent = Omit<typeof schema.exerciseSlots.$inferInsert, "id">;
   const insertExerciseSlot = (content: ExerciseSlotContent, into: Pick<AppDatabase, "insert"> = db) =>
     into
@@ -516,12 +532,18 @@ export function createAppDataApi(
         .from(schema.exerciseSlots)
         .where(eq(schema.exerciseSlots.workoutTemplateId, workoutTemplateId))
         .get();
-      const row = insertExerciseSlot({ workoutTemplateId, exerciseId, position: (last?.position ?? -1) + 1, ...slotValues(prescription) });
+      const row = insertExerciseSlot({
+        workoutTemplateId,
+        exerciseId,
+        position: (last?.position ?? -1) + 1,
+        ...slotValues(prescription, exercise.loadType),
+      });
       return toExerciseSlots([row])[0];
     },
     updateSetPrescription(id, prescription) {
-      const { measure } = findExerciseSlot(id);
-      const values = slotValues(validSetPrescription({ ...prescription, measure }));
+      const { exerciseId, prescribedFor } = findExerciseSlot(id);
+      const loadType = allExercises().find((e) => e.id === exerciseId)?.loadType ?? prescribedFor;
+      const values = slotValues(validSetPrescription({ ...prescription, measure: measureFor(loadType) }), loadType);
       db.update(schema.exerciseSlots).set(values).where(eq(schema.exerciseSlots.id, id)).run();
     },
     reorderExerciseSlots(workoutTemplateId, orderedIds) {

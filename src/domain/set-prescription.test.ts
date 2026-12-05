@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { defaultSetPrescription, measureFor, setPrescriptionProblems, type SetPrescription } from "./set-prescription";
+import { LOAD_TYPES } from "./exercise-enrichment";
+import { defaultSetPrescription, followLoadType, measureFor, setPrescriptionProblems, type SetPrescription } from "./set-prescription";
 
 // Expected values are copied by hand from the approved tables in docs/research/goal-profile-targets.md:
 // the Reps row as the rep range, and the midpoint of the Rest (min) row, to the nearest 15 s, as the rest.
@@ -115,5 +116,48 @@ describe("Set Prescription validation", () => {
 
   it("rejects an unknown measure", () => {
     expect(setPrescriptionProblems({ ...valid, measure: "miles" as never })).toEqual(["unknown measure: miles"]);
+  });
+});
+
+describe("a Set Prescription following its Exercise's Load Type", () => {
+  /** A prescription the user edited away from every default, written for `loadType`. */
+  const edited = (loadType: (typeof LOAD_TYPES)[number]): SetPrescription => ({
+    sets: 5,
+    measure: measureFor(loadType),
+    min: 4,
+    max: 7,
+    rir: 1,
+    restSeconds: 200,
+    loadKg: measureFor(loadType) === "reps" ? 42.5 : null,
+  });
+  const transitions = LOAD_TYPES.flatMap((from) => LOAD_TYPES.filter((to) => to !== from).map((to) => [from, to] as const));
+
+  it("covers all 20 directed changes between the five Load Types", () => {
+    expect(transitions).toHaveLength(20);
+  });
+
+  it.each(transitions)("%s to %s: keeps sets, RIR and rest; keeps the range only in the same measure; drops the load", (from, to) => {
+    const followed = followLoadType(edited(from), from, to, "Strength", "intermediate");
+    const defaults = defaultSetPrescription("Strength", to, "intermediate");
+    const sameMeasure = measureFor(from) === measureFor(to);
+    expect(followed).toEqual({
+      sets: 5,
+      measure: measureFor(to),
+      min: sameMeasure ? 4 : defaults.min,
+      max: sameMeasure ? 7 : defaults.max,
+      rir: 1,
+      restSeconds: 200,
+      loadKg: null,
+    });
+    expect(setPrescriptionProblems(followed)).toEqual([]);
+  });
+
+  it.each(LOAD_TYPES)("%s to itself: keeps everything", (loadType) => {
+    expect(followLoadType(edited(loadType), loadType, loadType, "Strength", "intermediate")).toEqual(edited(loadType));
+  });
+
+  it("starts a range in a new measure from the Goal Profile and Training Experience", () => {
+    expect(followLoadType(edited("time"), "time", "external", "Muscular Endurance", "beginner")).toMatchObject({ min: 12, max: 20 });
+    expect(followLoadType(edited("external"), "external", "distance", "Muscular Endurance", "beginner")).toMatchObject({ min: 1, max: 2 });
   });
 });

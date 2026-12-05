@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { LoadType } from "../domain/exercise-enrichment";
+import { LOAD_TYPES, type LoadType } from "../domain/exercise-enrichment";
+import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import { presetSettings } from "../domain/gym-profile";
 import type { GoalProfile } from "../domain/program";
 import { createAppDataApi, type BundledExercise, type ExerciseSlot } from "./api";
-import * as schema from "./schema";
 import { migrateToLatest, openTestDatabase } from "./testing";
 
 const bundled = (id: string, loadType: LoadType = "external"): BundledExercise => ({
@@ -177,20 +177,15 @@ describe("Exercise Slots and Workout Templates", () => {
   });
 
   it("are deleted with their Workout Template and with their Program", () => {
-    const { db, api, program, template } = setup();
+    const { api, program, template } = setup();
     api.addExerciseSlot(template.id, "Bench Press");
     const lower = api.addWorkoutTemplate(program.id, "Lower A");
     api.addExerciseSlot(lower.id, "Row");
     api.deleteWorkoutTemplate(template.id);
-    expect(
-      db
-        .select()
-        .from(schema.exerciseSlots)
-        .all()
-        .map((r) => r.exerciseId),
-    ).toEqual(["Row"]);
+    expect(api.listExerciseSlots(template.id)).toEqual([]);
+    expect(exercisesOf(api.listExerciseSlots(lower.id))).toEqual(["Row"]);
     api.deleteProgram(program.id);
-    expect(db.select().from(schema.exerciseSlots).all()).toEqual([]);
+    expect(api.listExerciseSlots(lower.id)).toEqual([]);
   });
 
   it("show the Exercise's current name", () => {
@@ -212,6 +207,163 @@ describe("Exercise Slots and Workout Templates", () => {
     api.addExerciseSlot(template.id, custom.id);
     api.updateExercise(custom.id, { ...custom, name: "Prowler Push" });
     expect(api.listExerciseSlots(template.id)[0].exerciseName).toBe("Prowler Push");
+  });
+});
+
+const metadataOf = (api: ReturnType<typeof setup>["api"], id: string): ExerciseMetadata => {
+  const { name, movementPattern, primaryMuscles, secondaryMuscles, equipment, requiredEquipment, loadType, unilateral, notes } =
+    api.getExercise(id)!;
+  return { name, movementPattern, primaryMuscles, secondaryMuscles, equipment, requiredEquipment, loadType, unilateral, notes };
+};
+
+/**
+ * The three ways an Exercise's Load Type changes under its Exercise Slots. Each returns the api, a
+ * Workout Template, the Exercise's id with Load Type `from`, and a function that changes it to `to`.
+ */
+const loadTypeChanges = {
+  "editing a Custom Exercise": (from: LoadType, to: LoadType) => {
+    const { api, template } = setup("Strength");
+    const exercise = api.createCustomExercise({ ...metadataOf(api, "Bench Press"), name: "Sled", loadType: from, photoUri: null });
+    return {
+      api,
+      template,
+      exerciseId: exercise.id,
+      change: () => api.updateExercise(exercise.id, { ...metadataOf(api, exercise.id), loadType: to }),
+    };
+  },
+  "editing a bundled Exercise": (from: LoadType, to: LoadType) => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, [bundled("Sled", from)]);
+    const template = api.addWorkoutTemplate(api.createProgram({ name: "P", goalProfile: "Strength" }).id, "A");
+    return { api, template, exerciseId: "Sled", change: () => api.updateExercise("Sled", { ...metadataOf(api, "Sled"), loadType: to }) };
+  },
+  "resetting a bundled Exercise": (from: LoadType, to: LoadType) => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, [bundled("Sled", to)]);
+    api.updateExercise("Sled", { ...metadataOf(api, "Sled"), loadType: from });
+    const template = api.addWorkoutTemplate(api.createProgram({ name: "P", goalProfile: "Strength" }).id, "A");
+    return { api, template, exerciseId: "Sled", change: () => api.resetExercise("Sled") };
+  },
+};
+const transitions = LOAD_TYPES.flatMap((from) => LOAD_TYPES.filter((to) => to !== from).map((to) => [from, to] as const));
+const measureOf = (loadType: LoadType) => (loadType === "time" ? "seconds" : loadType === "distance" ? "km" : "reps");
+/** Strength, intermediate defaults per measure: 3-8 reps, 30-60 s, 1-2 km. */
+const strengthRange = { reps: [3, 8], seconds: [30, 60], km: [1, 2] } as const;
+
+describe.each(Object.entries(loadTypeChanges))("Exercise Slots after %s changes its Load Type", (_path, arrange) => {
+  /** Adds a slot for the Exercise at `from` and edits every target away from its default. */
+  const slotAt = (from: LoadType, to: LoadType) => {
+    const arranged = arrange(from, to);
+    const slot = arranged.api.addExerciseSlot(arranged.template.id, arranged.exerciseId);
+    const isReps = measureOf(from) === "reps";
+    const saved = { sets: 5, min: isReps ? 10 : 20, max: isReps ? 12 : 25, rir: 1, restSeconds: 200, loadKg: isReps ? 42.5 : null };
+    arranged.api.updateSetPrescription(slot.id, saved);
+    return { ...arranged, slot, saved };
+  };
+
+  it.each(transitions)("%s to %s: shows the new measure and never the old load or a range in the old unit", (from, to) => {
+    const { api, template, change, saved } = slotAt(from, to);
+    change();
+    const sameMeasure = measureOf(from) === measureOf(to);
+    const [min, max] = sameMeasure ? [saved.min, saved.max] : strengthRange[measureOf(to)];
+    expect(api.listExerciseSlots(template.id)).toEqual([
+      expect.objectContaining({
+        loadType: to,
+        prescribedFor: from,
+        measure: measureOf(to),
+        min,
+        max,
+        loadKg: null,
+        sets: 5,
+        rir: 1,
+        restSeconds: 200,
+      }),
+    ]);
+  });
+
+  it.each(transitions)("%s to %s: saving writes the Set Prescription for the new Load Type", (from, to) => {
+    const { api, template, slot, change } = slotAt(from, to);
+    change();
+    const [followed] = api.listExerciseSlots(template.id);
+    const loadKg = measureOf(to) === "reps" ? 7.5 : null;
+    api.updateSetPrescription(slot.id, { ...followed, loadKg });
+    expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ prescribedFor: to, measure: measureOf(to), loadKg });
+  });
+
+  it.each(transitions)("%s to %s and back before saving: the saved targets return unchanged", (from, to) => {
+    const { api, template, change, saved, exerciseId } = slotAt(from, to);
+    change();
+    api.updateExercise(exerciseId, { ...metadataOf(api, exerciseId), loadType: from });
+    expect(api.listExerciseSlots(template.id)[0]).toMatchObject({
+      ...saved,
+      loadType: from,
+      prescribedFor: from,
+      measure: measureOf(from),
+    });
+  });
+});
+
+describe("Exercise Slots following a Load Type change, beyond one edit", () => {
+  const withSled = (loadType: LoadType, goalProfile: GoalProfile = "Strength") => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, [bundled("Sled", loadType)]);
+    const template = api.addWorkoutTemplate(api.createProgram({ name: "P", goalProfile }).id, "A");
+    const slot = api.addExerciseSlot(template.id, "Sled");
+    const changeTo = (to: LoadType) => api.updateExercise("Sled", { ...metadataOf(api, "Sled"), loadType: to });
+    return { db, api, template, slot, changeTo };
+  };
+  const saved = { sets: 5, min: 10, max: 12, rir: 1, restSeconds: 200, loadKg: 42.5 };
+
+  it("start a range in a new measure from the Program's own Goal Profile", () => {
+    const { api, template, slot, changeTo } = withSled("time", "Muscular Endurance");
+    api.updateSetPrescription(slot.id, { ...saved, min: 20, max: 40, loadKg: null });
+    changeTo("external");
+    // Muscular Endurance, intermediate: 15-25 reps.
+    expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ measure: "reps", min: 15, max: 25 });
+  });
+
+  it("judge two changes before a save against the Load Type the targets were saved for", () => {
+    const { api, template, slot, changeTo } = withSled("external");
+    api.updateSetPrescription(slot.id, saved);
+    changeTo("time");
+    changeTo("bodyweight");
+    // Reps still count reps, so the range stays; an added load is not a target load, so it goes.
+    expect(api.listExerciseSlots(template.id)[0]).toMatchObject({
+      prescribedFor: "external",
+      measure: "reps",
+      min: 10,
+      max: 12,
+      loadKg: null,
+    });
+  });
+
+  it("carry into copies made by duplicating the slot or its Workout Template", () => {
+    const { api, template, slot, changeTo } = withSled("external");
+    api.updateSetPrescription(slot.id, saved);
+    changeTo("distance");
+    const slotCopy = api.duplicateExerciseSlot(slot.id);
+    const templateCopy = api.duplicateWorkoutTemplate(template.id);
+    const followed = { loadType: "distance", prescribedFor: "external", measure: "km", min: 1, max: 2, loadKg: null };
+    expect(slotCopy).toMatchObject(followed);
+    expect(api.listExerciseSlots(templateCopy.id)).toEqual([expect.objectContaining(followed), expect.objectContaining(followed)]);
+    // Saving the original rewrites only the original.
+    api.updateSetPrescription(slot.id, { ...saved, min: 3, max: 5, loadKg: null });
+    expect(api.listExerciseSlots(template.id).map((s) => s.prescribedFor)).toEqual(["distance", "external"]);
+  });
+
+  it("keep the saved targets when the Exercise is gone from the library, and save them in their own measure", () => {
+    const { db, api, slot, template } = withSled("bodyweight");
+    api.updateSetPrescription(slot.id, saved);
+    const without = createAppDataApi(db, []);
+    expect(without.listExerciseSlots(template.id)[0]).toMatchObject({
+      exerciseName: null,
+      loadType: null,
+      prescribedFor: "bodyweight",
+      ...saved,
+      measure: "reps",
+    });
+    without.updateSetPrescription(slot.id, { ...saved, max: 15 });
+    expect(without.listExerciseSlots(template.id)[0]).toMatchObject({ prescribedFor: "bodyweight", max: 15, loadKg: 42.5 });
   });
 });
 

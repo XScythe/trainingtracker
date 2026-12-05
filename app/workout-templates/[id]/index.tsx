@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { Text } from "react-native";
-import { useAppData } from "../../src/components/AppDataProvider";
-import { WorkoutTemplateEditor } from "../../src/components/WorkoutTemplateEditor";
+import { useAppData } from "../../../src/components/AppDataProvider";
+import { WorkoutTemplateEditor } from "../../../src/components/WorkoutTemplateEditor";
 
 /** @public Consumed by expo-router. */
 export default function EditWorkoutTemplateRoute() {

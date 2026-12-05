@@ -75,3 +75,22 @@ export function setPrescriptionProblems(p: SetPrescription): string[] {
   if (p.loadKg !== null && !(p.loadKg >= 0)) problems.push("load must be 0 or more");
   return problems;
 }
+
+/**
+ * A Set Prescription written for one Load Type, as it applies once its Exercise has another. A target
+ * keeps its value only while it still means the same thing: the range only in the same measure (a range
+ * in a new measure starts again from the Goal Profile), and the load only for the same Load Type, since a
+ * target load, an added load and an assistance are different quantities. Sets, RIR and rest carry over.
+ */
+export function followLoadType(
+  p: SetPrescription,
+  writtenFor: LoadType,
+  current: LoadType,
+  goal: GoalProfile,
+  experience: TrainingExperience,
+): SetPrescription {
+  if (writtenFor === current) return p;
+  const measure = measureFor(current);
+  const range = measure === measureFor(writtenFor) ? p : defaultSetPrescription(goal, current, experience);
+  return { ...p, measure, min: range.min, max: range.max, loadKg: null };
+}

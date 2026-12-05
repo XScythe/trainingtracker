@@ -4,7 +4,7 @@ CREATE TABLE `exercise_slots` (
 	`position` integer NOT NULL,
 	`exercise_id` text NOT NULL,
 	`sets` integer NOT NULL,
-	`measure` text NOT NULL,
+	`prescribed_for` text NOT NULL,
 	`target_min` real NOT NULL,
 	`target_max` real NOT NULL,
 	`rir` integer,
