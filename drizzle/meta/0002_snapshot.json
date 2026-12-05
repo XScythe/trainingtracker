@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "27fe3859-7bb5-4e1c-9456-55f1ec2f223d",
+  "id": "a2158e01-0e53-4d97-9762-399f75c837d0",
   "prevId": "466d1f77-af1c-47a1-8f9e-8c9ca8574fff",
   "tables": {
     "custom_exercises": {
@@ -47,6 +47,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false,
+          "autoincrement": false
+        },
+        "required_equipment": {
+          "name": "required_equipment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
           "autoincrement": false
         },
         "load_type": {

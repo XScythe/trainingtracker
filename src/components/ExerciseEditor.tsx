@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Image, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import type { CustomExerciseInput } from "../data/api";
 import { LOAD_TYPES, MOVEMENT_PATTERNS, type LoadType } from "../domain/exercise-enrichment";
-import { metadataProblems } from "../domain/exercise-metadata";
+import { metadataProblems, withListedEquipment } from "../domain/exercise-metadata";
 import { gymProfileEquipmentOptions } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
 import { pickExercisePhoto } from "./exercisePhoto";
@@ -23,6 +23,7 @@ export const blankExercise: CustomExerciseInput = {
   primaryMuscles: [],
   secondaryMuscles: [],
   equipment: null,
+  requiredEquipment: [],
   loadType: "external",
   unilateral: false,
   notes: "",
@@ -84,6 +85,10 @@ export function ExerciseEditor({
   const options = useMemo(() => api.getExerciseFilterOptions(), [api]);
   const equipmentOptions = useMemo(() => [NO_EQUIPMENT, ...gymProfileEquipmentOptions(options.equipment)], [options]);
   const [input, setInput] = useState(initial);
+  // What it needs may name Equipment the library no longer lists; those stay visible so they can be removed.
+  const requirementOptions = [
+    ...new Set([...gymProfileEquipmentOptions(options.equipment).filter((o) => o !== "body only"), ...initial.requiredEquipment]),
+  ];
   const [problem, setProblem] = useState<string | null>(null);
   const set = (changes: Partial<CustomExerciseInput>) => setInput((current) => ({ ...current, ...changes }));
 
@@ -118,8 +123,15 @@ export function ExerciseEditor({
         label="Equipment"
         options={equipmentOptions}
         selected={[input.equipment ?? NO_EQUIPMENT]}
-        onToggle={(e) => set({ equipment: e === NO_EQUIPMENT ? null : e })}
+        onToggle={(e) => setInput((current) => withListedEquipment(current, e === NO_EQUIPMENT ? null : e))}
       />
+      <Chips
+        label="Equipment needed"
+        options={requirementOptions}
+        selected={input.requiredEquipment}
+        onToggle={(e) => set({ requiredEquipment: toggled(input.requiredEquipment, e) })}
+      />
+      <Text className="text-sm text-gray-600">A Gym Profile needs every selected item, but any one selected bar will do.</Text>
       <Chips
         label="Load type"
         options={LOAD_TYPES}

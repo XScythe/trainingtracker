@@ -102,6 +102,22 @@ describe("saving an unchanged Gym Profile in lb", () => {
   });
 });
 
+describe("Gym Profile Equipment the library does not list", () => {
+  it("stays visible and removable", async () => {
+    const api = createAppDataApi(openTestDatabase(), exercises);
+    const profile = api.createGymProfile(presetSettings("home-dumbbells"));
+    const saved: { equipment: string[] }[] = [];
+    await render(
+      <AppDataProvider api={api}>
+        <GymProfileEditor initial={profile} submitLabel="Save" onSubmit={(settings) => saved.push(settings)} />
+      </AppDataProvider>,
+    );
+    await fireEvent.press(screen.getByRole("checkbox", { name: "body only", checked: true }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(saved[0].equipment).toEqual(["dumbbell"]);
+  });
+});
+
 describe("library and the active Gym Profile", () => {
   it("shows only supported Exercises until the toggle shows all", async () => {
     const api = createAppDataApi(openTestDatabase(), exercises);

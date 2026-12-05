@@ -9,9 +9,11 @@ import type { ExerciseEnrichment } from "../domain/exercise-enrichment";
 import { asc, eq } from "drizzle-orm";
 import {
   applyMetadata,
-  equipmentCategoriesFor,
+  categoriesOfRequirement,
   metadataChanges,
   metadataProblems,
+  requiredEquipmentOf,
+  requirementOf,
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
 import * as schema from "./schema";
@@ -31,6 +33,8 @@ export interface Exercise extends BundledExercise {
   overridden: boolean;
   /** An Excluded Exercise is never offered as an Alternative. */
   excluded: boolean;
+  /** Gym Profile Equipment tags it needs; any one required bar satisfies its bar. */
+  requiredEquipment: string[];
   notes: string;
   photoUri: string | null;
 }
@@ -43,7 +47,7 @@ export interface CustomExerciseInput extends ExerciseMetadata {
 type ExerciseImage = number | { uri: string };
 
 export interface AppDataApi {
-  /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them. */
+  /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them; the Excluded Exercises to restore are all listed, whatever the Gym Profile. */
   listExercises(filter?: LibraryFilter & { activeGymProfileOnly?: boolean; excluded?: boolean }): Exercise[];
   getExercise(id: string): Exercise | null;
   getExerciseImages(id: string): ExerciseImage[];
@@ -115,6 +119,7 @@ const metadataOf = (e: ExerciseMetadata): ExerciseMetadata => ({
   primaryMuscles: e.primaryMuscles,
   secondaryMuscles: e.secondaryMuscles,
   equipment: e.equipment,
+  requiredEquipment: e.requiredEquipment,
   loadType: e.loadType,
   unilateral: e.unilateral,
   notes: e.notes,
@@ -123,7 +128,7 @@ const metadataOf = (e: ExerciseMetadata): ExerciseMetadata => ({
 function validMetadata(m: ExerciseMetadata): ExerciseMetadata {
   const problems = metadataProblems(m);
   if (problems.length > 0) throw new RangeError(`invalid Exercise: ${problems.join(", ")}`);
-  return { ...metadataOf(m), name: m.name.trim() };
+  return { ...metadataOf(m), name: m.name.trim(), requiredEquipment: requirementOf(m.requiredEquipment) };
 }
 
 function fromCustomRow(row: typeof schema.customExercises.$inferSelect): Exercise {
@@ -137,7 +142,8 @@ function fromCustomRow(row: typeof schema.customExercises.$inferSelect): Exercis
     secondaryMuscles: row.secondaryMuscles,
     instructions: [],
     movementPattern: row.movementPattern,
-    equipmentCategories: equipmentCategoriesFor(row.equipment),
+    requiredEquipment: row.requiredEquipment,
+    equipmentCategories: categoriesOfRequirement(row.requiredEquipment),
     loadType: row.loadType,
     unilateral: row.unilateral,
     cues: [],
@@ -172,7 +178,15 @@ export function createAppDataApi(
     const custom = db.select().from(schema.customExercises).orderBy(asc(schema.customExercises.name)).all().map(fromCustomRow);
     return [
       ...bundled.map((e) => {
-        const plain: Exercise = { ...e, custom: false, overridden: false, excluded: false, notes: "", photoUri: null };
+        const plain: Exercise = {
+          ...e,
+          requiredEquipment: requiredEquipmentOf(e),
+          custom: false,
+          overridden: false,
+          excluded: false,
+          notes: "",
+          photoUri: null,
+        };
         const override = overrides.get(e.id);
         return { ...(override ? applyMetadata(plain, override) : plain), overridden: !!override, excluded: excluded.has(e.id) };
       }),
@@ -213,7 +227,7 @@ export function createAppDataApi(
         allExercises().filter((e) => e.excluded === excluded),
         filter,
       );
-      const active = activeGymProfileOnly ? getActiveGymProfile() : null;
+      const active = activeGymProfileOnly && !excluded ? getActiveGymProfile() : null;
       return active ? matches.filter((e) => supportsExercise(active, e)) : matches;
     },
     listGymProfiles,
@@ -247,8 +261,10 @@ export function createAppDataApi(
       if (!exercise) return { samePattern: [], sameMuscles: [] };
       return alternativesFor(
         exercise,
-        exercises.filter((e) => !e.excluded),
-        getActiveGymProfile() ?? { equipment: [...new Set(exercises.flatMap((e) => (e.equipment ? [e.equipment] : [])))] },
+        exercises,
+        getActiveGymProfile() ?? {
+          equipment: [...new Set(exercises.flatMap((e) => [...(e.equipment ? [e.equipment] : []), ...e.requiredEquipment]))],
+        },
       );
     },
     excludeExercise(id) {
@@ -274,7 +290,7 @@ export function createAppDataApi(
         return;
       }
       const original = bundled.find((e) => e.id === id)!;
-      const changes = metadataChanges(metadataOf({ ...original, notes: "" }), edited);
+      const changes = metadataChanges(metadataOf({ ...original, requiredEquipment: requiredEquipmentOf(original), notes: "" }), edited);
       if (Object.keys(changes).length === 0) {
         db.delete(schema.exerciseOverrides).where(eq(schema.exerciseOverrides.exerciseId, id)).run();
         return;

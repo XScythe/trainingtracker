@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MovementPattern } from "../domain/exercise-enrichment";
-import type { ExerciseMetadata } from "../domain/exercise-metadata";
-import { presetSettings } from "../domain/gym-profile";
+import { withListedEquipment, type ExerciseMetadata } from "../domain/exercise-metadata";
+import { GYM_PROFILE_PRESETS, presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type BundledExercise } from "./api";
 import { migrateToLatest, openTestDatabase } from "./testing";
 
@@ -84,6 +84,7 @@ const custom = (overrides: Partial<ExerciseMetadata> = {}): ExerciseMetadata => 
   primaryMuscles: ["quadriceps"],
   secondaryMuscles: ["glutes"],
   equipment: "machine",
+  requiredEquipment: ["machine"],
   loadType: "external",
   unilateral: false,
   notes: "Pin on 4",
@@ -117,7 +118,13 @@ describe("Custom Exercises", () => {
   it("appears in search, filters and filter options like a bundled Exercise", () => {
     const api = createAppDataApi(openTestDatabase(), library());
     const created = api.createCustomExercise({
-      ...custom({ name: "Landmine Twist", movementPattern: "rotation", primaryMuscles: ["obliques"], equipment: "landmine" }),
+      ...custom({
+        name: "Landmine Twist",
+        movementPattern: "rotation",
+        primaryMuscles: ["obliques"],
+        equipment: "landmine",
+        requiredEquipment: ["landmine"],
+      }),
       photoUri: null,
     });
 
@@ -132,7 +139,13 @@ describe("Custom Exercises", () => {
   it("is offered as an Alternative and has Alternatives, limited to the active Gym Profile", () => {
     const api = createAppDataApi(openTestDatabase(), library());
     const db = api.createCustomExercise({
-      ...custom({ name: "Incline DB Curl", movementPattern: "isolation", primaryMuscles: ["biceps"], equipment: "dumbbell" }),
+      ...custom({
+        name: "Incline DB Curl",
+        movementPattern: "isolation",
+        primaryMuscles: ["biceps"],
+        equipment: "dumbbell",
+        requiredEquipment: ["dumbbell"],
+      }),
       photoUri: null,
     });
     const machine = api.createCustomExercise({
@@ -159,13 +172,14 @@ describe("Custom Exercises", () => {
   it("is edited in place, and reset leaves it unchanged", () => {
     const api = createAppDataApi(openTestDatabase(), library());
     const created = api.createCustomExercise({ ...custom(), photoUri: "file:///a.jpg" });
-    api.updateExercise(created.id, custom({ name: "Belt Squat", equipment: null, unilateral: true }));
+    api.updateExercise(created.id, custom({ name: "Belt Squat", equipment: null, requiredEquipment: [], unilateral: true }));
     api.setExercisePhoto(created.id, null);
     api.resetExercise(created.id);
 
     expect(api.getExercise(created.id)).toMatchObject({
       name: "Belt Squat",
       equipment: null,
+      requiredEquipment: [],
       equipmentCategories: ["bodyweight"],
       unilateral: true,
       photoUri: null,
@@ -195,6 +209,7 @@ describe("edits to a bundled Exercise", () => {
     primaryMuscles: ["quadriceps", "glutes"],
     secondaryMuscles: ["hamstrings"],
     equipment: "barbell",
+    requiredEquipment: ["barbell"],
     loadType: "external",
     unilateral: false,
     notes: "High bar",
@@ -209,6 +224,7 @@ describe("edits to a bundled Exercise", () => {
       movementPattern: "isolation",
       primaryMuscles: ["biceps", "forearms"],
       equipment: "cable",
+      requiredEquipment: ["cable"],
     });
     const api = createAppDataApi(db, library());
 
@@ -216,6 +232,7 @@ describe("edits to a bundled Exercise", () => {
       name: "Seated Curl",
       primaryMuscles: ["biceps", "forearms"],
       equipment: "cable",
+      requiredEquipment: ["cable"],
       equipmentCategories: ["cable"],
       notes: "High bar",
       overridden: true,
@@ -238,6 +255,7 @@ describe("edits to a bundled Exercise", () => {
 
     expect(api.getExercise("squat")).toEqual({
       ...library()[3],
+      requiredEquipment: ["barbell"],
       custom: false,
       overridden: false,
       excluded: false,
@@ -268,6 +286,109 @@ describe("edits to a bundled Exercise", () => {
     expect(() => api.resetExercise("nope")).toThrow(RangeError);
     expect(() => api.setExercisePhoto("squat", "file:///x.jpg")).toThrow(RangeError);
     expect(api.getExercise("squat")?.overridden).toBe(false);
+  });
+});
+
+describe("the excluded filter", () => {
+  const withBall = () => [...library(), bundled("ball slam", "medicine ball", ["abdominals"])];
+  const excludeAll = (api: ReturnType<typeof createAppDataApi>) => {
+    api.updateExercise("squat", { ...custom({ name: "squat" }), equipment: "exercise ball", requiredEquipment: ["exercise ball"] });
+    const landmine = api.createCustomExercise({ ...custom({ equipment: "landmine", requiredEquipment: ["landmine"] }), photoUri: null });
+    for (const id of ["cable curl", "squat", "ball slam", landmine.id]) api.excludeExercise(id);
+    return ["cable curl", "squat", "ball slam", landmine.id];
+  };
+
+  it.each(GYM_PROFILE_PRESETS.map((p) => p.id))("lists every Excluded Exercise, whatever the active %s Gym Profile supports", (preset) => {
+    const api = createAppDataApi(openTestDatabase(), withBall());
+    api.createGymProfile(presetSettings(preset));
+    const excluded = excludeAll(api);
+    expect(ids(api.listExercises({ excluded: true, activeGymProfileOnly: true }))).toEqual(excluded);
+    expect(ids(api.listExercises({ excluded: true, activeGymProfileOnly: true, search: "slam" }))).toEqual(["ball slam"]);
+    expect(ids(api.listExercises({ activeGymProfileOnly: true })).filter((id) => excluded.includes(id))).toEqual([]);
+  });
+
+  it("keeps listing Exercises excluded under another Gym Profile after switching", () => {
+    const api = createAppDataApi(openTestDatabase(), withBall());
+    api.createGymProfile(presetSettings("commercial"));
+    const excluded = excludeAll(api);
+    const home = api.createGymProfile(presetSettings("home-dumbbells"));
+    api.setActiveGymProfile(home.id);
+    expect(ids(api.listExercises({ excluded: true, activeGymProfileOnly: true }))).toEqual(excluded);
+  });
+});
+
+describe("Equipment requirements", () => {
+  const incline = { ...bundled("incline curl", "barbell", ["biceps"]), equipmentCategories: ["barbell", "other"] } as BundledExercise;
+  const scapular = { ...bundled("scapular", null, ["biceps"]), equipmentCategories: ["bodyweight", "pull-up bar"] } as BundledExercise;
+  const withRequirements = () => [...library(), incline, scapular];
+  const offered = (api: ReturnType<typeof createAppDataApi>) => ids(api.getAlternatives("curl").sameMuscles);
+
+  it("show what each Exercise needs, including bars and Equipment its listed tag does not name", () => {
+    const api = createAppDataApi(openTestDatabase(), withRequirements());
+    expect(api.getExercise("incline curl")?.requiredEquipment).toEqual(["barbell", "other"]);
+    expect(api.getExercise("scapular")?.requiredEquipment).toEqual(["pull-up bar"]);
+    expect(api.getExercise("curl")?.requiredEquipment).toEqual(["dumbbell"]);
+  });
+
+  it("keep the bench when a correction switches the bar, and reset restores the original", () => {
+    const api = createAppDataApi(openTestDatabase(), withRequirements());
+    const profile = api.createGymProfile({ ...presetSettings("blank"), equipment: ["dumbbell", "e-z curl bar"] });
+    api.updateExercise("incline curl", withListedEquipment(api.getExercise("incline curl")!, "e-z curl bar"));
+
+    expect(api.getExercise("incline curl")).toMatchObject({ equipment: "e-z curl bar", requiredEquipment: ["e-z curl bar", "other"] });
+    expect(offered(api)).not.toContain("incline curl");
+    api.updateGymProfile(profile.id, { ...profile, equipment: ["dumbbell", "e-z curl bar", "other"] });
+    expect(offered(api)).toContain("incline curl");
+
+    api.resetExercise("incline curl");
+    expect(api.getExercise("incline curl")).toMatchObject({
+      equipment: "barbell",
+      requiredEquipment: ["barbell", "other"],
+      overridden: false,
+    });
+    expect(offered(api)).not.toContain("incline curl");
+  });
+
+  it("can be cleared, so a Scapular Pull-Up saved as needing nothing is offered without a pull-up bar", () => {
+    const api = createAppDataApi(openTestDatabase(), withRequirements());
+    api.createGymProfile(presetSettings("bodyweight"));
+    expect(offered(api)).not.toContain("scapular");
+    api.updateExercise("scapular", { ...api.getExercise("scapular")!, requiredEquipment: [] });
+    expect(api.getExercise("scapular")).toMatchObject({ requiredEquipment: [], overridden: true });
+    expect(offered(api)).toContain("scapular");
+    api.resetExercise("scapular");
+    expect(offered(api)).not.toContain("scapular");
+  });
+
+  it("are all offered when no Gym Profile is active, including Equipment no Exercise is listed under", () => {
+    const api = createAppDataApi(openTestDatabase(), withRequirements());
+    const sled = api.createCustomExercise({
+      ...custom({ name: "Sled Curl", primaryMuscles: ["biceps"], equipment: null, requiredEquipment: ["sled"] }),
+      photoUri: null,
+    });
+    expect(offered(api)).toEqual(expect.arrayContaining(["incline curl", "scapular", sled.id]));
+  });
+
+  it("let a Custom Exercise need several pieces of Equipment, kept after a reopen", () => {
+    const db = openTestDatabase();
+    const created = createAppDataApi(db, library()).createCustomExercise({
+      ...custom({
+        name: "Band-Assisted Pull-Up",
+        primaryMuscles: ["biceps"],
+        equipment: "bands",
+        requiredEquipment: ["pull-up bar", "bands", "bands"],
+      }),
+      photoUri: null,
+    });
+    const api = createAppDataApi(db, library());
+    expect(api.getExercise(created.id)).toMatchObject({
+      requiredEquipment: ["bands", "pull-up bar"],
+      equipmentCategories: ["band", "pull-up bar"],
+    });
+    const profile = api.createGymProfile({ ...presetSettings("blank"), equipment: ["bands"] });
+    expect(offered(api)).not.toContain(created.id);
+    api.updateGymProfile(profile.id, { ...profile, equipment: ["bands", "pull-up bar"] });
+    expect(offered(api)).toContain(created.id);
   });
 });
 

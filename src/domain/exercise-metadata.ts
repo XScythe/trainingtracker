@@ -7,8 +7,10 @@ export interface ExerciseMetadata {
   movementPattern: MovementPattern;
   primaryMuscles: string[];
   secondaryMuscles: string[];
-  /** A library Equipment tag, as Gym Profiles list them, or null when the Exercise needs none. */
+  /** The library Equipment tag the Exercise is listed under, or null. It names the Exercise in search and filters only. */
   equipment: string | null;
+  /** Gym Profile Equipment tags the Exercise needs, sorted; any one required bar satisfies its bar. Empty when it needs none. */
+  requiredEquipment: string[];
   loadType: LoadType;
   unilateral: boolean;
   notes: string;
@@ -27,11 +29,69 @@ export const EQUIPMENT_CATEGORY_TAGS: Partial<Record<EquipmentCategory, readonly
   "pull-up bar": [PULL_UP_BAR],
 };
 
+const BAR_TAGS = EQUIPMENT_CATEGORY_TAGS.barbell!;
+/** A Gym Profile tag that needs nothing: an Exercise listed as body only needs no Equipment. */
+const BODY_ONLY = "body only";
+
 /** The Equipment category an Exercise listing only this Equipment tag needs. */
 export function equipmentCategoriesFor(tag: string | null): EquipmentCategory[] {
   if (tag === null || tag === "body only") return ["bodyweight"];
   const entry = Object.entries(EQUIPMENT_CATEGORY_TAGS).find(([, tags]) => tags.includes(tag));
   return [entry ? (entry[0] as EquipmentCategory) : "other"];
+}
+
+/** The tags as a requirement: sorted, each once. */
+export function requirementOf(tags: readonly string[]): string[] {
+  return [...new Set(tags)].sort();
+}
+
+interface EnrichedEquipment {
+  equipment: string | null;
+  equipmentCategories?: readonly EquipmentCategory[] | readonly string[];
+  barTags?: readonly string[];
+}
+
+/**
+ * The Gym Profile tags a bundled Exercise needs, from its enrichment: per Equipment category its listed tag when that tag
+ * belongs to it, else the category's first tag; its bar tags for the barbell category. Without enrichment, its listed tag as a
+ * Gym Profile lists it.
+ */
+export function requiredEquipmentOf(e: EnrichedEquipment): string[] {
+  const categories = e.equipmentCategories ?? [];
+  if (categories.length === 0) return requirementOf(e.equipment ? [e.equipment] : []);
+  return requirementOf(
+    categories.flatMap((c) => {
+      const tags = EQUIPMENT_CATEGORY_TAGS[c as EquipmentCategory];
+      if (!tags) return [];
+      const own = e.equipment && tags.includes(e.equipment) ? e.equipment : tags[0];
+      return c === "barbell" && e.barTags ? e.barTags : [own];
+    }),
+  );
+}
+
+/** Whether a Gym Profile with this Equipment provides every required tag, with any one of the required bars. */
+export function meetsRequirement(profileEquipment: readonly string[], required: readonly string[]): boolean {
+  const bars = required.filter((t) => BAR_TAGS.includes(t));
+  return (
+    required.every((t) => BAR_TAGS.includes(t) || profileEquipment.includes(t)) &&
+    (bars.length === 0 || bars.some((t) => profileEquipment.includes(t)))
+  );
+}
+
+/** The Equipment categories a requirement covers; bodyweight when it needs nothing. */
+export function categoriesOfRequirement(required: readonly string[]): EquipmentCategory[] {
+  const categories = [...new Set(required.flatMap(equipmentCategoriesFor))].filter((c) => c !== "bodyweight").sort();
+  return categories.length > 0 ? categories : ["bodyweight"];
+}
+
+/** Lists the Exercise under `tag`. Its requirement swaps the old listed tag for the new one and keeps every other requirement. */
+export function withListedEquipment<T extends ExerciseMetadata>(m: T, tag: string | null): T {
+  const required = new Set(m.requiredEquipment);
+  if (tag === null || !required.has(tag)) {
+    if (m.equipment !== null) required.delete(m.equipment);
+    if (tag !== null && tag !== BODY_ONLY) required.add(tag);
+  }
+  return { ...m, equipment: tag, requiredEquipment: requirementOf([...required]) };
 }
 
 export function metadataProblems(m: ExerciseMetadata): string[] {
@@ -51,16 +111,22 @@ export function metadataChanges(original: ExerciseMetadata, edited: ExerciseMeta
   return Object.fromEntries(keys.filter((k) => !same(original[k], edited[k])).map((k) => [k, edited[k]]));
 }
 
-interface WithEquipment {
-  equipment: string | null;
+interface WithEquipment extends EnrichedEquipment {
   equipmentCategories: readonly EquipmentCategory[];
-  barTags?: readonly string[];
+  requiredEquipment?: readonly string[];
 }
 
-/** The Exercise with `changes` applied; changed Equipment replaces its Equipment categories and bar tags. */
-export function applyMetadata<T extends WithEquipment>(exercise: T, changes: Partial<ExerciseMetadata>): T {
-  const result = { ...exercise, ...changes };
-  if (changes.equipment === undefined || changes.equipment === exercise.equipment) return result;
+/**
+ * The Exercise with `changes` applied, carrying its effective `requiredEquipment`: the changed requirement, else the one it had.
+ * A changed requirement replaces the Equipment categories and bar tags it was derived from; the listed tag alone changes nothing it needs.
+ */
+export function applyMetadata<T extends WithEquipment>(
+  exercise: T,
+  changes: Partial<ExerciseMetadata>,
+): T & { requiredEquipment: string[] } {
+  const requiredEquipment = [...(changes.requiredEquipment ?? exercise.requiredEquipment ?? requiredEquipmentOf(exercise))];
+  const result = { ...exercise, ...changes, requiredEquipment };
+  if (changes.requiredEquipment === undefined) return result;
   delete result.barTags;
-  return { ...result, equipmentCategories: equipmentCategoriesFor(changes.equipment) };
+  return { ...result, equipmentCategories: categoriesOfRequirement(requiredEquipment) };
 }

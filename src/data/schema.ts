@@ -45,6 +45,8 @@ export const customExercises = sqliteTable("custom_exercises", {
   primaryMuscles: text("primary_muscles", { mode: "json" }).$type<string[]>().notNull(),
   secondaryMuscles: text("secondary_muscles", { mode: "json" }).$type<string[]>().notNull(),
   equipment: text("equipment"),
+  /** Gym Profile Equipment tags it needs; any one required bar satisfies its bar. */
+  requiredEquipment: text("required_equipment", { mode: "json" }).$type<string[]>().notNull(),
   loadType: text("load_type").$type<LoadType>().notNull(),
   unilateral: integer("unilateral", { mode: "boolean" }).notNull(),
   notes: text("notes").notNull().default(""),

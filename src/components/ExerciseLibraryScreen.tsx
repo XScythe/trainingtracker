@@ -35,12 +35,20 @@ function FilterRow({
   );
 }
 
+/** A facet selection that is dropped once no Exercise has the value, so a chip that is gone never keeps filtering. */
+function useFacet(options: readonly string[]) {
+  const [selected, setSelected] = useState<string>();
+  const live = selected !== undefined && options.includes(selected) ? selected : undefined;
+  if (live !== selected) setSelected(undefined);
+  return [live, setSelected] as const;
+}
+
 export function ExerciseLibraryScreen() {
   const api = useAppData();
   const options = api.getExerciseFilterOptions();
   const [search, setSearch] = useState("");
-  const [muscle, setMuscle] = useState<string>();
-  const [equipment, setEquipment] = useState<string>();
+  const [muscle, setMuscle] = useFacet(options.muscles);
+  const [equipment, setEquipment] = useFacet(options.equipment);
   const [showAll, setShowAll] = useState(false);
   const [excluded, setExcluded] = useState(false);
   const [, setVersion] = useState(0);
@@ -48,6 +56,7 @@ export function ExerciseLibraryScreen() {
   useFocusEffect(refresh);
   const activeProfile = api.getActiveGymProfile();
   // Read on every render: refresh() re-renders after Exercises are excluded, restored, created or edited elsewhere.
+  // Excluded Exercises are listed whatever the active Gym Profile supports, so each can be restored.
   const exercises = api.listExercises({ search, muscle, equipment, activeGymProfileOnly: !showAll, excluded });
 
   return (
