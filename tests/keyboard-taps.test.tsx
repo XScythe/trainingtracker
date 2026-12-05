@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import NewCustomExerciseRoute from "../app/exercises/new";
 import EditGymProfileRoute from "../app/gym-profiles/[id]";
 import EditProgramRoute from "../app/programs/[id]";
+import EditWorkoutTemplateRoute from "../app/workout-templates/[id]";
 import ProgramsRoute from "../app/programs/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
@@ -107,6 +108,21 @@ describe("Taps with the keyboard open", () => {
     expect(screen.getByText("1 exercises")).toBeTruthy();
     await fireEvent.press(screen.getByText("Hack Squat"));
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: "hack" } });
+  });
+
+  it("reach Add in the Exercise picker and Save Set Prescription in the Workout Template editor", async () => {
+    const api = newApi();
+    const template = api.addWorkoutTemplate(api.createProgram({ name: "Legs", goalProfile: "Strength" }).id, "Lower A");
+    mockRoute.id = template.id;
+    await renderWith(api, <EditWorkoutTemplateRoute />);
+    await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
+    await typeWithKeyboardOpen(screen.getByLabelText("Search exercises"), "squat");
+    await fireEvent.press(screen.getByRole("button", { name: "Add Barbell Squat" }));
+    await closeKeyboard();
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Barbell Squat" }));
+    await typeWithKeyboardOpen(screen.getByLabelText("Sets"), "5");
+    await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
+    expect(api.listExerciseSlots(template.id)).toMatchObject([{ exerciseId: "squat", sets: 5 }]);
   });
 
   it("reach Save in the Gym Profile editor", async () => {

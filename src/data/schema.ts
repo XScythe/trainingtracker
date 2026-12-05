@@ -3,6 +3,7 @@ import type { PlatePair } from "../domain/gym-profile";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import type { GoalProfile } from "../domain/program";
+import type { Measure } from "../domain/set-prescription";
 import { sql } from "drizzle-orm";
 
 export const settings = sqliteTable(
@@ -87,6 +88,30 @@ export const workoutTemplates = sqliteTable(
     position: integer("position").notNull(),
   },
   (t) => [index("workout_templates_program").on(t.programId, t.position)],
+);
+
+/** An Exercise Slot: one Exercise with its Set Prescription, at a position in a Workout Template. */
+export const exerciseSlots = sqliteTable(
+  "exercise_slots",
+  {
+    id: text("id").primaryKey(),
+    workoutTemplateId: text("workout_template_id")
+      .notNull()
+      .references(() => workoutTemplates.id, { onDelete: "cascade" }),
+    /** Order within the Workout Template, ascending. */
+    position: integer("position").notNull(),
+    /** A bundled or Custom Exercise; bundled Exercises are not rows, so there is no foreign key. */
+    exerciseId: text("exercise_id").notNull(),
+    sets: integer("sets").notNull(),
+    /** What `targetMin` and `targetMax` count: reps, seconds or km. */
+    measure: text("measure").$type<Measure>().notNull(),
+    targetMin: real("target_min").notNull(),
+    targetMax: real("target_max").notNull(),
+    rir: integer("rir"),
+    restSeconds: integer("rest_seconds").notNull(),
+    loadKg: real("load_kg"),
+  },
+  (t) => [index("exercise_slots_template").on(t.workoutTemplateId, t.position)],
 );
 
 /**
