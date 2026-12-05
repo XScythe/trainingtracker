@@ -59,7 +59,7 @@ jobs:
         with:
           path: journey-apk/app-release.apk
           key: ${{ steps.native.outputs.key }}
-      # Gradle's downloads are keyed by the native fingerprint, the only input that changes them. Main writes a new entry
+      # Gradle's downloads and build cache (the compiled React Native and Expo build plugins) are keyed by the native fingerprint, the only input that changes them. Main writes a new entry
       # when the fingerprint is new; PRs read main's (or the newest older one) and never write.
       - name: Gradle cache
         id: gradle
@@ -69,9 +69,10 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/caches/transforms-*
             ~/.gradle/caches/jars-*
+            ~/.gradle/caches/build-cache-1
             ~/.gradle/wrapper/dists
           key: ${{ steps.native.outputs.gradle }}
-          restore-keys: gradle-v2-
+          restore-keys: gradle-v3-
       - run: bunx expo prebuild --platform android --no-install
       - name: JS bundle into the cached APK
         if: steps.apk.outputs.cache-hit == 'true'
@@ -95,6 +96,7 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/caches/transforms-*
             ~/.gradle/caches/jars-*
+            ~/.gradle/caches/build-cache-1
             ~/.gradle/wrapper/dists
           key: ${{ steps.native.outputs.gradle }}
       # Saved from PR runs too (36 MB): the PR's own later pushes reuse it, and main's copy serves every PR. The cache

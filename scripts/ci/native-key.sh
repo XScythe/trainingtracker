@@ -6,4 +6,4 @@ set -euo pipefail
 fingerprint=$(node node_modules/@expo/fingerprint/bin/cli.js fingerprint:generate --platform android | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).hash')
 media=$(git ls-files -s | grep -E '\.(png|jpe?g|webp|gif|ttf|otf)$' | sha256sum | cut -c1-16)
 echo "key=journey-apk-v1-${fingerprint}-${media}"
-echo "gradle=gradle-v2-${fingerprint}"
+echo "gradle=gradle-v3-${fingerprint}"

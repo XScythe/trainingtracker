@@ -24,8 +24,8 @@ jobs:
             ~/.gradle/caches/transforms-*
             ~/.gradle/caches/jars-*
             ~/.gradle/wrapper/dists
-          key: gradle-v2-none
-          restore-keys: gradle-v2-
+          key: gradle-v3-none
+          restore-keys: gradle-v3-
       - name: Tag matches app version
         run: |
           version=$(node -p "require('./app.json').expo.version")

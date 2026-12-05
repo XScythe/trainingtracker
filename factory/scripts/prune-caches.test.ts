@@ -16,7 +16,7 @@ const deleted = (caches: CacheEntry[], open: number[] = [], active: Record<strin
 // One older and one newer key per family, as a revert (or an older main run finishing last) leaves them.
 const families = [
   ["bun", "bun-Linux-aaa", "bun-Linux-bbb"],
-  ["gradle", "gradle-v2-aaa", "gradle-v2-bbb"],
+  ["gradle", "gradle-v3-aaa", "gradle-v3-bbb"],
   ["apk", "journey-apk-v1-aaa-m", "journey-apk-v1-bbb-m"],
 ] as const;
 
@@ -74,16 +74,16 @@ describe("planDeletions", () => {
   });
 
   test("an active key of one family does not protect or condemn another family", () => {
-    const caches = [entry("gradle-v2-old", MAIN, "2026-12-01T00:00:00Z"), entry("gradle-v2-new", MAIN, "2026-12-05T00:00:00Z")];
+    const caches = [entry("gradle-v3-old", MAIN, "2026-12-01T00:00:00Z"), entry("gradle-v3-new", MAIN, "2026-12-05T00:00:00Z")];
     expect(deleted(caches, [], { [MAIN]: ["bun-Linux-a"] })).toEqual([]);
   });
 });
 
 describe("parseActive", () => {
   test("reads each --active ref=key,key argument and ignores empty keys", () => {
-    const active = parseActive(["--dry-run", "--active", `${MAIN}=bun-Linux-a,gradle-v2-b,`, "--active", `${PR}=journey-apk-v1-c-m`]);
+    const active = parseActive(["--dry-run", "--active", `${MAIN}=bun-Linux-a,gradle-v3-b,`, "--active", `${PR}=journey-apk-v1-c-m`]);
     expect(Object.fromEntries(active)).toEqual({
-      [MAIN]: ["bun-Linux-a", "gradle-v2-b"],
+      [MAIN]: ["bun-Linux-a", "gradle-v3-b"],
       [PR]: ["journey-apk-v1-c-m"],
     });
   });
