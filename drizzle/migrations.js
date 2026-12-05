@@ -4,13 +4,15 @@ import journal from './meta/_journal.json';
 import m0000 from './0000_long_stryfe.sql';
 import m0001 from './0001_gym_profiles.sql';
 import m0002 from './0002_exercise_library_edits.sql';
+import m0003 from './0003_programs.sql';
 
   export default {
     journal,
     migrations: {
       m0000,
 m0001,
-m0002
+m0002,
+m0003
     }
   }
   

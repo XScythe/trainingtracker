@@ -6,7 +6,8 @@ import { alternativesFor, type Alternatives } from "../domain/alternatives";
 import type { GymProfile, GymProfileSettings } from "../domain/gym-profile";
 import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment } from "../domain/exercise-enrichment";
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq, isNotNull, max, sql } from "drizzle-orm";
+import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
 import {
   applyMetadata,
   categoriesOfRequirement,
@@ -44,6 +45,29 @@ export interface CustomExerciseInput extends ExerciseMetadata {
   photoUri: string | null;
 }
 
+export interface ProgramSettings {
+  name: string;
+  goalProfile: GoalProfile;
+}
+
+export interface Program extends ProgramSettings {
+  id: string;
+  /** At most one Program is active. */
+  active: boolean;
+}
+
+export interface WorkoutTemplate {
+  id: string;
+  programId: string;
+  name: string;
+}
+
+interface NextUp {
+  program: Program;
+  /** Null while the active Program has no Workout Templates. */
+  workoutTemplate: WorkoutTemplate | null;
+}
+
 /** A bundled image (from `require`) or a photo on the device. */
 type ExerciseImage = number | { uri: string };
 
@@ -74,6 +98,29 @@ export interface AppDataApi {
   /** The last Gym Profile cannot be deleted; deleting the active one activates another. */
   deleteGymProfile(id: number): void;
   setActiveGymProfile(id: number): void;
+  /** Programs in creation order. */
+  listPrograms(): Program[];
+  getProgram(id: string): Program | null;
+  getActiveProgram(): Program | null;
+  /** The first Program created becomes active. */
+  createProgram(settings: ProgramSettings): Program;
+  updateProgram(id: string, settings: ProgramSettings): void;
+  /** Deletes its Workout Templates too; past Sessions keep their reference. Deleting the active Program leaves none active. */
+  deleteProgram(id: string): void;
+  /** Activates one Program, or none with `null`. */
+  setActiveProgram(id: string | null): void;
+  /** A Program's Workout Templates in rotation order. */
+  listWorkoutTemplates(programId: string): WorkoutTemplate[];
+  /** Appends a Workout Template to the end of the rotation. */
+  addWorkoutTemplate(programId: string, name: string): WorkoutTemplate;
+  renameWorkoutTemplate(id: string, name: string): void;
+  /** `orderedIds` must hold each of the Program's Workout Templates exactly once. */
+  reorderWorkoutTemplates(programId: string, orderedIds: string[]): void;
+  /** Copies everything the Workout Template holds into a new one right after it. */
+  duplicateWorkoutTemplate(id: string): WorkoutTemplate;
+  deleteWorkoutTemplate(id: string): void;
+  /** The active Program's Next Up, from the Workout Templates past Sessions followed; null without an active Program. */
+  getNextUp(): NextUp | null;
 }
 
 function toGymProfile(row: typeof schema.gymProfiles.$inferSelect): GymProfile {
@@ -89,6 +136,10 @@ function toGymProfile(row: typeof schema.gymProfiles.$inferSelect): GymProfile {
     machineStackMaxKg: row.machineStackMaxKg,
     active: row.active,
   };
+}
+
+function toProgram({ id, name, goalProfile, active }: typeof schema.programs.$inferSelect): Program {
+  return { id, name, goalProfile, active };
 }
 
 function profileValues({
@@ -124,6 +175,23 @@ const metadataOf = (e: ExerciseMetadata): ExerciseMetadata => ({
   loadType: e.loadType,
   unilateral: e.unilateral,
   notes: e.notes,
+});
+
+function validName(name: string, what: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) throw new RangeError(`a ${what} needs a name`);
+  return trimmed;
+}
+
+function validProgram({ name, goalProfile }: ProgramSettings): ProgramSettings {
+  if (!isGoalProfile(goalProfile)) throw new RangeError(`unknown Goal Profile: ${String(goalProfile)}`);
+  return { name: validName(name, "Program"), goalProfile };
+}
+
+const toWorkoutTemplate = ({ id, programId, name }: typeof schema.workoutTemplates.$inferSelect): WorkoutTemplate => ({
+  id,
+  programId,
+  name,
 });
 
 function validMetadata(m: ExerciseMetadata): ExerciseMetadata {
@@ -222,7 +290,127 @@ export function createAppDataApi(
       .get();
     return toGymProfile(row);
   };
+  const listPrograms = (): Program[] =>
+    db
+      .select()
+      .from(schema.programs)
+      .orderBy(sql`rowid`)
+      .all()
+      .map(toProgram);
+  const findProgram = (id: string) => {
+    const program = listPrograms().find((p) => p.id === id);
+    if (!program) throw new RangeError(`no Program ${id}`);
+    return program;
+  };
+  const getActiveProgram = () => listPrograms().find((p) => p.active) ?? null;
+  const listWorkoutTemplates = (programId: string) =>
+    db
+      .select()
+      .from(schema.workoutTemplates)
+      .where(eq(schema.workoutTemplates.programId, programId))
+      .orderBy(asc(schema.workoutTemplates.position))
+      .all()
+      .map(toWorkoutTemplate);
+  const findWorkoutTemplate = (id: string) => {
+    const row = db.select().from(schema.workoutTemplates).where(eq(schema.workoutTemplates.id, id)).get();
+    if (!row) throw new RangeError(`no Workout Template ${id}`);
+    return row;
+  };
+  const insertWorkoutTemplateAt = (programId: string, name: string, position: number, into: Pick<AppDatabase, "insert"> = db) =>
+    toWorkoutTemplate(into.insert(schema.workoutTemplates).values({ id: randomUuid(), programId, name, position }).returning().get());
   return {
+    listPrograms,
+    getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
+    getActiveProgram,
+    createProgram(settings) {
+      const values = validProgram(settings);
+      const active = listPrograms().length === 0;
+      return toProgram(
+        db
+          .insert(schema.programs)
+          .values({ ...values, id: randomUuid(), active })
+          .returning()
+          .get(),
+      );
+    },
+    updateProgram(id, settings) {
+      const values = validProgram(settings);
+      findProgram(id);
+      db.update(schema.programs).set(values).where(eq(schema.programs.id, id)).run();
+    },
+    deleteProgram(id) {
+      findProgram(id);
+      db.transaction((tx) => {
+        tx.delete(schema.workoutTemplates).where(eq(schema.workoutTemplates.programId, id)).run();
+        tx.delete(schema.programs).where(eq(schema.programs.id, id)).run();
+      });
+    },
+    setActiveProgram(id) {
+      if (id !== null) findProgram(id);
+      db.transaction((tx) => {
+        tx.update(schema.programs).set({ active: false }).run();
+        if (id !== null) tx.update(schema.programs).set({ active: true }).where(eq(schema.programs.id, id)).run();
+      });
+    },
+    listWorkoutTemplates,
+    addWorkoutTemplate(programId, name) {
+      const valid = validName(name, "Workout Template");
+      findProgram(programId);
+      const last = db
+        .select({ position: max(schema.workoutTemplates.position) })
+        .from(schema.workoutTemplates)
+        .where(eq(schema.workoutTemplates.programId, programId))
+        .get();
+      return insertWorkoutTemplateAt(programId, valid, (last?.position ?? -1) + 1);
+    },
+    renameWorkoutTemplate(id, name) {
+      const valid = validName(name, "Workout Template");
+      findWorkoutTemplate(id);
+      db.update(schema.workoutTemplates).set({ name: valid }).where(eq(schema.workoutTemplates.id, id)).run();
+    },
+    reorderWorkoutTemplates(programId, orderedIds) {
+      const current = listWorkoutTemplates(programId).map((t) => t.id);
+      const same =
+        orderedIds.length === current.length &&
+        new Set(orderedIds).size === current.length &&
+        orderedIds.every((id) => current.includes(id));
+      if (!same) throw new RangeError("a new order must list each of the Program's Workout Templates once");
+      db.transaction((tx) => {
+        for (const [position, id] of orderedIds.entries()) {
+          tx.update(schema.workoutTemplates).set({ position }).where(eq(schema.workoutTemplates.id, id)).run();
+        }
+      });
+    },
+    duplicateWorkoutTemplate(id) {
+      const source = findWorkoutTemplate(id);
+      const siblings = listWorkoutTemplates(source.programId).map((t) => t.id);
+      const at = siblings.indexOf(id) + 1;
+      return db.transaction((tx) => {
+        for (const [index, siblingId] of siblings.entries()) {
+          tx.update(schema.workoutTemplates)
+            .set({ position: index < at ? index : index + 1 })
+            .where(eq(schema.workoutTemplates.id, siblingId))
+            .run();
+        }
+        return insertWorkoutTemplateAt(source.programId, `${source.name} copy`, at, tx);
+      });
+    },
+    deleteWorkoutTemplate(id) {
+      findWorkoutTemplate(id);
+      db.delete(schema.workoutTemplates).where(eq(schema.workoutTemplates.id, id)).run();
+    },
+    getNextUp() {
+      const program = getActiveProgram();
+      if (!program) return null;
+      const performed = db
+        .select({ workoutTemplateId: schema.sessions.workoutTemplateId })
+        .from(schema.sessions)
+        .where(isNotNull(schema.sessions.workoutTemplateId))
+        .orderBy(desc(schema.sessions.startedAt))
+        .all()
+        .map((r) => r.workoutTemplateId!);
+      return { program, workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed) };
+    },
     listExercises({ activeGymProfileOnly, excluded = false, ...filter } = {}) {
       const matches = filterExercises(
         allExercises().filter((e) => e.excluded === excluded),
