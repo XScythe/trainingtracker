@@ -544,7 +544,8 @@
  "Barbell_Curls_Lying_Against_An_Incline": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -3051,7 +3052,8 @@
  "EZ-Bar_Skullcrusher": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -4038,7 +4040,8 @@
  "Incline_Barbell_Triceps_Extension": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -7106,7 +7109,8 @@
  "Reverse_Barbell_Preacher_Curls": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
   ],
   "loadType": "external",
   "unilateral": false,

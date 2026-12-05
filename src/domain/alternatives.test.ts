@@ -199,6 +199,29 @@ describe("alternativesFor", () => {
         }
       }
     });
+    it("keeps same-setup bar and bench Exercises out of Same Pattern in both directions", () => {
+      const commercial = GYM_PROFILE_PRESETS.find((p) => p.settings.name === "Commercial gym")!.settings;
+      const SAME_SETUP: [string, string][] = [
+        ["Preacher_Curl", "Reverse_Barbell_Preacher_Curls"],
+        ["Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head", "EZ-Bar_Skullcrusher"],
+        ["Lying_Close-Grip_Barbell_Triceps_Press_To_Chin", "EZ-Bar_Skullcrusher"],
+        ["Lying_Triceps_Press", "EZ-Bar_Skullcrusher"],
+        ["Lying_Triceps_Press", "Incline_Barbell_Triceps_Extension"],
+        ["Lying_High_Bench_Barbell_Curl", "Barbell_Curls_Lying_Against_An_Incline"],
+      ];
+      const ids = (from: string, kind: "samePattern" | "sameMuscles") =>
+        alternativesFor(byId(from), catalog, commercial)[kind].map((e) => e.id);
+      for (const [a, b] of SAME_SETUP)
+        for (const [x, y] of [
+          [a, b],
+          [b, a],
+        ] as const) {
+          expect(ids(x, "sameMuscles"), `${y} in Same Muscles of ${x}`).toContain(y);
+          expect(ids(x, "samePattern"), `${y} in Same Pattern of ${x}`).not.toContain(y);
+        }
+      expect(ids("Preacher_Curl", "samePattern")).toContain("Preacher_Hammer_Dumbbell_Curl");
+      expect(ids("Preacher_Curl", "samePattern")).toContain("Reverse_Barbell_Curl");
+    });
     it("takes the bar tags from the Exercise metadata, not the domain module", () => {
       const from = ex("from", {});
       const custom = ex("custom", { equipment: "barbell", equipmentCategories: ["barbell"], barTags: ["e-z curl bar"] });
