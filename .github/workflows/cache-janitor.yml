@@ -1,0 +1,39 @@
+name: cache-janitor
+# Deletes caches nothing will read again (see scripts/ci/prune-caches.ts): a PR's entries when it closes, and on a
+# schedule the entries a newer key superseded, so the useful ones are never evicted by the 10 GB limit.
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "41 */6 * * *"
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # delete caches
+      contents: read
+      pull-requests: read # list open PRs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: main # the active keys are main's, also when a closed PR triggers the run
+      - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
+      # Main's active exact keys, computed the way the workflows compute them, so a key main still reads (after a revert,
+      # or when an older run saved last) is never deleted for being older than another.
+      - name: Main's active keys
+        id: native
+        run: scripts/ci/native-key.sh >> "$GITHUB_OUTPUT"
+      - run: bun scripts/ci/prune-caches.ts --active "refs/heads/main=${BUN_KEY},${GRADLE_KEY},${APK_KEY},avd-api34-x86_64"
+        env:
+          BUN_KEY: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          GRADLE_KEY: ${{ steps.native.outputs.gradle }}
+          APK_KEY: ${{ steps.native.outputs.key }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
