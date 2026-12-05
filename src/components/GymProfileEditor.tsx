@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import type { GymProfileSettings, PlatePair } from "../domain/gym-profile";
+import { gymProfileEquipmentOptions, type GymProfileSettings, type PlatePair } from "../domain/gym-profile";
 import { displayToKg, kgToDisplay, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 
@@ -51,7 +51,7 @@ export function GymProfileEditor({
 }) {
   const api = useAppData();
   const unit = api.getWeightUnit() ?? "kg";
-  const equipmentOptions = useMemo(() => api.getExerciseFilterOptions().equipment, [api]);
+  const equipmentOptions = useMemo(() => gymProfileEquipmentOptions(api.getExerciseFilterOptions().equipment), [api]);
   const [name, setName] = useState(initial.name);
   const [equipment, setEquipment] = useState(initial.equipment);
   const [barbell, setBarbell] = useState(show(initial.barbellKg, unit));

@@ -544,7 +544,8 @@
  "Barbell_Curls_Lying_Against_An_Incline": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -1228,7 +1229,8 @@
  "Box_Squat_with_Bands": {
   "movementPattern": "squat",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -1912,7 +1914,8 @@
  "Chin-Up": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "bodyweight"
+   "bodyweight",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -2068,7 +2071,8 @@
  "Close-Grip_EZ-Bar_Curl_with_Band": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -2093,6 +2097,9 @@
   "movementPattern": "isolation",
   "equipmentCategories": [
    "barbell"
+  ],
+  "barTags": [
+   "e-z curl bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -2308,7 +2315,8 @@
  "Deadlift_with_Bands": {
   "movementPattern": "hinge",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -2404,7 +2412,11 @@
  "Decline_EZ_Bar_Triceps_Extension": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
+  ],
+  "barTags": [
+   "e-z curl bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -3040,7 +3052,8 @@
  "EZ-Bar_Skullcrusher": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -3580,7 +3593,7 @@
  "Gironda_Sternum_Chins": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "other"
+   "pull-up bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -3652,7 +3665,8 @@
  "Gorilla_Chin_Crunch": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "bodyweight"
+   "bodyweight",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -3820,7 +3834,8 @@
  "Hanging_Leg_Raise": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "bodyweight"
+   "bodyweight",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -3832,7 +3847,8 @@
  "Hanging_Pike": {
   "movementPattern": "horizontal pull",
   "equipmentCategories": [
-   "bodyweight"
+   "bodyweight",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -4024,7 +4040,8 @@
  "Incline_Barbell_Triceps_Extension": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -5296,7 +5313,12 @@
  "Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
+  ],
+  "barTags": [
+   "barbell",
+   "e-z curl bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -5308,7 +5330,12 @@
  "Lying_Close-Grip_Barbell_Triceps_Press_To_Chin": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
+  ],
+  "barTags": [
+   "barbell",
+   "e-z curl bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -5392,7 +5419,12 @@
  "Lying_High_Bench_Barbell_Curl": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
+  ],
+  "barTags": [
+   "barbell",
+   "e-z curl bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -5488,7 +5520,12 @@
  "Lying_Triceps_Press": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
+  ],
+  "barTags": [
+   "barbell",
+   "e-z curl bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -5620,7 +5657,7 @@
  "Mixed_Grip_Chin": {
   "movementPattern": "horizontal pull",
   "equipmentCategories": [
-   "other"
+   "pull-up bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -6112,7 +6149,7 @@
  "One_Arm_Chin-Up": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "other"
+   "pull-up bar"
   ],
   "loadType": "external",
   "unilateral": true,
@@ -6208,7 +6245,7 @@
  "One_Handed_Hang": {
   "movementPattern": "mobility",
   "equipmentCategories": [
-   "other"
+   "pull-up bar"
   ],
   "loadType": "time",
   "unilateral": false,
@@ -6676,7 +6713,11 @@
  "Preacher_Curl": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
+  ],
+  "barTags": [
+   "e-z curl bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -6930,7 +6971,8 @@
  "Rack_Pull_with_Bands": {
   "movementPattern": "hinge",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -6990,7 +7032,8 @@
  "Reverse_Band_Bench_Press": {
   "movementPattern": "horizontal push",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -7002,7 +7045,8 @@
  "Reverse_Band_Box_Squat": {
   "movementPattern": "squat",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -7014,7 +7058,8 @@
  "Reverse_Band_Deadlift": {
   "movementPattern": "hinge",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -7026,7 +7071,8 @@
  "Reverse_Band_Power_Squat": {
   "movementPattern": "squat",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -7038,7 +7084,8 @@
  "Reverse_Band_Sumo_Deadlift": {
   "movementPattern": "hinge",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -7062,7 +7109,8 @@
  "Reverse_Barbell_Preacher_Curls": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -7266,7 +7314,7 @@
  "Rocky_Pull-Ups_Pulldowns": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "other"
+   "pull-up bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -7422,7 +7470,8 @@
  "Scapular_Pull-Up": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "bodyweight"
+   "bodyweight",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -7458,7 +7507,8 @@
  "Seated_Band_Hamstring_Curl": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "other"
+   "other",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -7590,7 +7640,12 @@
  "Seated_Close-Grip_Concentration_Barbell_Curl": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "other"
+  ],
+  "barTags": [
+   "barbell",
+   "e-z curl bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -8082,7 +8137,7 @@
  "Side_To_Side_Chins": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "other"
+   "pull-up bar"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -8706,7 +8761,8 @@
  "Speed_Box_Squat": {
   "movementPattern": "squat",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -8754,6 +8810,10 @@
  "Spider_Curl": {
   "movementPattern": "isolation",
   "equipmentCategories": [
+   "barbell",
+   "other"
+  ],
+  "barTags": [
    "barbell"
   ],
   "loadType": "external",
@@ -8862,7 +8922,8 @@
  "Squat_with_Bands": {
   "movementPattern": "squat",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -9356,6 +9417,10 @@
   "equipmentCategories": [
    "barbell"
   ],
+  "barTags": [
+   "barbell",
+   "e-z curl bar"
+  ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
@@ -9630,7 +9695,8 @@
  "Sumo_Deadlift_with_Bands": {
   "movementPattern": "hinge",
   "equipmentCategories": [
-   "barbell"
+   "barbell",
+   "band"
   ],
   "loadType": "external",
   "unilateral": false,
@@ -10146,7 +10212,8 @@
  "V-Bar_Pullup": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "bodyweight"
+   "bodyweight",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -10242,7 +10309,8 @@
  "Weighted_Pull_Ups": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "other"
+   "other",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -10266,7 +10334,8 @@
  "Weighted_Sit-Ups_-_With_Bands": {
   "movementPattern": "isolation",
   "equipmentCategories": [
-   "other"
+   "other",
+   "band"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -10350,7 +10419,8 @@
  "Wide-Grip_Rear_Pull-Up": {
   "movementPattern": "vertical pull",
   "equipmentCategories": [
-   "bodyweight"
+   "bodyweight",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
@@ -10398,7 +10468,8 @@
  "Wind_Sprints": {
   "movementPattern": "horizontal pull",
   "equipmentCategories": [
-   "bodyweight"
+   "bodyweight",
+   "pull-up bar"
   ],
   "loadType": "bodyweight",
   "unilateral": false,

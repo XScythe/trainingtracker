@@ -29,6 +29,14 @@ export interface GymProfilePreset {
   settings: GymProfileSettings;
 }
 
+/** Equipment a Gym Profile can provide that no library Exercise lists as its equipment. */
+export const PULL_UP_BAR = "pull-up bar";
+
+/** Every Equipment value selectable in a Gym Profile, given the library's own equipment values. */
+export function gymProfileEquipmentOptions(libraryEquipment: readonly string[]): string[] {
+  return [...new Set([...libraryEquipment, PULL_UP_BAR])];
+}
+
 const blank: GymProfileSettings = {
   name: "My gym",
   equipment: [],
@@ -57,7 +65,7 @@ export const GYM_PROFILE_PRESETS: readonly GymProfilePreset[] = [
     settings: {
       ...blank,
       name: "Commercial gym",
-      equipment: ["barbell", "dumbbell", "cable", "machine", "e-z curl bar", "kettlebells", "body only", "other"],
+      equipment: ["barbell", "dumbbell", "cable", "machine", "e-z curl bar", "kettlebells", "bands", PULL_UP_BAR, "body only", "other"],
       plates: standardPlates,
       dumbbellMaxKg: 50,
       machineStackMaxKg: 100,

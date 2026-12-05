@@ -35,6 +35,8 @@ export type LoadType = (typeof LOAD_TYPES)[number];
 export interface ExerciseEnrichment {
   movementPattern: MovementPattern;
   equipmentCategories: EquipmentCategory[];
+  /** Gym Profile Equipment tags that each satisfy the barbell category, when they differ from the listed equipment tag. */
+  barTags?: string[];
   loadType: LoadType;
   unilateral: boolean;
   cues: string[];

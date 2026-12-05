@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { presetSettings } from "../domain/gym-profile";
 import { describe, expect, it } from "vitest";
-import { enrichmentProblems } from "../domain/exercise-enrichment";
+import { enrichmentProblems, type MovementPattern } from "../domain/exercise-enrichment";
 import { createAppDataApi } from "./api";
 import { createTestAppDataApi, migrateToLatest, openTestDatabase } from "./testing";
 
@@ -77,6 +77,26 @@ describe("app data API Exercise library", () => {
   });
 });
 
+const ex = (
+  id: string,
+  equipment: string | null,
+  { primaryMuscles = [], movementPattern = "isolation" }: { primaryMuscles?: string[]; movementPattern?: MovementPattern } = {},
+) => ({
+  id,
+  name: id,
+  equipment,
+  level: null,
+  category: "strength",
+  primaryMuscles,
+  secondaryMuscles: [] as string[],
+  instructions: [] as string[],
+  movementPattern,
+  equipmentCategories: [] as never[],
+  loadType: "external" as const,
+  unilateral: false,
+  cues: [] as string[],
+});
+
 describe("Gym Profiles", () => {
   const settings = () => presetSettings("home-dumbbells");
 
@@ -117,26 +137,30 @@ describe("Gym Profiles", () => {
 
   it("filters the library by the active Gym Profile unless showing all", () => {
     const db = openTestDatabase();
-    const ex = (id: string, equipment: string | null) => ({
-      id,
-      name: id,
-      equipment,
-      level: null,
-      category: "strength",
-      primaryMuscles: [],
-      secondaryMuscles: [],
-      instructions: [],
-      movementPattern: "isolation" as const,
-      equipmentCategories: [] as never[],
-      loadType: "external" as const,
-      unilateral: false,
-      cues: [] as string[],
-    });
     const api = createAppDataApi(db, [ex("curl", "dumbbell"), ex("squat", "barbell"), ex("plank", null)]);
     expect(api.listExercises({ activeGymProfileOnly: true })).toHaveLength(3);
     api.createGymProfile(settings());
     expect(api.listExercises({ activeGymProfileOnly: true }).map((e) => e.id)).toEqual(["curl", "plank"]);
     expect(api.listExercises().map((e) => e.id)).toEqual(["curl", "squat", "plank"]);
+  });
+
+  it("lists Alternatives supported by the active Gym Profile, by every library Equipment when none is active, and none for an unknown Exercise", () => {
+    const biceps = { primaryMuscles: ["biceps"] };
+    const api = createAppDataApi(openTestDatabase(), [
+      ex("curl", "dumbbell", biceps),
+      ex("cable curl", "cable", biceps),
+      ex("chin-up", null, { ...biceps, movementPattern: "vertical pull" }),
+      ex("plank", null, { primaryMuscles: ["abdominals"] }),
+    ]);
+    const ids = (a: { samePattern: { id: string }[]; sameMuscles: { id: string }[] }) => ({
+      samePattern: a.samePattern.map((e) => e.id),
+      sameMuscles: a.sameMuscles.map((e) => e.id),
+    });
+    expect(api.getAlternatives("nope")).toEqual({ samePattern: [], sameMuscles: [] });
+    expect(ids(api.getAlternatives("curl"))).toEqual({ samePattern: ["cable curl"], sameMuscles: ["cable curl", "chin-up"] });
+    api.createGymProfile(settings());
+    expect(ids(api.getAlternatives("curl"))).toEqual({ samePattern: [], sameMuscles: ["chin-up"] });
+    expect(ids(api.getAlternatives("chin-up"))).toEqual({ samePattern: [], sameMuscles: ["curl"] });
   });
 
   it("migrates a database holding settings", () => {
