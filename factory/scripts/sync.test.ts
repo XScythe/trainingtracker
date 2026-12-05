@@ -117,6 +117,31 @@ describe("sync.ts", () => {
     expect(r.err).toContain("sync failed");
   }, 30_000);
 
+  for (const [name, make] of [
+    ["missing", (dir: string) => join(dir, "missing")],
+    [
+      "a plain file",
+      (dir: string) => {
+        writeFileSync(join(dir, "file"), "x\n");
+        return join(dir, "file");
+      },
+    ],
+    [
+      "not a repository",
+      (dir: string) => {
+        mkdirSync(join(dir, "empty"));
+        return join(dir, "empty");
+      },
+    ],
+  ] as const)
+    test(`a root checkout that is ${name} fails the step visibly, without a stack trace`, async () => {
+      const s = setup();
+      const r = await finish(sync(s.env, make(s.dir)));
+      expect(r.code).toBe(1);
+      expect(r.err).toStartWith("sync failed: cannot read the root checkout");
+      expect(r.err).not.toContain("    at ");
+    }, 30_000);
+
   test("a busy root checkout is skipped, not pulled", async () => {
     const s = setup();
     s.commit("a.md", "f\n");

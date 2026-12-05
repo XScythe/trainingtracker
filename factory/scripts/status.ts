@@ -3,11 +3,12 @@
 //   lastVerifiedDeploy: deploy.ts's stamp, a record of what was true at its time (a manual relink leaves it behind)
 //   checkout and runs: the root checkout against origin/main, and every open run's version and agent model
 // Any command that fails reports "unknown: <why>" in place of its value, and `verdict` is "ok" only when every part
-// was checked live and agrees. Usage: bun factory/scripts/status.ts
+// was checked live and agrees. Usage: bun factory/scripts/status.ts [--root <dir>]   (default: the root checkout from
+// factory.json)
 import { existsSync, lstatSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEPLOYED_STAMP, lastRegistered, print, readConfig, WORKFLOW_LINK } from "./lib";
+import { type CmdResult, DEPLOYED_STAMP, factoryDir, lastRegistered, print, readConfig, runIn, WORKFLOW_LINK } from "./lib";
 import { loadWorkflowFile } from "./workflow-load";
 
 const WORKFLOW = "factory/workflows/trainingtracker-factory.ts";
@@ -15,7 +16,7 @@ const WORKFLOW = "factory/workflows/trainingtracker-factory.ts";
 type Stamp = { blob: string; at: string };
 type Run = { runId: string; workflow: string; version: number; title: string; status: string };
 type RunDetail = { steps: { kind: string; status: string; threadId: string | null }[] };
-type Cmd = { ok: boolean; out: string; err: string };
+type Cmd = CmdResult;
 const UNKNOWN = "unknown:";
 const failed = (what: string, cmd: Cmd) => `${UNKNOWN} ${what} failed${cmd.err ? `: ${cmd.err.split("\n")[0]}` : ""}`;
 
@@ -71,11 +72,10 @@ export function verdict(parts: {
 }
 
 if (import.meta.main) {
-  const { project } = readConfig();
-  const sh = (cmd: string[]): Cmd => {
-    const result = Bun.spawnSync(cmd, { cwd: project, stdout: "pipe", stderr: "pipe" });
-    return { ok: result.exitCode === 0, out: result.stdout.toString().trim(), err: result.stderr.toString().trim() };
-  };
+  const rootArg = process.argv.indexOf("--root");
+  const project = rootArg > 0 ? process.argv[rootArg + 1] : readConfig().project;
+  // Git reads the root checkout; t3 runs from the factory, so a root checkout that is gone still lists the runs.
+  const sh = (cmd: string[]): Cmd => runIn(cmd[0] === "t3" ? factoryDir : project, cmd);
   const json = <T>(what: string, cmd: Cmd): T | string => {
     if (!cmd.ok) return failed(what, cmd);
     try {

@@ -76,6 +76,17 @@ export function readConfig(): FactoryConfig {
   return JSON.parse(readFileSync(join(factoryDir, "factory.json"), "utf8"));
 }
 
+export type CmdResult = { ok: boolean; out: string; err: string };
+/** Runs `cmd` in `cwd`. A cwd that cannot be entered (missing, a file) is a failed command, never a thrown error. */
+export function runIn(cwd: string, cmd: string[]): CmdResult {
+  try {
+    const result = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
+    return { ok: result.exitCode === 0, out: result.stdout.toString().trim(), err: result.stderr.toString().trim() };
+  } catch (error) {
+    return { ok: false, out: "", err: `cannot run ${cmd[0]} in ${cwd}: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
 export function gh<T = unknown>(args: string[]): T {
   const result = Bun.spawnSync(["gh", ...args], { stdout: "pipe", stderr: "pipe" });
   if (result.exitCode !== 0) {

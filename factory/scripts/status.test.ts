@@ -76,7 +76,8 @@ describe("verdict", () => {
 
 describe("status.ts at the CLI boundary", () => {
   const scratch = mkdtempSync(join(tmpdir(), "tt-status-"));
-  const run = (bin: Record<string, string>, setupHome?: (home: string) => void) => {
+  // `--root` defaults to a path that does not exist, as on CI: the host's own root checkout never leaks into a case.
+  const run = (bin: Record<string, string>, setupHome?: (home: string) => void, root?: (dir: string) => string) => {
     const dir = mkdtempSync(join(scratch, "case-"));
     const [binDir, home] = [join(dir, "bin"), join(dir, "home")];
     mkdirSync(binDir);
@@ -86,7 +87,8 @@ describe("status.ts at the CLI boundary", () => {
       chmodSync(join(binDir, name), 0o755);
     }
     setupHome?.(home);
-    const result = Bun.spawnSync([process.execPath, join(factoryDir, "scripts", "status.ts")], {
+    const rootDir = root ? root(dir) : join(dir, "no-such-root");
+    const result = Bun.spawnSync([process.execPath, join(factoryDir, "scripts", "status.ts"), "--root", rootDir], {
       env: { ...process.env, HOME: home, PATH: `${binDir}:${process.env.PATH}` },
       stdout: "pipe",
       stderr: "pipe",
@@ -129,6 +131,36 @@ describe("status.ts at the CLI boundary", () => {
     expect(out.live).toStartWith("wrong link");
     expect(out.verdict).not.toBe("ok");
   });
+
+  // A root checkout that cannot be entered (missing, a file, not a repository) is unknown, never a crash.
+  const unreadableRoots: [string, (dir: string) => string][] = [
+    ["missing", (dir) => join(dir, "missing")],
+    [
+      "a plain file",
+      (dir) => {
+        writeFileSync(join(dir, "file"), "x\n");
+        return join(dir, "file");
+      },
+    ],
+    [
+      "an empty directory, not a repository",
+      (dir) => {
+        mkdirSync(join(dir, "empty"));
+        return join(dir, "empty");
+      },
+    ],
+    ["a missing directory under a missing parent", (dir) => join(dir, "a", "b", "c")],
+  ];
+  for (const [name, root] of unreadableRoots)
+    test(`a root checkout that is ${name} reports unknown with real git`, () => {
+      const out = run({ t3: "echo '[]'" }, undefined, root);
+      expect(out.runs).toEqual([]);
+      expect(out.checkout.branch).toStartWith("unknown");
+      expect(out.checkout.clean).toStartWith("unknown");
+      expect(out.checkout.behindMain).toStartWith("unknown");
+      expect(out.lastVerifiedDeploy).toStartWith("none:");
+      expect(out.verdict).toStartWith("unknown");
+    });
 
   test("cleanup", () => rmSync(scratch, { recursive: true, force: true }));
 });
