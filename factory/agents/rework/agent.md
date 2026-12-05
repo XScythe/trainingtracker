@@ -1,6 +1,6 @@
 ---
-instance: opencode
-model: github-copilot/claude-sonnet-5.5
+instance: claudeAgent
+model: claude-sonnet-5-5
 runtimeMode: full-access
 workspace: worktree
 timeout: 2 hours
