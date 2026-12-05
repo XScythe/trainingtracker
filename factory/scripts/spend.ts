@@ -32,7 +32,7 @@ export function factorySpend(sessions: Session[], sinceMs: number): Spend {
     byStep[step] = (byStep[step] ?? 0) + cost;
     totalUsd += cost;
   }
-  for (const key of Object.keys(byStep)) byStep[key] = Math.round(byStep[key]! * 100) / 100;
+  for (const key of Object.keys(byStep)) byStep[key] = Math.round(byStep[key] * 100) / 100;
   return { totalUsd: Math.round(totalUsd * 100) / 100, byStep };
 }
 

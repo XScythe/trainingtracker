@@ -3,25 +3,32 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { checkEnv } from "../../scripts/check";
+import { checkEnv, queueCommand } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
 const fake = `const fs = require("node:fs");
 const name = process.argv[2];
 console.log(name + " ran");
+if (name === "bundle") {
+  console.log("summary: android bundle 5,170,488 bytes (1 bundle)");
+  console.log("summary: android assets 25,851,881 bytes across 1,747 distinct assets");
+}
 if (fs.existsSync("fail-" + name)) {
   for (let i = 0; i < 100; i++) console.log("line " + i);
   process.exit(1);
 }
 `;
 
-const checkNames = ["lint", "eslint", "typecheck", "knip", "vitest", "jest"];
+const checkNames = ["lint", "typecheck", "knip", "vitest", "jest", "guards"];
 const scripts = Object.fromEntries([
   ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
   ["factory:check", "bun fake.js factory"],
   ["format:check", "bun fake.js format"],
   ["format:changed", "bun fake.js format"],
+  ["check:migrations", "bun fake.js migrations"],
+  ["check:expo-deps", "bun fake.js expo-deps"],
+  ["check:bundle", "bun fake.js bundle"],
 ]);
 
 const isolatedEnv = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
@@ -53,9 +60,23 @@ describe("check runner CLI", () => {
     const dir = makeRepo();
     const result = runCheck(dir);
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["factory", "format", "jest", "knip", "lint", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual([
+      "bundle",
+      "expo-deps",
+      "factory",
+      "format",
+      "guards",
+      "jest",
+      "knip",
+      "lint",
+      "migrations",
+      "typecheck",
+      "vitest",
+    ]);
     expect(result.stdout).toContain("check ok");
     expect(result.stdout).not.toContain("ran");
+    expect(result.stdout).toContain("android bundle 5,170,488 bytes");
+    expect(result.stdout).toContain("android assets 25,851,881 bytes across 1,747 distinct assets");
   }, 60_000);
 
   test("quick run skips lint and factory when only docs changed", () => {
@@ -63,7 +84,7 @@ describe("check runner CLI", () => {
     fs.appendFileSync(path.join(dir, "README.md"), "more\n");
     const result = runCheck(dir, "--quick");
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["format", "jest", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["format", "guards", "jest", "typecheck", "vitest"]);
   }, 60_000);
 
   test("quick run lints changed TypeScript files", () => {
@@ -103,5 +124,22 @@ describe("checkEnv", () => {
   test("drops the variables a git hook sets, so checks cannot write to the real repository", () => {
     const env = checkEnv({ PATH: "/bin", GIT_DIR: "/repo/.git", GIT_INDEX_FILE: "/repo/.git/index", GIT_AUTHOR_NAME: "a" });
     expect(env).toEqual({ PATH: "/bin", GIT_AUTHOR_NAME: "a", FORCE_COLOR: "0" });
+  });
+});
+
+describe("queueCommand", () => {
+  test("a full check outside CI waits its turn on the machine-wide lock", () => {
+    const command = queueCommand([], { PATH: "/bin" }, true);
+    expect(command?.slice(0, 3)).toEqual(["flock", "-E", "75"]);
+    expect(command?.[3]).toEndWith("trainingtracker-check.lock");
+  });
+
+  test.each([
+    ["a quick check", ["--quick"], {}, true],
+    ["CI", [], { CI: "true" }, true],
+    ["a check already holding the lock", [], { TT_CHECK_LOCKED: "1" }, true],
+    ["a machine without flock", [], {}, false],
+  ])("%s runs straight away", (_name, args, env, hasFlock) => {
+    expect(queueCommand(args, env, hasFlock)).toBeNull();
   });
 });

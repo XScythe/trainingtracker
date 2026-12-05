@@ -53,4 +53,29 @@ describe("install-hooks", () => {
     expect(install(repo).status).toBe(0);
     expect(fs.existsSync(path.join(shared, "pre-push"))).toBe(false);
   });
+
+  it("replaces a local core.hooksPath that points at an empty directory with the standard hooks", () => {
+    for (const setting of [".githooks", fs.mkdtempSync(path.join(os.tmpdir(), "empty-"))]) {
+      const repo = makeRepo();
+      fs.copyFileSync(path.resolve(__dirname, "../../lefthook.yml"), path.join(repo, "lefthook.yml"));
+      fs.mkdirSync(path.join(repo, ".githooks"));
+      execFileSync("git", ["config", "core.hooksPath", setting], { cwd: repo, env });
+      expect(install(repo).status).toBe(0);
+      const left = spawnSync("git", ["config", "--local", "--get", "core.hooksPath"], { cwd: repo, env, encoding: "utf8" });
+      expect(left.stdout.trim()).toBe("");
+      expect(fs.readFileSync(path.join(repo, ".git/hooks/pre-commit"), "utf8")).toContain("lefthook");
+    }
+  });
+
+  it("installs into the shared hooks directory of a linked worktree", () => {
+    const repo = makeRepo();
+    fs.copyFileSync(path.resolve(__dirname, "../../lefthook.yml"), path.join(repo, "lefthook.yml"));
+    const git = (...a: string[]) => execFileSync("git", a, { cwd: repo, env });
+    git("add", "lefthook.yml");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "i");
+    const wt = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "wt-")), "w");
+    git("worktree", "add", "-q", wt);
+    expect(install(wt).status).toBe(0);
+    expect(fs.readFileSync(path.join(repo, ".git/hooks/pre-commit"), "utf8")).toContain("lefthook");
+  });
 });

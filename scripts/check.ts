@@ -1,4 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
 
 type Check = { name: string; command: string[] };
 
@@ -27,9 +29,13 @@ const fullChecks: Check[] = [
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
   { name: "knip", command: ["bun", "run", "knip"] },
   { name: "format", command: ["bun", "run", "format:check"] },
-  { name: "vitest", command: ["bun", "run", "vitest", "run"] },
-  { name: "jest", command: ["bun", "run", "jest"] },
+  { name: "vitest", command: ["bun", "run", "vitest", "run", "--coverage"] },
+  { name: "jest", command: ["bun", "run", "jest", "--coverage"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
+  { name: "migrations", command: ["bun", "run", "check:migrations"] },
+  { name: "expo-deps", command: ["bun", "run", "check:expo-deps"] },
+  { name: "bundle", command: ["bun", "run", "check:bundle"] },
+  { name: "guards", command: ["bun", "run", "guards"] },
 ];
 
 const gitLines = (...args: string[]) => {
@@ -48,14 +54,16 @@ const changedFiles = () => {
   ];
 };
 
-const quickChecks = (files: string[]): Check[] => {
+export const quickChecks = (files: string[]): Check[] => {
   const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
   const checks: Check[] = [];
-  if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "eslint", "--no-warn-ignored", ...lintable] });
+  if (lintable.length > 0)
+    checks.push({ name: "lint", command: ["bun", "run", "oxlint", "--type-aware", "--no-error-on-unmatched-pattern", ...lintable] });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
   checks.push({ name: "format", command: ["bun", "run", "format:changed"] });
   checks.push({ name: "vitest", command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"] });
   checks.push({ name: "jest", command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"] });
+  checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
   if (files.some((f) => f.startsWith("factory/") || f === "scripts/check.ts"))
     checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
   return checks;
@@ -84,6 +92,15 @@ const report = (results: CheckResult[], totalMs: number): { text: string; ok: bo
   for (const r of failed) {
     parts.push(`✗ ${r.name} failed. Re-run: ${r.command.join(" ")}\n${capOutput(r.output)}`);
   }
+  const summaries = results.flatMap((r) =>
+    r.code === 0
+      ? r.output
+          .split("\n")
+          .filter((l) => l.startsWith("summary: "))
+          .map((l) => l.slice("summary: ".length))
+      : [],
+  );
+  if (summaries.length > 0) parts.push(summaries.join("\n"));
   const timings = results.map((r) => `${r.name} ${(r.ms / 1000).toFixed(1)}s`).join(", ");
   const status = failed.length === 0 ? "check ok" : `check FAILED (${failed.map((r) => r.name).join(", ")})`;
   parts.push(`${status} in ${(totalMs / 1000).toFixed(1)}s (${timings})`);
@@ -99,6 +116,32 @@ const main = async (quick: boolean) => {
   return ok ? 0 : 1;
 };
 
+const CHECK_LOCK = path.join(os.tmpdir(), "trainingtracker-check.lock");
+const BUSY = 75;
+
+/**
+ * Parallel agents on one machine each run the full check on push; run together they starve each other until tests time
+ * out. Full checks therefore take turns on a machine-wide flock; quick checks and CI do not queue.
+ */
+export const queueCommand = (
+  args: string[],
+  env: Record<string, string | undefined> = process.env,
+  hasFlock = spawnSync("flock", ["--version"]).status === 0,
+): string[] | null => {
+  if (args.includes("--quick") || env.CI || env.TT_CHECK_LOCKED || !hasFlock) return null;
+  return ["flock", "-E", String(BUSY), CHECK_LOCK, process.execPath, ...process.argv.slice(1)];
+};
+
+const runQueued = (command: string[]): number => {
+  const env = { ...process.env, TT_CHECK_LOCKED: "1" };
+  const [cmd, ...rest] = command as [string, ...string[]];
+  const first = spawnSync(cmd, ["-n", ...rest], { stdio: "inherit", env });
+  if (first.status !== BUSY) return first.status ?? 1;
+  console.log("check: another full check is running on this machine; waiting for it to finish");
+  return spawnSync(cmd, rest, { stdio: "inherit", env }).status ?? 1;
+};
+
 if (import.meta.main) {
-  process.exit(await main(process.argv.includes("--quick")));
+  const queued = queueCommand(process.argv.slice(2));
+  process.exit(queued ? runQueued(queued) : await main(process.argv.includes("--quick")));
 }

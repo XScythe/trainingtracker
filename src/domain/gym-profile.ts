@@ -111,7 +111,7 @@ const EPSILON = 1e-6;
 
 function sortedUnique(values: number[]): number[] {
   const sorted = values.map((v) => Math.round(v / EPSILON) * EPSILON).sort((a, b) => a - b);
-  return sorted.filter((v, i) => i === 0 || v - sorted[i - 1]! > EPSILON).map((v) => Number(v.toFixed(6)));
+  return sorted.filter((v, i) => i === 0 || v - sorted[i - 1] > EPSILON).map((v) => Number(v.toFixed(6)));
 }
 
 /** Maxima are entered to two decimals in kg or lb, so a load may round back to the entered maximum in either unit. */

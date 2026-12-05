@@ -5,12 +5,20 @@ pre-commit:
       run: bun fmt --no-script --staged
     - name: lint staged
       glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts}"
-      run: bun run eslint --fix --no-warn-ignored {staged_files}
+      run: bun run oxlint --fix --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
 
+    - name: secrets and repo guards
+      run: bun run guards --quick
+
+# Script jobs: lefthook skips run-command jobs whenever the checked-out HEAD has no push files,
+# which would skip pushes of branches that are not checked out.
 pre-push:
   jobs:
     # Git sets GIT_DIR, GIT_INDEX_FILE, ... for hooks; tests that make scratch repos must not inherit them, or they
     # write to the real repository (#43 merged a test's commit that replaced main). check.ts clears them too.
     - name: check
       run: for var in $(git rev-parse --local-env-vars); do unset "$var"; done; bun run check
+    - name: native build
+      run: bun scripts/native-build.ts --stdin
+      use_stdin: true

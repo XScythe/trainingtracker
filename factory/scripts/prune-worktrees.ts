@@ -74,7 +74,7 @@ for (const tree of worktrees) {
     .out.split("\n")
     .filter((line) => line.startsWith("!! "))
     .map((line) => line.slice(3).replace(/\/$/, ""))
-    .filter((path) => !REGENERABLE.has(path.split("/")[0]!));
+    .filter((path) => !REGENERABLE.has(path.split("/")[0]));
   if (ignored.length > 0) {
     keep(`ignored local files git cannot restore: ${ignored.slice(0, 3).join(", ")}`);
     continue;
