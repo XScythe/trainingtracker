@@ -10,7 +10,7 @@ test("sums every exported bundle and distinct asset path", () => {
   fs.mkdirSync(path.join(dir, "js"));
   fs.writeFileSync(path.join(dir, "js/entry.hbc"), "x".repeat(1000));
   const names = ["a", "b", "c", "d", "e"];
-  names.forEach((n, i) => fs.writeFileSync(path.join(dir, "assets", n), "y".repeat(10 * (i + 1))));
+  for (const [i, n] of names.entries()) fs.writeFileSync(path.join(dir, "assets", n), "y".repeat(10 * (i + 1)));
   const assets = [...names, "a"].map((n) => ({ path: `assets/${n}`, ext: "png" }));
   fs.writeFileSync(path.join(dir, "metadata.json"), JSON.stringify({ fileMetadata: { android: { bundle: "js/entry.hbc", assets } } }));
   const size = measureExport(dir);

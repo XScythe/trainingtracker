@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import path from "node:path";
-import { createAppDataApi, type AppDatabase } from "./api";
+import { createAppDataApi } from "./api";
 import * as schema from "./schema";
 
 const migrationsFolder = path.join(__dirname, "..", "..", "drizzle");
@@ -23,7 +23,7 @@ export function openTestDatabase(options: { version?: number } = {}) {
     };
     internals.dialect.migrate(migrations.slice(0, version), internals.session, {});
   }
-  return db as AppDatabase & typeof db;
+  return db;
 }
 
 /** Brings a database created at an earlier schema version up to the latest. */

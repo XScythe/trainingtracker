@@ -86,7 +86,7 @@ const blobTexts = (root: string, oids: string[]): Map<string, string> => {
     const eol = out.indexOf(10, at);
     const [oid, , size] = out.subarray(at, eol).toString("utf8").split(" ");
     const bytes = Number(size);
-    texts.set(oid!, out.subarray(eol + 1, eol + 1 + bytes).toString("utf8"));
+    texts.set(oid, out.subarray(eol + 1, eol + 1 + bytes).toString("utf8"));
     at = eol + 1 + bytes + 1;
   }
   return texts;
@@ -101,7 +101,7 @@ const snapshot = (root: string, stagedOnly = false): Snapshot => {
   const entries = gitZ(root, ["ls-files", "-z", "--stage"]).map((e) => {
     const tab = e.indexOf("\t");
     const [mode, oid] = e.slice(0, tab).split(" ");
-    return { mode: mode!, oid: oid!, path: e.slice(tab + 1) };
+    return { mode, oid, path: e.slice(tab + 1) };
   });
   const blobs = entries.filter((e) => e.mode !== "160000");
   const sizes = blobSizes(

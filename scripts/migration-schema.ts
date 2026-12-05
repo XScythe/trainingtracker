@@ -52,7 +52,7 @@ const splitDefinitions = (sql: string | null): string[] => {
   return parts.map(normalize).filter(Boolean);
 };
 
-const unquote = (name: string) => name.replace(/^["`\[]|["`\]]$/g, "").toLowerCase();
+const unquote = (name: string) => name.replace(/^["`[]|["`\]]$/g, "").toLowerCase();
 
 const columnSemantics = (sql: string | null): string[] => {
   const lines: string[] = [];
@@ -99,7 +99,7 @@ const describeSchema = (db: Database): string[] => {
       for (const ix of indexes) {
         const columns = (db.query(`pragma index_xinfo("${String(ix.name)}")`).all() as Record<string, unknown>[])
           .filter((c) => c.key === 1)
-          .map((c) => `${c.name ?? "<expr>"} coll=${String(c.coll).toLowerCase()} desc=${c.desc}`);
+          .map((c) => `${typeof c.name === "string" ? c.name : "<expr>"} coll=${String(c.coll).toLowerCase()} desc=${c.desc}`);
         const label = String(ix.origin) === "c" ? `index ${ix.name}` : `implicit(${ix.origin}) index`;
         lines.push(`  ${o.name} ${label} unique=${ix.unique} partial=${ix.partial} (${columns.join(", ")})`);
       }

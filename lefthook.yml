@@ -5,7 +5,7 @@ pre-commit:
       run: bun fmt --no-script --staged
     - name: lint staged
       glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts}"
-      run: bun run eslint --fix --no-warn-ignored {staged_files}
+      run: bun run oxlint --fix --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
 
     - name: secrets and repo guards
