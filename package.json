@@ -13,11 +13,17 @@
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "format:changed": "bun fmt --check --changed=origin/main",
+    "check:bundle": "bun scripts/check-bundle.ts",
+    "check:migrations": "bun scripts/check-migrations.ts",
+    "check:expo-deps": "expo install --check",
+    "check:native": "bun scripts/native-build.ts",
     "test": "vitest run && jest",
     "check": "bun scripts/check.ts",
     "check:quick": "bun scripts/check.ts --quick",
+    "guards": "bun scripts/guards.ts",
+    "setup-tools": "bash scripts/setup-tools.sh",
     "factory:check": "bun test factory/scripts && bun factory/scripts/check-workflows.ts",
-    "prepare": "node scripts/install-hooks.js"
+    "prepare": "node scripts/install-hooks.js && (bash scripts/setup-tools.sh || echo 'setup-tools failed; bun run guards retries it')"
   },
   "trustedDependencies": [],
   "dependencies": {
@@ -56,7 +62,7 @@
     "oxlint-tsgolint": "^7.0.2009",
     "react-test-renderer": "19",
     "sharp": "^0.35.6",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript": "~6.0.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
   },

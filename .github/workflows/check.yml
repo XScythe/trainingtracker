@@ -8,28 +8,25 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   check:
     # Draft PRs are still in factory review (bun run check runs locally before each push); CI runs once they are ready.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # The PR guard compares the PR's commits with its base.
-          fetch-depth: 0
-      - uses: oven-sh/setup-bun@v2
+          persist-credentials: false
+          fetch-depth: 0 # gitleaks scans every commit, so the history must be complete
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - run: bun run check
-      - name: PR guard (mass deletions, unknown commit authors)
-        if: github.event_name == 'pull_request'
-        env:
-          PR_GUARD_ALLOW_DELETIONS: ${{ contains(github.event.pull_request.labels.*.name, 'large-deletion-ok') && '1' || '0' }}
-        run: bun factory/scripts/pr-guard.ts ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
