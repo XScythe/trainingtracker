@@ -10,9 +10,17 @@ export const toolBinDir = (cwd: string): string => {
 const binDir = toolBinDir(process.cwd());
 const tool = (name: string) => (fs.existsSync(path.join(binDir, name)) ? path.join(binDir, name) : name);
 
+const hasOriginMain = () => spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0;
+
+/** Commits on origin/main were scanned when they landed; locally only the commits being pushed need it. CI scans all history. */
+export const gitleaksScope = (quick: boolean, env: Record<string, string | undefined> = process.env, onMain = hasOriginMain): string[] => {
+  if (quick) return ["--staged"];
+  return !env.CI && onMain() ? ["--log-opts=origin/main..HEAD"] : [];
+};
+
 const guardCommands = (quick = false): { name: string; command: string[] }[] => [
   { name: "repo-guards", command: ["bun", "factory/scripts/repo-guards.ts", ...(quick ? ["--staged"] : [])] },
-  { name: "gitleaks", command: [tool("gitleaks"), "git", "--no-banner", "--redact", ...(quick ? ["--staged"] : [])] },
+  { name: "gitleaks", command: [tool("gitleaks"), "git", "--no-banner", "--redact", ...gitleaksScope(quick)] },
   { name: "actionlint", command: [tool("actionlint")] },
   { name: "zizmor", command: [tool("zizmor"), "--offline", "--format", "plain", ".github/workflows"] },
 ];
