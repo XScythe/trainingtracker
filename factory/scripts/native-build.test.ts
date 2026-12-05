@@ -40,7 +40,7 @@ const makeRepo = () => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "native-bin-"));
   fs.writeFileSync(
     path.join(bin, "bun"),
-    '#!/bin/sh\nsed -i "s/expo start --android/expo run:android/" package.json\nmkdir -p android\nprintf "#!/bin/sh\\necho gradle >> $FAKE_LOG\\nexit ${FAKE_GRADLE_EXIT:-0}\\n" > android/gradlew\nchmod +x android/gradlew\n',
+    '#!/bin/sh\nif [ "$1" = install ]; then mkdir -p node_modules && cp bun.lock node_modules/locked.txt; echo install >> $FAKE_LOG; exit 0; fi\necho "prebuild sees $(cat node_modules/locked.txt)" >> $FAKE_LOG\nsed -i "s/expo start --android/expo run:android/" package.json\nmkdir -p android\nprintf "#!/bin/sh\\necho gradle >> $FAKE_LOG\\nexit ${FAKE_GRADLE_EXIT:-0}\\n" > android/gradlew\nchmod +x android/gradlew\n',
     { mode: 0o755 },
   );
   fs.mkdirSync(path.join(dir, "plugins"));
@@ -48,7 +48,10 @@ const makeRepo = () => {
   fs.writeFileSync(path.join(dir, "app.json"), '{"expo":{"version":"1"}}\n');
   fs.writeFileSync(path.join(dir, "package.json"), pkg({ a: "1", b: "2" }));
   fs.writeFileSync(path.join(dir, "README.md"), "x\n");
-  fs.writeFileSync(path.join(dir, ".gitignore"), "android/\ngradle.log\n");
+  fs.writeFileSync(path.join(dir, "bun.lock"), "native-module@1.0.0\n");
+  fs.writeFileSync(path.join(dir, ".gitignore"), "android/\ngradle.log\nnode_modules/\n");
+  fs.mkdirSync(path.join(dir, "node_modules"));
+  fs.writeFileSync(path.join(dir, "node_modules/locked.txt"), "native-module@1.0.0\n");
   git(dir, "init", "-q", "-b", "main");
   git(dir, "add", "-A");
   git(dir, "commit", "-qm", "base");
@@ -127,6 +130,34 @@ describe("native build CLI", () => {
   });
 });
 
+describe("dependencies of the built revision", () => {
+  const bump = (d: string) => {
+    fs.writeFileSync(path.join(d, "package.json"), pkg({ a: "1", b: "3" }));
+    fs.writeFileSync(path.join(d, "bun.lock"), "native-module@2.0.0\n");
+  };
+
+  test("a revision whose lockfile differs is built with its own dependencies", () => {
+    const repo = makeRepo();
+    commit(repo, () => bump(repo.dir));
+    git(repo.dir, "checkout", "base", "--", "package.json", "bun.lock");
+    const result = decide(repo);
+    expect(result.status).toBe(0);
+    const log = fs.readFileSync(path.join(repo.dir, "gradle.log"), "utf8");
+    expect(log).toContain("prebuild sees native-module@2.0.0");
+    expect(log).not.toContain("native-module@1.0.0");
+    expect(fs.readFileSync(path.join(repo.dir, "node_modules/locked.txt"), "utf8")).toBe("native-module@1.0.0\n");
+  });
+
+  test("a revision with the installed lockfile reuses the installed dependencies", () => {
+    const repo = makeRepo();
+    commit(repo, () => fs.writeFileSync(path.join(repo.dir, "app.json"), '{"expo":{"version":"2"}}\n'));
+    decide(repo);
+    const log = fs.readFileSync(path.join(repo.dir, "gradle.log"), "utf8");
+    expect(log).toContain("prebuild sees native-module@1.0.0");
+    expect(log).not.toContain("install");
+  });
+});
+
 describe("pushed revisions", () => {
   test("keeps distinct non-deletion local oids", () => {
     const zero = "0".repeat(40);
@@ -164,5 +195,35 @@ describe("the active pre-push hook", () => {
     expect(push.status).toBe(0);
     expect(push.stdout + push.stderr).toContain("running Gradle release build");
     expect(fs.readFileSync(log, "utf8")).toContain("gradle");
+  }, 60_000);
+
+  test("builds a pushed branch with the lockfile it pushes, not the invoking checkout's", () => {
+    const repo = makeRepo();
+    const remote = fs.mkdtempSync(path.join(os.tmpdir(), "native-remote-"));
+    git(remote, "init", "-q", "--bare", "-b", "main");
+    git(repo.dir, "remote", "add", "origin", remote);
+    git(repo.dir, "push", "-q", "origin", "main");
+    git(repo.dir, "fetch", "-q", "origin");
+    git(repo.dir, "checkout", "-q", "-b", "native");
+    fs.writeFileSync(path.join(repo.dir, "package.json"), pkg({ a: "1", b: "3" }));
+    fs.writeFileSync(path.join(repo.dir, "bun.lock"), "native-module@2.0.0\n");
+    git(repo.dir, "commit", "-qam", "bump native module");
+    git(repo.dir, "checkout", "-q", "main");
+
+    const real = fs.readFileSync(path.resolve(__dirname, "../../lefthook.yml"), "utf8");
+    const nativeJob = real.slice(real.indexOf("- name: native build")).replace("bun scripts/native-build.ts", `${process.execPath} ${cli}`);
+    fs.writeFileSync(path.join(repo.dir, "lefthook.yml"), `pre-push:\n  jobs:\n    ${nativeJob}`);
+    git(repo.dir, "add", "-A");
+    git(repo.dir, "commit", "-qm", "hook");
+    execFileSync(path.resolve(__dirname, "../../node_modules/.bin/lefthook"), ["install"], { cwd: repo.dir, env: isolatedEnv });
+
+    const log = path.join(repo.dir, "gradle.log");
+    const push = spawnSync("git", ["push", "origin", "native"], {
+      cwd: repo.dir,
+      encoding: "utf8",
+      env: { ...isolatedEnv, FAKE_LOG: log, PATH: `${repo.bin}:${process.env.PATH}` },
+    });
+    expect(push.status).toBe(0);
+    expect(fs.readFileSync(log, "utf8")).toContain("prebuild sees native-module@2.0.0");
   }, 60_000);
 });

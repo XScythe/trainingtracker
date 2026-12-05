@@ -120,8 +120,39 @@ const applySql = (db: Database, sql: string) => {
   }
 };
 
+const runtimeMappingProblems = (drizzleDir: string, entries: { tag: string }[]): string[] => {
+  const file = path.join(drizzleDir, "migrations.js");
+  if (!fs.existsSync(file)) return ["migrations.js is missing"];
+  const source = fs.readFileSync(file, "utf8");
+  const imports = new Map<string, string>();
+  for (const m of source.matchAll(/import\s+(\w+)\s+from\s+['"]([^'"]+)['"]/g)) imports.set(m[1], m[2]);
+  const body = /migrations:\s*\{([^}]*)\}/.exec(source)?.[1] ?? "";
+  const mapped = new Map<string, string>();
+  for (const part of body.split(",")) {
+    const [key, value] = part.split(":").map((x) => x.trim());
+    if (key) mapped.set(key, value ?? key);
+  }
+  const problems: string[] = [];
+  entries.forEach((entry, index) => {
+    const key = `m${String(index).padStart(4, "0")}`;
+    const identifier = mapped.get(key);
+    if (identifier === undefined) return void problems.push(`migrations.js has no ${key} for journal entry ${entry.tag}`);
+    const target = imports.get(identifier);
+    if (path.posix.normalize(target ?? "") !== `${entry.tag}.sql`) {
+      problems.push(`migrations.js maps ${key} to ${target ?? "nothing"}, expected ./${entry.tag}.sql`);
+    }
+  });
+  for (const key of mapped.keys()) {
+    if (!/^m\d{4}$/.test(key) || Number(key.slice(1)) >= entries.length)
+      problems.push(`migrations.js maps ${key}, which has no journal entry`);
+  }
+  return problems;
+};
+
 export const schemaFromJournal = (drizzleDir: string): string[] => {
   const journal = JSON.parse(fs.readFileSync(path.join(drizzleDir, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
+  const problems = runtimeMappingProblems(drizzleDir, journal.entries);
+  if (problems.length > 0) throw new Error(problems.join("; "));
   const db = new Database(":memory:");
   try {
     for (const entry of journal.entries) {

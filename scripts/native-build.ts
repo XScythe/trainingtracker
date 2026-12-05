@@ -84,8 +84,21 @@ const buildRevision = (head: string, explicitBase: string | undefined): number =
       console.error(add.stderr);
       return 1;
     }
-    const modules = path.join(root, "node_modules");
-    if (fs.existsSync(modules)) fs.symlinkSync(modules, path.join(checkout, "node_modules"));
+    const installedTreeDiffers = ["package.json", "bun.lock"].some((file) => {
+      const installed = path.join(root, file);
+      return show(head, file) !== (fs.existsSync(installed) ? fs.readFileSync(installed, "utf8") : "");
+    });
+    if (installedTreeDiffers) {
+      const install = spawnSync("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], {
+        stdio: "inherit",
+        cwd: checkout,
+        env: gitEnv(),
+      });
+      if (install.status !== 0) return 1;
+    } else {
+      const modules = path.join(root, "node_modules");
+      if (fs.existsSync(modules)) fs.symlinkSync(modules, path.join(checkout, "node_modules"));
+    }
     for (const [cmd, args, cwd] of buildSteps) {
       if (spawnSync(cmd, args, { stdio: "inherit", cwd: path.join(checkout, cwd ?? ""), env: gitEnv() }).status !== 0) return 1;
     }
