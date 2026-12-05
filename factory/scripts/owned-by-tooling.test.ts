@@ -7,19 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { checkEnv, fullChecks } from "../../scripts/check";
 import { gitleaksScope } from "../../scripts/guards";
 import { schemaDifferences, schemaFromJournal } from "../../scripts/migration-schema";
-import {
-  BINDING,
-  checkWorkflowSource,
-  DECLARATION,
-  INTERPOLATION,
-  NAMED_CALL,
-  reference,
-  REGISTRATION,
-  shadowedBy,
-  STATEMENT_START,
-  usedAs,
-  WHOLE_LINE_COMMENT,
-} from "./check-workflows";
+import { checkWorkflowSource } from "./check-workflows";
 import { runGuards } from "./repo-guards";
 import { loadWorkflowFile, registrationProblems } from "./workflow-load";
 
@@ -242,7 +230,11 @@ const reports = (source: string, expected: Diagnostic): boolean => {
 
 type Probe = [source: string, phrase: string, expected: Diagnostic];
 
-/** Probes for each recognizer in factory/scripts/check-workflows.ts, keyed by its row in the `check-workflows.ts` scope table. */
+/**
+ * Probe files for the `check-workflows.ts` scope table, keyed by its row. Each phrase names one whole source file that the
+ * test runs through `checkWorkflowSource`; a row's Matches cell is exactly the phrases of the files it reports, and its Misses
+ * cell exactly the rest, so the table claims nothing the gate was not run on.
+ */
 const workflowScanProbes = (): Record<string, Probe[]> => {
   const file = (body: string) => `const { workflow, step, agent, ask, wait, sleep, invoke, pullRequests, Tick } = T3;\n${body}`;
   const register = (callee: string, body: string, before = "") =>
@@ -250,156 +242,286 @@ const workflowScanProbes = (): Record<string, Probe[]> => {
   const run = (body: string) => register("workflow", body);
   const twice = '  yield* step("x", {}, a);\n  yield* step("x", {}, b);';
   const between = (line: string) => run(`  yield* step("x", {}, a);\n${line}\n  yield* step("x", {}, b);`);
-  // A helper holding a `step("x")` that collides with the workflow's own when the scan reaches it.
+  // A statement holding a `step("x")`, and a root with its own `step("x")` that names the statement through `use`.
   const helper = (declaration: string, use = "h()") =>
     file(
       `${declaration}\nworkflow("a", { version: 1, payload: Tick }, Effect.fn(function* () {\n  yield* step("x", {}, a);\n  yield* ${use};\n}));\n`,
     );
   const body = (keyword: string) => `${keyword} {\n  return step("x", {}, b);\n}`;
+  // A registration spelled `callee` holding a `step("x")`, named `w` by a root with its own `step("x")`.
+  const handle = (callee: string) =>
+    helper(`const w = ${callee}("b", { version: 1 }, Effect.fn(function* () {\n  yield* step("x", {}, b);\n}));`, "invoke(w, {})");
   // A T3 name the file uses without taking it.
   const untakenUse = (use: string, before = "") =>
     `const { workflow, Tick } = T3;\n${before}workflow("a", { version: 1, payload: Tick }, Effect.fn(function* () {\n  yield* ${use};\n}));\n`;
   // A file that takes no capitalised T3 name and has `Tick` only where `use` puts it.
   const tick = (use: string, before = "") =>
     `const { workflow } = T3;\n${before}workflow("a", { version: 1 }, Effect.fn(function* () {\n  yield* ${use};\n}));\n`;
+  const alone = (spelling: string) => `two calls in a statement that starts ${spelling} and has no other \`workflow(\``;
 
   return {
-    // REGISTRATION: a top-level statement is a workflow's root when its text has `workflow(` with no word character, `$` or `.` before it.
     Registration: [
-      [run(twice), "`workflow(`", collision],
-      [register("export default workflow", twice), "`export default workflow(`", collision],
-      [register("const w = workflow", twice), "`const w = workflow(`", collision],
+      [run(twice), "two calls in a statement that starts `workflow(`", collision],
+      [register("export default workflow", twice), "two calls in a statement that starts `export default workflow(`", collision],
+      [register("const w = workflow", twice), "two calls in a statement that starts `const w = workflow(`", collision],
       [
         file(`function register() {\n  return workflow("a", { version: 1 }, Effect.fn(function* () {\n${twice}\n  }));\n}\n`),
-        "a function that calls `workflow(` inside",
+        "two calls in a function that calls `workflow(` inside",
         collision,
       ],
-      [register("T3.workflow", twice), "`T3.workflow(`", collision],
-      [register("wf", twice, "const wf = workflow;\n"), "a local alias (`const wf = workflow`)", collision],
-      [register("workflow ", twice), "`workflow (`", collision],
-      [register("workflow /* c */ ", twice), "`workflow /* … */ (`", collision],
-      [register("workflow\n", twice), "a line break between `workflow` and its `(`", collision],
-      [register("workflow<number>", twice), "`workflow<T>(`", collision],
-      [register("workflow?.", twice), "`workflow?.(`", collision],
-      [register("(workflow)", twice), "`(workflow)(`", collision],
-      [register("workflow.call", twice).replace('call("a"', 'call(null, "a"'), "`workflow.call(`", collision],
+      [
+        register("T3.workflow", `${twice}\n  log("workflow(");`),
+        "two calls in a statement that starts `T3.workflow(` and has `workflow(` in a string",
+        collision,
+      ],
+      [
+        register("T3.workflow", `${twice}\n  f(); // workflow(`),
+        "two calls in a statement that starts `T3.workflow(` and has `workflow(` in a trailing `//` comment",
+        collision,
+      ],
+      [
+        register("workflow ", `${twice}\n  /* workflow( */`),
+        "two calls in a statement that starts `workflow (` and has `workflow(` in a block comment",
+        collision,
+      ],
+      [handle("T3.workflow"), "a call in `const w = T3.workflow(…)` and a call in a root whose text names `w`", collision],
+      [handle("workflow "), "a call in `const w = workflow (…)` and a call in a root whose text names `w`", collision],
+      [register("T3.workflow", twice), alone("`T3.workflow(`"), collision],
+      [register("wf", twice, "const wf = workflow;\n"), alone("`wf(` after `const wf = workflow`"), collision],
+      [register("workflow ", twice), alone("`workflow (`"), collision],
+      [register("workflow /* c */ ", twice), alone("`workflow /* … */ (`"), collision],
+      [register("workflow\n", twice), alone("`workflow` with a line break before its `(`"), collision],
+      [register("workflow<number>", twice), alone("`workflow<T>(`"), collision],
+      [register("workflow?.", twice), alone("`workflow?.(`"), collision],
+      [register("(workflow)", twice), alone("`(workflow)(`"), collision],
+      [register("workflow.call", twice).replace('call("a"', 'call(null, "a"'), alone("`workflow.call(`"), collision],
+      [
+        file(`const w = T3.workflow("b", { version: 1 }, Effect.fn(function* () {\n${twice}\n}));\n`),
+        "two calls in `const w = T3.workflow(…)` that no root's text names",
+        collision,
+      ],
     ],
-    // STATEMENT_START after WHOLE_LINE_COMMENT: the text, whole-line `//` comments blanked, splits before each line in column 0.
     Statements: [
-      [between("// c"), "a whole-line `//` comment in column 0", collision],
-      [between("  if (c) {\n  }"), "a line starting with `}`", collision],
-      [between("  f(\n);"), "`)`", collision],
-      [between("  const l = [\n];"), "`]`", collision],
-      [between("const z = 1;"), "unindented code", collision],
-      [between("  const t = `\nend`;"), "a template literal's line that starts in column 0", collision],
-      [between("/* c */"), "a `/* … */` comment that starts in column 0", collision],
+      [between("// c"), "a call before and a call after a whole-line `//` comment in column 0", collision],
+      [between("  if (c) {\n  }"), "a call before and a call after a line that starts with `}`", collision],
+      [between("  f(\n);"), "a call before and a call after a line that starts with `)`", collision],
+      [between("  const l = [\n];"), "a call before and a call after a line that starts with `]`", collision],
+      [
+        run('  yield* step("x", {}, z);\nconst z = 1;\n  yield* step("x", {}, b);'),
+        "a call before and a call after an unindented `const z`, when the root's text before it names `z`",
+        collision,
+      ],
+      [
+        run(`  f(z);\nconst z = 1;\n${twice}`),
+        "two calls after an unindented `const z`, when the root's text before it names `z`",
+        collision,
+      ],
+      [run(`  f();\nlog("workflow(");\n${twice}`), "two calls after an unindented line that has `workflow(`", collision],
+      [between("const z = 1;"), "a call before and a call after an unindented `const z` that the root's text does not name", collision],
+      [between("  const t = `\nend`;"), "a call before and a call after a template literal's line that starts in column 0", collision],
+      [between("/* c */"), "a call before and a call after a `/* … */` comment that starts in column 0", collision],
+      [run(`  f();\nconst z = 1;\n${twice}`), "two calls after an unindented `const z` that the root's text does not name", collision],
+      [run(`  f();\nz();\n${twice}`), "two calls after an unindented line that has no `workflow(` and declares nothing", collision],
     ],
-    // DECLARATION names a statement that registers no workflow; `reference` reaches it from a root or a helper it reaches.
     Helpers: [
-      [helper('const h = () => step("x", {}, b);'), "`const h =`", collision],
-      [helper('let h = () => step("x", {}, b);'), "`let h =`", collision],
-      [helper(body("function h()")), "`function h(`", collision],
-      [helper('export const h = () => step("x", {}, b);'), "`export const h =`", collision],
-      [helper('export let h = () => step("x", {}, b);'), "`export let h =`", collision],
-      [helper(body("export function h()")), "`export function h(`", collision],
-      [helper('const o = {\n  h: () => step("x", {}, b),\n};', "o.h()"), "an object helper's methods", collision],
-      [helper('const h = () => step("x", {}, b);\nconst g = () => h();', "g()"), "through another helper it reaches", collision],
-      [helper('var h = () => step("x", {}, b);'), "`var h =`", collision],
-      [helper(body("function* h()")), "`function* h(`", collision],
-      [helper(body("async function h()")), "`async function h(`", collision],
-      [helper(body("async function* h()")), "`async function* h(`", collision],
-      [helper(body("export async function h()")), "`export async function h(`", collision],
-      [helper(body("export default function h()")), "`export default function h(`", collision],
-      [helper(`class C {\n  static h() {\n    return step("x", {}, b);\n  }\n}`, "C.h()"), "a `class`'s static methods", collision],
-      [helper('const a1 = 1, h = () => step("x", {}, b);'), "a second declarator (`const a = 1, h = …`)", collision],
-      [helper('const { h } = { h: () => step("x", {}, b) };'), "a destructuring declaration (`const { h } = …`)", collision],
-      [helper('const h = () => {\n  log("workflow(");\n  return step("x", {}, b);\n};'), "a helper whose text has `workflow(`", collision],
+      [helper('const h = () => step("x", {}, b);'), "a call in `const h =` that a root calls", collision],
+      [helper('let h = () => step("x", {}, b);'), "a call in `let h =` that a root calls", collision],
+      [helper(body("function h()")), "a call in `function h(` that a root calls", collision],
+      [helper('export const h = () => step("x", {}, b);'), "a call in `export const h =` that a root calls", collision],
+      [helper('export let h = () => step("x", {}, b);'), "a call in `export let h =` that a root calls", collision],
+      [helper(body("export function h()")), "a call in `export function h(` that a root calls", collision],
+      [
+        helper('const o = {\n  h: () => step("x", {}, b),\n};', "o.h()"),
+        "a call in a method of `const o = {…}` that a root calls as `o.h()`",
+        collision,
+      ],
+      [
+        helper('const h = () => step("x", {}, b);\nconst g = () => h();', "g()"),
+        "a call in `const h =` that a root reaches through `const g =`",
+        collision,
+      ],
+      [
+        helper('const a1 = 1, h = () => step("x", {}, b);', "h(a1)"),
+        "a call in `const a1 = 1, h = …` that a root calls, when the root's text names `a1`",
+        collision,
+      ],
+      [helper('const h = () => step("x", {}, b);', 'log("h")'), "a call in `const h =` that a root names only in a string", collision],
+      [
+        helper('const h = () => step("x", {}, b);', "f() // h"),
+        "a call in `const h =` that a root names only in a trailing `//` comment",
+        collision,
+      ],
+      [
+        file('const g = () => step("x", {}, b);\nconst h = () => {\n  log("workflow(");\n  return [step("x", {}, a), g()];\n};\n'),
+        "a call in a helper whose text has `workflow(` and a call in a helper it names",
+        collision,
+      ],
+      [helper('var h = () => step("x", {}, b);'), "a call in `var h =` that a root calls", collision],
+      [helper(body("function* h()")), "a call in `function* h(` that a root calls", collision],
+      [helper(body("async function h()")), "a call in `async function h(` that a root calls", collision],
+      [helper(body("async function* h()")), "a call in `async function* h(` that a root calls", collision],
+      [helper(body("export async function h()")), "a call in `export async function h(` that a root calls", collision],
+      [helper(body("export default function h()")), "a call in `export default function h(` that a root calls", collision],
+      [
+        helper(`class C {\n  static h() {\n    return step("x", {}, b);\n  }\n}`, "C.h()"),
+        "a call in a static method of `class C` that a root calls as `C.h()`",
+        collision,
+      ],
+      [
+        helper('const a1 = 1, h = () => step("x", {}, b);'),
+        "a call in `const a1 = 1, h = …` that a root calls, when the root's text does not name `a1`",
+        collision,
+      ],
+      [helper('const { h } = { h: () => step("x", {}, b) };'), "a call in `const { h } = …` that a root calls", collision],
+      [
+        helper('const h = () => {\n  log("workflow(");\n  return step("x", {}, b);\n};'),
+        "a call in a helper whose text has `workflow(`, called from another root",
+        collision,
+      ],
+      [
+        helper('const h = () => step("x", {}, b);', "f()\n  // h"),
+        "a call in `const h =` that a root names only in a whole-line `//` comment",
+        collision,
+      ],
     ],
-    // NAMED_CALL: a primitive directly followed by `(`, then whitespace, then a quoted or template literal up to its closing quote.
     "Named calls": [
-      ...["step", "agent", "ask", "wait", "sleep", "step.try", "agent.try", "pullRequests.wait"].map((callee): Probe => [
+      ...["step", "agent", "ask", "wait", "sleep", "invoke", "step.try", "agent.try", "pullRequests.wait"].map((callee): Probe => [
         run(`  yield* ${callee}("x", {}, a);\n  yield* ${callee}("x", {}, b);`),
-        `\`${callee}\``,
+        `\`${callee}("x")\` twice`,
         collision,
       ]),
-      [run('  yield* invoke("x", {}, a);\n  yield* invoke("x", {}, b);'), "`invoke`", collision],
-      [run('  yield* step(`x-${n}`, {}, a);\n  yield* agent("x-1", {});'), "template-literal names", collision],
-      [run("  yield* step('x', {}, a);\n  yield* step('x', {}, b);"), "single-quoted names", collision],
-      [run('  yield* step(\n    "x", {}, a);\n  yield* step(  "x", {}, b);'), "only whitespace", collision],
-      [run('  yield* step(\n    // c\n    "x", {}, a);\n  yield* step("x", {}, b);'), "whole-line `//` comments", collision],
-      [run('  yield* step ("x", {}, a);\n  yield* step ("x", {}, b);'), "whitespace before the call's `(`", collision],
-      [run('  yield* step\n    ("x", {}, a);\n  yield* step("x", {}, b);'), "a line break before the call's `(`", collision],
-      [run('  yield* step?.("x", {}, a);\n  yield* step?.("x", {}, b);'), "optional calls", collision],
-      [run('  yield* step<number>("x", {}, a);\n  yield* step<number>("x", {}, b);'), "type arguments", collision],
-      [run('  yield* step/* c */("x", {}, a);\n  yield* step/* c */("x", {}, b);'), "a comment before the call's `(`", collision],
+      [run("  yield* step('x', {}, a);\n  yield* step('x', {}, b);"), "`step('x')` twice", collision],
+      [run('  yield* step(`x-${n}`, {}, a);\n  yield* agent("x-1", {});'), 'a template-literal name `x-${n}` and `"x-1"`', collision],
       [
-        run('  yield* step(/* c */ "x", {}, a);\n  yield* step(/* c */ "x", {}, b);'),
-        "a block comment between the `(` and the name",
+        run('  yield* step(\n    "x", {}, a);\n  yield* step(  "x", {}, b);'),
+        "two calls with a line break or spaces after their `(`",
         collision,
       ],
+      [
+        run('  yield* step(\n    // c\n    "x", {}, a);\n  yield* step("x", {}, b);'),
+        "two calls, one with a whole-line `//` comment after its `(`",
+        collision,
+      ],
+      [run('  yield* step("x" + n, {}, a);\n  yield* step("x", {}, b);'), '`step("x" + n)` and `step("x")`', collision],
+      [run('  yield* step(`x` + n, {}, a);\n  yield* step("x", {}, b);'), '``step(`x` + n)`` and `step("x")`', collision],
+      [run('  yield* step ("x", {}, a);\n  yield* step ("x", {}, b);'), '`step ("x")` twice', collision],
+      [run('  yield* step\n    ("x", {}, a);\n  yield* step("x", {}, b);'), "two calls, one with a line break before its `(`", collision],
+      [run('  yield* step?.("x", {}, a);\n  yield* step?.("x", {}, b);'), '`step?.("x")` twice', collision],
+      [run('  yield* step<number>("x", {}, a);\n  yield* step<number>("x", {}, b);'), '`step<T>("x")` twice', collision],
+      [run('  yield* step/* c */("x", {}, a);\n  yield* step/* c */("x", {}, b);'), '`step/* … */("x")` twice', collision],
+      [run('  yield* step(/* c */ "x", {}, a);\n  yield* step(/* c */ "x", {}, b);'), '`step(/* … */ "x")` twice', collision],
       [
         run('  yield* step( // c\n    "x", {}, a);\n  yield* step( // c\n    "x", {}, b);'),
-        "a trailing `//` comment between the `(` and the name",
+        "two calls with a trailing `//` comment after their `(`",
         collision,
       ],
-      [run('  yield* (step)("x", {}, a);\n  yield* (step)("x", {}, b);'), "a parenthesised callee", collision],
-      [run('  yield* T3.step("x", {}, a);\n  yield* T3.step("x", {}, b);'), "`T3.`-qualified calls", collision],
-      [run('  const name = "x";\n  yield* step(name, {}, a);\n  yield* step(name, {}, b);'), "names built from variables", collision],
-      [run('  yield* step("x-" + n, {}, a);\n  yield* step("x-1", {}, b);'), "concatenation", collision],
-      [run('  yield* step(`x-${o[`k`]}`, {}, a);\n  yield* step("x-1", {}, b);'), "a `${…}` holding a nested template literal", collision],
-      [run('  yield* step(`x-${ {a: 1}.a }`, {}, a);\n  yield* step("x-1", {}, b);'), "a `${…}` holding a `}`", collision],
+      [run('  yield* (step)("x", {}, a);\n  yield* (step)("x", {}, b);'), '`(step)("x")` twice', collision],
+      [run('  yield* T3.step("x", {}, a);\n  yield* T3.step("x", {}, b);'), '`T3.step("x")` twice', collision],
+      [run('  const name = "x";\n  yield* step(name, {}, a);\n  yield* step(name, {}, b);'), "`step(name)` twice", collision],
+      [run('  yield* step(n + "x", {}, a);\n  yield* step("x", {}, b);'), '`step(n + "x")` and `step("x")`', collision],
+      [run('  yield* step("x-" + n, {}, a);\n  yield* step("x-1", {}, b);'), '`step("x-" + n)` and `step("x-1")`', collision],
+      [
+        run('  yield* step(`x-${o[`k`]}`, {}, a);\n  yield* step("x-1", {}, b);'),
+        'a template-literal name whose `${…}` holds a nested template literal, and `"x-1"`',
+        collision,
+      ],
+      [
+        run('  yield* step(`x-${ {a: 1}.a }`, {}, a);\n  yield* step("x-1", {}, b);'),
+        'a template-literal name whose `${…}` holds a `}`, and `"x-1"`',
+        collision,
+      ],
     ],
-    // pattern/matcher/sample/collide over every pair of calls in one root and the helpers it reaches.
     Collisions: [
-      [run(twice), "equal names", collision],
-      [run('  yield* step(`x-${n}`, {}, a);\n  yield* step("x-1", {}, b);'), "a template that matches the other's sample", collision],
-      [run("  yield* step(`${a}`, {}, a);\n  yield* step(`${b}`, {}, b);"), "two names that are only interpolations", collision],
-      [run('  yield* step(`x${n}`, {}, a); yield* step("x1", {}, b);'), "on one line only when their names differ", collision],
-      [run('  yield* step("a*", {}, a);\n  yield* step("ab", {}, b);'), "a literal `*` in a name", collision],
-      [run('  yield* invoke("x", {}, a);\n  yield* step("x/start", {}, b);'), '`invoke("x")` also claims `x/start`', collision],
-      [run("  yield* invoke(`${k}`, {}, a);"), "an `invoke` whose name is only interpolations collides with itself", collision],
-      [run('  yield* step("x", {}, a); yield* step("x", {}, b);'), "two calls on one line with the same name", collision],
-      [run("  yield* step(`a-${x}`, {}, a);\n  yield* step(`${y}-b`, {}, b);"), "templates whose fixed parts overlap", collision],
-      [run('  yield* step(`x${y}`, {}, a);\n  yield* step("x", {}, b);'), "an interpolation that may be empty", collision],
-      [run('  yield* step("\\x61", {}, a);\n  yield* step("a", {}, b);'), "escape sequences", collision],
+      [run(twice), '`"x"` and `"x"` on two lines', collision],
+      [
+        run('  yield* step(`x-${n}`, {}, a);\n  yield* step("x-1", {}, b);'),
+        '`x-${n}` and `"x-1"`, the template matching the other\'s sample',
+        collision,
+      ],
+      [
+        run("  yield* step(`${a}`, {}, a);\n  yield* step(`${b}`, {}, b);"),
+        "`${a}` and `${b}`, names that are only interpolations",
+        collision,
+      ],
+      [run('  yield* step(`x${n}`, {}, a); yield* step("x1", {}, b);'), '`x${n}` and `"x1"` on one line', collision],
+      [run('  yield* step("a*", {}, a);\n  yield* step("ab", {}, b);'), '`"a*"` and `"ab"`, the literal `*` read as a wildcard', collision],
+      [run('  yield* invoke("x", {}, a);\n  yield* step("x/start", {}, b);'), '`invoke("x")` and `step("x/start")`', collision],
+      [run("  yield* invoke(`${k}`, {}, a);"), "one `invoke` whose name is only an interpolation", collision],
+      [run('  yield* step("x", {}, a); yield* step("x", {}, b);'), '`"x"` and `"x"` on one line', collision],
+      [
+        run("  yield* step(`a-${x}`, {}, a);\n  yield* step(`${y}-b`, {}, b);"),
+        "`a-${x}` and `${y}-b`, templates whose fixed parts overlap",
+        collision,
+      ],
+      [
+        run('  yield* step(`x${y}`, {}, a);\n  yield* step("x", {}, b);'),
+        '`x${y}` and `"x"`, an interpolation that may be empty',
+        collision,
+      ],
+      [
+        run('  yield* step("\\x61", {}, a);\n  yield* step("a", {}, b);'),
+        '`"\\x61"` and `"a"`, escape sequences that spell the same name',
+        collision,
+      ],
       [
         file(
           'const h = () => step("x", {}, a);\nworkflow("a", { version: 1, payload: Tick }, Effect.fn(function* () {\n  yield* h();\n  yield* h();\n}));\n',
         ),
-        "the same helper called twice",
+        "one helper with a call, called twice by a root",
         collision,
       ],
     ],
-    // BINDING, then `usedAs` and `shadowedBy` for each T3_NAMES name the binding does not take.
     "T3 binding": [
-      ['const { workflow, nope } = T3;\nworkflow("a", { version: 1 }, f);\n', "every name it takes is in `T3_NAMES`", notInT3("nope")],
-      ['const { workflow, step: s } = T3;\nworkflow("a", { version: 1 }, f);\n', "a renamed binding", notInT3("step: s")],
-      [untakenUse('step("x", {}, a)'), "`name(`", untaken("step")],
-      [untakenUse('step.try("x", {}, a)'), "`name.member(`", untaken("step")],
-      [tick("f(Tick)"), "a capitalised one as a whole word", untaken("Tick")],
-      [tick("f(`${Tick}`)"), "inside a template's `${…}`", untaken("Tick")],
-      [tick("f('Tick')"), "directly after a quote or backtick", untaken("Tick")],
-      [tick('f("a Tick")'), "inside strings", untaken("Tick")],
-      [tick("f() /* Tick */"), "block comments", untaken("Tick")],
-      [tick("f() // Tick"), "trailing `//` comments", untaken("Tick")],
-      [file('const { nope } = T3;\nworkflow("a", { version: 1 }, f);\n'), "a second `const { … } = T3`", notInT3("nope")],
-      ['let { workflow, nope } = T3;\nworkflow2("a", { version: 1 }, f);\n', "`let { … } = T3`", notInT3("nope")],
-      ['const { workflow, nope } = T3\nworkflow2("a", { version: 1 }, f);\n', "a binding without its `;`", notInT3("nope")],
-      [untakenUse('step ("x", {}, a)'), "`name (`", untaken("step")],
-      [untakenUse('step /* c */ ("x", {}, a)'), "`name /* … */ (`", untaken("step")],
-      [untakenUse('step?.("x", {}, a)'), "`name?.(`", untaken("step")],
-      [untakenUse('step<number>("x", {}, a)'), "`name<T>(`", untaken("step")],
-      [untakenUse('step\n    ("x", {}, a)'), "a line break between a T3 name and its `(`", untaken("step")],
-      [untakenUse('(step)("x", {}, a)'), "`(name)(`", untaken("step")],
-      [untakenUse("issues.list.all()"), "`name.a.b(`", untaken("issues")],
-      [untakenUse("[1].map(step)"), "a T3 primitive used as a value", untaken("step")],
+      ['const { workflow, nope } = T3;\nworkflow("a", { version: 1 }, f);\n', "`nope` in the first `const { … } = T3;`", notInT3("nope")],
       [
-        untakenUse('step("x", {}, a)', "const g = () => { const step = 1; return step; };\n"),
-        "shadowed anywhere in the file",
+        'const { workflow, step: s } = T3;\nworkflow("a", { version: 1 }, f);\n',
+        "`step: s` in the first `const { … } = T3;`",
+        notInT3("step: s"),
+      ],
+      [untakenUse('step("x", {}, a)'), "untaken `step(`", untaken("step")],
+      [untakenUse('step.try("x", {}, a)'), "untaken `step.try(`", untaken("step")],
+      [tick("f(Tick)"), "untaken `Tick` as an argument", untaken("Tick")],
+      [tick("f(`${Tick}`)"), "untaken `Tick` inside a template's `${…}`", untaken("Tick")],
+      [tick('f("a Tick")'), "untaken `Tick` inside a string after a space", untaken("Tick")],
+      [tick("f() /* Tick */"), "untaken `Tick` in a block comment", untaken("Tick")],
+      [tick("f() // Tick"), "untaken `Tick` in a trailing `//` comment", untaken("Tick")],
+      [
+        untakenUse('step("x", {}, a)', "// const step = 1;\n"),
+        "untaken `step(` with `const step` only in a whole-line `//` comment",
         untaken("step"),
       ],
-      [tick("f(T3.Tick)"), "after a `.`", untaken("Tick")],
-      [tick("f()", "// Tick\n"), "a name only in a whole-line `//` comment", untaken("Tick")],
+      [untakenUse('step("x", {}, a)', "const steps = 1;\n"), "untaken `step(` with `const steps` declared", untaken("step")],
+      [file('const { nope } = T3;\nworkflow("a", { version: 1 }, f);\n'), "`nope` in a second `const { … } = T3;`", notInT3("nope")],
+      ['let { workflow, nope } = T3;\nworkflow2("a", { version: 1 }, f);\n', "`nope` in `let { … } = T3;`", notInT3("nope")],
+      [
+        'const { workflow, nope } = T3\nworkflow2("a", { version: 1 }, f);\n',
+        "`nope` in a `const { … } = T3` without its `;`",
+        notInT3("nope"),
+      ],
+      [untakenUse('step ("x", {}, a)'), "untaken `step (`", untaken("step")],
+      [untakenUse('step /* c */ ("x", {}, a)'), "untaken `step /* … */ (`", untaken("step")],
+      [untakenUse('step?.("x", {}, a)'), "untaken `step?.(`", untaken("step")],
+      [untakenUse('step<number>("x", {}, a)'), "untaken `step<T>(`", untaken("step")],
+      [untakenUse('step\n    ("x", {}, a)'), "untaken `step` with a line break before its `(`", untaken("step")],
+      [untakenUse('(step)("x", {}, a)'), "untaken `(step)(`", untaken("step")],
+      [untakenUse("issues.list.all()"), "untaken `issues.list.all(`", untaken("issues")],
+      [untakenUse("[1].map(step)"), "untaken `step` used as a value", untaken("step")],
+      [
+        untakenUse('step("x", {}, a)', "const g = () => { const step = 1; return step; };\n"),
+        "untaken `step(` with `const step` declared in another function",
+        untaken("step"),
+      ],
+      [untakenUse('step("x", {}, a)', "const step$ = 1;\n"), "untaken `step(` with `const step$` declared", untaken("step")],
+      [untakenUse('step("x", {}, a)', "function step$() {}\n"), "untaken `step(` with `function step$` declared", untaken("step")],
+      [untakenUse('step("x", {}, a)', 'log("let step");\n'), "untaken `step(` with `let step` in a string", untaken("step")],
+      [
+        untakenUse('step("x", {}, a)', "f(); /* function step */\n"),
+        "untaken `step(` with `function step` in a block comment",
+        untaken("step"),
+      ],
+      [tick("f('Tick')"), "untaken `'Tick'` directly after a quote", untaken("Tick")],
+      [tick("f(T3.Tick)"), "untaken `T3.Tick`", untaken("Tick")],
+      [tick("f()", "// Tick\n"), "untaken `Tick` only in a whole-line `//` comment", untaken("Tick")],
     ],
   };
 };
@@ -754,50 +876,20 @@ describe("the `check-workflows.ts` scope table", () => {
     expect(scopeRows().map((r) => r.recognizer)).toEqual(Object.keys(workflowScanProbes()));
   });
 
-  test.each(Object.keys(workflowScanProbes()))("the %s row lists what the gate reports under Matches and the rest under Misses", (name) => {
-    const row = scopeRows().find((r) => r.recognizer === name);
-    if (!row) throw new Error(`no ${name} row`);
-    const has = (cell: string, phrase: string) => cell.toLowerCase().includes(phrase.toLowerCase());
-    const probes = workflowScanProbes()[name] ?? [];
-    const caught = probes.filter(([source, , expected]) => reports(source, expected)).map(([, phrase]) => phrase);
-    const missed = probes.filter(([source, , expected]) => !reports(source, expected)).map(([, phrase]) => phrase);
-    expect({
-      missingFromMatches: caught.filter((p) => !has(row.matched, p)),
-      caughtButUnderMisses: caught.filter((p) => has(row.misses, p)),
-      missingFromMisses: missed.filter((p) => !has(row.misses, p)),
-      missedButUnderMatches: missed.filter((p) => has(row.matched, p)),
-    }).toEqual({ missingFromMatches: [], caughtButUnderMisses: [], missingFromMisses: [], missedButUnderMatches: [] });
-  });
-
-  // The table was verified by hand against these exact expressions: changing one fails here until the table is checked again.
-  test("was verified against the recognizers check-workflows.ts runs", () => {
-    expect({
-      REGISTRATION: REGISTRATION.source,
-      STATEMENT_START: STATEMENT_START.source,
-      WHOLE_LINE_COMMENT: WHOLE_LINE_COMMENT.source,
-      DECLARATION: DECLARATION.source,
-      reference: reference("h").source,
-      NAMED_CALL: NAMED_CALL.source,
-      INTERPOLATION: INTERPOLATION.source,
-      BINDING: BINDING.source,
-      use: usedAs("step").source,
-      useCapitalised: usedAs("Tick").source,
-      shadow: shadowedBy("step").source,
-    }).toEqual({
-      REGISTRATION: /(?<![\w$.])workflow\(/.source,
-      STATEMENT_START: /^[^\s})\]]/.source,
-      WHOLE_LINE_COMMENT: /^\s*\/\//.source,
-      DECLARATION: /^(?:export\s+)?(?:const|let|function)\s+(\w+)/.source,
-      reference: /(?<![\w$.])h(?![\w$])/.source,
-      NAMED_CALL:
-        /(?<![\w$.])(pullRequests\.wait|step\.try|agent\.try|step|agent|ask|wait|sleep|invoke)\(\s*(["'`])((?:(?!\2)[^\\]|\\.)*)\2/.source,
-      INTERPOLATION: /\$\{[^}]*\}/.source,
-      BINDING: /const\s*\{([^}]*)\}\s*=\s*T3\s*;/.source,
-      use: /(?<![\w$.])step(?:\.\w+)?\(/.source,
-      useCapitalised: /(?<![\w$.'"`])Tick(?![\w$])/.source,
-      shadow: /(?:const|let|function)\s+step\b/.source,
-    });
-  });
+  // A cell is its probes' phrases joined by "; ", so it can claim nothing the gate was not run on.
+  test.each(Object.keys(workflowScanProbes()))(
+    "the %s row's Matches are exactly the probes the gate reports, and its Misses exactly the rest",
+    (name) => {
+      const row = scopeRows().find((r) => r.recognizer === name);
+      if (!row) throw new Error(`no ${name} row`);
+      const items = (cell: string) => cell.split("; ").map((item) => item.trim());
+      const probes = workflowScanProbes()[name] ?? [];
+      expect({ matches: items(row.matched), misses: items(row.misses) }).toEqual({
+        matches: probes.filter(([source, , expected]) => reports(source, expected)).map(([, phrase]) => phrase),
+        misses: probes.filter(([source, , expected]) => !reports(source, expected)).map(([, phrase]) => phrase),
+      });
+    },
+  );
 });
 
 describe("the guards probe repository", () => {
