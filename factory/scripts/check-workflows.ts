@@ -38,13 +38,15 @@ const T3_NAMES = new Set([
 ]);
 
 // Primitives that journal under the name they are given, so two of them in one run must not share it.
-const NAMED_CALL =
+export const NAMED_CALL =
   /(?<![\w$.])(pullRequests\.wait|step\.try|agent\.try|step|agent|ask|wait|sleep|invoke)\(\s*(["'`])((?:(?!\2)[^\\]|\\.)*)\2/g;
 
 type Call = { primitive: string; name: string; line: number };
 type Chunk = { id: string | null; text: string; startLine: number; calls: Call[] };
 
-const pattern = (name: string) => name.replace(/\$\{[^}]*\}/g, "*");
+// Each `${` up to the first `}` stands for one or more characters, written `*`.
+export const INTERPOLATION = /\$\{[^}]*\}/g;
+const pattern = (name: string) => name.replace(INTERPOLATION, "*");
 const matcher = (name: string) =>
   new RegExp(
     `^${name
@@ -55,10 +57,11 @@ const matcher = (name: string) =>
 const sample = (name: string) => name.replace(/\*/g, "1");
 const collide = (a: string, b: string) => a === b || matcher(a).test(sample(b)) || matcher(b).test(sample(a));
 
+export const WHOLE_LINE_COMMENT = /^\s*\/\//;
 const withoutComments = (source: string) =>
   source
     .split("\n")
-    .map((line) => (/^\s*\/\//.test(line) ? "" : line))
+    .map((line) => (WHOLE_LINE_COMMENT.test(line) ? "" : line))
     .join("\n");
 
 function callsIn(text: string, startLine: number): Call[] {
@@ -73,6 +76,21 @@ function callsIn(text: string, startLine: number): Call[] {
 }
 
 // Top-level statements, split at lines that start in column 0 and do not close an earlier one.
+export const STATEMENT_START = /^[^\s})\]]/;
+// A statement's name, when it declares one: a helper's, if the statement registers no workflow.
+export const DECLARATION = /^(?:export\s+)?(?:const|let|function)\s+(\w+)/;
+// A statement registers a workflow when its text calls `workflow(` directly.
+export const REGISTRATION = /(?<![\w$.])workflow\(/;
+// A root or helper names a helper when its text has the helper's name as a whole word.
+export const reference = (name: string) => new RegExp(`(?<![\\w$.])${name}(?![\\w$])`);
+// The first `const { … } = T3;` lists the names taken from T3.
+export const BINDING = /const\s*\{([^}]*)\}\s*=\s*T3\s*;/;
+// A T3 name counts as used when spelled `name(` or `name.member(`, or, capitalised, as a whole word.
+export const usedAs = (name: string) =>
+  /^[A-Z]/.test(name) ? new RegExp(`(?<![\\w$.'"\`])${name}(?![\\w$])`) : new RegExp(`(?<![\\w$.])${name}(?:\\.\\w+)?\\(`);
+// …unless the file declares the name itself.
+export const shadowedBy = (name: string) => new RegExp(`(?:const|let|function)\\s+${name}\\b`);
+
 function chunksOf(source: string): Chunk[] {
   const lines = source.split("\n");
   const chunks: Chunk[] = [];
@@ -80,11 +98,11 @@ function chunksOf(source: string): Chunk[] {
   let startLine = 1;
   const flush = () => {
     const text = current.join("\n");
-    const id = /^(?:export\s+)?(?:const|let|function)\s+(\w+)/.exec(text)?.[1] ?? null;
+    const id = DECLARATION.exec(text)?.[1] ?? null;
     if (text.trim() !== "") chunks.push({ id, text, startLine, calls: callsIn(text, startLine) });
   };
   for (const [index, line] of lines.entries()) {
-    if (/^[^\s})\]]/.test(line) && current.length > 0) {
+    if (STATEMENT_START.test(line) && current.length > 0) {
       flush();
       current = [];
       startLine = index + 1;
@@ -99,7 +117,7 @@ export function checkWorkflowSource(raw: string): string[] {
   const source = withoutComments(raw);
   const problems: string[] = [];
 
-  const destructured = /const\s*\{([^}]*)\}\s*=\s*T3\s*;/.exec(source);
+  const destructured = BINDING.exec(source);
   const taken = new Set(
     (destructured?.[1] ?? "")
       .split(",")
@@ -111,15 +129,13 @@ export function checkWorkflowSource(raw: string): string[] {
   }
   for (const name of T3_NAMES) {
     if (taken.has(name)) continue;
-    const used = /^[A-Z]/.test(name)
-      ? new RegExp(`(?<![\\w$.'"\`])${name}(?![\\w$])`).test(source)
-      : new RegExp(`(?<![\\w$.])${name}(?:\\.\\w+)?\\(`).test(source);
-    const shadowed = new RegExp(`(?:const|let|function)\\s+${name}\\b`).test(source);
+    const used = usedAs(name).test(source);
+    const shadowed = shadowedBy(name).test(source);
     if (used && !shadowed) problems.push(`\`${name}\` is used but not taken from T3; add it to \`const { … } = T3\``);
   }
 
   const chunks = chunksOf(source);
-  const definesWorkflow = (chunk: Chunk) => /(?<![\w$.])workflow\(/.test(chunk.text);
+  const definesWorkflow = (chunk: Chunk) => REGISTRATION.test(chunk.text);
   // A workflow handle passed to `start` or `invoke` runs as its own run, so only plain helpers share a run's names.
   const helpers = chunks.filter((chunk) => chunk.id !== null && !definesWorkflow(chunk));
   const reach = (chunk: Chunk, seen = new Set<Chunk>()): Chunk[] => {
@@ -129,7 +145,7 @@ export function checkWorkflowSource(raw: string): string[] {
     return [
       chunk,
       ...helpers
-        .filter((helper) => helper !== chunk && new RegExp(`(?<![\\w$.])${helper.id}(?![\\w$])`).test(body))
+        .filter((helper) => helper !== chunk && helper.id !== null && reference(helper.id).test(body))
         .flatMap((helper) => reach(helper, seen)),
     ];
   };
