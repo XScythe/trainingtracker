@@ -4,7 +4,7 @@ import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
 import { GymProfileEditor } from "../src/components/GymProfileEditor";
 import { GymProfileGate } from "../src/components/GymProfileGate";
-import { createAppDataApi, type Exercise } from "../src/data/api";
+import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { achievableLoads, presetSettings } from "../src/domain/gym-profile";
 
@@ -14,7 +14,7 @@ jest.mock("expo-router", () => {
 });
 jest.setTimeout(60000);
 
-const ex = (id: string, name: string, equipment: string | null): Exercise => ({
+const ex = (id: string, name: string, equipment: string | null): BundledExercise => ({
   id,
   name,
   equipment,

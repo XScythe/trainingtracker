@@ -15,6 +15,13 @@
       "when": 1796414493354,
       "tag": "0001_gym_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796486833644,
+      "tag": "0002_exercise_library_edits",
+      "breakpoints": true
     }
   ]
 }

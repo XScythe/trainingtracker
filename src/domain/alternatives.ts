@@ -1,5 +1,6 @@
 import type { GymProfileSettings } from "./gym-profile";
-import { PULL_UP_BAR, supportsExercise } from "./gym-profile";
+import { supportsExercise } from "./gym-profile";
+import { EQUIPMENT_CATEGORY_TAGS } from "./exercise-metadata";
 
 export interface AlternativeCandidate {
   id: string;
@@ -17,17 +18,7 @@ export interface Alternatives<T> {
   sameMuscles: T[];
 }
 
-const CATEGORY_TAGS: Record<string, readonly string[]> = {
-  barbell: ["barbell", "e-z curl bar"],
-  dumbbell: ["dumbbell"],
-  kettlebell: ["kettlebells"],
-  machine: ["machine"],
-  cable: ["cable"],
-  band: ["bands"],
-  ball: ["medicine ball", "exercise ball"],
-  other: ["other", "foam roll"],
-  "pull-up bar": [PULL_UP_BAR],
-};
+const CATEGORY_TAGS = EQUIPMENT_CATEGORY_TAGS as Record<string, readonly string[]>;
 
 /** Equipment categories an Exercise needs; null when its enrichment does not say. Bodyweight needs nothing. */
 const requiredCategories = (e: AlternativeCandidate): string[] | null =>

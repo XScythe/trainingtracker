@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ExerciseDetailScreen } from "../src/components/ExerciseDetailScreen";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
-import { createAppDataApi, type Exercise } from "../src/data/api";
+import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { presetSettings } from "../src/domain/gym-profile";
 import { openTestDatabase } from "../src/data/testing";
 
@@ -17,7 +17,7 @@ jest.mock("expo-router", () => {
   };
 });
 
-const squat: Exercise = {
+const squat: BundledExercise = {
   id: "squat",
   name: "Barbell Squat",
   equipment: "barbell",
@@ -32,7 +32,7 @@ const squat: Exercise = {
   unilateral: false,
   cues: ["Brace hard"],
 };
-const curl: Exercise = {
+const curl: BundledExercise = {
   id: "curl",
   name: "Dumbbell Curl",
   equipment: "dumbbell",
@@ -47,7 +47,7 @@ const curl: Exercise = {
   unilateral: false,
   cues: ["Control it"],
 };
-const bar: Exercise = {
+const bar: BundledExercise = {
   id: "pullup",
   name: "Scapular Pull-Up",
   equipment: null,
@@ -62,8 +62,8 @@ const bar: Exercise = {
   unilateral: false,
   cues: ["Shoulders down"],
 };
-const hackSquat: Exercise = { ...squat, id: "hack", name: "Hack Squat", equipment: "machine", equipmentCategories: ["machine"] };
-const legPress: Exercise = {
+const hackSquat: BundledExercise = { ...squat, id: "hack", name: "Hack Squat", equipment: "machine", equipmentCategories: ["machine"] };
+const legPress: BundledExercise = {
   ...squat,
   id: "press",
   name: "Leg Press",
@@ -71,7 +71,7 @@ const legPress: Exercise = {
   equipmentCategories: ["machine"],
   movementPattern: "hinge",
 };
-const kettlebellSquat: Exercise = {
+const kettlebellSquat: BundledExercise = {
   ...squat,
   id: "kb",
   name: "Kettlebell Squat",
