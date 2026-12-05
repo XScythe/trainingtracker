@@ -7,7 +7,13 @@ import { supportsExercise, type GymProfile, type GymProfileSettings } from "../d
 import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment } from "../domain/exercise-enrichment";
 import { asc, eq } from "drizzle-orm";
-import { applyMetadata, equipmentCategoriesFor, metadataChanges, metadataProblems, type ExerciseMetadata } from "../domain/exercise-metadata";
+import {
+  applyMetadata,
+  equipmentCategoriesFor,
+  metadataChanges,
+  metadataProblems,
+  type ExerciseMetadata,
+} from "../domain/exercise-metadata";
 import * as schema from "./schema";
 
 export type AppDatabase = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
@@ -34,7 +40,7 @@ export interface CustomExerciseInput extends ExerciseMetadata {
 }
 
 /** A bundled image (from `require`) or a photo on the device. */
-export type ExerciseImage = number | { uri: string };
+type ExerciseImage = number | { uri: string };
 
 export interface AppDataApi {
   /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them. */
@@ -149,8 +155,20 @@ export function createAppDataApi(
   images: Record<string, number[]> = {},
 ): AppDataApi {
   const allExercises = (): Exercise[] => {
-    const excluded = new Set(db.select().from(schema.excludedExercises).all().map((r) => r.exerciseId));
-    const overrides = new Map(db.select().from(schema.exerciseOverrides).all().map((r) => [r.exerciseId, r.metadata]));
+    const excluded = new Set(
+      db
+        .select()
+        .from(schema.excludedExercises)
+        .all()
+        .map((r) => r.exerciseId),
+    );
+    const overrides = new Map(
+      db
+        .select()
+        .from(schema.exerciseOverrides)
+        .all()
+        .map((r) => [r.exerciseId, r.metadata]),
+    );
     const custom = db.select().from(schema.customExercises).orderBy(asc(schema.customExercises.name)).all().map(fromCustomRow);
     return [
       ...bundled.map((e) => {

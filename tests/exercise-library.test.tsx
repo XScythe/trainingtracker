@@ -14,6 +14,7 @@ jest.mock("expo-router", () => {
     Link: ({ children, href }: { children: React.ReactElement; href: unknown }) => (
       <Pressable onPress={() => mockNavigate(href)}>{children}</Pressable>
     ),
+    useFocusEffect: () => undefined,
   };
 });
 

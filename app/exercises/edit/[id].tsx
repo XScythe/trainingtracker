@@ -1,0 +1,25 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Text } from "react-native";
+import { useAppData } from "../../../src/components/AppDataProvider";
+import { ExerciseEditor } from "../../../src/components/ExerciseEditor";
+
+/** @public Consumed by expo-router. */
+export default function EditExerciseRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const api = useAppData();
+  const router = useRouter();
+  const exercise = api.getExercise(id);
+  if (!exercise) return <Text className="p-6">Exercise not found.</Text>;
+  return (
+    <ExerciseEditor
+      initial={exercise}
+      withPhoto={exercise.custom}
+      submitLabel="Save"
+      onSubmit={({ photoUri, ...metadata }) => {
+        api.updateExercise(exercise.id, metadata);
+        if (exercise.custom && photoUri !== exercise.photoUri) api.setExercisePhoto(exercise.id, photoUri);
+        router.back();
+      }}
+    />
+  );
+}

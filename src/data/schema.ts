@@ -1,6 +1,6 @@
 import { check, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { PlatePair } from "../domain/gym-profile";
-import { LOAD_TYPES, MOVEMENT_PATTERNS } from "../domain/exercise-enrichment";
+import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import { sql } from "drizzle-orm";
 
@@ -41,11 +41,11 @@ export const excludedExercises = sqliteTable("excluded_exercises", {
 export const customExercises = sqliteTable("custom_exercises", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
-  movementPattern: text("movement_pattern", { enum: MOVEMENT_PATTERNS }).notNull(),
+  movementPattern: text("movement_pattern").$type<MovementPattern>().notNull(),
   primaryMuscles: text("primary_muscles", { mode: "json" }).$type<string[]>().notNull(),
   secondaryMuscles: text("secondary_muscles", { mode: "json" }).$type<string[]>().notNull(),
   equipment: text("equipment"),
-  loadType: text("load_type", { enum: LOAD_TYPES }).notNull(),
+  loadType: text("load_type").$type<LoadType>().notNull(),
   unilateral: integer("unilateral", { mode: "boolean" }).notNull(),
   notes: text("notes").notNull().default(""),
   photoUri: text("photo_uri"),

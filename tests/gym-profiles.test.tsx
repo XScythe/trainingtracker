@@ -10,7 +10,7 @@ import { achievableLoads, presetSettings } from "../src/domain/gym-profile";
 
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual("react-native");
-  return { Link: ({ children }: { children: unknown }) => <Pressable>{children as never}</Pressable> };
+  return { Link: ({ children }: { children: unknown }) => <Pressable>{children as never}</Pressable>, useFocusEffect: () => undefined };
 });
 jest.setTimeout(60000);
 

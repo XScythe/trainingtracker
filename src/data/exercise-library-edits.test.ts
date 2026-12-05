@@ -228,7 +228,7 @@ describe("edits to a bundled Exercise", () => {
     expect(ids(api.getAlternatives("cable curl").samePattern)).toEqual(["hammer curl"]);
   });
 
-  it("are replaced by later edits, and \"reset to original\" restores the bundled data", () => {
+  it('are replaced by later edits, and "reset to original" restores the bundled data', () => {
     const api = createAppDataApi(openTestDatabase(), library());
     api.updateExercise("squat", corrected());
     api.updateExercise("squat", corrected({ unilateral: true }));
