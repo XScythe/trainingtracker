@@ -29,8 +29,8 @@ const fullChecks: Check[] = [
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
   { name: "knip", command: ["bun", "run", "knip"] },
   { name: "format", command: ["bun", "run", "format:check"] },
-  { name: "vitest", command: ["bun", "run", "vitest", "run"] },
-  { name: "jest", command: ["bun", "run", "jest"] },
+  { name: "vitest", command: ["bun", "run", "vitest", "run", "--coverage"] },
+  { name: "jest", command: ["bun", "run", "jest", "--coverage"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
   { name: "guards", command: ["bun", "run", "guards"] },
 ];
