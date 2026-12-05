@@ -32,6 +32,22 @@ const CATEGORY_TAGS: Record<string, readonly string[]> = {
 const requiredCategories = (e: AlternativeCandidate): string[] | null =>
   e.equipmentCategories?.length ? e.equipmentCategories.filter((c) => c !== "bodyweight").sort() : null;
 
+/** Hand-verified from the bundled instructions: the bar tags that satisfy the barbell category when they differ from the listed Equipment tag. */
+const EZ = ["e-z curl bar"];
+const EITHER_BAR = ["barbell", "e-z curl bar"];
+const BAR_TAGS: Record<string, readonly string[]> = {
+  "Close-Grip_EZ_Bar_Curl": EZ,
+  Decline_EZ_Bar_Triceps_Extension: EZ,
+  Preacher_Curl: EZ,
+  "Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head": EITHER_BAR,
+  Lying_High_Bench_Barbell_Curl: EITHER_BAR,
+  "Seated_Close-Grip_Concentration_Barbell_Curl": EITHER_BAR,
+  Standing_Overhead_Barbell_Triceps_Extension: EITHER_BAR,
+  "Lying_Close-Grip_Barbell_Triceps_Press_To_Chin": EITHER_BAR,
+  Lying_Triceps_Press: EITHER_BAR,
+  Spider_Curl: ["barbell"],
+};
+
 /** Each category needs the exact tag the Exercise lists when that tag belongs to it, else the category's own tag, so independently selectable options stay distinct. */
 const hasRequiredEquipment = (profile: Pick<GymProfileSettings, "equipment">, e: AlternativeCandidate) => {
   const required = requiredCategories(e);
@@ -39,6 +55,8 @@ const hasRequiredEquipment = (profile: Pick<GymProfileSettings, "equipment">, e:
   return required.every((c) => {
     const tags = CATEGORY_TAGS[c];
     if (!tags) return true;
+    const bars = c === "barbell" ? BAR_TAGS[e.id] : undefined;
+    if (bars) return bars.some((t) => profile.equipment.includes(t));
     const own = e.equipment && tags.includes(e.equipment) ? e.equipment : tags[0];
     return profile.equipment.includes(own);
   });

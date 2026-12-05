@@ -165,6 +165,37 @@ describe("alternativesFor", () => {
     ];
     const byId = (id: string) => catalog.find((e) => e.id === id)!;
 
+    const EZ_ONLY = ["Close-Grip_EZ_Bar_Curl", "Decline_EZ_Bar_Triceps_Extension", "Preacher_Curl"];
+    const EITHER_BAR = [
+      "Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head",
+      "Lying_High_Bench_Barbell_Curl",
+      "Seated_Close-Grip_Concentration_Barbell_Curl",
+      "Standing_Overhead_Barbell_Triceps_Extension",
+      "Lying_Close-Grip_Barbell_Triceps_Press_To_Chin",
+      "Lying_Triceps_Press",
+    ];
+    const STRAIGHT_ONLY = ["Spider_Curl"];
+    it("honours the hand-verified bar requirements of the bundled instructions", () => {
+      const sameMuscles = (from: string, equipment: string[]) =>
+        alternativesFor(byId(from), catalog, { equipment }).sameMuscles.map((e) => e.id);
+      const both = (equipment: string[]) => [...sameMuscles("EZ-Bar_Curl", equipment), ...sameMuscles("EZ-Bar_Skullcrusher", equipment)];
+      const ezOnly = both(["body only", "e-z curl bar"]);
+      const barbellOnly = both(["body only", "barbell"]);
+      for (const id of EZ_ONLY) {
+        expect(ezOnly, id).toContain(id);
+        expect(barbellOnly, id).not.toContain(id);
+      }
+      for (const id of EITHER_BAR) {
+        expect(ezOnly, id).toContain(id);
+        expect(barbellOnly, id).toContain(id);
+      }
+      for (const id of STRAIGHT_ONLY) {
+        expect(ezOnly, id).not.toContain(id);
+        expect(barbellOnly, id).toContain(id);
+      }
+      expect(ezOnly).not.toContain("Close-Grip_Standing_Barbell_Curl");
+    });
+
     it("lists the hand-verified bar and band requirements in the catalog", () => {
       for (const id of BAR) expect(byId(id).equipmentCategories, id).toContain("pull-up bar");
       for (const id of BANDS) expect(byId(id).equipmentCategories, id).toContain("band");
@@ -225,7 +256,12 @@ describe("alternativesFor", () => {
           for (const from of sources) {
             const { samePattern, sameMuscles } = alternativesFor(from, catalog, profile);
             for (const e of [...samePattern, ...sameMuscles])
-              expect(rawTag(e) === unselected && !NO_GENERIC_OTHER.includes(e.id), `${e.id} with ${selected} only`).toBe(false);
+              expect(
+                rawTag(e) === unselected &&
+                  !NO_GENERIC_OTHER.includes(e.id) &&
+                  ![...EZ_ONLY, ...EITHER_BAR, ...STRAIGHT_ONLY].includes(e.id),
+                `${e.id} with ${selected} only`,
+              ).toBe(false);
           }
         }
       const sitUp = byId("3_4_Sit-Up");
