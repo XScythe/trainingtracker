@@ -349,6 +349,11 @@ type ReviewFeatures = {
    * Older versions keep their routing: a light round 1 on `review.lightModel`, every other round on the reviewer's model.
    */
   laterRoundsModel: boolean;
+  /**
+   * v9 (rereview v8): a docs-only PR skips the reviewer, rework and risk agents: body check, CI, then the merge question.
+   * Every merge also pulls the root checkout and redeploys the workflow file when it changed.
+   */
+  docsFastPath: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
@@ -357,6 +362,9 @@ const FULL_REVIEW_SCOPE =
 const verifyScope = (sha: string) =>
   `This is a **verify round**. Read the previous \`<!-- factory:review\` comment and the replies to it, then review only the rework: \`git diff ${sha}..HEAD\`. For each earlier Blocking finding, say whether it is fixed. Block only on an earlier Blocking finding that is still unfixed, or on a bug this diff itself introduces; do not re-review unchanged code.`;
 const BODY_FIX_ATTEMPTS = 2;
+// Pulls the root checkout and redeploys a changed workflow file, under the lock deploy.ts also takes, so overlapping merges,
+// the nightly and a manual deploy take turns. A failed pull fails the step (the run pauses; `t3 workflow resume` retries).
+const SYNC_AND_DEPLOY = () => script("sync.ts");
 const CHECK_FIX_ATTEMPTS = 2;
 
 // Sends a PR that conflicts with main to rework, then waits for GitHub to see it mergeable. Names steps `${tag}-…`.
@@ -395,6 +403,211 @@ const resolveConflicts = (pr: { url: string }, tag: string) =>
     return true;
   });
 
+const DOCS_ONLY_NOTE = "docs only: no agent review or risk rating";
+type ReviewSize = { light: boolean; docsOnly?: boolean; reason?: string; head?: string };
+
+// The body check and review rounds. `suffix` keeps step names unique when a run reviews a second head (an empty suffix
+// keeps the names every older version journaled). A docs-only PR stops after the body check.
+const reviewRounds = (
+  pr: { url: string; title: string },
+  features: ReviewFeatures,
+  config: { throttle: { maxReviewRounds: number }; review: { lightModel: string; laterRounds?: { instance: string; model: string } } },
+  size: ReviewSize,
+  options: { suffix: string; docsOnly: boolean },
+) =>
+  Effect.gen(function* () {
+    const number = prNumber(pr.url);
+    const humanAgent = "rework-human";
+    // A light review gets one round; a failed one is reworked once and goes on to checks and the merge question.
+    let maxRounds: number = size.light ? 1 : config.throttle.maxReviewRounds;
+    let guidance = "";
+    let reviewNote = size.light ? `light review (${size.reason})` : "";
+    let reviewPassed = true;
+    let lastHead = "";
+    if (options.docsOnly) reviewNote = DOCS_ONLY_NOTE;
+
+    for (let round = 1; ; round++) {
+      // Mechanical PR body rules go straight to rework, so no reviewer round is spent on them.
+      // The check runs once more after the last fix; a body still failing then goes to a human.
+      for (let attempt = 1; features.bodyCheck && attempt <= BODY_FIX_ATTEMPTS + 1; attempt++) {
+        const body = JSON.parse(
+          yield* step(
+            `body-check-${round}-${attempt}${options.suffix}`,
+            { returns: Schema.String },
+            script("pr-body-check.ts", [String(number)]),
+          ),
+        );
+        if (body.ok) break;
+        if (attempt > BODY_FIX_ATTEMPTS) {
+          yield* step(
+            `body-escalate-${round}${options.suffix}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
+          return yield* stop(`PR body still fails pr-body-check.ts after ${BODY_FIX_ATTEMPTS} fixes`);
+        }
+        const fixSpec = yield* step(
+          `load-body-fix-${round}-${attempt}${options.suffix}`,
+          { returns: AgentSpec },
+          loadAgent("rework-light", {
+            prUrl: pr.url,
+            round,
+            findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n"),
+          }),
+        );
+        const fix = yield* agent(`body-fix-${round}-${attempt}${options.suffix}`, {
+          ...agentOptions(fixSpec),
+          returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+        });
+        if (fix.value.outcome === "disputed") {
+          yield* step(
+            `escalate-body-dispute${options.suffix}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
+          return yield* stop("rework disputed a PR body rule");
+        }
+      }
+
+      if (options.docsOnly) {
+        reviewPassed = false;
+        break;
+      }
+
+      const scope = features.verifyRounds && round > 1 && lastHead !== "" ? verifyScope(lastHead) : FULL_REVIEW_SCOPE;
+      if (features.verifyRounds) {
+        lastHead = yield* step(
+          `reviewed-head-${round}${options.suffix}`,
+          { returns: Schema.String },
+          run("gh", ["pr", "view", pr.url, "--json", "headRefOid", "--jq", ".headRefOid"]),
+        );
+      }
+      const reviewSpec = yield* step(
+        `load-reviewer-${round}${options.suffix}`,
+        { returns: AgentSpec },
+        loadAgent("reviewer", { prUrl: pr.url, round, scope }),
+      );
+      const reviewOptions = agentOptions(reviewSpec);
+      const review = yield* agent(`review-${round}${options.suffix}`, {
+        ...reviewOptions,
+        ...(features.laterRoundsModel
+          ? // A config journaled before `laterRounds` existed leaves every round on the reviewer's own model.
+            round > 1 && config.review.laterRounds
+            ? { model: { instanceId: config.review.laterRounds.instance, model: config.review.laterRounds.model } }
+            : {}
+          : size.light
+            ? { model: { instanceId: reviewSpec.instance, model: config.review.lightModel } }
+            : {}),
+        returns: Schema.Struct({
+          verdict: Schema.Literals(["pass", "fail"]),
+          findings: Schema.Array(Schema.String),
+        }),
+      });
+      if (review.value.verdict === "pass") break;
+
+      const findings = review.value.findings.map((f) => `- ${f}`).join("\n");
+      if (round >= maxRounds && !size.light) {
+        if (!features.escalationQuestions) {
+          yield* step(
+            `escalate-rounds${options.suffix}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
+          return yield* stop(`still failing review after ${round} rounds`);
+        }
+        const answer = yield* ask(`out-of-rounds-${round}${options.suffix}`, {
+          kind: "escalation",
+          title: `"${pr.title}" still fails review after ${round} rounds. rework (your reason guides it, one more round), skip-review (go on to checks and the merge question), or hold?`,
+          choices: ESCALATION_CHOICES,
+          data: { pr: pr.url, findings: review.value.findings },
+          timeout: "14 days",
+        });
+        const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
+        if (choice === "hold") {
+          yield* step(
+            `rounds-hold-label-${round}${options.suffix}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
+          return yield* stop(`held after ${round} review rounds`);
+        }
+        if (choice === "skip-review") {
+          reviewNote = `review skipped by a human after ${round} rounds`;
+          reviewPassed = false;
+          break;
+        }
+        maxRounds++;
+        guidance = Option.isSome(answer) ? (answer.value.reason?.trim() ?? "") : "";
+      }
+
+      const withGuidance = guidance === "" ? findings : `${findings}\n- Human guidance on these findings: ${guidance}`;
+      const reworkSpec = yield* step(
+        `load-rework-${round}${options.suffix}`,
+        { returns: AgentSpec },
+        loadAgent(guidance === "" ? "rework" : humanAgent, { prUrl: pr.url, round, findings: withGuidance }),
+      );
+      const rework = yield* agent(`rework-${round}${options.suffix}`, {
+        ...agentOptions(reworkSpec),
+        returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+      });
+      if (rework.value.outcome === "disputed") {
+        if (!features.escalationQuestions) {
+          yield* step(
+            `escalate-dispute${options.suffix}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
+          return yield* stop("rework disputed a finding");
+        }
+        const answer = yield* ask(`disputed-${round}${options.suffix}`, {
+          kind: "escalation",
+          title: `Rework disputes review findings on "${pr.title}" (see its PR reply). rework (your reason tells it what to do), skip-review (go on to checks and the merge question), or hold?`,
+          choices: ESCALATION_CHOICES,
+          data: { pr: pr.url, findings: review.value.findings, rework: rework.value.notes },
+          timeout: "14 days",
+        });
+        const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
+        if (choice === "hold") {
+          yield* step(
+            `dispute-hold-label-${round}${options.suffix}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
+          return yield* stop("held after rework disputed a finding");
+        }
+        if (choice === "skip-review") {
+          reviewNote = "review skipped by a human after a disputed finding";
+          reviewPassed = false;
+          break;
+        }
+        const ruling = Option.isSome(answer) ? answer.value.reason?.trim() || "Fix the findings as written." : "";
+        const insistSpec = yield* step(
+          `load-insisted-rework-${round}${options.suffix}`,
+          { returns: AgentSpec },
+          loadAgent(humanAgent, { prUrl: pr.url, round, findings: `${findings}\n- A human ruled on your dispute: ${ruling}` }),
+        );
+        const insisted = yield* agent(`insisted-rework-${round}${options.suffix}`, {
+          ...agentOptions(insistSpec),
+          returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+        });
+        if (insisted.value.outcome === "disputed") {
+          yield* step(
+            `insisted-dispute-label-${round}${options.suffix}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
+          return yield* stop("rework disputed the human's ruling");
+        }
+      }
+      if (size.light) {
+        reviewNote = `light review (${size.reason}); round 1 findings reworked without a second round`;
+        reviewPassed = false;
+        break;
+      }
+    }
+    return { note: reviewNote, passed: reviewPassed };
+  });
+
 const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewFeatures) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
@@ -422,175 +635,10 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
     const size = features.lightReview
       ? JSON.parse(yield* step("pr-size", { returns: Schema.String }, script("review-size.ts", [String(number)])))
       : { light: false };
-    // A light review gets one round; a failed one is reworked once and goes on to checks and the merge question.
-    let maxRounds: number = size.light ? 1 : config.throttle.maxReviewRounds;
-    let guidance = "";
-    let reviewNote = size.light ? `light review (${size.reason})` : "";
-    let reviewPassed = true;
-    let lastHead = "";
-
-    for (let round = 1; ; round++) {
-      // Mechanical PR body rules go straight to rework, so no reviewer round is spent on them.
-      // The check runs once more after the last fix; a body still failing then goes to a human.
-      for (let attempt = 1; features.bodyCheck && attempt <= BODY_FIX_ATTEMPTS + 1; attempt++) {
-        const body = JSON.parse(
-          yield* step(`body-check-${round}-${attempt}`, { returns: Schema.String }, script("pr-body-check.ts", [String(number)])),
-        );
-        if (body.ok) break;
-        if (attempt > BODY_FIX_ATTEMPTS) {
-          yield* step(
-            `body-escalate-${round}`,
-            { returns: Schema.String },
-            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
-          );
-          return yield* stop(`PR body still fails pr-body-check.ts after ${BODY_FIX_ATTEMPTS} fixes`);
-        }
-        const fixSpec = yield* step(
-          `load-body-fix-${round}-${attempt}`,
-          { returns: AgentSpec },
-          loadAgent("rework-light", {
-            prUrl: pr.url,
-            round,
-            findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n"),
-          }),
-        );
-        const fix = yield* agent(`body-fix-${round}-${attempt}`, {
-          ...agentOptions(fixSpec),
-          returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
-        });
-        if (fix.value.outcome === "disputed") {
-          yield* step(
-            "escalate-body-dispute",
-            { returns: Schema.String },
-            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
-          );
-          return yield* stop("rework disputed a PR body rule");
-        }
-      }
-
-      const scope = features.verifyRounds && round > 1 && lastHead !== "" ? verifyScope(lastHead) : FULL_REVIEW_SCOPE;
-      if (features.verifyRounds) {
-        lastHead = yield* step(
-          `reviewed-head-${round}`,
-          { returns: Schema.String },
-          run("gh", ["pr", "view", pr.url, "--json", "headRefOid", "--jq", ".headRefOid"]),
-        );
-      }
-      const reviewSpec = yield* step(
-        `load-reviewer-${round}`,
-        { returns: AgentSpec },
-        loadAgent("reviewer", { prUrl: pr.url, round, scope }),
-      );
-      const reviewOptions = agentOptions(reviewSpec);
-      const review = yield* agent(`review-${round}`, {
-        ...reviewOptions,
-        ...(features.laterRoundsModel
-          ? // A config journaled before `laterRounds` existed leaves every round on the reviewer's own model.
-            round > 1 && config.review.laterRounds
-            ? { model: { instanceId: config.review.laterRounds.instance, model: config.review.laterRounds.model } }
-            : {}
-          : size.light
-            ? { model: { instanceId: reviewSpec.instance, model: config.review.lightModel } }
-            : {}),
-        returns: Schema.Struct({
-          verdict: Schema.Literals(["pass", "fail"]),
-          findings: Schema.Array(Schema.String),
-        }),
-      });
-      if (review.value.verdict === "pass") break;
-
-      const findings = review.value.findings.map((f) => `- ${f}`).join("\n");
-      if (round >= maxRounds && !size.light) {
-        if (!features.escalationQuestions) {
-          yield* step("escalate-rounds", { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
-          return yield* stop(`still failing review after ${round} rounds`);
-        }
-        const answer = yield* ask(`out-of-rounds-${round}`, {
-          kind: "escalation",
-          title: `"${pr.title}" still fails review after ${round} rounds. rework (your reason guides it, one more round), skip-review (go on to checks and the merge question), or hold?`,
-          choices: ESCALATION_CHOICES,
-          data: { pr: pr.url, findings: review.value.findings },
-          timeout: "14 days",
-        });
-        const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
-        if (choice === "hold") {
-          yield* step(
-            `rounds-hold-label-${round}`,
-            { returns: Schema.String },
-            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
-          );
-          return yield* stop(`held after ${round} review rounds`);
-        }
-        if (choice === "skip-review") {
-          reviewNote = `review skipped by a human after ${round} rounds`;
-          reviewPassed = false;
-          break;
-        }
-        maxRounds++;
-        guidance = Option.isSome(answer) ? (answer.value.reason?.trim() ?? "") : "";
-      }
-
-      const withGuidance = guidance === "" ? findings : `${findings}\n- Human guidance on these findings: ${guidance}`;
-      const reworkSpec = yield* step(
-        `load-rework-${round}`,
-        { returns: AgentSpec },
-        loadAgent(guidance === "" ? "rework" : humanAgent, { prUrl: pr.url, round, findings: withGuidance }),
-      );
-      const rework = yield* agent(`rework-${round}`, {
-        ...agentOptions(reworkSpec),
-        returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
-      });
-      if (rework.value.outcome === "disputed") {
-        if (!features.escalationQuestions) {
-          yield* step("escalate-dispute", { returns: Schema.String }, run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]));
-          return yield* stop("rework disputed a finding");
-        }
-        const answer = yield* ask(`disputed-${round}`, {
-          kind: "escalation",
-          title: `Rework disputes review findings on "${pr.title}" (see its PR reply). rework (your reason tells it what to do), skip-review (go on to checks and the merge question), or hold?`,
-          choices: ESCALATION_CHOICES,
-          data: { pr: pr.url, findings: review.value.findings, rework: rework.value.notes },
-          timeout: "14 days",
-        });
-        const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
-        if (choice === "hold") {
-          yield* step(
-            `dispute-hold-label-${round}`,
-            { returns: Schema.String },
-            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
-          );
-          return yield* stop("held after rework disputed a finding");
-        }
-        if (choice === "skip-review") {
-          reviewNote = "review skipped by a human after a disputed finding";
-          reviewPassed = false;
-          break;
-        }
-        const ruling = Option.isSome(answer) ? answer.value.reason?.trim() || "Fix the findings as written." : "";
-        const insistSpec = yield* step(
-          `load-insisted-rework-${round}`,
-          { returns: AgentSpec },
-          loadAgent(humanAgent, { prUrl: pr.url, round, findings: `${findings}\n- A human ruled on your dispute: ${ruling}` }),
-        );
-        const insisted = yield* agent(`insisted-rework-${round}`, {
-          ...agentOptions(insistSpec),
-          returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
-        });
-        if (insisted.value.outcome === "disputed") {
-          yield* step(
-            `insisted-dispute-label-${round}`,
-            { returns: Schema.String },
-            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
-          );
-          return yield* stop("rework disputed the human's ruling");
-        }
-      }
-      if (size.light) {
-        reviewNote = `light review (${size.reason}); round 1 findings reworked without a second round`;
-        reviewPassed = false;
-        break;
-      }
-    }
+    // Docs can't break the app and a human merges every PR: no agent reads them. mergeWithRework re-decides this for
+    // every head it is about to ask about, and sends a head that is no longer docs only through review and risk.
+    const docsOnly = features.docsFastPath && size.docsOnly === true;
+    const reviewed = yield* reviewRounds(pr, features, config, size, { suffix: "", docsOnly });
 
     // Resolve conflicts while the PR is still a draft, so CI runs once on the merged result.
     if (features.resolveConflicts) yield* resolveConflicts(pr, "pre-ready");
@@ -602,12 +650,27 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       yield* sleep("ci-registers", "90 seconds");
     }
     return yield* features.mergeLoop
-      ? mergeWithRework(pr, config, { note: reviewNote, passed: reviewPassed, humanAgent, resolveConflicts: features.resolveConflicts })
+      ? mergeWithRework(pr, config, {
+          note: reviewed.note,
+          passed: reviewed.passed,
+          humanAgent,
+          resolveConflicts: features.resolveConflicts,
+          ...(features.docsFastPath
+            ? {
+                docsFastPath: {
+                  docsOnly,
+                  reviewAgain: (pass: number, newSize: ReviewSize) =>
+                    reviewRounds(pr, features, config, newSize, { suffix: `@head-${pass}`, docsOnly: false }),
+                },
+              }
+            : {}),
+        })
       : mergeOnce(pr, config);
   });
 
 type ReviewedPr = { url: string; title: string };
-type Merged = { merged: "auto" | "human"; risk: string };
+type RiskLevel = "low" | "medium" | "high" | "unrated";
+type Merged = { merged: "auto" | "human"; risk: RiskLevel };
 
 // v2's ending, kept step for step so its runs replay: one checks wait, one risk call, merge or hold.
 const mergeOnce = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }) =>
@@ -654,12 +717,30 @@ const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "dispute
 const mergeWithRework = (
   pr: ReviewedPr,
   config: { autoMerge: { enabled: boolean } },
-  review: { note: string; passed: boolean; humanAgent: string; resolveConflicts: boolean },
+  review: {
+    note: string;
+    passed: boolean;
+    humanAgent: string;
+    resolveConflicts: boolean;
+    /**
+     * v9: whether the PR was docs only when it was sized, and how to review a head that no longer is. Every head can
+     * change in between (pre-ready conflicts, CI rework, conflicts during checks or at the merge answer, human feedback),
+     * so each pass sizes the head it is about to ask about, and a docs-only merge only merges that exact head.
+     * Its presence also turns on the post-merge sync.
+     */
+    docsFastPath?: {
+      docsOnly: boolean;
+      reviewAgain: (pass: number, size: ReviewSize) => ReturnType<typeof reviewRounds>;
+    };
+  },
 ) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
     const ref = { project: PROJECT, url: pr.url };
     let merged: Merged | undefined;
+    let docsOnly = review.docsFastPath?.docsOnly ?? false;
+    let note = review.note;
+    let passed = review.passed;
 
     for (let pass = 1; merged === undefined; pass++) {
       let standing = yield* pullRequests.wait(`await-checks-${pass}`, ref, { until: "checks", timeout: "3 hours" });
@@ -707,46 +788,77 @@ const mergeWithRework = (
         return yield* stop("checks still failing after the CI fixes");
       }
 
+      // The head this pass asks about: still docs only, or reviewed like any other PR before anyone is asked.
+      let docsHead = "";
+      if (docsOnly && review.docsFastPath) {
+        const now: ReviewSize = JSON.parse(
+          yield* step(`docs-size-${pass}`, { returns: Schema.String }, script("review-size.ts", [String(number)])),
+        );
+        if (now.docsOnly === true && now.head) {
+          docsHead = now.head;
+        } else {
+          docsOnly = false;
+          const reviewed = yield* review.docsFastPath.reviewAgain(pass, now);
+          note = reviewed.note === "" ? `reviewed after the head stopped being docs only (${now.reason})` : reviewed.note;
+          passed = reviewed.passed;
+          // Review may have pushed: fresh checks, then the risk agent on the reviewed head.
+          continue;
+        }
+      }
+
       const checklist = JSON.parse(
         yield* step(`checklist-${pass}`, { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
       );
-      const riskSpec = yield* step(
-        `load-risk-${pass}`,
-        { returns: AgentSpec },
-        loadAgent("risk", { prUrl: pr.url, checklist: JSON.stringify(checklist, null, 2) }),
-      );
-      const risk = yield* agent(`risk-${pass}`, {
-        ...agentOptions(riskSpec),
-        returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
-      });
+      // A docs-only head gets no risk agent: its risk is "unrated", which never auto-merges and never reads as low.
+      const level: RiskLevel = docsOnly
+        ? "unrated"
+        : (yield* agent(`risk-${pass}`, {
+            ...agentOptions(
+              yield* step(
+                `load-risk-${pass}`,
+                { returns: AgentSpec },
+                loadAgent("risk", { prUrl: pr.url, checklist: JSON.stringify(checklist, null, 2) }),
+              ),
+            ),
+            returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
+          })).value.level;
 
       // Main may have moved while checks ran (parallel tickets): resolve, then go round again for fresh checks.
       if (review.resolveConflicts && (yield* resolveConflicts(pr, `pass-${pass}`))) continue;
 
-      const autoMerge =
-        config.autoMerge.enabled &&
-        review.passed &&
-        checklist.eligible &&
-        risk.value.level === "low" &&
-        standing.value.checks === "passing";
+      const autoMerge = config.autoMerge.enabled && passed && checklist.eligible && level === "low" && standing.value.checks === "passing";
       if (autoMerge) {
         yield* step(`auto-merge-${pass}`, { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
-        merged = { merged: "auto", risk: risk.value.level };
+        merged = { merged: "auto", risk: level };
         break;
       }
 
       const decision = yield* ask(`ask-merge-${pass}`, {
         kind: "merge",
-        title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}, ${checklist.changedLines} lines changed, ${checklist.deletedFiles} files deleted${checklist.guardProblems?.length ? `, ⚠ ${checklist.guardProblems.join("; ")}` : ""}${review.note ? `, ${review.note}` : ""}. Pick rework and give a reason to send it back.`,
+        title: `Merge "${pr.title}"? risk ${level}, checks ${standing.value.checks}, ${checklist.changedLines} lines changed, ${checklist.deletedFiles} files deleted${checklist.guardProblems?.length ? `, ⚠ ${checklist.guardProblems.join("; ")}` : ""}${note ? `, ${note}` : ""}. Pick rework and give a reason to send it back.`,
         choices: ["merge", "rework", "hold"],
-        data: { pr: pr.url, risk: risk.value.level, checklist },
+        data: { pr: pr.url, risk: level, checklist, ...(docsOnly ? { head: docsHead } : {}) },
         timeout: "14 days",
       });
       if (Option.isNone(decision) || decision.value.choice === "hold") return yield* stop("held for a human");
       if (decision.value.choice === "merge") {
         if (review.resolveConflicts && (yield* resolveConflicts(pr, `merge-${pass}`))) continue;
-        yield* step(`do-merge-${pass}`, { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
-        merged = { merged: "human", risk: risk.value.level };
+        if (docsOnly) {
+          // Merge only the head that was sized docs only; a newer head goes round again to be sized.
+          const result = yield* step(
+            `docs-merge-${pass}`,
+            { returns: Schema.String },
+            run("sh", [
+              "-c",
+              `gh pr merge '${pr.url}' --squash --match-head-commit '${docsHead}' 2>&1 && echo merged || ` +
+                `{ [ "$(gh pr view '${pr.url}' --json headRefOid --jq .headRefOid)" != '${docsHead}' ] && echo moved || exit 1; }`,
+            ]),
+          );
+          if (result.endsWith("moved")) continue;
+        } else {
+          yield* step(`do-merge-${pass}`, { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
+        }
+        merged = { merged: "human", risk: level };
         break;
       }
 
@@ -771,6 +883,10 @@ const mergeWithRework = (
         return yield* stop("rework disputed the human's feedback");
       }
     }
+
+    // Agent briefs and factory.json are read from the root checkout, and T3 runs the deployed workflow file: bring both
+    // up to date now rather than at the nightly.
+    if (review.docsFastPath) yield* step("sync-and-deploy", { returns: Schema.String }, SYNC_AND_DEPLOY());
 
     // The merge may unblock the next ticket: dispatch now instead of at the next 10-minute tick.
     yield* step(
@@ -840,6 +956,7 @@ const REVIEW_V2: ReviewFeatures = {
   convertToDraft: false,
   resolveConflicts: false,
   laterRoundsModel: false,
+  docsFastPath: false,
 };
 const REVIEW_V3: ReviewFeatures = {
   bodyCheck: true,
@@ -853,6 +970,7 @@ const REVIEW_V3: ReviewFeatures = {
   convertToDraft: false,
   resolveConflicts: false,
   laterRoundsModel: false,
+  docsFastPath: false,
 };
 const REVIEW_V4: ReviewFeatures = {
   bodyCheck: true,
@@ -866,18 +984,21 @@ const REVIEW_V4: ReviewFeatures = {
   convertToDraft: false,
   resolveConflicts: false,
   laterRoundsModel: false,
+  docsFastPath: false,
 };
 const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true, convertToDraft: false, resolveConflicts: false };
 const REVIEW_V6: ReviewFeatures = { ...REVIEW_V5, draftAtStart: true };
 const REVIEW_V7: ReviewFeatures = { ...REVIEW_V5, convertToDraft: true, resolveConflicts: true };
 const REVIEW_V8: ReviewFeatures = { ...REVIEW_V7, laterRoundsModel: true };
+const REVIEW_V9: ReviewFeatures = { ...REVIEW_V8, docsFastPath: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
 reviewWorkflow(5, REVIEW_V5, false);
 reviewWorkflow(6, REVIEW_V6, false);
 reviewWorkflow(7, REVIEW_V7, false);
-reviewWorkflow(8, REVIEW_V8, true);
+reviewWorkflow(8, REVIEW_V8, false);
+reviewWorkflow(9, REVIEW_V9, true);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
@@ -885,6 +1006,7 @@ rereviewWorkflow(4, REVIEW_V5);
 rereviewWorkflow(5, REVIEW_V6);
 rereviewWorkflow(6, REVIEW_V7);
 rereviewWorkflow(7, REVIEW_V8);
+rereviewWorkflow(8, REVIEW_V9);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
@@ -906,17 +1028,7 @@ const nightlyWorkflow = (
       if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* stop("factory paused");
 
       if (features.deployScript) {
-        yield* step(
-          "sync-and-deploy",
-          { returns: Schema.String },
-          run("sh", [
-            "-c",
-            // deploy.ts reloads T3, which restarts this run's engine: run it detached, after this step has returned.
-            'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then before=$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts); if git pull --ff-only; then if test "$before" != "$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts)"; then setsid nohup sh -c "sleep 20; ' +
-              BUN +
-              ' factory/scripts/deploy.ts" > "$HOME/.t3/tt-deploy.log" 2>&1 < /dev/null & echo "pulled; deploy scheduled"; else echo "pulled; workflows unchanged"; fi; else echo "sync failed: git pull --ff-only"; fi; else echo "skipped: root checkout busy"; fi',
-          ]),
-        );
+        yield* step("sync-and-deploy", { returns: Schema.String }, SYNC_AND_DEPLOY());
       } else {
         yield* step(
           "sync-main",

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { bundleNeeded, checkEnv, nameStatusPaths, queueCommand } from "../../scripts/check";
+import { bundleNeeded, checkEnv, missingInstall, nameStatusPaths, queueCommand } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -257,5 +257,21 @@ describe("nameStatusPaths", () => {
         "n.md",
       ]),
     ).toEqual(["README.md", "app/x.tsx", "src/a.ts", "docs/a.ts", "src/b.ts", "factory/b.ts", "n.md"]);
+  });
+});
+
+describe("missingInstall", () => {
+  const dir = (pkg: object, installed: boolean) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "check-install-"));
+    fs.writeFileSync(path.join(d, "package.json"), JSON.stringify(pkg));
+    if (installed) fs.mkdirSync(path.join(d, "node_modules"));
+    return d;
+  };
+  test("a repo with dependencies and no node_modules is told to run bun install", () => {
+    expect(missingInstall(dir({ devDependencies: { x: "1" } }, false))).toContain("bun install");
+  });
+  test("an installed repo, or one with no dependencies, passes", () => {
+    expect(missingInstall(dir({ dependencies: { x: "1" } }, true))).toBeNull();
+    expect(missingInstall(dir({ scripts: {} }, false))).toBeNull();
   });
 });
