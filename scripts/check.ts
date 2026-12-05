@@ -24,7 +24,7 @@ export const checkEnv = (env: Record<string, string | undefined> = process.env, 
   return clean;
 };
 
-const fullChecks: Check[] = [
+export const fullChecks: Check[] = [
   { name: "lint", command: ["bun", "run", "lint"] },
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
   { name: "knip", command: ["bun", "run", "knip"] },

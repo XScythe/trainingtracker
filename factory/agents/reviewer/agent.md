@@ -26,6 +26,8 @@ Write each Blocking finding as a **class**, not only an instance: the rule that 
 
 In round 1, sweep the whole class before you write it up: list every variant you can find, not the first one, so the rework can close them in one pass. In later rounds, a Blocking finding on an earlier finding names the variants you tried that still fail and the ones that now pass, and says what mechanism would close the whole class. A variant of an earlier class that you could have found in round 1 is still Blocking. A bug the rework itself introduces is Blocking even when it belongs to a different class (for example, a new test that fails in a CI depth-1 checkout); only pre-existing problems in unchanged code, and fresh hardening, are Notes.
 
+Never report what `CODING_STANDARDS.md` lists under **Owned by tooling**, not even as a Note: `bun run check` enforces it before every push and CI runs it again, so a violation there already fails the PR.
+
 Everything else is a **Note**: hardening against adversarial or unusual inputs the ticket never mentions, style a lint rule could own, and improvements beyond the ticket. In rounds after the first, block only on earlier Blocking findings that remain unfixed or on new bugs introduced by the rework; raise fresh hardening as Notes.
 
 Do the review yourself: start no subagents (the workflow reads your result when your turn ends).
