@@ -316,8 +316,15 @@ export function createAppDataApi(
     if (!row) throw new RangeError(`no Workout Template ${id}`);
     return row;
   };
-  const insertWorkoutTemplateAt = (programId: string, name: string, position: number, into: Pick<AppDatabase, "insert"> = db) =>
-    toWorkoutTemplate(into.insert(schema.workoutTemplates).values({ id: randomUuid(), programId, name, position }).returning().get());
+  type WorkoutTemplateContent = Omit<typeof schema.workoutTemplates.$inferInsert, "id" | "position">;
+  const insertWorkoutTemplateAt = (content: WorkoutTemplateContent, position: number, into: Pick<AppDatabase, "insert"> = db) =>
+    toWorkoutTemplate(
+      into
+        .insert(schema.workoutTemplates)
+        .values({ ...content, id: randomUuid(), position })
+        .returning()
+        .get(),
+    );
   return {
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
@@ -361,7 +368,7 @@ export function createAppDataApi(
         .from(schema.workoutTemplates)
         .where(eq(schema.workoutTemplates.programId, programId))
         .get();
-      return insertWorkoutTemplateAt(programId, valid, (last?.position ?? -1) + 1);
+      return insertWorkoutTemplateAt({ programId, name: valid }, (last?.position ?? -1) + 1);
     },
     renameWorkoutTemplate(id, name) {
       const valid = validName(name, "Workout Template");
@@ -382,8 +389,9 @@ export function createAppDataApi(
       });
     },
     duplicateWorkoutTemplate(id) {
-      const source = findWorkoutTemplate(id);
-      const siblings = listWorkoutTemplates(source.programId).map((t) => t.id);
+      // Copy the whole row, so every column the template holds carries over; only its identity and place are new.
+      const { id: _id, position: _position, ...content } = findWorkoutTemplate(id);
+      const siblings = listWorkoutTemplates(content.programId).map((t) => t.id);
       const at = siblings.indexOf(id) + 1;
       return db.transaction((tx) => {
         for (const [index, siblingId] of siblings.entries()) {
@@ -392,7 +400,7 @@ export function createAppDataApi(
             .where(eq(schema.workoutTemplates.id, siblingId))
             .run();
         }
-        return insertWorkoutTemplateAt(source.programId, `${source.name} copy`, at, tx);
+        return insertWorkoutTemplateAt(content, at, tx);
       });
     },
     deleteWorkoutTemplate(id) {

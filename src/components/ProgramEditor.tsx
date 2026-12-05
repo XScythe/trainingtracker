@@ -42,9 +42,9 @@ export function ProgramEditor({ program }: { program: Program }) {
       </View>
     ) : (
       <View key={template.id} className="border-b border-gray-200 py-3">
-        <View testID="workout-template-name">
-          <Text className="text-base">{template.name}</Text>
-        </View>
+        <Text testID="workout-template-name" className="text-base">
+          {template.name}
+        </Text>
         <View className="flex-row flex-wrap">
           <Action label="Move up" name={template.name} disabled={index === 0} onPress={() => move(index, -1)} />
           <Action label="Move down" name={template.name} disabled={index === templates.length - 1} onPress={() => move(index, 1)} />
@@ -70,7 +70,7 @@ export function ProgramEditor({ program }: { program: Program }) {
     );
 
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2">
+    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
       <ProgramForm initial={program} submitLabel="Save Program" onSubmit={(settings) => api.updateProgram(program.id, settings)} />
       <Text className="mt-6 text-lg font-bold">Workout Templates</Text>
       {templates.length === 0 && <Text className="py-3 text-gray-600">No Workout Templates yet.</Text>}

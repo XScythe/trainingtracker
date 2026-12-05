@@ -15,7 +15,7 @@ export function ProgramsScreen() {
   const open = (id: string) => router.push({ pathname: "/programs/[id]", params: { id } });
 
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2">
+    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
       {programs.length === 0 && <Text className="py-3 text-gray-600">No Programs yet.</Text>}
       {programs.map((program) => (
         <View key={program.id} className="border-b border-gray-200 py-3">

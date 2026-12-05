@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { presetSettings } from "../domain/gym-profile";
-import { createAppDataApi } from "./api";
+import { createAppDataApi, type AppDataApi, type WorkoutTemplate } from "./api";
 import * as schema from "./schema";
 import { migrateToLatest, openTestDatabase } from "./testing";
 
@@ -116,15 +116,52 @@ describe("Workout Templates", () => {
     expect(api.listWorkoutTemplates(program.id).map((t) => t.id)).toEqual([a.id, b.id]);
   });
 
+  /** Everything the user edits on a Workout Template: all of it but its identity. */
+  const editable = ({ id: _id, ...content }: WorkoutTemplate) => content;
+  const expectCopyOf = (api: AppDataApi, sourceId: string, copy: WorkoutTemplate) => {
+    const source = api.listWorkoutTemplates(copy.programId).find((t) => t.id === sourceId)!;
+    expect(copy.id).not.toBe(source.id);
+    expect(editable(copy)).toEqual(editable(source));
+    const order = api.listWorkoutTemplates(copy.programId).map((t) => t.id);
+    expect(order.indexOf(copy.id)).toBe(order.indexOf(source.id) + 1);
+  };
+
   it("duplicates a Workout Template right after the original, copying what it holds", () => {
     const { api, program } = withProgram();
     const a = api.addWorkoutTemplate(program.id, "Upper A");
     api.addWorkoutTemplate(program.id, "Lower A");
     const copy = api.duplicateWorkoutTemplate(a.id);
-    expect(copy).toMatchObject({ programId: program.id, name: "Upper A copy" });
-    expect(copy.id).not.toBe(a.id);
-    expect(names(api.listWorkoutTemplates(program.id))).toEqual(["Upper A", "Upper A copy", "Lower A"]);
+    expect(copy).toMatchObject({ programId: program.id, name: "Upper A" });
+    expectCopyOf(api, a.id, copy);
+    expect(names(api.listWorkoutTemplates(program.id))).toEqual(["Upper A", "Upper A", "Lower A"]);
     expect(() => api.duplicateWorkoutTemplate("nope")).toThrow(RangeError);
+  });
+
+  it("copies the editable content on a repeat duplicate and on a copy of a copy", () => {
+    const { api, program } = withProgram();
+    const a = api.addWorkoutTemplate(program.id, "Upper A");
+    const first = api.duplicateWorkoutTemplate(a.id);
+    const second = api.duplicateWorkoutTemplate(a.id);
+    expectCopyOf(api, a.id, second);
+    const ofCopy = api.duplicateWorkoutTemplate(first.id);
+    expectCopyOf(api, first.id, ofCopy);
+    expect(new Set([a.id, first.id, second.id, ofCopy.id]).size).toBe(4);
+    expect(api.listWorkoutTemplates(program.id).map((t) => t.id)).toEqual([a.id, second.id, first.id, ofCopy.id]);
+  });
+
+  it("copies a renamed Workout Template's current name", () => {
+    const { api, program } = withProgram();
+    const a = api.addWorkoutTemplate(program.id, "Upper A");
+    api.renameWorkoutTemplate(a.id, "Push");
+    const copy = api.duplicateWorkoutTemplate(a.id);
+    expect(copy.name).toBe("Push");
+    expectCopyOf(api, a.id, copy);
+  });
+
+  it("copies a name that already ends in copy unchanged", () => {
+    const { api, program } = withProgram();
+    const a = api.addWorkoutTemplate(program.id, "Upper A copy");
+    expect(api.duplicateWorkoutTemplate(a.id).name).toBe("Upper A copy");
   });
 
   it("duplicates in place after earlier Workout Templates were deleted", () => {
@@ -133,8 +170,18 @@ describe("Workout Templates", () => {
     api.deleteWorkoutTemplate(a.id);
     api.deleteWorkoutTemplate(b.id);
     const upperB = api.listWorkoutTemplates(program.id)[0];
-    api.duplicateWorkoutTemplate(upperB.id);
-    expect(names(api.listWorkoutTemplates(program.id))).toEqual(["Upper B", "Upper B copy", "Lower B"]);
+    const copy = api.duplicateWorkoutTemplate(upperB.id);
+    expectCopyOf(api, upperB.id, copy);
+    expect(names(api.listWorkoutTemplates(program.id))).toEqual(["Upper B", "Upper B", "Lower B"]);
+  });
+
+  it("duplicates in place after a reorder", () => {
+    const { api, program } = withProgram();
+    const [a, b, c] = ["Upper A", "Lower A", "Upper B"].map((n) => api.addWorkoutTemplate(program.id, n));
+    api.reorderWorkoutTemplates(program.id, [c.id, a.id, b.id]);
+    const copy = api.duplicateWorkoutTemplate(a.id);
+    expectCopyOf(api, a.id, copy);
+    expect(api.listWorkoutTemplates(program.id).map((t) => t.id)).toEqual([c.id, a.id, copy.id, b.id]);
   });
 
   it("deletes a Workout Template", () => {

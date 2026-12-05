@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import EditProgramRoute from "../app/programs/[id]";
 import ProgramsRoute from "../app/programs/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -18,7 +18,12 @@ jest.setTimeout(60000);
 const newApi = () => createAppDataApi(openTestDatabase(), []);
 const renderWith = async (api: ReturnType<typeof newApi>, element: React.ReactElement) =>
   render(<AppDataProvider api={api}>{element}</AppDataProvider>);
-const templateNames = () => screen.getAllByTestId("workout-template-name").map((t) => within(t).getByText(/./).props.children);
+/** Checks the Workout Templates on screen, top to bottom, by the text each row shows. */
+const expectTemplates = (names: string[]) => {
+  const rows = screen.getAllByTestId("workout-template-name");
+  expect(rows).toHaveLength(names.length);
+  for (const [i, name] of names.entries()) expect(rows[i]).toHaveTextContent(name, { exact: true });
+};
 
 describe("Programs screen", () => {
   it("creates a Program with a chosen Goal Profile and opens it", async () => {
@@ -38,13 +43,10 @@ describe("Programs screen", () => {
   it("offers the five Goal Profiles and keeps Create disabled without a name", async () => {
     await renderWith(newApi(), <ProgramsRoute />);
     await fireEvent.press(screen.getByRole("button", { name: "New Program" }));
-    expect(screen.getAllByRole("radio").map((r) => r.props.accessibilityLabel)).toEqual([
-      "Strength",
-      "Hypertrophy",
-      "Muscular Endurance",
-      "Fat Loss",
-      "General Fitness",
-    ]);
+    const goals = ["Strength", "Hypertrophy", "Muscular Endurance", "Fat Loss", "General Fitness"];
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(goals.length);
+    for (const [i, goal] of goals.entries()) expect(radios[i]).toHaveAccessibleName(goal);
     expect(screen.getByRole("button", { name: "Create Program", disabled: true })).toBeTruthy();
   });
 
@@ -92,25 +94,25 @@ describe("Program editor", () => {
       await fireEvent.changeText(screen.getByLabelText("New Workout Template name"), name);
       await fireEvent.press(screen.getByRole("button", { name: "Add Workout Template" }));
     }
-    expect(templateNames()).toEqual(["Upper A", "Lower A"]);
+    expectTemplates(["Upper A", "Lower A"]);
 
     await fireEvent.press(screen.getByRole("button", { name: "Move down Upper A" }));
-    expect(templateNames()).toEqual(["Lower A", "Upper A"]);
+    expectTemplates(["Lower A", "Upper A"]);
     await fireEvent.press(screen.getByRole("button", { name: "Move up Upper A" }));
-    expect(templateNames()).toEqual(["Upper A", "Lower A"]);
+    expectTemplates(["Upper A", "Lower A"]);
     expect(screen.getByRole("button", { name: "Move up Upper A", disabled: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Move down Lower A", disabled: true })).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Rename Lower A" }));
     await fireEvent.changeText(screen.getByLabelText("Workout Template name"), "Legs");
     await fireEvent.press(screen.getByRole("button", { name: "Save name" }));
-    expect(templateNames()).toEqual(["Upper A", "Legs"]);
+    expectTemplates(["Upper A", "Legs"]);
 
     await fireEvent.press(screen.getByRole("button", { name: "Duplicate Upper A" }));
-    expect(templateNames()).toEqual(["Upper A", "Upper A copy", "Legs"]);
+    expectTemplates(["Upper A", "Upper A", "Legs"]);
 
-    await fireEvent.press(screen.getByRole("button", { name: "Delete Upper A copy" }));
-    expect(templateNames()).toEqual(["Upper A", "Legs"]);
+    await fireEvent.press(screen.getAllByRole("button", { name: "Delete Upper A" })[1]);
+    expectTemplates(["Upper A", "Legs"]);
     expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Upper A", "Legs"]);
   });
 
@@ -121,7 +123,8 @@ describe("Program editor", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Rename Upper A" }));
     await fireEvent.changeText(screen.getByLabelText("Workout Template name"), "Push");
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
-    expect(templateNames()).toEqual(["Upper A"]);
+    expectTemplates(["Upper A"]);
+    expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Upper A"]);
   });
 
   it("reports an unknown Program", async () => {
