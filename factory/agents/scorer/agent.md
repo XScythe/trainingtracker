@@ -1,6 +1,6 @@
 ---
-instance: opencode
-model: opencode/deepseek-v4.1-flash-free
+instance: claudeAgent
+model: claude-opus-5-5
 runtimeMode: full-access
 workspace: root
 timeout: 20 minutes

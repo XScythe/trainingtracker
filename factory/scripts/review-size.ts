@@ -1,4 +1,4 @@
-// Decides whether a PR gets the light review: one round on a cheaper reviewer model.
+// Decides whether a PR gets the light review: a single review round.
 // Usage: bun factory/scripts/review-size.ts <pr-number>   → {"light":bool,"reason":string}
 import { gh, print, readConfig } from "./lib";
 

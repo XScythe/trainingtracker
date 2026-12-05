@@ -332,7 +332,7 @@ type ReviewFeatures = {
   escalationQuestions: boolean;
   /** Rounds after the first review only the rework since the last reviewed head. */
   verifyRounds: boolean;
-  /** Small PRs outside protected paths get one round on the cheaper reviewer model. */
+  /** Small PRs outside protected paths get a single review round. */
   lightReview: boolean;
   /** PRs stay drafts (no CI) through review; the run marks them ready once review is done. */
   draftUntilReviewed: boolean;
@@ -479,7 +479,13 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       const reviewOptions = agentOptions(reviewSpec);
       const review = yield* agent(`review-${round}`, {
         ...reviewOptions,
-        ...(size.light ? { model: { instanceId: reviewSpec.instance, model: config.review.lightModel } } : {}),
+        // Round 1 (light or full) runs on the reviewer's own model; later rounds on `review.laterRounds`.
+        // Configs journaled before `laterRounds` existed keep their old light-review model.
+        ...(round > 1 && config.review.laterRounds
+          ? { model: { instanceId: config.review.laterRounds.instance, model: config.review.laterRounds.model } }
+          : size.light && config.review.lightModel
+            ? { model: { instanceId: reviewSpec.instance, model: config.review.lightModel } }
+            : {}),
         returns: Schema.Struct({
           verdict: Schema.Literals(["pass", "fail"]),
           findings: Schema.Array(Schema.String),

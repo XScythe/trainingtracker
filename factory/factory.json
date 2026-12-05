@@ -36,7 +36,7 @@
   },
   "review": {
     "lightMaxChangedLines": 30,
-    "lightModel": "github-copilot/gpt-6-luna"
+    "laterRounds": { "instance": "claudeAgent", "model": "claude-opus-5-5" }
   },
   "nightly": {
     "scorerSampleRate": 0.2,
