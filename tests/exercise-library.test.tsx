@@ -129,7 +129,7 @@ describe("ExerciseDetailScreen", () => {
     expect(screen.getAllByLabelText("Alternative Leg Press").length).toBeGreaterThan(0);
     expect(screen.queryByLabelText("Alternative Kettlebell Squat")).toBeNull();
     expect(screen.queryByLabelText("Alternative Barbell Squat")).toBeNull();
-    await fireEvent.press(screen.getAllByLabelText("Alternative Hack Squat")[0]!);
+    await fireEvent.press(screen.getAllByLabelText("Alternative Hack Squat")[0]);
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: "hack" } });
   });
 

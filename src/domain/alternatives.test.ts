@@ -25,6 +25,9 @@ const squat = ex("squat", { equipment: "barbell", movementPattern: "squat", prim
 const library = [bench, dbBench, machinePress, pushUp, inclineBarbell, fly, dips, squat];
 const everything = { equipment: ["barbell", "dumbbell", "machine", "body only"] };
 
+/** Labels of the checks that do not hold, so one assertion names every failing case. */
+const failing = (checks: [label: string, holds: boolean][]) => checks.filter(([, holds]) => !holds).map(([label]) => label);
+
 describe("alternativesFor", () => {
   it("offers different-equipment same-pattern exercises, best match first", () => {
     const { samePattern } = alternativesFor(bench, library, everything);
@@ -94,11 +97,13 @@ describe("alternativesFor", () => {
       const lacks = (equipment: string[], e: { equipmentCategories: string[] }) =>
         (e.equipmentCategories.includes("pull-up bar") && !equipment.includes("pull-up bar")) ||
         (e.equipmentCategories.includes("band") && !equipment.includes("bands"));
-      for (const profile of profiles)
-        for (const from of sources) {
+      const offeredWithout = profiles.flatMap((profile) =>
+        sources.flatMap((from) => {
           const { samePattern, sameMuscles } = alternativesFor(from, catalog, profile);
-          for (const e of [...samePattern, ...sameMuscles]) expect(lacks(profile.equipment, e), `${e.id} in ${profile.name}`).toBe(false);
-        }
+          return [...samePattern, ...sameMuscles].filter((e) => lacks(profile.equipment, e)).map((e) => `${e.id} in ${profile.name}`);
+        }),
+      );
+      expect(offeredWithout).toEqual([]);
     });
     it("filters only on Equipment selectable in a Gym Profile", () => {
       const selectable = gymProfileEquipmentOptions([...new Set(bundledExercises.flatMap((e) => (e.equipment ? [e.equipment] : [])))]);
@@ -106,17 +111,10 @@ describe("alternativesFor", () => {
       const withBar = { equipment: [...selectable] };
       const withoutBar = { equipment: selectable.filter((o) => o !== "pull-up bar") };
       const chinUp = catalog.find((e) => e.id === "Chin-Up")!;
-      for (const id of ["Pullups", "Band_Assisted_Pull-Up"]) {
-        expect(required.has("pull-up bar")).toBe(true);
-        expect(
-          alternativesFor(chinUp, catalog, withBar).sameMuscles.map((e) => e.id),
-          id,
-        ).toContain(id);
-        expect(
-          alternativesFor(chinUp, catalog, withoutBar).sameMuscles.map((e) => e.id),
-          id,
-        ).not.toContain(id);
-      }
+      const needBar = ["Pullups", "Band_Assisted_Pull-Up"];
+      expect(required.has("pull-up bar")).toBe(true);
+      expect(alternativesFor(chinUp, catalog, withBar).sameMuscles.map((e) => e.id)).toEqual(expect.arrayContaining(needBar));
+      expect(alternativesFor(chinUp, catalog, withoutBar).sameMuscles.filter((e) => needBar.includes(e.id))).toEqual([]);
     });
     const BAR = [
       "Chin-Up",
@@ -188,16 +186,15 @@ describe("alternativesFor", () => {
         ["Lying_Triceps_Press", ["barbell", "e-z curl bar"], ["other"]],
         ["Spider_Curl", ["barbell"], ["other"]],
       ];
-      for (const [id, bars, extra] of BAR_TABLE) {
-        const target = byId(id);
-        const from = { ...target, id: `from ${id}` };
+      const checks = BAR_TABLE.flatMap(([id, bars, extra]) => {
+        const from = { ...byId(id), id: `from ${id}` };
         const offered = (equipment: string[]) => alternativesFor(from, catalog, { equipment }).sameMuscles.some((e) => e.id === id);
-        for (const bar of ["barbell", "e-z curl bar"]) {
-          const accepted = bars.includes(bar);
-          expect(offered(["body only", bar, ...extra]), `${id} with ${bar}+${extra}`).toBe(accepted);
-          if (extra.length) expect(offered(["body only", bar]), `${id} with ${bar} only`).toBe(false);
-        }
-      }
+        return ["barbell", "e-z curl bar"].flatMap((bar): [string, boolean][] => [
+          [`${id} with ${bar}+${extra}`, offered(["body only", bar, ...extra]) === bars.includes(bar)],
+          ...(extra.length ? [[`${id} refused with ${bar} only`, !offered(["body only", bar])] as [string, boolean]] : []),
+        ]);
+      });
+      expect(failing(checks)).toEqual([]);
     });
     it("keeps same-setup bar and bench Exercises out of Same Pattern in both directions", () => {
       const commercial = GYM_PROFILE_PRESETS.find((p) => p.settings.name === "Commercial gym")!.settings;
@@ -211,14 +208,14 @@ describe("alternativesFor", () => {
       ];
       const ids = (from: string, kind: "samePattern" | "sameMuscles") =>
         alternativesFor(byId(from), catalog, commercial)[kind].map((e) => e.id);
-      for (const [a, b] of SAME_SETUP)
-        for (const [x, y] of [
-          [a, b],
-          [b, a],
-        ] as const) {
-          expect(ids(x, "sameMuscles"), `${y} in Same Muscles of ${x}`).toContain(y);
-          expect(ids(x, "samePattern"), `${y} in Same Pattern of ${x}`).not.toContain(y);
-        }
+      const checks = SAME_SETUP.flatMap(([a, b]) => [
+        [a, b],
+        [b, a],
+      ]).flatMap(([x, y]): [string, boolean][] => [
+        [`${y} in Same Muscles of ${x}`, ids(x, "sameMuscles").includes(y)],
+        [`${y} out of Same Pattern of ${x}`, !ids(x, "samePattern").includes(y)],
+      ]);
+      expect(failing(checks)).toEqual([]);
       expect(ids("Preacher_Curl", "samePattern")).toContain("Preacher_Hammer_Dumbbell_Curl");
       expect(ids("Preacher_Curl", "samePattern")).toContain("Reverse_Barbell_Curl");
     });
@@ -249,15 +246,14 @@ describe("alternativesFor", () => {
       expect(alternativesFor(byId("Spider_Curl"), catalog, { equipment: ["barbell", "other"] }).samePattern.map((e) => e.id)).not.toContain(
         "Preacher_Curl",
       );
-      for (const [a, b] of DIFFERENT_BAR)
-        for (const [x, y] of [
-          [a, b],
-          [b, a],
-        ] as const)
-          expect(
-            alternativesFor(byId(x), catalog, commercial).samePattern.map((e) => e.id),
-            `${y} in Same Pattern of ${x}`,
-          ).toContain(y);
+      const checks = DIFFERENT_BAR.flatMap(([a, b]) => [
+        [a, b],
+        [b, a],
+      ]).map(([x, y]): [string, boolean] => [
+        `${y} in Same Pattern of ${x}`,
+        alternativesFor(byId(x), catalog, commercial).samePattern.some((e) => e.id === y),
+      ]);
+      expect(failing(checks)).toEqual([]);
     });
     it("tells bar and bench Exercises apart by whether they can share a bar", () => {
       const benchBar = (id: string, equipment: string, barTags?: string[]) =>
@@ -278,11 +274,11 @@ describe("alternativesFor", () => {
       expect(pattern(either)).toEqual([]);
       expect(pattern(ezByTag)).toEqual(["straight", "straight by tag"]);
       expect(pattern(straightByTag)).toEqual(["ez", "ez by tag"]);
-      const dbBench = (id: string, equipment: string) =>
+      const dumbbellBench = (id: string, equipment: string) =>
         ex(id, { equipment, movementPattern: "isolation", equipmentCategories: ["dumbbell", "other"] });
-      expect(alternativesFor(dbBench("a", "dumbbell"), [dbBench("b", "other")], { equipment: ["dumbbell", "other"] }).samePattern).toEqual(
-        [],
-      );
+      expect(
+        alternativesFor(dumbbellBench("a", "dumbbell"), [dumbbellBench("b", "other")], { equipment: ["dumbbell", "other"] }).samePattern,
+      ).toEqual([]);
     });
     it("keeps bar-only Exercises with different bars out of Same Pattern, as the same Equipment category", () => {
       const commercial = GYM_PROFILE_PRESETS.find((p) => p.settings.name === "Commercial gym")!.settings;
@@ -299,48 +295,56 @@ describe("alternativesFor", () => {
     });
 
     it("lists the hand-verified bar and band requirements in the catalog", () => {
-      for (const id of BAR) expect(byId(id).equipmentCategories, id).toContain("pull-up bar");
-      for (const id of BANDS) expect(byId(id).equipmentCategories, id).toContain("band");
+      expect(failing(BAR.map((id) => [id, byId(id).equipmentCategories.includes("pull-up bar")]))).toEqual([]);
+      expect(failing(BANDS.map((id) => [id, byId(id).equipmentCategories.includes("band")]))).toEqual([]);
     });
     it("requires a bar or bands only for the hand-verified Exercises, found by instructions and names", () => {
       const barText = /(pull|chin)-?up (bar|station)|chinning bar/;
       const bandName = /with bands?|using bands?|reverse band|band assisted|band hamstring/;
-      for (const e of bundledExercises) {
+      const checks = bundledExercises.flatMap((e): [string, boolean][] => {
         const cats = byId(e.id).equipmentCategories;
-        if (barText.test(e.instructions.join(" ").toLowerCase())) expect(BAR, e.id).toContain(e.id);
-        if (bandName.test(e.name.toLowerCase()) && e.equipment !== "bands") expect(BANDS, e.id).toContain(e.id);
-        if (cats.includes("pull-up bar")) expect(BAR, e.id).toContain(e.id);
-        if (cats.includes("band") && e.equipment !== "bands") expect(BANDS, e.id).toContain(e.id);
-      }
+        const looseBand = e.equipment !== "bands";
+        return [
+          [`${e.id}: bar in instructions`, !barText.test(e.instructions.join(" ").toLowerCase()) || BAR.includes(e.id)],
+          [`${e.id}: band in name`, !(bandName.test(e.name.toLowerCase()) && looseBand) || BANDS.includes(e.id)],
+          [`${e.id}: needs pull-up bar`, !cats.includes("pull-up bar") || BAR.includes(e.id)],
+          [`${e.id}: needs band`, !(cats.includes("band") && looseBand) || BANDS.includes(e.id)],
+        ];
+      });
+      expect(failing(checks)).toEqual([]);
     });
     it("recommends bar and band Exercises only with that Equipment, whatever the generic labels", () => {
       const sitUp = byId("3_4_Sit-Up");
       const bodyOnly = alternativesFor(sitUp, catalog, { equipment: ["body only"] }).sameMuscles.map((e) => e.id);
-      for (const id of [...BAR, ...BANDS]) expect(bodyOnly, id).not.toContain(id);
+      expect(bodyOnly.filter((id) => [...BAR, ...BANDS].includes(id))).toEqual([]);
       const chinUp = byId("Chin-Up");
       const noOther = alternativesFor(chinUp, catalog, { equipment: ["body only", "bands", "pull-up bar"] }).sameMuscles.map((e) => e.id);
       expect(noOther).toContain("Band_Assisted_Pull-Up");
       const noBands = alternativesFor(chinUp, catalog, { equipment: ["body only", "other", "barbell", "pull-up bar"] }).sameMuscles.map(
         (e) => e.id,
       );
-      for (const id of BANDS) expect(noBands, id).not.toContain(id);
+      expect(noBands.filter((id) => BANDS.includes(id))).toEqual([]);
       const noBar = alternativesFor(chinUp, catalog, { equipment: ["body only", "other", "bands"] }).sameMuscles.map((e) => e.id);
-      for (const id of BAR) expect(noBar, id).not.toContain(id);
+      expect(noBar.filter((id) => BAR.includes(id))).toEqual([]);
     });
     it("matches Same Pattern on actual required Equipment, not catalog labels", () => {
       const all = { equipment: [...gymProfileEquipmentOptions(["body only", "other", "bands"])] };
       const pattern = (from: string) => alternativesFor(byId(from), catalog, all).samePattern.map((e) => e.id);
       const sameBar = ["Chin-Up", "Pullups", "Wide-Grip_Rear_Pull-Up"];
       const others = ["Gironda_Sternum_Chins", "Rocky_Pull-Ups_Pulldowns", "Side_To_Side_Chins"];
-      for (const a of sameBar)
-        for (const b of others) {
-          expect(pattern(a), `${a} -> ${b}`).not.toContain(b);
-          expect(pattern(b), `${b} -> ${a}`).not.toContain(a);
-        }
-      for (const b of others) {
-        expect(pattern("Band_Assisted_Pull-Up"), b).toContain(b);
-        expect(pattern(b), b).toContain("Band_Assisted_Pull-Up");
-      }
+      const checks = [
+        ...sameBar.flatMap((a) =>
+          others.flatMap((b): [string, boolean][] => [
+            [`${b} out of Same Pattern of ${a}`, !pattern(a).includes(b)],
+            [`${a} out of Same Pattern of ${b}`, !pattern(b).includes(a)],
+          ]),
+        ),
+        ...others.flatMap((b): [string, boolean][] => [
+          [`${b} in Same Pattern of Band_Assisted_Pull-Up`, pattern("Band_Assisted_Pull-Up").includes(b)],
+          [`Band_Assisted_Pull-Up in Same Pattern of ${b}`, pattern(b).includes("Band_Assisted_Pull-Up")],
+        ]),
+      ];
+      expect(failing(checks)).toEqual([]);
     });
     it("keeps independently selectable Equipment distinct, in both directions of each pair", () => {
       const pairs = [
@@ -349,23 +353,26 @@ describe("alternativesFor", () => {
         ["other", "foam roll"],
       ];
       const rawTag = (e: { equipment: string | null }) => e.equipment ?? "body only";
-      for (const [a, b] of pairs)
-        for (const [selected, unselected] of [
+      const leaked = pairs
+        .flatMap(([a, b]) => [
           [a, b],
           [b, a],
-        ]) {
+        ])
+        .flatMap(([selected, unselected]) => {
           const profile = { equipment: ["body only", "bands", selected] };
-          for (const from of sources) {
+          return sources.flatMap((from) => {
             const { samePattern, sameMuscles } = alternativesFor(from, catalog, profile);
-            for (const e of [...samePattern, ...sameMuscles])
-              expect(
-                rawTag(e) === unselected &&
+            return [...samePattern, ...sameMuscles]
+              .filter(
+                (e) =>
+                  rawTag(e) === unselected &&
                   !NO_GENERIC_OTHER.includes(e.id) &&
                   ![...EZ_ONLY, ...EITHER_BAR, ...STRAIGHT_ONLY].includes(e.id),
-                `${e.id} with ${selected} only`,
-              ).toBe(false);
-          }
-        }
+              )
+              .map((e) => `${e.id} with ${selected} only`);
+          });
+        });
+      expect(leaked).toEqual([]);
       const sitUp = byId("3_4_Sit-Up");
       const foam = alternativesFor(sitUp, catalog, { equipment: ["body only", "foam roll"] }).sameMuscles.map((e) => e.id);
       expect(foam).not.toContain("Ab_Roller");
@@ -384,30 +391,38 @@ describe("alternativesFor", () => {
         ["Rocky_Pull-Ups_Pulldowns", ["pull-up bar"]],
         ["Side_To_Side_Chins", ["pull-up bar"]],
       ];
-      for (const [id, needs] of table) {
-        const target = byId(id);
-        const from = { ...target, id: `from ${id}` };
+      const checks = table.flatMap(([id, needs]): [string, boolean][] => {
+        const from = { ...byId(id), id: `from ${id}` };
         const offered = (equipment: string[]) => alternativesFor(from, catalog, { equipment }).sameMuscles.some((e) => e.id === id);
-        expect(offered(["body only", ...needs]), `${id} with ${needs}`).toBe(true);
-        for (const missing of needs)
-          expect(offered(["body only", ...needs.filter((n) => n !== missing)]), `${id} without ${missing}`).toBe(false);
-      }
+        return [
+          [`${id} offered with ${needs}`, offered(["body only", ...needs])],
+          ...needs.map((missing): [string, boolean] => [
+            `${id} refused without ${missing}`,
+            !offered(["body only", ...needs.filter((n) => n !== missing)]),
+          ]),
+        ];
+      });
+      expect(failing(checks)).toEqual([]);
     }, 60_000);
     it("lists every Same Pattern result under Same Muscles", () => {
-      for (const profile of [...profiles, { equipment: [...new Set(catalog.flatMap((e) => (e.equipment ? [e.equipment] : [])))] }])
-        for (const from of sources) {
+      const allProfiles = [...profiles, { equipment: [...new Set(catalog.flatMap((e) => (e.equipment ? [e.equipment] : [])))] }];
+      const missing = allProfiles.flatMap((profile) =>
+        sources.flatMap((from) => {
           const { samePattern, sameMuscles } = alternativesFor(from, catalog, profile);
           const ids = new Set(sameMuscles.map((e) => e.id));
-          expect(
-            samePattern.filter((e) => !ids.has(e.id)).map((e) => e.id),
-            from.id,
-          ).toEqual([]);
-        }
+          return samePattern.filter((e) => !ids.has(e.id)).map((e) => `${from.id} -> ${e.id}`);
+        }),
+      );
+      expect(missing).toEqual([]);
     });
     it("never offers bodyweight-only Same Pattern alternatives to bodyweight-only Exercises", () => {
       const all = { equipment: ["body only"] };
-      for (const from of sources.filter(isBodyweightOnly))
-        for (const e of alternativesFor(from, catalog, all).samePattern) expect(isBodyweightOnly(e), `${from.id} -> ${e.id}`).toBe(false);
+      const bodyweightPairs = sources.filter(isBodyweightOnly).flatMap((from) =>
+        alternativesFor(from, catalog, all)
+          .samePattern.filter(isBodyweightOnly)
+          .map((e) => `${from.id} -> ${e.id}`),
+      );
+      expect(bodyweightPairs).toEqual([]);
     });
   });
 });
