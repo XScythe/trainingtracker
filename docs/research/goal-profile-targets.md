@@ -1,6 +1,6 @@
 # Goal Profile targets: cited ranges
 
-Status: **proposal for human approval** (issue #10). No app code depends on this yet. Experience splits were removed wherever no cited study supports a difference between Training Experience levels.
+Status: **approved by the human on 2026-12-05** (issue #10). These are the targets the Goal Profile data and Best-Practice Checks use. Experience splits were removed wherever no cited study supports a difference between Training Experience levels.
 
 Evidence behind each **Goal Profile**'s **Best-Practice Check** targets, scaled by **Training Experience**. Every range has citations (key at the bottom) and a one-line rationale.
 
