@@ -349,6 +349,11 @@ type ReviewFeatures = {
    * Older versions keep their routing: a light round 1 on `review.lightModel`, every other round on the reviewer's model.
    */
   laterRoundsModel: boolean;
+  /**
+   * v9 (rereview v8): a docs-only PR skips the reviewer, rework and risk agents: body check, CI, then the merge question.
+   * Every merge also pulls the root checkout and redeploys the workflow file when it changed.
+   */
+  docsFastPath: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
@@ -357,6 +362,12 @@ const FULL_REVIEW_SCOPE =
 const verifyScope = (sha: string) =>
   `This is a **verify round**. Read the previous \`<!-- factory:review\` comment and the replies to it, then review only the rework: \`git diff ${sha}..HEAD\`. For each earlier Blocking finding, say whether it is fixed. Block only on an earlier Blocking finding that is still unfixed, or on a bug this diff itself introduces; do not re-review unchanged code.`;
 const BODY_FIX_ATTEMPTS = 2;
+// Pulls the root checkout when it is clean on main; when the workflow file changed, redeploys it. deploy.ts reloads T3,
+// which restarts the calling run's engine, so it runs detached, after the step has returned.
+const SYNC_AND_DEPLOY =
+  'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then before=$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts); if git pull --ff-only; then if test "$before" != "$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts)"; then setsid nohup sh -c "sleep 20; ' +
+  BUN +
+  ' factory/scripts/deploy.ts" > "$HOME/.t3/tt-deploy.log" 2>&1 < /dev/null & echo "pulled; deploy scheduled"; else echo "pulled; workflows unchanged"; fi; else echo "sync failed: git pull --ff-only"; fi; else echo "skipped: root checkout busy"; fi';
 const CHECK_FIX_ATTEMPTS = 2;
 
 // Sends a PR that conflicts with main to rework, then waits for GitHub to see it mergeable. Names steps `${tag}-…`.
@@ -428,6 +439,9 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
     let reviewNote = size.light ? `light review (${size.reason})` : "";
     let reviewPassed = true;
     let lastHead = "";
+    // Docs can't break the app and a human merges every PR: no agent reads them.
+    const docsOnly = features.docsFastPath && size.docsOnly === true;
+    if (docsOnly) reviewNote = "docs only: no agent review or risk rating";
 
     for (let round = 1; ; round++) {
       // Mechanical PR body rules go straight to rework, so no reviewer round is spent on them.
@@ -466,6 +480,11 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
           );
           return yield* stop("rework disputed a PR body rule");
         }
+      }
+
+      if (docsOnly) {
+        reviewPassed = false;
+        break;
       }
 
       const scope = features.verifyRounds && round > 1 && lastHead !== "" ? verifyScope(lastHead) : FULL_REVIEW_SCOPE;
@@ -602,7 +621,14 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       yield* sleep("ci-registers", "90 seconds");
     }
     return yield* features.mergeLoop
-      ? mergeWithRework(pr, config, { note: reviewNote, passed: reviewPassed, humanAgent, resolveConflicts: features.resolveConflicts })
+      ? mergeWithRework(pr, config, {
+          note: reviewNote,
+          passed: reviewPassed,
+          humanAgent,
+          resolveConflicts: features.resolveConflicts,
+          skipRisk: docsOnly,
+          syncAfterMerge: features.docsFastPath,
+        })
       : mergeOnce(pr, config);
   });
 
@@ -654,7 +680,7 @@ const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "dispute
 const mergeWithRework = (
   pr: ReviewedPr,
   config: { autoMerge: { enabled: boolean } },
-  review: { note: string; passed: boolean; humanAgent: string; resolveConflicts: boolean },
+  review: { note: string; passed: boolean; humanAgent: string; resolveConflicts: boolean; skipRisk?: boolean; syncAfterMerge?: boolean },
 ) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
@@ -710,15 +736,18 @@ const mergeWithRework = (
       const checklist = JSON.parse(
         yield* step(`checklist-${pass}`, { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
       );
-      const riskSpec = yield* step(
-        `load-risk-${pass}`,
-        { returns: AgentSpec },
-        loadAgent("risk", { prUrl: pr.url, checklist: JSON.stringify(checklist, null, 2) }),
-      );
-      const risk = yield* agent(`risk-${pass}`, {
-        ...agentOptions(riskSpec),
-        returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
-      });
+      const risk = review.skipRisk
+        ? { value: { level: "low" as const } }
+        : yield* agent(`risk-${pass}`, {
+            ...agentOptions(
+              yield* step(
+                `load-risk-${pass}`,
+                { returns: AgentSpec },
+                loadAgent("risk", { prUrl: pr.url, checklist: JSON.stringify(checklist, null, 2) }),
+              ),
+            ),
+            returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
+          });
 
       // Main may have moved while checks ran (parallel tickets): resolve, then go round again for fresh checks.
       if (review.resolveConflicts && (yield* resolveConflicts(pr, `pass-${pass}`))) continue;
@@ -771,6 +800,10 @@ const mergeWithRework = (
         return yield* stop("rework disputed the human's feedback");
       }
     }
+
+    // Agent briefs and factory.json are read from the root checkout, and T3 runs the deployed workflow file: bring both
+    // up to date now rather than at the nightly.
+    if (review.syncAfterMerge) yield* step("sync-and-deploy", { returns: Schema.String }, run("sh", ["-c", SYNC_AND_DEPLOY]));
 
     // The merge may unblock the next ticket: dispatch now instead of at the next 10-minute tick.
     yield* step(
@@ -840,6 +873,7 @@ const REVIEW_V2: ReviewFeatures = {
   convertToDraft: false,
   resolveConflicts: false,
   laterRoundsModel: false,
+  docsFastPath: false,
 };
 const REVIEW_V3: ReviewFeatures = {
   bodyCheck: true,
@@ -853,6 +887,7 @@ const REVIEW_V3: ReviewFeatures = {
   convertToDraft: false,
   resolveConflicts: false,
   laterRoundsModel: false,
+  docsFastPath: false,
 };
 const REVIEW_V4: ReviewFeatures = {
   bodyCheck: true,
@@ -866,18 +901,21 @@ const REVIEW_V4: ReviewFeatures = {
   convertToDraft: false,
   resolveConflicts: false,
   laterRoundsModel: false,
+  docsFastPath: false,
 };
 const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true, convertToDraft: false, resolveConflicts: false };
 const REVIEW_V6: ReviewFeatures = { ...REVIEW_V5, draftAtStart: true };
 const REVIEW_V7: ReviewFeatures = { ...REVIEW_V5, convertToDraft: true, resolveConflicts: true };
 const REVIEW_V8: ReviewFeatures = { ...REVIEW_V7, laterRoundsModel: true };
+const REVIEW_V9: ReviewFeatures = { ...REVIEW_V8, docsFastPath: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
 reviewWorkflow(5, REVIEW_V5, false);
 reviewWorkflow(6, REVIEW_V6, false);
 reviewWorkflow(7, REVIEW_V7, false);
-reviewWorkflow(8, REVIEW_V8, true);
+reviewWorkflow(8, REVIEW_V8, false);
+reviewWorkflow(9, REVIEW_V9, true);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
@@ -885,6 +923,7 @@ rereviewWorkflow(4, REVIEW_V5);
 rereviewWorkflow(5, REVIEW_V6);
 rereviewWorkflow(6, REVIEW_V7);
 rereviewWorkflow(7, REVIEW_V8);
+rereviewWorkflow(8, REVIEW_V9);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
@@ -906,17 +945,7 @@ const nightlyWorkflow = (
       if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* stop("factory paused");
 
       if (features.deployScript) {
-        yield* step(
-          "sync-and-deploy",
-          { returns: Schema.String },
-          run("sh", [
-            "-c",
-            // deploy.ts reloads T3, which restarts this run's engine: run it detached, after this step has returned.
-            'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then before=$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts); if git pull --ff-only; then if test "$before" != "$(git rev-parse HEAD:factory/workflows/trainingtracker-factory.ts)"; then setsid nohup sh -c "sleep 20; ' +
-              BUN +
-              ' factory/scripts/deploy.ts" > "$HOME/.t3/tt-deploy.log" 2>&1 < /dev/null & echo "pulled; deploy scheduled"; else echo "pulled; workflows unchanged"; fi; else echo "sync failed: git pull --ff-only"; fi; else echo "skipped: root checkout busy"; fi',
-          ]),
-        );
+        yield* step("sync-and-deploy", { returns: Schema.String }, run("sh", ["-c", SYNC_AND_DEPLOY]));
       } else {
         yield* step(
           "sync-main",

@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -210,7 +211,21 @@ const runQueued = (command: string[]): number => {
   return spawnSync(cmd, rest, { stdio: "inherit", env }).status ?? 1;
 };
 
+/** Without node_modules every check fails at once with "Script not found" and exit 127; say the one fix instead. */
+export const missingInstall = (dir = process.cwd()): string | null => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as Record<string, Record<string, string> | undefined>;
+  const declared = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length > 0;
+  return declared && !fs.existsSync(path.join(dir, "node_modules"))
+    ? "check: node_modules is missing. Run `bun install`, then check again."
+    : null;
+};
+
 if (import.meta.main) {
+  const missing = missingInstall();
+  if (missing) {
+    console.error(missing);
+    process.exit(1);
+  }
   const queued = queueCommand(process.argv.slice(2));
   process.exit(queued ? runQueued(queued) : await main(process.argv.includes("--quick")));
 }

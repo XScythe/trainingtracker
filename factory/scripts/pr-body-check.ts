@@ -1,6 +1,7 @@
 // Mechanical PR body rules from CODING_STANDARDS.md and the `pr` skill, checked before a reviewer reads the PR.
-// Usage: bun factory/scripts/pr-body-check.ts <pr-number>   → {"ok":bool,"problems":[...]}, always exit 0
-//        bun factory/scripts/pr-body-check.ts --local <body-file>   (before a PR exists: current branch, files changed against origin/main)
+// Usage: bun factory/scripts/pr-body-check.ts <pr-number>   → {"ok":bool,"problems":[...]}, always exit 0 (the workflow reads the JSON)
+//        bun factory/scripts/pr-body-check.ts --local <body-file>   (before a PR exists: current branch, files changed against
+//        origin/main; exits 1 on problems, so `pr-body-check --local body.md && gh pr create` never opens a failing body)
 import { gh, print, readConfig } from "./lib";
 
 // A PR touching these paths names the area in its first line (CODING_STANDARDS.md, "Pull requests").
@@ -17,6 +18,8 @@ const FLAGGED_AREAS: { area: string; paths: string[]; words: RegExp }[] = [
 ];
 
 const CLOSES = /\bcloses\s+#(\d+)\b/gi;
+const NO_TICKET = /^No ticket:\s*\S/m;
+const FIRST_LINE = "the body's first line (the text above `## Summary`)";
 const DEPENDENCY_WORDS = /dependenc|package\.json|bun\.lock/i;
 const DEPENDENCY_FIELDS = [
   "dependencies",
@@ -54,6 +57,11 @@ export function checkPrBody(pr: { body: string; branch: string; files: string[];
   const ticket = /^factory\/issue-(\d+)-/.exec(pr.branch)?.[1];
   const closed = [...body.matchAll(CLOSES)].map((match) => match[1]);
   if (ticket && !closed.includes(ticket)) problems.push(`a ticket PR links its issue: add \`Closes #${ticket}\``);
+  // Factory changes and dependency bumps have no ticket; any other PR links one or says why it has none.
+  const ticketless = pr.files.some((file) => file.startsWith("factory/")) || pr.branch.startsWith("dependabot/");
+  if (!ticket && !ticketless && closed.length === 0 && !NO_TICKET.test(body)) {
+    problems.push("links no ticket: add `Closes #n`, or a `No ticket: <reason>` line for a chore nobody filed a ticket for");
+  }
 
   const firstLine =
     body
@@ -61,14 +69,12 @@ export function checkPrBody(pr: { body: string; branch: string; files: string[];
       .map((line) => line.trim())
       .find((line) => line !== "") ?? "";
   if (pr.packageJson && dependenciesChanged(pr.packageJson.base, pr.packageJson.head) && !DEPENDENCY_WORDS.test(firstLine)) {
-    problems.push("changes dependencies in package.json, so the body's first line must say so");
+    problems.push(`changes dependencies in package.json, so ${FIRST_LINE} must say so`);
   }
   for (const { area, paths, words } of FLAGGED_AREAS) {
     const touched = pr.files.filter((file) => paths.some((path) => file === path || file.startsWith(path)));
     if (touched.length > 0 && !words.test(firstLine)) {
-      problems.push(
-        `touches ${area} (${touched.slice(0, 3).join(", ")}${touched.length > 3 ? ", …" : ""}), so the body's first line must say so`,
-      );
+      problems.push(`touches ${area} (${touched.slice(0, 3).join(", ")}${touched.length > 3 ? ", …" : ""}), so ${FIRST_LINE} must say so`);
     }
   }
   return problems;
@@ -88,7 +94,7 @@ if (import.meta.main && process.argv[2] === "--local") {
     : undefined;
   const problems = checkPrBody({ body: await Bun.file(file).text(), branch: git(["branch", "--show-current"]), files, packageJson });
   print({ ok: problems.length === 0, problems });
-  process.exit(0);
+  process.exit(problems.length === 0 ? 0 : 1);
 }
 
 if (import.meta.main) {

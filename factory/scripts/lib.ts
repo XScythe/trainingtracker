@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 export type FactoryConfig = {
@@ -18,6 +19,8 @@ export type FactoryConfig = {
 };
 
 export const factoryDir = join(import.meta.dir, "..");
+/** Written by deploy.ts after T3 registers the workflow file: its git blob hash, time and versions. */
+export const DEPLOYED_STAMP = join(homedir(), ".t3", "tt-deployed.json");
 
 export function readConfig(): FactoryConfig {
   return JSON.parse(readFileSync(join(factoryDir, "factory.json"), "utf8"));
