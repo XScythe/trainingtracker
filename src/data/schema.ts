@@ -1,7 +1,8 @@
-import { check, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { PlatePair } from "../domain/gym-profile";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
+import type { GoalProfile } from "../domain/program";
 import { sql } from "drizzle-orm";
 
 export const settings = sqliteTable(
@@ -58,3 +59,48 @@ export const exerciseOverrides = sqliteTable("exercise_overrides", {
   exerciseId: text("exercise_id").primaryKey(),
   metadata: text("metadata", { mode: "json" }).$type<Partial<ExerciseMetadata>>().notNull(),
 });
+
+export const programs = sqliteTable(
+  "programs",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    goalProfile: text("goal_profile").$type<GoalProfile>().notNull(),
+    active: integer("active", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex("programs_one_active")
+      .on(t.active)
+      .where(sql`${t.active} = 1`),
+  ],
+);
+
+export const workoutTemplates = sqliteTable(
+  "workout_templates",
+  {
+    id: text("id").primaryKey(),
+    programId: text("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Order within the Program's rotation, ascending. */
+    position: integer("position").notNull(),
+  },
+  (t) => [index("workout_templates_program").on(t.programId, t.position)],
+);
+
+/**
+ * A Session records what was performed. It refers to the Workout Template it followed by id only,
+ * without a foreign key, so editing or deleting the template or its Program never rewrites it.
+ */
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    /** The Workout Template it followed; null for a freestyle Session. */
+    workoutTemplateId: text("workout_template_id"),
+    /** Epoch milliseconds. */
+    startedAt: integer("started_at").notNull(),
+  },
+  (t) => [index("sessions_started_at").on(t.startedAt)],
+);

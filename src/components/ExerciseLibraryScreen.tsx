@@ -15,7 +15,7 @@ function FilterRow({
   onSelect: (value: string | undefined) => void;
 }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-grow-0 py-1">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" className="flex-grow-0 py-1">
       {options.map((option) => {
         const on = option === selected;
         return (
@@ -92,6 +92,7 @@ export function ExerciseLibraryScreen() {
         </Link>
       </View>
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={exercises}
         keyExtractor={(e) => e.id}
         initialNumToRender={20}

@@ -1,0 +1,33 @@
+appId: app.trainingtracker
+---
+- runFlow: subflows/start.yaml
+- assertVisible: "No Next Up yet.*"
+- tapOn: "Programs"
+- tapOn: "New Program"
+- tapOn: "Program name"
+- inputText: "Upper Lower"
+- hideKeyboard
+- tapOn: "Strength"
+- tapOn: "Create Program"
+- extendedWaitUntil:
+    visible: "Workout Templates"
+    timeout: 15000
+- tapOn: "New Workout Template name"
+- inputText: "Upper A"
+- hideKeyboard
+- tapOn: "Add Workout Template"
+- tapOn: "New Workout Template name"
+- inputText: "Lower A"
+- hideKeyboard
+- tapOn: "Add Workout Template"
+- assertVisible: "Lower A"
+- takeScreenshot: program-builder
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+- assertVisible: "Upper A"
+- assertVisible: "Upper Lower · Strength"
+- takeScreenshot: next-up

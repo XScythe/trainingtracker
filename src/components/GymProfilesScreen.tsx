@@ -1,17 +1,10 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { Action } from "./Action";
 import { presetSettings } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
 import { GymProfilePresetPicker } from "./GymProfilePresetPicker";
-
-function Action({ label, name, onPress }: { label: string; name?: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={name ? `${label} ${name}` : label} onPress={onPress} className="mr-4 py-1">
-      <Text className="text-blue-700">{label}</Text>
-    </Pressable>
-  );
-}
 
 export function GymProfilesScreen() {
   const api = useAppData();
