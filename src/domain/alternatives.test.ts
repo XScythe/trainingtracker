@@ -175,25 +175,35 @@ describe("alternativesFor", () => {
       "Lying_Triceps_Press",
     ];
     const STRAIGHT_ONLY = ["Spider_Curl"];
-    it("honours the hand-verified bar requirements of the bundled instructions", () => {
-      const sameMuscles = (from: string, equipment: string[]) =>
-        alternativesFor(byId(from), catalog, { equipment }).sameMuscles.map((e) => e.id);
-      const both = (equipment: string[]) => [...sameMuscles("EZ-Bar_Curl", equipment), ...sameMuscles("EZ-Bar_Skullcrusher", equipment)];
-      const ezOnly = both(["body only", "e-z curl bar"]);
-      const barbellOnly = both(["body only", "barbell"]);
-      for (const id of EZ_ONLY) {
-        expect(ezOnly, id).toContain(id);
-        expect(barbellOnly, id).not.toContain(id);
+    it("honours the hand-verified bar and bench requirements of the bundled instructions", () => {
+      const BAR_TABLE: [string, string[], string[]][] = [
+        ["Close-Grip_EZ_Bar_Curl", ["e-z curl bar"], []],
+        ["Decline_EZ_Bar_Triceps_Extension", ["e-z curl bar"], ["other"]],
+        ["Preacher_Curl", ["e-z curl bar"], ["other"]],
+        ["Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head", ["barbell", "e-z curl bar"], ["other"]],
+        ["Lying_High_Bench_Barbell_Curl", ["barbell", "e-z curl bar"], ["other"]],
+        ["Seated_Close-Grip_Concentration_Barbell_Curl", ["barbell", "e-z curl bar"], ["other"]],
+        ["Standing_Overhead_Barbell_Triceps_Extension", ["barbell", "e-z curl bar"], []],
+        ["Lying_Close-Grip_Barbell_Triceps_Press_To_Chin", ["barbell", "e-z curl bar"], ["other"]],
+        ["Lying_Triceps_Press", ["barbell", "e-z curl bar"], ["other"]],
+        ["Spider_Curl", ["barbell"], ["other"]],
+      ];
+      for (const [id, bars, extra] of BAR_TABLE) {
+        const target = byId(id);
+        const from = { ...target, id: `from ${id}` };
+        const offered = (equipment: string[]) => alternativesFor(from, catalog, { equipment }).sameMuscles.some((e) => e.id === id);
+        for (const bar of ["barbell", "e-z curl bar"]) {
+          const accepted = bars.includes(bar);
+          expect(offered(["body only", bar, ...extra]), `${id} with ${bar}+${extra}`).toBe(accepted);
+          if (extra.length) expect(offered(["body only", bar]), `${id} with ${bar} only`).toBe(false);
+        }
       }
-      for (const id of EITHER_BAR) {
-        expect(ezOnly, id).toContain(id);
-        expect(barbellOnly, id).toContain(id);
-      }
-      for (const id of STRAIGHT_ONLY) {
-        expect(ezOnly, id).not.toContain(id);
-        expect(barbellOnly, id).toContain(id);
-      }
-      expect(ezOnly).not.toContain("Close-Grip_Standing_Barbell_Curl");
+    });
+    it("takes the bar tags from the Exercise metadata, not the domain module", () => {
+      const from = ex("from", {});
+      const custom = ex("custom", { equipment: "barbell", equipmentCategories: ["barbell"], barTags: ["e-z curl bar"] });
+      expect(alternativesFor(from, [custom], { equipment: ["e-z curl bar"] }).sameMuscles).toEqual([custom]);
+      expect(alternativesFor(from, [custom], { equipment: ["barbell"] }).sameMuscles).toEqual([]);
     });
 
     it("lists the hand-verified bar and band requirements in the catalog", () => {

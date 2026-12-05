@@ -129,6 +129,30 @@ const INCIDENTAL_OTHER = new Set(
   ),
 );
 
+// Hand-verified from the bundled instructions: the bar tags (a Gym Profile's Equipment) that satisfy the barbell category
+// when they differ from the Exercise's listed equipment tag.
+const EZ = ["e-z curl bar"];
+const EITHER_BAR = ["barbell", "e-z curl bar"];
+const BAR_TAGS: Record<string, string[]> = {
+  "Close-Grip_EZ_Bar_Curl": EZ,
+  Decline_EZ_Bar_Triceps_Extension: EZ,
+  Preacher_Curl: EZ,
+  "Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head": EITHER_BAR,
+  Lying_High_Bench_Barbell_Curl: EITHER_BAR,
+  "Seated_Close-Grip_Concentration_Barbell_Curl": EITHER_BAR,
+  Standing_Overhead_Barbell_Triceps_Extension: EITHER_BAR,
+  "Lying_Close-Grip_Barbell_Triceps_Press_To_Chin": EITHER_BAR,
+  Lying_Triceps_Press: EITHER_BAR,
+  Spider_Curl: ["barbell"],
+};
+
+// Hand-verified: the instructions of these bar Exercises need a bench (flat, decline or preacher) on top of the bar.
+const BENCH_EXERCISES = new Set(
+  "Decline_EZ_Bar_Triceps_Extension Preacher_Curl Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head Lying_High_Bench_Barbell_Curl Seated_Close-Grip_Concentration_Barbell_Curl Lying_Close-Grip_Barbell_Triceps_Press_To_Chin Lying_Triceps_Press Spider_Curl".split(
+    " ",
+  ),
+);
+
 const out: Record<string, ExerciseEnrichment> = {};
 for (const e of source) {
   const cats = /band assisted/i.test(e.name) ? ["band" as const] : [EQUIPMENT[e.equipment ?? "body only"] ?? "other"];
@@ -137,9 +161,11 @@ for (const e of source) {
     movementPattern: mp,
     equipmentCategories: [
       ...cats.filter((c) => c !== "other" || !INCIDENTAL_OTHER.has(e.id)),
+      ...(BENCH_EXERCISES.has(e.id) ? ["other" as const] : []),
       ...(BAND_EXERCISES.has(e.id) && !cats.includes("band") ? ["band" as const] : []),
       ...(BAR_EXERCISES.has(e.id) ? ["pull-up bar" as const] : []),
     ],
+    ...(BAR_TAGS[e.id] ? { barTags: BAR_TAGS[e.id] } : {}),
     loadType: loadType(e, cats),
     unilateral:
       /single|one[- ]arm|one[- ]leg|alternat|lunge|split squat|step[- ]up|unilateral|bulgarian|pistol/i.test(e.name) ||
