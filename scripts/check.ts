@@ -1,4 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
 
 type Check = { name: string; command: string[] };
 
@@ -101,6 +103,32 @@ const main = async (quick: boolean) => {
   return ok ? 0 : 1;
 };
 
+const CHECK_LOCK = path.join(os.tmpdir(), "trainingtracker-check.lock");
+const BUSY = 75;
+
+/**
+ * Parallel agents on one machine each run the full check on push; run together they starve each other until tests time
+ * out. Full checks therefore take turns on a machine-wide flock; quick checks and CI do not queue.
+ */
+export const queueCommand = (
+  args: string[],
+  env: Record<string, string | undefined> = process.env,
+  hasFlock = spawnSync("flock", ["--version"]).status === 0,
+): string[] | null => {
+  if (args.includes("--quick") || env.CI || env.TT_CHECK_LOCKED || !hasFlock) return null;
+  return ["flock", "-E", String(BUSY), CHECK_LOCK, process.execPath, ...process.argv.slice(1)];
+};
+
+const runQueued = (command: string[]): number => {
+  const env = { ...process.env, TT_CHECK_LOCKED: "1" };
+  const [cmd, ...rest] = command as [string, ...string[]];
+  const first = spawnSync(cmd, ["-n", ...rest], { stdio: "inherit", env });
+  if (first.status !== BUSY) return first.status ?? 1;
+  console.log("check: another full check is running on this machine; waiting for it to finish");
+  return spawnSync(cmd, rest, { stdio: "inherit", env }).status ?? 1;
+};
+
 if (import.meta.main) {
-  process.exit(await main(process.argv.includes("--quick")));
+  const queued = queueCommand(process.argv.slice(2));
+  process.exit(queued ? runQueued(queued) : await main(process.argv.includes("--quick")));
 }

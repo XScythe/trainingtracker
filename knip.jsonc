@@ -27,4 +27,6 @@
     // Run by git hooks (lefthook.yml), not imported.
     "lefthook",
   ],
+  // System tools, not npm packages.
+  "ignoreBinaries": ["flock"],
 }

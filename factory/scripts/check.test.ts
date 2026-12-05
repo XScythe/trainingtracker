@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { checkEnv } from "../../scripts/check";
+import { checkEnv, queueCommand } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -103,5 +103,22 @@ describe("checkEnv", () => {
   test("drops the variables a git hook sets, so checks cannot write to the real repository", () => {
     const env = checkEnv({ PATH: "/bin", GIT_DIR: "/repo/.git", GIT_INDEX_FILE: "/repo/.git/index", GIT_AUTHOR_NAME: "a" });
     expect(env).toEqual({ PATH: "/bin", GIT_AUTHOR_NAME: "a", FORCE_COLOR: "0" });
+  });
+});
+
+describe("queueCommand", () => {
+  test("a full check outside CI waits its turn on the machine-wide lock", () => {
+    const command = queueCommand([], { PATH: "/bin" }, true);
+    expect(command?.slice(0, 3)).toEqual(["flock", "-E", "75"]);
+    expect(command?.[3]).toEndWith("trainingtracker-check.lock");
+  });
+
+  test.each([
+    ["a quick check", ["--quick"], {}, true],
+    ["CI", [], { CI: "true" }, true],
+    ["a check already holding the lock", [], { TT_CHECK_LOCKED: "1" }, true],
+    ["a machine without flock", [], {}, false],
+  ])("%s runs straight away", (_name, args, env, hasFlock) => {
+    expect(queueCommand(args, env, hasFlock)).toBeNull();
   });
 });

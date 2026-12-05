@@ -58,8 +58,39 @@ const gitZ = (root: string, args: string[]): string[] => {
   return r.stdout.split("\0").filter(Boolean);
 };
 
-const blob = (root: string, oid: string) =>
-  spawnSync("git", ["-C", root, "cat-file", "blob", oid], { maxBuffer: 1 << 28, env: checkEnv() }).stdout;
+const catFile = (root: string, mode: "--batch" | "--batch-check", oids: string[]): Buffer => {
+  if (oids.length === 0) return Buffer.alloc(0);
+  const r = spawnSync("git", ["-C", root, "cat-file", mode], { input: oids.join("\n") + "\n", maxBuffer: 1 << 30, env: checkEnv() });
+  if (r.status !== 0) throw new Error(`git cat-file ${mode} failed: ${r.stderr}`);
+  return r.stdout;
+};
+
+/** Blob sizes for every oid, from one `git cat-file --batch-check` (one process per file took ~40 s on 2k files). */
+const blobSizes = (root: string, oids: string[]): Map<string, number> => {
+  const sizes = new Map<string, number>();
+  for (const line of catFile(root, "--batch-check", [...new Set(oids)])
+    .toString("utf8")
+    .split("\n")) {
+    const [oid, , size] = line.split(" ");
+    if (oid && size) sizes.set(oid, Number(size));
+  }
+  return sizes;
+};
+
+/** Blob contents for the given oids, from one `git cat-file --batch`. */
+const blobTexts = (root: string, oids: string[]): Map<string, string> => {
+  const texts = new Map<string, string>();
+  const out = catFile(root, "--batch", [...new Set(oids)]);
+  let at = 0;
+  while (at < out.length) {
+    const eol = out.indexOf(10, at);
+    const [oid, , size] = out.subarray(at, eol).toString("utf8").split(" ");
+    const bytes = Number(size);
+    texts.set(oid!, out.subarray(eol + 1, eol + 1 + bytes).toString("utf8"));
+    at = eol + 1 + bytes + 1;
+  }
+  return texts;
+};
 
 const MAX_TEXT = 5_000_000;
 
@@ -72,12 +103,18 @@ const snapshot = (root: string, stagedOnly = false): Snapshot => {
     const [mode, oid] = e.slice(0, tab).split(" ");
     return { mode: mode!, oid: oid!, path: e.slice(tab + 1) };
   });
-  const staged: FileInfo[] = entries
-    .filter((e) => e.mode !== "160000")
-    .map((e) => {
-      const data = blob(root, e.oid);
-      return { path: e.path, bytes: data.length, text: () => (data.length > MAX_TEXT ? "" : data.toString("utf8")) };
-    });
+  const blobs = entries.filter((e) => e.mode !== "160000");
+  const sizes = blobSizes(
+    root,
+    blobs.map((e) => e.oid),
+  );
+  const needsText = (e: { oid: string; path: string }) =>
+    (/\.json$/i.test(e.path) || e.path === "factory/repo-guards.json") && (sizes.get(e.oid) ?? 0) <= MAX_TEXT;
+  const texts = blobTexts(
+    root,
+    blobs.filter(needsText).map((e) => e.oid),
+  );
+  const staged: FileInfo[] = blobs.map((e) => ({ path: e.path, bytes: sizes.get(e.oid) ?? 0, text: () => texts.get(e.oid) ?? "" }));
   const diverged = stagedOnly
     ? []
     : [...new Set([...gitZ(root, ["diff", "-z", "--name-only"]), ...gitZ(root, ["ls-files", "-z", "--others", "--exclude-standard"])])];
@@ -94,7 +131,7 @@ const snapshot = (root: string, stagedOnly = false): Snapshot => {
   const allow = entries.find((e) => e.path === "factory/repo-guards.json");
   const workingAllow = path.join(root, "factory/repo-guards.json");
   const parse = (raw: string | null): Allowlist => (raw ? JSON.parse(raw) : { sizeAllowlist: [] });
-  const allowlist = parse(allow ? blob(root, allow.oid).toString("utf8") : null);
+  const allowlist = parse(allow ? (texts.get(allow.oid) ?? null) : null);
   const workingAllowlist = !stagedOnly && fs.existsSync(workingAllow) ? parse(fs.readFileSync(workingAllow, "utf8")) : allowlist;
   return { staged, working, allowlist, workingAllowlist };
 };
