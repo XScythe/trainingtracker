@@ -431,6 +431,186 @@ describe("Supersets in the Workout Template editor", () => {
     ]);
   });
 
+  describe("keeps an open Set Prescription draft through Superset changes", () => {
+    const slotIds = (api: AppDataApi, templateId: string) =>
+      Object.fromEntries(api.listExerciseSlots(templateId).map((s) => [s.exerciseId, s.id]));
+    /**
+     * Each case: the Exercises grouped beforehand (by id), the Exercise whose form is open, and what the
+     * user does while it is open. The edited slot survives each, but its Superset (and so the rendered
+     * block around it) changes or stays.
+     */
+    const cases: { name: string; groups: string[][]; edited: string; change: () => Promise<unknown> }[] = [
+      {
+        name: "grouping the edited standalone slot",
+        groups: [],
+        edited: "Dumbbell Bench Press",
+        change: async () => {
+          await select("Dumbbell Bench Press");
+          await select("Dumbbell Fly");
+          await press("Group into Superset");
+        },
+      },
+      {
+        name: "regrouping all members of its Superset",
+        groups: [["Dumbbell_Bench_Press", "Dumbbell_Fly"]],
+        edited: "Dumbbell Fly",
+        change: async () => {
+          await select("Dumbbell Bench Press");
+          await select("Dumbbell Fly");
+          await press("Group into Superset");
+        },
+      },
+      {
+        name: "regrouping it with a standalone neighbour",
+        groups: [["Dumbbell_Bench_Press", "Dumbbell_Fly"]],
+        edited: "Dumbbell Fly",
+        change: async () => {
+          await select("Dumbbell Fly");
+          await select("Plank");
+          await press("Group into Superset");
+        },
+      },
+      {
+        name: "ungrouping its Superset",
+        groups: [["Dumbbell_Bench_Press", "Dumbbell_Fly"]],
+        edited: "Dumbbell Fly",
+        change: () => press("Ungroup Dumbbell Bench Press + Dumbbell Fly"),
+      },
+      {
+        name: "deleting its partner from a two-slot Superset",
+        groups: [["Dumbbell_Bench_Press", "Dumbbell_Fly"]],
+        edited: "Dumbbell Fly",
+        change: () => press("Delete Dumbbell Bench Press"),
+      },
+      {
+        name: "deleting another member of a three-slot Superset",
+        groups: [["Dumbbell_Bench_Press", "Dumbbell_Fly", "Plank"]],
+        edited: "Dumbbell Fly",
+        change: () => press("Delete Plank"),
+      },
+      {
+        name: "regrouping its partner away, dissolving it as a singleton remainder",
+        groups: [["Dumbbell_Bench_Press", "Dumbbell_Fly"]],
+        edited: "Dumbbell Bench Press",
+        change: async () => {
+          await select("Dumbbell Fly");
+          await select("Plank");
+          await press("Group into Superset");
+        },
+      },
+      {
+        name: "splitting off the later remainder it is in, with a new id",
+        groups: [["Dumbbell_Bench_Press", "Dumbbell_Fly", "Plank", "Weighted_Dip", "Rowing_Stationary", "Barbell_Bench_Press"]],
+        edited: "Rowing Stationary",
+        change: async () => {
+          await select("Plank");
+          await select("Weighted Dip");
+          await press("Group into Superset");
+        },
+      },
+      {
+        name: "splitting off a later singleton remainder, which dissolves",
+        groups: [["Dumbbell_Bench_Press", "Dumbbell_Fly", "Plank", "Weighted_Dip", "Rowing_Stationary"]],
+        edited: "Rowing Stationary",
+        change: async () => {
+          await select("Plank");
+          await select("Weighted Dip");
+          await press("Group into Superset");
+        },
+      },
+      {
+        name: "splitting off the earlier remainder it is in, which keeps its id",
+        groups: [["Dumbbell_Bench_Press", "Dumbbell_Fly", "Plank", "Weighted_Dip", "Rowing_Stationary", "Barbell_Bench_Press"]],
+        edited: "Dumbbell Fly",
+        change: async () => {
+          await select("Plank");
+          await select("Weighted Dip");
+          await press("Group into Superset");
+        },
+      },
+      {
+        name: "moving its Superset as a block",
+        groups: [["Dumbbell_Fly", "Plank"]],
+        edited: "Plank",
+        change: () => press("Move Superset up Dumbbell Fly + Plank"),
+      },
+      {
+        name: "moving a standalone neighbour past its Superset",
+        groups: [["Dumbbell_Fly", "Plank"]],
+        edited: "Dumbbell Fly",
+        change: () => press("Move up Weighted Dip"),
+      },
+    ];
+
+    it.each(cases)("$name", async ({ groups, edited, change }) => {
+      const ctx = setupFour();
+      for (const id of ["Rowing_Stationary", "Barbell_Bench_Press"]) ctx.api.addExerciseSlot(ctx.template.id, id);
+      const ids = slotIds(ctx.api, ctx.template.id);
+      for (const group of groups)
+        ctx.api.groupSuperset(
+          ctx.template.id,
+          group.map((id) => ids[id]),
+        );
+      await openAt(ctx.api, `/workout-templates/${ctx.template.id}`);
+      await press(`Edit ${edited}`);
+      await fireEvent.changeText(screen.getByLabelText("Sets"), "5");
+      await change();
+      expect(screen.getByLabelText("Sets")).toHaveDisplayValue("5");
+      await press("Save Set Prescription");
+      expect(ctx.api.listExerciseSlots(ctx.template.id).find((s) => s.exerciseName === edited)?.sets).toBe(5);
+    });
+  });
+
+  describe("ignores a Rest draft once Rest no longer follows the open slot", () => {
+    /**
+     * Opens a form whose Rest shows, enters `rest`, then hides Rest: by moving Bench below Fly in their
+     * Superset (move), grouping standalone Bench before Fly (group), or regrouping Fly, last in its
+     * Superset with Bench, before Plank (regroup).
+     */
+    const hideRest = async (rest: string, hide: "move" | "group" | "regroup") => {
+      const ctx = setupFour();
+      const [bench, fly] = ctx.api.listExerciseSlots(ctx.template.id);
+      if (hide !== "group") ctx.api.groupSuperset(ctx.template.id, [bench.id, fly.id]);
+      await openAt(ctx.api, `/workout-templates/${ctx.template.id}`);
+      const edited = hide === "group" ? "Dumbbell Bench Press" : "Dumbbell Fly";
+      await press(`Edit ${edited}`);
+      await fireEvent.changeText(screen.getByLabelText("Rest (seconds)"), rest);
+      if (hide === "move") await press("Move down Dumbbell Bench Press");
+      else {
+        await select(edited);
+        await select(hide === "group" ? "Dumbbell Fly" : "Plank");
+        await press("Group into Superset");
+      }
+      expect(screen.queryByLabelText("Rest (seconds)")).toBeNull();
+      await fireEvent.changeText(screen.getByLabelText("Sets"), "4");
+      await press("Save Set Prescription");
+      return ctx.api.listExerciseSlots(ctx.template.id).find((s) => s.exerciseName === edited)!;
+    };
+
+    it.each(["move", "group", "regroup"] as const)("keeps the saved rest for a valid changed draft (%s)", async (hide) => {
+      expect(await hideRest("90", hide)).toMatchObject({ sets: 4, restSeconds: 150 });
+    });
+
+    it.each(["move", "group", "regroup"] as const)("does not block saving on an invalid hidden draft (%s)", async (hide) => {
+      expect(await hideRest("", hide)).toMatchObject({ sets: 4, restSeconds: 150 });
+    });
+
+    it("shows and saves the Rest draft again once Rest follows the slot again", async () => {
+      const { api, template } = setupFour();
+      const [bench, fly] = api.listExerciseSlots(template.id);
+      api.groupSuperset(template.id, [bench.id, fly.id]);
+      await openAt(api, `/workout-templates/${template.id}`);
+      await press("Edit Dumbbell Fly");
+      await fireEvent.changeText(screen.getByLabelText("Rest (seconds)"), "90");
+      await press("Move down Dumbbell Bench Press");
+      expect(screen.queryByLabelText("Rest (seconds)")).toBeNull();
+      await press("Move up Dumbbell Bench Press");
+      expect(screen.getByLabelText("Rest (seconds)")).toHaveDisplayValue("90");
+      await press("Save Set Prescription");
+      expect(api.listExerciseSlots(template.id).find((s) => s.exerciseName === "Dumbbell Fly")?.restSeconds).toBe(90);
+    });
+  });
+
   it("dissolves a two-slot Superset when one of its slots is deleted", async () => {
     const { api, template } = setupFour();
     const [bench, fly] = api.listExerciseSlots(template.id);

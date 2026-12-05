@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import type { ExerciseSlot, SetPrescriptionInput } from "../data/api";
 import type { LoadType } from "../domain/exercise-enrichment";
@@ -54,33 +53,46 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
   );
 }
 
+/** What the user has typed into a Set Prescription form, field by field. */
+export type PrescriptionDraft = { sets: string; min: string; max: string; rir: string; rest: string; load: string };
+
+/** The form's fields as a slot's saved Set Prescription fills them, loads in the user's unit. */
+export function prescriptionDraft(slot: ExerciseSlot, unit: WeightUnit): PrescriptionDraft {
+  return {
+    sets: String(slot.sets),
+    min: String(slot.min),
+    max: String(slot.max),
+    rir: slot.rir === null ? "" : String(slot.rir),
+    rest: String(slot.restSeconds),
+    load: slot.loadKg === null ? "" : formatWeight(slot.loadKg, unit),
+  };
+}
+
 /**
  * Edits one Exercise Slot's Set Prescription; the fields follow the Exercise's Load Type, loads in the
- * user's unit. Without `showRest` the rest field is hidden and the saved rest kept.
+ * user's unit. The draft is held by the caller, so it outlives the form being remounted when the slot
+ * moves into or out of a Superset. Without `showRest` the rest field is hidden, and the saved rest is
+ * validated and kept whatever the draft holds.
  */
 export function SetPrescriptionForm({
   slot,
   unit,
+  draft,
+  onDraftChange,
   showRest = true,
   onSave,
   onCancel,
 }: {
   slot: ExerciseSlot;
   unit: WeightUnit;
+  draft: PrescriptionDraft;
+  onDraftChange: (draft: PrescriptionDraft) => void;
   showRest?: boolean;
   onSave: (prescription: SetPrescriptionInput) => void;
   onCancel: () => void;
 }) {
-  const initialLoad = slot.loadKg === null ? "" : formatWeight(slot.loadKg, unit);
-  const [draft, setDraft] = useState({
-    sets: String(slot.sets),
-    min: String(slot.min),
-    max: String(slot.max),
-    rir: slot.rir === null ? "" : String(slot.rir),
-    rest: String(slot.restSeconds),
-    load: initialLoad,
-  });
-  const set = (key: keyof typeof draft) => (text: string) => setDraft({ ...draft, [key]: text });
+  const initialLoad = prescriptionDraft(slot, unit).load;
+  const set = (key: keyof PrescriptionDraft) => (text: string) => onDraftChange({ ...draft, [key]: text });
   const loadLabel = LOAD_LABEL[loadTypeOf(slot)];
   const enteredLoad = optional(draft.load);
   const prescription: SetPrescriptionInput = {
@@ -88,7 +100,7 @@ export function SetPrescriptionForm({
     min: required(draft.min),
     max: required(draft.max),
     rir: optional(draft.rir),
-    restSeconds: required(draft.rest),
+    restSeconds: showRest ? required(draft.rest) : slot.restSeconds,
     // An untouched load keeps its exact kg, so opening and saving never drifts it by display rounding.
     loadKg: draft.load === initialLoad ? slot.loadKg : enteredLoad === null ? null : displayToKg(enteredLoad, unit),
   };

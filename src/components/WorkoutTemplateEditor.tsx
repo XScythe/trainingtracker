@@ -5,7 +5,7 @@ import type { ExerciseSlot, WorkoutTemplate } from "../data/api";
 import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks, supersetGroupProblem } from "../domain/superset";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
-import { loadTypeChange, prescriptionSummary, SetPrescriptionForm } from "./SetPrescriptionForm";
+import { loadTypeChange, prescriptionDraft, prescriptionSummary, SetPrescriptionForm, type PrescriptionDraft } from "./SetPrescriptionForm";
 
 const nameOf = (slot: ExerciseSlot) => slot.exerciseName ?? slot.exerciseId;
 
@@ -18,7 +18,9 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const [slots, setSlots] = useState(() => api.listExerciseSlots(template.id));
-  const [editing, setEditing] = useState<string | null>(null);
+  // The open form's draft lives here, by slot id: grouping, ungrouping or deleting can move the slot
+  // into another rendered block, which remounts its form. Null until the user types: the saved values.
+  const [editing, setEditing] = useState<{ slotId: string; draft: PrescriptionDraft | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const refresh = () => setSlots(api.listExerciseSlots(template.id));
   // The Exercise picker is its own screen; coming back from it shows the slot it added.
@@ -53,10 +55,12 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
           </Text>
         </View>
         {changed && <Text className="text-sm text-amber-700">{changed}</Text>}
-        {editing === slot.id ? (
+        {editing?.slotId === slot.id ? (
           <SetPrescriptionForm
             slot={slot}
             unit={unit}
+            draft={editing.draft ?? prescriptionDraft(slot, unit)}
+            onDraftChange={(draft) => setEditing({ slotId: slot.id, draft })}
             showRest={showRest}
             onCancel={() => setEditing(null)}
             onSave={(prescription) => {
@@ -71,7 +75,7 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
               {prescriptionSummary(slot, unit, showRest)}
             </Text>
             <View className="flex-row flex-wrap">
-              <Action label="Edit" name={name} onPress={() => setEditing(slot.id)} />
+              <Action label="Edit" name={name} onPress={() => setEditing({ slotId: slot.id, draft: null })} />
               <Action label="Move up" name={name} disabled={moveTo(-1) === null} onPress={() => reorder(moveTo(-1))} />
               <Action label="Move down" name={name} disabled={moveTo(1) === null} onPress={() => reorder(moveTo(1))} />
               <Action
