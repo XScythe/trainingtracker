@@ -3,11 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { fullChecks } from "../../scripts/check";
+import { checkEnv, fullChecks } from "../../scripts/check";
 import { gitleaksScope } from "../../scripts/guards";
 import { schemaDifferences, schemaFromJournal } from "../../scripts/migration-schema";
 import { checkWorkflowSource } from "./check-workflows";
-import { checkPersonalData, checkSizes } from "./repo-guards";
+import { runGuards } from "./repo-guards";
 import { loadWorkflowFile, registrationProblems } from "./workflow-load";
 
 const root = path.resolve(__dirname, "../..");
@@ -156,6 +156,10 @@ const formatClaims = (): Claims => {
   );
 };
 
+const trackedFiles = (): string[] =>
+  spawnSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8", env: checkEnv() }).stdout.split("\0").filter(Boolean);
+const matches = (globs: string[], file: string) => globs.some((g) => new Bun.Glob(g).match(file));
+
 const metricPhrase = { lines: "line", branches: "branch", functions: "function", statements: "statement" } as const;
 type Metric = keyof typeof metricPhrase;
 const missingMetrics = (thresholds: Record<string, number>[]): string[] =>
@@ -166,12 +170,15 @@ const gate = (thresholds: Record<string, number>) =>
     .join(", ");
 
 const vitestClaims = async (): Promise<Claims> => {
-  type Coverage = { include: string[]; perFile?: boolean; thresholds: Record<string, Record<string, number>> };
+  type Coverage = { include: string[]; exclude?: string[]; perFile?: boolean; thresholds: Record<string, Record<string, number>> };
   const { default: config } = (await import(path.join(root, "vitest.config.mts"))) as {
     default: { test: { include: string[]; coverage: Coverage } };
   };
   const { include, coverage } = config.test;
   const thresholds = Object.values(coverage.thresholds);
+  // Tracked files the coverage globs name but its excludes drop: the row must not count them as measured.
+  const tracked = trackedFiles();
+  const dropped = (coverage.exclude ?? []).filter((g) => tracked.some((f) => matches(coverage.include, f) && matches([g], f)));
   return {
     owns: [
       ...ticked(include),
@@ -182,6 +189,7 @@ const vitestClaims = async (): Promise<Claims> => {
       ...missingMetrics(thresholds),
       ...(coverage.perFile ? [] : ["per-file"]),
       ...(coverage.include.some((g) => g.includes("tsx")) ? [] : ["`.tsx` files"]),
+      ...dropped.map((g) => `coverage of the files its \`coverage.exclude\` drops: \`${g}\``),
     ],
   };
 };
@@ -195,9 +203,12 @@ const jestClaims = async (): Promise<Claims> => {
   const gates = Object.entries(coverageThreshold).map(([key, t]) =>
     key === "global" ? `the rest (${ticked(rest).join(", ")}): ${gate(t)}` : `\`${key}\`: ${gate(t)}`,
   );
+  // Jest never measures its own test files; any tracked test under a coverage glob would be a file the gates skip.
+  const tests = testMatch.map((m) => m.replace("<rootDir>/", ""));
+  const skipped = trackedFiles().filter((f) => matches(collectCoverageFrom, f) && matches(tests, f));
   return {
-    owns: [...ticked(testMatch.map((m) => m.replace("<rootDir>/", ""))), ...gates],
-    notOwned: [...missingMetrics(Object.values(coverageThreshold)), "per-file"],
+    owns: [...ticked(tests), ...gates],
+    notOwned: [...missingMetrics(Object.values(coverageThreshold)), "per-file", ...ticked(skipped)],
   };
 };
 
@@ -229,6 +240,17 @@ const factoryClaims = async (): Promise<Claims> => {
       'const { workflow, Tick } = T3;\nconst g = () => { const step = 1; return step; };\nworkflow("a", { version: 1, payload: Tick }, Effect.fn(function* () {\n  yield* step("x", {}, a);\n}));\n',
       "shadowed anywhere in the file",
     ],
+    // The scan is regular expressions over the text: a call is only seen when spelled `name(` with a literal right after.
+    [run('  yield* step ("x", {}, a);\n  yield* step ("x", {}, b);'), "whitespace before the call's `(`"],
+    [run('  yield* step\n    ("x", {}, a);\n  yield* step("x", {}, b);'), "a line break before the call's `(`"],
+    [run('  yield* step?.("x", {}, a);\n  yield* step?.("x", {}, b);'), "optional calls"],
+    [run('  yield* step<number>("x", {}, a);\n  yield* step<number>("x", {}, b);'), "type arguments"],
+    // Collisions are found by reading `${…}` as one or more characters and sampling it as `1`.
+    [run("  yield* step(`x-${n}`, {}, a);\n  yield* step(`${m}-1`, {}, b);"), "a template that matches the other's sample"],
+    [run("  yield* step(`a-${x}`, {}, a);\n  yield* step(`${y}-b`, {}, b);"), "templates whose fixed parts overlap"],
+    [run('  yield* step(`x${y}`, {}, a);\n  yield* step("x", {}, b);'), "an interpolation that may be empty"],
+    [run('  yield* step("\\x61", {}, a);\n  yield* step("a", {}, b);'), "escape sequences"],
+    [run("  yield* step(`${a}`, {}, a);\n  yield* step(`${b}`, {}, b);"), "two names that are only interpolations"],
   ];
 
   // Loading registers workflows against stub globals and never runs a body, so a body that would throw still loads.
@@ -283,6 +305,41 @@ const migrationsClaims = (): Claims => {
     [t("a integer REFERENCES p(id)"), t("a integer REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED"), "deferrable foreign keys"],
     [t("a integer REFERENCES p(id)"), t("a integer REFERENCES p(id) MATCH FULL"), "foreign-key `MATCH`"],
     [t("a integer UNIQUE"), t("a integer UNIQUE ON CONFLICT REPLACE"), "`ON CONFLICT` clauses"],
+    [t("a text DEFAULT 'x y'"), t("a text DEFAULT 'x  y'"), "whitespace in a default's string literal"],
+    // Index, view and trigger SQL and `CHECK` text are compared with every whitespace run collapsed to one space.
+    [
+      `${t("a integer")}\nCREATE INDEX i ON t(a) WHERE a > 0;`,
+      `${t("a integer")}\nCREATE INDEX i ON t(a) WHERE a > 1;`,
+      "index definitions",
+    ],
+    [
+      `${t("a integer")}\nCREATE VIEW v AS SELECT a FROM t;`,
+      `${t("a integer")}\nCREATE VIEW v AS SELECT a + 1 AS a FROM t;`,
+      "view definitions",
+    ],
+    [
+      `${t("a integer")}\nCREATE TRIGGER g AFTER INSERT ON t BEGIN SELECT 1; END;`,
+      `${t("a integer")}\nCREATE TRIGGER g AFTER INSERT ON t BEGIN SELECT 2; END;`,
+      "trigger definitions",
+    ],
+    [t("a text CHECK (a <> 'x y')"), t("a text CHECK (a <> 'x  y')"), "in a `CHECK` body"],
+    [
+      `${t("a text")}\nCREATE INDEX i ON t(a) WHERE a <> 'x y';`,
+      `${t("a text")}\nCREATE INDEX i ON t(a) WHERE a <> 'x  y';`,
+      "partial-index `WHERE` clauses",
+    ],
+    [`${t("a text")}\nCREATE VIEW v AS SELECT 'x y' AS c;`, `${t("a text")}\nCREATE VIEW v AS SELECT 'x  y' AS c;`, "view bodies"],
+    [
+      `${t("a text")}\nCREATE TRIGGER g AFTER INSERT ON t BEGIN SELECT 'x y'; END;`,
+      `${t("a text")}\nCREATE TRIGGER g AFTER INSERT ON t BEGIN SELECT 'x  y'; END;`,
+      "trigger bodies",
+    ],
+    [
+      `${t("a text")}\nCREATE VIEW v AS SELECT a AS "x y" FROM t;`,
+      `${t("a text")}\nCREATE VIEW v AS SELECT a AS "x  y" FROM t;`,
+      "quoted identifiers",
+    ],
+    [t("a text CHECK (a <> ')' AND a <> 'b')"), t("a text CHECK (a <> ')' AND a <> 'c')"), "after a `)` inside a string literal"],
   ];
   try {
     return merge(
@@ -293,12 +350,24 @@ const migrationsClaims = (): Claims => {
   }
 };
 
-const expoDepsClaims = (): Claims => {
+const expoDepsClaims = async (): Promise<Claims> => {
   const known = json<Record<string, string>>("node_modules/expo/bundledNativeModules.json");
-  const { dependencies } = json<{ dependencies: Record<string, string> }>("package.json");
-  const unknown = Object.keys(dependencies).find((d) => !(d in known));
+  const pkg = json<{ dependencies: Record<string, string>; expo?: { install?: { exclude?: string[] } } }>("package.json");
+  const unknown = Object.keys(pkg.dependencies).find((d) => !(d in known));
   if (!unknown) throw new Error("every dependency has an Expo version; pick another example for the expo-deps row");
-  return { owns: ["`expo/bundledNativeModules.json`"], notOwned: [`\`${unknown}\``] };
+  // The function `expo install --check` decides each known package with (the `expo` binary runs this hoisted @expo/cli).
+  const validator = path.join(root, "node_modules/@expo/cli/build/src/start/doctor/dependencies/validateDependenciesVersions.js");
+  const { isDependencyVersionIncorrect: incorrect } = (await import(validator)) as {
+    isDependencyVersionIncorrect: (name: string, actual: string, expected: string) => boolean;
+  };
+  return merge(
+    { owns: ["`expo/bundledNativeModules.json`"], notOwned: [`\`${unknown}\``, ...ticked(pkg.expo?.install?.exclude ?? [])] },
+    claim(incorrect("expo-sqlite", "17.0.0", "~16.0.8") && !incorrect("expo-sqlite", "16.0.9", "~16.0.8"), "satisfies Expo's range"),
+    claim(incorrect("expo", "58.1.0", "58.1.1"), "no older than Expo's version"),
+    claim(incorrect("expo", "58.1.2", "58.1.1"), "a newer `expo` patch"),
+    claim(incorrect("expo", "58.2.0", "~58.1.1"), "a newer `expo` minor"),
+    claim(incorrect("expo", "59.0.0", "~58.1.1"), "a newer `expo` major"),
+  );
 };
 
 const bundleClaims = (): Claims => {
@@ -306,36 +375,92 @@ const bundleClaims = (): Claims => {
   return { owns: [`\`expo export --platform ${platform}\``], notOwned: ["iOS and web bundles", "bundle size"] };
 };
 
+type Placed = { path: string; bytes?: number; text?: string; as: "committed" | "staged" | "untracked" };
+
+/** Runs repo-guards' `runGuards`, as `bun run check` does, over a scratch Git repository holding `files`; returns its problems. */
+const guardsOver = (files: Placed[], allow: string[] = [], ignore: string[] = []): string[] => {
+  const dir = scratch("guards-probe-");
+  const git = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: checkEnv() });
+    if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+  };
+  const put = (file: string, body: string | Buffer) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), body);
+  };
+  try {
+    git("init", "-q");
+    git("-c", "user.name=probe", "-c", "user.email=probe@example.invalid", "commit", "-q", "--allow-empty", "-m", "root");
+    put("factory/repo-guards.json", JSON.stringify({ sizeAllowlist: allow.map((p) => ({ path: p, reason: "probe" })) }));
+    put(".gitignore", ignore.join("\n") + "\n");
+    git("add", "factory/repo-guards.json", ".gitignore");
+    for (const as of ["committed", "staged", "untracked"] as const) {
+      const placed = files.filter((f) => f.as === as);
+      for (const f of placed) put(f.path, f.text ?? Buffer.alloc(f.bytes ?? 1));
+      if (as !== "untracked" && placed.length > 0) git("add", ...placed.map((f) => f.path));
+      if (as === "committed") git("-c", "user.name=probe", "-c", "user.email=probe@example.invalid", "commit", "-q", "-m", "probe");
+    }
+    return runGuards(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 const guardsClaims = (): Claims => {
-  const none = { sizeAllowlist: [] };
-  const flagged = (file: string, text?: string) =>
-    checkPersonalData([{ path: file, bytes: 1, ...(text ? { text: () => text } : {}) }]).length > 0;
   const maxText = Number(/const MAX_TEXT = ([\d_]+)/.exec(read("factory/scripts/repo-guards.ts"))?.[1]?.replaceAll("_", ""));
   const guards = read("scripts/guards.ts");
+
+  // One repository holds every file-kind probe, staged; a probe is caught when a problem names its path.
+  const kinds: [file: string, text: string | undefined, phrase: string][] = [
+    ...["xlsx", "xls", "csv", "tsv", "ods", "numbers"].map((ext): [string, undefined, string] => [
+      `data/sets.${ext}`,
+      undefined,
+      `\`.${ext}\``,
+    ]),
+    ["a/backup.json", '{"backupVersion":1}', "`backupVersion`"],
+    ["b/backup.json", '{"setLogs":[]}', "`setLogs`"],
+    ["c/backup.json", '{"workouts":[]}', "under other keys"],
+    ["d/backup.json", '{"data":{"backupVersion":1}}', "nested"],
+    ["e/backup.jsonc", '{"backupVersion":1}', "`.jsonc`"],
+    ["tests/fixtures/sets.csv", undefined, "only with a `synthetic-` name"],
+    ["tests/fixtures/synthetic-real-person.csv", undefined, "whether a `synthetic-` file's content is synthetic"],
+  ];
+  const kindProblems = guardsOver([
+    ...kinds.map(([file, text]) => ({ path: file, text: text ?? "x", as: "staged" as const })),
+    { path: "docs/tests/fixtures/synthetic-sets.csv", text: "x", as: "staged" },
+    { path: "docs/fixtures/synthetic-sets.csv", text: "x", as: "staged" },
+  ]);
+  const flagged = (file: string) => kindProblems.some((p) => p.startsWith(`${file} `));
+
+  const MB = 1_000_000;
+  const allowed = ["assets/a.bin", "assets/b.bin"];
+  const caught = (files: Placed[], allow: string[] = [], ignore: string[] = []) => guardsOver(files, allow, ignore).length > 0;
   const local = gitleaksScope(false, {}, () => true);
-  const ci = gitleaksScope(false, { CI: "1" }, () => true);
   return merge(
-    ...["xlsx", "xls", "csv", "tsv", "ods", "numbers"].map((ext) => claim(flagged(`data/sets.${ext}`), `\`.${ext}\``)),
-    claim(flagged("my.json", '{"backupVersion":1}'), "`backupVersion`"),
-    claim(flagged("my.json", '{"setLogs":[]}'), "`setLogs`"),
-    claim(flagged("my.json", '{"workouts":[]}'), "under other keys"),
-    claim(flagged("my.json", '{"data":{"backupVersion":1}}'), "nested"),
-    claim(flagged("my.jsonc", '{"backupVersion":1}'), "`.jsonc`"),
-    claim(flagged("tests/fixtures/sets.csv"), "only with a `synthetic-` name"),
+    ...kinds.map(([file, , phrase]) => claim(flagged(file), phrase)),
     claim(!flagged("docs/tests/fixtures/synthetic-sets.csv") && flagged("docs/fixtures/synthetic-sets.csv"), "anywhere in the path"),
-    claim(flagged("tests/fixtures/synthetic-real-person.csv"), "whether a `synthetic-` file's content is synthetic"),
+    claim(caught([{ path: "sets.csv", as: "untracked" }]), "untracked files Git does not ignore"),
+    claim(caught([{ path: "exports/sets.csv", as: "untracked" }], [], ["exports/"]), "files Git ignores"),
     claim(
-      checkSizes([{ path: "a.bin", bytes: 1_000_001 }], none).length > 0 &&
-        checkSizes([{ path: "a.bin", bytes: 1_000_000 }], none).length === 0,
+      caught([{ path: "a.bin", bytes: MB + 1, as: "staged" }]) && !caught([{ path: "a.bin", bytes: MB, as: "staged" }]),
       "over 1,000,000 bytes",
     ),
+    claim(caught([{ path: "assets/a.bin", bytes: 30 * MB + 1, as: "staged" }], allowed), "summed per set"),
     claim(
-      checkSizes([{ path: "assets/a.png", bytes: 30_000_001 }], { sizeAllowlist: [{ path: "assets/a.png", reason: "probe" }] }).length > 0,
-      "`assets/` within 30,000,000 bytes",
+      caught(
+        [
+          { path: "assets/a.bin", bytes: 20 * MB, as: "staged" },
+          { path: "assets/b.bin", bytes: 15 * MB, as: "untracked" },
+        ],
+        allowed,
+      ),
+      "staged and unstaged `assets/` files together",
     ),
-    { owns: [], notOwned: [`\`.json\` files over ${maxText / 1_000_000} MB`] },
-    claim(local.join(" ").includes("origin/main..HEAD"), "`origin/main..HEAD`"),
-    claim(ci.length === 0, "all history in CI"),
+    { owns: [], notOwned: [`\`.json\` files over ${maxText / MB} MB`] },
+    claim(local.join(" ").includes("origin/main..HEAD"), "`origin/main..HEAD` when"),
+    claim(gitleaksScope(false, {}, () => false).length === 0, "otherwise all history"),
+    claim(gitleaksScope(false, { CI: "1" }, () => true).length === 0, "all history in CI"),
+    claim(local.includes("--staged") || local.includes("--no-git"), "secrets in uncommitted changes"),
     guards.includes('"--offline"')
       ? { owns: ["zizmor's offline audits"], notOwned: ["zizmor's online audits"] }
       : { owns: ["zizmor's audits"], notOwned: [] },
