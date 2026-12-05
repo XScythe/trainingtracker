@@ -3,7 +3,7 @@ import { isWeightUnit, type WeightUnit } from "../domain/units";
 import { filterExercises, libraryFilterOptions, type LibraryExercise, type LibraryFilter } from "../domain/exercise-library";
 import bundledExercises from "../../assets/free-exercise-db/exercises.json";
 import { alternativesFor, type Alternatives } from "../domain/alternatives";
-import { supportsExercise, type GymProfile, type GymProfileSettings } from "../domain/gym-profile";
+import type { GymProfile, GymProfileSettings } from "../domain/gym-profile";
 import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment } from "../domain/exercise-enrichment";
 import { asc, eq } from "drizzle-orm";
@@ -14,6 +14,7 @@ import {
   metadataProblems,
   requiredEquipmentOf,
   requirementOf,
+  supportsExercise,
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
 import * as schema from "./schema";

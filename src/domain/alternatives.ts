@@ -1,5 +1,5 @@
 import type { GymProfileSettings } from "./gym-profile";
-import { categoriesOfRequirement, EQUIPMENT_CATEGORY_TAGS, meetsRequirement, requiredEquipmentOf } from "./exercise-metadata";
+import { categoriesOfRequirement, EQUIPMENT_CATEGORY_TAGS, requiredEquipmentOf, supportsExercise } from "./exercise-metadata";
 
 export interface AlternativeCandidate {
   id: string;
@@ -59,11 +59,7 @@ export function alternativesFor<T extends AlternativeCandidate>(
 ): Alternatives<T> {
   const ranked = library
     .filter(
-      (e) =>
-        e.id !== exercise.id &&
-        !e.excluded &&
-        meetsRequirement(profile.equipment, required(e)) &&
-        overlap(exercise.primaryMuscles, e.primaryMuscles) > 0,
+      (e) => e.id !== exercise.id && !e.excluded && supportsExercise(profile, e) && overlap(exercise.primaryMuscles, e.primaryMuscles) > 0,
     )
     .map((e) => ({ e, s: score(exercise, e) }))
     .sort((a, b) => b.s - a.s || a.e.name.localeCompare(b.e.name))

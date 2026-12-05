@@ -392,6 +392,87 @@ describe("Equipment requirements", () => {
   });
 });
 
+describe("the library under the active Gym Profile", () => {
+  const incline = { ...bundled("incline curl", "barbell", ["biceps"]), equipmentCategories: ["barbell", "other"] } as BundledExercise;
+  const scapular = { ...bundled("scapular", null, ["biceps"]), equipmentCategories: ["bodyweight", "pull-up bar"] } as BundledExercise;
+  const pressdown = { ...bundled("pressdown", "machine", ["biceps"]), equipmentCategories: ["machine"] } as BundledExercise;
+  const plank = { ...bundled("plank", "body only", ["biceps"]), equipmentCategories: ["bodyweight"] } as BundledExercise;
+  const listed = (api: ReturnType<typeof createAppDataApi>) => ids(api.listExercises({ activeGymProfileOnly: true }));
+  const make = () => createAppDataApi(openTestDatabase(), [...library(), incline, scapular, pressdown, plank]);
+  const bandPullUp = (api: ReturnType<typeof createAppDataApi>) =>
+    api.createCustomExercise({
+      ...custom({
+        name: "Band-Assisted Pull-Up",
+        primaryMuscles: ["biceps"],
+        equipment: "bands",
+        requiredEquipment: ["bands", "pull-up bar"],
+      }),
+      photoUri: null,
+    });
+
+  it("hides a Custom Exercise until the profile has every piece of Equipment it needs", () => {
+    const api = make();
+    const pullUp = bandPullUp(api);
+    const profile = api.createGymProfile({ ...presetSettings("blank"), equipment: ["bands"] });
+    expect(listed(api)).not.toContain(pullUp.id);
+    api.updateGymProfile(profile.id, { ...profile, equipment: ["bands", "pull-up bar"] });
+    expect(listed(api)).toContain(pullUp.id);
+  });
+
+  it("hides a bundled Exercise until the profile has its bench, as listed and after a bar correction", () => {
+    const api = make();
+    const profile = api.createGymProfile({ ...presetSettings("blank"), equipment: ["barbell", "e-z curl bar"] });
+    expect(listed(api)).not.toContain("incline curl");
+    api.updateExercise("incline curl", withListedEquipment(api.getExercise("incline curl")!, "e-z curl bar"));
+    expect(listed(api)).not.toContain("incline curl");
+    api.updateGymProfile(profile.id, { ...profile, equipment: ["e-z curl bar", "other"] });
+    expect(listed(api)).toContain("incline curl");
+  });
+
+  it("hides an Exercise listed under no Equipment that needs a pull-up bar", () => {
+    const api = make();
+    const profile = api.createGymProfile(presetSettings("bodyweight"));
+    expect(listed(api)).not.toContain("scapular");
+    expect(listed(api)).toContain("plank");
+    api.updateGymProfile(profile.id, { ...profile, equipment: ["body only", "pull-up bar"] });
+    expect(listed(api)).toContain("scapular");
+  });
+
+  it("shows an Exercise whose requirement was cleared, whatever Equipment it is listed under", () => {
+    const api = make();
+    api.createGymProfile(presetSettings("blank"));
+    expect(listed(api)).not.toContain("pressdown");
+    api.updateExercise("pressdown", { ...api.getExercise("pressdown")!, requiredEquipment: [] });
+    expect(listed(api)).toContain("pressdown");
+    const pullUp = bandPullUp(api);
+    api.updateExercise(pullUp.id, { ...api.getExercise(pullUp.id)!, requiredEquipment: [] });
+    expect(listed(api)).toContain(pullUp.id);
+  });
+
+  it("lists exactly the Exercises Alternatives may offer, for every preset", () => {
+    const mismatches = GYM_PROFILE_PRESETS.filter((preset) => {
+      const api = make();
+      bandPullUp(api);
+      api.updateExercise("incline curl", withListedEquipment(api.getExercise("incline curl")!, "e-z curl bar"));
+      api.createGymProfile(presetSettings(preset.id));
+      const offered = ids(api.getAlternatives("plank").sameMuscles).sort();
+      const shown = listed(api).filter((id) => id !== "plank" && api.getExercise(id)!.primaryMuscles.includes("biceps"));
+      return JSON.stringify(shown.sort()) !== JSON.stringify(offered);
+    }).map((preset) => preset.id);
+    expect(mismatches).toEqual([]);
+  });
+
+  it("still lists every Excluded Exercise in the restore view", () => {
+    const api = make();
+    const pullUp = bandPullUp(api);
+    api.createGymProfile(presetSettings("blank"));
+    for (const id of ["incline curl", "scapular", pullUp.id]) api.excludeExercise(id);
+    expect(ids(api.listExercises({ excluded: true, activeGymProfileOnly: true })).sort()).toEqual(
+      ["incline curl", "scapular", pullUp.id].sort(),
+    );
+  });
+});
+
 describe("migration to Excluded Exercises, Custom Exercises and overrides", () => {
   it("keeps a populated database's settings and Gym Profiles", () => {
     const db = openTestDatabase({ version: 2 });

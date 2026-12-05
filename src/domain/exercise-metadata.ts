@@ -78,6 +78,17 @@ export function meetsRequirement(profileEquipment: readonly string[], required: 
   );
 }
 
+/**
+ * Whether a Gym Profile supports an Exercise: it has everything the Exercise's effective requirement needs, whatever Equipment
+ * the Exercise is listed under. The library and Alternatives both decide eligibility by this rule.
+ */
+export function supportsExercise(
+  profile: { equipment: readonly string[] },
+  exercise: EnrichedEquipment & { requiredEquipment?: readonly string[] },
+): boolean {
+  return meetsRequirement(profile.equipment, exercise.requiredEquipment ?? requiredEquipmentOf(exercise));
+}
+
 /** The Equipment categories a requirement covers; bodyweight when it needs nothing. */
 export function categoriesOfRequirement(required: readonly string[]): EquipmentCategory[] {
   const categories = [...new Set(required.flatMap(equipmentCategoriesFor))].filter((c) => c !== "bodyweight").sort();

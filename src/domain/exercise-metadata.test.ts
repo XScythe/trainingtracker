@@ -9,6 +9,7 @@ import {
   metadataProblems,
   meetsRequirement,
   requiredEquipmentOf,
+  supportsExercise,
   withListedEquipment,
   type ExerciseMetadata,
 } from "./exercise-metadata";
@@ -219,6 +220,37 @@ describe("Equipment an Exercise needs", () => {
     expect(meetsRequirement(["bands"], ["bands", "pull-up bar"])).toBe(false);
     expect(meetsRequirement(["bands", "pull-up bar"], ["bands", "pull-up bar"])).toBe(true);
     expect(meetsRequirement([], [])).toBe(true);
+  });
+});
+
+describe("a Gym Profile supporting an Exercise", () => {
+  const home = { equipment: ["dumbbell", "body only"] };
+
+  it("decides by the effective requirement, never by the listed Equipment tag", () => {
+    expect(supportsExercise(home, { equipment: "dumbbell", requiredEquipment: ["dumbbell"] })).toBe(true);
+    expect(supportsExercise(home, { equipment: "machine", requiredEquipment: [] })).toBe(true);
+    expect(supportsExercise(home, { equipment: "dumbbell", requiredEquipment: ["dumbbell", "other"] })).toBe(false);
+    expect(supportsExercise(home, { equipment: null, requiredEquipment: ["pull-up bar"] })).toBe(false);
+    expect(supportsExercise({ equipment: ["bands"] }, { equipment: "bands", requiredEquipment: ["bands", "pull-up bar"] })).toBe(false);
+  });
+
+  it("derives the requirement of an Exercise that carries none from its Equipment categories and bars", () => {
+    expect(supportsExercise(home, { equipment: null, equipmentCategories: ["bodyweight"] })).toBe(true);
+    expect(supportsExercise(home, { equipment: null, equipmentCategories: ["bodyweight", "pull-up bar"] })).toBe(false);
+    expect(supportsExercise(home, { equipment: "dumbbell", equipmentCategories: ["dumbbell", "other"] })).toBe(false);
+    expect(
+      supportsExercise(
+        { equipment: ["e-z curl bar"] },
+        { equipment: "barbell", equipmentCategories: ["barbell"], barTags: ["barbell", "e-z curl bar"] },
+      ),
+    ).toBe(true);
+  });
+
+  it("agrees with the requirement for every bundled Exercise and preset", () => {
+    const differs = GYM_PROFILE_PRESETS.flatMap(({ settings }) =>
+      catalog.filter((e) => supportsExercise(settings, e) !== meetsRequirement(settings.equipment, applyMetadata(e, {}).requiredEquipment)),
+    );
+    expect(differs).toEqual([]);
   });
 });
 
