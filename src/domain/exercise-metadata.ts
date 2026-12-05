@@ -95,8 +95,12 @@ export function categoriesOfRequirement(required: readonly string[]): EquipmentC
   return categories.length > 0 ? categories : ["bodyweight"];
 }
 
-/** Lists the Exercise under `tag`. Its requirement swaps the old listed tag for the new one and keeps every other requirement. */
+/**
+ * Lists the Exercise under `tag`. Its requirement swaps the old listed tag for the new one and keeps every other requirement.
+ * Reselecting the tag it is already listed under changes nothing.
+ */
 export function withListedEquipment<T extends ExerciseMetadata>(m: T, tag: string | null): T {
+  if (tag === m.equipment) return m;
   const required = new Set(m.requiredEquipment);
   if (tag === null || !required.has(tag)) {
     if (m.equipment !== null) required.delete(m.equipment);

@@ -276,4 +276,25 @@ describe("listing an Exercise under other Equipment", () => {
     expect(withListedEquipment(incline, "body only").requiredEquipment).toEqual(["other"]);
     expect(withListedEquipment(incline, null).requiredEquipment).toEqual(["other"]);
   });
+
+  it("changes nothing when the current tag is reselected, for every bundled Exercise", () => {
+    const changed = catalog
+      .map((e) => ({ ...metadata, equipment: e.equipment, requiredEquipment: applyMetadata(e, {}).requiredEquipment, id: e.id }))
+      .filter((m) => JSON.stringify(withListedEquipment(m, m.equipment)) !== JSON.stringify(m))
+      .map((m) => m.id);
+    expect(changed).toEqual([]);
+  });
+
+  it.each<[string, string | null, string[]]>([
+    ["a listed tag it was cleared of", "other", []],
+    ["a listed tag absent from what it needs", "other", ["bands", "pull-up bar"]],
+    ["a listed bar it does not need", "barbell", ["e-z curl bar"]],
+    ["a listed tag outside the Gym Profile tags", "landmine", ["other"]],
+    ["a listed tag it needs", "dumbbell", ["dumbbell"]],
+    ["body only", "body only", ["pull-up bar"]],
+    ["none", null, ["pull-up bar"]],
+  ])("changes nothing when %s is reselected", (_, equipment, requiredEquipment) => {
+    const m: ExerciseMetadata = { ...metadata, equipment, requiredEquipment };
+    expect(withListedEquipment(m, equipment)).toEqual(m);
+  });
 });

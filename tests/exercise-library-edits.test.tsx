@@ -300,6 +300,26 @@ describe("edits to a bundled Exercise on screen", () => {
     });
   });
 
+  it("keep what it needs when the listed Equipment is reselected, even a requirement cleared earlier", async () => {
+    api = createAppDataApi(openTestDatabase(), [
+      { ...exercise("assisted", "Band-Assisted Pull-Up", "other", ["lats"]), equipmentCategories: ["band", "pull-up bar"] },
+      exercise("bands", "Band Pull-Apart", "bands", ["shoulders"]),
+    ]);
+    mockRoute.id = "assisted";
+    await wrap(<EditExerciseRoute />);
+    await fireEvent.press(screen.getByLabelText("Equipment other"));
+    expect(screen.getByLabelText("Equipment needed other").props.accessibilityState).toEqual({ checked: false });
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(api.getExercise("assisted")).toMatchObject({ equipment: "other", requiredEquipment: ["bands", "pull-up bar"] });
+    await screen.unmount();
+
+    api.updateExercise("assisted", { ...api.getExercise("assisted")!, requiredEquipment: [] });
+    await wrap(<EditExerciseRoute />);
+    await fireEvent.press(screen.getByLabelText("Equipment other"));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(api.getExercise("assisted")).toMatchObject({ equipment: "other", requiredEquipment: [] });
+  });
+
   it("keep requirements the library no longer offers visible and removable", async () => {
     const created = api.createCustomExercise({
       name: "Sled Drag",
