@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -251,6 +252,55 @@ const factoryClaims = async (): Promise<Claims> => {
     [run('  yield* step(`x${y}`, {}, a);\n  yield* step("x", {}, b);'), "an interpolation that may be empty"],
     [run('  yield* step("\\x61", {}, a);\n  yield* step("a", {}, b);'), "escape sequences"],
     [run("  yield* step(`${a}`, {}, a);\n  yield* step(`${b}`, {}, b);"), "two names that are only interpolations"],
+    // More spellings the call pattern requires `name(` plus a literal for.
+    [run('  yield* step/* c */("x", {}, a);\n  yield* step/* c */("x", {}, b);'), "a comment before the call's `(`"],
+    [run('  yield* step(\n    "x", {}, a);\n  yield* step(  "x", {}, b);'), "only whitespace"],
+    [run('  yield* step(\n    // c\n    "x", {}, a);\n  yield* step("x", {}, b);'), "whole-line `//` comments"],
+    [run('  yield* step(/* c */ "x", {}, a);\n  yield* step(/* c */ "x", {}, b);'), "a block comment between the `(` and the name"],
+    [
+      run('  yield* step( // c\n    "x", {}, a);\n  yield* step( // c\n    "x", {}, b);'),
+      "a trailing `//` comment between the `(` and the name",
+    ],
+    [run('  yield* (step)("x", {}, a);\n  yield* (step)("x", {}, b);'), "a parenthesised callee"],
+  ];
+
+  // Reachability: a helper is a top-level statement whose first line declares its name. Every declaration form a helper
+  // can take, each holding a `step("x")` that collides with the workflow's own when the scan reaches it.
+  const helper = (declaration: string, use = "h()") =>
+    file(
+      `${declaration}\nworkflow("a", { version: 1, payload: Tick }, Effect.fn(function* () {\n  yield* step("x", {}, a);\n  yield* ${use};\n}));\n`,
+    );
+  const body = (keyword: string) => `${keyword} {\n  return step("x", {}, b);\n}`;
+  const helpers: [source: string, phrase: string][] = [
+    [helper('const h = () => step("x", {}, b);'), "`const h =`"],
+    [helper('let h = () => step("x", {}, b);'), "`let h =`"],
+    [helper(body("function h()")), "`function h(`"],
+    [helper('export const h = () => step("x", {}, b);'), "`export const h =`"],
+    [helper('export let h = () => step("x", {}, b);'), "`export let h =`"],
+    [helper(body("export function h()")), "`export function h(`"],
+    [helper('const o = {\n  h: () => step("x", {}, b),\n};', "o.h()"), "an object helper's methods"],
+    [helper('var h = () => step("x", {}, b);'), "`var h =`"],
+    [helper(body("function* h()")), "`function* h(`"],
+    [helper(body("async function h()")), "`async function h(`"],
+    [helper(body("async function* h()")), "`async function* h(`"],
+    [helper(body("export async function h()")), "`export async function h(`"],
+    [helper(body("export default function h()")), "`export default function h(`"],
+    [helper(`class C {\n  static h() {\n    return step("x", {}, b);\n  }\n}`, "C.h()"), "a `class`'s static methods"],
+  ];
+
+  // Taking from T3: a lowercase T3 name counts as used when the text has it as `name(` or `name.member(`.
+  const untaken = (use: string) =>
+    `const { workflow, Tick } = T3;\nworkflow("a", { version: 1, payload: Tick }, Effect.fn(function* () {\n  yield* ${use};\n}));\n`;
+  const uses: [source: string, phrase: string][] = [
+    [untaken('step("x", {}, a)'), "`name(`"],
+    [untaken('step.try("x", {}, a)'), "`name.member(`"],
+    ['const { workflow } = T3;\nworkflow("a", { version: 1, payload: Tick }, f);\n', "a capitalised one used anywhere"],
+    [untaken('step ("x", {}, a)'), "`name (`"],
+    [untaken('step /* c */ ("x", {}, a)'), "`name /* … */ (`"],
+    [untaken('step?.("x", {}, a)'), "`name?.(`"],
+    [untaken('step<number>("x", {}, a)'), "`name<T>(`"],
+    [untaken('step\n    ("x", {}, a)'), "a line break between a T3 name and its `(`"],
+    [untaken('(step)("x", {}, a)'), "`(name)(`"],
   ];
 
   // Loading registers workflows against stub globals and never runs a body, so a body that would throw still loads.
@@ -269,7 +319,7 @@ const factoryClaims = async (): Promise<Claims> => {
       claim(loaded.length === 0, "whether workflow bodies behave"),
       claim(twice, "registers each workflow version once"),
       claim(staleTriggers, "triggers only on the newest version"),
-      ...probes.map(([source, phrase]) => claim(caught(source), phrase)),
+      ...[...probes, ...helpers, ...uses].map(([source, phrase]) => claim(caught(source), phrase)),
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -296,14 +346,12 @@ const migrationsClaims = (): Claims => {
     [t("a integer CHECK (a > 0)"), t("a integer CHECK (a > 1)"), "`CHECK` constraints"],
     [t("a text COLLATE NOCASE"), t("a text COLLATE RTRIM"), "collations"],
     [t("a integer"), t("a integer UNIQUE"), "`UNIQUE`"],
-    [t("a integer REFERENCES p(id)"), t("a integer REFERENCES p(id) ON DELETE CASCADE"), "`ON DELETE`"],
     [t("a integer, b integer AS (a + 1) VIRTUAL"), t("a integer, b integer AS (a + 1) STORED"), "generated-column kind"],
     [t("a integer, b integer AS (a + 1)"), t("a integer, b integer AS (a + 2)"), "generated-column expressions"],
     [t("a integer, b text"), t("b text, a integer"), "column order"],
     [t("a integer"), t("a integer", " STRICT"), "`STRICT`"],
     [t("a text PRIMARY KEY NOT NULL"), t("a text PRIMARY KEY NOT NULL", " WITHOUT ROWID"), "`WITHOUT ROWID`"],
     [t("a integer REFERENCES p(id)"), t("a integer REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED"), "deferrable foreign keys"],
-    [t("a integer REFERENCES p(id)"), t("a integer REFERENCES p(id) MATCH FULL"), "foreign-key `MATCH`"],
     [t("a integer UNIQUE"), t("a integer UNIQUE ON CONFLICT REPLACE"), "`ON CONFLICT` clauses"],
     [t("a text DEFAULT 'x y'"), t("a text DEFAULT 'x  y'"), "whitespace in a default's string literal"],
     // Index, view and trigger SQL and `CHECK` text are compared with every whitespace run collapsed to one space.
@@ -341,6 +389,46 @@ const migrationsClaims = (): Claims => {
     ],
     [t("a text CHECK (a <> ')' AND a <> 'b')"), t("a text CHECK (a <> ')' AND a <> 'c')"), "after a `)` inside a string literal"],
   ];
+  // Foreign keys: one probe per column SQLite's `foreign_key_list` pragma reports, each changing only that field.
+  const parents = "CREATE TABLE p (id integer PRIMARY KEY, x integer, y integer);\nCREATE TABLE q (x integer);\n";
+  const fk = (definitions: string) => `${parents}CREATE TABLE t (a integer, b integer, ${definitions});`;
+  const fkFields: Record<string, [declared: string, applied: string, phrase: string]> = {
+    id: [
+      fk("FOREIGN KEY (a, b) REFERENCES p(x, y)"),
+      fk("FOREIGN KEY (a) REFERENCES p(x), FOREIGN KEY (b) REFERENCES p(y)"),
+      "which columns form one composite foreign key",
+    ],
+    seq: [
+      fk("FOREIGN KEY (a, b) REFERENCES p(x, y)"),
+      fk("FOREIGN KEY (b, a) REFERENCES p(y, x)"),
+      "column order within a composite foreign key",
+    ],
+    table: [fk("FOREIGN KEY (a) REFERENCES p(x)"), fk("FOREIGN KEY (a) REFERENCES q(x)"), "target table"],
+    from: [fk("FOREIGN KEY (a) REFERENCES p(x)"), fk("FOREIGN KEY (b) REFERENCES p(x)"), "referencing column"],
+    to: [fk("FOREIGN KEY (a) REFERENCES p(x)"), fk("FOREIGN KEY (a) REFERENCES p(y)"), "target column"],
+    on_update: [fk("FOREIGN KEY (a) REFERENCES p(x)"), fk("FOREIGN KEY (a) REFERENCES p(x) ON UPDATE CASCADE"), "`ON UPDATE`"],
+    on_delete: [fk("FOREIGN KEY (a) REFERENCES p(x)"), fk("FOREIGN KEY (a) REFERENCES p(x) ON DELETE CASCADE"), "`ON DELETE`"],
+    match: [fk("FOREIGN KEY (a) REFERENCES p(x)"), fk("FOREIGN KEY (a) REFERENCES p(x) MATCH FULL"), "foreign-key `MATCH`"],
+  };
+  const engine = new Database(":memory:");
+  try {
+    engine.exec(fk("FOREIGN KEY (a) REFERENCES p(x)"));
+    const reported = Object.keys((engine.query("pragma foreign_key_list(t)").all() as Record<string, unknown>[])[0] ?? {});
+    if (reported.toSorted().join() !== Object.keys(fkFields).toSorted().join()) {
+      throw new Error(`foreign_key_list reports ${reported.join(", ")}; give each column one probe in fkFields`);
+    }
+  } finally {
+    engine.close();
+  }
+  probes.push(
+    ...Object.values(fkFields),
+    // Lines are compared as sets, so a repeated foreign key adds nothing to compare.
+    [
+      fk("FOREIGN KEY (a) REFERENCES p(x)"),
+      fk("FOREIGN KEY (a) REFERENCES p(x), FOREIGN KEY (a) REFERENCES p(x)"),
+      "the same foreign key declared twice",
+    ],
+  );
   try {
     return merge(
       ...probes.map(([declared, applied, phrase]) => claim(schemaDifferences(schema(declared), schema(applied)).length > 0, phrase)),
@@ -380,17 +468,24 @@ type Placed = { path: string; bytes?: number; text?: string; as: "committed" | "
 /** Runs repo-guards' `runGuards`, as `bun run check` does, over a scratch Git repository holding `files`; returns its problems. */
 const guardsOver = (files: Placed[], allow: string[] = [], ignore: string[] = []): string[] => {
   const dir = scratch("guards-probe-");
+  // The fixture's own Git reads no developer setup: no global or system config (signing, hooksPath, templateDir), no
+  // GIT_* variable (template directory, injected config), and commits skip hooks and signing outright.
+  const env: Record<string, string | undefined> = { ...checkEnv(), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+  for (const name of Object.keys(env))
+    if (name.startsWith("GIT_") && !["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"].includes(name)) delete env[name];
   const git = (...args: string[]) => {
-    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: checkEnv() });
+    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env });
     if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
   };
+  const commit = (...args: string[]) =>
+    git("-c", "user.name=probe", "-c", "user.email=probe@example.invalid", "commit", "-q", "--no-verify", "--no-gpg-sign", ...args);
   const put = (file: string, body: string | Buffer) => {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), body);
   };
   try {
-    git("init", "-q");
-    git("-c", "user.name=probe", "-c", "user.email=probe@example.invalid", "commit", "-q", "--allow-empty", "-m", "root");
+    git("init", "-q", "--template=");
+    commit("--allow-empty", "-m", "root");
     put("factory/repo-guards.json", JSON.stringify({ sizeAllowlist: allow.map((p) => ({ path: p, reason: "probe" })) }));
     put(".gitignore", ignore.join("\n") + "\n");
     git("add", "factory/repo-guards.json", ".gitignore");
@@ -398,7 +493,7 @@ const guardsOver = (files: Placed[], allow: string[] = [], ignore: string[] = []
       const placed = files.filter((f) => f.as === as);
       for (const f of placed) put(f.path, f.text ?? Buffer.alloc(f.bytes ?? 1));
       if (as !== "untracked" && placed.length > 0) git("add", ...placed.map((f) => f.path));
-      if (as === "committed") git("-c", "user.name=probe", "-c", "user.email=probe@example.invalid", "commit", "-q", "-m", "probe");
+      if (as === "committed") commit("-m", "probe");
     }
     return runGuards(dir);
   } finally {
@@ -528,6 +623,58 @@ describe("CODING_STANDARDS.md Owned by tooling", () => {
     },
     60_000,
   );
+});
+
+describe("the guards probe repository", () => {
+  // A developer's own Git setup must not stop the scratch repository from committing before runGuards runs.
+  type Hostile = { config: string; template: string; hooks: string };
+  const setups: [string, (h: Hostile) => Record<string, string>][] = [
+    ["a global config that signs commits and runs a rejecting hook", (h) => ({ GIT_CONFIG_GLOBAL: h.config })],
+    ["a system config that does the same", (h) => ({ GIT_CONFIG_SYSTEM: h.config })],
+    ["a template directory with a rejecting hook", (h) => ({ GIT_TEMPLATE_DIR: h.template })],
+    [
+      "config injected through the environment",
+      (h) => ({
+        GIT_CONFIG_COUNT: "2",
+        GIT_CONFIG_KEY_0: "commit.gpgsign",
+        GIT_CONFIG_VALUE_0: "true",
+        GIT_CONFIG_KEY_1: "core.hooksPath",
+        GIT_CONFIG_VALUE_1: h.hooks,
+      }),
+    ],
+  ];
+  test.each(setups)("commits despite %s", (_, vars) => {
+    const dir = scratch("hostile-git-");
+    const hooks = path.join(dir, "hooks");
+    const template = path.join(dir, "template");
+    const config = path.join(dir, "config");
+    fs.mkdirSync(hooks);
+    for (const hook of ["pre-commit", "prepare-commit-msg", "commit-msg"]) {
+      fs.writeFileSync(path.join(hooks, hook), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    }
+    fs.cpSync(hooks, path.join(template, "hooks"), { recursive: true });
+    const signer = path.join(dir, "no-signer");
+    fs.writeFileSync(
+      config,
+      `[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = ${signer}\n[core]\n\thooksPath = ${hooks}\n[init]\n\ttemplateDir = ${template}\n`,
+    );
+    const env = vars({ config, template, hooks });
+    const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, env);
+    try {
+      const problems = guardsOver([
+        { path: "kept.txt", text: "x", as: "committed" },
+        { path: "sets.csv", text: "x", as: "staged" },
+      ]);
+      expect(problems.map((p) => p.split(" ")[0])).toEqual(["sets.csv"]);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("agent briefs", () => {
