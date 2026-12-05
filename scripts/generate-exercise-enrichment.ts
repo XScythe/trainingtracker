@@ -110,13 +110,36 @@ const CUES: Record<MovementPattern, string[]> = {
 const PULL_UP_BAR_CUE = "Hang from the pull-up bar with arms fully extended";
 const PULL_UP_BAR = /^(Pullups|Band Assisted Pull-Up)$/;
 
+const BAR_EXERCISES = new Set(
+  "Chin-Up Gironda_Sternum_Chins Gorilla_Chin_Crunch Hanging_Leg_Raise Hanging_Pike Mixed_Grip_Chin One_Arm_Chin-Up One_Handed_Hang Rocky_Pull-Ups_Pulldowns Scapular_Pull-Up Side_To_Side_Chins V-Bar_Pullup Weighted_Pull_Ups Wide-Grip_Rear_Pull-Up Wind_Sprints Pullups Band_Assisted_Pull-Up".split(
+    " ",
+  ),
+);
+const BAND_EXERCISES = new Set(
+  "Box_Squat_with_Bands Close-Grip_EZ-Bar_Curl_with_Band Deadlift_with_Bands Rack_Pull_with_Bands Reverse_Band_Bench_Press Reverse_Band_Box_Squat Reverse_Band_Deadlift Reverse_Band_Power_Squat Reverse_Band_Sumo_Deadlift Seated_Band_Hamstring_Curl Speed_Box_Squat Squat_with_Bands Sumo_Deadlift_with_Bands Weighted_Sit-Ups_-_With_Bands Band_Assisted_Pull-Up".split(
+    " ",
+  ),
+);
+
+// Raw "other" is incidental for these (a band or towel, the bar itself); the other bar and band rows need real extra gear
+// (dip belt and weight, bench), so they keep "other".
+const INCIDENTAL_OTHER = new Set(
+  "Band_Assisted_Pull-Up Gironda_Sternum_Chins Mixed_Grip_Chin One_Arm_Chin-Up One_Handed_Hang Rocky_Pull-Ups_Pulldowns Side_To_Side_Chins".split(
+    " ",
+  ),
+);
+
 const out: Record<string, ExerciseEnrichment> = {};
 for (const e of source) {
   const cats = /band assisted/i.test(e.name) ? ["band" as const] : [EQUIPMENT[e.equipment ?? "body only"] ?? "other"];
   const mp = pattern(e);
   out[e.id] = {
     movementPattern: mp,
-    equipmentCategories: cats,
+    equipmentCategories: [
+      ...cats.filter((c) => c !== "other" || !INCIDENTAL_OTHER.has(e.id)),
+      ...(BAND_EXERCISES.has(e.id) && !cats.includes("band") ? ["band" as const] : []),
+      ...(BAR_EXERCISES.has(e.id) ? ["pull-up bar" as const] : []),
+    ],
     loadType: loadType(e, cats),
     unilateral:
       /single|one[- ]arm|one[- ]leg|alternat|lunge|split squat|step[- ]up|unilateral|bulgarian|pistol/i.test(e.name) ||
