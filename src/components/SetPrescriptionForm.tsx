@@ -24,11 +24,14 @@ export function loadTypeChange(slot: ExerciseSlot): string | null {
 
 const restText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
-/** One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2:30 · 60 kg". */
-export function prescriptionSummary(slot: ExerciseSlot, unit: WeightUnit): string {
+/**
+ * One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2:30 · 60 kg". Without
+ * `showRest` (a slot of a Superset before its last), the rest is left out: none follows the slot.
+ */
+export function prescriptionSummary(slot: ExerciseSlot, unit: WeightUnit, showRest = true): string {
   const parts = [`${slot.sets} × ${slot.min}–${slot.max} ${MEASURE_LABEL[slot.measure]}`];
   if (slot.rir !== null) parts.push(`RIR ${slot.rir}`);
-  parts.push(`rest ${restText(slot.restSeconds)}`);
+  if (showRest) parts.push(`rest ${restText(slot.restSeconds)}`);
   if (slot.loadKg !== null) parts.push(`${LOAD_SIGN[loadTypeOf(slot)] ?? ""}${formatWeight(slot.loadKg, unit)} ${unit}`);
   return parts.join(" · ");
 }
@@ -51,15 +54,20 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
   );
 }
 
-/** Edits one Exercise Slot's Set Prescription; the fields follow the Exercise's Load Type, loads in the user's unit. */
+/**
+ * Edits one Exercise Slot's Set Prescription; the fields follow the Exercise's Load Type, loads in the
+ * user's unit. Without `showRest` the rest field is hidden and the saved rest kept.
+ */
 export function SetPrescriptionForm({
   slot,
   unit,
+  showRest = true,
   onSave,
   onCancel,
 }: {
   slot: ExerciseSlot;
   unit: WeightUnit;
+  showRest?: boolean;
   onSave: (prescription: SetPrescriptionInput) => void;
   onCancel: () => void;
 }) {
@@ -93,7 +101,7 @@ export function SetPrescriptionForm({
         <Field label={`Min ${slot.measure}`} value={draft.min} onChange={set("min")} />
         <Field label={`Max ${slot.measure}`} value={draft.max} onChange={set("max")} />
         <Field label="Target RIR" value={draft.rir} onChange={set("rir")} />
-        <Field label="Rest (seconds)" value={draft.rest} onChange={set("rest")} />
+        {showRest && <Field label="Rest (seconds)" value={draft.rest} onChange={set("rest")} />}
         {loadLabel && <Field label={`${loadLabel} (${unit})`} value={draft.load} onChange={set("load")} />}
       </View>
       {problems.map((problem) => (

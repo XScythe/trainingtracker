@@ -341,3 +341,108 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
     expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ prescribedFor: to, loadKg: null });
   });
 });
+
+describe("Supersets in the Workout Template editor", () => {
+  /** A template with Bench, Fly, Plank and Dip, in that order. */
+  const setupFour = () => {
+    const ctx = setup();
+    for (const id of ["Dumbbell_Bench_Press", "Dumbbell_Fly", "Plank", "Weighted_Dip"]) ctx.api.addExerciseSlot(ctx.template.id, id);
+    return ctx;
+  };
+  const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+  const select = (name: string) => fireEvent.press(screen.getByRole("checkbox", { name: `Select ${name}` }));
+  /** Checks the Superset blocks on screen, top to bottom, by their accessible names. */
+  const expectSupersets = (labels: string[]) => {
+    const blocks = screen.queryAllByTestId("superset");
+    expect(blocks).toHaveLength(labels.length);
+    for (const [i, label] of labels.entries()) expect(blocks[i]).toHaveAccessibleName(label);
+  };
+  /** Checks the Exercises of the slots on screen, top to bottom. */
+  const expectNames = (names: string[]) => expectTexts(screen.queryAllByTestId("exercise-slot-name"), names);
+
+  it("groups two or more adjacent selected slots into a Superset block and ungroups it", async () => {
+    const { api, template } = setupFour();
+    await openAt(api, `/workout-templates/${template.id}`);
+    expect(screen.queryByRole("button", { name: "Group into Superset" })).toBeNull();
+    await select("Dumbbell Bench Press");
+    expect(screen.getByRole("button", { name: "Group into Superset", disabled: true })).toBeTruthy();
+    expect(screen.getByText("Select two or more Exercise Slots to group them into a Superset.")).toBeTruthy();
+    await select("Plank");
+    expect(screen.getByText("A Superset's Exercise Slots must be next to each other.")).toBeTruthy();
+    await select("Plank");
+    await select("Dumbbell Fly");
+    await press("Group into Superset");
+    expectSupersets(["Superset Dumbbell Bench Press + Dumbbell Fly"]);
+    expect(screen.queryByRole("button", { name: "Group into Superset" })).toBeNull();
+    expect(api.listExerciseSlots(template.id).map((s) => s.supersetId !== null)).toEqual([true, true, false, false]);
+
+    await press("Ungroup Dumbbell Bench Press + Dumbbell Fly");
+    expectSupersets([]);
+    expect(api.listExerciseSlots(template.id).every((s) => s.supersetId === null)).toBe(true);
+  });
+
+  it("shows a rest duration only on the last slot of a Superset, in the summary and the form", async () => {
+    const { api, template } = setupFour();
+    const [bench, fly] = api.listExerciseSlots(template.id);
+    api.groupSuperset(template.id, [bench.id, fly.id]);
+    await openAt(api, `/workout-templates/${template.id}`);
+    expectSlots([
+      "Dumbbell Bench Press: 3 × 6–15 reps",
+      "Dumbbell Fly: 3 × 6–15 reps · rest 2:30",
+      "Plank: 3 × 30–60 s · rest 2:30",
+      "Weighted Dip: 3 × 6–15 reps · rest 2:30",
+    ]);
+    await press("Edit Dumbbell Bench Press");
+    expect(screen.queryByLabelText("Rest (seconds)")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Sets"), "4");
+    await press("Save Set Prescription");
+    // The hidden rest keeps its value.
+    expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ sets: 4, restSeconds: 150 });
+    await press("Edit Dumbbell Fly");
+    expect(screen.getByLabelText("Rest (seconds)")).toHaveDisplayValue("150");
+  });
+
+  it("moves a Superset as a block, moves single slots past it, and reorders within it", async () => {
+    const { api, template } = setupFour();
+    const [, fly, plank] = api.listExerciseSlots(template.id);
+    api.groupSuperset(template.id, [fly.id, plank.id]);
+    await openAt(api, `/workout-templates/${template.id}`);
+    expectNames(["Dumbbell Bench Press", "Dumbbell Fly", "Plank", "Weighted Dip"]);
+
+    await press("Move Superset up Dumbbell Fly + Plank");
+    expectNames(["Dumbbell Fly", "Plank", "Dumbbell Bench Press", "Weighted Dip"]);
+    expect(screen.getByRole("button", { name: "Move Superset up Dumbbell Fly + Plank", disabled: true })).toBeTruthy();
+    await press("Move up Weighted Dip");
+    await press("Move up Weighted Dip");
+    expectNames(["Weighted Dip", "Dumbbell Fly", "Plank", "Dumbbell Bench Press"]);
+    await press("Move down Weighted Dip");
+    expectNames(["Dumbbell Fly", "Plank", "Weighted Dip", "Dumbbell Bench Press"]);
+
+    expect(screen.getByRole("button", { name: "Move up Dumbbell Fly", disabled: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Move down Plank", disabled: true })).toBeTruthy();
+    await press("Move down Dumbbell Fly");
+    expectNames(["Plank", "Dumbbell Fly", "Weighted Dip", "Dumbbell Bench Press"]);
+    expectSupersets(["Superset Plank + Dumbbell Fly"]);
+    expect(api.listExerciseSlots(template.id).map((s) => s.exerciseName)).toEqual([
+      "Plank",
+      "Dumbbell Fly",
+      "Weighted Dip",
+      "Dumbbell Bench Press",
+    ]);
+  });
+
+  it("dissolves a two-slot Superset when one of its slots is deleted", async () => {
+    const { api, template } = setupFour();
+    const [bench, fly] = api.listExerciseSlots(template.id);
+    api.groupSuperset(template.id, [bench.id, fly.id]);
+    await openAt(api, `/workout-templates/${template.id}`);
+    expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Dumbbell Bench Press + Dumbbell Fly");
+    await press("Delete Dumbbell Fly");
+    expect(screen.queryByTestId("superset")).toBeNull();
+    expectSlots([
+      "Dumbbell Bench Press: 3 × 6–15 reps · rest 2:30",
+      "Plank: 3 × 30–60 s · rest 2:30",
+      "Weighted Dip: 3 × 6–15 reps · rest 2:30",
+    ]);
+  });
+});

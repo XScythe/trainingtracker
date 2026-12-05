@@ -1,0 +1,1 @@
+ALTER TABLE `exercise_slots` ADD `superset_id` text;
