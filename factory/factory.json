@@ -36,7 +36,9 @@
   },
   "review": {
     "lightMaxChangedLines": 30,
-    "laterRounds": { "instance": "claudeAgent", "model": "claude-opus-5-5" }
+    "laterRounds": { "instance": "claudeAgent", "model": "claude-opus-5-5" },
+    "$comment": "lightModel is read only by tt-review v4-7 and tt-rereview v3-6 (light round 1); delete it with those versions.",
+    "lightModel": "github-copilot/gpt-6.2-sol"
   },
   "nightly": {
     "scorerSampleRate": 0.2,
