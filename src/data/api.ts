@@ -16,6 +16,7 @@ import {
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import { asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
+import { groupSuperset, normalizeSupersets, supersetsStayTogether, type SupersetAssignment } from "../domain/superset";
 import {
   applyMetadata,
   categoriesOfRequirement,
@@ -83,6 +84,8 @@ export interface ExerciseSlot extends SetPrescription {
    * targets that no longer mean the same thing are shown as new defaults until the slot is saved again.
    */
   prescribedFor: LoadType;
+  /** The Superset this slot is in, shared with its adjacent neighbours in it; null for a single slot. */
+  supersetId: string | null;
 }
 
 /** A Set Prescription as edited: its measure follows the Exercise's current Load Type. */
@@ -157,11 +160,19 @@ export interface AppDataApi {
   /** Appends an Exercise Slot whose Set Prescription starts from the Program's Goal Profile; never for an Excluded Exercise. */
   addExerciseSlot(workoutTemplateId: string, exerciseId: string): ExerciseSlot;
   updateSetPrescription(id: string, prescription: SetPrescriptionInput): void;
-  /** `orderedIds` must hold each of the Workout Template's Exercise Slots exactly once. */
+  /** `orderedIds` must hold each of the Workout Template's Exercise Slots exactly once and keep each Superset's slots adjacent. */
   reorderExerciseSlots(workoutTemplateId: string, orderedIds: string[]): void;
-  /** Copies the Exercise Slot with its Set Prescription right after it. */
+  /** Copies the Exercise Slot with its Set Prescription right after it, in the same Superset. */
   duplicateExerciseSlot(id: string): ExerciseSlot;
+  /** Deleting a slot of a two-slot Superset dissolves the Superset. */
   deleteExerciseSlot(id: string): void;
+  /**
+   * Groups two or more adjacent Exercise Slots into a new Superset and returns its id. The slots leave
+   * any Superset they were in; a Superset left with one slot dissolves.
+   */
+  groupSuperset(workoutTemplateId: string, slotIds: string[]): string;
+  /** Turns a Superset's slots back into single slots. */
+  ungroupSuperset(workoutTemplateId: string, supersetId: string): void;
   /** The active Program's Next Up, from the Workout Templates past Sessions followed; null without an active Program. */
   getNextUp(): NextUp | null;
 }
@@ -386,22 +397,25 @@ export function createAppDataApi(
   const goalProfileOf = (workoutTemplateId: string) => findProgram(findWorkoutTemplate(workoutTemplateId).programId).goalProfile;
   const toExerciseSlots = (rows: ExerciseSlotRow[]): ExerciseSlot[] => {
     const exercises = new Map(allExercises().map((e) => [e.id, e]));
-    return rows.map(({ id, workoutTemplateId, exerciseId, prescribedFor, sets, targetMin, targetMax, rir, restSeconds, loadKg }) => {
-      const exercise = exercises.get(exerciseId);
-      const saved = { sets, measure: measureFor(prescribedFor), min: targetMin, max: targetMax, rir, restSeconds, loadKg };
-      const prescription = exercise
-        ? followLoadType(saved, prescribedFor, exercise.loadType, goalProfileOf(workoutTemplateId), TRAINING_EXPERIENCE)
-        : saved;
-      return {
-        id,
-        workoutTemplateId,
-        exerciseId,
-        exerciseName: exercise?.name ?? null,
-        loadType: exercise?.loadType ?? null,
-        prescribedFor,
-        ...prescription,
-      };
-    });
+    return rows.map(
+      ({ id, workoutTemplateId, exerciseId, prescribedFor, sets, targetMin, targetMax, rir, restSeconds, loadKg, supersetId }) => {
+        const exercise = exercises.get(exerciseId);
+        const saved = { sets, measure: measureFor(prescribedFor), min: targetMin, max: targetMax, rir, restSeconds, loadKg };
+        const prescription = exercise
+          ? followLoadType(saved, prescribedFor, exercise.loadType, goalProfileOf(workoutTemplateId), TRAINING_EXPERIENCE)
+          : saved;
+        return {
+          id,
+          workoutTemplateId,
+          exerciseId,
+          exerciseName: exercise?.name ?? null,
+          loadType: exercise?.loadType ?? null,
+          prescribedFor,
+          supersetId,
+          ...prescription,
+        };
+      },
+    );
   };
   const exerciseSlotRows = (workoutTemplateId: string, from: Pick<AppDatabase, "select"> = db) =>
     from
@@ -428,6 +442,12 @@ export function createAppDataApi(
       .values({ ...content, id: randomUuid() })
       .returning()
       .get();
+  /** Stores which Superset each slot is in. */
+  const assignSupersets = (assignment: SupersetAssignment, tx: Pick<AppDatabase, "update"> = db) => {
+    for (const [id, supersetId] of assignment) {
+      tx.update(schema.exerciseSlots).set({ supersetId }).where(eq(schema.exerciseSlots.id, id)).run();
+    }
+  };
   return {
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
@@ -506,7 +526,16 @@ export function createAppDataApi(
             .run();
         }
         const copy = insertWorkoutTemplateAt(content, at, tx);
-        for (const { id: _slotId, ...slot } of exerciseSlotRows(id, tx)) insertExerciseSlot({ ...slot, workoutTemplateId: copy.id }, tx);
+        // The copy's Supersets get ids of their own, so editing one template never touches the other's.
+        const supersetIds = new Map<string, string>();
+        const copiedSuperset = (supersetId: string | null) => {
+          if (supersetId === null) return null;
+          if (!supersetIds.has(supersetId)) supersetIds.set(supersetId, randomUuid());
+          return supersetIds.get(supersetId)!;
+        };
+        for (const { id: _slotId, ...slot } of exerciseSlotRows(id, tx)) {
+          insertExerciseSlot({ ...slot, workoutTemplateId: copy.id, supersetId: copiedSuperset(slot.supersetId) }, tx);
+        }
         return copy;
       });
     },
@@ -547,11 +576,16 @@ export function createAppDataApi(
       db.update(schema.exerciseSlots).set(values).where(eq(schema.exerciseSlots.id, id)).run();
     },
     reorderExerciseSlots(workoutTemplateId, orderedIds) {
+      const rows = exerciseSlotRows(workoutTemplateId);
       assertSameItems(
         orderedIds,
-        exerciseSlotRows(workoutTemplateId).map((s) => s.id),
+        rows.map((s) => s.id),
         "Workout Template's Exercise Slots",
       );
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      if (!supersetsStayTogether(orderedIds.map((id) => byId.get(id)!))) {
+        throw new RangeError("a Superset's Exercise Slots must stay adjacent; reorder the Superset as a block");
+      }
       db.transaction((tx) => {
         for (const [position, id] of orderedIds.entries()) {
           tx.update(schema.exerciseSlots).set({ position }).where(eq(schema.exerciseSlots.id, id)).run();
@@ -574,8 +608,27 @@ export function createAppDataApi(
       return toExerciseSlots([row])[0];
     },
     deleteExerciseSlot(id) {
-      findExerciseSlot(id);
-      db.delete(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, id)).run();
+      const { workoutTemplateId } = findExerciseSlot(id);
+      db.transaction((tx) => {
+        tx.delete(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, id)).run();
+        assignSupersets(normalizeSupersets(exerciseSlotRows(workoutTemplateId, tx), randomUuid), tx);
+      });
+    },
+    groupSuperset(workoutTemplateId, slotIds) {
+      findWorkoutTemplate(workoutTemplateId);
+      const ids: string[] = [];
+      const newId = () => {
+        ids.push(randomUuid());
+        return ids.at(-1)!;
+      };
+      const assignment = groupSuperset(exerciseSlotRows(workoutTemplateId), slotIds, newId);
+      db.transaction((tx) => assignSupersets(assignment, tx));
+      return ids[0];
+    },
+    ungroupSuperset(workoutTemplateId, supersetId) {
+      const members = exerciseSlotRows(workoutTemplateId).filter((s) => s.supersetId === supersetId);
+      if (members.length === 0) throw new RangeError(`no Superset ${supersetId} in Workout Template ${workoutTemplateId}`);
+      db.transaction((tx) => assignSupersets(new Map(members.map((s) => [s.id, null])), tx));
     },
     getNextUp() {
       const program = getActiveProgram();

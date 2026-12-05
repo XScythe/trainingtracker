@@ -112,6 +112,11 @@ export const exerciseSlots = sqliteTable(
     rir: integer("rir"),
     restSeconds: integer("rest_seconds").notNull(),
     loadKg: real("load_kg"),
+    /**
+     * The Superset this slot is in, shared with its adjacent neighbours in it; null for a single slot.
+     * Only ids, not rows: a Superset is nothing more than its slots.
+     */
+    supersetId: text("superset_id"),
   },
   (t) => [index("exercise_slots_template").on(t.workoutTemplateId, t.position)],
 );
