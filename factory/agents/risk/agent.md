@@ -1,6 +1,6 @@
 ---
-instance: opencode
-model: github-copilot/claude-haiku-5.5
+instance: claudeAgent
+model: claude-haiku-5-5
 runtimeMode: full-access
 workspace: root
 timeout: 30 minutes
