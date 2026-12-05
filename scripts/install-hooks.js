@@ -11,6 +11,8 @@ const tryRun = (...args) => {
   }
 };
 
+const isGeneratedByLefthook = (content, name) => content.includes("call_lefthook()") && content.includes(`call_lefthook run "${name}"`);
+
 if (!tryRun("rev-parse", "--git-dir")) process.exit(0);
 
 // An earlier factory setup pointed this clone's own core.hooksPath at .githooks or an empty directory, which skips the hooks.
@@ -23,22 +25,30 @@ if (localHooksPath) {
 }
 
 const hooksPath = tryRun("config", "--get", "core.hooksPath");
-if (hooksPath) {
-  console.warn(`install-hooks: core.hooksPath is set (${hooksPath}); not installing. Run "bun run check" before pushing.`);
-  process.exit(0);
-}
 
 try {
   const hooksDir = path.resolve(run("rev-parse", "--git-path", "hooks"));
+  const toplevel = fs.realpathSync(run("rev-parse", "--show-toplevel"));
+  const relative = path.relative(toplevel, fs.existsSync(hooksDir) ? fs.realpathSync(hooksDir) : hooksDir);
+  if (hooksPath && (relative.startsWith("..") || path.isAbsolute(relative))) {
+    console.warn(
+      `install-hooks: core.hooksPath is set (${hooksPath}) outside this checkout; not installing. Run "bun run check" before pushing.`,
+    );
+    process.exit(0);
+  }
   for (const name of ["pre-commit", "pre-push"]) {
     const hook = path.join(hooksDir, name);
-    if (fs.existsSync(hook)) {
-      console.warn(`install-hooks: ${hook} already exists; leaving it alone. Run "bun run check" before pushing.`);
+    if (fs.existsSync(hook) && !isGeneratedByLefthook(fs.readFileSync(hook, "utf8"), name)) {
+      console.warn(
+        `install-hooks: ${hook} already exists and is not managed by lefthook; leaving it alone. Run "bun run check" before pushing.`,
+      );
       process.exit(0);
     }
   }
   const lefthook = path.resolve(__dirname, "../node_modules/.bin/lefthook");
-  execFileSync(lefthook, ["install"], { stdio: "inherit" });
+  execFileSync(lefthook, hooksPath ? ["install", "--force"] : ["install"], { stdio: "inherit" });
+  const active = path.join(hooksDir, "pre-push");
+  if (!fs.existsSync(active)) throw new Error(`no pre-push hook at ${active} after install`);
 } catch (error) {
   console.warn(`install-hooks: could not install lefthook hooks: ${error.message}`);
 }

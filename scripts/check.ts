@@ -32,6 +32,9 @@ const fullChecks: Check[] = [
   { name: "vitest", command: ["bun", "run", "vitest", "run"] },
   { name: "jest", command: ["bun", "run", "jest"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
+  { name: "migrations", command: ["bun", "run", "check:migrations"] },
+  { name: "expo-deps", command: ["bun", "run", "check:expo-deps"] },
+  { name: "bundle", command: ["bun", "run", "check:bundle"] },
   { name: "guards", command: ["bun", "run", "guards"] },
 ];
 
@@ -88,6 +91,15 @@ const report = (results: CheckResult[], totalMs: number): { text: string; ok: bo
   for (const r of failed) {
     parts.push(`✗ ${r.name} failed. Re-run: ${r.command.join(" ")}\n${capOutput(r.output)}`);
   }
+  const summaries = results.flatMap((r) =>
+    r.code === 0
+      ? r.output
+          .split("\n")
+          .filter((l) => l.startsWith("summary: "))
+          .map((l) => l.slice("summary: ".length))
+      : [],
+  );
+  if (summaries.length > 0) parts.push(summaries.join("\n"));
   const timings = results.map((r) => `${r.name} ${(r.ms / 1000).toFixed(1)}s`).join(", ");
   const status = failed.length === 0 ? "check ok" : `check FAILED (${failed.map((r) => r.name).join(", ")})`;
   parts.push(`${status} in ${(totalMs / 1000).toFixed(1)}s (${timings})`);
