@@ -32,6 +32,9 @@ const fullChecks: Check[] = [
   { name: "vitest", command: ["bun", "run", "vitest", "run", "--coverage"] },
   { name: "jest", command: ["bun", "run", "jest", "--coverage"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
+  { name: "migrations", command: ["bun", "run", "check:migrations"] },
+  { name: "expo-deps", command: ["bun", "run", "check:expo-deps"] },
+  { name: "bundle", command: ["bun", "run", "check:bundle"] },
   { name: "guards", command: ["bun", "run", "guards"] },
 ];
 
@@ -51,10 +54,11 @@ const changedFiles = () => {
   ];
 };
 
-const quickChecks = (files: string[]): Check[] => {
+export const quickChecks = (files: string[]): Check[] => {
   const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
   const checks: Check[] = [];
-  if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "eslint", "--no-warn-ignored", ...lintable] });
+  if (lintable.length > 0)
+    checks.push({ name: "lint", command: ["bun", "run", "oxlint", "--type-aware", "--no-error-on-unmatched-pattern", ...lintable] });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
   checks.push({ name: "format", command: ["bun", "run", "format:changed"] });
   checks.push({ name: "vitest", command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"] });
@@ -88,6 +92,15 @@ const report = (results: CheckResult[], totalMs: number): { text: string; ok: bo
   for (const r of failed) {
     parts.push(`✗ ${r.name} failed. Re-run: ${r.command.join(" ")}\n${capOutput(r.output)}`);
   }
+  const summaries = results.flatMap((r) =>
+    r.code === 0
+      ? r.output
+          .split("\n")
+          .filter((l) => l.startsWith("summary: "))
+          .map((l) => l.slice("summary: ".length))
+      : [],
+  );
+  if (summaries.length > 0) parts.push(summaries.join("\n"));
   const timings = results.map((r) => `${r.name} ${(r.ms / 1000).toFixed(1)}s`).join(", ");
   const status = failed.length === 0 ? "check ok" : `check FAILED (${failed.map((r) => r.name).join(", ")})`;
   parts.push(`${status} in ${(totalMs / 1000).toFixed(1)}s (${timings})`);
