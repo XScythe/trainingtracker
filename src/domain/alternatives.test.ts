@@ -222,6 +222,75 @@ describe("alternativesFor", () => {
       expect(ids("Preacher_Curl", "samePattern")).toContain("Preacher_Hammer_Dumbbell_Curl");
       expect(ids("Preacher_Curl", "samePattern")).toContain("Reverse_Barbell_Curl");
     });
+    it("keeps bar and bench Exercises needing different bars in Same Pattern in both directions", () => {
+      const commercial = GYM_PROFILE_PRESETS.find((p) => p.settings.name === "Commercial gym")!.settings;
+      const DIFFERENT_BAR: [string, string][] = [
+        ["Barbell_Curls_Lying_Against_An_Incline", "Preacher_Curl"],
+        ["Barbell_Curls_Lying_Against_An_Incline", "Reverse_Barbell_Preacher_Curls"],
+        ["Decline_EZ_Bar_Triceps_Extension", "Incline_Barbell_Triceps_Extension"],
+        ["EZ-Bar_Skullcrusher", "Incline_Barbell_Triceps_Extension"],
+        ["Preacher_Curl", "Spider_Curl"],
+        ["Reverse_Barbell_Preacher_Curls", "Spider_Curl"],
+      ];
+      const bars = (e: AlternativeCandidate) => e.barTags ?? [e.equipment ?? "body only"];
+      const barOnBench = catalog.filter((e) => [...e.equipmentCategories].sort().join("+") === "barbell+other");
+      const disjoint = barOnBench.flatMap((a) =>
+        barOnBench
+          .filter(
+            (b) =>
+              a.id < b.id &&
+              a.movementPattern === b.movementPattern &&
+              a.primaryMuscles.some((m) => b.primaryMuscles.includes(m)) &&
+              !bars(a).some((t) => bars(b).includes(t)),
+          )
+          .map((b) => [a.id, b.id]),
+      );
+      expect(disjoint).toEqual(DIFFERENT_BAR);
+      expect(alternativesFor(byId("Spider_Curl"), catalog, { equipment: ["barbell", "other"] }).samePattern.map((e) => e.id)).not.toContain(
+        "Preacher_Curl",
+      );
+      for (const [a, b] of DIFFERENT_BAR)
+        for (const [x, y] of [
+          [a, b],
+          [b, a],
+        ] as const)
+          expect(
+            alternativesFor(byId(x), catalog, commercial).samePattern.map((e) => e.id),
+            `${y} in Same Pattern of ${x}`,
+          ).toContain(y);
+    });
+    it("tells bar and bench Exercises apart by whether they can share a bar", () => {
+      const benchBar = (id: string, equipment: string, barTags?: string[]) =>
+        ex(id, { equipment, movementPattern: "isolation", equipmentCategories: ["barbell", "other"], ...(barTags ? { barTags } : {}) });
+      const straight = benchBar("straight", "barbell");
+      const ez = benchBar("ez", "e-z curl bar");
+      const either = benchBar("either", "barbell", ["barbell", "e-z curl bar"]);
+      const ezByTag = benchBar("ez by tag", "barbell", ["e-z curl bar"]);
+      const straightByTag = benchBar("straight by tag", "e-z curl bar", ["barbell"]);
+      const all = [straight, ez, either, ezByTag, straightByTag];
+      const profile = { equipment: ["barbell", "e-z curl bar", "other"] };
+      const pattern = (from: AlternativeCandidate) =>
+        alternativesFor(from, all, profile)
+          .samePattern.map((e) => e.id)
+          .sort();
+      expect(pattern(straight)).toEqual(["ez", "ez by tag"]);
+      expect(pattern(ez)).toEqual(["straight", "straight by tag"]);
+      expect(pattern(either)).toEqual([]);
+      expect(pattern(ezByTag)).toEqual(["straight", "straight by tag"]);
+      expect(pattern(straightByTag)).toEqual(["ez", "ez by tag"]);
+      const dbBench = (id: string, equipment: string) =>
+        ex(id, { equipment, movementPattern: "isolation", equipmentCategories: ["dumbbell", "other"] });
+      expect(alternativesFor(dbBench("a", "dumbbell"), [dbBench("b", "other")], { equipment: ["dumbbell", "other"] }).samePattern).toEqual(
+        [],
+      );
+    });
+    it("keeps bar-only Exercises with different bars out of Same Pattern, as the same Equipment category", () => {
+      const commercial = GYM_PROFILE_PRESETS.find((p) => p.settings.name === "Commercial gym")!.settings;
+      const pattern = (id: string) => alternativesFor(byId(id), catalog, commercial).samePattern.map((e) => e.id);
+      expect(pattern("Barbell_Curl")).not.toContain("EZ-Bar_Curl");
+      expect(pattern("EZ-Bar_Curl")).not.toContain("Barbell_Curl");
+      expect(pattern("Barbell_Curl")).toContain("Preacher_Curl");
+    });
     it("takes the bar tags from the Exercise metadata, not the domain module", () => {
       const from = ex("from", {});
       const custom = ex("custom", { equipment: "barbell", equipmentCategories: ["barbell"], barTags: ["e-z curl bar"] });

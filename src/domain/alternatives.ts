@@ -54,6 +54,18 @@ const equipmentKey = (e: AlternativeCandidate) => {
 
 const overlap = (a: readonly string[], b: readonly string[]) => a.filter((m) => b.includes(m)).length;
 
+/** Gym Profile bar tags that satisfy an Exercise's barbell category: its hand-verified bar tags, else its listed bar. */
+const barsFor = (e: AlternativeCandidate) =>
+  e.barTags ?? (e.equipment && CATEGORY_TAGS.barbell.includes(e.equipment) ? [e.equipment] : CATEGORY_TAGS.barbell);
+
+/** Same Equipment categories; a bar on a bench (barbell plus other) is only the same setup when both can use the same bar. */
+const sameEquipment = (a: AlternativeCandidate, b: AlternativeCandidate) => {
+  if (equipmentKey(a) !== equipmentKey(b)) return false;
+  const required = requiredCategories(a);
+  const barOnBench = required?.includes("barbell") && required.includes("other");
+  return !barOnBench || overlap(barsFor(a), barsFor(b)) > 0;
+};
+
 function score(from: AlternativeCandidate, to: AlternativeCandidate): number {
   const primary = overlap(from.primaryMuscles, to.primaryMuscles) / new Set([...from.primaryMuscles, ...to.primaryMuscles]).size;
   const secondary =
@@ -72,6 +84,6 @@ export function alternativesFor<T extends AlternativeCandidate>(
     .map((e) => ({ e, s: score(exercise, e) }))
     .sort((a, b) => b.s - a.s || a.e.name.localeCompare(b.e.name))
     .map(({ e }) => e);
-  const isSamePattern = (e: T) => e.movementPattern === exercise.movementPattern && equipmentKey(e) !== equipmentKey(exercise);
+  const isSamePattern = (e: T) => e.movementPattern === exercise.movementPattern && !sameEquipment(e, exercise);
   return { samePattern: ranked.filter(isSamePattern), sameMuscles: ranked };
 }
