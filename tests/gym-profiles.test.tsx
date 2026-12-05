@@ -4,17 +4,17 @@ import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
 import { GymProfileEditor } from "../src/components/GymProfileEditor";
 import { GymProfileGate } from "../src/components/GymProfileGate";
-import { createAppDataApi, type Exercise } from "../src/data/api";
+import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { achievableLoads, presetSettings } from "../src/domain/gym-profile";
 
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual("react-native");
-  return { Link: ({ children }: { children: unknown }) => <Pressable>{children as never}</Pressable> };
+  return { Link: ({ children }: { children: unknown }) => <Pressable>{children as never}</Pressable>, useFocusEffect: () => undefined };
 });
 jest.setTimeout(60000);
 
-const ex = (id: string, name: string, equipment: string | null): Exercise => ({
+const ex = (id: string, name: string, equipment: string | null): BundledExercise => ({
   id,
   name,
   equipment,
@@ -99,6 +99,22 @@ describe("saving an unchanged Gym Profile in lb", () => {
     await fireEvent.changeText(screen.getByLabelText("Machine stack maximum (lb)"), "50");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(achievableLoads(saved[0] as never).machine).toHaveLength(10);
+  });
+});
+
+describe("Gym Profile Equipment the library does not list", () => {
+  it("stays visible and removable", async () => {
+    const api = createAppDataApi(openTestDatabase(), exercises);
+    const profile = api.createGymProfile(presetSettings("home-dumbbells"));
+    const saved: { equipment: string[] }[] = [];
+    await render(
+      <AppDataProvider api={api}>
+        <GymProfileEditor initial={profile} submitLabel="Save" onSubmit={(settings) => saved.push(settings)} />
+      </AppDataProvider>,
+    );
+    await fireEvent.press(screen.getByRole("checkbox", { name: "body only", checked: true }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(saved[0].equipment).toEqual(["dumbbell"]);
   });
 });
 

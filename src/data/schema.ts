@@ -1,5 +1,7 @@
 import { check, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { PlatePair } from "../domain/gym-profile";
+import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
+import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import { sql } from "drizzle-orm";
 
 export const settings = sqliteTable(
@@ -31,3 +33,28 @@ export const gymProfiles = sqliteTable(
       .where(sql`${t.active} = 1`),
   ],
 );
+
+export const excludedExercises = sqliteTable("excluded_exercises", {
+  exerciseId: text("exercise_id").primaryKey(),
+});
+
+export const customExercises = sqliteTable("custom_exercises", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  movementPattern: text("movement_pattern").$type<MovementPattern>().notNull(),
+  primaryMuscles: text("primary_muscles", { mode: "json" }).$type<string[]>().notNull(),
+  secondaryMuscles: text("secondary_muscles", { mode: "json" }).$type<string[]>().notNull(),
+  equipment: text("equipment"),
+  /** Gym Profile Equipment tags it needs; any one required bar satisfies its bar. */
+  requiredEquipment: text("required_equipment", { mode: "json" }).$type<string[]>().notNull(),
+  loadType: text("load_type").$type<LoadType>().notNull(),
+  unilateral: integer("unilateral", { mode: "boolean" }).notNull(),
+  notes: text("notes").notNull().default(""),
+  photoUri: text("photo_uri"),
+});
+
+/** A user's corrections to a bundled Exercise: only the fields that differ from the bundled data. */
+export const exerciseOverrides = sqliteTable("exercise_overrides", {
+  exerciseId: text("exercise_id").primaryKey(),
+  metadata: text("metadata", { mode: "json" }).$type<Partial<ExerciseMetadata>>().notNull(),
+});

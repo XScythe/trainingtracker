@@ -96,11 +96,6 @@ export function presetSettings(id: GymProfilePresetId): GymProfileSettings {
   return structuredClone(preset.settings);
 }
 
-/** An Exercise needing no Equipment is supported everywhere. */
-export function supportsExercise(profile: Pick<GymProfileSettings, "equipment">, exercise: { equipment: string | null }): boolean {
-  return exercise.equipment === null || profile.equipment.includes(exercise.equipment);
-}
-
 export interface AchievableLoads {
   barbell: number[];
   dumbbell: number[];

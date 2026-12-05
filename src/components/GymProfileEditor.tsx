@@ -51,7 +51,11 @@ export function GymProfileEditor({
 }) {
   const api = useAppData();
   const unit = api.getWeightUnit() ?? "kg";
-  const equipmentOptions = useMemo(() => gymProfileEquipmentOptions(api.getExerciseFilterOptions().equipment), [api]);
+  // The profile's own Equipment stays listed, so a tag no Exercise lists any more can still be removed.
+  const equipmentOptions = useMemo(
+    () => [...new Set([...gymProfileEquipmentOptions(api.getExerciseFilterOptions().equipment), ...initial.equipment])],
+    [api, initial.equipment],
+  );
   const [name, setName] = useState(initial.name);
   const [equipment, setEquipment] = useState(initial.equipment);
   const [barbell, setBarbell] = useState(show(initial.barbellKg, unit));

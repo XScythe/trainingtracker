@@ -1,0 +1,348 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import EditExerciseRoute from "../app/exercises/edit/[id]";
+import NewCustomExerciseRoute from "../app/exercises/new";
+import { AppDataProvider } from "../src/components/AppDataProvider";
+import { ExerciseDetailScreen } from "../src/components/ExerciseDetailScreen";
+import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
+import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
+import { openTestDatabase } from "../src/data/testing";
+import { presetSettings } from "../src/domain/gym-profile";
+
+const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn() };
+const mockRoute = { id: "squat" };
+const mockPickPhoto = jest.fn<Promise<string | null>, []>();
+
+jest.mock("expo-router", () => {
+  const { Pressable } = jest.requireActual("react-native");
+  return {
+    Link: ({ children }: { children: React.ReactElement }) => <Pressable>{children}</Pressable>,
+    useFocusEffect: () => undefined,
+    useLocalSearchParams: () => mockRoute,
+    useRouter: () => mockRouter,
+  };
+});
+jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: () => mockPickPhoto() }));
+jest.setTimeout(60000);
+
+const exercise = (id: string, name: string, equipment: string, primaryMuscles: string[]): BundledExercise => ({
+  id,
+  name,
+  equipment,
+  level: null,
+  category: "strength",
+  primaryMuscles,
+  secondaryMuscles: [],
+  instructions: ["Move."],
+  movementPattern: "squat",
+  equipmentCategories: [],
+  loadType: "external",
+  unilateral: false,
+  cues: ["Brace"],
+});
+
+let api: AppDataApi;
+beforeEach(() => {
+  api = createAppDataApi(openTestDatabase(), [
+    exercise("squat", "Barbell Squat", "barbell", ["quadriceps"]),
+    exercise("hack", "Hack Squat", "machine", ["quadriceps"]),
+    exercise("goblet", "Goblet Squat", "kettlebells", ["quadriceps"]),
+  ]);
+  jest.clearAllMocks();
+});
+const wrap = (ui: React.ReactElement) => render(<AppDataProvider api={api}>{ui}</AppDataProvider>);
+
+describe("Excluded Exercises on screen", () => {
+  it("are excluded from the detail screen and no longer offered as Alternatives", async () => {
+    await wrap(<ExerciseDetailScreen exerciseId="hack" />);
+    await fireEvent.press(screen.getByRole("button", { name: "Exclude" }));
+    expect(screen.getByText("Excluded: never offered as an Alternative.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+
+    await screen.unmount();
+    await wrap(<ExerciseDetailScreen exerciseId="squat" />);
+    expect(screen.queryByLabelText("Alternative Hack Squat")).toBeNull();
+    expect(screen.getAllByLabelText("Alternative Goblet Squat").length).toBeGreaterThan(0);
+  });
+
+  it("are listed by the excluded filter in the library and restored from it", async () => {
+    api.excludeExercise("hack");
+    await wrap(<ExerciseLibraryScreen />);
+    expect(screen.queryByText("Hack Squat")).toBeNull();
+
+    await fireEvent(screen.getByLabelText("Show Excluded Exercises"), "valueChange", true);
+    expect(screen.getByText("Hack Squat")).toBeTruthy();
+    expect(screen.queryByText("Barbell Squat")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Restore Hack Squat" }));
+    expect(screen.queryByText("Hack Squat")).toBeNull();
+
+    await fireEvent(screen.getByLabelText("Show Excluded Exercises"), "valueChange", false);
+    expect(screen.getByText("Hack Squat")).toBeTruthy();
+    expect(api.getExercise("hack")?.excluded).toBe(false);
+  });
+
+  it("are listed for restore even when the active Gym Profile lacks their Equipment", async () => {
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const landmine = api.createCustomExercise({
+      name: "Landmine Squat",
+      movementPattern: "squat",
+      primaryMuscles: ["quadriceps"],
+      secondaryMuscles: [],
+      equipment: "landmine",
+      requiredEquipment: ["landmine"],
+      loadType: "external",
+      unilateral: false,
+      notes: "",
+      photoUri: null,
+    });
+    api.excludeExercise("hack");
+    api.excludeExercise(landmine.id);
+    await wrap(<ExerciseLibraryScreen />);
+    expect(screen.queryByText("Hack Squat")).toBeNull();
+
+    await fireEvent(screen.getByLabelText("Show Excluded Exercises"), "valueChange", true);
+    expect(screen.getByLabelText("Show all exercises").props.value).toBe(false);
+    expect(screen.getByText("2 excluded exercises")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Restore Hack Squat" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Restore Landmine Squat" }));
+    expect(screen.getByText("No exercises match.")).toBeTruthy();
+    expect(api.listExercises({ excluded: true })).toEqual([]);
+  });
+});
+
+describe("library filters on screen", () => {
+  const rerender = () =>
+    screen.rerender(
+      <AppDataProvider api={api}>
+        <ExerciseLibraryScreen />
+      </AppDataProvider>,
+    );
+  const custom = (equipment: string, primaryMuscles: string[]) =>
+    api.createCustomExercise({
+      name: "Band Row",
+      movementPattern: "horizontal pull",
+      primaryMuscles,
+      secondaryMuscles: [],
+      equipment,
+      requiredEquipment: [equipment],
+      loadType: "external",
+      unilateral: false,
+      notes: "",
+      photoUri: null,
+    });
+
+  it("stop filtering by an Equipment value no Exercise lists any more", async () => {
+    const created = custom("pull-up bar", ["quadriceps"]);
+    await wrap(<ExerciseLibraryScreen />);
+    await fireEvent.press(screen.getByLabelText("Equipment pull-up bar"));
+    expect(screen.getByText("1 exercises")).toBeTruthy();
+
+    api.updateExercise(created.id, { ...api.getExercise(created.id)!, equipment: "bands", requiredEquipment: ["bands"] });
+    await rerender();
+    expect(screen.queryByLabelText("Equipment pull-up bar")).toBeNull();
+    expect(screen.getByText("4 exercises")).toBeTruthy();
+  });
+
+  it("stop filtering by a muscle no Exercise works any more", async () => {
+    const created = custom("bands", ["lats"]);
+    await wrap(<ExerciseLibraryScreen />);
+    await fireEvent.press(screen.getByLabelText("Muscle lats"));
+    expect(screen.getByText("1 exercises")).toBeTruthy();
+
+    api.updateExercise(created.id, { ...api.getExercise(created.id)!, primaryMuscles: ["quadriceps"] });
+    await rerender();
+    expect(screen.queryByLabelText("Muscle lats")).toBeNull();
+    expect(screen.getByText("4 exercises")).toBeTruthy();
+  });
+
+  it("stay cleared when the value comes back", async () => {
+    const created = custom("pull-up bar", ["quadriceps"]);
+    await wrap(<ExerciseLibraryScreen />);
+    await fireEvent.press(screen.getByLabelText("Equipment pull-up bar"));
+    api.updateExercise(created.id, { ...api.getExercise(created.id)!, equipment: "bands", requiredEquipment: ["bands"] });
+    await rerender();
+    api.updateExercise(created.id, { ...api.getExercise(created.id)!, equipment: "pull-up bar", requiredEquipment: ["pull-up bar"] });
+    await rerender();
+    expect(screen.getByText("4 exercises")).toBeTruthy();
+    expect(screen.getByLabelText("Equipment pull-up bar").props.accessibilityState).toEqual({ selected: false });
+  });
+});
+
+describe("Custom Exercises on screen", () => {
+  it("are created with name, Movement Pattern, muscles, Equipment, Load Type, notes and photo", async () => {
+    mockPickPhoto.mockResolvedValue("file:///documents/exercise-photos/sled.jpg");
+    await wrap(<NewCustomExerciseRoute />);
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Sled Push");
+    await fireEvent.press(screen.getByLabelText("Movement pattern carry"));
+    await fireEvent.press(screen.getByLabelText("Primary muscles quadriceps"));
+    await fireEvent.press(screen.getByLabelText("Equipment pull-up bar"));
+    await fireEvent.press(screen.getByLabelText("Load type Distance"));
+    await fireEvent(screen.getByLabelText("Unilateral"), "valueChange", true);
+    await fireEvent.changeText(screen.getByLabelText("Notes"), "Turf lane");
+    await fireEvent.press(screen.getByRole("button", { name: "Add photo" }));
+    expect(await screen.findByLabelText("Exercise photo")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Create Custom Exercise" }));
+
+    const [created] = api.listExercises({ search: "sled" });
+    expect(created).toMatchObject({
+      name: "Sled Push",
+      movementPattern: "carry",
+      primaryMuscles: ["quadriceps"],
+      equipment: "pull-up bar",
+      requiredEquipment: ["pull-up bar"],
+      loadType: "distance",
+      unilateral: true,
+      notes: "Turf lane",
+      photoUri: "file:///documents/exercise-photos/sled.jpg",
+      custom: true,
+    });
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: created.id } });
+  });
+
+  it("need a name and a primary muscle", async () => {
+    await wrap(<NewCustomExerciseRoute />);
+    await fireEvent.press(screen.getByRole("button", { name: "Create Custom Exercise" }));
+    expect(screen.getByText("Needs a name and a primary muscle.")).toBeTruthy();
+    expect(api.listExercises()).toHaveLength(3);
+  });
+
+  it("show as custom in the library and in Alternatives, and edit their photo", async () => {
+    const created = api.createCustomExercise({
+      name: "Belt Squat",
+      movementPattern: "squat",
+      primaryMuscles: ["quadriceps"],
+      secondaryMuscles: [],
+      equipment: "machine",
+      requiredEquipment: ["machine"],
+      loadType: "external",
+      unilateral: false,
+      notes: "Pin 4",
+      photoUri: "file:///belt.jpg",
+    });
+    await wrap(<ExerciseLibraryScreen />);
+    expect(screen.getByText("quadriceps · machine · custom")).toBeTruthy();
+    await screen.unmount();
+
+    await wrap(<ExerciseDetailScreen exerciseId="squat" />);
+    expect(screen.getAllByLabelText("Alternative Belt Squat").length).toBeGreaterThan(0);
+    await screen.unmount();
+
+    await wrap(<ExerciseDetailScreen exerciseId={created.id} />);
+    expect(screen.getByText("Custom Exercise")).toBeTruthy();
+    expect(screen.getByText("Pin 4")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reset to original" })).toBeNull();
+    await screen.unmount();
+
+    mockRoute.id = created.id;
+    await wrap(<EditExerciseRoute />);
+    await fireEvent.press(screen.getByRole("button", { name: "Remove photo" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(api.getExercise(created.id)?.photoUri).toBeNull();
+    expect(mockRouter.back).toHaveBeenCalled();
+  });
+});
+
+describe("edits to a bundled Exercise on screen", () => {
+  it("are saved as overrides and reset to the original from the detail screen", async () => {
+    mockRoute.id = "squat";
+    await wrap(<EditExerciseRoute />);
+    expect(screen.queryByRole("button", { name: "Add photo" })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Name"), "High-Bar Squat");
+    await fireEvent.press(screen.getByLabelText("Equipment machine"));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(api.getExercise("squat")).toMatchObject({
+      name: "High-Bar Squat",
+      equipment: "machine",
+      requiredEquipment: ["machine"],
+      overridden: true,
+    });
+    await screen.unmount();
+
+    await wrap(<ExerciseDetailScreen exerciseId="squat" />);
+    expect(screen.getByText("Bundled Exercise, edited by you")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Reset to original" }));
+    expect(screen.getByText("Barbell Squat")).toBeTruthy();
+    expect(screen.getByText("Bundled Exercise")).toBeTruthy();
+    expect(api.getExercise("squat")?.overridden).toBe(false);
+  });
+
+  it("show the Equipment it needs, so an implicit pull-up bar can be cleared", async () => {
+    api = createAppDataApi(openTestDatabase(), [
+      {
+        ...exercise("scapular", "Scapular Pull-Up", "body only", ["lats"]),
+        equipment: null,
+        equipmentCategories: ["bodyweight", "pull-up bar"],
+      },
+    ]);
+    mockRoute.id = "scapular";
+    await wrap(<EditExerciseRoute />);
+    expect(screen.getByLabelText("Equipment none").props.accessibilityState).toEqual({ checked: true });
+    expect(screen.getByLabelText("Equipment needed pull-up bar").props.accessibilityState).toEqual({ checked: true });
+    await fireEvent.press(screen.getByLabelText("Equipment needed pull-up bar"));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(api.getExercise("scapular")).toMatchObject({ equipment: null, requiredEquipment: [], overridden: true });
+  });
+
+  it("keep the bench when the listed bar is switched, and need any one of several selected bars", async () => {
+    api = createAppDataApi(openTestDatabase(), [
+      { ...exercise("incline", "Incline Curl", "barbell", ["biceps"]), equipmentCategories: ["barbell", "other"] },
+      exercise("ez", "EZ Curl", "e-z curl bar", ["biceps"]),
+    ]);
+    mockRoute.id = "incline";
+    await wrap(<EditExerciseRoute />);
+    await fireEvent.press(screen.getByLabelText("Equipment e-z curl bar"));
+    expect(screen.getByLabelText("Equipment needed other").props.accessibilityState).toEqual({ checked: true });
+    expect(screen.getByLabelText("Equipment needed barbell").props.accessibilityState).toEqual({ checked: false });
+    await fireEvent.press(screen.getByLabelText("Equipment needed barbell"));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(api.getExercise("incline")).toMatchObject({
+      equipment: "e-z curl bar",
+      requiredEquipment: ["barbell", "e-z curl bar", "other"],
+    });
+  });
+
+  it("keep what it needs when the listed Equipment is reselected, even a requirement cleared earlier", async () => {
+    api = createAppDataApi(openTestDatabase(), [
+      { ...exercise("assisted", "Band-Assisted Pull-Up", "other", ["lats"]), equipmentCategories: ["band", "pull-up bar"] },
+      exercise("bands", "Band Pull-Apart", "bands", ["shoulders"]),
+    ]);
+    mockRoute.id = "assisted";
+    await wrap(<EditExerciseRoute />);
+    await fireEvent.press(screen.getByLabelText("Equipment other"));
+    expect(screen.getByLabelText("Equipment needed other").props.accessibilityState).toEqual({ checked: false });
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(api.getExercise("assisted")).toMatchObject({ equipment: "other", requiredEquipment: ["bands", "pull-up bar"] });
+    await screen.unmount();
+
+    api.updateExercise("assisted", { ...api.getExercise("assisted")!, requiredEquipment: [] });
+    await wrap(<EditExerciseRoute />);
+    await fireEvent.press(screen.getByLabelText("Equipment other"));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(api.getExercise("assisted")).toMatchObject({ equipment: "other", requiredEquipment: [] });
+  });
+
+  it("keep requirements the library no longer offers visible and removable", async () => {
+    const created = api.createCustomExercise({
+      name: "Sled Drag",
+      movementPattern: "carry",
+      primaryMuscles: ["quadriceps"],
+      secondaryMuscles: [],
+      equipment: null,
+      requiredEquipment: ["sled"],
+      loadType: "distance",
+      unilateral: false,
+      notes: "",
+      photoUri: null,
+    });
+    mockRoute.id = created.id;
+    await wrap(<EditExerciseRoute />);
+    await fireEvent.press(screen.getByLabelText("Equipment needed sled"));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(api.getExercise(created.id)?.requiredEquipment).toEqual([]);
+  });
+
+  it("reports an unknown Exercise", async () => {
+    mockRoute.id = "nope";
+    await wrap(<EditExerciseRoute />);
+    expect(screen.getByText("Exercise not found.")).toBeTruthy();
+  });
+});

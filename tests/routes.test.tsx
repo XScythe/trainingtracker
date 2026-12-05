@@ -17,6 +17,7 @@ jest.mock("expo-router", () => {
     Link: ({ children }: { children: unknown }) => <Pressable>{children as never}</Pressable>,
     Stack: () => <T>Stack</T>,
     useLocalSearchParams: () => ({ id: "squat" }),
+    useFocusEffect: () => undefined,
   };
 });
 jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => mockMigrations.current }));

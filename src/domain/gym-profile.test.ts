@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { achievableLoads, nextLoadAbove, presetSettings, supportsExercise, type GymProfileSettings } from "./gym-profile";
+import { achievableLoads, nextLoadAbove, presetSettings, type GymProfileSettings } from "./gym-profile";
 
 const base: GymProfileSettings = { ...presetSettings("blank"), equipment: ["barbell", "dumbbell", "machine"] };
 
@@ -50,15 +50,6 @@ describe("achievableLoads", () => {
     const profile = { ...base, plates: [{ weightKg: 2.5, pairs: 2 }] };
     expect(nextLoadAbove(profile, 25, "barbell")).toBe(30);
     expect(nextLoadAbove(profile, 30, "barbell")).toBeNull();
-  });
-});
-
-describe("supportsExercise", () => {
-  it("needs the Exercise's Equipment, or none", () => {
-    const profile = presetSettings("home-dumbbells");
-    expect(supportsExercise(profile, { equipment: "dumbbell" })).toBe(true);
-    expect(supportsExercise(profile, { equipment: "barbell" })).toBe(false);
-    expect(supportsExercise(profile, { equipment: null })).toBe(true);
   });
 });
 

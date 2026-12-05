@@ -74,6 +74,52 @@ describe("alternativesFor", () => {
     expect(samePattern.map((e) => e.id)).toEqual(["dumbbell bench"]);
     expect(sameMuscles.map((e) => e.id)).toEqual(["dumbbell bench", "fly", "incline barbell"]);
   });
+  describe("Excluded Exercises", () => {
+    const excludedDb = { ...dbBench, excluded: true };
+    const excludedMachine = { ...machinePress, id: "custom machine press", excluded: true };
+    const withExcluded = [...library, excludedDb, excludedMachine];
+
+    it("are never offered, in Same Pattern or Same Muscles", () => {
+      const { samePattern, sameMuscles } = alternativesFor(bench, withExcluded, everything);
+      const offered = [...samePattern, ...sameMuscles].map((e) => e.id);
+      expect(offered).not.toContain("custom machine press");
+      expect(samePattern.map((e) => e.id)).toEqual(["dumbbell bench", "machine press", "push-up"]);
+      expect(sameMuscles.filter((e) => e.excluded)).toEqual([]);
+      expect(alternativesFor(bench, [excludedDb], everything)).toEqual({ samePattern: [], sameMuscles: [] });
+    });
+
+    it("still have their own Alternatives", () => {
+      expect(alternativesFor(excludedDb, withExcluded, everything)).toEqual(alternativesFor(dbBench, library, everything));
+      expect(alternativesFor(excludedDb, withExcluded, everything).samePattern.map((e) => e.id)).toEqual([
+        "barbell bench",
+        "machine press",
+        "incline barbell",
+        "push-up",
+      ]);
+    });
+  });
+
+  describe("an explicit Equipment requirement", () => {
+    it("decides over the enrichment it was edited from", () => {
+      const scapular = ex("scapular", { equipment: null, equipmentCategories: ["bodyweight", "pull-up bar"], requiredEquipment: [] });
+      expect(alternativesFor(bench, [scapular], { equipment: ["body only"] }).sameMuscles).toEqual([scapular]);
+    });
+
+    it("needs every required tag, so a band-assisted pull-up needs bands and the bar", () => {
+      const assisted = ex("assisted", { equipment: "bands", requiredEquipment: ["bands", "pull-up bar"] });
+      expect(alternativesFor(bench, [assisted], { equipment: ["bands"] }).sameMuscles).toEqual([]);
+      expect(alternativesFor(bench, [assisted], { equipment: ["pull-up bar"] }).sameMuscles).toEqual([]);
+      expect(alternativesFor(bench, [assisted], { equipment: ["bands", "pull-up bar"] }).sameMuscles).toEqual([assisted]);
+    });
+
+    it("keeps the bench when the bar is switched", () => {
+      const incline = ex("incline curl", { equipment: "e-z curl bar", requiredEquipment: ["e-z curl bar", "other"] });
+      expect(alternativesFor(bench, [incline], { equipment: ["e-z curl bar"] }).sameMuscles).toEqual([]);
+      expect(alternativesFor(bench, [incline], { equipment: ["barbell", "other"] }).sameMuscles).toEqual([]);
+      expect(alternativesFor(bench, [incline], { equipment: ["e-z curl bar", "other"] }).sameMuscles).toEqual([incline]);
+    });
+  });
+
   it("returns empty lists when nothing matches", () => {
     expect(alternativesFor(squat, [squat], everything)).toEqual({ samePattern: [], sameMuscles: [] });
   });
