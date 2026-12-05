@@ -120,7 +120,7 @@ const applySql = (db: Database, sql: string) => {
   }
 };
 
-const runtimeMappingProblems = (drizzleDir: string, entries: { tag: string }[]): string[] => {
+const runtimeMappingProblems = (drizzleDir: string, entries: { idx: number; tag: string }[]): string[] => {
   const file = path.join(drizzleDir, "migrations.js");
   if (!fs.existsSync(file)) return ["migrations.js is missing"];
   const source = fs.readFileSync(file, "utf8");
@@ -133,24 +133,30 @@ const runtimeMappingProblems = (drizzleDir: string, entries: { tag: string }[]):
     if (key) mapped.set(key, value ?? key);
   }
   const problems: string[] = [];
-  entries.forEach((entry, index) => {
-    const key = `m${String(index).padStart(4, "0")}`;
+  const keys = new Set<string>();
+  for (const entry of entries) {
+    const key = `m${String(entry.idx).padStart(4, "0")}`;
+    keys.add(key);
     const identifier = mapped.get(key);
-    if (identifier === undefined) return void problems.push(`migrations.js has no ${key} for journal entry ${entry.tag}`);
+    if (identifier === undefined) {
+      problems.push(`migrations.js has no ${key} for journal entry ${entry.tag}`);
+      continue;
+    }
     const target = imports.get(identifier);
     if (path.posix.normalize(target ?? "") !== `${entry.tag}.sql`) {
       problems.push(`migrations.js maps ${key} to ${target ?? "nothing"}, expected ./${entry.tag}.sql`);
     }
-  });
+  }
   for (const key of mapped.keys()) {
-    if (!/^m\d{4}$/.test(key) || Number(key.slice(1)) >= entries.length)
-      problems.push(`migrations.js maps ${key}, which has no journal entry`);
+    if (!keys.has(key)) problems.push(`migrations.js maps ${key}, which has no journal entry`);
   }
   return problems;
 };
 
 export const schemaFromJournal = (drizzleDir: string): string[] => {
-  const journal = JSON.parse(fs.readFileSync(path.join(drizzleDir, "meta/_journal.json"), "utf8")) as { entries: { tag: string }[] };
+  const journal = JSON.parse(fs.readFileSync(path.join(drizzleDir, "meta/_journal.json"), "utf8")) as {
+    entries: { idx: number; tag: string }[];
+  };
   const problems = runtimeMappingProblems(drizzleDir, journal.entries);
   if (problems.length > 0) throw new Error(problems.join("; "));
   const db = new Database(":memory:");

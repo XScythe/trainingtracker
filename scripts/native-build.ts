@@ -75,7 +75,6 @@ const buildRevision = (head: string, explicitBase: string | undefined): number =
     `native build: ${[...(depsChanged ? ["package.json dependencies"] : []), ...native].join(", ")} changed; running Gradle release build in an isolated checkout of ${head}`,
   );
 
-  const root = git("rev-parse", "--show-toplevel").stdout.trim();
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "native-build-"));
   const checkout = path.join(scratch, "checkout");
   try {
@@ -84,21 +83,12 @@ const buildRevision = (head: string, explicitBase: string | undefined): number =
       console.error(add.stderr);
       return 1;
     }
-    const installedTreeDiffers = ["package.json", "bun.lock"].some((file) => {
-      const installed = path.join(root, file);
-      return show(head, file) !== (fs.existsSync(installed) ? fs.readFileSync(installed, "utf8") : "");
+    const install = spawnSync("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], {
+      stdio: "inherit",
+      cwd: checkout,
+      env: gitEnv(),
     });
-    if (installedTreeDiffers) {
-      const install = spawnSync("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], {
-        stdio: "inherit",
-        cwd: checkout,
-        env: gitEnv(),
-      });
-      if (install.status !== 0) return 1;
-    } else {
-      const modules = path.join(root, "node_modules");
-      if (fs.existsSync(modules)) fs.symlinkSync(modules, path.join(checkout, "node_modules"));
-    }
+    if (install.status !== 0) return 1;
     for (const [cmd, args, cwd] of buildSteps) {
       if (spawnSync(cmd, args, { stdio: "inherit", cwd: path.join(checkout, cwd ?? ""), env: gitEnv() }).status !== 0) return 1;
     }

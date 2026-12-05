@@ -130,12 +130,12 @@ describe("native build CLI", () => {
   });
 });
 
-describe("dependencies of the built revision", () => {
-  const bump = (d: string) => {
-    fs.writeFileSync(path.join(d, "package.json"), pkg({ a: "1", b: "3" }));
-    fs.writeFileSync(path.join(d, "bun.lock"), "native-module@2.0.0\n");
-  };
+const bump = (d: string) => {
+  fs.writeFileSync(path.join(d, "package.json"), pkg({ a: "1", b: "3" }));
+  fs.writeFileSync(path.join(d, "bun.lock"), "native-module@2.0.0\n");
+};
 
+describe("dependencies of the built revision", () => {
   test("a revision whose lockfile differs is built with its own dependencies", () => {
     const repo = makeRepo();
     commit(repo, () => bump(repo.dir));
@@ -148,13 +148,18 @@ describe("dependencies of the built revision", () => {
     expect(fs.readFileSync(path.join(repo.dir, "node_modules/locked.txt"), "utf8")).toBe("native-module@1.0.0\n");
   });
 
-  test("a revision with the installed lockfile reuses the installed dependencies", () => {
+  test("a revision whose files match the checkout is still built from a fresh install, not a stale node_modules", () => {
     const repo = makeRepo();
+    bump(repo.dir);
+    git(repo.dir, "add", "-A");
+    git(repo.dir, "commit", "-qm", "bump native module");
+    // node_modules still holds the previous install although package.json and bun.lock match HEAD.
+    expect(fs.readFileSync(path.join(repo.dir, "node_modules/locked.txt"), "utf8")).toBe("native-module@1.0.0\n");
     commit(repo, () => fs.writeFileSync(path.join(repo.dir, "app.json"), '{"expo":{"version":"2"}}\n'));
-    decide(repo);
+    expect(decide(repo).status).toBe(0);
     const log = fs.readFileSync(path.join(repo.dir, "gradle.log"), "utf8");
-    expect(log).toContain("prebuild sees native-module@1.0.0");
-    expect(log).not.toContain("install");
+    expect(log).toContain("prebuild sees native-module@2.0.0");
+    expect(log).not.toContain("native-module@1.0.0");
   });
 });
 
@@ -209,6 +214,36 @@ describe("the active pre-push hook", () => {
     fs.writeFileSync(path.join(repo.dir, "bun.lock"), "native-module@2.0.0\n");
     git(repo.dir, "commit", "-qam", "bump native module");
     git(repo.dir, "checkout", "-q", "main");
+
+    const real = fs.readFileSync(path.resolve(__dirname, "../../lefthook.yml"), "utf8");
+    const nativeJob = real.slice(real.indexOf("- name: native build")).replace("bun scripts/native-build.ts", `${process.execPath} ${cli}`);
+    fs.writeFileSync(path.join(repo.dir, "lefthook.yml"), `pre-push:\n  jobs:\n    ${nativeJob}`);
+    git(repo.dir, "add", "-A");
+    git(repo.dir, "commit", "-qm", "hook");
+    execFileSync(path.resolve(__dirname, "../../node_modules/.bin/lefthook"), ["install"], { cwd: repo.dir, env: isolatedEnv });
+
+    const log = path.join(repo.dir, "gradle.log");
+    const push = spawnSync("git", ["push", "origin", "native"], {
+      cwd: repo.dir,
+      encoding: "utf8",
+      env: { ...isolatedEnv, FAKE_LOG: log, PATH: `${repo.bin}:${process.env.PATH}` },
+    });
+    expect(push.status).toBe(0);
+    expect(fs.readFileSync(log, "utf8")).toContain("prebuild sees native-module@2.0.0");
+  }, 60_000);
+
+  test("a pushed branch whose lockfile matches the checkout is built from a fresh install, not the stale node_modules", () => {
+    const repo = makeRepo();
+    bump(repo.dir);
+    git(repo.dir, "commit", "-qam", "bump native module");
+    const remote = fs.mkdtempSync(path.join(os.tmpdir(), "native-remote-"));
+    git(remote, "init", "-q", "--bare", "-b", "main");
+    git(repo.dir, "remote", "add", "origin", remote);
+    git(repo.dir, "push", "-q", "origin", "main");
+    git(repo.dir, "fetch", "-q", "origin");
+    git(repo.dir, "checkout", "-q", "-b", "native");
+    fs.writeFileSync(path.join(repo.dir, "app.json"), '{"expo":{"version":"2"}}\n');
+    git(repo.dir, "commit", "-qam", "native change");
 
     const real = fs.readFileSync(path.resolve(__dirname, "../../lefthook.yml"), "utf8");
     const nativeJob = real.slice(real.indexOf("- name: native build")).replace("bun scripts/native-build.ts", `${process.execPath} ${cli}`);

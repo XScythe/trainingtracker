@@ -19,7 +19,8 @@ const makeProject = () => {
   return dir;
 };
 
-const runCli = (dir: string) => spawnSync("bun", [cli], { cwd: dir, encoding: "utf8" });
+const runCli = (dir: string, tmp?: string) =>
+  spawnSync("bun", [cli], { cwd: dir, encoding: "utf8", env: tmp ? { ...process.env, TMPDIR: tmp } : process.env });
 
 const sqlFiles = (dir: string) => fs.readdirSync(path.join(dir, "drizzle")).filter((f) => f.endsWith(".sql"));
 
@@ -80,6 +81,15 @@ describe("runtime migration mapping", () => {
     expect(() => schemaFromJournal(path.join(dir, "drizzle"))).toThrow(/maps m000/);
   });
 
+  test.each([0, 1])("changing the idx of journal entry %i is an error", (position) => {
+    const dir = makeProject();
+    const file = path.join(dir, "drizzle/meta/_journal.json");
+    const journal = JSON.parse(fs.readFileSync(file, "utf8"));
+    journal.entries[position].idx = 7;
+    fs.writeFileSync(file, JSON.stringify(journal));
+    expect(() => schemaFromJournal(path.join(dir, "drizzle"))).toThrow(/m0007|idx/);
+  });
+
   test("a mapping for a migration that is not journaled is an error", () => {
     const dir = editMapping((source) => source.replace(/(\s*)\}\s*\}\s*$/, ",\n m0099$1}\n}"));
     expect(() => schemaFromJournal(path.join(dir, "drizzle"))).toThrow(/m0099/);
@@ -87,16 +97,14 @@ describe("runtime migration mapping", () => {
 });
 
 describe("scratch trees", () => {
-  const scratchDirs = () => fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith("drizzle-check-"));
-
   test("a failed check leaves no generated files in the project or the temp directory", () => {
     const dir = makeProject();
     const before = fs.readdirSync(dir).sort();
-    const tmpBefore = scratchDirs();
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "migrations-cli-tmp-"));
     for (const f of sqlFiles(dir)) fs.writeFileSync(path.join(dir, "drizzle", f), "-- nothing\n");
-    expect(runCli(dir).status).toBe(1);
+    expect(runCli(dir, tmp).status).toBe(1);
     expect(fs.readdirSync(dir).sort()).toEqual(before);
-    expect(scratchDirs()).toEqual(tmpBefore);
+    expect(fs.readdirSync(tmp).filter((name) => name.startsWith("drizzle-check-"))).toEqual([]);
   }, 60_000);
 
   test("scratch trees are created outside the project", () => {
@@ -112,7 +120,7 @@ describe("schema semantics", () => {
     fs.writeFileSync(path.join(dir, "drizzle", "0001_extra.sql"), extra);
     const journalFile = path.join(dir, "drizzle/meta/_journal.json");
     const journal = JSON.parse(fs.readFileSync(journalFile, "utf8"));
-    journal.entries.push({ idx: 1, version: "6", when: 1, tag: "0001_extra", breakpoints: true });
+    journal.entries.push({ idx: journal.entries.length, version: "6", when: 1, tag: "0001_extra", breakpoints: true });
     fs.writeFileSync(journalFile, JSON.stringify(journal));
     const key = `m${String(journal.entries.length - 1).padStart(4, "0")}`;
     const mapping = path.join(dir, "drizzle/migrations.js");
