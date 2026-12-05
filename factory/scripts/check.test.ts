@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { checkEnv, queueCommand } from "../../scripts/check";
+import { bundleNeeded, checkEnv, queueCommand } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -141,5 +141,22 @@ describe("queueCommand", () => {
     ["a machine without flock", [], {}, false],
   ])("%s runs straight away", (_name, args, env, hasFlock) => {
     expect(queueCommand(args, env, hasFlock)).toBeNull();
+  });
+});
+
+describe("bundleNeeded", () => {
+  const pr = { GITHUB_REF: "refs/pull/1/merge" };
+  test("factory, docs, workflow and Maestro changes skip the bundle", () => {
+    expect(bundleNeeded(["factory/scripts/lib.ts", "docs/adr/0001-x.md", ".github/workflows/check.yml", ".maestro/home.yaml"], pr)).toBe(
+      false,
+    );
+  });
+  test("any app, source, script or dependency change builds it", () => {
+    for (const file of ["app/index.tsx", "src/domain/units.ts", "package.json", "bun.lock", "scripts/check-bundle.ts", "metro.config.js"])
+      expect(bundleNeeded(["docs/x.md", file], pr)).toBe(true);
+  });
+  test("no detected changes, or main in CI, builds it", () => {
+    expect(bundleNeeded([], pr)).toBe(true);
+    expect(bundleNeeded(["docs/x.md"], { GITHUB_REF: "refs/heads/main" })).toBe(true);
   });
 });

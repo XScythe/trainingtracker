@@ -5,6 +5,7 @@
     "tests/**/*.test.{ts,tsx}",
     "src/**/*.test.{ts,tsx}",
     "scripts/*.{ts,js}",
+    "scripts/ci/*.ts",
     "factory/scripts/*.ts",
     // Loaded by the T3 Code workflow runner, not imported.
     "factory/workflows/*.ts",

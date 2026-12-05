@@ -43,7 +43,7 @@ const gitLines = (...args: string[]) => {
   return r.status === 0 ? r.stdout.split("\n").filter(Boolean) : [];
 };
 
-const changedFiles = () => {
+const changedFiles = (): string[] => {
   const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
   const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
   return [
@@ -53,6 +53,15 @@ const changedFiles = () => {
     ]),
   ];
 };
+
+// Files that never reach the Android bundle. A full check whose changes are all of these skips the bundle step (about
+// two minutes); anything else, no detected changes, or main in CI builds it.
+const OUTSIDE_BUNDLE = /^(factory\/|docs\/|\.github\/|\.maestro\/|\.claude\/)|\.md$/;
+
+export const bundleNeeded = (files: string[], env: Record<string, string | undefined> = process.env): boolean =>
+  env.GITHUB_REF === "refs/heads/main" || files.length === 0 || !files.every((f) => OUTSIDE_BUNDLE.test(f));
+
+const fullChecksFor = (files: string[]): Check[] => (bundleNeeded(files) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle"));
 
 export const quickChecks = (files: string[]): Check[] => {
   const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
@@ -108,7 +117,7 @@ const report = (results: CheckResult[], totalMs: number): { text: string; ok: bo
 };
 
 const main = async (quick: boolean) => {
-  const checks = quick ? quickChecks(changedFiles()) : fullChecks;
+  const checks = quick ? quickChecks(changedFiles()) : fullChecksFor(changedFiles());
   const start = Date.now();
   const results = await Promise.all(checks.map(runCheck));
   const { text, ok } = report(results, Date.now() - start);
