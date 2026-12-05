@@ -31,8 +31,10 @@ const scripts = Object.fromEntries([
   ["check:bundle", "bun fake.js bundle"],
 ]);
 
+// Without GITHUB_REF: on main's CI it is refs/heads/main, which makes every full run build the bundle.
+const { GITHUB_REF: _githubRef, ...inheritedEnv } = process.env;
 const isolatedEnv = {
-  ...process.env,
+  ...inheritedEnv,
   GIT_CONFIG_GLOBAL: os.devNull,
   GIT_CONFIG_NOSYSTEM: "1",
 };
