@@ -8,7 +8,8 @@ export type FactoryConfig = {
   throttle: { dispatchEnabled: boolean; maxParallelImplementations: number; maxReviewRounds: number };
   prGuard: { maxDeletedFiles: number; maxDeletedShare: number; allowedAuthorEmails: string[] };
   autoMerge: { enabled: boolean; enableAfterCleanPrs: number; maxChangedLines: number; protectedPaths: string[] };
-  review: { lightMaxChangedLines: number; lightModel: string };
+  // `lightModel` is legacy: only tt-review v4–7 and tt-rereview v3–6 read it.
+  review: { lightMaxChangedLines: number; laterRounds: { instance: string; model: string }; lightModel: string };
   nightly: {
     scorerSampleRate: number;
     retroThresholds: { reviewRoundsPerPr: number; escalatedPrs: number; pausedRuns: number; mainCiFailures: number; dailyCostUsd?: number };

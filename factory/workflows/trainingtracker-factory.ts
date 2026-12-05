@@ -332,7 +332,7 @@ type ReviewFeatures = {
   escalationQuestions: boolean;
   /** Rounds after the first review only the rework since the last reviewed head. */
   verifyRounds: boolean;
-  /** Small PRs outside protected paths get one round on the cheaper reviewer model. */
+  /** Small PRs outside protected paths get a single review round. */
   lightReview: boolean;
   /** PRs stay drafts (no CI) through review; the run marks them ready once review is done. */
   draftUntilReviewed: boolean;
@@ -344,6 +344,11 @@ type ReviewFeatures = {
   convertToDraft: boolean;
   /** v7: a PR that conflicts with main goes to rework (merge main in, regenerate bun.lock) before CI and before merging. */
   resolveConflicts: boolean;
+  /**
+   * v8 (rereview v7): round 1, light or full, runs on the reviewer's own model and later rounds on `review.laterRounds`.
+   * Older versions keep their routing: a light round 1 on `review.lightModel`, every other round on the reviewer's model.
+   */
+  laterRoundsModel: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
@@ -479,7 +484,14 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       const reviewOptions = agentOptions(reviewSpec);
       const review = yield* agent(`review-${round}`, {
         ...reviewOptions,
-        ...(size.light ? { model: { instanceId: reviewSpec.instance, model: config.review.lightModel } } : {}),
+        ...(features.laterRoundsModel
+          ? // A config journaled before `laterRounds` existed leaves every round on the reviewer's own model.
+            round > 1 && config.review.laterRounds
+            ? { model: { instanceId: config.review.laterRounds.instance, model: config.review.laterRounds.model } }
+            : {}
+          : size.light
+            ? { model: { instanceId: reviewSpec.instance, model: config.review.lightModel } }
+            : {}),
         returns: Schema.Struct({
           verdict: Schema.Literals(["pass", "fail"]),
           findings: Schema.Array(Schema.String),
@@ -827,6 +839,7 @@ const REVIEW_V2: ReviewFeatures = {
   draftAtStart: false,
   convertToDraft: false,
   resolveConflicts: false,
+  laterRoundsModel: false,
 };
 const REVIEW_V3: ReviewFeatures = {
   bodyCheck: true,
@@ -839,6 +852,7 @@ const REVIEW_V3: ReviewFeatures = {
   draftAtStart: false,
   convertToDraft: false,
   resolveConflicts: false,
+  laterRoundsModel: false,
 };
 const REVIEW_V4: ReviewFeatures = {
   bodyCheck: true,
@@ -851,22 +865,26 @@ const REVIEW_V4: ReviewFeatures = {
   draftAtStart: false,
   convertToDraft: false,
   resolveConflicts: false,
+  laterRoundsModel: false,
 };
 const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true, convertToDraft: false, resolveConflicts: false };
 const REVIEW_V6: ReviewFeatures = { ...REVIEW_V5, draftAtStart: true };
 const REVIEW_V7: ReviewFeatures = { ...REVIEW_V5, convertToDraft: true, resolveConflicts: true };
+const REVIEW_V8: ReviewFeatures = { ...REVIEW_V7, laterRoundsModel: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
 reviewWorkflow(5, REVIEW_V5, false);
 reviewWorkflow(6, REVIEW_V6, false);
-reviewWorkflow(7, REVIEW_V7, true);
+reviewWorkflow(7, REVIEW_V7, false);
+reviewWorkflow(8, REVIEW_V8, true);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
 rereviewWorkflow(4, REVIEW_V5);
 rereviewWorkflow(5, REVIEW_V6);
 rereviewWorkflow(6, REVIEW_V7);
+rereviewWorkflow(7, REVIEW_V8);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
