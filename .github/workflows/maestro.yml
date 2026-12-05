@@ -9,6 +9,7 @@ on:
       - "bun.lock"
       - "app.json"
       - "assets/**"
+      - "scripts/ci/native-key.sh"
       - ".github/workflows/maestro.yml"
   schedule:
     - cron: "17 3 * * 1"
@@ -51,11 +52,7 @@ jobs:
       # The APK's native code and bundled images: when both match a cached APK, only the JS bundle is rebuilt.
       - name: Native key
         id: native
-        run: |
-          fingerprint=$(node node_modules/@expo/fingerprint/bin/cli.js fingerprint:generate --platform android | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).hash')
-          media=$(git ls-files -s | grep -E '\.(png|jpe?g|webp|gif|ttf|otf)$' | sha256sum | cut -c1-16)
-          echo "fingerprint=${fingerprint}" >> "$GITHUB_OUTPUT"
-          echo "key=journey-apk-v1-${fingerprint}-${media}" >> "$GITHUB_OUTPUT"
+        run: scripts/ci/native-key.sh >> "$GITHUB_OUTPUT"
       - name: Cached APK
         id: apk
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -73,7 +70,7 @@ jobs:
             ~/.gradle/caches/transforms-*
             ~/.gradle/caches/jars-*
             ~/.gradle/wrapper/dists
-          key: gradle-v2-${{ steps.native.outputs.fingerprint }}
+          key: ${{ steps.native.outputs.gradle }}
           restore-keys: gradle-v2-
       - run: bunx expo prebuild --platform android --no-install
       - name: JS bundle into the cached APK
@@ -99,7 +96,7 @@ jobs:
             ~/.gradle/caches/transforms-*
             ~/.gradle/caches/jars-*
             ~/.gradle/wrapper/dists
-          key: gradle-v2-${{ steps.native.outputs.fingerprint }}
+          key: ${{ steps.native.outputs.gradle }}
       # Saved from PR runs too (36 MB): the PR's own later pushes reuse it, and main's copy serves every PR. The cache
       # janitor deletes a PR's entries when it closes.
       - name: Save APK

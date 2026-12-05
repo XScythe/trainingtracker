@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { bundleNeeded, checkEnv, queueCommand } from "../../scripts/check";
+import { bundleNeeded, checkEnv, nameStatusPaths, queueCommand } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -31,7 +31,11 @@ const scripts = Object.fromEntries([
   ["check:bundle", "bun fake.js bundle"],
 ]);
 
-const isolatedEnv = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+const isolatedEnv = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: os.devNull,
+  GIT_CONFIG_NOSYSTEM: "1",
+};
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv });
 
@@ -47,7 +51,12 @@ const makeRepo = () => {
   return dir;
 };
 
-const runCheck = (dir: string, ...args: string[]) => spawnSync("bun", [cli, ...args], { cwd: dir, encoding: "utf8", env: isolatedEnv });
+const runCheck = (dir: string, ...args: string[]) =>
+  spawnSync("bun", [cli, ...args], {
+    cwd: dir,
+    encoding: "utf8",
+    env: isolatedEnv,
+  });
 
 const checksRun = (result: { stdout: string; stderr: string }) => {
   const last = (result.stdout + result.stderr).trim().split("\n").at(-1) ?? "";
@@ -107,6 +116,64 @@ describe("check runner CLI", () => {
     expect(checksRun(runCheck(dir, "--quick"))).toContain("factory");
   }, 60_000);
 
+  test("a full run whose changes are all docs skips the bundle", () => {
+    const dir = makeRepo();
+    fs.appendFileSync(path.join(dir, "README.md"), "more\n");
+    expect(checksRun(runCheck(dir))).not.toContain("bundle");
+  }, 60_000);
+
+  // The bundle gate must see every path a change touches: a deleted bundle input and the source side of a rename count
+  // as much as the files that exist now, in the working tree and in commits since the merge base.
+  const allowed = ["factory/a.ts", "docs/a.ts", ".github/a.ts", ".maestro/a.ts", ".claude/a.ts", "notes.md"];
+  const commitOnBranch = (dir: string) => {
+    git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "change");
+  };
+
+  test.each(["worktree", "committed"])(
+    "a deleted bundle input beside a docs change builds the bundle (%s)",
+    (mode) => {
+      const dir = makeRepo();
+      fs.rmSync(path.join(dir, "a.ts"));
+      fs.appendFileSync(path.join(dir, "README.md"), "more\n");
+      if (mode === "committed") commitOnBranch(dir);
+      expect(checksRun(runCheck(dir))).toContain("bundle");
+    },
+    60_000,
+  );
+
+  test.each(allowed.flatMap((to) => ["unstaged", "staged", "committed"].map((mode) => [to, mode])))(
+    "moving a bundle input to %s builds the bundle (%s)",
+    (to, mode) => {
+      const dir = makeRepo();
+      fs.mkdirSync(path.dirname(path.join(dir, to)), { recursive: true });
+      if (mode === "unstaged") fs.renameSync(path.join(dir, "a.ts"), path.join(dir, to));
+      else git(dir, "mv", "a.ts", to);
+      if (mode === "committed") commitOnBranch(dir);
+      expect(checksRun(runCheck(dir))).toContain("bundle");
+    },
+    60_000,
+  );
+
+  test("paths Git would quote (spaces, non-ASCII) are read exactly", () => {
+    const dir = makeRepo();
+    fs.mkdirSync(path.join(dir, "docs"));
+    fs.writeFileSync(path.join(dir, "docs/my nötes.md"), "x\n");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "docs");
+    fs.appendFileSync(path.join(dir, "docs/my nötes.md"), "more\n");
+    fs.writeFileSync(path.join(dir, "docs/ünïcode new.md"), "x\n");
+    expect(checksRun(runCheck(dir))).not.toContain("bundle");
+  }, 60_000);
+
+  test("a bundle input dropped from the index but left on disk builds the bundle", () => {
+    const dir = makeRepo();
+    git(dir, "rm", "-q", "--cached", "a.ts");
+    fs.appendFileSync(path.join(dir, "README.md"), "more\n");
+    expect(checksRun(runCheck(dir))).toContain("bundle");
+  }, 60_000);
+
   test("a failing check prints capped output and the re-run command", () => {
     const dir = makeRepo();
     fs.writeFileSync(path.join(dir, "fail-jest"), "");
@@ -122,8 +189,17 @@ describe("check runner CLI", () => {
 
 describe("checkEnv", () => {
   test("drops the variables a git hook sets, so checks cannot write to the real repository", () => {
-    const env = checkEnv({ PATH: "/bin", GIT_DIR: "/repo/.git", GIT_INDEX_FILE: "/repo/.git/index", GIT_AUTHOR_NAME: "a" });
-    expect(env).toEqual({ PATH: "/bin", GIT_AUTHOR_NAME: "a", FORCE_COLOR: "0" });
+    const env = checkEnv({
+      PATH: "/bin",
+      GIT_DIR: "/repo/.git",
+      GIT_INDEX_FILE: "/repo/.git/index",
+      GIT_AUTHOR_NAME: "a",
+    });
+    expect(env).toEqual({
+      PATH: "/bin",
+      GIT_AUTHOR_NAME: "a",
+      FORCE_COLOR: "0",
+    });
   });
 });
 
@@ -158,5 +234,26 @@ describe("bundleNeeded", () => {
   test("no detected changes, or main in CI, builds it", () => {
     expect(bundleNeeded([], pr)).toBe(true);
     expect(bundleNeeded(["docs/x.md"], { GITHUB_REF: "refs/heads/main" })).toBe(true);
+  });
+});
+
+describe("nameStatusPaths", () => {
+  test("keeps deleted paths and both sides of renames and copies", () => {
+    expect(
+      nameStatusPaths([
+        "M",
+        "README.md",
+        "D",
+        "app/x.tsx",
+        "R087",
+        "src/a.ts",
+        "docs/a.ts",
+        "C100",
+        "src/b.ts",
+        "factory/b.ts",
+        "A",
+        "n.md",
+      ]),
+    ).toEqual(["README.md", "app/x.tsx", "src/a.ts", "docs/a.ts", "src/b.ts", "factory/b.ts", "n.md"]);
   });
 });
