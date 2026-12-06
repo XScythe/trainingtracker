@@ -204,7 +204,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       if (!exercise) throw new RangeError(`no Session Exercise ${sessionExerciseId}`);
       findUnfinished(exercise.sessionId);
       const input: SetLogInput = { setType, measure: measureFor(exercise.loadType), amount, loadKg, rir };
-      const problems = setLogProblems(input);
+      const problems = setLogProblems(input, exercise.loadType);
       if (problems.length > 0) throw new RangeError(`invalid Set Log: ${problems.join(", ")}`);
       const last = db
         .select({ position: max(schema.setLogs.position) })

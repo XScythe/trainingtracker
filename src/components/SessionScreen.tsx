@@ -46,7 +46,8 @@ function Field({ label, name, value, onChange }: { label: string; name: string; 
 
 /**
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
- * the next set, which keeps its values after recording so a repeat set is one tap.
+ * the next set, which keeps its load, amount and RIR after recording so a repeat set is one tap. Its
+ * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
  */
 function SessionExerciseCard({
   exercise,
@@ -67,7 +68,7 @@ function SessionExerciseCard({
   const loadLabel = LOAD_LABEL[exercise.loadType];
   const loadKg = !loadLabel || load.trim() === "" ? null : displayToKg(Number(load), unit);
   const entry: SetLogEntry = { setType, amount: amount.trim() === "" ? Number.NaN : Number(amount), loadKg, rir };
-  const problems = setLogProblems({ ...entry, measure: exercise.measure });
+  const problems = setLogProblems({ ...entry, measure: exercise.measure }, exercise.loadType);
 
   return (
     <View className="border-b border-gray-200 py-3">
@@ -105,7 +106,15 @@ function SessionExerciseCard({
             {problem}
           </Text>
         ))}
-      <Action label="Record set" name={name} disabled={problems.length > 0} onPress={() => onRecord(entry)} />
+      <Action
+        label="Record set"
+        name={name}
+        disabled={problems.length > 0}
+        onPress={() => {
+          onRecord(entry);
+          setSetType("working");
+        }}
+      />
     </View>
   );
 }

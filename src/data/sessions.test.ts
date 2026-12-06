@@ -4,6 +4,7 @@ import path from "node:path";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { presetSettings } from "../domain/gym-profile";
+import { SET_TYPES } from "../domain/set-log";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { createAppDataApi, type BundledExercise } from "./api";
 import * as schema from "./schema";
@@ -157,6 +158,47 @@ describe("recording a Set Log", () => {
     const bench = session.exercises[0];
     expect(() => api.recordSetLog(bench.id, { setType: "working", amount: 8, loadKg: 60, rir: 6 })).toThrow(/RIR/);
     expect(api.getSession(session.id)?.exercises[0].setLogs).toEqual([]);
+  });
+
+  it("needs a load for an external-weight Exercise, for every Set Type, in either weight unit, from every start", () => {
+    for (const unit of ["kg", "lb"] as const) {
+      const { api, upper } = setup();
+      api.setWeightUnit(unit);
+      const starts = [
+        () => api.startSession({ workoutTemplateId: upper.id }).exercises,
+        () => [api.addSessionExercise(api.startSession().id, "Bench_Press")],
+      ];
+      for (const start of starts) {
+        const exercises = start();
+        for (const sessionExercise of exercises) {
+          expect(sessionExercise.loadType).toBe("external");
+          for (const setType of SET_TYPES) {
+            expect(() => api.recordSetLog(sessionExercise.id, { setType, amount: 8, loadKg: null, rir: null })).toThrow(/load is required/);
+          }
+          expect(api.recordSetLog(sessionExercise.id, { setType: "warm-up", amount: 8, loadKg: 0, rir: null }).loadKg).toBe(0);
+        }
+        const session = api.getUnfinishedSession()!;
+        expect(session.exercises.map((e) => e.setLogs.map((l) => l.loadKg))).toEqual(exercises.map(() => [0]));
+        api.finishSession(session.id);
+      }
+    }
+  });
+
+  it("allows no load where the Load Type has none to give: bodyweight, assisted, time and distance", () => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, [
+      exercise("Pull-up", "bodyweight"),
+      exercise("Assisted Dip", "assisted"),
+      exercise("Plank", "time"),
+      exercise("Rowing", "distance"),
+    ]);
+    const session = api.startSession();
+    const amounts = { "Pull-up": 8, Assisted_Dip: 8, Plank: 45, Rowing: 2.5 };
+    for (const [id, amount] of Object.entries(amounts)) {
+      const added = api.addSessionExercise(session.id, id);
+      api.recordSetLog(added.id, { setType: "working", amount, loadKg: null, rir: null });
+    }
+    expect(api.getSession(session.id)?.exercises.map((e) => e.setLogs[0].loadKg)).toEqual([null, null, null, null]);
   });
 
   it("is closed once the Session is finished", () => {

@@ -64,7 +64,14 @@ const openAt = async (api: AppDataApi, url = "/") => {
 };
 
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
-const setLogTexts = () => screen.queryAllByTestId("set-log").map((e) => e.props.children as string);
+/** The rendered texts of the elements with `testID`, in order, matched exactly. */
+const expectTexts = (testID: string, texts: string[]) => {
+  const elements = screen.queryAllByTestId(testID);
+  expect(elements).toHaveLength(texts.length);
+  for (const [i, text] of texts.entries()) expect(elements[i]).toHaveTextContent(text);
+};
+const expectSetLogs = (texts: string[]) => expectTexts("set-log", texts);
+const expectExerciseNames = (names: string[]) => expectTexts("session-exercise-name", names);
 
 describe("Session screen", () => {
   it("logs a set mid-Session: load, reps, Set Type and RIR, saved the moment it is recorded", async () => {
@@ -72,7 +79,7 @@ describe("Session screen", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
     expect(screen.getByText("Upper A")).toBeTruthy();
-    expect(screen.queryAllByTestId("session-exercise-name").map((e) => e.props.children)).toEqual(["Bench Press", "Fly"]);
+    expectExerciseNames(["Bench Press", "Fly"]);
     expect(screen.getAllByText("3 × 6–15 reps · rest 2:30")).toHaveLength(2);
 
     await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), "62.5");
@@ -82,16 +89,16 @@ describe("Session screen", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 Bench Press" }));
     await press("Record set Bench Press");
 
-    expect(setLogTexts()).toEqual(["1. 62.5 kg × 8 reps · failure · RIR 0"]);
+    expectSetLogs(["1. 62.5 kg × 8 reps · failure · RIR 0"]);
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toMatchObject([
       { setType: "failure", measure: "reps", amount: 8, loadKg: 62.5, rir: 0 },
     ]);
 
-    // The entry keeps its values for the next set; RIR is optional.
-    await fireEvent.press(screen.getByRole("radio", { name: "Working Bench Press" }));
+    // The entry keeps its load, reps and RIR for the next set, and its Set Type goes back to Working; RIR is optional.
+    expect(screen.getByRole("radio", { name: "Working Bench Press" })).toBeChecked();
     await fireEvent.press(screen.getByRole("radio", { name: "No RIR Bench Press" }));
     await press("Record set Bench Press");
-    expect(setLogTexts()).toEqual(["1. 62.5 kg × 8 reps · failure · RIR 0", "2. 62.5 kg × 8 reps · working"]);
+    expectSetLogs(["1. 62.5 kg × 8 reps · failure · RIR 0", "2. 62.5 kg × 8 reps · working"]);
     expect(api.getUnfinishedSession()?.exercises[0].setLogs[1]).toMatchObject({ setType: "working", rir: null });
   });
 
@@ -115,7 +122,7 @@ describe("Session screen", () => {
     await fireEvent.changeText(screen.getByLabelText("Load (lb) Fly"), "45");
     await fireEvent.changeText(screen.getByLabelText("Reps Fly"), "12");
     await press("Record set Fly");
-    expect(setLogTexts()).toEqual(["1. 45 lb × 12 reps · working"]);
+    expectSetLogs(["1. 45 lb × 12 reps · working"]);
     expect(api.getUnfinishedSession()?.exercises[1].setLogs[0].loadKg).toBeCloseTo(20.41, 2);
   });
 
@@ -129,13 +136,105 @@ describe("Session screen", () => {
     expect(screen.getByRole("button", { name: "Record set Bench Press" })).toBeDisabled();
   });
 
+  it.each(["Warm-up", "Drop", "Failure"])(
+    "goes back to Working after recording a %s set, on a single Exercise and in a Superset",
+    async (label) => {
+      const { api, upper } = setup();
+      const [, fly] = api.listExerciseSlots(upper.id);
+      api.addExerciseSlot(upper.id, "Plank");
+      const plank = api.listExerciseSlots(upper.id)[2];
+      api.groupSuperset(upper.id, [fly.id, plank.id]);
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      await openAt(api, `/sessions/${session.id}`);
+      const setType = label.toLowerCase();
+      const entries: [string, string | null, string, string][] = [
+        ["Bench Press", "Load (kg) Bench Press", "Reps Bench Press", `60 kg × 8 reps`],
+        ["Fly", "Load (kg) Fly", "Reps Fly", `12.5 kg × 8 reps`],
+        ["Plank", null, "Seconds Plank", `8 s`],
+      ];
+      for (const [name, loadField, amountField] of entries) {
+        if (loadField) await fireEvent.changeText(screen.getByLabelText(loadField), name === "Fly" ? "12.5" : "60");
+        await fireEvent.changeText(screen.getByLabelText(amountField), "8");
+        await fireEvent.press(screen.getByRole("radio", { name: `${label} ${name}` }));
+        await press(`Record set ${name}`);
+        expect(screen.getByRole("radio", { name: `Working ${name}` })).toBeChecked();
+        await press(`Record set ${name}`);
+      }
+      expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Fly + Plank");
+      expectSetLogs(entries.flatMap(([, , , set]) => [`1. ${set} · ${setType}`, `2. ${set} · working`]));
+      expect(api.getSession(session.id)?.exercises.map((e) => e.setLogs.map((l) => l.setType))).toEqual([
+        [setType, "working"],
+        [setType, "working"],
+        [setType, "working"],
+      ]);
+    },
+  );
+
+  it.each(["kg", "lb"] as const)("will not record an external-weight set without a load, in %s, whatever the Set Type", async (unit) => {
+    const { api, upper } = setup(unit);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "8");
+    for (const label of ["Warm-up", "Working", "Drop", "Failure"]) {
+      await fireEvent.press(screen.getByRole("radio", { name: `${label} Bench Press` }));
+      expect(screen.getByText("load is required")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Record set Bench Press" })).toBeDisabled();
+    }
+    // An explicit zero is a load.
+    await fireEvent.changeText(screen.getByLabelText(`Load (${unit}) Bench Press`), "0");
+    expect(screen.queryByText("load is required")).toBeNull();
+    await press("Record set Bench Press");
+    expectSetLogs([`1. 0 ${unit} × 8 reps · failure`]);
+  });
+
+  it("needs a load for an external-weight Exercise added freestyle, not for a time-held one", async () => {
+    const { api } = setup();
+    const session = api.startSession();
+    api.addSessionExercise(session.id, "Fly");
+    api.addSessionExercise(session.id, "Plank");
+    await openAt(api, `/sessions/${session.id}`);
+    await fireEvent.changeText(screen.getByLabelText("Reps Fly"), "10");
+    expect(screen.getByRole("button", { name: "Record set Fly" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Seconds Plank"), "30");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Plank"), "");
+    expect(screen.getByRole("button", { name: "Record set Plank" })).toBeEnabled();
+    expect(screen.getAllByText("load is required")).toHaveLength(1);
+  });
+
+  it("treats a load of only spaces as no load", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), "   ");
+    await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "8");
+    expect(screen.getByText("load is required")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Record set Bench Press" })).toBeDisabled();
+  });
+
+  it("records bodyweight and assisted sets without added load or assistance", async () => {
+    const api = createAppDataApi(openTestDatabase(), [exercise("Pull-up", "bodyweight"), exercise("Assisted Dip", "assisted")]);
+    api.setWeightUnit("kg");
+    const session = api.startSession();
+    api.addSessionExercise(session.id, "Pull-up");
+    api.addSessionExercise(session.id, "Assisted_Dip");
+    await openAt(api, `/sessions/${session.id}`);
+    await fireEvent.changeText(screen.getByLabelText("Reps Pull-up"), "6");
+    await fireEvent.changeText(screen.getByLabelText("Reps Assisted Dip"), "9");
+    expect(screen.queryByText("load is required")).toBeNull();
+    await press("Record set Pull-up");
+    await press("Record set Assisted Dip");
+    expectSetLogs(["1. 6 reps · working", "1. 9 reps · working"]);
+    expect(api.getSession(session.id)?.exercises.map((e) => e.setLogs[0].loadKg)).toEqual([null, null]);
+  });
+
   it("logs time-held Exercises in seconds", async () => {
     const { api, lower } = setup();
     const session = api.startSession({ workoutTemplateId: lower.id });
     await openAt(api, `/sessions/${session.id}`);
     await fireEvent.changeText(screen.getByLabelText("Seconds Plank"), "45");
     await press("Record set Plank");
-    expect(setLogTexts()).toEqual(["1. 45 s · working"]);
+    expectSetLogs(["1. 45 s · working"]);
+    expect(api.getSession(session.id)?.exercises[0].setLogs).toMatchObject([{ measure: "seconds", amount: 45, loadKg: null }]);
   });
 });
 
@@ -151,7 +250,7 @@ describe("starting, finishing and resuming", () => {
     await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "10");
     await press("Record set Bench Press");
     await press("Record set Bench Press");
-    expect(setLogTexts()).toHaveLength(2);
+    expectSetLogs(["1. 60 kg × 10 reps · working", "2. 60 kg × 10 reps · working"]);
     await press("Finish Session");
     expect(screen).toHavePathname("/");
     expect(screen.getByTestId("next-up")).toHaveTextContent("Lower A");
@@ -164,7 +263,7 @@ describe("starting, finishing and resuming", () => {
     await press("Start Session Lower A");
     await press("Start Session");
     expect(screen.getByText("Lower A")).toBeTruthy();
-    expect(screen.queryAllByTestId("session-exercise-name").map((e) => e.props.children)).toEqual(["Plank"]);
+    expectExerciseNames(["Plank"]);
     expect(api.getUnfinishedSession()?.workoutTemplateId).toBe(lower.id);
   });
 
@@ -188,7 +287,7 @@ describe("starting, finishing and resuming", () => {
     expect(screen.getByText("No Exercises yet.")).toBeTruthy();
     await press("Add Exercise");
     await press("Add Plank");
-    expect(screen.queryAllByTestId("session-exercise-name").map((e) => e.props.children)).toEqual(["Plank"]);
+    expectExerciseNames(["Plank"]);
     await fireEvent.changeText(screen.getByLabelText("Seconds Plank"), "60");
     await press("Record set Plank");
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toHaveLength(1);
@@ -203,16 +302,66 @@ describe("starting, finishing and resuming", () => {
     expect(screen.queryByRole("button", { name: "Start Upper A" })).toBeNull();
     await press("Resume Upper A");
     expect(screen).toHavePathname(`/sessions/${session.id}`);
-    expect(setLogTexts()).toEqual(["1. 60 kg × 9 reps · working · RIR 1"]);
+    expectSetLogs(["1. 60 kg × 9 reps · working · RIR 1"]);
   });
 
-  it("discards the unfinished Session from Home", async () => {
+  it.each([
+    ["Next Up", "Upper A", (api: AppDataApi, ids: { upper: string; lower: string }) => api.startSession({ workoutTemplateId: ids.upper })],
+    [
+      "another Workout Template",
+      "Lower A",
+      (api: AppDataApi, ids: { upper: string; lower: string }) => api.startSession({ workoutTemplateId: ids.lower }),
+    ],
+    [
+      "freestyle",
+      "Freestyle",
+      (api: AppDataApi) => {
+        const session = api.startSession();
+        api.addSessionExercise(session.id, "Plank");
+        return api.getSession(session.id)!;
+      },
+    ],
+  ])("asks before discarding a Session started from %s; keeping it keeps its Set Logs for resume", async (_route, title, start) => {
+    const { api, upper, lower } = setup();
+    const session = start(api, { upper: upper.id, lower: lower.id });
+    const first = session.exercises[0];
+    api.recordSetLog(first.id, { setType: "working", amount: 30, loadKg: first.loadType === "external" ? 20 : null, rir: null });
+    await openAt(api);
+    await press(`Discard ${title}`);
+    expect(screen.getByText(`Discard ${title} and its 1 Set Log? This cannot be undone.`)).toBeTruthy();
+    expect(api.getUnfinishedSession()?.exercises[0].setLogs).toHaveLength(1);
+    await press(`Keep ${title}`);
+    expect(screen.queryByText(/This cannot be undone/)).toBeNull();
+    expect(api.getUnfinishedSession()?.exercises[0].setLogs).toHaveLength(1);
+    await press(`Resume ${title}`);
+    expect(screen).toHavePathname(`/sessions/${session.id}`);
+    expect(screen.getAllByTestId("set-log")).toHaveLength(1);
+  });
+
+  it("asks before discarding even a Session with no Set Logs yet", async () => {
+    const { api } = setup();
+    api.startSession();
+    await openAt(api);
+    await press("Discard Freestyle");
+    expect(screen.getByText("Discard Freestyle and its 0 Set Logs? This cannot be undone.")).toBeTruthy();
+    expect(api.getUnfinishedSession()).not.toBeNull();
+    await press("Discard Session Freestyle");
+    expect(api.getUnfinishedSession()).toBeNull();
+    expect(screen.getByRole("button", { name: "Start freestyle" })).toBeTruthy();
+  });
+
+  it("discards the unfinished Session from Home once confirmed", async () => {
     const { api, upper } = setup();
-    api.startSession({ workoutTemplateId: upper.id });
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: null });
     await openAt(api);
     await press("Discard Upper A");
+    expect(screen.getByText("Discard Upper A and its 2 Set Logs? This cannot be undone.")).toBeTruthy();
+    await press("Discard Session Upper A");
     expect(screen.queryByText("Unfinished Session")).toBeNull();
     expect(api.getUnfinishedSession()).toBeNull();
+    expect(api.getSession(session.id)).toBeNull();
     expect(screen.getByRole("button", { name: "Start Upper A" })).toBeTruthy();
   });
 

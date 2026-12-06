@@ -35,6 +35,8 @@ appId: app.trainingtracker
     visible:
       id: "exercise-slot-name"
     timeout: 15000
+# The picker has already closed: back from the Workout Template, the Program editor and Programs to Home.
+- back
 - back
 - back
 - extendedWaitUntil:
