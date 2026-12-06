@@ -103,6 +103,8 @@ export interface AchievableLoads {
 }
 
 const EPSILON = 1e-6;
+/** Totals this close are one physical load: far below any plate, far above floating-point noise. */
+const SAME_LOAD_KG = 1e-9;
 
 function sortedUnique(values: number[]): number[] {
   const sorted = values.map((v) => Math.round(v / EPSILON) * EPSILON).sort((a, b) => a - b);
@@ -122,27 +124,46 @@ function steps(step: number, max: number): number[] {
   return loads;
 }
 
+/** Each distinct load per side is kept once per plate size, so the work follows the totals reachable, not every combination of plates. */
 function barbellLoads(bar: number, plates: PlatePair[]): number[] {
   let perSide = [0];
   for (const { weightKg, pairs } of plates) {
-    const next: number[] = [];
-    for (const base of perSide) for (let n = 0; n <= pairs; n++) next.push(base + n * weightKg);
-    perSide = next;
+    const next = new Map<number, number>();
+    for (const base of perSide) {
+      for (let n = 0; n <= pairs; n++) {
+        const total = base + n * weightKg;
+        const key = Math.round(total / SAME_LOAD_KG);
+        if (!next.has(key)) next.set(key, total);
+      }
+    }
+    perSide = [...next.values()];
   }
   return perSide.map((side) => bar + 2 * side);
 }
 
+/** Loads in kg reachable with one kind of the profile's ticked Equipment, ascending; only that kind is worked out. */
+export function achievableLoadsOf(profile: GymProfileSettings, kind: keyof AchievableLoads): number[] {
+  const has = (e: string) => profile.equipment.includes(e);
+  switch (kind) {
+    case "barbell":
+      return has("barbell") ? sortedUnique(barbellLoads(profile.barbellKg, profile.plates)) : [];
+    case "dumbbell":
+      return has("dumbbell") ? sortedUnique(steps(profile.dumbbellIncrementKg, profile.dumbbellMaxKg)) : [];
+    case "machine":
+      return has("machine") ? sortedUnique(steps(profile.machineStackStepKg, profile.machineStackMaxKg)) : [];
+  }
+}
+
 /** Loads in kg reachable with the profile's ticked Equipment, ascending. */
 export function achievableLoads(profile: GymProfileSettings): AchievableLoads {
-  const has = (e: string) => profile.equipment.includes(e);
   return {
-    barbell: has("barbell") ? sortedUnique(barbellLoads(profile.barbellKg, profile.plates)) : [],
-    dumbbell: has("dumbbell") ? sortedUnique(steps(profile.dumbbellIncrementKg, profile.dumbbellMaxKg)) : [],
-    machine: has("machine") ? sortedUnique(steps(profile.machineStackStepKg, profile.machineStackMaxKg)) : [],
+    barbell: achievableLoadsOf(profile, "barbell"),
+    dumbbell: achievableLoadsOf(profile, "dumbbell"),
+    machine: achievableLoadsOf(profile, "machine"),
   };
 }
 
 /** The smallest load increase the profile allows above `loadKg`, or null when none. */
 export function nextLoadAbove(profile: GymProfileSettings, loadKg: number, kind: keyof AchievableLoads): number | null {
-  return achievableLoads(profile)[kind].find((l) => l > loadKg + EPSILON) ?? null;
+  return achievableLoadsOf(profile, kind).find((l) => l > loadKg + EPSILON) ?? null;
 }
