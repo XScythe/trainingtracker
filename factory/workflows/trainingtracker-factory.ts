@@ -1138,7 +1138,7 @@ const mergeWithRework = (
     return merged;
   });
 
-const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: boolean) =>
+const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: boolean, concurrency = 3) =>
   workflow(
     "tt-review",
     {
@@ -1146,7 +1146,7 @@ const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: bo
       payload: PullRequest,
       triggers: triggered ? [pullRequests.opened({ project: PROJECT })] : [],
       asks: { merge: "Merge decision", escalation: "Review escalation" },
-      concurrency: 3,
+      concurrency,
     },
     Effect.fn(function* (pr) {
       yield* title(`Review: ${pr.title}`);
@@ -1158,14 +1158,14 @@ const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: bo
 
 // Manual re-review after a human unblocks an escalated PR:
 // t3 workflow start tt-rereview --key pr/<n>/<attempt> --input '{"url":"<pr url>","title":"<title>"}'
-const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
+const rereviewWorkflow = (version: number, features: ReviewFeatures, concurrency = 3) =>
   workflow(
     "tt-rereview",
     {
       version,
       payload: Schema.Struct({ url: Schema.String, title: Schema.String }),
       asks: { merge: "Merge decision", escalation: "Review escalation" },
-      concurrency: 3,
+      concurrency,
     },
     Effect.fn(function* (pr) {
       yield* title(`Re-review: ${pr.title}`);
@@ -1241,7 +1241,10 @@ reviewWorkflow(6, REVIEW_V6, false);
 reviewWorkflow(7, REVIEW_V7, false);
 reviewWorkflow(8, REVIEW_V8, false);
 reviewWorkflow(9, REVIEW_V9, false);
-reviewWorkflow(10, REVIEW_V10, true);
+// v11 (rereview v10) runs two reviews at a time instead of three: the host and the Claude subscription could not keep
+// up with three reviews beside the implementer. Same features as v10.
+reviewWorkflow(10, REVIEW_V10, false);
+reviewWorkflow(11, REVIEW_V10, true, 2);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
@@ -1251,6 +1254,7 @@ rereviewWorkflow(6, REVIEW_V7);
 rereviewWorkflow(7, REVIEW_V8);
 rereviewWorkflow(8, REVIEW_V9);
 rereviewWorkflow(9, REVIEW_V10);
+rereviewWorkflow(10, REVIEW_V10, 2);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
