@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
+import { asc, desc, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
@@ -66,6 +66,16 @@ export interface SessionApi {
   finishSession(id: string): void;
   /** Deletes an unfinished Session with its Set Logs. */
   discardSession(id: string): void;
+  /** Finished Sessions, newest first. */
+  listSessions(): Session[];
+  /** The latest finished Session of the same Workout Template that started before this one; null for the first, and for a freestyle or unknown Session. */
+  getPreviousSession(id: string): Session | null;
+  /** Replaces a Set Log's values, in a finished Session too; its measure, place and time stay. */
+  updateSetLog(id: string, entry: SetLogEntry): SetLog;
+  /** Deletes one Set Log, in a finished Session too. */
+  deleteSetLog(id: string): void;
+  /** Deletes a Session, finished or not, with its Exercises and Set Logs. */
+  deleteSession(id: string): void;
 }
 
 /** What the Session module needs from the rest of the app data API. */
@@ -99,8 +109,8 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     rir,
     recordedAt,
   });
-  const toSession = (row: typeof schema.sessions.$inferSelect): Session => {
-    const names = new Map(deps.exercises().map((e) => [e.id, e.name]));
+  const exerciseNames = () => new Map(deps.exercises().map((e) => [e.id, e.name]));
+  const toSession = (row: typeof schema.sessions.$inferSelect, names = exerciseNames()): Session => {
     const exerciseRows = db
       .select()
       .from(schema.sessionExercises)
@@ -150,6 +160,32 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     if (row.endedAt !== null) throw new RangeError(`Session ${id} is finished`);
     return row;
   };
+  /** Finished Sessions newest first; Sessions that started in the same millisecond keep the order they were saved in, latest first. */
+  const finishedRows = () =>
+    db
+      .select()
+      .from(schema.sessions)
+      .where(isNotNull(schema.sessions.endedAt))
+      .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
+      .all();
+  const findSetLog = (id: string) => {
+    const log = db.select().from(schema.setLogs).where(eq(schema.setLogs.id, id)).get();
+    if (!log) throw new RangeError(`no Set Log ${id}`);
+    const exercise = db.select().from(schema.sessionExercises).where(eq(schema.sessionExercises.id, log.sessionExerciseId)).get()!;
+    return { log, exercise };
+  };
+  const removeSession = (id: string) =>
+    db.transaction((tx) => {
+      const exerciseIds = tx
+        .select({ id: schema.sessionExercises.id })
+        .from(schema.sessionExercises)
+        .where(eq(schema.sessionExercises.sessionId, id))
+        .all()
+        .map((e) => e.id);
+      if (exerciseIds.length > 0) tx.delete(schema.setLogs).where(inArray(schema.setLogs.sessionExerciseId, exerciseIds)).run();
+      tx.delete(schema.sessionExercises).where(eq(schema.sessionExercises.sessionId, id)).run();
+      tx.delete(schema.sessions).where(eq(schema.sessions.id, id)).run();
+    });
   const unfinishedRow = () => db.select().from(schema.sessions).where(isNull(schema.sessions.endedAt)).get();
 
   return {
@@ -224,19 +260,35 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     },
     discardSession(id) {
       findUnfinished(id);
-      db.transaction((tx) => {
-        const exerciseIds = tx
-          .select({ id: schema.sessionExercises.id })
-          .from(schema.sessionExercises)
-          .where(eq(schema.sessionExercises.sessionId, id))
-          .all()
-          .map((e) => e.id);
-        if (exerciseIds.length > 0) tx.delete(schema.setLogs).where(inArray(schema.setLogs.sessionExerciseId, exerciseIds)).run();
-        tx.delete(schema.sessionExercises).where(eq(schema.sessionExercises.sessionId, id)).run();
-        tx.delete(schema.sessions)
-          .where(and(eq(schema.sessions.id, id), isNull(schema.sessions.endedAt)))
-          .run();
-      });
+      removeSession(id);
+    },
+    listSessions() {
+      const names = exerciseNames();
+      return finishedRows().map((row) => toSession(row, names));
+    },
+    getPreviousSession(id) {
+      const row = sessionRow(id);
+      if (!row || row.workoutTemplateId === null) return null;
+      const sameTemplate = finishedRows().filter((r) => r.workoutTemplateId === row.workoutTemplateId);
+      const at = sameTemplate.findIndex((r) => r.id === id);
+      // A finished Session's next-older entry; an unfinished one is not listed, so the first that started earlier.
+      const previous = at >= 0 ? sameTemplate[at + 1] : sameTemplate.find((r) => r.startedAt <= row.startedAt);
+      return previous ? toSession(previous) : null;
+    },
+    updateSetLog(id, { setType, amount, loadKg, rir }) {
+      const { exercise, log } = findSetLog(id);
+      const input: SetLogInput = { setType, measure: log.measure, amount, loadKg, rir };
+      const problems = setLogProblems(input, exercise.loadType);
+      if (problems.length > 0) throw new RangeError(`invalid Set Log: ${problems.join(", ")}`);
+      return toSetLog(db.update(schema.setLogs).set(input).where(eq(schema.setLogs.id, id)).returning().get());
+    },
+    deleteSetLog(id) {
+      findSetLog(id);
+      db.delete(schema.setLogs).where(eq(schema.setLogs.id, id)).run();
+    },
+    deleteSession(id) {
+      if (!sessionRow(id)) throw new RangeError(`no Session ${id}`);
+      removeSession(id);
     },
   };
 }

@@ -79,7 +79,10 @@ export default function HomeScreen() {
           <Action label="Start freestyle" onPress={() => router.push("/sessions/start")} />
         </View>
       )}
-      <Link href="/programs" className="mt-6 text-lg text-blue-700">
+      <Link href="/history" className="mt-6 text-lg text-blue-700">
+        History
+      </Link>
+      <Link href="/programs" className="mt-4 text-lg text-blue-700">
         Programs
       </Link>
       <Link href="/exercises" className="mt-4 text-lg text-blue-700">
