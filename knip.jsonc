@@ -29,5 +29,5 @@
     "lefthook",
   ],
   // System tools, not npm packages.
-  "ignoreBinaries": ["flock"],
+  "ignoreBinaries": ["flock", "ionice"],
 }

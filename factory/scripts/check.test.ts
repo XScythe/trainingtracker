@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { bundleNeeded, checkEnv, missingInstall, nameStatusPaths, queueCommand } from "../../scripts/check";
+import { bundleNeeded, checkEnv, missingInstall, nameStatusPaths, queueCommand, queueLocks } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -39,7 +39,10 @@ const isolatedEnv = {
   GIT_CONFIG_NOSYSTEM: "1",
 };
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: isolatedEnv });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+    cwd,
+    env: isolatedEnv,
+  });
 
 const makeRepo = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "check-cli-"));
@@ -205,20 +208,36 @@ describe("checkEnv", () => {
   });
 });
 
-describe("queueCommand", () => {
+describe("queueLocks", () => {
   test("a full check outside CI waits its turn on the machine-wide lock", () => {
-    const command = queueCommand([], { PATH: "/bin" }, true);
-    expect(command?.slice(0, 3)).toEqual(["flock", "-E", "75"]);
-    expect(command?.[3]).toEndWith("trainingtracker-check.lock");
+    const locks = queueLocks([], { PATH: "/bin" }, true);
+    expect(locks).toHaveLength(1);
+    expect(locks?.[0]).toEndWith("trainingtracker-check.lock");
+  });
+
+  test("quick checks share two slots", () => {
+    const locks = queueLocks(["--quick"], {}, true);
+    expect(locks?.map((l) => path.basename(l))).toEqual(["trainingtracker-check-quick-1.lock", "trainingtracker-check-quick-2.lock"]);
   });
 
   test.each([
-    ["a quick check", ["--quick"], {}, true],
     ["CI", [], { CI: "true" }, true],
-    ["a check already holding the lock", [], { TT_CHECK_LOCKED: "1" }, true],
+    ["a check already holding a lock", ["--quick"], { TT_CHECK_LOCKED: "1" }, true],
     ["a machine without flock", [], {}, false],
   ])("%s runs straight away", (_name, args, env, hasFlock) => {
-    expect(queueCommand(args, env, hasFlock)).toBeNull();
+    expect(queueLocks(args, env, hasFlock)).toBeNull();
+  });
+
+  test("the queued command re-runs this check holding the lock, failing fast with exit 75 when -n finds it busy", () => {
+    expect(queueCommand("/tmp/x.lock", ["bun", "scripts/check.ts", "--quick"])).toEqual([
+      "flock",
+      "-E",
+      "75",
+      "/tmp/x.lock",
+      process.execPath,
+      "scripts/check.ts",
+      "--quick",
+    ]);
   });
 });
 
