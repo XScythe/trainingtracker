@@ -265,7 +265,7 @@ describe("Cardio Logs", () => {
 
 describe("migrating to the Load Type and Cardio Log schema", () => {
   it("keeps recorded Set Logs as they were, with no side, and Session Exercises as not unilateral", () => {
-    const db = openTestDatabase({ version: 7 });
+    const db = openTestDatabase({ version: 8 });
     db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', NULL, 'Freestyle', 1000)`);
     db.run(
       sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type) VALUES ('e1', 's1', 0, 'Bench_Press', 'external')`,
