@@ -187,6 +187,13 @@ describe("plateCalculator, physical loads", () => {
     expect(plateCalculator(fineGym, 21)).toMatchObject({ kind: "exact", load: { totalKg: 21 } });
   });
 
+  it("has nothing loadable below the bar for a zero or negative target, and the bar is the nearest above", () => {
+    for (const target of [0, -5]) {
+      expect(plateCalculator(commercial, target)).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
+      expect(plateCalculator(commercial, target, "kg")).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
+    }
+  });
+
   it("does not take 19.99 kg or 45.01 lb for the bare bar", () => {
     expect(plateCalculator(commercial, 19.99, "kg")).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
     expect(plateCalculator(lbGym, displayToKg(45.01, "lb"), "lb")).toMatchObject({ kind: "unloadable", below: { perSide: [] } });
@@ -285,6 +292,16 @@ describe("plateCalculator, bigger inventories", () => {
     const everyPlate = profile.barbellKg + 2 * pairs * (25 + 20 + 15 + 10 + 5 + 2.5 + 1.25);
     expect(plateCalculator(profile, everyPlate).kind).toBe("exact");
     expect(plateCalculator(profile, everyPlate + 1.25).kind).toBe("unloadable");
+  });
+
+  it("answers seven awkward plate sizes, six pairs each, where no two stacks share a total", () => {
+    const profile: GymProfileSettings = {
+      ...commercial,
+      barbellKg: 20.0123,
+      plates: Array.from({ length: 7 }, (_, i) => ({ weightKg: 1 + i * 0.37 + i * i * 0.013, pairs: 6 })),
+    };
+    expect(cpuMs(() => plateCalculator(profile, 100))).toBeLessThan(250);
+    expect(cpuMs(() => plateCalculator(profile, 101, "kg"))).toBeLessThan(250);
   });
 
   it("still gives the fewest plates, heavier first on a tie, at the larger inventory", () => {

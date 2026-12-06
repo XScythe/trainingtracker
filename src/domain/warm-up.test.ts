@@ -121,6 +121,17 @@ describe("warmUpSets, loads compared as the same kg", () => {
     expect(sets[0].reps).toBe(10);
   });
 
+  it("has no ramp at the bar for a working load a float's width above it, at kg bars of 15, 20 and 25", () => {
+    for (const bar of [15, 20, 25]) {
+      const profile: GymProfileSettings = { ...commercial, barbellKg: bar };
+      for (const working of [bar, bar + 1e-9, bar * (1 + 1e-12)]) expect(warmUpSets(profile, barbell, working)).toEqual([]);
+    }
+  });
+
+  it("has no ramp for a working load of zero, a negative one or one that is not a number", () => {
+    for (const working of [0, -20, Number.NaN]) expect(warmUpSets(commercial, barbell, working)).toEqual([]);
+  });
+
   it("ramps strictly below the working load at a 45 lb bar for working loads of 5 to 100 lb", () => {
     const profile: GymProfileSettings = { ...commercial, barbellKg: lb(45), plates: lbPlates };
     const problems: string[] = [];
