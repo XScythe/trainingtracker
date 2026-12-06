@@ -278,7 +278,7 @@ const implement = workflow(
 
 // ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
 
-const dispatchBody = (features: { pauseGate: boolean }) =>
+const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean }) =>
   Effect.fn(function* () {
     if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* skip("factory paused");
     const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
@@ -289,8 +289,19 @@ const dispatchBody = (features: { pauseGate: boolean }) =>
       { returns: Schema.Number },
       runs({ workflow: implement }).pipe(Effect.map((list) => list.filter((r) => !ENDED.includes(r.status)).length)),
     );
-    const free = config.throttle.maxParallelImplementations - active;
-    if (free <= 0) return yield* skip(`${active} implementation(s) in flight`);
+    // v4: implementer threads outlive their runs when T3 resumes a turn the usage limit cut short. Stop those
+    // orphans, then count the runs plus the live implementer threads no implement run stands for (a thread a run
+    // owns is that run's slot, counted once). Without a census nothing starts: a failed listing is not "zero live".
+    let unrepresented = 0;
+    if (features.liveCap) {
+      const census = JSON.parse(yield* step("live", { returns: Schema.String }, script("live-implementers.ts")));
+      if (typeof census.unrepresented !== "number")
+        return yield* skip(`live implementer census unavailable: ${census.error ?? "no count"}`);
+      unrepresented = census.unrepresented;
+    }
+    const inFlight = active + unrepresented;
+    const free = config.throttle.maxParallelImplementations - inFlight;
+    if (free <= 0) return yield* skip(`${inFlight} implementation(s) in flight`);
 
     const ready: { number: number; url: string; title: string }[] = JSON.parse(
       yield* step("ready", { returns: Schema.String }, script("ready-tickets.ts")),
@@ -316,13 +327,15 @@ const dispatchBody = (features: { pauseGate: boolean }) =>
   });
 
 // v2 adds `concurrency: 1`, so the 10-minute tick and a post-merge start never pick tickets at the same time.
-// v3 skips while the factory is paused. Older versions stay registered, untriggered, until their runs finish.
-workflow("tt-dispatch", { version: 1, payload: Tick }, dispatchBody({ pauseGate: false }));
-workflow("tt-dispatch", { version: 2, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: false }));
+// v3 skips while the factory is paused. v4 stops orphaned agent threads and caps live implementer threads
+// (live-implementers.ts). Older versions stay registered, untriggered, until their runs finish.
+workflow("tt-dispatch", { version: 1, payload: Tick }, dispatchBody({ pauseGate: false, liveCap: false }));
+workflow("tt-dispatch", { version: 2, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: false, liveCap: false }));
+workflow("tt-dispatch", { version: 3, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: true, liveCap: false }));
 const dispatch = workflow(
   "tt-dispatch",
-  { version: 3, payload: Tick, triggers: [every("10 minutes")], concurrency: 1 },
-  dispatchBody({ pauseGate: true }),
+  { version: 4, payload: Tick, triggers: [every("10 minutes")], concurrency: 1 },
+  dispatchBody({ pauseGate: true, liveCap: true }),
 );
 
 // ---------- Review → rework → risk → merge, for every opened PR ----------
