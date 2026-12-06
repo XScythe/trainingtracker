@@ -17,7 +17,7 @@ export type CacheEntry = {
 export type Deletion = CacheEntry & { reason: string };
 
 /** The key families the workflows write today. */
-const FAMILIES: readonly RegExp[] = [/^bun-Linux-/, /^gradle-v3-/, /^journey-apk-v1-/, /^avd-api34-x86_64$/];
+const FAMILIES: readonly RegExp[] = [/^bun-Linux-/, /^gradle-v3-/, /^journey-apk-v1-/, /^metro-v1-/, /^avd-api34-x86_64$/];
 
 const prNumber = (ref: string): number | null => {
   const match = /^refs\/pull\/(\d+)\/merge$/.exec(ref);

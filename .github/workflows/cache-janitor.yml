@@ -30,10 +30,11 @@ jobs:
       - name: Main's active keys
         id: native
         run: scripts/ci/native-key.sh >> "$GITHUB_OUTPUT"
-      - run: bun scripts/ci/prune-caches.ts --active "refs/heads/main=${BUN_KEY},${GRADLE_KEY},${APK_KEY},avd-api34-x86_64"
+      - run: bun scripts/ci/prune-caches.ts --active "refs/heads/main=${BUN_KEY},${GRADLE_KEY},${APK_KEY},${METRO_KEY},avd-api34-x86_64"
         env:
           BUN_KEY: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           GRADLE_KEY: ${{ steps.native.outputs.gradle }}
           APK_KEY: ${{ steps.native.outputs.key }}
+          METRO_KEY: ${{ steps.native.outputs.metro }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -18,6 +18,7 @@ const families = [
   ["bun", "bun-Linux-aaa", "bun-Linux-bbb"],
   ["gradle", "gradle-v3-aaa", "gradle-v3-bbb"],
   ["apk", "journey-apk-v1-aaa-m", "journey-apk-v1-bbb-m"],
+  ["metro", "metro-v1-aaa", "metro-v1-bbb"],
 ] as const;
 
 describe("planDeletions", () => {
