@@ -186,29 +186,60 @@ const main = async (quick: boolean) => {
   return ok ? 0 : 1;
 };
 
+type Locks = [string, ...string[]];
 const CHECK_LOCK = path.join(os.tmpdir(), "trainingtracker-check.lock");
+const quickLock = (slot: number) => path.join(os.tmpdir(), `trainingtracker-check-quick-${slot}.lock`);
+const QUICK_LOCKS: Locks = [quickLock(1), quickLock(2)];
 const BUSY = 75;
 
 /**
- * Parallel agents on one machine each run the full check on push; run together they starve each other until tests time
- * out. Full checks therefore take turns on a machine-wide flock; quick checks and CI do not queue.
+ * Parallel agents on one machine each run checks; run together they starve each other until tests time out. Full
+ * checks therefore take turns on a machine-wide flock, and quick checks share two slots. CI does not queue.
+ * Returns the lock files to try in order (the first is waited on when all are busy).
  */
-export const queueCommand = (
+export const queueLocks = (
   args: string[],
   env: Record<string, string | undefined> = process.env,
   hasFlock = spawnSync("flock", ["--version"]).status === 0,
-): string[] | null => {
-  if (args.includes("--quick") || env.CI || env.TT_CHECK_LOCKED || !hasFlock) return null;
-  return ["flock", "-E", String(BUSY), CHECK_LOCK, process.execPath, ...process.argv.slice(1)];
+): Locks | null => {
+  if (env.CI || env.TT_CHECK_LOCKED || !hasFlock) return null;
+  return args.includes("--quick") ? QUICK_LOCKS : [CHECK_LOCK];
 };
 
-const runQueued = (command: string[]): number => {
+/** The command that runs this check again holding `lock`. */
+export const queueCommand = (lock: string, argv = process.argv): [string, ...string[]] => [
+  "flock",
+  "-E",
+  String(BUSY),
+  lock,
+  process.execPath,
+  ...argv.slice(1),
+];
+
+const runQueued = (locks: Locks): number => {
   const env = { ...process.env, TT_CHECK_LOCKED: "1" };
-  const [cmd, ...rest] = command as [string, ...string[]];
-  const first = spawnSync(cmd, ["-n", ...rest], { stdio: "inherit", env });
-  if (first.status !== BUSY) return first.status ?? 1;
-  console.log("check: another full check is running on this machine; waiting for it to finish");
+  for (const lock of locks) {
+    const [cmd, ...rest] = queueCommand(lock);
+    const tried = spawnSync(cmd, ["-n", ...rest], { stdio: "inherit", env });
+    if (tried.status !== BUSY) return tried.status ?? 1;
+  }
+  console.log("check: other checks are running on this machine; waiting for one to finish");
+  const [cmd, ...rest] = queueCommand(locks[0]);
   return spawnSync(cmd, rest, { stdio: "inherit", env }).status ?? 1;
+};
+
+/**
+ * Outside CI, checks run below agents, T3 and interactive work: nice 10 for CPU, the idle I/O class for disk. Every
+ * check process inherits both. Best effort: a missing `ionice` or a refused change leaves the defaults.
+ */
+const lowerPriority = (env: Record<string, string | undefined> = process.env) => {
+  if (env.CI) return;
+  try {
+    if (os.getPriority() < 10) os.setPriority(10);
+  } catch {
+    // not permitted: run at the inherited priority
+  }
+  spawnSync("ionice", ["-c", "3", "-p", String(process.pid)], { stdio: "ignore" });
 };
 
 /** Without node_modules every check fails at once with "Script not found" and exit 127; say the one fix instead. */
@@ -226,6 +257,7 @@ if (import.meta.main) {
     console.error(missing);
     process.exit(1);
   }
-  const queued = queueCommand(process.argv.slice(2));
-  process.exit(queued ? runQueued(queued) : await main(process.argv.includes("--quick")));
+  lowerPriority();
+  const locks = queueLocks(process.argv.slice(2));
+  process.exit(locks ? runQueued(locks) : await main(process.argv.includes("--quick")));
 }

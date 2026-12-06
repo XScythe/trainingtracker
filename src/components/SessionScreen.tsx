@@ -1,15 +1,21 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
+import type { Exercise } from "../data/api";
 import type { SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
+import type { GymProfile } from "../domain/gym-profile";
 import { SET_TYPES, setLogProblems, type SetType } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
 import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
 import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
+import { helperTarget } from "../domain/helper-target";
+import { platesApply } from "../domain/plates";
+import { warmUpSets } from "../domain/warm-up";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { Choice } from "./Choice";
+import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "./SessionHelpers";
 import { LOAD_SIGN, MEASURE_LABEL, prescriptionSummary } from "./SetPrescriptionForm";
 
 /** What a set's load field is called for the Exercise's Load Type; distance Exercises have none. */
@@ -65,9 +71,13 @@ const EMPTY_DRAFT: SetDraft = {
  * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
  * The entry is the Session's, kept by Session Exercise, so skipping or moving another Exercise, which
  * can take this one out of a Superset or into a different place in the screen, never clears it.
+ * Its helpers open in place: the Exercise's demo sheet, the plate calculator for an Exercise loaded on a bar the
+ * Gym Profile has, and suggested warm-ups for an external-weight Exercise before its first set.
  */
 function SessionExerciseCard({
   exercise,
+  details,
+  profile,
   unit,
   showRest,
   draft,
@@ -76,6 +86,10 @@ function SessionExerciseCard({
   changes,
 }: {
   exercise: SessionExercise;
+  /** The Exercise's metadata; null if it no longer exists. */
+  details: Exercise | null;
+  /** The active Gym Profile; null when none is active. */
+  profile: GymProfile | null;
   unit: WeightUnit;
   showRest: boolean;
   draft: SetDraft;
@@ -92,10 +106,20 @@ function SessionExerciseCard({
 }) {
   const name = nameOf(exercise);
   const { load, amount, setType, rir } = draft;
+  const [helper, setHelper] = useState<"plates" | "warm-up" | null>(null);
+  const [demoOpen, setDemoOpen] = useState(false);
   const loadLabel = LOAD_LABEL[exercise.loadType];
   const loadKg = !loadLabel || load.trim() === "" ? null : displayToKg(Number(load), unit);
   const entry: SetLogEntry = { setType, amount: amount.trim() === "" ? Number.NaN : Number(amount), loadKg, rir };
   const problems = setLogProblems({ ...entry, measure: exercise.measure }, exercise.loadType);
+  // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
+  const hasPlates = profile !== null && details !== null && platesApply(profile, details);
+  const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
+  const toggleHelper = (h: "plates" | "warm-up") => setHelper(helper === h ? null : h);
+  // The load being entered is what the helpers work toward; while the field is blank, the Set Prescription's target load.
+  const target = helperTarget(load, unit, exercise.prescription?.loadKg ?? null);
+  // Worked out only while the warm-up panel is open, so typing a load with it closed does no work.
+  const warmUps = helper === "warm-up" && profile && details && target.kind === "load" ? warmUpSets(profile, details, target.kg) : [];
 
   return (
     <View className="border-b border-gray-200 py-3">
@@ -112,6 +136,25 @@ function SessionExerciseCard({
           {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
         </Text>
       ))}
+      <View className="flex-row flex-wrap">
+        {details && <Action label="Demo" name={name} onPress={() => setDemoOpen(true)} />}
+        {hasPlates && <Action label="Plates" name={name} onPress={() => toggleHelper("plates")} />}
+        {canWarmUp && <Action label="Warm-up" name={name} onPress={() => toggleHelper("warm-up")} />}
+      </View>
+      {profile && hasPlates && helper === "plates" && <PlateCalculatorPanel target={target} profile={profile} unit={unit} />}
+      {canWarmUp && helper === "warm-up" && (
+        <WarmUpPanel
+          target={target}
+          sets={warmUps}
+          unit={unit}
+          name={name}
+          onInsert={() => {
+            for (const { loadKg: warmUpKg, reps } of warmUps) onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null });
+            setHelper(null);
+          }}
+        />
+      )}
+      {details && <DemoSheet exercise={details} visible={demoOpen} onClose={() => setDemoOpen(false)} />}
       <View className="flex-row flex-wrap">
         {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={(text) => onDraft({ load: text })} />}
         <Field label={AMOUNT_LABEL[exercise.measure]} name={name} value={amount} onChange={(text) => onDraft({ amount: text })} />
@@ -188,6 +231,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added.
   useFocusEffect(useCallback(() => setSession(api.getSession(sessionId)!), [api, sessionId]));
 
+  const profile = api.getActiveGymProfile();
   const unfinished = session.endedAt === null;
   // Skipped and swapped-out Exercises are shown apart, so Supersets and rest follow the Exercises still to do.
   const active = session.exercises.filter((e) => e.status === "active");
@@ -204,6 +248,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
       <SessionExerciseCard
         key={exercise.id}
         exercise={exercise}
+        details={api.getExercise(exercise.exerciseId)}
+        profile={profile}
         unit={unit}
         showRest={restAppliesAfter(active, exercise.id)}
         draft={drafts[exercise.id] ?? EMPTY_DRAFT}
