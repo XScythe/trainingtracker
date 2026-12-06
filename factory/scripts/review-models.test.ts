@@ -41,9 +41,15 @@ const anything: unknown = new Proxy(function () {}, {
   apply: () => anything,
 });
 
-type Scenario = { config: unknown; size: { light: boolean; reason?: string }; lastRound: number };
+type Scenario = {
+  config: unknown;
+  size: { light: boolean; reason?: string };
+  lastRound: number;
+};
 let scenario: Scenario | undefined;
 let models: Model[] = [];
+/** Every step and agent name the run reached, in order: only for which versions have a step, never for what it did. */
+let trail: string[] = [];
 
 const agentMd = (name: string) => {
   const text = readFileSync(join(factoryDir, "agents", name, "agent.md"), "utf8");
@@ -65,23 +71,27 @@ const reviewer = agentMd("reviewer");
 
 const stepResult = (name: string): unknown => {
   if (!scenario) throw new Error("no scenario");
+  trail.push(name);
+  if (name.startsWith("inventory-check-")) return JSON.stringify({ ok: true, problems: [], head: "abc" });
+  if (name.startsWith("inventory-key-")) return "key";
   if (name === "config") return JSON.stringify(scenario.config);
   if (name === "pr-size") return JSON.stringify(scenario.size);
   if (name.startsWith("body-check-")) return JSON.stringify({ ok: true, problems: [] });
   if (name.startsWith("paused-")) return false;
   if (name.startsWith("load-reviewer-")) return reviewer;
-  if (name.startsWith("load-rework-")) return agentMd("rework");
+  if (name.startsWith("load-rework-") || name.startsWith("load-inventory-fix-")) return agentMd("rework");
   if (["to-draft", "make-draft", "unescalate"].includes(name) || name.startsWith("reviewed-head-")) return "ok";
   throw new Error(`unexpected step ${name}`);
 };
 const agentResult = (name: string, options: { model?: Model }): unknown => {
+  trail.push(name);
   const round = /^review-(\d+)$/.exec(name);
   if (round) {
     models.push(options.model ?? {});
     if (Number(round[1]) >= scenario!.lastRound) throw new Ended();
     return { value: { verdict: "fail", findings: ["a finding"] } };
   }
-  if (name.startsWith("rework-")) return { value: { outcome: "fixed", notes: "" } };
+  if (name.startsWith("rework-") || name.startsWith("inventory-fix-")) return { value: { outcome: "fixed", notes: "" } };
   throw new Error(`unexpected agent ${name}`);
 };
 
@@ -148,6 +158,7 @@ function reviewModels(workflow: Registered, next: Scenario): Model[] {
   const restore = installFakes();
   scenario = next;
   models = [];
+  trail = [];
   try {
     drive(workflow.body({ url: "https://github.com/XScythe/trainingtracker/pull/1", title: "t" })[Symbol.iterator]());
   } catch (error) {
@@ -243,6 +254,14 @@ describe("review round models", () => {
       expect(reviewModels(w, { config: journaledOld, size: FULL, lastRound: 3 })).toEqual([ownModel, ownModel, ownModel]);
     });
   }
+
+  test("only the newest versions check the rework's class inventory", () => {
+    for (const w of registered) {
+      reviewModels(w, { config: current, size: FULL, lastRound: 2 });
+      const checked = trail.some((n) => n.startsWith("inventory-check-"));
+      expect({ w: label(w), checked }).toEqual({ w: label(w), checked: w === newest(w.name) });
+    }
+  });
 
   test("a config without review.lightModel would leave a legacy light round without a model", () => {
     const { lightModel: _dropped, ...review } = current.review;
