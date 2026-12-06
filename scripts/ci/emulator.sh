@@ -21,8 +21,9 @@ start)
   # The same packages the emulator action installs (latest, channel 0), so the snapshot it saved loads.
   nohup bash -c '
     set -euo pipefail
-    yes | sdkmanager --licenses >/dev/null || true
-    sdkmanager --install emulator "system-images;android-34;google_apis;x86_64" --channel=0 >/dev/null
+    sdkmanager=$(ls "$1"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+    yes | "$sdkmanager" --licenses >/dev/null || true
+    "$sdkmanager" --install emulator "system-images;android-34;google_apis;x86_64" --channel=0 >/dev/null
     grep -qx "hw.cpu.ncore=2" ~/.android/avd/test.avd/config.ini || printf "hw.cpu.ncore=2\n" >>~/.android/avd/test.avd/config.ini
     "$1/platform-tools/adb" start-server
     for port in "${@:2}"; do
