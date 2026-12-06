@@ -1,7 +1,11 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { EquipmentCategory, LoadType } from "./exercise-enrichment";
+import { requiredEquipmentOf } from "./exercise-metadata";
 import { presetSettings, type GymProfileSettings } from "./gym-profile";
-import { describePlateLoad, plateCalculator } from "./plates";
-import { displayToKg } from "./units";
+import { describePlateLoad, plateCalculator, platesApply } from "./plates";
+import { displayToKg, kgToDisplay } from "./units";
 
 /** Bar 20 kg; plates (per side) 25×2, 20×2, 15×1, 10×2, 5×2, 2.5×2, 1.25×2: loads 20 to 305 kg in 2.5 kg steps. */
 const commercial = presetSettings("commercial");
@@ -120,5 +124,262 @@ describe("describePlateLoad", () => {
 
   it("says Bar only when no plates are needed", () => {
     expect(describePlateLoad({ totalKg: 20, perSide: [] }, "kg")).toBe("Bar only");
+  });
+});
+
+/** Every physical total: bar + 2 * sum(count * plate) for each count tuple, 0..pairs of each plate, worked out independently. */
+function oracleTotals(barbellKg: number, plates: { weightKg: number; pairs: number }[]): number[] {
+  let sums = [0];
+  for (const { weightKg, pairs } of plates) sums = sums.flatMap((s) => Array.from({ length: pairs + 1 }, (_, n) => s + n * weightKg));
+  const totals = sums.map((s) => barbellKg + 2 * s).sort((a, b) => a - b);
+  return totals.filter((t, i) => i === 0 || t - totals[i - 1] > 1e-9);
+}
+
+const lbGym: GymProfileSettings = {
+  ...presetSettings("blank"),
+  barbellKg: displayToKg(45, "lb"),
+  plates: [45, 25, 10].map((lb) => ({ weightKg: displayToKg(lb, "lb"), pairs: 1 })),
+};
+const fineGym: GymProfileSettings = {
+  ...presetSettings("blank"),
+  plates: [
+    { weightKg: 0.25, pairs: 2 },
+    { weightKg: 0.26, pairs: 2 },
+  ],
+};
+const inventories: [string, GymProfileSettings][] = [
+  ["commercial", commercial],
+  ["45 lb bar, one pair each of 45/25/10 lb", lbGym],
+  ["20 kg bar, two pairs each of 0.25/0.26 kg", fineGym],
+];
+
+/** What `plateCalculator` says of a physical load in words, to compare with the oracle's answer. */
+const said = (result: ReturnType<typeof plateCalculator>) =>
+  result.kind === "exact"
+    ? `exact ${result.load.totalKg.toFixed(6)}`
+    : `gap ${result.below?.totalKg.toFixed(6) ?? "none"} ${result.above?.totalKg.toFixed(6) ?? "none"}`;
+
+describe("plateCalculator, physical loads", () => {
+  it.each(inventories)("answers every physical total, gap midpoint and gap point like the oracle on %s", (_name, profile) => {
+    const totals = oracleTotals(profile.barbellKg, profile.plates);
+    const wrong: string[] = [];
+    for (const [i, total] of totals.entries()) {
+      const next = totals[i + 1];
+      const probes = [{ target: total, want: `exact ${total.toFixed(6)}` }];
+      // A point a quarter, a half and three quarters of the way to the next total is in the gap: its neighbours are the totals around it.
+      if (next !== undefined)
+        for (const f of [0.25, 0.5, 0.75])
+          probes.push({ target: total + (next - total) * f, want: `gap ${total.toFixed(6)} ${next.toFixed(6)}` });
+      for (const { target, want } of probes) {
+        const got = said(plateCalculator(profile, target));
+        if (got !== want) wrong.push(`${target}: ${got}, wanted ${want}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(totals.length).toBeGreaterThan(5);
+  });
+
+  it("keeps loads a hundredth of a kg apart as different loads (0.25 and 0.26 kg plates)", () => {
+    expect(plateCalculator(fineGym, 20.5)).toMatchObject({ kind: "exact", load: { totalKg: 20.5 } });
+    expect(plateCalculator(fineGym, 20.52)).toMatchObject({ kind: "exact", load: { totalKg: 20.52 } });
+    expect(plateCalculator(fineGym, 20.51)).toMatchObject({ kind: "unloadable", below: { totalKg: 20.5 }, above: { totalKg: 20.52 } });
+    expect(plateCalculator(fineGym, 20.25)).toMatchObject({ kind: "unloadable", below: { totalKg: 20 }, above: { totalKg: 20.5 } });
+    expect(plateCalculator(fineGym, 21)).toMatchObject({ kind: "exact", load: { totalKg: 21 } });
+  });
+
+  it("does not take 19.99 kg or 45.01 lb for the bare bar", () => {
+    expect(plateCalculator(commercial, 19.99, "kg")).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
+    expect(plateCalculator(lbGym, displayToKg(45.01, "lb"), "lb")).toMatchObject({ kind: "unloadable", below: { perSide: [] } });
+    expect(plateCalculator(commercial, 19.99)).toMatchObject({ kind: "unloadable", below: null });
+  });
+});
+
+describe("plateCalculator, the typed load at the precision it displays", () => {
+  const label = (kg: number, unit: "kg" | "lb") => Math.round(kgToDisplay(kg, unit) * 10);
+
+  it.each(inventories.flatMap(([name, profile]) => (["kg", "lb"] as const).map((unit) => [`${name}, in ${unit}`, profile, unit] as const)))(
+    "answers every displayed total and its adjacent ticks by the labels shown on %s",
+    (_name, profile, unit) => {
+      const totals = oracleTotals(profile.barbellKg, profile.plates);
+      const ticks = [...new Set(totals.map((t) => label(t, unit)))];
+      const probes = [...new Set(ticks.flatMap((tick) => [tick - 1, tick, tick + 1]))];
+      const wrong: string[] = [];
+      for (const probe of probes) {
+        const result = plateCalculator(profile, displayToKg(probe / 10, unit), unit);
+        const below = Math.max(...ticks.filter((t) => t < probe), -Infinity);
+        const above = Math.min(...ticks.filter((t) => t > probe), Infinity);
+        const want = ticks.includes(probe) ? `exact ${probe}` : `gap ${below} ${above}`;
+        const got =
+          result.kind === "exact"
+            ? `exact ${label(result.load.totalKg, unit)}`
+            : `gap ${result.below === null ? -Infinity : label(result.below.totalKg, unit)} ${result.above === null ? Infinity : label(result.above.totalKg, unit)}`;
+        if (got !== want) wrong.push(`${probe / 10} ${unit}: ${got}, wanted ${want}`);
+      }
+      expect(wrong).toEqual([]);
+      expect(probes.length).toBeGreaterThan(10);
+    },
+  );
+
+  it("reports the lb loads the reviewer listed as unloadable, not as the neighbouring tenth", () => {
+    const read = (k: number) => Math.round(kgToDisplay(k, "lb") * 10) / 10;
+    const listed = [71.6, 121.2, 165.4, 214.9, 264.5, 308.7, 358.2, 452, 501.5, 595.3, 644.8];
+    // Each is exact only where the load it names reads as typed.
+    const misread = listed.filter((lb) => {
+      const result = plateCalculator(commercial, displayToKg(lb, "lb"), "lb");
+      return result.kind === "exact" && read(result.load.totalKg) !== lb;
+    });
+    expect(misread).toEqual([]);
+    expect(plateCalculator(commercial, displayToKg(71.6, "lb"), "lb").kind).toBe("unloadable");
+  });
+
+  it("is exact for a load that displays as typed though it is a hair off (52.2 and 61.2 kg of the lb gym)", () => {
+    const answers = [52.2, 61.2].map((kg) => {
+      const result = plateCalculator(lbGym, kg, "kg");
+      return result.kind === "exact" ? label(result.load.totalKg, "kg") : result.kind;
+    });
+    expect(answers).toEqual([522, 612]);
+  });
+});
+
+describe("plateCalculator, the shipped Android runtime", () => {
+  it("runs with the ES2023 copying array methods Hermes lacks removed, in the exact and the unloadable flow", () => {
+    const proto = Array.prototype as unknown as Record<string, unknown>;
+    const names = ["toSorted", "toReversed", "toSpliced", "with"];
+    const saved = names.map((n) => [n, Object.getOwnPropertyDescriptor(proto, n)] as const);
+    for (const n of names) delete proto[n];
+    try {
+      // A profile no earlier test used, so the load list is worked out under the removed methods.
+      const profile: GymProfileSettings = { ...commercial, barbellKg: 21 };
+      expect(plateCalculator(profile, 101).kind).toBe("exact");
+      expect(plateCalculator(profile, 102, "kg").kind).toBe("unloadable");
+    } finally {
+      for (const [n, d] of saved) if (d) Object.defineProperty(proto, n, d);
+    }
+  });
+
+  it("uses none of them anywhere in app/ or src/", () => {
+    const files = execFileSync("git", ["ls-files", "app", "src"], { encoding: "utf8" })
+      .split("\n")
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
+    const offenders = files.filter((f) => /\.(toSorted|toReversed|toSpliced)\(/.test(readFileSync(f, "utf8")));
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("plateCalculator, bigger inventories", () => {
+  /** CPU time, so a busy machine does not read as a slow calculation. */
+  const cpuMs = (f: () => void) => {
+    const before = process.cpuUsage();
+    f();
+    const used = process.cpuUsage(before);
+    return (used.user + used.system) / 1000;
+  };
+  it.each([2, 5, 6])("answers a Commercial Gym with %s pairs of every size without a perceptible wait", (pairs) => {
+    // A bar weight no other test uses, so the first call works the inventory out.
+    const profile: GymProfileSettings = {
+      ...commercial,
+      barbellKg: 20 + pairs / 100,
+      plates: commercial.plates.map((p) => ({ ...p, pairs })),
+    };
+    for (const target of [100, 101, 102]) expect(cpuMs(() => plateCalculator(profile, target))).toBeLessThan(250);
+    const everyPlate = profile.barbellKg + 2 * pairs * (25 + 20 + 15 + 10 + 5 + 2.5 + 1.25);
+    expect(plateCalculator(profile, everyPlate).kind).toBe("exact");
+    expect(plateCalculator(profile, everyPlate + 1.25).kind).toBe("unloadable");
+  });
+
+  it("still gives the fewest plates, heavier first on a tie, at the larger inventory", () => {
+    const profile: GymProfileSettings = { ...commercial, plates: commercial.plates.map((p) => ({ ...p, pairs: 6 })) };
+    expect(plateCalculator(profile, 100)).toMatchObject({
+      load: {
+        perSide: [
+          { weightKg: 25, count: 1 },
+          { weightKg: 15, count: 1 },
+        ],
+      },
+    });
+  });
+
+  it("treats a plate size listed twice as the pairs added", () => {
+    const profile: GymProfileSettings = {
+      ...presetSettings("blank"),
+      plates: [
+        { weightKg: 10, pairs: 1 },
+        { weightKg: 10, pairs: 1 },
+      ],
+    };
+    expect(plateCalculator(profile, 60)).toMatchObject({ kind: "exact", load: { perSide: [{ weightKg: 10, count: 2 }] } });
+  });
+});
+
+describe("platesApply", () => {
+  const bar = { loadType: "external", equipment: "barbell", equipmentCategories: ["barbell"] } as const;
+  it("needs a bar the Gym Profile has", () => {
+    expect(platesApply(presetSettings("commercial"), bar)).toBe(true);
+    expect(platesApply(presetSettings("home-dumbbells"), bar)).toBe(false);
+    expect(platesApply(presetSettings("bodyweight"), bar)).toBe(false);
+    const ezOnly = { equipment: ["e-z curl bar"] };
+    expect(platesApply(ezOnly, bar)).toBe(false);
+    expect(platesApply(ezOnly, { ...bar, equipment: "e-z curl bar", barTags: ["e-z curl bar"] })).toBe(true);
+    expect(platesApply({ equipment: ["barbell"] }, { ...bar, equipment: "e-z curl bar", barTags: ["e-z curl bar"] })).toBe(false);
+  });
+
+  it("covers loaded time-held barbell Exercises, but not a bodyweight one that holds a plate or a dumbbell one", () => {
+    const commercialProfile = presetSettings("commercial");
+    expect(platesApply(commercialProfile, { ...bar, loadType: "time" })).toBe(true);
+    expect(platesApply(commercialProfile, { ...bar, loadType: "bodyweight" })).toBe(false);
+    expect(platesApply(commercialProfile, { loadType: "external", equipment: "dumbbell", equipmentCategories: ["dumbbell"] })).toBe(false);
+  });
+
+  it("follows the effective requirement of a Custom Exercise or an override as the catalog does", () => {
+    expect(platesApply(presetSettings("commercial"), { loadType: "external", equipment: null, requiredEquipment: ["barbell"] })).toBe(true);
+    expect(platesApply(presetSettings("commercial"), { loadType: "external", equipment: "barbell", requiredEquipment: ["dumbbell"] })).toBe(
+      false,
+    );
+  });
+
+  it("agrees with the catalog: the bar rows get plates exactly where the profile has a bar they accept", () => {
+    const exercises = JSON.parse(readFileSync("assets/free-exercise-db/exercises.json", "utf8")) as {
+      id: string;
+      equipment: string | null;
+    }[];
+    const enrichment = JSON.parse(readFileSync("assets/exercise-enrichment.json", "utf8")) as Record<
+      string,
+      { loadType: LoadType; equipmentCategories: EquipmentCategory[]; barTags?: string[] }
+    >;
+    const profiles = {
+      commercial: presetSettings("commercial").equipment,
+      home: presetSettings("home-dumbbells").equipment,
+      bodyweight: presetSettings("bodyweight").equipment,
+      ez: ["e-z curl bar", "other"],
+      straight: ["barbell"],
+    };
+    const rows = exercises.flatMap((e) => (enrichment[e.id] ? [{ ...enrichment[e.id], equipment: e.equipment, id: e.id }] : []));
+    const loaded = rows.filter((r) => r.equipmentCategories.includes("barbell") && ["external", "time"].includes(r.loadType));
+    expect(loaded).toHaveLength(178);
+    const wrong: string[] = [];
+    for (const [name, equipment] of Object.entries(profiles)) {
+      for (const r of rows) {
+        const bars = requiredEquipmentOf(r).filter((t) => ["barbell", "e-z curl bar"].includes(t));
+        const expected = ["external", "time"].includes(r.loadType) && bars.some((t) => equipment.includes(t));
+        if (platesApply({ equipment }, r) !== expected) wrong.push(`${name} ${r.id}: wanted ${expected}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(
+      ["Hang_Clean", "Hang_Snatch"].every((id) =>
+        platesApply(
+          presetSettings("commercial"),
+          rows.find((r) => r.id === id)!,
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      platesApply(
+        presetSettings("commercial"),
+        rows.find((r) => r.id === "Weighted_Sissy_Squat")!,
+      ),
+    ).toBe(false);
+    expect(loaded.filter((r) => platesApply({ equipment: profiles.home }, r))).toEqual([]);
+    expect(loaded.filter((r) => platesApply({ equipment: profiles.straight }, r)).length).toBeGreaterThan(150);
   });
 });

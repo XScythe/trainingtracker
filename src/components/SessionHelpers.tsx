@@ -1,31 +1,28 @@
 import { Modal, ScrollView, Text, View } from "react-native";
 import type { Exercise } from "../data/api";
 import type { GymProfileSettings } from "../domain/gym-profile";
+import type { HelperTarget } from "../domain/helper-target";
 import { describePlateLoad, plateCalculator, type PlateLoad } from "../domain/plates";
-import { formatWeight, type WeightUnit } from "../domain/units";
+import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
 import type { WarmUpSet } from "../domain/warm-up";
 import { Action } from "./Action";
 import { ExerciseImageLoop } from "./ExerciseImageLoop";
 
 const weightText = (kg: number, unit: WeightUnit) => `${formatWeight(kg, unit)} ${unit}`;
 const plateLoadText = (load: PlateLoad, unit: WeightUnit) => `${weightText(load.totalKg, unit)}: ${describePlateLoad(load, unit)}`;
+const BAD_LOAD = "That isn't a load: enter 0 or more";
 
 /** The plates per side for the target load of a barbell set, or, when they can't make it, the nearest loads they can. */
-export function PlateCalculatorPanel({
-  targetKg,
-  profile,
-  unit,
-}: {
-  targetKg: number | null;
-  profile: GymProfileSettings;
-  unit: WeightUnit;
-}) {
-  if (targetKg === null || !(targetKg > 0)) return <Text className="py-1 text-gray-600">Enter a load to see the plates.</Text>;
-  const result = plateCalculator(profile, targetKg);
-  if (result.kind === "exact") return <Text className="py-1 text-base">{plateLoadText(result.load, unit)}</Text>;
+export function PlateCalculatorPanel({ target, profile, unit }: { target: HelperTarget; profile: GymProfileSettings; unit: WeightUnit }) {
+  if (target.kind === "none") return <Text className="py-1 text-gray-600">Enter a load to see the plates.</Text>;
+  if (target.kind === "invalid") return <Text className="py-1 text-gray-600">{BAD_LOAD}</Text>;
+  // The target is read as shown, so the answer never contradicts the number the user sees.
+  const shown = `${target.shown} ${unit}`;
+  const result = plateCalculator(profile, displayToKg(target.shown, unit), unit);
+  if (result.kind === "exact") return <Text className="py-1 text-base">{`${shown}: ${describePlateLoad(result.load, unit)}`}</Text>;
   return (
     <View className="py-1">
-      <Text className="text-base">{`Can't make ${weightText(targetKg, unit)} exactly.`}</Text>
+      <Text className="text-base">{`Can't make ${shown} exactly.`}</Text>
       <Text>
         {result.below
           ? `Nearest below ${plateLoadText(result.below, unit)}`
@@ -38,19 +35,20 @@ export function PlateCalculatorPanel({
 
 /** Warm-up sets ramping to the working load, to insert as warm-up Set Logs. */
 export function WarmUpPanel({
-  workingKg,
+  target,
   sets,
   unit,
   name,
   onInsert,
 }: {
-  workingKg: number | null;
+  target: HelperTarget;
   sets: WarmUpSet[];
   unit: WeightUnit;
   name: string;
   onInsert: () => void;
 }) {
-  if (workingKg === null || !(workingKg > 0)) return <Text className="py-1 text-gray-600">Enter the working load to see warm-ups.</Text>;
+  if (target.kind === "none") return <Text className="py-1 text-gray-600">Enter the working load to see warm-ups.</Text>;
+  if (target.kind === "invalid") return <Text className="py-1 text-gray-600">{BAD_LOAD}</Text>;
   if (sets.length === 0) return <Text className="py-1 text-gray-600">No warm-up sets suggested for this load.</Text>;
   return (
     <View className="py-1">

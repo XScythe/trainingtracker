@@ -9,10 +9,15 @@ import { presetSettings } from "../src/domain/gym-profile";
 
 jest.setTimeout(60000);
 
-const exercise = (name: string, equipmentCategories: EquipmentCategory[], loadType: LoadType = "external"): BundledExercise => ({
+const exercise = (
+  name: string,
+  equipmentCategories: EquipmentCategory[],
+  loadType: LoadType = "external",
+  equipment?: string,
+): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
   name,
-  equipment: equipmentCategories[0] ?? null,
+  equipment: equipment ?? equipmentCategories[0] ?? null,
   level: null,
   category: "strength",
   primaryMuscles: ["quadriceps"],
@@ -186,5 +191,120 @@ describe("demo sheet in a Session", () => {
     const { api, session } = setup();
     await openSession(api, session.id);
     expect(screen.getAllByRole("button", { name: /^Demo / })).toHaveLength(3);
+  });
+});
+
+/** A Session from a Workout Template whose only Exercise Slot has a 60 kg prescription, at a Gym Profile with `equipment`. */
+const prescribed = async (
+  name: string,
+  categories: EquipmentCategory[],
+  options: { unit?: "kg" | "lb"; equipment?: string[]; loadType?: LoadType; listedAs?: string } = {},
+) => {
+  const api = createAppDataApi(openTestDatabase(), [exercise(name, categories, options.loadType ?? "external", options.listedAs)]);
+  api.setWeightUnit(options.unit ?? "kg");
+  const settings = presetSettings("commercial");
+  api.createGymProfile({ ...settings, equipment: options.equipment ?? settings.equipment });
+  const program = api.createProgram({ name: "P", goalProfile: "Strength" });
+  const template = api.addWorkoutTemplate(program.id, "Day");
+  const slot = api.addExerciseSlot(template.id, name.replaceAll(" ", "_"));
+  api.updateSetPrescription(slot.id, { ...slot, loadKg: 60 });
+  const session = api.startSession({ workoutTemplateId: template.id });
+  await openSession(api, session.id);
+  return api;
+};
+
+describe("helpers' target load on the card", () => {
+  it("plates start from the Set Prescription while the field is blank, in kg and lb, and a typed load wins", async () => {
+    await prescribed("Back Squat", ["barbell"]);
+    await press("Plates Back Squat");
+    expect(screen.getByText("60 kg: 20 kg per side")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Back Squat"), "100");
+    expect(screen.getByText("100 kg: 25 + 15 kg per side")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Back Squat"), "");
+    expect(screen.getByText("60 kg: 20 kg per side")).toBeTruthy();
+  });
+
+  it("reads the prescription in lb as the card shows it", async () => {
+    await prescribed("Back Squat", ["barbell"], { unit: "lb" });
+    await press("Plates Back Squat");
+    expect(screen.getByText("132.3 lb: 44.09 lb per side")).toBeTruthy();
+  });
+
+  it("treats an entered 0 as the load, for plates and warm-ups, with or without a prescription", async () => {
+    await prescribed("Back Squat", ["barbell"]);
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Back Squat"), "0");
+    await press("Plates Back Squat");
+    expect(screen.getByText("Can't make 0 kg exactly.")).toBeTruthy();
+    expect(screen.getByText("Nothing lighter: the bar weighs 20 kg.")).toBeTruthy();
+    await press("Warm-up Back Squat");
+    expect(screen.getByText("No warm-up sets suggested for this load.")).toBeTruthy();
+    expect(screen.queryByTestId("warm-up-suggestion")).toBeNull();
+  });
+
+  it("does not fall back to the prescription for input that is not a load", async () => {
+    await prescribed("Back Squat", ["barbell"]);
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Back Squat"), "abc");
+    await press("Plates Back Squat");
+    expect(screen.getByText("That isn't a load: enter 0 or more")).toBeTruthy();
+    await press("Warm-up Back Squat");
+    expect(screen.getByText("That isn't a load: enter 0 or more")).toBeTruthy();
+    expect(screen.queryByTestId("warm-up-suggestion")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Insert warm-ups Back Squat" })).toBeNull();
+  });
+
+  it("shows the typed number and never a neighbouring tenth as exact (71.6 lb is not 71.7 lb)", async () => {
+    const { api, session } = setup("lb");
+    await openSession(api, session.id);
+    await press("Plates Back Squat");
+    await fireEvent.changeText(screen.getByLabelText("Load (lb) Back Squat"), "71.6");
+    expect(screen.getByText("Can't make 71.6 lb exactly.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Load (lb) Back Squat"), "19.99");
+    expect(screen.getByText("Can't make 19.99 lb exactly.")).toBeTruthy();
+  });
+});
+
+describe("helpers and the Equipment an Exercise needs", () => {
+  it("offers no plates for a barbell Exercise at a Gym Profile with no bar, and still offers the demo", async () => {
+    await prescribed("Back Squat", ["barbell"], { equipment: ["dumbbell", "body only"] });
+    expect(screen.queryByRole("button", { name: "Plates Back Squat" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Demo Back Squat" })).toBeTruthy();
+    await press("Warm-up Back Squat");
+    expect(screen.getByText("No warm-up sets suggested for this load.")).toBeTruthy();
+  });
+
+  it("offers plates and a ramp for an EZ-bar Exercise at a Gym Profile with an EZ bar and no straight bar", async () => {
+    const commercialTags = presetSettings("commercial").equipment;
+    await prescribed("EZ Curl", ["barbell"], { listedAs: "e-z curl bar", equipment: commercialTags.filter((t) => t !== "barbell") });
+    await press("Plates EZ Curl");
+    expect(screen.getByText("60 kg: 20 kg per side")).toBeTruthy();
+    await press("Warm-up EZ Curl");
+    expect(texts("warm-up-suggestion")).toEqual(["20 kg × 10 reps", "30 kg × 5 reps", "42.5 kg × 3 reps", "50 kg × 1 rep"]);
+  });
+
+  it("offers no plates or ramp for an EZ-bar Exercise at a straight-bar-only profile", async () => {
+    const commercialTags = presetSettings("commercial").equipment;
+    await prescribed("EZ Curl", ["barbell"], {
+      listedAs: "e-z curl bar",
+      equipment: commercialTags.filter((t) => t !== "e-z curl bar" && t !== "barbell").concat("barbell"),
+    });
+    expect(screen.queryByRole("button", { name: "Plates EZ Curl" })).toBeNull();
+    await press("Warm-up EZ Curl");
+    expect(screen.getByText("No warm-up sets suggested for this load.")).toBeTruthy();
+  });
+
+  it("offers no ramp when the Exercise's other Equipment is missing", async () => {
+    const commercialTags = presetSettings("commercial").equipment;
+    await prescribed("Banded Squat", ["barbell", "band"], { equipment: commercialTags.filter((t) => t !== "bands") });
+    await press("Warm-up Banded Squat");
+    expect(screen.getByText("No warm-up sets suggested for this load.")).toBeTruthy();
+  });
+
+  it("offers plates for a loaded time-held barbell Exercise, but no warm-up", async () => {
+    await prescribed("Hang Clean", ["barbell"], { loadType: "time" });
+    expect(screen.getByRole("button", { name: "Plates Hang Clean" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Warm-up Hang Clean" })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Hang Clean"), "100");
+    await press("Plates Hang Clean");
+    expect(screen.getByText("100 kg: 25 + 15 kg per side")).toBeTruthy();
   });
 });

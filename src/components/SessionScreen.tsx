@@ -9,6 +9,8 @@ import { SET_TYPES, setLogProblems, type SetType } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
 import { restAppliesAfter, slotBlocks } from "../domain/superset";
 import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
+import { helperTarget } from "../domain/helper-target";
+import { platesApply } from "../domain/plates";
 import { warmUpSets } from "../domain/warm-up";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
@@ -52,8 +54,8 @@ function Field({ label, name, value, onChange }: { label: string; name: string; 
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
  * the next set, which keeps its load, amount and RIR after recording so a repeat set is one tap. Its
  * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
- * Its helpers open in place: the Exercise's demo sheet, the plate calculator for a barbell Exercise and
- * suggested warm-ups for an external-weight Exercise before its first set.
+ * Its helpers open in place: the Exercise's demo sheet, the plate calculator for an Exercise loaded on a bar the
+ * Gym Profile has, and suggested warm-ups for an external-weight Exercise before its first set.
  */
 function SessionExerciseCard({
   exercise,
@@ -83,11 +85,14 @@ function SessionExerciseCard({
   const loadKg = !loadLabel || load.trim() === "" ? null : displayToKg(Number(load), unit);
   const entry: SetLogEntry = { setType, amount: amount.trim() === "" ? Number.NaN : Number(amount), loadKg, rir };
   const problems = setLogProblems({ ...entry, measure: exercise.measure }, exercise.loadType);
-  const isBarbell = exercise.loadType === "external" && details?.equipmentCategories.includes("barbell") === true;
-  const canWarmUp = exercise.loadType === "external" && exercise.setLogs.length === 0;
+  // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
+  const hasPlates = profile !== null && details !== null && platesApply(profile, details);
+  const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
   const toggleHelper = (h: "plates" | "warm-up") => setHelper(helper === h ? null : h);
-  // The load being entered is the working load; before one is typed, the slot's target load.
-  const workingKg = loadKg !== null && loadKg > 0 ? loadKg : (exercise.prescription?.loadKg ?? null);
+  // The load being entered is what the helpers work toward; while the field is blank, the Set Prescription's target load.
+  const target = helperTarget(load, unit, exercise.prescription?.loadKg ?? null);
+  // Worked out only while the warm-up panel is open, so typing a load with it closed does no work.
+  const warmUps = helper === "warm-up" && profile && details && target.kind === "load" ? warmUpSets(profile, details, target.kg) : [];
 
   return (
     <View className="border-b border-gray-200 py-3">
@@ -106,21 +111,18 @@ function SessionExerciseCard({
       ))}
       <View className="flex-row flex-wrap">
         {details && <Action label="Demo" name={name} onPress={() => setDemoOpen(true)} />}
-        {profile && isBarbell && <Action label="Plates" name={name} onPress={() => toggleHelper("plates")} />}
-        {profile && canWarmUp && <Action label="Warm-up" name={name} onPress={() => toggleHelper("warm-up")} />}
+        {hasPlates && <Action label="Plates" name={name} onPress={() => toggleHelper("plates")} />}
+        {canWarmUp && <Action label="Warm-up" name={name} onPress={() => toggleHelper("warm-up")} />}
       </View>
-      {profile && isBarbell && helper === "plates" && <PlateCalculatorPanel targetKg={loadKg} profile={profile} unit={unit} />}
-      {profile && canWarmUp && helper === "warm-up" && (
+      {profile && hasPlates && helper === "plates" && <PlateCalculatorPanel target={target} profile={profile} unit={unit} />}
+      {canWarmUp && helper === "warm-up" && (
         <WarmUpPanel
-          workingKg={workingKg}
-          sets={details && workingKg !== null ? warmUpSets(profile, details, workingKg) : []}
+          target={target}
+          sets={warmUps}
           unit={unit}
           name={name}
           onInsert={() => {
-            if (!details || workingKg === null) return;
-            for (const { loadKg: warmUpKg, reps } of warmUpSets(profile, details, workingKg)) {
-              onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null });
-            }
+            for (const { loadKg: warmUpKg, reps } of warmUps) onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null });
             setHelper(null);
           }}
         />
