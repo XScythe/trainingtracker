@@ -445,21 +445,23 @@ export function createAppDataApi(
     exercises: allExercises,
     workoutTemplate: (id) => ({ name: findWorkoutTemplate(id).name, slots: toExerciseSlots(exerciseSlotRows(id)) }),
     setActiveGymProfile,
+    exerciseSlotExists: (slotId) =>
+      db.select({ id: schema.exerciseSlots.id }).from(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, slotId)).get() !== undefined,
     replaceSlotExercise(slotId, exerciseId) {
       const found = db.select({ id: schema.exerciseSlots.id }).from(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, slotId)).get();
       if (!found) return false;
       db.update(schema.exerciseSlots).set({ exerciseId }).where(eq(schema.exerciseSlots.id, slotId)).run();
       return true;
     },
-    followLoadType(prescription, writtenFor, current, workoutTemplateId) {
+    goalProfileOf(workoutTemplateId) {
       const template =
         workoutTemplateId === null
           ? undefined
           : db.select().from(schema.workoutTemplates).where(eq(schema.workoutTemplates.id, workoutTemplateId)).get();
-      if (writtenFor === current) return prescription;
-      if (!template) return measureFor(writtenFor) === measureFor(current) ? { ...prescription, loadKg: null } : null;
-      return followLoadType(prescription, writtenFor, current, goalProfileOf(template.id), TRAINING_EXPERIENCE);
+      const program = template && db.select().from(schema.programs).where(eq(schema.programs.id, template.programId)).get();
+      return program?.goalProfile ?? null;
     },
+    trainingExperience: TRAINING_EXPERIENCE,
   });
   return {
     ...sessions,

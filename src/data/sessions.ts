@@ -3,7 +3,9 @@ import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { supersetsStayTogether } from "../domain/superset";
-import { measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
+import type { TrainingExperience } from "../domain/goal-profile-targets";
+import type { GoalProfile } from "../domain/program";
+import { followLoadType, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { randomUuid } from "./ids";
 import * as schema from "./schema";
 import type { SessionExerciseStatus } from "./schema";
@@ -31,7 +33,11 @@ export interface SessionExercise {
   supersetId: string | null;
   /** Still to be performed, skipped, or swapped for another Exercise. Skipped and swapped-out ones stay, with their Set Logs. */
   status: SessionExerciseStatus;
-  /** The Exercise Slot it was copied from, by id only; null for an Exercise added freestyle. */
+  /**
+   * The Exercise Slot it was copied from, by id only, as recorded: null for an Exercise added freestyle and for a
+   * Session from before slots were recorded whose slot the migration could not tell from its neighbours. The slot may
+   * be gone since; `canUpdateExerciseSlot` says whether a swap can still update it.
+   */
   exerciseSlotId: string | null;
   /** The Exercise Slot's Set Prescription when the Session started; null for an Exercise added freestyle. */
   prescription: SetPrescription | null;
@@ -70,10 +76,16 @@ export interface SessionApi {
    * Replaces an active Exercise for the rest of the Session with another, never an Excluded one: the new Session
    * Exercise takes its place, Superset and Set Prescription (starting again from the Goal Profile when the new
    * Exercise counts a different measure), and the old one is marked swapped and keeps its Set Logs. With
-   * `updateWorkoutTemplate` it also rewrites the Exercise Slot's Exercise, keeping the slot's Set Prescription; a slot
-   * deleted since is skipped, but an Exercise added freestyle has none and is rejected.
+   * `updateWorkoutTemplate` it also rewrites the Exercise Slot's Exercise, keeping the slot's Set Prescription; an
+   * Exercise with no live `exerciseSlotId` (added freestyle, or its slot gone) is rejected, never changed in the Session alone.
    */
   swapSessionExercise(sessionExerciseId: string, exerciseId: string, options?: { updateWorkoutTemplate?: boolean }): SessionExercise;
+  /**
+   * Whether `swapSessionExercise` can update the Workout Template for this Exercise: its Exercise Slot is recorded and
+   * still exists (it goes with its Workout Template and Program). What the swap screen offers and what the swap
+   * accepts are both decided here.
+   */
+  canUpdateExerciseSlot(sessionExerciseId: string): boolean;
   /** Marks an active Exercise skipped; it stays in the Session with any Set Logs already recorded. */
   skipSessionExercise(sessionExerciseId: string): void;
   /**
@@ -91,7 +103,12 @@ export interface SessionApi {
 
 /** What the Session module needs from the rest of the app data API. */
 export interface SessionDependencies {
-  exercises(): { id: string; name: string; loadType: LoadType; excluded: boolean }[];
+  exercises(): {
+    id: string;
+    name: string;
+    loadType: LoadType;
+    excluded: boolean;
+  }[];
   /** A Workout Template's name and its Exercise Slots in order, with their current Set Prescriptions; throws for an unknown template. */
   workoutTemplate(id: string): {
     name: string;
@@ -104,18 +121,17 @@ export interface SessionDependencies {
     })[];
   };
   setActiveGymProfile(id: number): void;
+  /** Whether an Exercise Slot still exists; it goes with its Workout Template and Program. */
+  exerciseSlotExists(slotId: string): boolean;
   /**
    * Points an Exercise Slot at another Exercise, keeping its Set Prescription; false when the slot no longer exists.
    * Runs inside the caller's transaction.
    */
   replaceSlotExercise(slotId: string, exerciseId: string): boolean;
-  /** A Set Prescription written for one Load Type, as it reads for another under the Workout Template's Goal Profile; null when that template is gone. */
-  followLoadType(
-    prescription: SetPrescription,
-    writtenFor: LoadType,
-    current: LoadType,
-    workoutTemplateId: string | null,
-  ): SetPrescription | null;
+  /** The Goal Profile behind a Workout Template's Set Prescriptions; null for no template, or when it or its Program is gone. */
+  goalProfileOf(workoutTemplateId: string | null): GoalProfile | null;
+  /** The Training Experience the Goal Profile's targets are read for. */
+  trainingExperience: TrainingExperience;
 }
 
 const prescriptionOf = ({ sets, measure, min, max: top, rir, restSeconds, loadKg }: SetPrescription): SetPrescription => ({
@@ -138,6 +154,14 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     rir,
     recordedAt,
   });
+  /**
+   * The Exercise Slot a Session Exercise can still update, or null: the one place that decides it, for what the swap
+   * screen offers and for what a swap writes. The recorded link counts while its slot exists (deleting the slot, its
+   * Workout Template or its Program removes it); Sessions from before slots were recorded were linked by the
+   * migration, only where the template had exactly one slot for the Exercise.
+   */
+  const liveSlotId = ({ exerciseSlotId }: { exerciseSlotId: string | null }) =>
+    exerciseSlotId !== null && deps.exerciseSlotExists(exerciseSlotId) ? exerciseSlotId : null;
   const toSession = (row: typeof schema.sessions.$inferSelect): Session => {
     const names = new Map(deps.exercises().map((e) => [e.id, e.name]));
     const exerciseRows = db
@@ -259,19 +283,18 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       if (!exercise) throw new RangeError(`no Exercise ${exerciseId}`);
       if (exercise.excluded) throw new RangeError(`an Excluded Exercise is never swapped in: ${exerciseId}`);
       if (exerciseId === old.exerciseId) throw new RangeError(`cannot swap an Exercise for the same Exercise: ${exerciseId}`);
-      if (updateWorkoutTemplate && old.exerciseSlotId === null) {
+      const slotId = liveSlotId(old);
+      if (updateWorkoutTemplate && slotId === null) {
         throw new RangeError(`Session Exercise ${sessionExerciseId} has no Exercise Slot to update`);
       }
-      const templateId = findUnfinished(old.sessionId).workoutTemplateId;
+      const goal = deps.goalProfileOf(findUnfinished(old.sessionId).workoutTemplateId);
       const prescription =
-        old.prescription === null
-          ? null
-          : exercise.loadType === old.loadType
-            ? old.prescription
-            : deps.followLoadType(old.prescription, old.loadType, exercise.loadType, templateId);
+        old.prescription === null ? null : followLoadType(old.prescription, old.loadType, exercise.loadType, goal, deps.trainingExperience);
       const id = randomUuid();
       db.transaction((tx) => {
-        if (updateWorkoutTemplate) deps.replaceSlotExercise(old.exerciseSlotId!, exerciseId);
+        if (updateWorkoutTemplate && !deps.replaceSlotExercise(slotId!, exerciseId)) {
+          throw new RangeError(`Session Exercise ${sessionExerciseId} has no Exercise Slot to update`);
+        }
         const later = tx
           .select({ id: schema.sessionExercises.id, position: schema.sessionExercises.position })
           .from(schema.sessionExercises)
@@ -301,6 +324,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       });
       return getSession(old.sessionId)!.exercises.find((e) => e.id === id)!;
     },
+    canUpdateExerciseSlot: (sessionExerciseId) => liveSlotId(findSessionExercise(sessionExerciseId)) !== null,
     skipSessionExercise(sessionExerciseId) {
       findActive(sessionExerciseId);
       db.update(schema.sessionExercises).set({ status: "skipped" }).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();

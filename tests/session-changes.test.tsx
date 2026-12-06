@@ -4,8 +4,9 @@ import AddSessionExerciseRoute from "../app/sessions/[id]/add-exercise";
 import SessionRoute from "../app/sessions/[id]/index";
 import SwapSessionExerciseRoute from "../app/sessions/[id]/swap";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { sql } from "drizzle-orm";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
-import { openTestDatabase } from "../src/data/testing";
+import { migrateToLatest, openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 
@@ -211,5 +212,182 @@ describe("changing the plan mid-Session", () => {
     expect(screen.queryByRole("button", { name: "Swap Bench Press" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip Bench Press" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Move down Bench Press" })).toBeNull();
+  });
+});
+
+describe("the template option follows the Exercise Slot that can still be updated", () => {
+  const option = () => screen.queryByRole("switch", { name: "Also update the Workout Template" });
+  const swapPath = (sessionId: string, sessionExerciseId: string) => `/sessions/${sessionId}/swap?sessionExerciseId=${sessionExerciseId}`;
+
+  it.each([
+    [
+      "its Exercise Slot is deleted",
+      (api: AppDataApi, upper: { id: string; programId: string }) => api.deleteExerciseSlot(api.listExerciseSlots(upper.id)[0].id),
+    ],
+    ["its Workout Template is deleted", (api: AppDataApi, upper: { id: string; programId: string }) => api.deleteWorkoutTemplate(upper.id)],
+    ["its Program is deleted", (api: AppDataApi, upper: { id: string; programId: string }) => api.deleteProgram(upper.programId)],
+  ])("is not offered once %s, so the swap cannot silently change only the Session", async (_, remove) => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    remove(api, upper);
+    await openAt(api, swapPath(session.id, session.exercises[0].id));
+    expect(option()).toBeNull();
+  });
+
+  it("is offered for the Exercises whose slots remain, and for the Exercise swapped in", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.deleteExerciseSlot(api.listExerciseSlots(upper.id)[0].id);
+    await openAt(api, swapPath(session.id, session.exercises[1].id));
+    expect(option()).toBeTruthy();
+  });
+
+  it("is offered for a Session from before slots were recorded, when its slot is the only one it can be", async () => {
+    const db = openTestDatabase({ version: 7 });
+    const before = createAppDataApi(db, [
+      exercise("Bench Press", "barbell", "horizontal push"),
+      exercise("Dumbbell Press", "dumbbell", "horizontal push"),
+    ]);
+    before.createGymProfile(presetSettings("commercial"));
+    const program = before.createProgram({
+      name: "Upper Lower",
+      goalProfile: "Hypertrophy",
+    });
+    const template = before.addWorkoutTemplate(program.id, "Upper A");
+    before.addExerciseSlot(template.id, "Bench_Press");
+    const prescription = JSON.stringify({
+      sets: 3,
+      measure: "reps",
+      min: 5,
+      max: 8,
+      rir: null,
+      restSeconds: 120,
+      loadKg: null,
+    });
+    db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', ${template.id}, 'Upper A', 1000)`);
+    db.run(
+      sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type, prescription) VALUES ('e1', 's1', 0, 'Bench_Press', 'external', ${prescription})`,
+    );
+    migrateToLatest(db);
+    const api = createAppDataApi(db, [
+      exercise("Bench Press", "barbell", "horizontal push"),
+      exercise("Dumbbell Press", "dumbbell", "horizontal push"),
+    ]);
+    await openAt(api, swapPath("s1", "e1"));
+    const toggle = option();
+    expect(toggle).toBeTruthy();
+    await fireEvent(toggle!, "valueChange", true);
+    await press("Swap to Dumbbell Press");
+    expect(api.listExerciseSlots(template.id).map((s) => s.exerciseId)).toEqual(["Dumbbell_Press"]);
+  });
+});
+
+describe("skipping an Exercise keeps what is typed for the others", () => {
+  const field = (label: string, name: string) => screen.getByLabelText(`${label} ${name}`).props.value as string;
+  /** Types a load, an amount, a Set Type and a RIR for `name`; each Exercise gets values of its own. */
+  const fill = async (name: string, n: number) => {
+    await fireEvent.changeText(screen.getByLabelText(`Load (kg) ${name}`), `${20 + n}`);
+    await fireEvent.changeText(screen.getByLabelText(`Reps ${name}`), `${5 + n}`);
+    await fireEvent.press(
+      screen.getByRole("radio", {
+        name: `${["Warm-up", "Drop", "Failure"][n % 3]} ${name}`,
+      }),
+    );
+    await fireEvent.press(screen.getByRole("radio", { name: `RIR ${(n % 5) + 1} ${name}` }));
+  };
+  const expectFilled = (name: string, n: number) => {
+    expect([field("Load (kg)", name), field("Reps", name)]).toEqual([`${20 + n}`, `${5 + n}`]);
+    expect(
+      screen.getByRole("radio", {
+        name: `${["Warm-up", "Drop", "Failure"][n % 3]} ${name}`,
+      }),
+    ).toBeChecked();
+    expect(screen.getByRole("radio", { name: `RIR ${(n % 5) + 1} ${name}` })).toBeChecked();
+    expect(screen.getByRole("radio", { name: `Working ${name}` })).not.toBeChecked();
+  };
+  const superset = async (members: string[]) => {
+    const { api, upper } = setup();
+    api.groupSuperset(
+      upper.id,
+      api
+        .listExerciseSlots(upper.id)
+        .filter((s) => members.includes(s.exerciseId))
+        .map((s) => s.id),
+    );
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    return { api, session };
+  };
+  const NAMES = ["Bench Press", "Fly", "Pec Deck"];
+
+  it.each([
+    ["Bench Press", "Fly"],
+    ["Fly", "Bench Press"],
+  ])("when a two-Exercise Superset becomes a single Exercise, %s skipped: %s keeps its fields", async (skipped, survivor) => {
+    await superset(["Bench_Press", "Fly"]);
+    await fill("Bench Press", 1);
+    await fill("Fly", 2);
+    await press(`Skip ${skipped}`);
+    expect(screen.queryByTestId("superset")).toBeNull();
+    expectFilled(survivor, survivor === "Bench Press" ? 1 : 2);
+  });
+
+  it.each([
+    ["Bench Press", "Fly"],
+    ["Fly", "Bench Press"],
+  ])("keeps what is kept for repeating a recorded set when %s is skipped", async (skipped, survivor) => {
+    const { api, session } = await superset(["Bench_Press", "Fly"]);
+    await fill(survivor, 1);
+    await press(`Record set ${survivor}`);
+    // Recording keeps load, amount and RIR for a repeat, and sends the Set Type back to Working.
+    await press(`Skip ${skipped}`);
+    expect(field("Load (kg)", survivor)).toBe("21");
+    expect(field("Reps", survivor)).toBe("6");
+    expect(screen.getByRole("radio", { name: `RIR 2 ${survivor}` })).toBeChecked();
+    expect(screen.getByRole("radio", { name: `Working ${survivor}` })).toBeChecked();
+    await press(`Record set ${survivor}`);
+    const logs = api.getSession(session.id)!.exercises.find((e) => e.exerciseName === survivor)!.setLogs;
+    expect(logs.map((l) => [l.amount, l.loadKg, l.rir])).toEqual([
+      [6, 21, 2],
+      [6, 21, 2],
+    ]);
+  });
+
+  const orders = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ];
+  it.each(orders)(
+    "a Superset of three reduced to one by skipping %s, %s: the survivor %s keeps its fields at each step",
+    async (a, b, survivor) => {
+      await superset(["Bench_Press", "Fly", "Pec_Deck"]);
+      for (const [n, name] of NAMES.entries()) await fill(name, n);
+      await press(`Skip ${NAMES[a]}`);
+      expect(screen.getByTestId("superset")).toBeTruthy();
+      for (const n of [b, survivor]) expectFilled(NAMES[n], n);
+      await press(`Skip ${NAMES[b]}`);
+      expect(screen.queryByTestId("superset")).toBeNull();
+      expectFilled(NAMES[survivor], survivor);
+    },
+  );
+
+  it("keeps a single Exercise's fields when it moves past a Superset", async () => {
+    await superset(["Bench_Press", "Fly"]);
+    await fill("Pec Deck", 2);
+    await press("Move up Pec Deck");
+    expect(names()).toEqual(["Pec Deck", "Bench Press", "Fly"]);
+    expectFilled("Pec Deck", 2);
+  });
+
+  it("keeps the fields of an Exercise skipped in a Superset out of the other Exercises", async () => {
+    await superset(["Bench_Press", "Fly"]);
+    await fill("Pec Deck", 0);
+    await press("Skip Bench Press");
+    expectFilled("Pec Deck", 0);
+    expect(field("Reps", "Fly")).toBe("");
   });
 });

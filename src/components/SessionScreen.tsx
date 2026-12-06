@@ -44,21 +44,42 @@ function Field({ label, name, value, onChange }: { label: string; name: string; 
   );
 }
 
+/** The fields of the next set of one Session Exercise, as typed. */
+interface SetDraft {
+  load: string;
+  amount: string;
+  setType: SetType;
+  rir: number | null;
+}
+
+const EMPTY_DRAFT: SetDraft = {
+  load: "",
+  amount: "",
+  setType: "working",
+  rir: null,
+};
+
 /**
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
  * the next set, which keeps its load, amount and RIR after recording so a repeat set is one tap. Its
  * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
+ * The entry is the Session's, kept by Session Exercise, so skipping or moving another Exercise, which
+ * can take this one out of a Superset or into a different place in the screen, never clears it.
  */
 function SessionExerciseCard({
   exercise,
   unit,
   showRest,
+  draft,
+  onDraft,
   onRecord,
   changes,
 }: {
   exercise: SessionExercise;
   unit: WeightUnit;
   showRest: boolean;
+  draft: SetDraft;
+  onDraft: (changes: Partial<SetDraft>) => void;
   onRecord: (entry: SetLogEntry) => void;
   /** Swap, skip and move, for an unfinished Session; null when the plan can no longer change. */
   changes: {
@@ -70,10 +91,7 @@ function SessionExerciseCard({
   } | null;
 }) {
   const name = nameOf(exercise);
-  const [load, setLoad] = useState("");
-  const [amount, setAmount] = useState("");
-  const [setType, setSetType] = useState<SetType>("working");
-  const [rir, setRir] = useState<number | null>(null);
+  const { load, amount, setType, rir } = draft;
   const loadLabel = LOAD_LABEL[exercise.loadType];
   const loadKg = !loadLabel || load.trim() === "" ? null : displayToKg(Number(load), unit);
   const entry: SetLogEntry = { setType, amount: amount.trim() === "" ? Number.NaN : Number(amount), loadKg, rir };
@@ -95,18 +113,18 @@ function SessionExerciseCard({
         </Text>
       ))}
       <View className="flex-row flex-wrap">
-        {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={setLoad} />}
-        <Field label={AMOUNT_LABEL[exercise.measure]} name={name} value={amount} onChange={setAmount} />
+        {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={(text) => onDraft({ load: text })} />}
+        <Field label={AMOUNT_LABEL[exercise.measure]} name={name} value={amount} onChange={(text) => onDraft({ amount: text })} />
       </View>
       <View className="mt-2 flex-row flex-wrap">
         {SET_TYPES.map((t) => (
-          <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => setSetType(t)} />
+          <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => onDraft({ setType: t })} />
         ))}
       </View>
       <View className="flex-row flex-wrap">
-        <Choice label="No RIR" name={name} checked={rir === null} onPress={() => setRir(null)} />
+        <Choice label="No RIR" name={name} checked={rir === null} onPress={() => onDraft({ rir: null })} />
         {RIRS.map((r) => (
-          <Choice key={r} label={`RIR ${r}`} name={name} checked={rir === r} onPress={() => setRir(r)} />
+          <Choice key={r} label={`RIR ${r}`} name={name} checked={rir === r} onPress={() => onDraft({ rir: r })} />
         ))}
       </View>
       {amount.trim() !== "" &&
@@ -121,7 +139,7 @@ function SessionExerciseCard({
         disabled={problems.length > 0}
         onPress={() => {
           onRecord(entry);
-          setSetType("working");
+          onDraft({ setType: "working" });
         }}
       />
       {changes && (
@@ -165,6 +183,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
   const refresh = () => setSession(api.getSession(sessionId)!);
+  // Each Exercise's next-set entry, by Session Exercise, so it outlives the card being drawn somewhere else.
+  const [drafts, setDrafts] = useState<Record<string, SetDraft>>({});
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added.
   useFocusEffect(useCallback(() => setSession(api.getSession(sessionId)!), [api, sessionId]));
 
@@ -186,6 +206,13 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         exercise={exercise}
         unit={unit}
         showRest={restAppliesAfter(active, exercise.id)}
+        draft={drafts[exercise.id] ?? EMPTY_DRAFT}
+        onDraft={(changes) =>
+          setDrafts((all) => ({
+            ...all,
+            [exercise.id]: { ...(all[exercise.id] ?? EMPTY_DRAFT), ...changes },
+          }))
+        }
         onRecord={(entry) => {
           api.recordSetLog(exercise.id, entry);
           refresh();

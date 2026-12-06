@@ -13,7 +13,7 @@ export default function SwapSessionExerciseRoute() {
   return (
     <SwapExerciseScreen
       exercise={exercise}
-      canUpdateWorkoutTemplate={exercise.exerciseSlotId !== null}
+      canUpdateWorkoutTemplate={api.canUpdateExerciseSlot(exercise.id)}
       onCancel={() => router.back()}
       onSwap={(exerciseId, updateWorkoutTemplate) => {
         api.swapSessionExercise(sessionExerciseId, exerciseId, { updateWorkoutTemplate });

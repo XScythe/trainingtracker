@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { presetSettings } from "../domain/gym-profile";
+import { LOAD_TYPES } from "../domain/exercise-enrichment";
+import { defaultSetPrescription, measureFor } from "../domain/set-prescription";
 import { createAppDataApi, type BundledExercise } from "./api";
 import { migrateToLatest, openTestDatabase } from "./testing";
 
@@ -12,7 +14,12 @@ const exercise = (
     loadType = "external",
     movementPattern = "horizontal push",
     primaryMuscles = ["chest"],
-  }: { equipment?: string; loadType?: LoadType; movementPattern?: string; primaryMuscles?: string[] } = {},
+  }: {
+    equipment?: string;
+    loadType?: LoadType;
+    movementPattern?: string;
+    primaryMuscles?: string[];
+  } = {},
 ): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
   name,
@@ -34,8 +41,40 @@ const library = [
   exercise("Dumbbell Press", { equipment: "dumbbell" }),
   exercise("Pec Deck", { equipment: "machine", movementPattern: "isolation" }),
   exercise("Push-up Hold", { equipment: "body only", loadType: "time" }),
-  exercise("Barbell Row", { movementPattern: "horizontal pull", primaryMuscles: ["lats"] }),
-  exercise("Plank", { equipment: "body only", loadType: "time", movementPattern: "core", primaryMuscles: ["abdominals"] }),
+  exercise("Barbell Row", {
+    movementPattern: "horizontal pull",
+    primaryMuscles: ["lats"],
+  }),
+  exercise("Plank", {
+    equipment: "body only",
+    loadType: "time",
+    movementPattern: "core",
+    primaryMuscles: ["abdominals"],
+  }),
+  exercise("Push-up", {
+    equipment: "body only",
+    loadType: "bodyweight",
+    movementPattern: "vertical push",
+    primaryMuscles: ["triceps"],
+  }),
+  exercise("Dip", {
+    equipment: "body only",
+    loadType: "bodyweight",
+    movementPattern: "vertical push",
+    primaryMuscles: ["triceps"],
+  }),
+  exercise("Assisted Pull-up", {
+    equipment: "machine",
+    loadType: "assisted",
+    movementPattern: "vertical pull",
+    primaryMuscles: ["lats"],
+  }),
+  exercise("Run", {
+    equipment: "body only",
+    loadType: "distance",
+    movementPattern: "locomotion",
+    primaryMuscles: ["quadriceps"],
+  }),
 ];
 
 /** Commercial gym; Upper A is Bench Press, Barbell Row, Plank. */
@@ -159,15 +198,6 @@ describe("swapping an Exercise mid-Session", () => {
     const swapped = api.swapSessionExercise(added.id, "Dumbbell_Press");
     expect(swapped.prescription).toBeNull();
     expect(planOf(api, session.id)).toEqual(["Bench_Press:swapped", "Dumbbell_Press:active"]);
-  });
-
-  it("only changes the Session when the Exercise Slot has been deleted from the template since", () => {
-    const { api, upper } = setup();
-    const session = api.startSession({ workoutTemplateId: upper.id });
-    api.deleteExerciseSlot(api.listExerciseSlots(upper.id)[0].id);
-    api.swapSessionExercise(session.exercises[0].id, "Dumbbell_Press", { updateWorkoutTemplate: true });
-    expect(api.listExerciseSlots(upper.id).map((s) => s.exerciseId)).toEqual(["Barbell_Row", "Plank"]);
-    expect(planOf(api, session.id)[1]).toBe("Dumbbell_Press:active");
   });
 
   it("offers only Same Pattern and Same Muscles Alternatives of the active Gym Profile, never Excluded Exercises", () => {
@@ -308,18 +338,192 @@ describe("reordering Exercises mid-Session", () => {
   });
 });
 
+const PRESCRIPTION = JSON.stringify({
+  sets: 3,
+  measure: "reps",
+  min: 5,
+  max: 8,
+  rir: null,
+  restSeconds: 120,
+  loadKg: 50,
+});
+
+describe("which Exercise Slot a Session Exercise can still update", () => {
+  /** The Exercise Slot the swap can update, as the swap screen and the swap itself decide it. */
+  const slotOf = (api: ReturnType<typeof createAppDataApi>, sessionId: string, index = 0) =>
+    api.canUpdateExerciseSlot(api.getSession(sessionId)!.exercises[index].id);
+  const tryUpdate = (api: ReturnType<typeof createAppDataApi>, sessionId: string, index = 0) =>
+    api.swapSessionExercise(api.getSession(sessionId)!.exercises[index].id, "Dumbbell_Press", { updateWorkoutTemplate: true });
+
+  const deletions: [string, (api: ReturnType<typeof createAppDataApi>, upper: { id: string; programId: string }) => void][] = [
+    ["its Exercise Slot is deleted", (api, upper) => api.deleteExerciseSlot(api.listExerciseSlots(upper.id)[0].id)],
+    ["its Workout Template is deleted", (api, upper) => api.deleteWorkoutTemplate(upper.id)],
+    ["its Program is deleted", (api, upper) => api.deleteProgram(upper.programId)],
+  ];
+
+  it.each(deletions)(
+    "has none once %s: not offered, and an update is refused instead of silently changing only the Session",
+    (_, remove) => {
+      const { api, upper } = setup();
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      expect(slotOf(api, session.id)).toBe(true);
+      remove(api, upper);
+      expect(slotOf(api, session.id)).toBe(false);
+      // The record of the Session keeps the link it was made with.
+      expect(api.getSession(session.id)!.exercises[0].exerciseSlotId).not.toBeNull();
+      const before = planOf(api, session.id);
+      expect(() => tryUpdate(api, session.id)).toThrow(/no Exercise Slot to update/);
+      expect(planOf(api, session.id)).toEqual(before);
+      // The Session alone can still be changed.
+      expect(api.swapSessionExercise(session.exercises[0].id, "Dumbbell_Press").status).toBe("active");
+    },
+  );
+
+  it.each(deletions)("still has none on the Exercise swapped in after %s", (_, remove) => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const swapped = api.swapSessionExercise(session.exercises[0].id, "Dumbbell_Press");
+    expect(swapped.exerciseSlotId).not.toBeNull();
+    remove(api, upper);
+    expect(slotOf(api, session.id, 1)).toBe(false);
+    expect(() =>
+      api.swapSessionExercise(swapped.id, "Pec_Deck", {
+        updateWorkoutTemplate: true,
+      }),
+    ).toThrow(/no Exercise Slot to update/);
+  });
+
+  it("is only the deleted slot's: the other Exercises of the template keep theirs", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.deleteExerciseSlot(api.listExerciseSlots(upper.id)[0].id);
+    expect(api.getSession(session.id)!.exercises.map((e) => api.canUpdateExerciseSlot(e.id))).toEqual([false, true, true]);
+    expect(tryUpdate(api, session.id, 1).exerciseId).toBe("Dumbbell_Press");
+    expect(api.listExerciseSlots(upper.id).map((s) => s.exerciseId)).toEqual(["Dumbbell_Press", "Plank"]);
+  });
+
+  it("is refused, with nothing changed, when the slot is deleted between reading and writing", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const seen = api.getSession(session.id)!.exercises[0];
+    expect(api.canUpdateExerciseSlot(seen.id)).toBe(true);
+    api.deleteExerciseSlot(seen.exerciseSlotId!);
+    expect(() =>
+      api.swapSessionExercise(seen.id, "Dumbbell_Press", {
+        updateWorkoutTemplate: true,
+      }),
+    ).toThrow(/no Exercise Slot to update/);
+    expect(planOf(api, session.id)).toEqual(["Bench_Press:active", "Barbell_Row:active", "Plank:active"]);
+  });
+
+  describe("for a Session started before Exercise Slots were recorded", () => {
+    /** An unfinished Session from before the migration, its Exercises copied from `slots` (Exercise ids) of one template. */
+    const legacy = ({
+      slots = ["Bench_Press", "Barbell_Row"],
+      copies = slots,
+      afterwards = () => {},
+    }: {
+      slots?: string[];
+      copies?: (string | { added: string })[];
+      afterwards?: (db: ReturnType<typeof openTestDatabase>, api: ReturnType<typeof createAppDataApi>, templateId: string) => void;
+    } = {}) => {
+      const db = openTestDatabase({ version: 7 });
+      const before = createAppDataApi(db, library);
+      before.createGymProfile(presetSettings("commercial"));
+      const program = before.createProgram({
+        name: "Upper Lower",
+        goalProfile: "Hypertrophy",
+      });
+      const template = before.addWorkoutTemplate(program.id, "Upper A");
+      for (const id of slots) before.addExerciseSlot(template.id, id);
+      db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', ${template.id}, 'Upper A', 1000)`);
+      for (const [i, copy] of copies.entries()) {
+        const added = typeof copy !== "string";
+        const exerciseId = added ? copy.added : copy;
+        db.run(
+          sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type, prescription) VALUES (${`e${i}`}, 's1', ${i}, ${exerciseId}, 'external', ${added ? null : PRESCRIPTION})`,
+        );
+      }
+      const api0 = createAppDataApi(db, library);
+      afterwards(db, api0, template.id);
+      migrateToLatest(db);
+      const api = createAppDataApi(db, library);
+      return { api, template, session: api.getUnfinishedSession()! };
+    };
+
+    it("recovers the slot of a copy when the template still has exactly one slot for its Exercise", () => {
+      const { api, template, session } = legacy();
+      const slots = api.listExerciseSlots(template.id);
+      expect(session.exercises.map((e) => e.exerciseSlotId)).toEqual(slots.map((s) => s.id));
+      expect(session.exercises.map((e) => api.canUpdateExerciseSlot(e.id))).toEqual([true, true]);
+      tryUpdate(api, session.id, 1);
+      expect(api.listExerciseSlots(template.id).map((s) => s.exerciseId)).toEqual(["Bench_Press", "Dumbbell_Press"]);
+    });
+
+    it("recovers it again for the Exercise swapped in, which is not the slot's Exercise", () => {
+      const { api, template, session } = legacy();
+      const swapped = api.swapSessionExercise(session.exercises[0].id, "Dumbbell_Press");
+      expect(swapped.exerciseSlotId).toBe(api.listExerciseSlots(template.id)[0].id);
+    });
+
+    it("recovers nothing for an Exercise added freestyle, even when a slot has the same Exercise", () => {
+      const { api, session } = legacy({
+        copies: ["Bench_Press", { added: "Barbell_Row" }],
+      });
+      expect(session.exercises.map((e) => api.canUpdateExerciseSlot(e.id))).toEqual([true, false]);
+      expect(() => tryUpdate(api, session.id, 1)).toThrow(/no Exercise Slot to update/);
+    });
+
+    it("recovers nothing when the template has two slots for its Exercise (ambiguous)", () => {
+      const { api, session, template } = legacy({
+        slots: ["Bench_Press", "Bench_Press"],
+        copies: ["Bench_Press", "Bench_Press"],
+      });
+      expect(session.exercises.map((e) => e.exerciseSlotId)).toEqual([null, null]);
+      expect(() => tryUpdate(api, session.id)).toThrow(/no Exercise Slot to update/);
+      expect(api.listExerciseSlots(template.id).map((s) => s.exerciseId)).toEqual(["Bench_Press", "Bench_Press"]);
+    });
+
+    it("recovers nothing when the Session has two copies of the Exercise but the template one slot (ambiguous)", () => {
+      const { session } = legacy({
+        slots: ["Bench_Press"],
+        copies: ["Bench_Press", "Bench_Press"],
+      });
+      expect(session.exercises.map((e) => e.exerciseSlotId)).toEqual([null, null]);
+    });
+
+    it("recovers nothing for a copy whose slot has another Exercise now, or was deleted (missing)", () => {
+      const edited = legacy({
+        afterwards: (db) => db.run(sql`UPDATE exercise_slots SET exercise_id = 'Pec_Deck' WHERE exercise_id = 'Bench_Press'`),
+      });
+      expect(edited.session.exercises.map((e) => edited.api.canUpdateExerciseSlot(e.id))).toEqual([false, true]);
+      const deleted = legacy({
+        afterwards: (_db, api, templateId) => api.deleteExerciseSlot(api.listExerciseSlots(templateId)[1].id),
+      });
+      expect(deleted.session.exercises.map((e) => deleted.api.canUpdateExerciseSlot(e.id))).toEqual([true, false]);
+    });
+
+    it("recovers nothing when the Workout Template was deleted before the migration (missing)", () => {
+      const { session } = legacy({
+        afterwards: (_db, api, templateId) => api.deleteWorkoutTemplate(templateId),
+      });
+      expect(session.exercises.map((e) => e.exerciseSlotId)).toEqual([null, null]);
+    });
+  });
+});
+
 describe("migrating to the Session plan changes schema", () => {
-  it("keeps a populated database: earlier Session Exercises stay active, with no Exercise Slot to update", () => {
+  it("keeps a populated database: earlier Session Exercises stay active, with their Set Logs", () => {
     const db = openTestDatabase({ version: 7 });
     const before = createAppDataApi(db, library);
-    const { upper } = (() => {
-      before.createGymProfile(presetSettings("commercial"));
-      const program = before.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
-      const template = before.addWorkoutTemplate(program.id, "Upper A");
-      before.addExerciseSlot(template.id, "Bench_Press");
-      return { upper: template };
-    })();
-    db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', ${upper.id}, 'Upper A', 1000)`);
+    before.createGymProfile(presetSettings("commercial"));
+    const program = before.createProgram({
+      name: "Upper Lower",
+      goalProfile: "Hypertrophy",
+    });
+    const template = before.addWorkoutTemplate(program.id, "Upper A");
+    before.addExerciseSlot(template.id, "Bench_Press");
+    db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', ${template.id}, 'Upper A', 1000)`);
     db.run(
       sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type) VALUES ('e1', 's1', 0, 'Bench_Press', 'external')`,
     );
@@ -329,10 +533,99 @@ describe("migrating to the Session plan changes schema", () => {
     migrateToLatest(db);
     const api = createAppDataApi(db, library);
     const resumed = api.getUnfinishedSession();
-    expect(resumed?.exercises).toMatchObject([{ exerciseId: "Bench_Press", status: "active", setLogs: [{ amount: 8 }] }]);
-    expect(() => api.swapSessionExercise(resumed!.exercises[0].id, "Dumbbell_Press", { updateWorkoutTemplate: true })).toThrow(
-      /no Exercise Slot/,
-    );
+    expect(resumed?.exercises).toMatchObject([
+      {
+        exerciseId: "Bench_Press",
+        status: "active",
+        exerciseSlotId: null,
+        setLogs: [{ amount: 8 }],
+      },
+    ]);
+    expect(api.canUpdateExerciseSlot(resumed!.exercises[0].id)).toBe(false);
+    expect(() =>
+      api.swapSessionExercise(resumed!.exercises[0].id, "Dumbbell_Press", {
+        updateWorkoutTemplate: true,
+      }),
+    ).toThrow(/no Exercise Slot to update/);
     expect(api.swapSessionExercise(resumed!.exercises[0].id, "Dumbbell_Press").status).toBe("active");
+  });
+});
+
+describe("a swap's Set Prescription follows one pure policy", () => {
+  const FIRST: Record<(typeof LOAD_TYPES)[number], string> = {
+    external: "Bench_Press",
+    bodyweight: "Push-up",
+    assisted: "Assisted_Pull-up",
+    time: "Push-up_Hold",
+    distance: "Run",
+  };
+  const SECOND: Partial<Record<(typeof LOAD_TYPES)[number], string>> = {
+    external: "Dumbbell_Press",
+    bodyweight: "Dip",
+    time: "Plank",
+  };
+  const pairs = LOAD_TYPES.flatMap((from) =>
+    LOAD_TYPES.map((to) => [from, to, from === to ? SECOND[to] : FIRST[to]] as const).filter(([, , target]) => target !== undefined),
+  );
+
+  /** A Session whose only Exercise has an edited Set Prescription for `from`'s Load Type. */
+  const start = (from: (typeof LOAD_TYPES)[number], gone: "none" | "template" | "program") => {
+    const { api } = setup();
+    const program = api.createProgram({
+      name: "Other",
+      goalProfile: "Strength",
+    });
+    const template = api.addWorkoutTemplate(program.id, "Day");
+    api.addExerciseSlot(template.id, FIRST[from]);
+    const slot = api.listExerciseSlots(template.id)[0];
+    const reps = measureFor(from) === "reps";
+    api.updateSetPrescription(slot.id, {
+      sets: 4,
+      min: 5,
+      max: 8,
+      rir: 2,
+      restSeconds: 180,
+      loadKg: reps ? 80 : null,
+    });
+    const session = api.startSession({ workoutTemplateId: template.id });
+    if (gone === "template") api.deleteWorkoutTemplate(template.id);
+    if (gone === "program") api.deleteProgram(program.id);
+    return { api, session };
+  };
+
+  it("covers every Load Type pair that has a second Exercise to swap to", () => {
+    expect(pairs).toHaveLength(5 * 5 - 2 /* assisted, distance have no second Exercise */);
+  });
+
+  it.each(
+    pairs.flatMap(([from, to, target]) => (["none", "template", "program"] as const).map((gone) => [from, to, target!, gone] as const)),
+  )("%s to %s (%s), template %s", (from, to, target, gone) => {
+    const { api, session } = start(from, gone);
+    const old = session.exercises[0].prescription!;
+    const swapped = api.swapSessionExercise(session.exercises[0].id, target);
+    const goal = defaultSetPrescription("Strength", to, "intermediate");
+    const expected = {
+      // Identical Load Types: nothing about the Set Prescription changes, with or without the template.
+      same: old,
+      // Same measure: range kept, the load (a different quantity for another Load Type) cleared.
+      sameMeasure: { ...old, loadKg: null },
+      // New measure: starts again from the Goal Profile of the template.
+      newMeasure: { ...old, measure: measureFor(to), min: goal.min, max: goal.max, loadKg: null },
+      // New measure and no Goal Profile left to start from.
+      noGoalProfile: null,
+    };
+    const kind =
+      from === to ? "same" : measureFor(from) === measureFor(to) ? "sameMeasure" : gone === "none" ? "newMeasure" : "noGoalProfile";
+    expect(swapped.prescription).toEqual(expected[kind]);
+  });
+
+  it("has none to follow for an Exercise added freestyle, with or without a template", () => {
+    const { api, upper } = setup();
+    for (const templateId of [upper.id, null]) {
+      const session = api.startSession(templateId === null ? {} : { workoutTemplateId: templateId });
+      const added = api.addSessionExercise(session.id, "Bench_Press");
+      expect(api.swapSessionExercise(added.id, "Push-up_Hold").prescription).toBeNull();
+      api.finishSession(session.id);
+    }
   });
 });

@@ -156,6 +156,42 @@ describe("a Set Prescription following its Exercise's Load Type", () => {
     expect(followLoadType(edited(loadType), loadType, loadType, "Strength", "intermediate")).toEqual(edited(loadType));
   });
 
+  describe("without a Goal Profile (its Workout Template or Program is gone)", () => {
+    const all = LOAD_TYPES.flatMap((from) => LOAD_TYPES.map((to) => [from, to] as const));
+
+    it("covers all 25 ordered pairs of Load Types", () => {
+      expect(all).toHaveLength(25);
+    });
+
+    /** What the policy is without a Goal Profile: the same as with one, except a range in a new measure has nothing to start from. */
+    const expected = (from: (typeof LOAD_TYPES)[number], to: (typeof LOAD_TYPES)[number]) => {
+      if (from === to) return edited(from);
+      return measureFor(from) === measureFor(to) ? { ...edited(from), measure: measureFor(to), loadKg: null } : null;
+    };
+
+    it.each(all)("%s to %s: the same policy as with one, except a range in a new measure has nothing to start from", (from, to) => {
+      expect(followLoadType(edited(from), from, to, null, "intermediate")).toEqual(expected(from, to));
+    });
+
+    it.each(all.filter(([from, to]) => measureFor(from) === measureFor(to)))(
+      "%s to %s: exactly what it does with a Goal Profile",
+      (from, to) => {
+        expect(followLoadType(edited(from), from, to, null, "intermediate")).toEqual(
+          followLoadType(edited(from), from, to, "Strength", "intermediate"),
+        );
+      },
+    );
+
+    it("clears the load when only the Load Type changes inside the reps measure", () => {
+      expect(followLoadType(edited("external"), "external", "bodyweight", null, "beginner")).toMatchObject({
+        min: 4,
+        max: 7,
+        loadKg: null,
+      });
+      expect(followLoadType(edited("assisted"), "assisted", "external", null, "beginner")).toMatchObject({ min: 4, max: 7, loadKg: null });
+    });
+  });
+
   it("starts a range in a new measure from the Goal Profile and Training Experience", () => {
     expect(followLoadType(edited("time"), "time", "external", "Muscular Endurance", "beginner")).toMatchObject({ min: 12, max: 20 });
     expect(followLoadType(edited("external"), "external", "distance", "Muscular Endurance", "beginner")).toMatchObject({ min: 1, max: 2 });

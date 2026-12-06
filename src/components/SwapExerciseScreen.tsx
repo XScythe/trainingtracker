@@ -16,7 +16,7 @@ export function SwapExerciseScreen({
   onCancel,
 }: {
   exercise: SessionExercise;
-  /** False for an Exercise added freestyle, which has no Exercise Slot. */
+  /** False when the Exercise has no Exercise Slot left to update: added freestyle, or its slot was deleted. */
   canUpdateWorkoutTemplate: boolean;
   onSwap: (exerciseId: string, updateWorkoutTemplate: boolean) => void;
   onCancel: () => void;
