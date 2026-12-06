@@ -1,18 +1,21 @@
 import { Text, TextInput, View } from "react-native";
 import type { ExerciseSlot, SetPrescriptionInput } from "../data/api";
 import type { LoadType } from "../domain/exercise-enrichment";
-import { setPrescriptionProblems, type Measure } from "../domain/set-prescription";
+import { setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
 import { Action } from "./Action";
 
-const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "s", km: "km" };
+export const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "s", km: "km" };
 
 /** What a slot's load field is called for its Exercise's Load Type; time-held and distance Exercises have none. */
 const LOAD_LABEL: Partial<Record<LoadType, string>> = { external: "Target load", bodyweight: "Added load", assisted: "Assistance" };
-const LOAD_SIGN: Partial<Record<LoadType, string>> = { bodyweight: "+", assisted: "−" };
+export const LOAD_SIGN: Partial<Record<LoadType, string>> = { bodyweight: "+", assisted: "−" };
+
+/** What a Set Prescription summary needs: the prescription and the Load Types its load is named for. */
+type Prescribed = SetPrescription & Pick<ExerciseSlot, "loadType" | "prescribedFor">;
 
 /** The Load Type a slot's load field is named for: the Exercise's current one, or the saved one if it no longer exists. */
-const loadTypeOf = (slot: ExerciseSlot) => slot.loadType ?? slot.prescribedFor;
+const loadTypeOf = (slot: Prescribed) => slot.loadType ?? slot.prescribedFor;
 
 /** Why a slot's Set Prescription needs checking: its Exercise's Load Type changed since it was saved. Null when it did not. */
 export function loadTypeChange(slot: ExerciseSlot): string | null {
@@ -27,7 +30,7 @@ const restText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seco
  * One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2:30 · 60 kg". Without
  * `showRest` (a slot of a Superset before its last), the rest is left out: none follows the slot.
  */
-export function prescriptionSummary(slot: ExerciseSlot, unit: WeightUnit, showRest = true): string {
+export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest = true): string {
   const parts = [`${slot.sets} × ${slot.min}–${slot.max} ${MEASURE_LABEL[slot.measure]}`];
   if (slot.rir !== null) parts.push(`RIR ${slot.rir}`);
   if (showRest) parts.push(`rest ${restText(slot.restSeconds)}`);

@@ -3,6 +3,8 @@ import type { PlatePair } from "../domain/gym-profile";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import type { GoalProfile } from "../domain/program";
+import type { Measure, SetPrescription } from "../domain/set-prescription";
+import type { SetType } from "../domain/set-log";
 import { sql } from "drizzle-orm";
 
 export const settings = sqliteTable(
@@ -131,8 +133,66 @@ export const sessions = sqliteTable(
     id: text("id").primaryKey(),
     /** The Workout Template it followed; null for a freestyle Session. */
     workoutTemplateId: text("workout_template_id"),
+    /** The Workout Template's name when the Session started, or "Freestyle". */
+    title: text("title").notNull().default(""),
     /** Epoch milliseconds. */
     startedAt: integer("started_at").notNull(),
+    /** Epoch milliseconds; null while the Session is unfinished. */
+    endedAt: integer("ended_at"),
   },
-  (t) => [index("sessions_started_at").on(t.startedAt)],
+  (t) => [
+    index("sessions_started_at").on(t.startedAt),
+    // At most one unfinished Session: every unfinished row has the same value here.
+    uniqueIndex("sessions_one_unfinished")
+      .on(sql`(${t.endedAt} IS NULL)`)
+      .where(sql`${t.endedAt} IS NULL`),
+  ],
+);
+
+/**
+ * One Exercise performed in a Session, in order. A Session started from a Workout Template copies its
+ * Exercise Slots here, Set Prescription and Superset included, so editing the template never changes it.
+ */
+export const sessionExercises = sqliteTable(
+  "session_exercises",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** Order within the Session, ascending. */
+    position: integer("position").notNull(),
+    /** A bundled or Custom Exercise; bundled Exercises are not rows, so there is no foreign key. */
+    exerciseId: text("exercise_id").notNull(),
+    /** The Exercise's Load Type when it was added, which decides what its Set Logs count. */
+    loadType: text("load_type").$type<LoadType>().notNull(),
+    /** The Superset it is in, copied from the Workout Template; null for a single Exercise. */
+    supersetId: text("superset_id"),
+    /** The Exercise Slot's Set Prescription when the Session started; null for an Exercise added freestyle. */
+    prescription: text("prescription", { mode: "json" }).$type<SetPrescription>(),
+  },
+  (t) => [index("session_exercises_session").on(t.sessionId, t.position)],
+);
+
+/** One performed set, saved the moment it is recorded. */
+export const setLogs = sqliteTable(
+  "set_logs",
+  {
+    id: text("id").primaryKey(),
+    sessionExerciseId: text("session_exercise_id")
+      .notNull()
+      .references(() => sessionExercises.id, { onDelete: "cascade" }),
+    /** Order within the Session Exercise, ascending. */
+    position: integer("position").notNull(),
+    setType: text("set_type").$type<SetType>().notNull(),
+    /** What `amount` counts: reps, seconds or km. */
+    measure: text("measure").$type<Measure>().notNull(),
+    amount: real("amount").notNull(),
+    /** External load, added load or assistance in kg, by Load Type; null when none was used. */
+    loadKg: real("load_kg"),
+    rir: integer("rir"),
+    /** Epoch milliseconds. */
+    recordedAt: integer("recorded_at").notNull(),
+  },
+  (t) => [index("set_logs_session_exercise").on(t.sessionExerciseId, t.position)],
 );

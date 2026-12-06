@@ -53,6 +53,11 @@ export function ProgramEditor({ program }: { program: Program }) {
             name={template.name}
             onPress={() => router.push({ pathname: "/workout-templates/[id]", params: { id: template.id } })}
           />
+          <Action
+            label="Start Session"
+            name={template.name}
+            onPress={() => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: template.id } })}
+          />
           <Action label="Move up" name={template.name} disabled={index === 0} onPress={() => move(index, -1)} />
           <Action label="Move down" name={template.name} disabled={index === templates.length - 1} onPress={() => move(index, 1)} />
           <Action label="Rename" name={template.name} onPress={() => setRenaming({ id: template.id, name: template.name })} />

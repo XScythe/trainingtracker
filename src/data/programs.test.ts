@@ -218,32 +218,29 @@ describe("Next Up", () => {
     expect(api.getNextUp()?.workoutTemplate).toEqual(upper);
   });
 
-  it("follows the Workout Template of the most recent Session", () => {
-    const { db, api } = setup();
+  it("follows the Workout Template of the most recent finished Session", () => {
+    const { api } = setup();
     const p = api.createProgram({ name: "A", goalProfile: "Strength" });
     const upper = api.addWorkoutTemplate(p.id, "Upper A");
     const lower = api.addWorkoutTemplate(p.id, "Lower A");
-    db.insert(schema.sessions)
-      .values([
-        { id: "s1", workoutTemplateId: lower.id, startedAt: 1000 },
-        { id: "s2", workoutTemplateId: upper.id, startedAt: 2000 },
-        { id: "s3", workoutTemplateId: null, startedAt: 3000 },
-      ])
-      .run();
+    for (const workoutTemplateId of [lower.id, upper.id, null]) api.finishSession(api.startSession({ workoutTemplateId }).id);
+    // Unfinished: Next Up advances only when a Session is finished.
+    api.startSession({ workoutTemplateId: lower.id });
     expect(api.getNextUp()?.workoutTemplate).toEqual(lower);
   });
 });
 
 describe("Sessions and Program edits", () => {
   it("keep a past Session's Workout Template reference when the template or its Program is edited or deleted", () => {
-    const { db, api } = setup();
+    const { api } = setup();
     const p = api.createProgram({ name: "A", goalProfile: "Strength" });
     const upper = api.addWorkoutTemplate(p.id, "Upper A");
-    db.insert(schema.sessions).values({ id: "s1", workoutTemplateId: upper.id, startedAt: 1000 }).run();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.finishSession(session.id);
     api.renameWorkoutTemplate(upper.id, "Push");
     api.deleteWorkoutTemplate(upper.id);
     api.deleteProgram(p.id);
-    expect(db.select().from(schema.sessions).all()).toEqual([{ id: "s1", workoutTemplateId: upper.id, startedAt: 1000 }]);
+    expect(api.getSession(session.id)).toMatchObject({ id: session.id, workoutTemplateId: upper.id, title: "Upper A" });
   });
 
   it("migrates a populated database to the schema with Programs, Workout Templates and Sessions", () => {

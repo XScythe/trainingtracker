@@ -8,9 +8,12 @@ import * as schema from "./schema";
 
 const migrationsFolder = path.join(__dirname, "..", "..", "drizzle");
 
-/** In-memory SQLite with the real migrations applied (all of them, or only the first `version`). */
-export function openTestDatabase(options: { version?: number } = {}) {
-  const db = drizzle(new Database(":memory:"), { schema });
+/**
+ * SQLite with the real migrations applied (all of them, or only the first `version`): in memory, or in
+ * `file` so a test can close the database and open it again.
+ */
+export function openTestDatabase(options: { version?: number; file?: string } = {}) {
+  const db = drizzle(new Database(options.file ?? ":memory:"), { schema });
   const migrations = readMigrationFiles({ migrationsFolder });
   const version = options.version ?? migrations.length;
   if (version >= migrations.length) {
