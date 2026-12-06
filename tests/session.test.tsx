@@ -4,6 +4,7 @@ import HomeScreen from "../app/index";
 import EditProgramRoute from "../app/programs/[id]";
 import AddSessionExerciseRoute from "../app/sessions/[id]/add-exercise";
 import SessionRoute from "../app/sessions/[id]/index";
+import SessionReportRoute from "../app/sessions/[id]/report";
 import StartSessionRoute from "../app/sessions/start";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -58,6 +59,7 @@ const openAt = async (api: AppDataApi, url = "/") => {
       "sessions/start": StartSessionRoute,
       "sessions/[id]/index": SessionRoute,
       "sessions/[id]/add-exercise": AddSessionExerciseRoute,
+      "sessions/[id]/report": SessionReportRoute,
     },
     { initialUrl: url },
   );
@@ -252,6 +254,9 @@ describe("starting, finishing and resuming", () => {
     await press("Record set Bench Press");
     expectSetLogs(["1. 60 kg × 10 reps · working", "2. 60 kg × 10 reps · working"]);
     await press("Finish Session");
+    // Finishing opens the Session Report; Done goes back to Home, where Next Up has advanced.
+    expect(screen).toHavePathname(`/sessions/${api.listSessions()[0].id}/report`);
+    await press("Done");
     expect(screen).toHavePathname("/");
     expect(screen.getByTestId("next-up")).toHaveTextContent("Lower A");
     expect(api.getUnfinishedSession()).toBeNull();
