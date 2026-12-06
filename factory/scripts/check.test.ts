@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { bundleNeeded, checkEnv, missingInstall, nameStatusPaths, queueCommand, queueLocks } from "../../scripts/check";
+import { bundleNeeded, checkEnv, factoryTests, missingInstall, nameStatusPaths, queueCommand, queueLocks } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -37,6 +37,10 @@ const isolatedEnv = {
   ...inheritedEnv,
   GIT_CONFIG_GLOBAL: os.devNull,
   GIT_CONFIG_NOSYSTEM: "1",
+  // Fixture repos share trees across runs; the cache tests below opt back in with their own directory.
+  TT_CHECK_NO_CACHE: "1",
+  // Never queue behind a real check holding the machine-wide lock.
+  TT_CHECK_LOCKED: "1",
 };
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
@@ -107,19 +111,63 @@ describe("check runner CLI", () => {
     expect(checksRun(runCheck(dir, "--quick"))).toContain("lint");
   }, 60_000);
 
-  test("quick run includes factory checks for factory/ changes", () => {
+  const trivialTest = (imports: string) => `import { test } from "bun:test";\nimport ${JSON.stringify(imports)};\ntest("x", () => {});\n`;
+
+  test("quick run tests a changed factory script through the tests that import it", () => {
     const dir = makeRepo();
     fs.mkdirSync(path.join(dir, "factory/scripts"), { recursive: true });
     fs.writeFileSync(path.join(dir, "factory/scripts/x.ts"), "export {};\n");
+    fs.writeFileSync(path.join(dir, "factory/scripts/x.test.ts"), trivialTest("./x"));
+    const result = runCheck(dir, "--quick");
+    expect(checksRun(result)).toContain("factory");
+    expect(result.stdout + result.stderr).not.toContain("✗ factory failed");
+  }, 60_000);
+
+  test("quick run runs every factory check when the workflow file changes", () => {
+    const dir = makeRepo();
+    fs.mkdirSync(path.join(dir, "factory/workflows"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "factory/workflows/w.ts"), "export {};\n");
     expect(checksRun(runCheck(dir, "--quick"))).toContain("factory");
   }, 60_000);
 
   test("quick run includes factory checks when the check runner itself changes", () => {
     const dir = makeRepo();
     fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "factory/scripts"), { recursive: true });
     fs.writeFileSync(path.join(dir, "scripts/check.ts"), "export {};\n");
+    fs.writeFileSync(path.join(dir, "factory/scripts/check.test.ts"), trivialTest("../../scripts/check"));
     expect(checksRun(runCheck(dir, "--quick"))).toContain("factory");
   }, 60_000);
+
+  test("quick run runs knip when TypeScript or package.json changed", () => {
+    const dir = makeRepo();
+    fs.appendFileSync(path.join(dir, "a.ts"), "export const b = 1;\n");
+    expect(checksRun(runCheck(dir, "--quick"))).toContain("knip");
+  }, 60_000);
+
+  test("a full run skips checks that passed on the same tree, and reruns what failed", () => {
+    const dir = makeRepo();
+    const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "check-cache-"));
+    const env = { ...isolatedEnv, TT_CHECK_NO_CACHE: "", TT_CHECK_CACHE_DIR: cacheDir };
+    const run = () => {
+      const r = spawnSync("bun", [cli], { cwd: dir, encoding: "utf8", env });
+      return { ...r, last: (r.stdout + r.stderr).trim().split("\n").at(-1) ?? "" };
+    };
+    // The fake knip fails while `fail-knip` exists; removing it then changes the tree, so a passed check never
+    // stands in for a different tree. Two runs of one passing tree are what the cache serves.
+    fs.writeFileSync(path.join(dir, "fail-knip"), "");
+    const failing = run();
+    expect(failing.status).toBe(1);
+    expect(run().last).toMatch(/knip \d/); // a failure is never cached
+    fs.rmSync(path.join(dir, "fail-knip"));
+    expect(run().status).toBe(0);
+    const cached = run();
+    expect(cached.status).toBe(0);
+    expect(cached.last).toContain("lint cached");
+    expect(cached.last).toContain("knip cached");
+    expect(cached.last).toMatch(/guards \d/); // guards scans commits, so it always runs
+    expect(cached.stdout).toContain("android bundle 5,170,488 bytes"); // a cached pass keeps its summary
+  }, 120_000);
 
   test("a full run whose changes are all docs skips the bundle", () => {
     const dir = makeRepo();
@@ -238,6 +286,29 @@ describe("queueLocks", () => {
       "scripts/check.ts",
       "--quick",
     ]);
+  });
+});
+
+describe("factoryTests", () => {
+  const tests = () => [
+    { file: "factory/scripts/a.test.ts", source: 'import { a } from "./a";' },
+    { file: "factory/scripts/lib-user.test.ts", source: 'import { print } from "./lib";' },
+    { file: "factory/scripts/runs.test.ts", source: 'const script = join(dir, "ready-tickets.ts");' },
+    { file: "factory/scripts/check.test.ts", source: 'from "../../scripts/check";' },
+    { file: "factory/scripts/pr-body-check.test.ts", source: 'from "./pr-body-check";' },
+  ];
+  test("the workflow file, an agent or factory.json runs them all", () => {
+    for (const f of ["factory/workflows/trainingtracker-factory.ts", "factory/agents/reviewer/agent.md", "factory/factory.json"])
+      expect(factoryTests([f], tests)).toBe("all");
+  });
+  test("a changed script runs the tests that import or run it, and a changed test runs itself", () => {
+    expect(factoryTests(["factory/scripts/a.ts"], tests)).toEqual(["factory/scripts/a.test.ts"]);
+    expect(factoryTests(["factory/scripts/ready-tickets.ts"], tests)).toEqual(["factory/scripts/runs.test.ts"]);
+    expect(factoryTests(["scripts/check.ts"], tests)).toEqual(["factory/scripts/check.test.ts"]);
+    expect(factoryTests(["factory/scripts/lib-user.test.ts"], tests)).toEqual(["factory/scripts/lib-user.test.ts"]);
+  });
+  test("docs, the factory README and app code run none", () => {
+    expect(factoryTests(["factory/README.md", "src/domain/units.ts", "docs/x.md"], tests)).toEqual([]);
   });
 });
 
