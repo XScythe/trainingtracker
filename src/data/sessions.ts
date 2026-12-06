@@ -33,7 +33,7 @@ export interface SessionExercise {
 }
 
 /** One training occasion: what was performed, with a reference to the Workout Template it followed. */
-export interface Session {
+interface Session {
   id: string;
   /** The Workout Template it followed, by id only; null for a freestyle Session. */
   workoutTemplateId: string | null;
