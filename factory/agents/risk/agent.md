@@ -1,6 +1,6 @@
 ---
 instance: claudeAgent
-model: claude-opus-5-5
+model: claude-haiku-5-5
 runtimeMode: full-access
 workspace: root
 timeout: 30 minutes
