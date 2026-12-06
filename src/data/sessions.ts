@@ -1,10 +1,12 @@
-import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
+import { supersetsStayTogether } from "../domain/superset";
 import { measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { randomUuid } from "./ids";
 import * as schema from "./schema";
+import type { SessionExerciseStatus } from "./schema";
 
 type Database = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
 
@@ -27,6 +29,10 @@ export interface SessionExercise {
   measure: Measure;
   /** The Superset it is in, shared with its adjacent neighbours in it; null for a single Exercise. */
   supersetId: string | null;
+  /** Still to be performed, skipped, or swapped for another Exercise. Skipped and swapped-out ones stay, with their Set Logs. */
+  status: SessionExerciseStatus;
+  /** The Exercise Slot it was copied from, by id only; null for an Exercise added freestyle. */
+  exerciseSlotId: string | null;
   /** The Exercise Slot's Set Prescription when the Session started; null for an Exercise added freestyle. */
   prescription: SetPrescription | null;
   setLogs: SetLog[];
@@ -60,7 +66,22 @@ export interface SessionApi {
   getUnfinishedSession(): Session | null;
   /** Appends an Exercise to an unfinished Session, without a Set Prescription; never an Excluded Exercise. */
   addSessionExercise(sessionId: string, exerciseId: string): SessionExercise;
-  /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished. */
+  /**
+   * Replaces an active Exercise for the rest of the Session with another, never an Excluded one: the new Session
+   * Exercise takes its place, Superset and Set Prescription (starting again from the Goal Profile when the new
+   * Exercise counts a different measure), and the old one is marked swapped and keeps its Set Logs. With
+   * `updateWorkoutTemplate` it also rewrites the Exercise Slot's Exercise, keeping the slot's Set Prescription; a slot
+   * deleted since is skipped, but an Exercise added freestyle has none and is rejected.
+   */
+  swapSessionExercise(sessionExerciseId: string, exerciseId: string, options?: { updateWorkoutTemplate?: boolean }): SessionExercise;
+  /** Marks an active Exercise skipped; it stays in the Session with any Set Logs already recorded. */
+  skipSessionExercise(sessionExerciseId: string): void;
+  /**
+   * Puts the Session's active Exercises in `orderedIds`, which must hold each exactly once and keep each Superset's
+   * Exercises adjacent; skipped and swapped-out Exercises keep their places among the others.
+   */
+  reorderSessionExercises(sessionId: string, orderedIds: string[]): void;
+  /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished and the Exercise active. */
   recordSetLog(sessionExerciseId: string, entry: SetLogEntry): SetLog;
   /** Stamps the Session's end time; Next Up then follows its Workout Template. */
   finishSession(id: string): void;
@@ -74,9 +95,27 @@ export interface SessionDependencies {
   /** A Workout Template's name and its Exercise Slots in order, with their current Set Prescriptions; throws for an unknown template. */
   workoutTemplate(id: string): {
     name: string;
-    slots: (SetPrescription & { exerciseId: string; loadType: LoadType | null; prescribedFor: LoadType; supersetId: string | null })[];
+    slots: (SetPrescription & {
+      id: string;
+      exerciseId: string;
+      loadType: LoadType | null;
+      prescribedFor: LoadType;
+      supersetId: string | null;
+    })[];
   };
   setActiveGymProfile(id: number): void;
+  /**
+   * Points an Exercise Slot at another Exercise, keeping its Set Prescription; false when the slot no longer exists.
+   * Runs inside the caller's transaction.
+   */
+  replaceSlotExercise(slotId: string, exerciseId: string): boolean;
+  /** A Set Prescription written for one Load Type, as it reads for another under the Workout Template's Goal Profile; null when that template is gone. */
+  followLoadType(
+    prescription: SetPrescription,
+    writtenFor: LoadType,
+    current: LoadType,
+    workoutTemplateId: string | null,
+  ): SetPrescription | null;
 }
 
 const prescriptionOf = ({ sets, measure, min, max: top, rir, restSeconds, loadKg }: SetPrescription): SetPrescription => ({
@@ -134,6 +173,8 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         loadType: e.loadType,
         measure: measureFor(e.loadType),
         supersetId: e.supersetId,
+        status: e.status,
+        exerciseSlotId: e.exerciseSlotId,
         prescription: e.prescription,
         setLogs: logs.filter((l) => l.sessionExerciseId === e.id).map(toSetLog),
       })),
@@ -148,6 +189,18 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     const row = sessionRow(id);
     if (!row) throw new RangeError(`no Session ${id}`);
     if (row.endedAt !== null) throw new RangeError(`Session ${id} is finished`);
+    return row;
+  };
+  const findSessionExercise = (id: string) => {
+    const row = db.select().from(schema.sessionExercises).where(eq(schema.sessionExercises.id, id)).get();
+    if (!row) throw new RangeError(`no Session Exercise ${id}`);
+    return row;
+  };
+  /** An active Session Exercise of an unfinished Session. */
+  const findActive = (id: string) => {
+    const row = findSessionExercise(id);
+    findUnfinished(row.sessionId);
+    if (row.status !== "active") throw new RangeError(`Session Exercise ${id} is not active: it was ${row.status}`);
     return row;
   };
   const unfinishedRow = () => db.select().from(schema.sessions).where(isNull(schema.sessions.endedAt)).get();
@@ -171,6 +224,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
               exerciseId: slot.exerciseId,
               loadType: slot.loadType ?? slot.prescribedFor,
               supersetId: slot.supersetId,
+              exerciseSlotId: slot.id,
               prescription: prescriptionOf(slot),
             })
             .run();
@@ -199,10 +253,89 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         .run();
       return getSession(sessionId)!.exercises.find((e) => e.id === id)!;
     },
+    swapSessionExercise(sessionExerciseId, exerciseId, { updateWorkoutTemplate = false } = {}) {
+      const old = findActive(sessionExerciseId);
+      const exercise = deps.exercises().find((e) => e.id === exerciseId);
+      if (!exercise) throw new RangeError(`no Exercise ${exerciseId}`);
+      if (exercise.excluded) throw new RangeError(`an Excluded Exercise is never swapped in: ${exerciseId}`);
+      if (exerciseId === old.exerciseId) throw new RangeError(`cannot swap an Exercise for the same Exercise: ${exerciseId}`);
+      if (updateWorkoutTemplate && old.exerciseSlotId === null) {
+        throw new RangeError(`Session Exercise ${sessionExerciseId} has no Exercise Slot to update`);
+      }
+      const templateId = findUnfinished(old.sessionId).workoutTemplateId;
+      const prescription =
+        old.prescription === null
+          ? null
+          : exercise.loadType === old.loadType
+            ? old.prescription
+            : deps.followLoadType(old.prescription, old.loadType, exercise.loadType, templateId);
+      const id = randomUuid();
+      db.transaction((tx) => {
+        if (updateWorkoutTemplate) deps.replaceSlotExercise(old.exerciseSlotId!, exerciseId);
+        const later = tx
+          .select({ id: schema.sessionExercises.id, position: schema.sessionExercises.position })
+          .from(schema.sessionExercises)
+          .where(eq(schema.sessionExercises.sessionId, old.sessionId))
+          .orderBy(desc(schema.sessionExercises.position))
+          .all()
+          .filter((e) => e.position > old.position);
+        for (const { id: laterId, position } of later) {
+          tx.update(schema.sessionExercises)
+            .set({ position: position + 1 })
+            .where(eq(schema.sessionExercises.id, laterId))
+            .run();
+        }
+        tx.update(schema.sessionExercises).set({ status: "swapped" }).where(eq(schema.sessionExercises.id, old.id)).run();
+        tx.insert(schema.sessionExercises)
+          .values({
+            id,
+            sessionId: old.sessionId,
+            position: old.position + 1,
+            exerciseId,
+            loadType: exercise.loadType,
+            supersetId: old.supersetId,
+            exerciseSlotId: old.exerciseSlotId,
+            prescription,
+          })
+          .run();
+      });
+      return getSession(old.sessionId)!.exercises.find((e) => e.id === id)!;
+    },
+    skipSessionExercise(sessionExerciseId) {
+      findActive(sessionExerciseId);
+      db.update(schema.sessionExercises).set({ status: "skipped" }).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();
+    },
+    reorderSessionExercises(sessionId, orderedIds) {
+      findUnfinished(sessionId);
+      const rows = db
+        .select()
+        .from(schema.sessionExercises)
+        .where(eq(schema.sessionExercises.sessionId, sessionId))
+        .orderBy(asc(schema.sessionExercises.position))
+        .all();
+      const active = rows.filter((r) => r.status === "active");
+      if (
+        orderedIds.length !== active.length ||
+        new Set(orderedIds).size !== active.length ||
+        !active.every((r) => orderedIds.includes(r.id))
+      ) {
+        throw new RangeError("the Session's active Exercises must each be named exactly once");
+      }
+      const byId = new Map(active.map((r) => [r.id, r]));
+      if (!supersetsStayTogether(orderedIds.map((id) => byId.get(id)!))) {
+        throw new RangeError("a Superset's Exercises must stay adjacent");
+      }
+      // The active Exercises take the active places in the new order; the others stay put.
+      let next = 0;
+      const order = rows.map((r) => (r.status === "active" ? orderedIds[next++] : r.id));
+      db.transaction((tx) => {
+        for (const [position, id] of order.entries()) {
+          tx.update(schema.sessionExercises).set({ position }).where(eq(schema.sessionExercises.id, id)).run();
+        }
+      });
+    },
     recordSetLog(sessionExerciseId, { setType, amount, loadKg, rir }) {
-      const exercise = db.select().from(schema.sessionExercises).where(eq(schema.sessionExercises.id, sessionExerciseId)).get();
-      if (!exercise) throw new RangeError(`no Session Exercise ${sessionExerciseId}`);
-      findUnfinished(exercise.sessionId);
+      const exercise = findActive(sessionExerciseId);
       const input: SetLogInput = { setType, measure: measureFor(exercise.loadType), amount, loadKg, rir };
       const problems = setLogProblems(input, exercise.loadType);
       if (problems.length > 0) throw new RangeError(`invalid Set Log: ${problems.join(", ")}`);
