@@ -290,11 +290,16 @@ const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean }) =>
       runs({ workflow: implement }).pipe(Effect.map((list) => list.filter((r) => !ENDED.includes(r.status)).length)),
     );
     // v4: implementer threads outlive their runs when T3 resumes a turn the usage limit cut short. Stop those
-    // orphans, and count the implementer threads still live, not only the runs.
-    const live: number = features.liveCap
-      ? JSON.parse(yield* step("live", { returns: Schema.String }, script("live-implementers.ts"))).live
-      : 0;
-    const inFlight = Math.max(active, live);
+    // orphans, then count the runs plus the live implementer threads no implement run stands for (a thread a run
+    // owns is that run's slot, counted once). Without a census nothing starts: a failed listing is not "zero live".
+    let unrepresented = 0;
+    if (features.liveCap) {
+      const census = JSON.parse(yield* step("live", { returns: Schema.String }, script("live-implementers.ts")));
+      if (typeof census.unrepresented !== "number")
+        return yield* skip(`live implementer census unavailable: ${census.error ?? "no count"}`);
+      unrepresented = census.unrepresented;
+    }
+    const inFlight = active + unrepresented;
     const free = config.throttle.maxParallelImplementations - inFlight;
     if (free <= 0) return yield* skip(`${inFlight} implementation(s) in flight`);
 
