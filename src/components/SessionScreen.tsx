@@ -7,7 +7,7 @@ import type { LoadType } from "../domain/exercise-enrichment";
 import type { GymProfile } from "../domain/gym-profile";
 import { SET_TYPES, setLogProblems, type SetType } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
-import { restAppliesAfter, slotBlocks } from "../domain/superset";
+import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
 import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
 import { helperTarget } from "../domain/helper-target";
 import { platesApply } from "../domain/plates";
@@ -50,10 +50,27 @@ function Field({ label, name, value, onChange }: { label: string; name: string; 
   );
 }
 
+/** The fields of the next set of one Session Exercise, as typed. */
+interface SetDraft {
+  load: string;
+  amount: string;
+  setType: SetType;
+  rir: number | null;
+}
+
+const EMPTY_DRAFT: SetDraft = {
+  load: "",
+  amount: "",
+  setType: "working",
+  rir: null,
+};
+
 /**
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
  * the next set, which keeps its load, amount and RIR after recording so a repeat set is one tap. Its
  * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
+ * The entry is the Session's, kept by Session Exercise, so skipping or moving another Exercise, which
+ * can take this one out of a Superset or into a different place in the screen, never clears it.
  * Its helpers open in place: the Exercise's demo sheet, the plate calculator for an Exercise loaded on a bar the
  * Gym Profile has, and suggested warm-ups for an external-weight Exercise before its first set.
  */
@@ -63,7 +80,10 @@ function SessionExerciseCard({
   profile,
   unit,
   showRest,
+  draft,
+  onDraft,
   onRecord,
+  changes,
 }: {
   exercise: SessionExercise;
   /** The Exercise's metadata; null if it no longer exists. */
@@ -72,13 +92,20 @@ function SessionExerciseCard({
   profile: GymProfile | null;
   unit: WeightUnit;
   showRest: boolean;
+  draft: SetDraft;
+  onDraft: (changes: Partial<SetDraft>) => void;
   onRecord: (entry: SetLogEntry) => void;
+  /** Swap, skip and move, for an unfinished Session; null when the plan can no longer change. */
+  changes: {
+    onSwap: () => void;
+    onSkip: () => void;
+    /** Where the Exercise goes by one place up or down, as the new order of the active Exercises; null at the ends. */
+    moveTo: (by: -1 | 1) => string[] | null;
+    onMove: (orderedIds: string[]) => void;
+  } | null;
 }) {
   const name = nameOf(exercise);
-  const [load, setLoad] = useState("");
-  const [amount, setAmount] = useState("");
-  const [setType, setSetType] = useState<SetType>("working");
-  const [rir, setRir] = useState<number | null>(null);
+  const { load, amount, setType, rir } = draft;
   const [helper, setHelper] = useState<"plates" | "warm-up" | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const loadLabel = LOAD_LABEL[exercise.loadType];
@@ -129,18 +156,18 @@ function SessionExerciseCard({
       )}
       {details && <DemoSheet exercise={details} visible={demoOpen} onClose={() => setDemoOpen(false)} />}
       <View className="flex-row flex-wrap">
-        {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={setLoad} />}
-        <Field label={AMOUNT_LABEL[exercise.measure]} name={name} value={amount} onChange={setAmount} />
+        {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={(text) => onDraft({ load: text })} />}
+        <Field label={AMOUNT_LABEL[exercise.measure]} name={name} value={amount} onChange={(text) => onDraft({ amount: text })} />
       </View>
       <View className="mt-2 flex-row flex-wrap">
         {SET_TYPES.map((t) => (
-          <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => setSetType(t)} />
+          <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => onDraft({ setType: t })} />
         ))}
       </View>
       <View className="flex-row flex-wrap">
-        <Choice label="No RIR" name={name} checked={rir === null} onPress={() => setRir(null)} />
+        <Choice label="No RIR" name={name} checked={rir === null} onPress={() => onDraft({ rir: null })} />
         {RIRS.map((r) => (
-          <Choice key={r} label={`RIR ${r}`} name={name} checked={rir === r} onPress={() => setRir(r)} />
+          <Choice key={r} label={`RIR ${r}`} name={name} checked={rir === r} onPress={() => onDraft({ rir: r })} />
         ))}
       </View>
       {amount.trim() !== "" &&
@@ -155,9 +182,36 @@ function SessionExerciseCard({
         disabled={problems.length > 0}
         onPress={() => {
           onRecord(entry);
-          setSetType("working");
+          onDraft({ setType: "working" });
         }}
       />
+      {changes && (
+        <View className="flex-row flex-wrap">
+          <Action label="Swap" name={name} onPress={changes.onSwap} />
+          <Action label="Skip" name={name} onPress={changes.onSkip} />
+          <Action label="Move up" name={name} disabled={changes.moveTo(-1) === null} onPress={() => changes.onMove(changes.moveTo(-1)!)} />
+          <Action label="Move down" name={name} disabled={changes.moveTo(1) === null} onPress={() => changes.onMove(changes.moveTo(1)!)} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const NOT_PERFORMED_LABEL = { skipped: "Skipped", swapped: "Swapped out" } as const;
+
+/** An Exercise skipped or swapped away: kept in the Session with the sets already recorded on it. */
+function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
+  return (
+    <View className="border-b border-gray-200 py-2">
+      <Text className="text-sm text-gray-600">{NOT_PERFORMED_LABEL[exercise.status as keyof typeof NOT_PERFORMED_LABEL]}</Text>
+      <Text testID="not-performed-name" className="text-base">
+        {nameOf(exercise)}
+      </Text>
+      {exercise.setLogs.map((log, i) => (
+        <Text key={log.id} testID="not-performed-set-log" className="text-base">
+          {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -172,30 +226,65 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
   const refresh = () => setSession(api.getSession(sessionId)!);
+  // Each Exercise's next-set entry, by Session Exercise, so it outlives the card being drawn somewhere else.
+  const [drafts, setDrafts] = useState<Record<string, SetDraft>>({});
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added.
   useFocusEffect(useCallback(() => setSession(api.getSession(sessionId)!), [api, sessionId]));
 
   const profile = api.getActiveGymProfile();
-  const card = (exercise: SessionExercise) => (
-    <SessionExerciseCard
-      key={exercise.id}
-      exercise={exercise}
-      details={api.getExercise(exercise.exerciseId)}
-      profile={profile}
-      unit={unit}
-      showRest={restAppliesAfter(session.exercises, exercise.id)}
-      onRecord={(entry) => {
-        api.recordSetLog(exercise.id, entry);
-        refresh();
-      }}
-    />
-  );
+  const unfinished = session.endedAt === null;
+  // Skipped and swapped-out Exercises are shown apart, so Supersets and rest follow the Exercises still to do.
+  const active = session.exercises.filter((e) => e.status === "active");
+  const notPerformed = session.exercises.filter((e) => e.status !== "active");
+  const reorder = (orderedIds: string[]) => {
+    api.reorderSessionExercises(sessionId, orderedIds);
+    refresh();
+  };
+
+  const card = (exercise: SessionExercise) => {
+    // In a Superset, Move up and Move down reorder within it; a single Exercise moves past whole blocks.
+    const inSuperset = slotBlocks(active).some((b) => b.kind === "superset" && b.slots.some((e) => e.id === exercise.id));
+    return (
+      <SessionExerciseCard
+        key={exercise.id}
+        exercise={exercise}
+        details={api.getExercise(exercise.exerciseId)}
+        profile={profile}
+        unit={unit}
+        showRest={restAppliesAfter(active, exercise.id)}
+        draft={drafts[exercise.id] ?? EMPTY_DRAFT}
+        onDraft={(changes) =>
+          setDrafts((all) => ({
+            ...all,
+            [exercise.id]: { ...(all[exercise.id] ?? EMPTY_DRAFT), ...changes },
+          }))
+        }
+        onRecord={(entry) => {
+          api.recordSetLog(exercise.id, entry);
+          refresh();
+        }}
+        changes={
+          unfinished
+            ? {
+                onSwap: () => router.push({ pathname: "/sessions/[id]/swap", params: { id: sessionId, sessionExerciseId: exercise.id } }),
+                onSkip: () => {
+                  api.skipSessionExercise(exercise.id);
+                  refresh();
+                },
+                moveTo: (by) => (inSuperset ? moveWithinSuperset(active, exercise.id, by) : moveBlock(active, exercise.id, by)),
+                onMove: reorder,
+              }
+            : null
+        }
+      />
+    );
+  };
 
   return (
     <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
       <Text className="text-lg font-bold">{session.title}</Text>
-      {session.exercises.length === 0 && <Text className="py-3 text-gray-600">No Exercises yet.</Text>}
-      {slotBlocks(session.exercises).map((block) =>
+      {active.length === 0 && notPerformed.length === 0 && <Text className="py-3 text-gray-600">No Exercises yet.</Text>}
+      {slotBlocks(active).map((block) =>
         block.kind === "slot" ? (
           card(block.slot)
         ) : (
@@ -207,10 +296,29 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
           >
             <Text className="pt-2 text-sm font-bold text-blue-700">Superset</Text>
             {block.slots.map(card)}
+            {unfinished && (
+              <View className="flex-row flex-wrap">
+                <Action
+                  label="Move Superset up"
+                  name={block.slots.map(nameOf).join(" + ")}
+                  disabled={moveBlock(active, block.slots[0].id, -1) === null}
+                  onPress={() => reorder(moveBlock(active, block.slots[0].id, -1)!)}
+                />
+                <Action
+                  label="Move Superset down"
+                  name={block.slots.map(nameOf).join(" + ")}
+                  disabled={moveBlock(active, block.slots[0].id, 1) === null}
+                  onPress={() => reorder(moveBlock(active, block.slots[0].id, 1)!)}
+                />
+              </View>
+            )}
           </View>
         ),
       )}
-      {session.endedAt === null && (
+      {notPerformed.map((e) => (
+        <NotPerformedExercise key={e.id} exercise={e} unit={unit} />
+      ))}
+      {unfinished && (
         <View className="flex-row py-4">
           <Action
             label="Add Exercise"
