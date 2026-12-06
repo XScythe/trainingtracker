@@ -1,0 +1,70 @@
+appId: app.trainingtracker
+---
+# Start Next Up, record two sets, finish, and see Next Up advance.
+- runFlow: subflows/start.yaml
+- tapOn: "Programs"
+- tapOn: "New Program"
+- tapOn: "Program name"
+- inputText: "Push Pull"
+- hideKeyboard
+- tapOn: "Hypertrophy"
+- tapOn: "Create Program"
+- extendedWaitUntil:
+    visible: "Workout Templates"
+    timeout: 15000
+- tapOn: "New Workout Template name"
+- inputText: "Push A"
+- hideKeyboard
+- tapOn: "Add Workout Template"
+- tapOn: "New Workout Template name"
+- inputText: "Pull A"
+- hideKeyboard
+- tapOn: "Add Workout Template"
+- tapOn: "Exercises Push A"
+- extendedWaitUntil:
+    visible: "No Exercise Slots yet."
+    timeout: 15000
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Barbell Bench Press - Medium"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "exercise-slot-name"
+    timeout: 15000
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+- assertVisible: "Push A"
+- tapOn: "Start Push A"
+- tapOn: "Start Session"
+- extendedWaitUntil:
+    visible:
+      id: "session-exercise-name"
+    timeout: 15000
+- tapOn: "Load \\(kg\\) Barbell Bench Press - Medium Grip"
+- inputText: "60"
+- tapOn: "Reps Barbell Bench Press - Medium Grip"
+- inputText: "8"
+- hideKeyboard
+- tapOn: "Record set Barbell Bench Press - Medium Grip"
+- tapOn: "RIR 1 Barbell Bench Press - Medium Grip"
+- tapOn: "Record set Barbell Bench Press - Medium Grip"
+- assertVisible: "1. 60 kg × 8 reps · working"
+- assertVisible: "2. 60 kg × 8 reps · working · RIR 1"
+- takeScreenshot: session-two-sets
+- scrollUntilVisible:
+    element: "Finish Session"
+- tapOn: "Finish Session"
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+- assertVisible: "Pull A"
+- takeScreenshot: session-next-up-advanced

@@ -4,7 +4,7 @@ import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 
 /**
- * Picks an Exercise for a new Exercise Slot: by default only what the active Gym Profile supports,
+ * Picks an Exercise for a new Exercise Slot or a Session: by default only what the active Gym Profile supports,
  * everything with show all, and never an Excluded Exercise.
  */
 export function ExercisePicker({ onPick, onCancel }: { onPick: (exerciseId: string) => void; onCancel: () => void }) {

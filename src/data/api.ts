@@ -14,7 +14,7 @@ import {
   type SetPrescription,
 } from "../domain/set-prescription";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
-import { asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
 import { groupSuperset, normalizeSupersets, supersetsStayTogether, type SupersetAssignment } from "../domain/superset";
 import {
@@ -27,6 +27,8 @@ import {
   supportsExercise,
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
+import { randomUuid } from "./ids";
+import { createSessionApi, type SessionApi } from "./sessions";
 import * as schema from "./schema";
 
 export type AppDatabase = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
@@ -106,7 +108,7 @@ interface NextUp {
 /** A bundled image (from `require`) or a photo on the device. */
 type ExerciseImage = number | { uri: string };
 
-export interface AppDataApi {
+export interface AppDataApi extends SessionApi {
   /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them; the Excluded Exercises to restore are all listed, whatever the Gym Profile. */
   listExercises(filter?: LibraryFilter & { activeGymProfileOnly?: boolean; excluded?: boolean }): Exercise[];
   getExercise(id: string): Exercise | null;
@@ -173,7 +175,7 @@ export interface AppDataApi {
   groupSuperset(workoutTemplateId: string, slotIds: string[]): string;
   /** Turns a Superset's slots back into single slots. */
   ungroupSuperset(workoutTemplateId: string, supersetId: string): void;
-  /** The active Program's Next Up, from the Workout Templates past Sessions followed; null without an active Program. */
+  /** The active Program's Next Up, from the Workout Templates finished Sessions followed; null without an active Program. */
   getNextUp(): NextUp | null;
 }
 
@@ -207,15 +209,6 @@ function profileValues({
   machineStackMaxKg,
 }: GymProfileSettings) {
   return { name, equipment, barbellKg, plates, dumbbellIncrementKg, dumbbellMaxKg, machineStackStepKg, machineStackMaxKg };
-}
-
-/** A random version 4 UUID; IDs only need to be unique on this device. */
-function randomUuid(): string {
-  const hex = Array.from({ length: 16 }, (_, i) => {
-    const byte = Math.floor(Math.random() * 256);
-    return i === 6 ? (byte & 0x0f) | 0x40 : i === 8 ? (byte & 0x3f) | 0x80 : byte;
-  }).map((b) => b.toString(16).padStart(2, "0"));
-  return [hex.slice(0, 4), hex.slice(4, 6), hex.slice(6, 8), hex.slice(8, 10), hex.slice(10)].map((g) => g.join("")).join("-");
 }
 
 /** Only the metadata fields, so extra fields never reach the database. */
@@ -448,7 +441,13 @@ export function createAppDataApi(
       tx.update(schema.exerciseSlots).set({ supersetId }).where(eq(schema.exerciseSlots.id, id)).run();
     }
   };
+  const sessions = createSessionApi(db, {
+    exercises: allExercises,
+    workoutTemplate: (id) => ({ name: findWorkoutTemplate(id).name, slots: toExerciseSlots(exerciseSlotRows(id)) }),
+    setActiveGymProfile,
+  });
   return {
+    ...sessions,
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
     getActiveProgram,
@@ -636,8 +635,8 @@ export function createAppDataApi(
       const performed = db
         .select({ workoutTemplateId: schema.sessions.workoutTemplateId })
         .from(schema.sessions)
-        .where(isNotNull(schema.sessions.workoutTemplateId))
-        .orderBy(desc(schema.sessions.startedAt))
+        .where(and(isNotNull(schema.sessions.workoutTemplateId), isNotNull(schema.sessions.endedAt)))
+        .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
         .all()
         .map((r) => r.workoutTemplateId!);
       return { program, workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed) };

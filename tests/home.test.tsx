@@ -9,6 +9,7 @@ jest.mock("expo-router", () => {
   return {
     Link: ({ children, href }: { children: unknown; href: string }) => <Text accessibilityHint={href}>{children as never}</Text>,
     useFocusEffect: () => undefined,
+    useRouter: () => ({ push: jest.fn() }),
   };
 });
 jest.setTimeout(60000);

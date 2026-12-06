@@ -1,16 +1,45 @@
-import { Link, useFocusEffect } from "expo-router";
+import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
+import { Action } from "../src/components/Action";
 import { useAppData } from "../src/components/AppDataProvider";
 
 /** @public Consumed by expo-router. */
 export default function HomeScreen() {
   const api = useAppData();
+  const router = useRouter();
   const [next, setNext] = useState(() => api.getNextUp());
-  useFocusEffect(useCallback(() => setNext(api.getNextUp()), [api]));
+  const [unfinished, setUnfinished] = useState(() => api.getUnfinishedSession());
+  const refresh = useCallback(() => {
+    setNext(api.getNextUp());
+    setUnfinished(api.getUnfinishedSession());
+  }, [api]);
+  useFocusEffect(refresh);
+  const nextTemplate = next?.workoutTemplate ?? null;
 
   return (
     <View className="flex-1 items-center justify-center bg-white p-6">
+      {unfinished && (
+        <View className="mb-8 items-center rounded-lg border border-amber-500 p-4">
+          <Text className="text-lg font-bold">Unfinished Session</Text>
+          <Text className="mt-1 text-gray-600">{unfinished.title}</Text>
+          <View className="mt-2 flex-row">
+            <Action
+              label="Resume"
+              name={unfinished.title}
+              onPress={() => router.push({ pathname: "/sessions/[id]", params: { id: unfinished.id } })}
+            />
+            <Action
+              label="Discard"
+              name={unfinished.title}
+              onPress={() => {
+                api.discardSession(unfinished.id);
+                refresh();
+              }}
+            />
+          </View>
+        </View>
+      )}
       <Text className="text-2xl font-bold">Next Up</Text>
       {next === null && <Text className="mt-2 text-gray-600">No Next Up yet. Create a Program to get started.</Text>}
       {next && next.workoutTemplate === null && <Text className="mt-2 text-gray-600">Add a Workout Template to {next.program.name}.</Text>}
@@ -21,6 +50,18 @@ export default function HomeScreen() {
           </Text>
           <Text className="mt-1 text-gray-600">{`${next.program.name} · ${next.program.goalProfile}`}</Text>
         </>
+      )}
+      {!unfinished && (
+        <View className="mt-4 flex-row">
+          {nextTemplate && (
+            <Action
+              label="Start"
+              name={nextTemplate.name}
+              onPress={() => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: nextTemplate.id } })}
+            />
+          )}
+          <Action label="Start freestyle" onPress={() => router.push("/sessions/start")} />
+        </View>
       )}
       <Link href="/programs" className="mt-6 text-lg text-blue-700">
         Programs
