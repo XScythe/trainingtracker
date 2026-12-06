@@ -18,6 +18,7 @@ TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript 
 ## Navigation
 
 - Pure domain layer: `src/domain/`; app data API (database, persistence): `src/data/`; screens: `app/`.
+- Shell tools: `rg` (never `grep`; enforced), `fd`, `ast-grep`, `dust`, `hyperfine`: see `docs/agents/tools.md`.
 
 ## Checks
 
