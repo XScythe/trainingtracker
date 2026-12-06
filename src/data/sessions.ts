@@ -48,13 +48,16 @@ interface Session {
   exercises: SessionExercise[];
 }
 
+/** A Hard Set of an earlier Session, with the Load Type it was performed under, which may differ from the Exercise's now. */
+export type PreviousSet = SetLog & { loadType: LoadType };
+
 /** What an Exercise last did: the Hard Sets of the most recent finished Session it was performed in. */
 export interface PreviousPerformance {
   sessionId: string;
   /** Epoch milliseconds. */
   startedAt: number;
-  /** Its Hard Sets (no warm-ups) in the order they were recorded. */
-  sets: SetLog[];
+  /** Its Hard Sets (no warm-ups), row by row in the order the rows were added, each row's in the order they were recorded. */
+  sets: PreviousSet[];
 }
 
 /** A Set Log as entered; its measure follows the Session Exercise's Load Type. */
@@ -74,13 +77,15 @@ export interface SessionApi {
   /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished. */
   recordSetLog(sessionExerciseId: string, entry: SetLogEntry): SetLog;
   /**
-   * The Session Exercise's Exercise as last performed, before its own Session: the Hard Sets of the most
-   * recent finished Session with any; null the first time. Derived from history on every call.
+   * The Session Exercise's Exercise as last performed, before its own Session: the Hard Sets of every row of it in the most
+   * recent finished Session with any, as they were recorded under their own Load Type; null the first time. Derived from history
+   * on every call.
    */
   getPreviousPerformance(sessionExerciseId: string): PreviousPerformance | null;
   /**
-   * The Progression Suggestion for the Session Exercise by Double Progression from its previous performance,
-   * its Set Prescription and the active Gym Profile; null the first time. Derived on every call, never stored,
+   * The Progression Suggestion for the Session Exercise by Double Progression from its previous performance at its current
+   * Load Type (the most recent finished Session with Hard Sets of that Load Type), its Set Prescription and the active Gym
+   * Profile; null the first time, or when it has never been performed at this Load Type. Derived on every call, never stored,
    * so editing a past Session changes it.
    */
   getProgressionSuggestion(sessionExerciseId: string): ProgressionSuggestion | null;
@@ -92,7 +97,7 @@ export interface SessionApi {
 
 /** What the Session module needs from the rest of the app data API. */
 export interface SessionDependencies {
-  exercises(): { id: string; name: string; equipment: string | null; loadType: LoadType; excluded: boolean }[];
+  exercises(): { id: string; name: string; requiredEquipment: string[]; loadType: LoadType; excluded: boolean }[];
   /** The active Gym Profile's settings; null when there is none. */
   activeGymProfile(): GymProfileSettings | null;
   /** A Workout Template's name and its Exercise Slots in order, with their current Set Prescriptions; throws for an unknown template. */
@@ -179,11 +184,21 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     if (!row) throw new RangeError(`no Session Exercise ${id}`);
     return row;
   };
-  const previousPerformance = (sessionExerciseId: string): PreviousPerformance | null => {
+  /**
+   * The Hard Sets of the most recent finished Session before the Session Exercise's own that has any of the Exercise's rows, with
+   * every row of the Exercise in it read in the order the rows were added. With `loadType`, only the rows of that Load Type count,
+   * since another Load Type's amounts and loads mean something else.
+   */
+  const previousPerformance = (sessionExerciseId: string, loadType?: LoadType): PreviousPerformance | null => {
     const own = sessionExerciseRow(sessionExerciseId);
     const ownSession = sessionRow(own.sessionId)!;
-    const earlier = db
-      .select({ id: schema.sessionExercises.id, sessionId: schema.sessions.id, startedAt: schema.sessions.startedAt })
+    const rows = db
+      .select({
+        id: schema.sessionExercises.id,
+        loadType: schema.sessionExercises.loadType,
+        sessionId: schema.sessions.id,
+        startedAt: schema.sessions.startedAt,
+      })
       .from(schema.sessionExercises)
       .innerJoin(schema.sessions, eq(schema.sessions.id, schema.sessionExercises.sessionId))
       .where(
@@ -193,18 +208,29 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
           lt(schema.sessions.startedAt, ownSession.startedAt),
         ),
       )
-      .orderBy(desc(schema.sessions.startedAt))
-      .all();
-    for (const { id, sessionId, startedAt } of earlier) {
-      const sets = db
-        .select()
-        .from(schema.setLogs)
-        .where(eq(schema.setLogs.sessionExerciseId, id))
-        .orderBy(asc(schema.setLogs.position))
-        .all()
-        .filter(isHardSet)
-        .map(toSetLog);
-      if (sets.length > 0) return { sessionId, startedAt, sets };
+      .orderBy(
+        desc(schema.sessions.startedAt),
+        desc(schema.sessions.endedAt),
+        desc(schema.sessions.id),
+        asc(schema.sessionExercises.position),
+      )
+      .all()
+      .filter((row) => loadType === undefined || row.loadType === loadType);
+    // Sessions newest first, each with its rows in the order they were added.
+    const sessions = new Map<string, typeof rows>();
+    for (const row of rows) sessions.set(row.sessionId, [...(sessions.get(row.sessionId) ?? []), row]);
+    for (const [sessionId, sessionRows] of sessions) {
+      const sets = sessionRows.flatMap((row) =>
+        db
+          .select()
+          .from(schema.setLogs)
+          .where(eq(schema.setLogs.sessionExerciseId, row.id))
+          .orderBy(asc(schema.setLogs.position))
+          .all()
+          .filter(isHardSet)
+          .map((log) => ({ ...toSetLog(log), loadType: row.loadType })),
+      );
+      if (sets.length > 0) return { sessionId, startedAt: sessionRows[0].startedAt, sets };
     }
     return null;
   };
@@ -276,14 +302,14 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         .get();
       return toSetLog(row);
     },
-    getPreviousPerformance: previousPerformance,
+    getPreviousPerformance: (id) => previousPerformance(id),
     getProgressionSuggestion(sessionExerciseId) {
       const own = sessionExerciseRow(sessionExerciseId);
-      const previous = previousPerformance(sessionExerciseId);
+      const previous = previousPerformance(sessionExerciseId, own.loadType);
       if (!previous) return null;
       return suggestProgression({
         loadType: own.loadType,
-        equipment: deps.exercises().find((e) => e.id === own.exerciseId)?.equipment ?? null,
+        requiredEquipment: deps.exercises().find((e) => e.id === own.exerciseId)?.requiredEquipment ?? [],
         prescription: own.prescription,
         previous: previous.sets,
         profile: deps.activeGymProfile() ?? presetSettings("blank"),

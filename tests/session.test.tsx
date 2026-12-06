@@ -9,9 +9,23 @@ import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
+import type { ExerciseMetadata } from "../src/domain/exercise-metadata";
 import { presetSettings } from "../src/domain/gym-profile";
 
 jest.setTimeout(60000);
+
+/** An Exercise's editable metadata, as the edit screen sends it back. */
+const metadataOf = (e: ReturnType<AppDataApi["getExercise"]> & object): ExerciseMetadata => ({
+  name: e.name,
+  movementPattern: e.movementPattern,
+  primaryMuscles: e.primaryMuscles,
+  secondaryMuscles: e.secondaryMuscles,
+  equipment: e.equipment,
+  requiredEquipment: e.requiredEquipment,
+  loadType: e.loadType,
+  unilateral: e.unilateral,
+  notes: e.notes,
+});
 
 const exercise = (name: string, loadType: LoadType = "external"): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
@@ -456,7 +470,7 @@ describe("previous performance and Progression Suggestions", () => {
     expectSetLogs(["1. 48.5 lb × 6 reps · working"]);
   });
 
-  it("lets the pre-filled values be changed before recording, and keeps the entry for the next set", async () => {
+  it("lets the pre-filled values be changed before recording, then pre-fills the next set from the suggestion again", async () => {
     const { api, upper } = setup();
     const restore = finishedBefore(api, upper.id, [[8, 20]]);
     const session = api.startSession({ workoutTemplateId: upper.id });
@@ -465,8 +479,117 @@ describe("previous performance and Progression Suggestions", () => {
     expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
     await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "10");
     await press("Record set Bench Press");
+    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
     await press("Record set Bench Press");
-    expectSetLogs(["1. 20 kg × 10 reps · working", "2. 20 kg × 10 reps · working"]);
+    expectSetLogs(["1. 20 kg × 10 reps · working", "2. 20 kg × 9 reps · working"]);
+  });
+
+  describe("after a set is recorded, the next starts from the suggestion again", () => {
+    // [Set Type label, what is edited]: every Set Type with an amount edit, a load edit and both.
+    const SET_TYPE_LABELS = ["Warm-up", "Working", "Drop", "Failure"] as const;
+    const EDITS = ["amount", "load", "both"] as const;
+    const SET_TYPE_BY_LABEL = { "Warm-up": "warm-up", Working: "working", Drop: "drop", Failure: "failure" } as const;
+
+    it.each(["kg", "lb"] as const)(
+      "for reps, with the load in %s, after a warm-up, working, drop or failure set edited three ways",
+      async (unit) => {
+        const { api, upper } = setup(unit);
+        const restore = finishedBefore(api, upper.id, [[8, 20]]);
+        const session = api.startSession({ workoutTemplateId: upper.id });
+        restore();
+        await openAt(api, `/sessions/${session.id}`);
+        // History 8 reps at 20 kg: 9 reps at 20 kg (44.1 lb) is suggested.
+        const suggestedLoad = unit === "kg" ? "20" : "44.1";
+        const editedLoad = unit === "kg" ? "7.5" : "16.5";
+        let recorded = 0;
+        for (const label of SET_TYPE_LABELS) {
+          for (const edit of EDITS) {
+            expect(screen.getByLabelText(`Load (${unit}) Bench Press`)).toHaveDisplayValue(suggestedLoad);
+            expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
+            expect(screen.getByRole("radio", { name: "Working Bench Press" })).toBeChecked();
+            if (edit !== "load") await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "3");
+            if (edit !== "amount") await fireEvent.changeText(screen.getByLabelText(`Load (${unit}) Bench Press`), editedLoad);
+            await fireEvent.press(screen.getByRole("radio", { name: `${label} Bench Press` }));
+            await press("Record set Bench Press");
+            recorded++;
+            const logs = api.getUnfinishedSession()!.exercises[0].setLogs;
+            expect(logs).toHaveLength(recorded);
+            expect(logs[recorded - 1]).toMatchObject({ setType: SET_TYPE_BY_LABEL[label], amount: edit === "load" ? 9 : 3 });
+            // An untouched load records the kg it was suggested in, exactly.
+            const editedKg = unit === "kg" ? 7.5 : 16.5 / 2.2046226218;
+            expect(logs[recorded - 1].loadKg).toBeCloseTo(edit === "amount" ? 20 : editedKg, 9);
+          }
+        }
+        expect(screen.getByLabelText(`Load (${unit}) Bench Press`)).toHaveDisplayValue(suggestedLoad);
+        expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
+      },
+    );
+
+    it.each(["kg", "lb"] as const)("for seconds, with the load in %s, after each Set Type edited three ways", async (unit) => {
+      const { api, upper } = setup(unit);
+      api.addExerciseSlot(upper.id, "Plank");
+      const restore = finishedBefore(api, upper.id, [], 40);
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      restore();
+      await openAt(api, `/sessions/${session.id}`);
+      // History 40 s with no load: 45 s and no load is suggested.
+      let recorded = 0;
+      for (const label of SET_TYPE_LABELS) {
+        for (const edit of EDITS) {
+          expect(screen.getByLabelText("Seconds Plank")).toHaveDisplayValue("45");
+          expect(screen.getByLabelText(`Load (${unit}) Plank`)).toHaveDisplayValue("");
+          if (edit !== "load") await fireEvent.changeText(screen.getByLabelText("Seconds Plank"), "20");
+          if (edit !== "amount") await fireEvent.changeText(screen.getByLabelText(`Load (${unit}) Plank`), "5");
+          await fireEvent.press(screen.getByRole("radio", { name: `${label} Plank` }));
+          await press("Record set Plank");
+          recorded++;
+          const plank = api.getUnfinishedSession()!.exercises.find((e) => e.exerciseId === "Plank")!;
+          expect(plank.setLogs).toHaveLength(recorded);
+          expect(plank.setLogs[recorded - 1]).toMatchObject({ setType: SET_TYPE_BY_LABEL[label], amount: edit === "load" ? 45 : 20 });
+          expect(plank.setLogs[recorded - 1].loadKg === null).toBe(edit === "amount");
+        }
+      }
+    });
+
+    it("pre-fills the Working set that follows a recorded warm-up with the suggestion, not the warm-up's load and reps", async () => {
+      const { api, upper } = setup();
+      const restore = finishedBefore(api, upper.id, [[8, 20]]);
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      restore();
+      await openAt(api, `/sessions/${session.id}`);
+      await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), "10");
+      await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "12");
+      await fireEvent.press(screen.getByRole("radio", { name: "Warm-up Bench Press" }));
+      await press("Record set Bench Press");
+      await press("Record set Bench Press");
+      expectSetLogs(["1. 10 kg × 12 reps · warm-up", "2. 20 kg × 9 reps · working"]);
+      expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("20");
+    });
+
+    it("keeps the entry for the next set when there is no suggestion to go back to", async () => {
+      const { api, upper } = setup();
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      await openAt(api, `/sessions/${session.id}`);
+      await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), "30");
+      await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "8");
+      await press("Record set Bench Press");
+      expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("30");
+      expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("8");
+    });
+  });
+
+  it("shows the previous sets as they were recorded when the Exercise's Load Type has been corrected since", async () => {
+    const { api, upper } = setup();
+    const restore = finishedBefore(api, upper.id, [[8, 20]]);
+    api.updateExercise("Bench_Press", { ...metadataOf(api.getExercise("Bench_Press")!), loadType: "assisted" });
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    restore();
+    await openAt(api, `/sessions/${session.id}`);
+    // Recorded as an external load of 20 kg: the correction does not turn it into 20 kg of assistance.
+    expectTexts("previous-set", ["Previous: 20 kg × 8 reps"]);
+    // Its amounts and loads mean something else as assisted: nothing is suggested from them.
+    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("");
+    expect(screen.getByLabelText("Assistance (kg) Bench Press")).toHaveDisplayValue("");
   });
 
   it("pre-fills a time-held Exercise by seconds", async () => {

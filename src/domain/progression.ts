@@ -15,8 +15,8 @@ export interface ProgressionSuggestion {
 
 export interface ProgressionInput {
   loadType: LoadType;
-  /** The Exercise's Equipment tag, which decides what loads its increments come from. */
-  equipment: string | null;
+  /** The Exercise's effective requirement (Gym Profile tags it needs), which decides what loads its increments come from. */
+  requiredEquipment: readonly string[];
   /** The Exercise Slot's Set Prescription; null for an Exercise added freestyle, which has no top of the range. */
   prescription: SetPrescription | null;
   /** The Set Logs of the most recent Session the Exercise was performed in, in any Set Type. */
@@ -33,12 +33,16 @@ const EASY_RIR_MARGIN = 2;
 /** Hard Sets are every Set Type but warm-up. */
 export const isHardSet = (s: Pick<SetLogInput, "setType">) => s.setType !== "warm-up";
 
-/** The Gym Profile's load steps that fit an Exercise's Equipment tag; null when none do (bands, other, bodyweight). */
-function loadKindFor(equipment: string | null): keyof AchievableLoads | null {
-  if (equipment === "barbell" || equipment === "e-z curl bar") return "barbell";
-  if (equipment === "dumbbell" || equipment === "kettlebells") return "dumbbell";
-  if (equipment === "machine" || equipment === "cable") return "machine";
-  return null;
+/**
+ * The Gym Profile's load source an Exercise's increments come from, read from its effective requirement and not from the
+ * Equipment tag it is listed under: the barbell's bar and plates (an E-Z bar alone does not use them), the dumbbell steps or the
+ * machine stack. Null when the requirement names none of them, more than one, or a load source the profile has no steps for
+ * (cable stacks, kettlebells), since the load's source is then unknown.
+ */
+function loadKindFor(requiredEquipment: readonly string[]): keyof AchievableLoads | null {
+  if (requiredEquipment.includes("cable") || requiredEquipment.includes("kettlebells")) return null;
+  const kinds = (["barbell", "dumbbell", "machine"] as const).filter((kind) => requiredEquipment.includes(kind));
+  return kinds.length === 1 ? kinds[0] : null;
 }
 
 /**
@@ -54,7 +58,7 @@ function loadKindFor(equipment: string | null): keyof AchievableLoads | null {
  */
 export function suggestProgression({
   loadType,
-  equipment,
+  requiredEquipment,
   prescription,
   previous,
   profile,
@@ -75,12 +79,13 @@ export function suggestProgression({
 
   const { min, max, rir: targetRir } = prescription;
   const allAtTop = hard.every((s) => s.amount >= max);
-  const easyAtTop = targetRir !== null && hard.some((s) => s.amount >= max && s.rir !== null && s.rir >= targetRir + EASY_RIR_MARGIN);
+  // RIR is read where it would act: at the heaviest load, which is the one a load increase or a reset would change.
+  const easyAtTop = targetRir !== null && atLoad.some((s) => s.amount >= max && s.rir !== null && s.rir >= targetRir + EASY_RIR_MARGIN);
   if (allAtTop || easyAtTop) {
-    const kind = loadType === "bodyweight" ? "dumbbell" : loadKindFor(equipment);
+    const kind = loadType === "bodyweight" ? "dumbbell" : loadKindFor(requiredEquipment);
     const heavier = kind === null ? null : nextLoadAbove(profile, loadKg ?? 0, kind);
     return heavier === null ? oneMoreRep : { amount: min, loadKg: heavier };
   }
-  if (fewest < min && hard.some((s) => s.amount < min && s.rir === 0)) return { amount: min, loadKg };
+  if (fewest < min && atLoad.some((s) => s.amount < min && s.rir === 0)) return { amount: min, loadKg };
   return oneMoreRep;
 }

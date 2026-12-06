@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
-import type { PreviousPerformance, SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
+import type { PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { isHardSet } from "../domain/progression";
 import { SET_TYPES, setLogProblems, type SetType } from "../domain/set-log";
@@ -29,10 +29,13 @@ function setLogText(log: SetLog, loadType: LoadType, unit: WeightUnit): string {
   return parts.join(" · ");
 }
 
-/** A previous set as the user reads it beside the one they are doing, e.g. "Previous: 60 kg × 8 reps · RIR 2". */
-function previousSetText(previous: SetLog | undefined, loadType: LoadType, unit: WeightUnit): string {
+/**
+ * A previous set as the user reads it beside the one they are doing, e.g. "Previous: 60 kg × 8 reps · RIR 2". It reads as it was
+ * recorded, under the Load Type it was performed with, even when the Exercise's Load Type has been corrected since.
+ */
+function previousSetText(previous: PreviousSet | undefined, unit: WeightUnit): string {
   if (!previous) return "Previous: —";
-  const parts = [setLogText(previous, loadType, unit).split(" · ")[0]];
+  const parts = [setLogText(previous, previous.loadType, unit).split(" · ")[0]];
   if (previous.setType !== "working") parts.push(previous.setType);
   if (previous.rir !== null) parts.push(`RIR ${previous.rir}`);
   return `Previous: ${parts.join(" · ")}`;
@@ -56,7 +59,8 @@ function Field({ label, name, value, onChange }: { label: string; name: string; 
 
 /**
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
- * the next set, which keeps its load, amount and RIR after recording so a repeat set is one tap. Its
+ * the next set, which is pre-filled from the Progression Suggestion and goes back to it after each set is recorded, so each
+ * Working set is one tap; without a suggestion it keeps its load and amount so a repeat set is one tap. Its RIR is kept, and its
  * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
  */
 function SessionExerciseCard({
@@ -108,14 +112,14 @@ function SessionExerciseCard({
           </Text>
           {previous && isHardSet(log) && (
             <Text testID="previous-set" className="text-sm text-gray-600">
-              {previousSetText(previousHardSets[hardIndex(i)], exercise.loadType, unit)}
+              {previousSetText(previousHardSets[hardIndex(i)], unit)}
             </Text>
           )}
         </View>
       ))}
       {previous && (
         <Text testID="previous-set" className="mt-1 text-sm text-gray-600">
-          {previousSetText(previousHardSets[hardSetsDone], exercise.loadType, unit)}
+          {previousSetText(previousHardSets[hardSetsDone], unit)}
         </Text>
       )}
       <View className="flex-row flex-wrap">
@@ -146,6 +150,11 @@ function SessionExerciseCard({
         onPress={() => {
           onRecord(entry);
           setSetType("working");
+          // The next set starts from the suggestion again, whatever this one was changed to (a warm-up's lighter load, a drop set's).
+          if (suggestion) {
+            setLoad(suggestedLoad);
+            setAmount(String(suggestion.amount));
+          }
         }}
       />
     </View>
