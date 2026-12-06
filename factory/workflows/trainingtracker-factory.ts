@@ -69,7 +69,8 @@ const AgentSpec = Schema.Struct({
 type AgentSpec = typeof AgentSpec.Type;
 
 // Variables a brief may leave out: `{{inventory}}` is the class-inventory step, which only a rework with a checkpoint gets.
-const OPTIONAL_VARS: Record<string, string> = { inventory: "" };
+// `{{resume}}` is the implementer's pushed work-in-progress branch, when an earlier run left one.
+const OPTIONAL_VARS: Record<string, string> = { inventory: "", resume: "" };
 const loadAgent = (name: string, vars: Record<string, string | number>) =>
   readText(join(FACTORY, "agents", name, "agent.md")).pipe(
     Effect.map((text) => {
@@ -116,6 +117,15 @@ const waitWhilePaused = Effect.gen(function* () {
     yield* wait(`resume-${check}`, { channel: "tt-resume", timeout: "1 hour", returns: Schema.Null });
   }
 });
+// When a spent Claude usage limit resets (epoch ms), recorded by usage-limit.ts from the failed agents' threads.
+const LIMITED_UNTIL = store.entry("tt/limited-until", Schema.Number);
+/** "" while no usage limit is in force, else why the factory waits. Evaluated inside a step, so it journals. */
+const readLimited = LIMITED_UNTIL.get.pipe(
+  Effect.map((value) => {
+    const until = Option.getOrElse(value, () => 0);
+    return until > Date.now() ? `Claude usage limit until ${new Date(until).toISOString()}` : "";
+  }),
+);
 const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? NaN);
 const labelsOf = (url: string, kind: "issue" | "pr") => run("gh", [kind, "view", url, "--json", "labels", "--jq", "[.labels[].name]"]);
 
@@ -214,26 +224,59 @@ const Handoff = Schema.Struct({
   summary: Schema.String,
 });
 
-const implement = workflow(
-  "tt-implement",
-  { version: 2, payload: Ticket },
-  Effect.fn(function* (ticket) {
+const implementBody = (features: { resumeAndLimit: boolean }) =>
+  Effect.fn(function* (ticket: typeof Ticket.Type) {
     yield* title(`Implement #${ticket.number} ${ticket.title}`);
     yield* subject(ticket.url);
     yield* tags(["factory", "implement"]);
 
     yield* step("claim", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--add-assignee", "@me"]));
 
+    // v3: an earlier run's pushed work in progress is continued, not redone (#74 lost 106 minutes of uncommitted work).
+    const resume = features.resumeAndLimit
+      ? yield* step(
+          "existing-branch",
+          { returns: Schema.String },
+          // Branches stay on origin after a merge: one whose PR merged is finished work, not work in progress.
+          Effect.gen(function* () {
+            const out = yield* run("git", ["ls-remote", "--heads", "origin", `refs/heads/factory/issue-${ticket.number}-*`]);
+            for (const branch of out.matchAll(/refs\/heads\/(\S+)/g)) {
+              const merged = yield* run("gh", ["pr", "list", "--head", branch[1]!, "--state", "merged", "--json", "url", "--jq", "length"]);
+              if (merged === "0") return branch[1]!;
+            }
+            return "";
+          }),
+        )
+      : "";
     const spec = yield* step(
       "load-implementer",
       { returns: AgentSpec },
-      loadAgent("implementer", { issueUrl: ticket.url, issueNumber: ticket.number }),
+      loadAgent("implementer", {
+        issueUrl: ticket.url,
+        issueNumber: ticket.number,
+        ...(resume
+          ? {
+              resume: ` An earlier run of this ticket was cut short and pushed its work in progress to \`${resume}\`. Check that branch out and continue from it (read its commits and diff against \`origin/main\` first); do not start over or create a new branch.`,
+            }
+          : {}),
+      }),
     );
     const built = yield* agent.try("implement", { ...agentOptions(spec), issue: { project: PROJECT, url: ticket.url }, returns: Handoff });
 
     if (built.outcome === "failed" || built.value.branch === null) {
       yield* step("release", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--remove-assignee", "@me"]));
-      return yield* stop(built.outcome === "failed" ? `implementer failed: ${built.reason}` : "escalated to a human");
+      if (!features.resumeAndLimit)
+        return yield* stop(built.outcome === "failed" ? `implementer failed: ${built.reason}` : "escalated to a human");
+      if (built.outcome === "failed") {
+        // A spent usage limit pauses the whole factory once (dispatch skips until it resets); it is not this ticket's
+        // failure, so it does not grow the ticket's back-off.
+        const limit = JSON.parse(yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record"])));
+        if (typeof limit.until === "number") return yield* stop(`usage limit until ${new Date(limit.until).toISOString()}`);
+        return yield* stop(`implementer failed: ${built.reason}`);
+      }
+      // An escalation is the agent's own `ready-for-human` label; `branch: null` without it is unfinished work.
+      const labels: string[] = JSON.parse(yield* step("ticket-labels", { returns: Schema.String }, labelsOf(ticket.url, "issue")));
+      return yield* stop(labels.includes("ready-for-human") ? "escalated to a human" : "implementer failed: unfinished handoff");
     }
     const handoff = built.value;
     // Opens the draft PR, or returns the one already open for the branch (a retried step must not open two).
@@ -273,14 +316,22 @@ const implement = workflow(
     );
     // The PR's own `tt-review` run starts from the pullRequests.opened trigger.
     return { prUrl };
-  }),
-);
+  });
+
+// v3 continues an earlier run's pushed branch, records a spent usage limit instead of failing the ticket, and treats
+// `branch: null` as an escalation only when the ticket carries `ready-for-human`.
+workflow("tt-implement", { version: 2, payload: Ticket }, implementBody({ resumeAndLimit: false }));
+const implement = workflow("tt-implement", { version: 3, payload: Ticket }, implementBody({ resumeAndLimit: true }));
 
 // ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
 
-const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean }) =>
+const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean; limitGate?: boolean }) =>
   Effect.fn(function* () {
     if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* skip("factory paused");
+    if (features.limitGate) {
+      const limited = yield* step("limited", { returns: Schema.String }, readLimited);
+      if (limited !== "") return yield* skip(limited);
+    }
     const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
     if (!config.throttle.dispatchEnabled) return yield* skip("dispatch disabled in factory.json");
 
@@ -332,10 +383,26 @@ const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean }) =>
 workflow("tt-dispatch", { version: 1, payload: Tick }, dispatchBody({ pauseGate: false, liveCap: false }));
 workflow("tt-dispatch", { version: 2, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: false, liveCap: false }));
 workflow("tt-dispatch", { version: 3, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: true, liveCap: false }));
+// v5 skips while a Claude usage limit is in force (`tt/limited-until`, recorded by usage-limit.ts).
+workflow("tt-dispatch", { version: 4, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: true, liveCap: true }));
 const dispatch = workflow(
   "tt-dispatch",
-  { version: 4, payload: Tick, triggers: [every("10 minutes")], concurrency: 1 },
-  dispatchBody({ pauseGate: true, liveCap: true }),
+  { version: 5, payload: Tick, triggers: [every("10 minutes")], concurrency: 1 },
+  dispatchBody({ pauseGate: true, liveCap: true, limitGate: true }),
+);
+
+// ---------- Reap: orphaned agent threads and spent usage limits, between dispatch ticks ----------
+
+// A T3 restart or a usage-limit reset resumes every interrupted thread at once; waiting for the next dispatch tick
+// left duplicates running for up to 10 minutes and drove the host to load 77 on 2026-12-06. Runs while paused too.
+workflow(
+  "tt-reap",
+  { version: 1, payload: Tick, triggers: [every("2 minutes")], concurrency: 1 },
+  Effect.fn(function* () {
+    const census = JSON.parse(yield* step("reap", { returns: Schema.String }, script("live-implementers.ts")));
+    const limit = JSON.parse(yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record"])));
+    return { reaped: (census.reaped ?? []).length, limitedUntil: limit.until ?? null };
+  }),
 );
 
 // ---------- Review → rework → risk → merge, for every opened PR ----------

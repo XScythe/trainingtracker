@@ -36,6 +36,8 @@ type Scenario = {
   /** What live-implementers.ts printed. */
   census: unknown;
   ready?: number;
+  /** What the usage-limit gate read: "" when no limit is in force. */
+  limited?: string;
 };
 let scenario: Scenario;
 let steps: string[] = [];
@@ -49,6 +51,7 @@ const T3Fake = {
     new Eff(() => {
       steps.push(name);
       if (name === "paused") return false;
+      if (name === "limited") return scenario.limited ?? "";
       if (name === "config") return JSON.stringify(readConfig());
       if (name === "active") return scenario.active;
       if (name === "live") return JSON.stringify(scenario.census);
@@ -130,6 +133,12 @@ describe("the newest tt-dispatch at the configured cap", () => {
     const result = await dispatch({ active: 1, census: census(1) });
     expect(result.started).toEqual([]);
     expect(result.skipped).toBe("2 implementation(s) in flight");
+  });
+
+  test("a recorded usage limit starts nothing, before any census", async () => {
+    const result = await dispatch({ active: 0, census: census(0), limited: "Claude usage limit until 2026-12-06T12:50:00.000Z" });
+    expect(result).toEqual({ started: [], skipped: "Claude usage limit until 2026-12-06T12:50:00.000Z" });
+    expect(steps).not.toContain("live");
   });
 
   test("a run that owns its live thread counts once", async () => {
