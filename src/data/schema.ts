@@ -4,7 +4,8 @@ import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import type { GoalProfile } from "../domain/program";
 import type { Measure, SetPrescription } from "../domain/set-prescription";
-import type { SetType } from "../domain/set-log";
+import type { Intensity } from "../domain/cardio-log";
+import type { Side, SetType } from "../domain/set-log";
 import { sql } from "drizzle-orm";
 
 /** A Session Exercise is still to be performed, was skipped, or was swapped for another Exercise. */
@@ -169,6 +170,8 @@ export const sessionExercises = sqliteTable(
     exerciseId: text("exercise_id").notNull(),
     /** The Exercise's Load Type when it was added, which decides what its Set Logs count. */
     loadType: text("load_type").$type<LoadType>().notNull(),
+    /** Whether the Exercise was unilateral when it was added, which decides whether its Set Logs have a side. */
+    unilateral: integer("unilateral", { mode: "boolean" }).notNull().default(false),
     /** The Superset it is in, copied from the Workout Template; null for a single Exercise. */
     supersetId: text("superset_id"),
     /**
@@ -204,8 +207,32 @@ export const setLogs = sqliteTable(
     /** External load, added load or assistance in kg, by Load Type; null when none was used. */
     loadKg: real("load_kg"),
     rir: integer("rir"),
+    /** The side of a unilateral Exercise's set, with its own amount and load; null for any other. */
+    side: text("side").$type<Side>(),
     /** Epoch milliseconds. */
     recordedAt: integer("recorded_at").notNull(),
   },
   (t) => [index("set_logs_session_exercise").on(t.sessionExerciseId, t.position)],
+);
+
+/** A cardio Exercise performed in a Session: duration, optional distance and intensity. */
+export const cardioLogs = sqliteTable(
+  "cardio_logs",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** Order within the Session, ascending. */
+    position: integer("position").notNull(),
+    /** A bundled or Custom cardio Exercise; bundled Exercises are not rows, so there is no foreign key. */
+    exerciseId: text("exercise_id").notNull(),
+    durationSeconds: integer("duration_seconds").notNull(),
+    /** In km; null when no distance was recorded. */
+    distanceKm: real("distance_km"),
+    intensity: text("intensity").$type<Intensity>().notNull(),
+    /** Epoch milliseconds. */
+    recordedAt: integer("recorded_at").notNull(),
+  },
+  (t) => [index("cardio_logs_session").on(t.sessionId, t.position)],
 );

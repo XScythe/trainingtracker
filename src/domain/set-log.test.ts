@@ -9,6 +9,7 @@ const working = (overrides: Partial<SetLogInput> = {}): SetLogInput => ({
   amount: 8,
   loadKg: 60,
   rir: null,
+  side: null,
   ...overrides,
 });
 
@@ -64,5 +65,31 @@ describe("setLogProblems", () => {
     expect(setLogProblems(working({ rir: 6 }), "external")).toEqual(["RIR must be a whole number from 0 to 5"]);
     expect(setLogProblems(working({ rir: -1 }), "external")).toEqual(["RIR must be a whole number from 0 to 5"]);
     expect(setLogProblems(working({ rir: 1.5 }), "external")).toEqual(["RIR must be a whole number from 0 to 5"]);
+  });
+});
+
+describe("a unilateral Exercise's Set Logs", () => {
+  it("record the side, left or right, with that side's own reps and load", () => {
+    expect(setLogProblems(working({ side: "left", amount: 10, loadKg: 20 }), "external", true)).toEqual([]);
+    expect(setLogProblems(working({ side: "right", amount: 8, loadKg: 22.5 }), "external", true)).toEqual([]);
+  });
+
+  it("need a side", () => {
+    expect(setLogProblems(working({ side: null }), "external", true)).toEqual(["side is required: left or right"]);
+    expect(setLogProblems(working({ side: "both" as never }), "external", true)).toEqual(["side is required: left or right"]);
+  });
+
+  it("apply to every Load Type", () => {
+    for (const loadType of LOAD_TYPES) {
+      const set = working({ measure: measureFor(loadType), amount: 5, loadKg: loadType === "external" ? 10 : null });
+      expect(setLogProblems({ ...set, side: "left" }, loadType, true)).toEqual([]);
+      expect(setLogProblems(set, loadType, true)).toEqual(["side is required: left or right"]);
+    }
+  });
+
+  it("are not given a side when the Exercise is not unilateral", () => {
+    expect(setLogProblems(working({ side: "left" }), "external", false)).toEqual(["side is only for a unilateral Exercise"]);
+    expect(setLogProblems(working({ side: "left" }), "external")).toEqual(["side is only for a unilateral Exercise"]);
+    expect(setLogProblems(working({ side: null }), "external", false)).toEqual([]);
   });
 });
