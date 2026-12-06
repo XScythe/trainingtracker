@@ -354,6 +354,11 @@ type ReviewFeatures = {
    * Every merge also pulls the root checkout and redeploys the workflow file when it changed.
    */
   docsFastPath: boolean;
+  /**
+   * v10 (rereview v9): after a review rework, `rework-inventory.ts` checks its class inventory comment (one section per
+   * Blocking finding, for the pushed head); an incomplete one goes back to rework before the next reviewer round.
+   */
+  reworkInventory: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
@@ -362,6 +367,7 @@ const FULL_REVIEW_SCOPE =
 const verifyScope = (sha: string) =>
   `This is a **verify round**. Read the previous \`<!-- factory:review\` comment and the replies to it, then review only the rework: \`git diff ${sha}..HEAD\`. For each earlier Blocking finding, say whether it is fixed. Block only on an earlier Blocking finding that is still unfixed, or on a bug this diff itself introduces; do not re-review unchanged code.`;
 const BODY_FIX_ATTEMPTS = 2;
+const INVENTORY_FIX_ATTEMPTS = 1;
 // Pulls the root checkout and redeploys a changed workflow file, under the lock deploy.ts also takes, so overlapping merges,
 // the nightly and a manual deploy take turns. A failed pull fails the step (the run pauses; `t3 workflow resume` retries).
 const SYNC_AND_DEPLOY = () => script("sync.ts");
@@ -424,6 +430,7 @@ const reviewRounds = (
     let reviewNote = size.light ? `light review (${size.reason})` : "";
     let reviewPassed = true;
     let lastHead = "";
+    const inventoryGaps: string[] = [];
     if (options.docsOnly) reviewNote = DOCS_ONLY_NOTE;
 
     for (let round = 1; ; round++) {
@@ -599,13 +606,46 @@ const reviewRounds = (
           return yield* stop("rework disputed the human's ruling");
         }
       }
+      // The brief's class inventory, checked: a rework that closed only the named instance costs a verify round.
+      // Only a plain `rework` that answered `fixed` owes one; a human's guidance or ruling may ask for something else.
+      if (features.reworkInventory && guidance === "" && rework.value.outcome === "fixed") {
+        for (let attempt = 1; attempt <= INVENTORY_FIX_ATTEMPTS + 1; attempt++) {
+          const inventory = JSON.parse(
+            yield* step(
+              `inventory-check-${round}-${attempt}${options.suffix}`,
+              { returns: Schema.String },
+              script("rework-inventory.ts", [String(number), String(round), String(review.value.findings.length)]),
+            ),
+          );
+          if (inventory.ok) break;
+          if (attempt > INVENTORY_FIX_ATTEMPTS) {
+            // The reviewer reads the PR either way; the merge question carries the gap.
+            inventoryGaps.push(`round ${round} rework posted no complete class inventory`);
+            break;
+          }
+          const inventorySpec = yield* step(
+            `load-inventory-fix-${round}-${attempt}${options.suffix}`,
+            { returns: AgentSpec },
+            loadAgent("rework", {
+              prUrl: pr.url,
+              round,
+              findings: `${(inventory.problems as string[]).map((p) => `- Class inventory: ${p}`).join("\n")}\n- The round's findings, each owed a closed class:\n${findings}`,
+            }),
+          );
+          const inventoryFix = yield* agent(`inventory-fix-${round}-${attempt}${options.suffix}`, {
+            ...agentOptions(inventorySpec),
+            returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+          });
+          if (inventoryFix.value.outcome === "disputed") break;
+        }
+      }
       if (size.light) {
         reviewNote = `light review (${size.reason}); round 1 findings reworked without a second round`;
         reviewPassed = false;
         break;
       }
     }
-    return { note: reviewNote, passed: reviewPassed };
+    return { note: [reviewNote, ...inventoryGaps].filter((n) => n !== "").join("; "), passed: reviewPassed };
   });
 
 const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewFeatures) =>
@@ -957,6 +997,7 @@ const REVIEW_V2: ReviewFeatures = {
   resolveConflicts: false,
   laterRoundsModel: false,
   docsFastPath: false,
+  reworkInventory: false,
 };
 const REVIEW_V3: ReviewFeatures = {
   bodyCheck: true,
@@ -971,6 +1012,7 @@ const REVIEW_V3: ReviewFeatures = {
   resolveConflicts: false,
   laterRoundsModel: false,
   docsFastPath: false,
+  reworkInventory: false,
 };
 const REVIEW_V4: ReviewFeatures = {
   bodyCheck: true,
@@ -985,12 +1027,14 @@ const REVIEW_V4: ReviewFeatures = {
   resolveConflicts: false,
   laterRoundsModel: false,
   docsFastPath: false,
+  reworkInventory: false,
 };
 const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true, convertToDraft: false, resolveConflicts: false };
 const REVIEW_V6: ReviewFeatures = { ...REVIEW_V5, draftAtStart: true };
 const REVIEW_V7: ReviewFeatures = { ...REVIEW_V5, convertToDraft: true, resolveConflicts: true };
 const REVIEW_V8: ReviewFeatures = { ...REVIEW_V7, laterRoundsModel: true };
 const REVIEW_V9: ReviewFeatures = { ...REVIEW_V8, docsFastPath: true };
+const REVIEW_V10: ReviewFeatures = { ...REVIEW_V9, reworkInventory: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
@@ -998,7 +1042,8 @@ reviewWorkflow(5, REVIEW_V5, false);
 reviewWorkflow(6, REVIEW_V6, false);
 reviewWorkflow(7, REVIEW_V7, false);
 reviewWorkflow(8, REVIEW_V8, false);
-reviewWorkflow(9, REVIEW_V9, true);
+reviewWorkflow(9, REVIEW_V9, false);
+reviewWorkflow(10, REVIEW_V10, true);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
@@ -1007,6 +1052,7 @@ rereviewWorkflow(5, REVIEW_V6);
 rereviewWorkflow(6, REVIEW_V7);
 rereviewWorkflow(7, REVIEW_V8);
 rereviewWorkflow(8, REVIEW_V9);
+rereviewWorkflow(9, REVIEW_V10);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 

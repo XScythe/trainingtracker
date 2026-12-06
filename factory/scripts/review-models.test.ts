@@ -41,9 +41,18 @@ const anything: unknown = new Proxy(function () {}, {
   apply: () => anything,
 });
 
-type Scenario = { config: unknown; size: { light: boolean; reason?: string }; lastRound: number };
+type Scenario = {
+  config: unknown;
+  size: { light: boolean; reason?: string };
+  lastRound: number;
+  /** What rework-inventory.ts prints, per check in order; the last answer repeats. Defaults to ok. */
+  inventory?: boolean[];
+};
 let scenario: Scenario | undefined;
 let models: Model[] = [];
+/** Every step and agent name the run reached, in order. */
+let trail: string[] = [];
+let inventoryChecks = 0;
 
 const agentMd = (name: string) => {
   const text = readFileSync(join(factoryDir, "agents", name, "agent.md"), "utf8");
@@ -65,23 +74,30 @@ const reviewer = agentMd("reviewer");
 
 const stepResult = (name: string): unknown => {
   if (!scenario) throw new Error("no scenario");
+  trail.push(name);
+  if (name.startsWith("inventory-check-")) {
+    const answers = scenario.inventory ?? [true];
+    const ok = answers[Math.min(inventoryChecks++, answers.length - 1)];
+    return JSON.stringify({ ok, problems: ok ? [] : ["no PR comment starting `<!-- factory:rework round=1 head=<sha> -->`"] });
+  }
   if (name === "config") return JSON.stringify(scenario.config);
   if (name === "pr-size") return JSON.stringify(scenario.size);
   if (name.startsWith("body-check-")) return JSON.stringify({ ok: true, problems: [] });
   if (name.startsWith("paused-")) return false;
   if (name.startsWith("load-reviewer-")) return reviewer;
-  if (name.startsWith("load-rework-")) return agentMd("rework");
+  if (name.startsWith("load-rework-") || name.startsWith("load-inventory-fix-")) return agentMd("rework");
   if (["to-draft", "make-draft", "unescalate"].includes(name) || name.startsWith("reviewed-head-")) return "ok";
   throw new Error(`unexpected step ${name}`);
 };
 const agentResult = (name: string, options: { model?: Model }): unknown => {
+  trail.push(name);
   const round = /^review-(\d+)$/.exec(name);
   if (round) {
     models.push(options.model ?? {});
     if (Number(round[1]) >= scenario!.lastRound) throw new Ended();
     return { value: { verdict: "fail", findings: ["a finding"] } };
   }
-  if (name.startsWith("rework-")) return { value: { outcome: "fixed", notes: "" } };
+  if (name.startsWith("rework-") || name.startsWith("inventory-fix-")) return { value: { outcome: "fixed", notes: "" } };
   throw new Error(`unexpected agent ${name}`);
 };
 
@@ -148,6 +164,8 @@ function reviewModels(workflow: Registered, next: Scenario): Model[] {
   const restore = installFakes();
   scenario = next;
   models = [];
+  trail = [];
+  inventoryChecks = 0;
   try {
     drive(workflow.body({ url: "https://github.com/XScythe/trainingtracker/pull/1", title: "t" })[Symbol.iterator]());
   } catch (error) {
@@ -241,6 +259,37 @@ describe("review round models", () => {
       for (const size of [LIGHT_DOCS, LIGHT_SMALL])
         expect(reviewModels(w, { config: journaledOld, size, lastRound: 1 })).toEqual([ownModel]);
       expect(reviewModels(w, { config: journaledOld, size: FULL, lastRound: 3 })).toEqual([ownModel, ownModel, ownModel]);
+    });
+  }
+
+  test("only the newest versions check the rework's class inventory", () => {
+    for (const w of registered) {
+      reviewModels(w, { config: current, size: FULL, lastRound: 2 });
+      const checks = trail.filter((n) => n.startsWith("inventory-check-"));
+      expect({ w: label(w), checks }).toEqual({ w: label(w), checks: w === newest(w.name) ? ["inventory-check-1-1"] : [] });
+    }
+  });
+
+  for (const name of ["tt-review", "tt-rereview"]) {
+    test(`${name} newest version sends an incomplete inventory back to rework once, then reviews again`, () => {
+      reviewModels(newest(name), { config: current, size: FULL, lastRound: 2, inventory: [false, true] });
+      expect(trail.slice(trail.indexOf("rework-1"))).toEqual([
+        "rework-1",
+        "inventory-check-1-1",
+        "load-inventory-fix-1-1",
+        "inventory-fix-1-1",
+        "inventory-check-1-2",
+        "body-check-2-1",
+        "reviewed-head-2",
+        "load-reviewer-2",
+        "review-2",
+      ]);
+    });
+
+    test(`${name} newest version reviews again when the inventory stays incomplete`, () => {
+      reviewModels(newest(name), { config: current, size: FULL, lastRound: 2, inventory: [false] });
+      expect(trail.filter((n) => n.startsWith("inventory-"))).toEqual(["inventory-check-1-1", "inventory-fix-1-1", "inventory-check-1-2"]);
+      expect(trail.at(-1)).toBe("review-2");
     });
   }
 
