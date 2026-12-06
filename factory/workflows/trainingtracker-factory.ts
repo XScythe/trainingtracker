@@ -4,6 +4,7 @@
 // both read inside steps so every run journals the exact brief it used.
 // Bump a workflow's `version` whenever its body changes (T3 replays journals by step name).
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,7 +33,8 @@ const {
   Tick,
 } = T3;
 
-const PROJECT = "/home/alexk/.t3/projects/trainingtracker";
+// `TT_PROJECT` points the scripted-runtime tests at a checkout; a deploy never sets it.
+const PROJECT = process.env.TT_PROJECT ?? "/home/alexk/.t3/projects/trainingtracker";
 const FACTORY = join(PROJECT, "factory");
 const BUN = process.env.BUN_BIN ?? "/home/alexk/.bun/bin/bun";
 const ENDED = ["completed", "stopped", "skipped", "cancelled"];
@@ -66,6 +68,8 @@ const AgentSpec = Schema.Struct({
 });
 type AgentSpec = typeof AgentSpec.Type;
 
+// Variables a brief may leave out: `{{inventory}}` is the class-inventory step, which only a rework with a checkpoint gets.
+const OPTIONAL_VARS: Record<string, string> = { inventory: "" };
 const loadAgent = (name: string, vars: Record<string, string | number>) =>
   readText(join(FACTORY, "agents", name, "agent.md")).pipe(
     Effect.map((text) => {
@@ -76,7 +80,7 @@ const loadAgent = (name: string, vars: Record<string, string | number>) =>
         const at = line.indexOf(":");
         if (at > 0) meta[line.slice(0, at).trim()] = line.slice(at + 1).trim();
       }
-      const brief = match[2].replace(/\{\{(\w+)\}\}/g, (_, key) => String(vars[key] ?? `{{${key}}}`));
+      const brief = match[2].replace(/\{\{(\w+)\}\}/g, (_, key) => String(vars[key] ?? OPTIONAL_VARS[key] ?? `{{${key}}}`));
       return {
         brief: `${brief.trim()}\n\nRepository: ${PROJECT} (GitHub XScythe/trainingtracker). Skills live in factory/skills.`,
         instance: meta.instance ?? "opencode",
@@ -355,8 +359,10 @@ type ReviewFeatures = {
    */
   docsFastPath: boolean;
   /**
-   * v10 (rereview v9): after a review rework, `rework-inventory.ts` checks its class inventory comment (one section per
-   * Blocking finding, for the pushed head); an incomplete one goes back to rework before the next reviewer round.
+   * v10 (rereview v9): a plain review rework owes a class inventory comment, bound to this round of this run (a key the
+   * run mints) and to the head it pushed; `rework-inventory.ts` checks it, an incomplete one goes back once, and one that
+   * is still incomplete reaches the merge question. Every reviewer round is pinned to the head GitHub has and told what
+   * became of the inventory.
    */
   reworkInventory: boolean;
 };
@@ -364,10 +370,65 @@ const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
 const FULL_REVIEW_SCOPE =
   "Review the whole PR against `origin/main`. In round 2 and later, read the previous `<!-- factory:review` comment and the replies to it first.";
-const verifyScope = (sha: string) =>
-  `This is a **verify round**. Read the previous \`<!-- factory:review\` comment and the replies to it, then review only the rework: \`git diff ${sha}..HEAD\`. For each earlier Blocking finding, say whether it is fixed. Block only on an earlier Blocking finding that is still unfixed, or on a bug this diff itself introduces; do not re-review unchanged code.`;
+const verifyScope = (sha: string, head = "HEAD") =>
+  `This is a **verify round**. Read the previous \`<!-- factory:review\` comment and the replies to it, then review only the rework: \`git diff ${sha}..${head}\`. For each earlier Blocking finding, say whether it is fixed. Block only on an earlier Blocking finding that is still unfixed, or on a bug this diff itself introduces; do not re-review unchanged code.`;
+// v10: what became of the previous round's rework inventory, as the verify round's reviewer is told it.
+type InventoryStatus =
+  | { kind: "accepted"; round: number; key: string; head: string }
+  | { kind: "incomplete"; round: number; key: string; head: string; problems: string[] }
+  | { kind: "none"; round: number; reason: string };
+const pinnedHead = (head: string) =>
+  `Review exactly the commit GitHub has as the PR head, \`${head}\`: run \`git fetch origin\` and \`git checkout --detach ${head}\`, and \`git rev-parse HEAD\` must print it. A commit that exists only in a local checkout is not part of the PR: never review one.`;
+const inventoryScope = (status: InventoryStatus, head: string) => {
+  const round = `The round ${status.round} rework`;
+  switch (status.kind) {
+    case "accepted":
+      return status.head === head
+        ? `${round}'s class inventory (the comment starting \`<!-- factory:rework round=${status.round} key=${status.key}\`) passed \`rework-inventory.ts\` for this head. Start from it: re-run each **Enumerated by** command.`
+        : `${round}'s class inventory (the comment starting \`<!-- factory:rework round=${status.round} key=${status.key}\`) passed \`rework-inventory.ts\` for \`${status.head}\`, but GitHub's head is now \`${head}\`: more commits landed after it. Re-run its **Enumerated by** commands, and verify the later commits yourself.`;
+    case "incomplete":
+      return `${round}'s class inventory failed \`rework-inventory.ts\` even after a retry (${status.problems.join("; ")}). Do not rely on it: verify every earlier Blocking finding yourself against the commits, sweeping each finding's whole class.`;
+    case "none":
+      return `${round} owes no class inventory (${status.reason}). Verify every earlier Blocking finding yourself against the commits, sweeping each finding's whole class.`;
+  }
+};
+/** v10's scope: the round's own scope on the head GitHub reports, plus what became of the previous inventory. */
+const pinnedScope = (round: number, previous: string, head: string, status: InventoryStatus | undefined) =>
+  [
+    round > 1 && previous !== "" ? verifyScope(previous, head) : FULL_REVIEW_SCOPE,
+    pinnedHead(head),
+    ...(round > 1 && status ? [inventoryScope(status, head)] : []),
+  ].join(" ");
+const numbered = (findings: readonly string[]) => findings.map((f, i) => `${i + 1}. ${f}`).join("\n");
+/** The checker's arguments: the workflow's check step and the rework's brief name the same command. */
+const inventoryCheckArgs = (number: number, round: number, count: number, key: string) => [
+  String(number),
+  String(round),
+  String(count),
+  key,
+];
+const INVENTORY_CHECKER = join(FACTORY, "scripts", "rework-inventory.ts");
+/** Step 4 of the rework brief. The deployed checker: a PR branch that predates `rework-inventory.ts` does not have it. */
+const inventoryBrief = (stepNumber: number, number: number, round: number, count: number, key: string) =>
+  [
+    `${stepNumber}. Post the **class inventory** as one PR comment, after any push. The next reviewer re-runs each \`Enumerated by\` command, so make it the command that lists every case, not the ones you fixed. One \`### Finding <n>\` section for each of the ${count} findings above, numbered as they are, and no other:`,
+    "",
+    "   ```markdown",
+    `   <!-- factory:rework round=${round} key=${key} head=<full 40-character SHA of the commit you pushed> -->`,
+    "",
+    "   ### Finding 1: <the finding, in a few words>",
+    "",
+    "   - **Rule:** <the broken rule, not the example>",
+    "   - **Enumerated by:** `<command, script or test that lists every case>`",
+    "   - **Found:** <n> <what>",
+    "   - **Fixed:** <n>",
+    "   - **Variants:** <three or more the reviewer did not name; each is a test>",
+    "     - <one variant per item, a `-`, `*`, `+` or `1.` list nested under the label, or put them on its line separated by `;`>",
+    "   ```",
+    "",
+    `   The head is the one GitHub has: \`git rev-parse HEAD\` after the push, equal to \`gh pr view --json headRefOid --jq .headRefOid\`. \`Found\` and \`Fixed\` match. Done when \`bun ${INVENTORY_CHECKER} ${inventoryCheckArgs(number, round, count, key).join(" ")}\` prints \`"ok":true\`. That is the deployed checker, which this branch may not contain; run it from anywhere. The workflow runs it too and sends an incomplete inventory back to you once.`,
+  ].join("\n");
 const BODY_FIX_ATTEMPTS = 2;
-const INVENTORY_FIX_ATTEMPTS = 1;
 // Pulls the root checkout and redeploys a changed workflow file, under the lock deploy.ts also takes, so overlapping merges,
 // the nightly and a manual deploy take turns. A failed pull fails the step (the run pauses; `t3 workflow resume` retries).
 const SYNC_AND_DEPLOY = () => script("sync.ts");
@@ -412,6 +473,59 @@ const resolveConflicts = (pr: { url: string }, tag: string) =>
 const DOCS_ONLY_NOTE = "docs only: no agent review or risk rating";
 type ReviewSize = { light: boolean; docsOnly?: boolean; reason?: string; head?: string };
 
+// A rework's class inventory, checked against the head GitHub has. An incomplete one goes back once to an agent that may
+// only fix what is missing; whatever that agent answers (fixed, disputed, nothing new), the inventory is checked again,
+// and one that still fails is recorded in `gaps` for the merge question.
+const checkReworkInventory = (input: {
+  pr: { url: string };
+  round: number;
+  count: number;
+  key: string;
+  findings: readonly string[];
+  suffix: string;
+  gaps: string[];
+}) =>
+  Effect.gen(function* () {
+    const { pr, round, count, key, suffix } = input;
+    const number = prNumber(pr.url);
+    const check = (attempt: number) =>
+      Effect.gen(function* () {
+        const out = yield* step(
+          `inventory-check-${round}-${attempt}${suffix}`,
+          { returns: Schema.String },
+          script("rework-inventory.ts", inventoryCheckArgs(number, round, count, key)),
+        );
+        return JSON.parse(out) as { ok: boolean; problems: string[]; head: string };
+      });
+    let result = yield* check(1);
+    let retryDisputed = "";
+    if (!result.ok) {
+      const spec = yield* step(
+        `load-inventory-fix-${round}-1${suffix}`,
+        { returns: AgentSpec },
+        loadAgent("rework-inventory", {
+          prUrl: pr.url,
+          round,
+          problems: result.problems.map((p) => `- ${p}`).join("\n"),
+          findings: numbered(input.findings),
+          inventory: inventoryBrief(3, number, round, count, key),
+        }),
+      );
+      const fix = yield* agent(`inventory-fix-${round}-1${suffix}`, {
+        ...agentOptions(spec),
+        returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+      });
+      if (fix.value.outcome === "disputed") retryDisputed = fix.value.notes.slice(0, 300) || "(no reason given)";
+      result = yield* check(2);
+    }
+    if (result.ok) return { kind: "accepted", round, key, head: result.head } as InventoryStatus;
+    const first = result.problems[0] ?? "no problem reported";
+    input.gaps.push(
+      `round ${round} rework's class inventory is still incomplete (${result.problems.length} problems, first: ${first})${retryDisputed === "" ? "" : `; the inventory retry disputed: ${retryDisputed}`}`,
+    );
+    return { kind: "incomplete", round, key, head: result.head, problems: result.problems } as InventoryStatus;
+  });
+
 // The body check and review rounds. `suffix` keeps step names unique when a run reviews a second head (an empty suffix
 // keeps the names every older version journaled). A docs-only PR stops after the body check.
 const reviewRounds = (
@@ -430,6 +544,8 @@ const reviewRounds = (
     let reviewNote = size.light ? `light review (${size.reason})` : "";
     let reviewPassed = true;
     let lastHead = "";
+    // Round by round: what became of the last rework's inventory, and the unresolved ones the merge question will name.
+    let lastInventory: InventoryStatus | undefined;
     const inventoryGaps: string[] = [];
     if (options.docsOnly) reviewNote = DOCS_ONLY_NOTE;
 
@@ -481,7 +597,7 @@ const reviewRounds = (
         break;
       }
 
-      const scope = features.verifyRounds && round > 1 && lastHead !== "" ? verifyScope(lastHead) : FULL_REVIEW_SCOPE;
+      const previousHead = lastHead;
       if (features.verifyRounds) {
         lastHead = yield* step(
           `reviewed-head-${round}${options.suffix}`,
@@ -489,6 +605,11 @@ const reviewRounds = (
           run("gh", ["pr", "view", pr.url, "--json", "headRefOid", "--jq", ".headRefOid"]),
         );
       }
+      const scope = features.reworkInventory
+        ? pinnedScope(round, previousHead, lastHead, lastInventory)
+        : features.verifyRounds && round > 1 && previousHead !== ""
+          ? verifyScope(previousHead)
+          : FULL_REVIEW_SCOPE;
       const reviewSpec = yield* step(
         `load-reviewer-${round}${options.suffix}`,
         { returns: AgentSpec },
@@ -548,10 +669,25 @@ const reviewRounds = (
       }
 
       const withGuidance = guidance === "" ? findings : `${findings}\n- Human guidance on these findings: ${guidance}`;
+      // Only a plain `rework` owes a class inventory; a human's guidance or ruling may ask for something else.
+      const owesInventory = features.reworkInventory && guidance === "";
+      const inventoryKey = owesInventory
+        ? yield* step(
+            `inventory-key-${round}${options.suffix}`,
+            { returns: Schema.String },
+            Effect.try({ try: () => randomUUID().slice(0, 8), catch: (error) => new Error(String(error)) }),
+          )
+        : "";
+      const count = review.value.findings.length;
       const reworkSpec = yield* step(
         `load-rework-${round}${options.suffix}`,
         { returns: AgentSpec },
-        loadAgent(guidance === "" ? "rework" : humanAgent, { prUrl: pr.url, round, findings: withGuidance }),
+        loadAgent(guidance === "" ? "rework" : humanAgent, {
+          prUrl: pr.url,
+          round,
+          findings: owesInventory ? numbered(review.value.findings) : withGuidance,
+          ...(owesInventory ? { inventory: inventoryBrief(4, number, round, count, inventoryKey) } : {}),
+        }),
       );
       const rework = yield* agent(`rework-${round}${options.suffix}`, {
         ...agentOptions(reworkSpec),
@@ -606,38 +742,20 @@ const reviewRounds = (
           return yield* stop("rework disputed the human's ruling");
         }
       }
-      // The brief's class inventory, checked: a rework that closed only the named instance costs a verify round.
-      // Only a plain `rework` that answered `fixed` owes one; a human's guidance or ruling may ask for something else.
-      if (features.reworkInventory && guidance === "" && rework.value.outcome === "fixed") {
-        for (let attempt = 1; attempt <= INVENTORY_FIX_ATTEMPTS + 1; attempt++) {
-          const inventory = JSON.parse(
-            yield* step(
-              `inventory-check-${round}-${attempt}${options.suffix}`,
-              { returns: Schema.String },
-              script("rework-inventory.ts", [String(number), String(round), String(review.value.findings.length)]),
-            ),
-          );
-          if (inventory.ok) break;
-          if (attempt > INVENTORY_FIX_ATTEMPTS) {
-            // The reviewer reads the PR either way; the merge question carries the gap.
-            inventoryGaps.push(`round ${round} rework posted no complete class inventory`);
-            break;
-          }
-          const inventorySpec = yield* step(
-            `load-inventory-fix-${round}-${attempt}${options.suffix}`,
-            { returns: AgentSpec },
-            loadAgent("rework", {
-              prUrl: pr.url,
-              round,
-              findings: `${(inventory.problems as string[]).map((p) => `- Class inventory: ${p}`).join("\n")}\n- The round's findings, each owed a closed class:\n${findings}`,
-            }),
-          );
-          const inventoryFix = yield* agent(`inventory-fix-${round}-${attempt}${options.suffix}`, {
-            ...agentOptions(inventorySpec),
-            returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
-          });
-          if (inventoryFix.value.outcome === "disputed") break;
-        }
+      if (features.reworkInventory) {
+        lastInventory = !owesInventory
+          ? { kind: "none", round, reason: "it followed a human's guidance" }
+          : rework.value.outcome !== "fixed"
+            ? { kind: "none", round, reason: "it disputed a finding and a human ruled on it" }
+            : yield* checkReworkInventory({
+                pr,
+                round,
+                count,
+                key: inventoryKey,
+                findings: review.value.findings,
+                suffix: options.suffix,
+                gaps: inventoryGaps,
+              });
       }
       if (size.light) {
         reviewNote = `light review (${size.reason}); round 1 findings reworked without a second round`;

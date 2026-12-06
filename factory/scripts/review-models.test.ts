@@ -45,14 +45,11 @@ type Scenario = {
   config: unknown;
   size: { light: boolean; reason?: string };
   lastRound: number;
-  /** What rework-inventory.ts prints, per check in order; the last answer repeats. Defaults to ok. */
-  inventory?: boolean[];
 };
 let scenario: Scenario | undefined;
 let models: Model[] = [];
-/** Every step and agent name the run reached, in order. */
+/** Every step and agent name the run reached, in order: only for which versions have a step, never for what it did. */
 let trail: string[] = [];
-let inventoryChecks = 0;
 
 const agentMd = (name: string) => {
   const text = readFileSync(join(factoryDir, "agents", name, "agent.md"), "utf8");
@@ -75,11 +72,8 @@ const reviewer = agentMd("reviewer");
 const stepResult = (name: string): unknown => {
   if (!scenario) throw new Error("no scenario");
   trail.push(name);
-  if (name.startsWith("inventory-check-")) {
-    const answers = scenario.inventory ?? [true];
-    const ok = answers[Math.min(inventoryChecks++, answers.length - 1)];
-    return JSON.stringify({ ok, problems: ok ? [] : ["no PR comment starting `<!-- factory:rework round=1 head=<sha> -->`"] });
-  }
+  if (name.startsWith("inventory-check-")) return JSON.stringify({ ok: true, problems: [], head: "abc" });
+  if (name.startsWith("inventory-key-")) return "key";
   if (name === "config") return JSON.stringify(scenario.config);
   if (name === "pr-size") return JSON.stringify(scenario.size);
   if (name.startsWith("body-check-")) return JSON.stringify({ ok: true, problems: [] });
@@ -165,7 +159,6 @@ function reviewModels(workflow: Registered, next: Scenario): Model[] {
   scenario = next;
   models = [];
   trail = [];
-  inventoryChecks = 0;
   try {
     drive(workflow.body({ url: "https://github.com/XScythe/trainingtracker/pull/1", title: "t" })[Symbol.iterator]());
   } catch (error) {
@@ -265,33 +258,10 @@ describe("review round models", () => {
   test("only the newest versions check the rework's class inventory", () => {
     for (const w of registered) {
       reviewModels(w, { config: current, size: FULL, lastRound: 2 });
-      const checks = trail.filter((n) => n.startsWith("inventory-check-"));
-      expect({ w: label(w), checks }).toEqual({ w: label(w), checks: w === newest(w.name) ? ["inventory-check-1-1"] : [] });
+      const checked = trail.some((n) => n.startsWith("inventory-check-"));
+      expect({ w: label(w), checked }).toEqual({ w: label(w), checked: w === newest(w.name) });
     }
   });
-
-  for (const name of ["tt-review", "tt-rereview"]) {
-    test(`${name} newest version sends an incomplete inventory back to rework once, then reviews again`, () => {
-      reviewModels(newest(name), { config: current, size: FULL, lastRound: 2, inventory: [false, true] });
-      expect(trail.slice(trail.indexOf("rework-1"))).toEqual([
-        "rework-1",
-        "inventory-check-1-1",
-        "load-inventory-fix-1-1",
-        "inventory-fix-1-1",
-        "inventory-check-1-2",
-        "body-check-2-1",
-        "reviewed-head-2",
-        "load-reviewer-2",
-        "review-2",
-      ]);
-    });
-
-    test(`${name} newest version reviews again when the inventory stays incomplete`, () => {
-      reviewModels(newest(name), { config: current, size: FULL, lastRound: 2, inventory: [false] });
-      expect(trail.filter((n) => n.startsWith("inventory-"))).toEqual(["inventory-check-1-1", "inventory-fix-1-1", "inventory-check-1-2"]);
-      expect(trail.at(-1)).toBe("review-2");
-    });
-  }
 
   test("a config without review.lightModel would leave a legacy light round without a model", () => {
     const { lightModel: _dropped, ...review } = current.review;

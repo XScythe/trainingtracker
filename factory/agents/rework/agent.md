@@ -23,21 +23,7 @@ Blocking findings from review round {{round}}:
    - **Replace the mechanism when patching repeats:** when the finding says "partly fixed" or "still unfixed", the last fix was too narrow. Do not widen it by one more case. Replace the approximating mechanism (a projection, a regex, an allowlist, the current checkout standing in for the pushed revision) with one that decides from the real source of truth, such as the engine's own output or the exact input Git supplies.
    - **Check your own regressions:** re-run every earlier round's checks, not only this round's, and do not delete the code, test or file a finding is about to make it go away. Deleting is not fixing.
 3. Use `bun run check:quick` while working and `bun run check` once before pushing: it is green, and `bun factory/scripts/pr-body-check.ts <pr-number>` prints `"ok":true`. Commit with a message naming the findings fixed, and push to the same branch.
-4. Post the **class inventory** as one PR comment, after the push. The next reviewer re-runs each `Enumerated by` command, so make it the command that lists every case, not the ones you fixed:
-
-   ```markdown
-   <!-- factory:rework round={{round}} head=<pushed sha> -->
-
-   ### Finding 1: <the finding, in a few words>
-
-   - **Rule:** <the broken rule, not the example>
-   - **Enumerated by:** `<command, script or test that lists every case>`
-   - **Found:** <n> <what>
-   - **Fixed:** <n>
-   - **Variants:** <three or more the reviewer did not name, separated by `;` or as a nested list; each is a test>
-   ```
-
-   One `### Finding` section per finding above; `Found` and `Fixed` match. Done when `bun factory/scripts/rework-inventory.ts <pr-number> "{{round}}" <number of findings>` prints `"ok":true`; the workflow runs it too and sends an incomplete inventory back to you.
+{{inventory}}
 
 Do the work yourself: start no subagents (the workflow reads your result when your turn ends).
 
