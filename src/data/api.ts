@@ -56,6 +56,8 @@ export interface CustomExerciseInput extends ExerciseMetadata {
   photoUri: string | null;
 }
 
+const DEFAULT_REST_SECONDS = 90;
+
 export interface ProgramSettings {
   name: string;
   goalProfile: GoalProfile;
@@ -126,6 +128,9 @@ export interface AppDataApi extends SessionApi {
   getExerciseFilterOptions(): { muscles: string[]; equipment: string[] };
   getWeightUnit(): WeightUnit | null;
   setWeightUnit(unit: WeightUnit): void;
+  /** Seconds of rest after a set of an Exercise without a Set Prescription (freestyle); 0 starts no Rest Timer. 90 until changed. */
+  getDefaultRestSeconds(): number;
+  setDefaultRestSeconds(seconds: number): void;
   listGymProfiles(): GymProfile[];
   getActiveGymProfile(): GymProfile | null;
   /** The first Gym Profile created becomes active. */
@@ -757,6 +762,16 @@ export function createAppDataApi(
       db.insert(schema.settings)
         .values({ id: 1, weightUnit: unit })
         .onConflictDoUpdate({ target: schema.settings.id, set: { weightUnit: unit } })
+        .run();
+    },
+    getDefaultRestSeconds() {
+      return db.select().from(schema.settings).get()?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
+    },
+    setDefaultRestSeconds(seconds) {
+      if (!Number.isInteger(seconds) || seconds < 0) throw new RangeError("the default rest must be whole seconds from 0");
+      db.insert(schema.settings)
+        .values({ id: 1, defaultRestSeconds: seconds })
+        .onConflictDoUpdate({ target: schema.settings.id, set: { defaultRestSeconds: seconds } })
         .run();
     },
   };

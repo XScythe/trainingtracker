@@ -3,7 +3,7 @@ import type { MovementPattern } from "../domain/exercise-enrichment";
 import { withListedEquipment, type ExerciseMetadata } from "../domain/exercise-metadata";
 import { GYM_PROFILE_PRESETS, presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type BundledExercise } from "./api";
-import { migrateToLatest, openTestDatabase } from "./testing";
+import { migrateToLatest, openTestDatabase, setWeightUnitAtOldVersion } from "./testing";
 
 const bundled = (
   id: string,
@@ -477,7 +477,7 @@ describe("migration to Excluded Exercises, Custom Exercises and overrides", () =
   it("keeps a populated database's settings and Gym Profiles", () => {
     const db = openTestDatabase({ version: 2 });
     const before = createAppDataApi(db, library());
-    before.setWeightUnit("lb");
+    setWeightUnitAtOldVersion(db, "lb");
     const profile = before.createGymProfile(presetSettings("home-dumbbells"));
 
     migrateToLatest(db);

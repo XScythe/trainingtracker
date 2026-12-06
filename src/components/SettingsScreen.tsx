@@ -1,0 +1,30 @@
+import { useState } from "react";
+import { Text, View } from "react-native";
+import { REST_ADJUSTMENT_SECONDS } from "../domain/rest-timer";
+import { Action } from "./Action";
+import { useAppData } from "./AppDataProvider";
+import { restText } from "./SetPrescriptionForm";
+
+/** The app's settings: so far the default rest, used by the Rest Timer for an Exercise without a Set Prescription. */
+export function SettingsScreen() {
+  const api = useAppData();
+  const [rest, setRest] = useState(() => api.getDefaultRestSeconds());
+  const change = (seconds: number) => {
+    const next = Math.max(0, rest + seconds);
+    api.setDefaultRestSeconds(next);
+    setRest(next);
+  };
+
+  return (
+    <View className="flex-1 bg-white px-4 pt-4">
+      <Text testID="default-rest" className="text-lg">
+        {`Default rest ${restText(rest)}`}
+      </Text>
+      <Text className="text-sm text-gray-600">Rest after a set of an Exercise without a Set Prescription. 0:00 starts no Rest Timer.</Text>
+      <View className="mt-2 flex-row">
+        <Action label="Subtract 15 seconds" name="from the default rest" onPress={() => change(-REST_ADJUSTMENT_SECONDS)} />
+        <Action label="Add 15 seconds" name="to the default rest" onPress={() => change(REST_ADJUSTMENT_SECONDS)} />
+      </View>
+    </View>
+  );
+}

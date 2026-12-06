@@ -55,6 +55,8 @@ interface Session {
   startedAt: number;
   /** Epoch milliseconds; null while the Session is unfinished. */
   endedAt: number | null;
+  /** Epoch milliseconds when the Rest Timer's rest ends (or ended); null when it is idle. */
+  restEndsAt: number | null;
   exercises: SessionExercise[];
 }
 
@@ -95,6 +97,8 @@ export interface SessionApi {
   reorderSessionExercises(sessionId: string, orderedIds: string[]): void;
   /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished and the Exercise active. */
   recordSetLog(sessionExerciseId: string, entry: SetLogEntry): SetLog;
+  /** Stores when the Rest Timer's rest ends, or null for none, so resuming the Session shows the right remaining time; only while it is unfinished. */
+  setRestEndsAt(sessionId: string, endsAt: number | null): void;
   /** Stamps the Session's end time; Next Up then follows its Workout Template. */
   finishSession(id: string): void;
   /** Deletes an unfinished Session with its Set Logs. */
@@ -190,6 +194,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       title: row.title,
       startedAt: row.startedAt,
       endedAt: row.endedAt,
+      restEndsAt: row.restEndsAt,
       exercises: exerciseRows.map((e) => ({
         id: e.id,
         exerciseId: e.exerciseId,
@@ -375,9 +380,13 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         .get();
       return toSetLog(row);
     },
+    setRestEndsAt(sessionId, endsAt) {
+      findUnfinished(sessionId);
+      db.update(schema.sessions).set({ restEndsAt: endsAt }).where(eq(schema.sessions.id, sessionId)).run();
+    },
     finishSession(id) {
       findUnfinished(id);
-      db.update(schema.sessions).set({ endedAt: now() }).where(eq(schema.sessions.id, id)).run();
+      db.update(schema.sessions).set({ endedAt: now(), restEndsAt: null }).where(eq(schema.sessions.id, id)).run();
     },
     discardSession(id) {
       findUnfinished(id);
