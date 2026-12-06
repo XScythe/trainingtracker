@@ -1,6 +1,8 @@
-import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType } from "../domain/exercise-enrichment";
+import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
+import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { randomUuid } from "./ids";
@@ -46,6 +48,15 @@ interface Session {
   exercises: SessionExercise[];
 }
 
+/** What an Exercise last did: the Hard Sets of the most recent finished Session it was performed in. */
+export interface PreviousPerformance {
+  sessionId: string;
+  /** Epoch milliseconds. */
+  startedAt: number;
+  /** Its Hard Sets (no warm-ups) in the order they were recorded. */
+  sets: SetLog[];
+}
+
 /** A Set Log as entered; its measure follows the Session Exercise's Load Type. */
 export type SetLogEntry = Omit<SetLogInput, "measure">;
 
@@ -62,6 +73,17 @@ export interface SessionApi {
   addSessionExercise(sessionId: string, exerciseId: string): SessionExercise;
   /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished. */
   recordSetLog(sessionExerciseId: string, entry: SetLogEntry): SetLog;
+  /**
+   * The Session Exercise's Exercise as last performed, before its own Session: the Hard Sets of the most
+   * recent finished Session with any; null the first time. Derived from history on every call.
+   */
+  getPreviousPerformance(sessionExerciseId: string): PreviousPerformance | null;
+  /**
+   * The Progression Suggestion for the Session Exercise by Double Progression from its previous performance,
+   * its Set Prescription and the active Gym Profile; null the first time. Derived on every call, never stored,
+   * so editing a past Session changes it.
+   */
+  getProgressionSuggestion(sessionExerciseId: string): ProgressionSuggestion | null;
   /** Stamps the Session's end time; Next Up then follows its Workout Template. */
   finishSession(id: string): void;
   /** Deletes an unfinished Session with its Set Logs. */
@@ -70,7 +92,9 @@ export interface SessionApi {
 
 /** What the Session module needs from the rest of the app data API. */
 export interface SessionDependencies {
-  exercises(): { id: string; name: string; loadType: LoadType; excluded: boolean }[];
+  exercises(): { id: string; name: string; equipment: string | null; loadType: LoadType; excluded: boolean }[];
+  /** The active Gym Profile's settings; null when there is none. */
+  activeGymProfile(): GymProfileSettings | null;
   /** A Workout Template's name and its Exercise Slots in order, with their current Set Prescriptions; throws for an unknown template. */
   workoutTemplate(id: string): {
     name: string;
@@ -89,7 +113,7 @@ const prescriptionOf = ({ sets, measure, min, max: top, rir, restSeconds, loadKg
   loadKg,
 });
 
-export function createSessionApi(db: Database, deps: SessionDependencies, now: () => number = Date.now): SessionApi {
+export function createSessionApi(db: Database, deps: SessionDependencies, now: () => number = () => Date.now()): SessionApi {
   const toSetLog = ({ id, setType, measure, amount, loadKg, rir, recordedAt }: typeof schema.setLogs.$inferSelect): SetLog => ({
     id,
     setType,
@@ -149,6 +173,40 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     if (!row) throw new RangeError(`no Session ${id}`);
     if (row.endedAt !== null) throw new RangeError(`Session ${id} is finished`);
     return row;
+  };
+  const sessionExerciseRow = (id: string) => {
+    const row = db.select().from(schema.sessionExercises).where(eq(schema.sessionExercises.id, id)).get();
+    if (!row) throw new RangeError(`no Session Exercise ${id}`);
+    return row;
+  };
+  const previousPerformance = (sessionExerciseId: string): PreviousPerformance | null => {
+    const own = sessionExerciseRow(sessionExerciseId);
+    const ownSession = sessionRow(own.sessionId)!;
+    const earlier = db
+      .select({ id: schema.sessionExercises.id, sessionId: schema.sessions.id, startedAt: schema.sessions.startedAt })
+      .from(schema.sessionExercises)
+      .innerJoin(schema.sessions, eq(schema.sessions.id, schema.sessionExercises.sessionId))
+      .where(
+        and(
+          eq(schema.sessionExercises.exerciseId, own.exerciseId),
+          isNotNull(schema.sessions.endedAt),
+          lt(schema.sessions.startedAt, ownSession.startedAt),
+        ),
+      )
+      .orderBy(desc(schema.sessions.startedAt))
+      .all();
+    for (const { id, sessionId, startedAt } of earlier) {
+      const sets = db
+        .select()
+        .from(schema.setLogs)
+        .where(eq(schema.setLogs.sessionExerciseId, id))
+        .orderBy(asc(schema.setLogs.position))
+        .all()
+        .filter(isHardSet)
+        .map(toSetLog);
+      if (sets.length > 0) return { sessionId, startedAt, sets };
+    }
+    return null;
   };
   const unfinishedRow = () => db.select().from(schema.sessions).where(isNull(schema.sessions.endedAt)).get();
 
@@ -217,6 +275,19 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         .returning()
         .get();
       return toSetLog(row);
+    },
+    getPreviousPerformance: previousPerformance,
+    getProgressionSuggestion(sessionExerciseId) {
+      const own = sessionExerciseRow(sessionExerciseId);
+      const previous = previousPerformance(sessionExerciseId);
+      if (!previous) return null;
+      return suggestProgression({
+        loadType: own.loadType,
+        equipment: deps.exercises().find((e) => e.id === own.exerciseId)?.equipment ?? null,
+        prescription: own.prescription,
+        previous: previous.sets,
+        profile: deps.activeGymProfile() ?? presetSettings("blank"),
+      });
     },
     finishSession(id) {
       findUnfinished(id);

@@ -374,3 +374,121 @@ describe("starting, finishing and resuming", () => {
     expect(screen).toHavePathname(`/sessions/${session.id}`);
   });
 });
+
+describe("previous performance and Progression Suggestions", () => {
+  /** A finished Session of Upper A, a day before, with Bench Press `sets` as [reps, kg, RIR]. */
+  const finishedBefore = (api: AppDataApi, templateId: string, sets: [number, number, number?][], plankSeconds?: number) => {
+    const spy = jest.spyOn(Date, "now").mockReturnValue(new Date(2026, 0, 1).getTime());
+    const session = api.startSession({ workoutTemplateId: templateId });
+    for (const [amount, loadKg, rir] of sets) {
+      api.recordSetLog(session.exercises[0].id, { setType: "working", amount, loadKg, rir: rir ?? null });
+    }
+    const plank = session.exercises.find((e) => e.exerciseId === "Plank");
+    if (plankSeconds && plank) api.recordSetLog(plank.id, { setType: "working", amount: plankSeconds, loadKg: null, rir: null });
+    api.finishSession(session.id);
+    spy.mockReturnValue(new Date(2026, 0, 3).getTime());
+    return () => spy.mockRestore();
+  };
+
+  it("shows the last Session's Hard Sets beside each set and pre-fills the Progression Suggestion", async () => {
+    const { api, upper } = setup();
+    const restore = finishedBefore(api, upper.id, [
+      [15, 20, 2],
+      [15, 20],
+      [14, 20],
+    ]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    restore();
+    await openAt(api, `/sessions/${session.id}`);
+    // Only Bench Press has history; its first set is up next.
+    expectTexts("previous-set", ["Previous: 20 kg × 15 reps · RIR 2"]);
+    // Not every Hard Set reached the top (15), so the load stays and the reps go one above the fewest managed.
+    expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("20");
+    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("15");
+    expect(screen.getByLabelText("Load (kg) Fly")).toHaveDisplayValue("");
+  });
+
+  it("lines each recorded set up with the previous Hard Set of the same position, warm-ups aside", async () => {
+    const { api, upper } = setup();
+    const restore = finishedBefore(api, upper.id, [
+      [15, 20],
+      [12, 22],
+    ]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    restore();
+    api.recordSetLog(session.exercises[0].id, { setType: "warm-up", amount: 10, loadKg: 10, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 15, loadKg: 20, rir: null });
+    await openAt(api, `/sessions/${session.id}`);
+    expectTexts("previous-set", ["Previous: 20 kg × 15 reps", "Previous: 22 kg × 12 reps"]);
+    expect(screen.getAllByTestId("set-log")).toHaveLength(2);
+  });
+
+  it("records the pre-filled suggestion in one tap", async () => {
+    const { api, upper } = setup();
+    // Dumbbells in 2 kg steps: every Hard Set at the top (15 reps) goes up one step, to the bottom of the range.
+    const restore = finishedBefore(api, upper.id, [
+      [15, 20],
+      [15, 20],
+    ]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    restore();
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("22");
+    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("6");
+    await press("Record set Bench Press");
+    expectSetLogs(["1. 22 kg × 6 reps · working"]);
+    expect(api.getUnfinishedSession()?.exercises[0].setLogs).toMatchObject([{ setType: "working", amount: 6, loadKg: 22, rir: null }]);
+  });
+
+  it("converts the suggestion to lb for display only: one tap still records the kg it came from", async () => {
+    const { api, upper } = setup("lb");
+    const restore = finishedBefore(api, upper.id, [
+      [15, 20],
+      [15, 20],
+    ]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    restore();
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByLabelText("Load (lb) Bench Press")).toHaveDisplayValue("48.5");
+    expectTexts("previous-set", ["Previous: 44.1 lb × 15 reps"]);
+    await press("Record set Bench Press");
+    expect(api.getUnfinishedSession()?.exercises[0].setLogs[0].loadKg).toBe(22);
+    expectSetLogs(["1. 48.5 lb × 6 reps · working"]);
+  });
+
+  it("lets the pre-filled values be changed before recording, and keeps the entry for the next set", async () => {
+    const { api, upper } = setup();
+    const restore = finishedBefore(api, upper.id, [[8, 20]]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    restore();
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
+    await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "10");
+    await press("Record set Bench Press");
+    await press("Record set Bench Press");
+    expectSetLogs(["1. 20 kg × 10 reps · working", "2. 20 kg × 10 reps · working"]);
+  });
+
+  it("pre-fills a time-held Exercise by seconds", async () => {
+    const { api, upper } = setup();
+    api.addExerciseSlot(upper.id, "Plank");
+    const restore = finishedBefore(api, upper.id, [], 40);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    restore();
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByLabelText("Seconds Plank")).toHaveDisplayValue("45");
+    expect(screen.getByLabelText("Load (kg) Plank")).toHaveDisplayValue("");
+  });
+
+  it("pre-fills an Exercise added mid-Session from its last Session", async () => {
+    const { api, upper } = setup();
+    api.addExerciseSlot(upper.id, "Plank");
+    const restore = finishedBefore(api, upper.id, [[15, 20]], 40);
+    const session = api.startSession();
+    restore();
+    api.addSessionExercise(session.id, "Plank");
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByLabelText("Seconds Plank")).toHaveDisplayValue("45");
+    expectTexts("previous-set", ["Previous: 40 s"]);
+  });
+});

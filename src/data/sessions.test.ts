@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { presetSettings } from "../domain/gym-profile";
 import { SET_TYPES } from "../domain/set-log";
 import type { LoadType } from "../domain/exercise-enrichment";
@@ -252,5 +252,110 @@ describe("migrating to the Session schema", () => {
     expect(api.getUnfinishedSession()).toBeNull();
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(lower.id);
     expect(api.startSession({ workoutTemplateId: lower.id }).title).toBe("Lower A");
+  });
+});
+
+describe("previous performance and Progression Suggestions", () => {
+  /** Performs Bench Press with `sets` in a new Session on `day`, then finishes it unless `finish` is false. */
+  const perform = (
+    api: ReturnType<typeof createAppDataApi>,
+    templateId: string,
+    day: number,
+    sets: { setType?: (typeof SET_TYPES)[number]; amount: number; loadKg: number; rir?: number | null }[],
+    finish = true,
+  ) => {
+    vi.setSystemTime(new Date(2026, 0, day));
+    const session = api.startSession({ workoutTemplateId: templateId });
+    const bench = session.exercises[0];
+    for (const { setType = "working", amount, loadKg, rir = null } of sets) api.recordSetLog(bench.id, { setType, amount, loadKg, rir });
+    if (finish) api.finishSession(session.id);
+    return session;
+  };
+  const startAt = (api: ReturnType<typeof createAppDataApi>, templateId: string, day: number) => {
+    vi.setSystemTime(new Date(2026, 0, day));
+    return api.startSession({ workoutTemplateId: templateId }).exercises[0];
+  };
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("has none the first time an Exercise is performed", () => {
+    const { api, upper } = setup();
+    const bench = startAt(api, upper.id, 1);
+    expect(api.getPreviousPerformance(bench.id)).toBeNull();
+    expect(api.getProgressionSuggestion(bench.id)).toBeNull();
+  });
+
+  it("is the most recent finished Session's Hard Sets for that Exercise, without its warm-ups", () => {
+    const { api, upper } = setup();
+    perform(api, upper.id, 1, [{ amount: 8, loadKg: 50 }]);
+    const latest = perform(api, upper.id, 3, [
+      { setType: "warm-up", amount: 10, loadKg: 30 },
+      { amount: 8, loadKg: 60, rir: 2 },
+      { setType: "failure", amount: 6, loadKg: 60, rir: 0 },
+    ]);
+    const bench = startAt(api, upper.id, 5);
+    const previous = api.getPreviousPerformance(bench.id);
+    expect(previous?.sessionId).toBe(latest.id);
+    expect(previous?.sets).toMatchObject([
+      { setType: "working", amount: 8, loadKg: 60, rir: 2 },
+      { setType: "failure", amount: 6, loadKg: 60, rir: 0 },
+    ]);
+  });
+
+  it("skips an unfinished Session, a Session without the Exercise, and one with only warm-ups", () => {
+    const { api, upper, lower } = setup();
+    const counted = perform(api, upper.id, 1, [{ amount: 8, loadKg: 60 }]);
+    perform(api, lower.id, 2, []);
+    perform(api, upper.id, 3, [{ setType: "warm-up", amount: 10, loadKg: 30 }]);
+    expect(api.getPreviousPerformance(startAt(api, upper.id, 4).id)?.sessionId).toBe(counted.id);
+  });
+
+  it("derives the suggestion from the active Gym Profile and the last Session, and stores nothing", () => {
+    const { api, upper, db } = setup();
+    perform(api, upper.id, 1, [
+      { amount: 15, loadKg: 60 },
+      { amount: 15, loadKg: 60 },
+    ]);
+    const bench = startAt(api, upper.id, 3);
+    // Hypertrophy range 6-15: every Hard Set hit 15, so the next barbell load at the bottom of the range.
+    expect(api.getProgressionSuggestion(bench.id)).toEqual({ amount: 6, loadKg: 62.5 });
+    expect(db.all(sql`SELECT name FROM sqlite_master WHERE name LIKE '%suggestion%' OR name LIKE '%progression%'`)).toEqual([]);
+  });
+
+  it("changes when a past Session is edited", () => {
+    const { api, upper, db } = setup();
+    perform(api, upper.id, 1, [{ amount: 10, loadKg: 60 }]);
+    const bench = startAt(api, upper.id, 3);
+    expect(api.getProgressionSuggestion(bench.id)).toEqual({ amount: 11, loadKg: 60 });
+    db.update(schema.setLogs).set({ amount: 15 }).run();
+    expect(api.getProgressionSuggestion(bench.id)).toEqual({ amount: 6, loadKg: 62.5 });
+  });
+
+  it("follows the Exercise's equipment and the active Gym Profile's increments", () => {
+    const { api, upper } = setup();
+    const home = api.createGymProfile(presetSettings("home-dumbbells"));
+    perform(api, upper.id, 1, [{ amount: 15, loadKg: 60 }]);
+    api.setActiveGymProfile(home.id);
+    // Bench Press is a barbell Exercise and the home profile has no barbell: no heavier load, so one more rep.
+    expect(api.getProgressionSuggestion(startAt(api, upper.id, 3).id)).toEqual({ amount: 16, loadKg: 60 });
+  });
+
+  it("is none for an Exercise added freestyle's first time, and uses no top of range afterwards", () => {
+    const { api } = setup();
+    vi.setSystemTime(new Date(2026, 0, 1));
+    const first = api.startSession();
+    const added = api.addSessionExercise(first.id, "Bench_Press");
+    expect(api.getProgressionSuggestion(added.id)).toBeNull();
+    api.recordSetLog(added.id, { setType: "working", amount: 15, loadKg: 60, rir: null });
+    api.finishSession(first.id);
+    vi.setSystemTime(new Date(2026, 0, 3));
+    const second = api.startSession();
+    expect(api.getProgressionSuggestion(api.addSessionExercise(second.id, "Bench_Press").id)).toEqual({ amount: 16, loadKg: 60 });
+  });
+
+  it("rejects an unknown Session Exercise", () => {
+    const { api } = setup();
+    expect(() => api.getPreviousPerformance("nope")).toThrow(/no Session Exercise/);
+    expect(() => api.getProgressionSuggestion("nope")).toThrow(/no Session Exercise/);
   });
 });

@@ -1,8 +1,9 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
-import type { SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
+import type { PreviousPerformance, SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
+import { isHardSet } from "../domain/progression";
 import { SET_TYPES, setLogProblems, type SetType } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
 import { restAppliesAfter, slotBlocks } from "../domain/superset";
@@ -26,6 +27,15 @@ function setLogText(log: SetLog, loadType: LoadType, unit: WeightUnit): string {
   const parts = [`${load}${log.amount} ${MEASURE_LABEL[log.measure]}`, log.setType];
   if (log.rir !== null) parts.push(`RIR ${log.rir}`);
   return parts.join(" · ");
+}
+
+/** A previous set as the user reads it beside the one they are doing, e.g. "Previous: 60 kg × 8 reps · RIR 2". */
+function previousSetText(previous: SetLog | undefined, loadType: LoadType, unit: WeightUnit): string {
+  if (!previous) return "Previous: —";
+  const parts = [setLogText(previous, loadType, unit).split(" · ")[0]];
+  if (previous.setType !== "working") parts.push(previous.setType);
+  if (previous.rir !== null) parts.push(`RIR ${previous.rir}`);
+  return `Previous: ${parts.join(" · ")}`;
 }
 
 /** A number field; its accessible name adds the Exercise, e.g. "Reps Bench Press", since every Exercise has one. */
@@ -61,14 +71,25 @@ function SessionExerciseCard({
   onRecord: (entry: SetLogEntry) => void;
 }) {
   const name = nameOf(exercise);
-  const [load, setLoad] = useState("");
-  const [amount, setAmount] = useState("");
+  const api = useAppData();
+  // Derived from history when the Exercise appears, never stored; the previous Sessions cannot change mid-Session.
+  const [previous] = useState<PreviousPerformance | null>(() => api.getPreviousPerformance(exercise.id));
+  const [suggestion] = useState(() => api.getProgressionSuggestion(exercise.id));
+  const suggestedLoad = suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit);
+  const [load, setLoad] = useState(suggestedLoad);
+  const [amount, setAmount] = useState(suggestion ? String(suggestion.amount) : "");
   const [setType, setSetType] = useState<SetType>("working");
   const [rir, setRir] = useState<number | null>(null);
   const loadLabel = LOAD_LABEL[exercise.loadType];
-  const loadKg = !loadLabel || load.trim() === "" ? null : displayToKg(Number(load), unit);
+  // An untouched pre-filled load records the kg it was suggested in, not its rounded display.
+  const loadKg =
+    !loadLabel || load.trim() === "" ? null : load === suggestedLoad && suggestion ? suggestion.loadKg : displayToKg(Number(load), unit);
   const entry: SetLogEntry = { setType, amount: amount.trim() === "" ? Number.NaN : Number(amount), loadKg, rir };
   const problems = setLogProblems({ ...entry, measure: exercise.measure }, exercise.loadType);
+  // Each set lines up with the previous Session's Hard Set at the same position among Hard Sets.
+  const previousHardSets = previous?.sets ?? [];
+  const hardIndex = (i: number) => exercise.setLogs.slice(0, i).filter(isHardSet).length;
+  const hardSetsDone = exercise.setLogs.filter(isHardSet).length;
 
   return (
     <View className="border-b border-gray-200 py-3">
@@ -81,10 +102,22 @@ function SessionExerciseCard({
         </Text>
       )}
       {exercise.setLogs.map((log, i) => (
-        <Text key={log.id} testID="set-log" className="text-base">
-          {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
-        </Text>
+        <View key={log.id} className="flex-row flex-wrap items-baseline">
+          <Text testID="set-log" className="mr-3 text-base">
+            {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+          </Text>
+          {previous && isHardSet(log) && (
+            <Text testID="previous-set" className="text-sm text-gray-600">
+              {previousSetText(previousHardSets[hardIndex(i)], exercise.loadType, unit)}
+            </Text>
+          )}
+        </View>
       ))}
+      {previous && (
+        <Text testID="previous-set" className="mt-1 text-sm text-gray-600">
+          {previousSetText(previousHardSets[hardSetsDone], exercise.loadType, unit)}
+        </Text>
+      )}
       <View className="flex-row flex-wrap">
         {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={setLoad} />}
         <Field label={AMOUNT_LABEL[exercise.measure]} name={name} value={amount} onChange={setAmount} />
