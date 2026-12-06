@@ -1,15 +1,19 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
+import type { Exercise } from "../data/api";
 import type { SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
+import type { GymProfile } from "../domain/gym-profile";
 import { SET_TYPES, setLogProblems, type SetType } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
 import { restAppliesAfter, slotBlocks } from "../domain/superset";
 import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
+import { warmUpSets } from "../domain/warm-up";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { Choice } from "./Choice";
+import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "./SessionHelpers";
 import { LOAD_SIGN, MEASURE_LABEL, prescriptionSummary } from "./SetPrescriptionForm";
 
 /** What a set's load field is called for the Exercise's Load Type; distance Exercises have none. */
@@ -48,14 +52,22 @@ function Field({ label, name, value, onChange }: { label: string; name: string; 
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
  * the next set, which keeps its load, amount and RIR after recording so a repeat set is one tap. Its
  * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
+ * Its helpers open in place: the Exercise's demo sheet, the plate calculator for a barbell Exercise and
+ * suggested warm-ups for an external-weight Exercise before its first set.
  */
 function SessionExerciseCard({
   exercise,
+  details,
+  profile,
   unit,
   showRest,
   onRecord,
 }: {
   exercise: SessionExercise;
+  /** The Exercise's metadata; null if it no longer exists. */
+  details: Exercise | null;
+  /** The active Gym Profile; null when none is active. */
+  profile: GymProfile | null;
   unit: WeightUnit;
   showRest: boolean;
   onRecord: (entry: SetLogEntry) => void;
@@ -65,10 +77,17 @@ function SessionExerciseCard({
   const [amount, setAmount] = useState("");
   const [setType, setSetType] = useState<SetType>("working");
   const [rir, setRir] = useState<number | null>(null);
+  const [helper, setHelper] = useState<"plates" | "warm-up" | null>(null);
+  const [demoOpen, setDemoOpen] = useState(false);
   const loadLabel = LOAD_LABEL[exercise.loadType];
   const loadKg = !loadLabel || load.trim() === "" ? null : displayToKg(Number(load), unit);
   const entry: SetLogEntry = { setType, amount: amount.trim() === "" ? Number.NaN : Number(amount), loadKg, rir };
   const problems = setLogProblems({ ...entry, measure: exercise.measure }, exercise.loadType);
+  const isBarbell = exercise.loadType === "external" && details?.equipmentCategories.includes("barbell") === true;
+  const canWarmUp = exercise.loadType === "external" && exercise.setLogs.length === 0;
+  const toggleHelper = (h: "plates" | "warm-up") => setHelper(helper === h ? null : h);
+  // The load being entered is the working load; before one is typed, the slot's target load.
+  const workingKg = loadKg !== null && loadKg > 0 ? loadKg : (exercise.prescription?.loadKg ?? null);
 
   return (
     <View className="border-b border-gray-200 py-3">
@@ -85,6 +104,28 @@ function SessionExerciseCard({
           {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
         </Text>
       ))}
+      <View className="flex-row flex-wrap">
+        {details && <Action label="Demo" name={name} onPress={() => setDemoOpen(true)} />}
+        {profile && isBarbell && <Action label="Plates" name={name} onPress={() => toggleHelper("plates")} />}
+        {profile && canWarmUp && <Action label="Warm-up" name={name} onPress={() => toggleHelper("warm-up")} />}
+      </View>
+      {profile && isBarbell && helper === "plates" && <PlateCalculatorPanel targetKg={loadKg} profile={profile} unit={unit} />}
+      {profile && canWarmUp && helper === "warm-up" && (
+        <WarmUpPanel
+          workingKg={workingKg}
+          sets={details && workingKg !== null ? warmUpSets(profile, details, workingKg) : []}
+          unit={unit}
+          name={name}
+          onInsert={() => {
+            if (!details || workingKg === null) return;
+            for (const { loadKg: warmUpKg, reps } of warmUpSets(profile, details, workingKg)) {
+              onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null });
+            }
+            setHelper(null);
+          }}
+        />
+      )}
+      {details && <DemoSheet exercise={details} visible={demoOpen} onClose={() => setDemoOpen(false)} />}
       <View className="flex-row flex-wrap">
         {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={setLoad} />}
         <Field label={AMOUNT_LABEL[exercise.measure]} name={name} value={amount} onChange={setAmount} />
@@ -132,10 +173,13 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added.
   useFocusEffect(useCallback(() => setSession(api.getSession(sessionId)!), [api, sessionId]));
 
+  const profile = api.getActiveGymProfile();
   const card = (exercise: SessionExercise) => (
     <SessionExerciseCard
       key={exercise.id}
       exercise={exercise}
+      details={api.getExercise(exercise.exerciseId)}
+      profile={profile}
       unit={unit}
       showRest={restAppliesAfter(session.exercises, exercise.id)}
       onRecord={(entry) => {
