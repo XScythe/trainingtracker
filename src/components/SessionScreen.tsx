@@ -2,9 +2,10 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
 import type { Exercise } from "../data/api";
-import type { SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
+import type { PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import type { GymProfile } from "../domain/gym-profile";
+import { isHardSet } from "../domain/progression";
 import { SET_TYPES, setLogProblems, type SetType } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
 import { restAppliesAfter, slotBlocks } from "../domain/superset";
@@ -34,6 +35,18 @@ function setLogText(log: SetLog, loadType: LoadType, unit: WeightUnit): string {
   return parts.join(" · ");
 }
 
+/**
+ * A previous set as the user reads it beside the one they are doing, e.g. "Previous: 60 kg × 8 reps · RIR 2". It reads as it was
+ * recorded, under the Load Type it was performed with, even when the Exercise's Load Type has been corrected since.
+ */
+function previousSetText(previous: PreviousSet | undefined, unit: WeightUnit): string {
+  if (!previous) return "Previous: —";
+  const parts = [setLogText(previous, previous.loadType, unit).split(" · ")[0]];
+  if (previous.setType !== "working") parts.push(previous.setType);
+  if (previous.rir !== null) parts.push(`RIR ${previous.rir}`);
+  return `Previous: ${parts.join(" · ")}`;
+}
+
 /** A number field; its accessible name adds the Exercise, e.g. "Reps Bench Press", since every Exercise has one. */
 function Field({ label, name, value, onChange }: { label: string; name: string; value: string; onChange: (text: string) => void }) {
   return (
@@ -52,7 +65,8 @@ function Field({ label, name, value, onChange }: { label: string; name: string; 
 
 /**
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
- * the next set, which keeps its load, amount and RIR after recording so a repeat set is one tap. Its
+ * the next set, which is pre-filled from the Progression Suggestion and goes back to it after each set is recorded, so each
+ * Working set is one tap; without a suggestion it keeps its load and amount so a repeat set is one tap. Its RIR is kept, and its
  * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
  * Its helpers open in place: the Exercise's demo sheet, the plate calculator for an Exercise loaded on a bar the
  * Gym Profile has, and suggested warm-ups for an external-weight Exercise before its first set.
@@ -75,16 +89,27 @@ function SessionExerciseCard({
   onRecord: (entry: SetLogEntry) => void;
 }) {
   const name = nameOf(exercise);
-  const [load, setLoad] = useState("");
-  const [amount, setAmount] = useState("");
+  const api = useAppData();
+  // Derived from history when the Exercise appears, never stored; the previous Sessions cannot change mid-Session.
+  const [previous] = useState<PreviousPerformance | null>(() => api.getPreviousPerformance(exercise.id));
+  const [suggestion] = useState(() => api.getProgressionSuggestion(exercise.id));
+  const suggestedLoad = suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit);
+  const [load, setLoad] = useState(suggestedLoad);
+  const [amount, setAmount] = useState(suggestion ? String(suggestion.amount) : "");
   const [setType, setSetType] = useState<SetType>("working");
   const [rir, setRir] = useState<number | null>(null);
   const [helper, setHelper] = useState<"plates" | "warm-up" | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const loadLabel = LOAD_LABEL[exercise.loadType];
-  const loadKg = !loadLabel || load.trim() === "" ? null : displayToKg(Number(load), unit);
+  // An untouched pre-filled load records the kg it was suggested in, not its rounded display.
+  const loadKg =
+    !loadLabel || load.trim() === "" ? null : load === suggestedLoad && suggestion ? suggestion.loadKg : displayToKg(Number(load), unit);
   const entry: SetLogEntry = { setType, amount: amount.trim() === "" ? Number.NaN : Number(amount), loadKg, rir };
   const problems = setLogProblems({ ...entry, measure: exercise.measure }, exercise.loadType);
+  // Each set lines up with the previous Session's Hard Set at the same position among Hard Sets.
+  const previousHardSets = previous?.sets ?? [];
+  const hardIndex = (i: number) => exercise.setLogs.slice(0, i).filter(isHardSet).length;
+  const hardSetsDone = exercise.setLogs.filter(isHardSet).length;
   // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
   const hasPlates = profile !== null && details !== null && platesApply(profile, details);
   const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
@@ -105,10 +130,22 @@ function SessionExerciseCard({
         </Text>
       )}
       {exercise.setLogs.map((log, i) => (
-        <Text key={log.id} testID="set-log" className="text-base">
-          {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
-        </Text>
+        <View key={log.id} className="flex-row flex-wrap items-baseline">
+          <Text testID="set-log" className="mr-3 text-base">
+            {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+          </Text>
+          {previous && isHardSet(log) && (
+            <Text testID="previous-set" className="text-sm text-gray-600">
+              {previousSetText(previousHardSets[hardIndex(i)], unit)}
+            </Text>
+          )}
+        </View>
       ))}
+      {previous && (
+        <Text testID="previous-set" className="mt-1 text-sm text-gray-600">
+          {previousSetText(previousHardSets[hardSetsDone], unit)}
+        </Text>
+      )}
       <View className="flex-row flex-wrap">
         {details && <Action label="Demo" name={name} onPress={() => setDemoOpen(true)} />}
         {hasPlates && <Action label="Plates" name={name} onPress={() => toggleHelper("plates")} />}
@@ -156,6 +193,11 @@ function SessionExerciseCard({
         onPress={() => {
           onRecord(entry);
           setSetType("working");
+          // The next set starts from the suggestion again, whatever this one was changed to (a warm-up's lighter load, a drop set's).
+          if (suggestion) {
+            setLoad(suggestedLoad);
+            setAmount(String(suggestion.amount));
+          }
         }}
       />
     </View>
