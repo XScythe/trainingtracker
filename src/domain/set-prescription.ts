@@ -81,6 +81,9 @@ export function setPrescriptionProblems(p: SetPrescription): string[] {
  * keeps its value only while it still means the same thing: the range only in the same measure (a range
  * in a new measure starts again from the Goal Profile), and the load only for the same Load Type, since a
  * target load, an added load and an assistance are different quantities. Sets, RIR and rest carry over.
+ *
+ * Without a Goal Profile (`null`: the Workout Template or Program it came from is gone) a range in a new
+ * measure has nothing to start from, so there is no Set Prescription (`null`); every other case is the same.
  */
 export function followLoadType(
   p: SetPrescription,
@@ -88,9 +91,25 @@ export function followLoadType(
   current: LoadType,
   goal: GoalProfile,
   experience: TrainingExperience,
-): SetPrescription {
+): SetPrescription;
+export function followLoadType(
+  p: SetPrescription,
+  writtenFor: LoadType,
+  current: LoadType,
+  goal: GoalProfile | null,
+  experience: TrainingExperience,
+): SetPrescription | null;
+export function followLoadType(
+  p: SetPrescription,
+  writtenFor: LoadType,
+  current: LoadType,
+  goal: GoalProfile | null,
+  experience: TrainingExperience,
+): SetPrescription | null {
   if (writtenFor === current) return p;
   const measure = measureFor(current);
-  const range = measure === measureFor(writtenFor) ? p : defaultSetPrescription(goal, current, experience);
+  if (measure === measureFor(writtenFor)) return { ...p, measure, loadKg: null };
+  if (goal === null) return null;
+  const range = defaultSetPrescription(goal, current, experience);
   return { ...p, measure, min: range.min, max: range.max, loadKg: null };
 }

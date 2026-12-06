@@ -446,6 +446,23 @@ export function createAppDataApi(
     activeGymProfile: getActiveGymProfile,
     workoutTemplate: (id) => ({ name: findWorkoutTemplate(id).name, slots: toExerciseSlots(exerciseSlotRows(id)) }),
     setActiveGymProfile,
+    exerciseSlotExists: (slotId) =>
+      db.select({ id: schema.exerciseSlots.id }).from(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, slotId)).get() !== undefined,
+    replaceSlotExercise(slotId, exerciseId) {
+      const found = db.select({ id: schema.exerciseSlots.id }).from(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, slotId)).get();
+      if (!found) return false;
+      db.update(schema.exerciseSlots).set({ exerciseId }).where(eq(schema.exerciseSlots.id, slotId)).run();
+      return true;
+    },
+    goalProfileOf(workoutTemplateId) {
+      const template =
+        workoutTemplateId === null
+          ? undefined
+          : db.select().from(schema.workoutTemplates).where(eq(schema.workoutTemplates.id, workoutTemplateId)).get();
+      const program = template && db.select().from(schema.programs).where(eq(schema.programs.id, template.programId)).get();
+      return program?.goalProfile ?? null;
+    },
+    trainingExperience: TRAINING_EXPERIENCE,
   });
   return {
     ...sessions,

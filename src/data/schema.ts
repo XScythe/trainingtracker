@@ -7,6 +7,9 @@ import type { Measure, SetPrescription } from "../domain/set-prescription";
 import type { SetType } from "../domain/set-log";
 import { sql } from "drizzle-orm";
 
+/** A Session Exercise is still to be performed, was skipped, or was swapped for another Exercise. */
+export type SessionExerciseStatus = "active" | "skipped" | "swapped";
+
 export const settings = sqliteTable(
   "settings",
   {
@@ -168,6 +171,16 @@ export const sessionExercises = sqliteTable(
     loadType: text("load_type").$type<LoadType>().notNull(),
     /** The Superset it is in, copied from the Workout Template; null for a single Exercise. */
     supersetId: text("superset_id"),
+    /**
+     * Whether it is still to be performed. Skipping or swapping an Exercise away keeps its row, and its Set Logs,
+     * so the Session records what was planned and what happened instead.
+     */
+    status: text("status").$type<SessionExerciseStatus>().notNull().default("active"),
+    /**
+     * The Exercise Slot it was copied from, by id only like the Session's Workout Template; null for an Exercise added
+     * freestyle. A swap that also updates the Workout Template rewrites that slot, if it still exists.
+     */
+    exerciseSlotId: text("exercise_slot_id"),
     /** The Exercise Slot's Set Prescription when the Session started; null for an Exercise added freestyle. */
     prescription: text("prescription", { mode: "json" }).$type<SetPrescription>(),
   },
