@@ -1,5 +1,6 @@
 import type { LoadType } from "./exercise-enrichment";
 import type { SetLogInput, SetType } from "./set-log";
+import { measureFor } from "./set-prescription";
 
 /** The Set Log facts a Session Report reads; a data-layer Set Log fits. */
 export type ReportSetLog = Pick<SetLogInput, "setType" | "measure" | "amount" | "loadKg">;
@@ -62,25 +63,29 @@ export function volumeKg(logs: readonly ReportSetLog[], loadType: LoadType, body
 
 export type Verdict = "better" | "worse" | "same";
 
-/** An Exercise now against the previous Session of the same Workout Template, over their Hard Sets. */
+/**
+ * An Exercise now against the previous Session of the same Workout Template, over their Hard Sets. Each
+ * part is there only when the two Sessions measured the same thing: an Exercise whose Load Type changed
+ * in between is not called better or worse than a different measure or a differently meant load.
+ */
 export interface ExerciseComparison {
-  /** The heaviest Hard Set's load in kg; assistance for an assisted Exercise. */
-  loadKg: number;
-  previousLoadKg: number;
-  load: Verdict;
-  /** Reps, seconds or km totalled over the Hard Sets. */
-  amount: number;
-  previousAmount: number;
-  reps: Verdict;
+  /**
+   * The heaviest Hard Set's load in kg (the least assistance for an assisted Exercise). Only for the same
+   * Load Type with a load: not a distance, and a hold only when either Session recorded a load for it.
+   */
+  load: { kg: number; previousKg: number; verdict: Verdict } | null;
+  /** Reps, seconds or km totalled over the Hard Sets. Only when both Load Types count the same measure. */
+  amount: { total: number; previous: number; verdict: Verdict } | null;
 }
 
+/** One row of the report: an Exercise with its occurrences in the Session together, split only by Load Type. */
 export interface ExerciseReport {
   exerciseId: string;
   exerciseName: string | null;
   loadType: LoadType;
   hardSets: number;
   volumeKg: number;
-  /** Null when there is no previous Session, or it had no Hard Set of this Exercise. */
+  /** Null when there is no previous Session, it had no Hard Set of this Exercise, or it measured nothing comparable. */
   comparison: ExerciseComparison | null;
 }
 
@@ -98,61 +103,83 @@ export interface SessionReport {
   exercises: ExerciseReport[];
 }
 
-interface Performance {
-  loadKg: number;
-  amount: number;
+/** An Exercise's occurrences in one Session with one Load Type, their Set Logs together. */
+interface Occurrences {
+  exerciseId: string;
+  exerciseName: string | null;
+  loadType: LoadType;
+  setLogs: ReportSetLog[];
 }
 
-/** What each Exercise did in a Session: its heaviest Hard Set load and total Hard Set amount; absent without a Hard Set. */
-function performances(session: ReportSession): Map<string, Performance> {
-  const byExercise = new Map<string, Performance>();
-  for (const exercise of session.exercises) {
-    for (const log of hardSetsOf(exercise.setLogs)) {
-      const seen = byExercise.get(exercise.exerciseId);
-      const load = log.loadKg ?? 0;
-      byExercise.set(exercise.exerciseId, {
-        loadKg: seen ? (exercise.loadType === "assisted" ? Math.min(seen.loadKg, load) : Math.max(seen.loadKg, load)) : load,
-        amount: (seen?.amount ?? 0) + log.amount,
-      });
-    }
+/** The Exercise's occurrences grouped by Exercise and Load Type, in the order each first appears. */
+function occurrencesOf(session: ReportSession): Occurrences[] {
+  const groups = new Map<string, Occurrences>();
+  for (const e of session.exercises) {
+    const key = JSON.stringify([e.exerciseId, e.loadType]);
+    const group = groups.get(key) ?? { exerciseId: e.exerciseId, exerciseName: e.exerciseName, loadType: e.loadType, setLogs: [] };
+    group.setLogs.push(...e.setLogs);
+    groups.set(key, group);
   }
-  return byExercise;
+  return [...groups.values()];
 }
+
+/** Totals over distances in floating point differ in the last bits (0.1 + 0.2); twelve significant digits is far below any distance logged. */
+const clean = (total: number) => Number(total.toPrecision(12));
 
 const verdict = (now: number, before: number, lowerIsBetter = false): Verdict => {
   if (now === before) return "same";
   return now > before !== lowerIsBetter ? "better" : "worse";
 };
 
+const compared = (now: number, previous: number, lowerIsBetter = false) => ({
+  now,
+  previous,
+  verdict: verdict(now, previous, lowerIsBetter),
+});
+
+const loadOf = (logs: readonly ReportSetLog[], loadType: LoadType) => {
+  const loads = hardSetsOf(logs).map((l) => l.loadKg ?? 0);
+  return loadType === "assisted" ? Math.min(...loads) : Math.max(...loads);
+};
+
+const amountOf = (logs: readonly ReportSetLog[]) => clean(hardSetsOf(logs).reduce((total, l) => total + l.amount, 0));
+
+function comparisonOf(now: Occurrences, previous: readonly Occurrences[]): ExerciseComparison | null {
+  const past = previous.filter((p) => p.exerciseId === now.exerciseId && hardSetCount(p.setLogs) > 0);
+  if (hardSetCount(now.setLogs) === 0 || past.length === 0) return null;
+  const sameMeasure = past.filter((p) => measureFor(p.loadType) === measureFor(now.loadType));
+  const sameLoadType = past.find((p) => p.loadType === now.loadType);
+  const recordsLoad = (logs: readonly ReportSetLog[]) => hardSetsOf(logs).some((l) => l.loadKg !== null);
+  const hasLoad =
+    sameLoadType !== undefined &&
+    now.loadType !== "distance" &&
+    (now.loadType !== "time" || recordsLoad(now.setLogs) || recordsLoad(sameLoadType.setLogs));
+  const load = hasLoad
+    ? compared(loadOf(now.setLogs, now.loadType), loadOf(sameLoadType.setLogs, now.loadType), now.loadType === "assisted")
+    : null;
+  const amount = sameMeasure.length > 0 ? compared(amountOf(now.setLogs), amountOf(sameMeasure.flatMap((p) => p.setLogs))) : null;
+  return load || amount
+    ? {
+        load: load && { kg: load.now, previousKg: load.previous, verdict: load.verdict },
+        amount: amount && { total: amount.now, previous: amount.previous, verdict: amount.verdict },
+      }
+    : null;
+}
+
 /**
  * `previous` is the Session before it from the same Workout Template, or null for the first.
  * `bodyWeightKg` is the body weight around the Session when known, for bodyweight and assisted volume.
  */
 export function sessionReport(session: ReportSession, previous: ReportSession | null, bodyWeightKg: number | null): SessionReport {
-  const before = previous ? performances(previous) : null;
-  const now = performances(session);
-  const exercises = session.exercises.map((e): ExerciseReport => {
-    const current = now.get(e.exerciseId);
-    const past = before?.get(e.exerciseId);
-    return {
-      exerciseId: e.exerciseId,
-      exerciseName: e.exerciseName,
-      loadType: e.loadType,
-      hardSets: hardSetCount(e.setLogs),
-      volumeKg: volumeKg(e.setLogs, e.loadType, bodyWeightKg),
-      comparison:
-        current && past
-          ? {
-              loadKg: current.loadKg,
-              previousLoadKg: past.loadKg,
-              load: verdict(current.loadKg, past.loadKg, e.loadType === "assisted"),
-              amount: current.amount,
-              previousAmount: past.amount,
-              reps: verdict(current.amount, past.amount),
-            }
-          : null,
-    };
-  });
+  const before = previous ? occurrencesOf(previous) : [];
+  const exercises = occurrencesOf(session).map((e): ExerciseReport => ({
+    exerciseId: e.exerciseId,
+    exerciseName: e.exerciseName,
+    loadType: e.loadType,
+    hardSets: hardSetCount(e.setLogs),
+    volumeKg: volumeKg(e.setLogs, e.loadType, bodyWeightKg),
+    comparison: comparisonOf(e, before),
+  }));
   return {
     durationMs: session.endedAt === null ? null : session.endedAt - session.startedAt,
     hardSets: exercises.reduce((n, e) => n + e.hardSets, 0),

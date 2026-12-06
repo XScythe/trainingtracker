@@ -11,14 +11,16 @@ import { formatDuration, formatSessionDate } from "./sessionFormat";
 const kg = (value: number, unit: WeightUnit) => `${formatWeight(value, unit)} ${unit}`;
 
 const AMOUNT_NAME = { reps: "Reps", seconds: "Seconds", km: "km" } as const;
-const LOAD_NAME: Partial<Record<LoadType, string>> = { external: "Load", bodyweight: "Added load", assisted: "Assistance" };
+const LOAD_NAME: Partial<Record<LoadType, string>> = { external: "Load", bodyweight: "Added load", assisted: "Assistance", time: "Load" };
 const against = (verdict: Verdict) => (verdict === "same" ? "same as" : `${verdict} than`);
 
-/** The comparison lines, e.g. "Load 62.5 kg, better than 60 kg" and "Reps 12, worse than 16"; holds and distances have no load line. */
+/** The comparison lines, e.g. "Load 62.5 kg, better than 60 kg" and "Reps 12, worse than 16"; each only where the Sessions measured the same thing. */
 function comparisonLines(exercise: ExerciseReport, c: ExerciseComparison, unit: WeightUnit): string[] {
-  const lines = [`${AMOUNT_NAME[measureFor(exercise.loadType)]} ${c.amount}, ${against(c.reps)} ${c.previousAmount}`];
+  const lines: string[] = [];
   const loadName = LOAD_NAME[exercise.loadType];
-  if (loadName) lines.unshift(`${loadName} ${kg(c.loadKg, unit)}, ${against(c.load)} ${kg(c.previousLoadKg, unit)}`);
+  if (c.load && loadName) lines.push(`${loadName} ${kg(c.load.kg, unit)}, ${against(c.load.verdict)} ${kg(c.load.previousKg, unit)}`);
+  if (c.amount)
+    lines.push(`${AMOUNT_NAME[measureFor(exercise.loadType)]} ${c.amount.total}, ${against(c.amount.verdict)} ${c.amount.previous}`);
   return lines;
 }
 
@@ -44,7 +46,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
         <Text className="mt-3 text-gray-600">First {session.title} Session: nothing to compare with yet.</Text>
       )}
       {report.exercises.map((exercise) => (
-        <View key={exercise.exerciseId} testID="report-exercise" className="border-b border-gray-200 py-3">
+        <View key={`${exercise.exerciseId}:${exercise.loadType}`} testID="report-exercise" className="border-b border-gray-200 py-3">
           <Text className="text-base font-bold">{exercise.exerciseName ?? exercise.exerciseId}</Text>
           <Text>{`${exercise.hardSets} Hard ${exercise.hardSets === 1 ? "Set" : "Sets"} · ${kg(exercise.volumeKg, unit)}`}</Text>
           {exercise.comparison &&

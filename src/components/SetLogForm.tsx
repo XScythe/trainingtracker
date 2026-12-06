@@ -63,12 +63,17 @@ export function SetLogForm({
   onSubmit: (entry: SetLogEntry) => void;
   onCancel?: () => void;
 }) {
-  const [load, setLoad] = useState(initial?.loadKg == null ? "" : formatWeight(initial.loadKg, unit));
+  // The load field shows the saved load to one decimal; what was typed replaces it, null while it is untouched.
+  const [typedLoad, setLoad] = useState<string | null>(null);
+  const shownLoad = initial?.loadKg == null ? "" : formatWeight(initial.loadKg, unit);
+  const load = typedLoad ?? shownLoad;
   const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
   const [setType, setSetType] = useState<SetType>(initial?.setType ?? "working");
   const [rir, setRir] = useState<number | null>(initial?.rir ?? null);
   const loadLabel = LOAD_LABEL[loadType];
-  const loadKg = !loadLabel || load.trim() === "" ? null : displayToKg(Number(load), unit);
+  // A load left as shown is the saved load itself: reading the one-decimal display back would change it.
+  const unchanged = initial !== undefined && load === shownLoad;
+  const loadKg = !loadLabel || load.trim() === "" ? null : unchanged ? (initial.loadKg ?? null) : displayToKg(Number(load), unit);
   const entry: SetLogEntry = { setType, amount: amount.trim() === "" ? Number.NaN : Number(amount), loadKg, rir };
   const problems = setLogProblems({ ...entry, measure }, loadType);
 

@@ -135,6 +135,108 @@ describe("the Session Report", () => {
   });
 });
 
+describe("the Session Report across history", () => {
+  /** A finished Session of `templateId` whose first Exercise got these Set Logs. */
+  const performWith = (api: AppDataApi, templateId: string, logs: [loadKg: number | null, amount: number][]) => {
+    const session = api.startSession({ workoutTemplateId: templateId });
+    for (const [loadKg, amount] of logs) api.recordSetLog(session.exercises[0].id, { setType: "working", amount, loadKg, rir: null });
+    clock += 52 * MINUTE;
+    api.finishSession(session.id);
+    clock += 24 * 60 * MINUTE;
+    return session.id;
+  };
+  const bench = (loadType: LoadType) => ({ ...exercise("Bench Press", loadType) });
+  const NEW_TYPE: LoadType = "bodyweight";
+
+  it("shows one row for an Exercise that occurs twice, with one comparison and no repeated key", async () => {
+    const { api, upper } = setup();
+    api.addExerciseSlot(upper.id, "Bench_Press");
+    const errors = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const run = (reps: number) => {
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      for (const slot of session.exercises.filter((e) => e.exerciseId === "Bench_Press")) {
+        api.recordSetLog(slot.id, { setType: "working", amount: reps, loadKg: 60, rir: null });
+      }
+      clock += 52 * MINUTE;
+      api.finishSession(session.id);
+      clock += 24 * 60 * MINUTE;
+      return session.id;
+    };
+    run(8);
+    const second = run(9);
+    await openAt(api, `/sessions/${second}/report`);
+    expect(screen.getAllByText("Bench Press")).toHaveLength(1);
+    expect(screen.getByText("2 Hard Sets · 1080 kg")).toBeTruthy();
+    expect(texts("report-comparison")).toEqual(["Load 60 kg, same as 60 kg", "Reps 18, better than 16"]);
+    expect(errors.mock.calls.filter(([message]) => /same key/.test(String(message)))).toEqual([]);
+  });
+
+  /** An Exercise saved first with Load Type `first`, then changed to `changed`; a Session of each. Returns the second's id. */
+  const afterLoadTypeChange = (
+    first: LoadType,
+    changed: LoadType,
+    then: [loadKg: number | null, amount: number],
+    before: [number | null, number],
+  ) => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, [bench(first)]);
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const program = api.createProgram({ name: "P", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Upper A");
+    api.addExerciseSlot(template.id, "Bench_Press");
+    performWith(api, template.id, [before]);
+    const later = createAppDataApi(db, [bench(first)]);
+    later.updateExercise("Bench_Press", { ...later.getExercise("Bench_Press")!, loadType: changed });
+    return { api: later, id: performWith(later, template.id, [then]) };
+  };
+
+  it("compares only the reps once the Exercise changed between rep-counting Load Types: a load added to the body weight is not an external load", async () => {
+    const { api, id } = afterLoadTypeChange("external", NEW_TYPE, [10, 12], [60, 8]);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(texts("report-comparison")).toEqual(["Reps 12, better than 8"]);
+  });
+
+  it("compares nothing once the Exercise changed to a Load Type that measures differently", async () => {
+    const { api, id } = afterLoadTypeChange("external", "time", [null, 45], [60, 8]);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen.getByText("1 Hard Set · 0 kg")).toBeTruthy();
+    expect(screen.queryAllByTestId("report-comparison")).toHaveLength(0);
+  });
+
+  it("compares a weighted hold's load and seconds", async () => {
+    const { api, upper } = setup();
+    const hold = (loadKg: number | null, seconds: number) => {
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      const plank = session.exercises[1];
+      api.recordSetLog(plank.id, { setType: "working", amount: seconds, loadKg, rir: null });
+      clock += 52 * MINUTE;
+      api.finishSession(session.id);
+      clock += 24 * 60 * MINUTE;
+      return session.id;
+    };
+    hold(5, 60);
+    const second = hold(10, 45);
+    await openAt(api, `/sessions/${second}/report`);
+    expect(texts("report-comparison")).toEqual(["Load 10 kg, better than 5 kg", "Seconds 45, worse than 60"]);
+  });
+
+  it("shows equivalent distances as the same, with no floating-point digits", async () => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, [exercise("Run", "distance")]);
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const program = api.createProgram({ name: "P", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Cardio");
+    api.addExerciseSlot(template.id, "Run");
+    performWith(api, template.id, [[null, 0.3]]);
+    const second = performWith(api, template.id, [
+      [null, 0.1],
+      [null, 0.2],
+    ]);
+    await openAt(api, `/sessions/${second}/report`);
+    expect(texts("report-comparison")).toEqual(["km 0.3, same as 0.3"]);
+  });
+});
+
 describe("History", () => {
   it("lists Sessions newest first, and opening one shows its Set Logs", async () => {
     const { api, upper, lower } = setup();
@@ -191,6 +293,20 @@ describe("editing past Sessions", () => {
     expect(setLogTexts()).toEqual(["1. 62.5 kg × 9 reps · failure · RIR 0", "2. 60 kg × 7 reps · working"]);
     expect(api.getSession(id)!.exercises[0].setLogs[0]).toMatchObject({ setType: "failure", amount: 9, loadKg: 62.5, rir: 0 });
   });
+
+  it.each(["kg", "lb"] as const)(
+    "saves an edit that leaves the load alone without changing the load that was saved, in %s",
+    async (unit) => {
+      const { api, upper } = setup(unit);
+      const id = perform(api, upper.id, [[62.55, 8]]);
+      await openAt(api, "/history");
+      await fireEvent.press(screen.getByTestId("history-session"));
+      await press("Edit set 1 Bench Press");
+      await fireEvent.press(screen.getByRole("radio", { name: "RIR 1 set 1 Bench Press" }));
+      await press("Save set 1 Bench Press");
+      expect(api.getSession(id)!.exercises[0].setLogs[0]).toMatchObject({ loadKg: 62.55, rir: 1 });
+    },
+  );
 
   it("will not save an invalid edit, and cancelling keeps the Set Log as it was", async () => {
     const { api, id } = await detail();

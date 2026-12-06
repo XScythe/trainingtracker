@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type BundledExercise } from "./api";
-import * as schema from "./schema";
 import { openTestDatabase } from "./testing";
 
 const exercise = (name: string, loadType: LoadType = "external"): BundledExercise => ({
@@ -155,14 +154,21 @@ describe("editing past Sessions", () => {
   });
 
   it("deletes a whole Session with its Exercises and Set Logs, and nothing of another Session", () => {
-    const { db, api, upper } = setup();
+    const { api, upper } = setup();
     const keep = perform(api, upper.id);
-    const gone = perform(api, upper.id);
+    const gone = perform(api, upper.id, [
+      [60, 8],
+      [65, 6],
+    ]);
     api.deleteSession(gone.id);
     expect(api.getSession(gone.id)).toBeNull();
-    expect(api.listSessions().map((s) => s.id)).toEqual([keep.id]);
-    expect(db.select().from(schema.sessionExercises).all()).toHaveLength(1);
-    expect(db.select().from(schema.setLogs).all()).toHaveLength(1);
+    // Through the public API alone: the other Session is whole, and the deleted one's Exercises and Set Logs are not found anywhere.
+    expect(api.listSessions()).toEqual([keep]);
+    expect(api.getSession(keep.id)).toEqual(keep);
+    expect(api.listSessions().flatMap((s) => s.exercises.flatMap((e) => e.setLogs.map((l) => l.id)))).toEqual(
+      keep.exercises.flatMap((e) => e.setLogs.map((l) => l.id)),
+    );
+    for (const log of gone.exercises[0].setLogs) expect(() => api.deleteSetLog(log.id)).toThrow(/no Set Log/);
     expect(() => api.deleteSession(gone.id)).toThrow(/no Session/);
   });
 
@@ -186,5 +192,67 @@ describe("editing past Sessions", () => {
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(lower.id);
     api.deleteSession(push.id);
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(upper.id);
+  });
+});
+
+/** What a Progression Suggestion for the next Session will be derived from is the last time's Set Logs: the previous Session of the same Workout Template. */
+describe("the previous Session a Progression Suggestion is derived from, after editing past Sessions", () => {
+  const lastTime = (api: Api, id: string) => api.getPreviousSession(id)?.exercises[0].setLogs.map((l) => [l.loadKg, l.amount]);
+
+  it("reflects an edited Set Log, in the previous Session and in the history list", () => {
+    const { api, upper } = setup();
+    const done = perform(api, upper.id, [
+      [60, 8],
+      [60, 8],
+    ]);
+    const next = api.startSession({ workoutTemplateId: upper.id });
+    expect(lastTime(api, next.id)).toEqual([
+      [60, 8],
+      [60, 8],
+    ]);
+    api.updateSetLog(done.exercises[0].setLogs[1].id, { setType: "working", amount: 10, loadKg: 62.5, rir: 1 });
+    expect(lastTime(api, next.id)).toEqual([
+      [60, 8],
+      [62.5, 10],
+    ]);
+    expect(api.listSessions()[0].exercises[0].setLogs.map((l) => [l.loadKg, l.amount])).toEqual(lastTime(api, next.id));
+  });
+
+  it("reflects a deleted Set Log, and a previous Session left with none", () => {
+    const { api, upper } = setup();
+    const done = perform(api, upper.id, [
+      [60, 8],
+      [65, 6],
+    ]);
+    const next = api.startSession({ workoutTemplateId: upper.id });
+    api.deleteSetLog(done.exercises[0].setLogs[0].id);
+    expect(lastTime(api, next.id)).toEqual([[65, 6]]);
+    api.deleteSetLog(done.exercises[0].setLogs[1].id);
+    expect(lastTime(api, next.id)).toEqual([]);
+    expect(api.getPreviousSession(next.id)?.id).toBe(done.id);
+  });
+
+  it("reflects a deleted Session: the one before it becomes last time, and with none there is no last time", () => {
+    const { api, upper } = setup();
+    const oldest = perform(api, upper.id, [[55, 10]]);
+    const recent = perform(api, upper.id, [[60, 8]]);
+    const next = api.startSession({ workoutTemplateId: upper.id });
+    expect(api.getPreviousSession(next.id)?.id).toBe(recent.id);
+    api.deleteSession(recent.id);
+    expect(lastTime(api, next.id)).toEqual([[55, 10]]);
+    api.deleteSession(oldest.id);
+    expect(api.getPreviousSession(next.id)).toBeNull();
+  });
+
+  it("is not changed by editing a Session of another Workout Template or a freestyle one", () => {
+    const { api, upper, lower } = setup();
+    perform(api, upper.id, [[60, 8]]);
+    const plank = perform(api, lower.id);
+    const free = perform(api, null, [[30, 12]]);
+    const next = api.startSession({ workoutTemplateId: upper.id });
+    api.updateSetLog(plank.exercises[0].setLogs[0].id, { setType: "working", amount: 99, loadKg: null, rir: null });
+    api.updateSetLog(free.exercises[0].setLogs[0].id, { setType: "working", amount: 1, loadKg: 1, rir: null });
+    api.deleteSession(free.id);
+    expect(lastTime(api, next.id)).toEqual([[60, 8]]);
   });
 });

@@ -35,5 +35,29 @@ appId: app.trainingtracker
     timeout: 15000
 - assertVisible: "2. 60 kg × 8 reps · working · RIR 1"
 - takeScreenshot: history-session-detail
+# Reopen the Session Report from here: it reports the Session as saved.
+- tapOn: "Session Report"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+- assertVisible: "Push A"
+- assertVisible: "Hard Sets: 2"
+- assertVisible: "Total volume: 960 kg"
+- assertVisible: "First Push A Session: nothing to compare with yet."
+- takeScreenshot: session-report-from-history
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "1. 60 kg × 8 reps · working"
+    timeout: 15000
+# Deleting a Set Log changes what the reopened report says.
 - tapOn: "Delete set 2 Barbell Bench Press - Medium Grip"
 - assertNotVisible: "2. 60 kg × 8 reps · working · RIR 1"
+- tapOn: "Session Report"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+- assertVisible: "Hard Sets: 1"
+- assertVisible: "Total volume: 480 kg"
+- takeScreenshot: session-report-after-delete
