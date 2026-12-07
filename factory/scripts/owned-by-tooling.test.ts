@@ -752,12 +752,27 @@ const guardsClaims = (): Claims => {
   ]);
   const flagged = (file: string) => kindProblems.some((p) => p.startsWith(`${file} `));
 
+  // Built from a constant so this file's own lines do not match the rule the probe tests.
+  const expectCall = "expect";
+  // Test-file probes: each is a staged test file with one line; a probe is caught when a problem names its path.
+  const internals: [file: string, line: string, phrase: string][] = [
+    ["src/data/a.test.ts", "expect(db.select()).toEqual([]);", "`.select(`"],
+    ["src/data/b.test.ts", "expect(db.all(sql`name FROM sqlite_master`));", "`sqlite_master`"],
+    ["src/data/c.test.ts", "expect(db.all(sql`SELECT id FROM t`));", "`SELECT … FROM`"],
+    ["tests/a.test.tsx", "const n = e.props.children;", "`.props.children`"],
+    ["factory/scripts/a.test.ts", `${expectCall}(steps).toEqual([]);`, `\`${expectCall}(steps\``],
+    ["src/data/d.test.ts", "// internals-ok: probe\nexpect(db.select()).toEqual([]);", "`// internals-ok: <reason>`"],
+  ];
+  const internalsProblems = guardsOver(internals.map(([file, line]) => ({ path: file, text: line, as: "staged" as const })));
+  const internalsFlagged = (file: string) => internalsProblems.some((p) => p.startsWith(`${file}:`));
   const MB = 1_000_000;
   const allowed = ["assets/a.bin", "assets/b.bin"];
   const caught = (files: Placed[], allow: string[] = [], ignore: string[] = []) => guardsOver(files, allow, ignore).length > 0;
   const local = gitleaksScope(false, {}, () => true);
   return merge(
     ...kinds.map(([file, , phrase]) => claim(flagged(file), phrase)),
+    ...internals.slice(0, 5).map(([file, , phrase]) => claim(internalsFlagged(file), phrase)),
+    claim(!internalsFlagged("src/data/d.test.ts"), "`// internals-ok: <reason>`"),
     claim(!flagged("docs/tests/fixtures/synthetic-sets.csv") && flagged("docs/fixtures/synthetic-sets.csv"), "anywhere in the path"),
     claim(caught([{ path: "sets.csv", as: "untracked" }]), "untracked files Git does not ignore"),
     claim(caught([{ path: "exports/sets.csv", as: "untracked" }], [], ["exports/"]), "files Git ignores"),
