@@ -49,16 +49,6 @@ const option = (name: string) => {
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
 
-const ZERO_OID = /^0+$/;
-
-export const pushedRevisions = (stdin: string): string[] => {
-  const oids = stdin
-    .split("\n")
-    .map((line) => line.trim().split(/\s+/)[1])
-    .filter((oid): oid is string => Boolean(oid) && !ZERO_OID.test(oid));
-  return [...new Set(oids)];
-};
-
 const buildRevision = (head: string, explicitBase: string | undefined): number => {
   let base = explicitBase;
   if (!base) {
@@ -100,12 +90,6 @@ const buildRevision = (head: string, explicitBase: string | undefined): number =
 };
 
 const main = (): number => {
-  if (process.argv.includes("--stdin")) {
-    const revisions = pushedRevisions(fs.readFileSync(0, "utf8"));
-    let status = 0;
-    for (const revision of revisions) if (buildRevision(revision, option("--base")) !== 0) status = 1;
-    return status;
-  }
   return buildRevision(option("--head") ?? "HEAD", option("--base"));
 };
 

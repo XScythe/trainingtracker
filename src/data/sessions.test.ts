@@ -2,11 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { presetSettings } from "../domain/gym-profile";
+import type { ExerciseMetadata } from "../domain/exercise-metadata";
+import { measureFor } from "../domain/set-prescription";
 import { SET_TYPES } from "../domain/set-log";
 import type { LoadType } from "../domain/exercise-enrichment";
-import { createAppDataApi, type BundledExercise } from "./api";
+import { createAppDataApi, type BundledExercise, type Exercise } from "./api";
 import * as schema from "./schema";
 import { migrateToLatest, openTestDatabase } from "./testing";
 
@@ -24,6 +26,18 @@ const exercise = (name: string, loadType: LoadType = "external"): BundledExercis
   loadType,
   unilateral: false,
   cues: [],
+});
+/** An Exercise's editable metadata, as the edit screen sends it back. */
+const metadataOf = (e: Exercise): ExerciseMetadata => ({
+  name: e.name,
+  movementPattern: e.movementPattern,
+  primaryMuscles: e.primaryMuscles,
+  secondaryMuscles: e.secondaryMuscles,
+  equipment: e.equipment,
+  requiredEquipment: e.requiredEquipment,
+  loadType: e.loadType,
+  unilateral: e.unilateral,
+  notes: e.notes,
 });
 const library = [exercise("Bench Press"), exercise("Barbell Row"), exercise("Plank", "time"), exercise("Rowing", "distance")];
 
@@ -283,6 +297,440 @@ describe("migrating to the Session schema", () => {
     expect(api.getUnfinishedSession()).toBeNull();
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(lower.id);
     expect(api.startSession({ workoutTemplateId: lower.id }).title).toBe("Lower A");
+  });
+});
+
+describe("previous performance and Progression Suggestions", () => {
+  /** Performs Bench Press with `sets` in a new Session on `day`, then finishes it unless `finish` is false. */
+  const perform = (
+    api: ReturnType<typeof createAppDataApi>,
+    templateId: string,
+    day: number,
+    sets: { setType?: (typeof SET_TYPES)[number]; amount: number; loadKg: number; rir?: number | null }[],
+    finish = true,
+  ) => {
+    vi.setSystemTime(new Date(2026, 0, day));
+    const session = api.startSession({ workoutTemplateId: templateId });
+    const bench = session.exercises[0];
+    for (const { setType = "working", amount, loadKg, rir = null } of sets) api.recordSetLog(bench.id, { setType, amount, loadKg, rir });
+    if (finish) api.finishSession(session.id);
+    return session;
+  };
+  const startAt = (api: ReturnType<typeof createAppDataApi>, templateId: string, day: number) => {
+    vi.setSystemTime(new Date(2026, 0, day));
+    return api.startSession({ workoutTemplateId: templateId }).exercises[0];
+  };
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("has none the first time an Exercise is performed", () => {
+    const { api, upper } = setup();
+    const bench = startAt(api, upper.id, 1);
+    expect(api.getPreviousPerformance(bench.id)).toBeNull();
+    expect(api.getProgressionSuggestion(bench.id)).toBeNull();
+  });
+
+  it("is the most recent finished Session's Hard Sets for that Exercise, without its warm-ups", () => {
+    const { api, upper } = setup();
+    perform(api, upper.id, 1, [{ amount: 8, loadKg: 50 }]);
+    const latest = perform(api, upper.id, 3, [
+      { setType: "warm-up", amount: 10, loadKg: 30 },
+      { amount: 8, loadKg: 60, rir: 2 },
+      { setType: "failure", amount: 6, loadKg: 60, rir: 0 },
+    ]);
+    const bench = startAt(api, upper.id, 5);
+    const previous = api.getPreviousPerformance(bench.id);
+    expect(previous?.sessionId).toBe(latest.id);
+    expect(previous?.sets).toMatchObject([
+      { setType: "working", amount: 8, loadKg: 60, rir: 2 },
+      { setType: "failure", amount: 6, loadKg: 60, rir: 0 },
+    ]);
+  });
+
+  it("skips an unfinished Session, a Session without the Exercise, and one with only warm-ups", () => {
+    const { api, upper, lower } = setup();
+    const counted = perform(api, upper.id, 1, [{ amount: 8, loadKg: 60 }]);
+    perform(api, lower.id, 2, []);
+    perform(api, upper.id, 3, [{ setType: "warm-up", amount: 10, loadKg: 30 }]);
+    expect(api.getPreviousPerformance(startAt(api, upper.id, 4).id)?.sessionId).toBe(counted.id);
+  });
+
+  it("derives the suggestion from the active Gym Profile and the last Session, afresh on every call", () => {
+    const { api, upper } = setup();
+    const commercial = api.getActiveGymProfile()!;
+    const home = api.createGymProfile(presetSettings("home-dumbbells"));
+    perform(api, upper.id, 1, [
+      { amount: 15, loadKg: 60 },
+      { amount: 15, loadKg: 60 },
+    ]);
+    const bench = startAt(api, upper.id, 3);
+    // Hypertrophy range 6-15: every Hard Set hit 15, so the next barbell load at the bottom of the range.
+    expect(api.getProgressionSuggestion(bench.id)).toEqual({ amount: 6, loadKg: 62.5 });
+    expect(api.getProgressionSuggestion(bench.id)).toEqual({ amount: 6, loadKg: 62.5 });
+    // Nothing is stored: the suggestion follows the profile that is active now, and back again.
+    api.setActiveGymProfile(home.id);
+    expect(api.getProgressionSuggestion(bench.id)).toEqual({ amount: 16, loadKg: 60 });
+    api.setActiveGymProfile(commercial.id);
+    expect(api.getProgressionSuggestion(bench.id)).toEqual({ amount: 6, loadKg: 62.5 });
+    // Nor does asking leave anything behind in the Session: it still has no sets.
+    expect(api.getUnfinishedSession()?.exercises[0].setLogs).toEqual([]);
+  });
+
+  it("changes when a past Session is edited", () => {
+    const { api, upper, db } = setup();
+    perform(api, upper.id, 1, [{ amount: 10, loadKg: 60 }]);
+    const bench = startAt(api, upper.id, 3);
+    expect(api.getProgressionSuggestion(bench.id)).toEqual({ amount: 11, loadKg: 60 });
+    db.update(schema.setLogs).set({ amount: 15 }).run();
+    expect(api.getProgressionSuggestion(bench.id)).toEqual({ amount: 6, loadKg: 62.5 });
+  });
+
+  it("follows the Exercise's equipment and the active Gym Profile's increments", () => {
+    const { api, upper } = setup();
+    const home = api.createGymProfile(presetSettings("home-dumbbells"));
+    perform(api, upper.id, 1, [{ amount: 15, loadKg: 60 }]);
+    api.setActiveGymProfile(home.id);
+    // Bench Press is a barbell Exercise and the home profile has no barbell: no heavier load, so one more rep.
+    expect(api.getProgressionSuggestion(startAt(api, upper.id, 3).id)).toEqual({ amount: 16, loadKg: 60 });
+  });
+
+  it("is none for an Exercise added freestyle's first time, and uses no top of range afterwards", () => {
+    const { api } = setup();
+    vi.setSystemTime(new Date(2026, 0, 1));
+    const first = api.startSession();
+    const added = api.addSessionExercise(first.id, "Bench_Press");
+    expect(api.getProgressionSuggestion(added.id)).toBeNull();
+    api.recordSetLog(added.id, { setType: "working", amount: 15, loadKg: 60, rir: null });
+    api.finishSession(first.id);
+    vi.setSystemTime(new Date(2026, 0, 3));
+    const second = api.startSession();
+    expect(api.getProgressionSuggestion(api.addSessionExercise(second.id, "Bench_Press").id)).toEqual({ amount: 16, loadKg: 60 });
+  });
+
+  describe("after an Exercise's Load Type is corrected", () => {
+    const LOAD_TYPES = ["external", "bodyweight", "assisted", "time", "distance"] as const;
+    type Sample = { amount: number; loadKg: number | null };
+    // What a set of each Load Type looks like, once as the history to reuse and once as the history that must not be reused.
+    const compatible: Record<LoadType, Sample> = {
+      external: { amount: 10, loadKg: 60 },
+      bodyweight: { amount: 10, loadKg: null },
+      assisted: { amount: 10, loadKg: 30 },
+      time: { amount: 40, loadKg: null },
+      distance: { amount: 5, loadKg: null },
+    };
+    const incompatible: Record<LoadType, Sample> = {
+      external: { amount: 20, loadKg: 99 },
+      bodyweight: { amount: 21, loadKg: 7 },
+      assisted: { amount: 22, loadKg: 55 },
+      time: { amount: 90, loadKg: 8 },
+      distance: { amount: 7, loadKg: null },
+    };
+    // Freestyle adds have no top of the range: one more rep or five more seconds at the same load, none for distance.
+    const suggestionFor: Record<LoadType, { amount: number; loadKg: number | null } | null> = {
+      external: { amount: 11, loadKg: 60 },
+      bodyweight: { amount: 11, loadKg: null },
+      assisted: { amount: 11, loadKg: 30 },
+      time: { amount: 45, loadKg: null },
+      distance: null,
+    };
+    const pairs = LOAD_TYPES.flatMap((from) => LOAD_TYPES.filter((to) => to !== from).map((to) => [from, to] as const));
+
+    const custom = (
+      api: ReturnType<typeof createAppDataApi>,
+      loadType: LoadType,
+      requiredEquipment: string[] = [],
+      equipment: string | null = null,
+    ) =>
+      api.createCustomExercise({
+        name: "Mover",
+        movementPattern: "isolation",
+        primaryMuscles: ["chest"],
+        secondaryMuscles: [],
+        equipment,
+        requiredEquipment,
+        loadType,
+        unilateral: false,
+        notes: "",
+        photoUri: null,
+      });
+    const correct = (api: ReturnType<typeof createAppDataApi>, id: string, changes: Partial<ExerciseMetadata>) =>
+      api.updateExercise(id, { ...metadataOf(api.getExercise(id)!), ...changes });
+    /** A finished freestyle Session on `day` in which the Exercise, as it is now, is performed with `sets`. */
+    const performFreestyle = (api: ReturnType<typeof createAppDataApi>, exerciseId: string, day: number, sets: Sample[]) => {
+      vi.setSystemTime(new Date(2026, 0, day));
+      const session = api.startSession();
+      const added = api.addSessionExercise(session.id, exerciseId);
+      for (const { amount, loadKg } of sets) api.recordSetLog(added.id, { setType: "working", amount, loadKg, rir: null });
+      api.finishSession(session.id);
+      return session;
+    };
+    const next = (api: ReturnType<typeof createAppDataApi>, exerciseId: string, day: number) => {
+      vi.setSystemTime(new Date(2026, 0, day));
+      return api.addSessionExercise(api.startSession().id, exerciseId);
+    };
+
+    it.each(pairs)("%s corrected to %s: the history is still shown as it was recorded, but suggests nothing", (from, to) => {
+      const { api } = setup();
+      const mover = custom(api, from);
+      performFreestyle(api, mover.id, 1, [compatible[from]]);
+      correct(api, mover.id, { loadType: to });
+      const added = next(api, mover.id, 3);
+      expect(added.loadType).toBe(to);
+      expect(api.getPreviousPerformance(added.id)?.sets).toMatchObject([
+        { ...compatible[from], measure: measureFor(from), loadType: from },
+      ]);
+      expect(api.getProgressionSuggestion(added.id)).toBeNull();
+    });
+
+    it.each(pairs)(
+      "%s corrected to %s: the suggestion comes from the latest Session of the new Load Type, shown history from the latest of any",
+      (from, to) => {
+        const { api } = setup();
+        const mover = custom(api, to);
+        performFreestyle(api, mover.id, 1, [compatible[to]]);
+        correct(api, mover.id, { loadType: from });
+        performFreestyle(api, mover.id, 2, [incompatible[from]]);
+        correct(api, mover.id, { loadType: to });
+        const added = next(api, mover.id, 3);
+        expect(api.getPreviousPerformance(added.id)?.sets).toMatchObject([{ ...incompatible[from], loadType: from }]);
+        expect(api.getProgressionSuggestion(added.id)).toEqual(suggestionFor[to]);
+      },
+    );
+
+    it("skips a newer Session of another Load Type for the suggestion however many there are, to the one before", () => {
+      const { api } = setup();
+      const mover = custom(api, "external");
+      performFreestyle(api, mover.id, 1, [compatible.external]);
+      correct(api, mover.id, { loadType: "assisted" });
+      performFreestyle(api, mover.id, 2, [incompatible.assisted]);
+      correct(api, mover.id, { loadType: "time" });
+      performFreestyle(api, mover.id, 3, [incompatible.time]);
+      correct(api, mover.id, { loadType: "external" });
+      expect(api.getProgressionSuggestion(next(api, mover.id, 4).id)).toEqual({ amount: 11, loadKg: 60 });
+    });
+
+    it("keeps using a Session's own Load Type for its sets: a Session of the new Load Type counts from the day it was performed", () => {
+      const { api } = setup();
+      const mover = custom(api, "external");
+      performFreestyle(api, mover.id, 1, [compatible.external]);
+      correct(api, mover.id, { loadType: "assisted" });
+      performFreestyle(api, mover.id, 2, [compatible.assisted]);
+      const added = next(api, mover.id, 3);
+      expect(api.getProgressionSuggestion(added.id)).toEqual({ amount: 11, loadKg: 30 });
+      expect(api.getPreviousPerformance(added.id)?.sets).toMatchObject([{ loadKg: 30, loadType: "assisted" }]);
+    });
+  });
+
+  describe("every row of the Exercise in the previous Session", () => {
+    const sets = (
+      api: ReturnType<typeof createAppDataApi>,
+      sessionExerciseId: string,
+      amounts: number[],
+      setType: (typeof SET_TYPES)[number] = "working",
+    ) => {
+      for (const amount of amounts) api.recordSetLog(sessionExerciseId, { setType, amount, loadKg: 60, rir: null });
+    };
+    const benchRows = (session: { exercises: { id: string; exerciseId: string }[] }) =>
+      session.exercises.filter((e) => e.exerciseId === "Bench_Press");
+
+    it("reads the Hard Sets of repeated and duplicated template slots' rows in slot order", () => {
+      const { api, upper } = setup();
+      const added = api.addExerciseSlot(upper.id, "Bench_Press");
+      api.duplicateExerciseSlot(added.id);
+      vi.setSystemTime(new Date(2026, 0, 1));
+      const first = api.startSession({ workoutTemplateId: upper.id });
+      const rows = benchRows(first);
+      expect(rows).toHaveLength(3);
+      sets(api, rows[0].id, [10, 9]);
+      sets(api, rows[1].id, [8]);
+      sets(api, rows[2].id, [7]);
+      api.finishSession(first.id);
+      vi.setSystemTime(new Date(2026, 0, 3));
+      const target = benchRows(api.startSession({ workoutTemplateId: upper.id }))[0];
+      expect(api.getPreviousPerformance(target.id)?.sets.map((s) => s.amount)).toEqual([10, 9, 8, 7]);
+      // The fewest managed was 7, not 9: one more rep, not a load increase.
+      expect(api.getProgressionSuggestion(target.id)).toEqual({ amount: 8, loadKg: 60 });
+    });
+
+    it("reads a freestyle Session's repeated adds, two and three of them", () => {
+      const { api } = setup();
+      for (const adds of [2, 3]) {
+        vi.setSystemTime(new Date(2026, 0, 10 * adds));
+        const session = api.startSession();
+        const rows = Array.from({ length: adds }, () => api.addSessionExercise(session.id, "Bench_Press"));
+        for (const [i, row] of rows.entries()) sets(api, row.id, [10 - i]);
+        api.finishSession(session.id);
+        vi.setSystemTime(new Date(2026, 0, 10 * adds + 2));
+        const later = api.startSession();
+        const target = api.addSessionExercise(later.id, "Bench_Press");
+        expect(api.getPreviousPerformance(target.id)?.sets.map((s) => s.amount)).toEqual(rows.map((_, i) => 10 - i));
+        expect(api.getProgressionSuggestion(target.id)).toEqual({ amount: 10 - (adds - 1) + 1, loadKg: 60 });
+        api.discardSession(later.id);
+      }
+    });
+
+    it("reads a template row and mid-Session adds of the same Exercise together, and skips a row of only warm-ups", () => {
+      const { api, upper } = setup();
+      vi.setSystemTime(new Date(2026, 0, 1));
+      const first = api.startSession({ workoutTemplateId: upper.id });
+      sets(api, benchRows(first)[0].id, [10], "warm-up");
+      const added = api.addSessionExercise(first.id, "Bench_Press");
+      const addedAgain = api.addSessionExercise(first.id, "Bench_Press");
+      sets(api, added.id, [9]);
+      sets(api, addedAgain.id, [7], "failure");
+      api.finishSession(first.id);
+      vi.setSystemTime(new Date(2026, 0, 3));
+      const target = benchRows(api.startSession({ workoutTemplateId: upper.id }))[0];
+      expect(api.getPreviousPerformance(target.id)?.sets.map((s) => [s.setType, s.amount])).toEqual([
+        ["working", 9],
+        ["failure", 7],
+      ]);
+      expect(api.getProgressionSuggestion(target.id)).toEqual({ amount: 8, loadKg: 60 });
+    });
+
+    it("picks the previous Session first, then reads all its rows: an older Session's rows are not mixed into a newer one's", () => {
+      const { api } = setup();
+      vi.setSystemTime(new Date(2026, 0, 1));
+      const older = api.startSession();
+      sets(api, api.addSessionExercise(older.id, "Bench_Press").id, [12]);
+      sets(api, api.addSessionExercise(older.id, "Bench_Press").id, [3]);
+      api.finishSession(older.id);
+      vi.setSystemTime(new Date(2026, 0, 2));
+      const newer = api.startSession();
+      sets(api, api.addSessionExercise(newer.id, "Bench_Press").id, [9]);
+      api.finishSession(newer.id);
+      vi.setSystemTime(new Date(2026, 0, 3));
+      const target = api.addSessionExercise(api.startSession().id, "Bench_Press");
+      expect(api.getPreviousPerformance(target.id)).toMatchObject({ sessionId: newer.id, sets: [{ amount: 9 }] });
+    });
+
+    it("gives the same sets in the same order however many times it is asked, whatever order the rows were added in", () => {
+      const { api } = setup();
+      vi.setSystemTime(new Date(2026, 0, 1));
+      const session = api.startSession();
+      for (const amounts of [[10], [9, 8], [7]]) sets(api, api.addSessionExercise(session.id, "Bench_Press").id, amounts);
+      api.finishSession(session.id);
+      vi.setSystemTime(new Date(2026, 0, 3));
+      const target = api.addSessionExercise(api.startSession().id, "Bench_Press");
+      for (let i = 0; i < 5; i++) expect(api.getPreviousPerformance(target.id)?.sets.map((s) => s.amount)).toEqual([10, 9, 8, 7]);
+    });
+
+    it("counts only the rows of the Load Type being progressed when the Session held rows of two", () => {
+      const { api } = setup();
+      const mover = api.createCustomExercise({
+        name: "Mover",
+        movementPattern: "isolation",
+        primaryMuscles: ["chest"],
+        secondaryMuscles: [],
+        equipment: null,
+        requiredEquipment: [],
+        loadType: "external",
+        unilateral: false,
+        notes: "",
+        photoUri: null,
+      });
+      vi.setSystemTime(new Date(2026, 0, 1));
+      const session = api.startSession();
+      const asExternal = api.addSessionExercise(session.id, mover.id);
+      sets(api, asExternal.id, [10]);
+      api.updateExercise(mover.id, { ...metadataOf(api.getExercise(mover.id)!), loadType: "assisted" });
+      const asAssisted = api.addSessionExercise(session.id, mover.id);
+      api.recordSetLog(asAssisted.id, { setType: "working", amount: 4, loadKg: 20, rir: null });
+      api.finishSession(session.id);
+      vi.setSystemTime(new Date(2026, 0, 3));
+      const target = api.addSessionExercise(api.startSession().id, mover.id);
+      expect(api.getPreviousPerformance(target.id)?.sets).toMatchObject([
+        { amount: 10, loadKg: 60, loadType: "external" },
+        { amount: 4, loadKg: 20, loadType: "assisted" },
+      ]);
+      expect(api.getProgressionSuggestion(target.id)).toEqual({ amount: 5, loadKg: 20 });
+    });
+  });
+
+  describe("the load source follows the Exercise's effective requirement", () => {
+    const customRequiring = (api: ReturnType<typeof createAppDataApi>, equipment: string | null, requiredEquipment: string[]) =>
+      api.createCustomExercise({
+        name: "Mover",
+        movementPattern: "isolation",
+        primaryMuscles: ["chest"],
+        secondaryMuscles: [],
+        equipment,
+        requiredEquipment,
+        loadType: "external",
+        unilateral: false,
+        notes: "",
+        photoUri: null,
+      });
+    /** Hypertrophy range 6-15: the Exercise's slot is performed at 31 kg for 15 reps, twice, then the next Session's suggestion read. */
+    let day = 1;
+    const suggestionAfterTopHit = (api: ReturnType<typeof createAppDataApi>, templateId: string, exerciseId: string) => {
+      vi.setSystemTime(new Date(2026, 0, day++));
+      const session = api.startSession({ workoutTemplateId: templateId });
+      const row = session.exercises.find((e) => e.exerciseId === exerciseId)!;
+      for (let i = 0; i < 2; i++) api.recordSetLog(row.id, { setType: "working", amount: 15, loadKg: 31, rir: null });
+      api.finishSession(session.id);
+      vi.setSystemTime(new Date(2026, 0, day++));
+      const later = api.startSession({ workoutTemplateId: templateId });
+      const suggestion = api.getProgressionSuggestion(later.exercises.find((e) => e.exerciseId === exerciseId)!.id);
+      api.discardSession(later.id);
+      return suggestion;
+    };
+    // The commercial profile: a 20 kg bar with plates, dumbbells to 50 kg in 2.5 kg steps, a 5 kg machine stack.
+    const plates = { amount: 6, loadKg: 32.5 };
+    const dumbbells = { amount: 6, loadKg: 32.5 };
+    const stack = { amount: 6, loadKg: 35 };
+    const keeps = { amount: 16, loadKg: 31 };
+
+    it.each<[string | null, string[], { amount: number; loadKg: number }]>([
+      // listed under, required
+      ["barbell", ["e-z curl bar"], keeps],
+      ["cable", ["barbell"], plates],
+      ["other", ["barbell", "other"], plates],
+      ["e-z curl bar", ["barbell", "e-z curl bar", "other"], plates],
+      ["dumbbell", ["machine"], stack],
+      ["machine", ["dumbbell"], dumbbells],
+      ["kettlebells", ["dumbbell"], dumbbells],
+      ["barbell", ["cable"], keeps],
+      ["dumbbell", ["kettlebells"], keeps],
+      ["barbell", ["barbell", "dumbbell"], keeps],
+      [null, ["barbell"], plates],
+      ["barbell", [], keeps],
+    ])("a Custom Exercise listed under %s that requires %j", (listed, required, expected) => {
+      const { api, upper } = setup();
+      const mover = customRequiring(api, listed, required);
+      api.addExerciseSlot(upper.id, mover.id);
+      expect(suggestionAfterTopHit(api, upper.id, mover.id)).toEqual(expected);
+    });
+
+    it("follows an edit to a bundled Exercise's requirement, and not one to what it is listed under", () => {
+      const { api, upper } = setup();
+      // Bench Press is listed under, and requires, the barbell.
+      expect(suggestionAfterTopHit(api, upper.id, "Bench_Press")).toEqual(plates);
+      const bench = api.getExercise("Bench_Press")!;
+      api.updateExercise("Bench_Press", { ...metadataOf(bench), equipment: "cable" });
+      expect(suggestionAfterTopHit(api, upper.id, "Bench_Press")).toEqual(plates);
+      api.updateExercise("Bench_Press", { ...metadataOf(bench), requiredEquipment: ["cable"] });
+      expect(suggestionAfterTopHit(api, upper.id, "Bench_Press")).toEqual(keeps);
+      api.updateExercise("Bench_Press", { ...metadataOf(bench), requiredEquipment: ["machine"] });
+      expect(suggestionAfterTopHit(api, upper.id, "Bench_Press")).toEqual(stack);
+    });
+
+    it("follows an edit to a Custom Exercise's requirement after it was performed", () => {
+      const { api, upper } = setup();
+      const mover = customRequiring(api, "cable", ["cable"]);
+      api.addExerciseSlot(upper.id, mover.id);
+      expect(suggestionAfterTopHit(api, upper.id, mover.id)).toEqual(keeps);
+      api.updateExercise(mover.id, { ...metadataOf(api.getExercise(mover.id)!), requiredEquipment: ["dumbbell"] });
+      vi.setSystemTime(new Date(2026, 0, day++));
+      const later = api.startSession({ workoutTemplateId: upper.id });
+      expect(api.getProgressionSuggestion(later.exercises.find((e) => e.exerciseId === mover.id)!.id)).toEqual(dumbbells);
+    });
+  });
+
+  it("rejects an unknown Session Exercise", () => {
+    const { api } = setup();
+    expect(() => api.getPreviousPerformance("nope")).toThrow(/no Session Exercise/);
+    expect(() => api.getProgressionSuggestion("nope")).toThrow(/no Session Exercise/);
   });
 });
 

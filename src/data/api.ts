@@ -448,6 +448,7 @@ export function createAppDataApi(
   };
   const sessions = createSessionApi(db, {
     exercises: allExercises,
+    activeGymProfile: getActiveGymProfile,
     workoutTemplate: (id) => ({ name: findWorkoutTemplate(id).name, slots: toExerciseSlots(exerciseSlotRows(id)) }),
     setActiveGymProfile,
     exerciseSlotExists: (slotId) =>

@@ -70,6 +70,7 @@ describe("migrations", () => {
 
     migrateToLatest(db);
 
+    // internals-ok: a migration test checks that a populated table survives; the data API exposes no `seed` table
     expect(db.all(sql`SELECT id, name FROM seed`)).toEqual([{ id: 1, name: "bench press" }]);
     const api = createAppDataApi(db);
     expect(api.getWeightUnit()).toBeNull();

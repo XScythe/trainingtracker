@@ -2,7 +2,7 @@ import { Text, TextInput, View } from "react-native";
 import type { ExerciseSlot, SetPrescriptionInput } from "../data/api";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
-import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
+import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, type WeightUnit } from "../domain/units";
 import { Action } from "./Action";
 
 export const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "s", km: "km" };
@@ -28,10 +28,16 @@ export const restText = (seconds: number) => `${Math.floor(seconds / 60)}:${Stri
 
 /**
  * One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2:30 · 60 kg". Without
- * `showRest` (a slot of a Superset before its last), the rest is left out: none follows the slot.
+ * `showRest` (a slot of a Superset before its last), the rest is left out: none follows the slot. A distance
+ * range is in km as stored, as the Set Prescription form takes it, unless `distancesFor` names the weight unit
+ * whose distance unit the user reads, as a live Session does.
  */
-export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest = true): string {
-  const parts = [`${slot.sets} × ${slot.min}–${slot.max} ${MEASURE_LABEL[slot.measure]}`];
+export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest = true, distancesFor?: WeightUnit): string {
+  const range =
+    slot.measure === "km" && distancesFor
+      ? `${formatDistanceAmount(slot.min, distancesFor)}–${formatDistanceAmount(slot.max, distancesFor)} ${distanceUnitFor(distancesFor)}`
+      : `${slot.min}–${slot.max} ${MEASURE_LABEL[slot.measure]}`;
+  const parts = [`${slot.sets} × ${range}`];
   if (slot.rir !== null) parts.push(`RIR ${slot.rir}`);
   if (showRest) parts.push(`rest ${restText(slot.restSeconds)}`);
   if (slot.loadKg !== null) parts.push(`${LOAD_SIGN[loadTypeOf(slot)] ?? ""}${formatWeight(slot.loadKg, unit)} ${unit}`);

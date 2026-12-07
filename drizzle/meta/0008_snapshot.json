@@ -1,9 +1,98 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "008e99f2-35d7-4142-9d62-5e269190a257",
+  "id": "33831759-23b8-4c2d-9e72-2543f17f518f",
   "prevId": "bf676890-d87a-463c-b809-698e1771c9a4",
   "tables": {
+    "cardio_logs": {
+      "name": "cardio_logs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "exercise_id": {
+          "name": "exercise_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "duration_seconds": {
+          "name": "duration_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "distance_km": {
+          "name": "distance_km",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "intensity": {
+          "name": "intensity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "cardio_logs_session": {
+          "name": "cardio_logs_session",
+          "columns": [
+            "session_id",
+            "position"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "cardio_logs_session_id_sessions_id_fk": {
+          "name": "cardio_logs_session_id_sessions_id_fk",
+          "tableFrom": "cardio_logs",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "custom_exercises": {
       "name": "custom_exercises",
       "columns": {
@@ -426,6 +515,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "unilateral": {
+          "name": "unilateral",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "superset_id": {
           "name": "superset_id",
           "type": "text",
@@ -523,13 +619,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "rest_ends_at": {
-          "name": "rest_ends_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -613,6 +702,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "side": {
+          "name": "side",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "recorded_at": {
           "name": "recorded_at",
           "type": "integer",
@@ -663,13 +759,6 @@
         "weight_unit": {
           "name": "weight_unit",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "default_rest_seconds": {
-          "name": "default_rest_seconds",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
