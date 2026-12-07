@@ -6,7 +6,9 @@
     "scheme": "trainingtracker",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "plugins": ["expo-router"],
-    "android": { "package": "app.trainingtracker" }
+    "plugins": ["expo-router", "expo-font", "expo-splash-screen"],
+    "android": {
+      "package": "app.trainingtracker"
+    }
   }
 }

@@ -1,0 +1,211 @@
+# Style guide
+
+The look of TrainingTracker: dark, bold, athletic. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors.
+
+## Theme
+
+Dark only. `app.json` sets `userInterfaceStyle: "dark"`, light status bar and navigation bar buttons, and a `bg` splash screen. There is no light theme and no `dark:` variant.
+
+## Color
+
+### Color tokens
+
+The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a value instead of a class, import `colors` from `src/theme`.
+
+| Token            | Value     | Use                                                           |
+| ---------------- | --------- | ------------------------------------------------------------- |
+| `bg`             | `#0B0D10` | Screen background                                             |
+| `surface`        | `#15181D` | Cards, navigation header                                      |
+| `surface-raised` | `#1E2228` | Controls on a card: secondary buttons, fields, steppers       |
+| `border`         | `#2A2F37` | Dividers and outlines                                         |
+| `text`           | `#F4F6F8` | Primary text; fill of a selected Chip                         |
+| `text-muted`     | `#9AA3AE` | Labels, secondary text, previous performance                  |
+| `text-subtle`    | `#6B7480` | Large or disabled text only                                   |
+| `accent`         | `#C6F432` | The one primary action per screen, Personal Records, progress |
+| `on-accent`      | `#0B0D10` | Text and icons on `accent`                                    |
+| `danger`         | `#FF5A5F` | Destructive actions and errors                                |
+| `warning`        | `#FFB020` | Something needs attention, e.g. an unfinished Session         |
+| `info`           | `#5AB0FF` | Neutral information                                           |
+
+`accent` marks the one primary action per screen, Personal Records and progress. It is never decoration: not for links, selection or headings.
+
+### Allowed text and background pairs
+
+Every pair meets WCAG AA: 4.5:1 for body text, 3:1 for large text. `src/theme/theme.test.ts` reads this table and computes each ratio, so a new pair goes here first. "large" means `heading` size and up in the display font.
+
+| Text          | Background                        | Sizes |
+| ------------- | --------------------------------- | ----- |
+| `text`        | `bg`, `surface`, `surface-raised` | any   |
+| `text-muted`  | `bg`, `surface`, `surface-raised` | any   |
+| `text-subtle` | `bg`, `surface`, `surface-raised` | large |
+| `accent`      | `bg`, `surface`, `surface-raised` | any   |
+| `danger`      | `bg`, `surface`, `surface-raised` | any   |
+| `warning`     | `bg`, `surface`, `surface-raised` | any   |
+| `info`        | `bg`, `surface`, `surface-raised` | any   |
+| `on-accent`   | `accent`                          | any   |
+| `bg`          | `text`                            | any   |
+
+## Type
+
+Barlow Condensed (bold, tabular figures) for numbers and titles; Inter for body text. Both come from `@expo-google-fonts` and the root layout loads them before the first screen renders (`src/theme/fonts.ts`). Pick a family by class, never with `font-bold`: Android would fake the weight.
+
+| Class          | Family                |
+| -------------- | --------------------- |
+| `font-display` | Barlow Condensed Bold |
+| `font-body`    | Inter Regular         |
+| `font-strong`  | Inter Semi Bold       |
+
+| Size           | dp  | Use                             |
+| -------------- | --- | ------------------------------- |
+| `text-display` | 56  | Load and reps in a live Session |
+| `text-title`   | 28  | Screen titles, key numbers      |
+| `text-heading` | 20  | Section and card headings       |
+| `text-body`    | 16  | Everything read                 |
+| `text-caption` | 13  | Labels and metadata             |
+
+## Layout
+
+- 4-point spacing grid: Tailwind's spacing scale, where `1` is 4 dp (`metro.config.js` sets a 16 dp rem).
+- Cards: 12 radius (`rounded-card`) on `surface`.
+- Pills are fully rounded (`rounded-full`).
+- Touch targets are at least 48 dp (`TOUCH_TARGET`).
+- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`.
+
+## Feedback
+
+A light haptic impact (`expo-haptics`) on primary actions, such as logging a set. `Button variant="primary"` does it; don't call haptics from screens. No decorative animation.
+
+## Icons
+
+One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it.
+
+## Primitives
+
+All in `src/components/ui/`. Screens compose them; a screen that needs something they cannot do changes the primitive and this guide, rather than styling its own copy.
+
+### Screen
+
+The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Pass `scroll={false}` when the content scrolls itself (a `FlatList`), and `topInset` when there is no navigation header.
+
+```tsx
+// Do: the primary action in the footer.
+<Screen footer={<Button label="Start Session" onPress={start} />}>…</Screen>
+
+// Don't: a hand-made page, with the action somewhere in the middle.
+<ScrollView className="flex-1 bg-bg">…<Button label="Start Session" onPress={start} />…</ScrollView>
+```
+
+### Card
+
+Groups what belongs together on `surface`, with the 12 radius.
+
+```tsx
+// Do: one card per thing.
+<Card><SectionHeader title="Next Up" /><Text className="font-body text-body text-text">Upper A</Text></Card>
+
+// Don't: cards inside cards, or a card around the whole screen.
+<Card><Card>…</Card></Card>
+```
+
+### Button
+
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A".
+
+```tsx
+// Do
+<Button variant="primary" label="Record set" name={exercise.name} onPress={record} />
+<Button variant="danger" label="Discard Session" name={title} onPress={discard} />
+
+// Don't: two primary actions competing, or a Pressable styled by hand.
+<Button variant="primary" label="Save" onPress={save} /><Button variant="primary" label="Cancel" onPress={cancel} />
+```
+
+### NumberDisplay
+
+A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for load and reps in a live Session, `size="title"` for summaries; `highlight` paints it `accent` for a Personal Record or progress.
+
+```tsx
+// Do
+<NumberDisplay label="Load" value="100" unit="kg" />
+
+// Don't: highlight an ordinary number, or set a number in body text.
+<NumberDisplay label="Load" value="100" highlight />
+```
+
+### TextField
+
+A labelled single-line or multi-line text input. The label is its accessible name; `error` shows below it. Takes `TextInput`'s props.
+
+```tsx
+// Do
+<TextField label="Program name" value={name} onChangeText={setName} error={problem} />
+
+// Don't: a placeholder as the only label.
+<TextInput placeholder="Program name" />
+```
+
+### NumberField
+
+A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty.
+
+```tsx
+// Do: the step the Gym Profile can actually load.
+<NumberField label="Load (kg)" value={loadKg} onChange={setLoadKg} min={0} max={500} step={2.5} />
+
+// Don't: a TextField with a numeric keyboard for a stepped value.
+<TextField label="Reps" keyboardType="number-pad" value={reps} onChangeText={setReps} />
+```
+
+### ListRow
+
+One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button.
+
+```tsx
+// Do
+<ListRow icon="dumbbell" title="Back Squat" subtitle="Barbell · Quadriceps" onPress={open} />
+
+// Don't: a small "Open" link inside a row that does nothing itself.
+<ListRow title="Back Squat" trailing={<Button label="Open" onPress={open} />} />
+```
+
+### Chip
+
+A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`.
+
+```tsx
+// Do
+{
+  SET_TYPES.map((type) => <Chip key={type} label={type} selected={type === setType} onPress={() => setSetType(type)} />);
+}
+
+// Don't: a Chip as an action.
+<Chip label="Delete" selected={false} onPress={remove} />;
+```
+
+### SectionHeader
+
+The heading of a section of a screen or card, with an optional action beside it.
+
+```tsx
+// Do
+<SectionHeader title="Workout Templates" action={<Button label="Add" onPress={add} />} />
+
+// Don't: a bold body Text as a heading.
+<Text className="font-strong text-body">Workout Templates</Text>
+```
+
+### EmptyState
+
+What a list or screen shows when it has nothing: what is missing and, when there is one, the action that fixes it.
+
+```tsx
+// Do
+<EmptyState icon="calendar-blank" title="No Programs yet" action={<Button label="New Program" onPress={create} />} />
+
+// Don't: a blank screen, or a lone grey sentence.
+<Text className="font-body text-text-muted">Nothing here.</Text>
+```
+
+## Screens not yet restyled
+
+Screens built before this guide still use raw palette classes. They are listed in `src/theme/raw-palette-allowlist.json`, and the temporary block at the end of `global.css` draws their classes in token colors so they work on the dark theme. A restyle removes its files from the allowlist; the ticket that empties it deletes the `global.css` block. Never add a file to the allowlist or a class to that block.
