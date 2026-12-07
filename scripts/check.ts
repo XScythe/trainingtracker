@@ -104,8 +104,17 @@ const OUTSIDE_BUNDLE = /^(factory\/|docs\/|\.github\/|\.maestro\/|\.claude\/)|\.
 export const bundleNeeded = (files: string[], env: Record<string, string | undefined> = process.env): boolean =>
   env.GITHUB_REF === "refs/heads/main" || files.length === 0 || !files.every((f) => OUTSIDE_BUNDLE.test(f));
 
-const fullChecksFor = (files: string[] | null): Check[] =>
-  files === null || bundleNeeded(files) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
+// The screen tests cost about 250 CPU-seconds in full. On this shared host the full check runs only the ones the
+// branch's changes reach, without the coverage gates; CI runs all of them with coverage.
+const affectedJest: Check = {
+  name: "jest",
+  command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
+};
+
+export const fullChecksFor = (files: string[] | null, env: Record<string, string | undefined> = process.env): Check[] => {
+  const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
+  return env.CI === "true" ? checks : checks.map((c) => (c.name === "jest" ? affectedJest : c));
+};
 
 export const quickChecks = (files: string[]): Check[] => {
   const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
@@ -121,10 +130,7 @@ export const quickChecks = (files: string[]): Check[] => {
     name: "vitest",
     command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
   });
-  checks.push({
-    name: "jest",
-    command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
-  });
+  checks.push(affectedJest);
   checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
   // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.
   if (lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))

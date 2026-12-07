@@ -3,7 +3,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { bundleNeeded, checkEnv, factoryTests, missingInstall, nameStatusPaths, queueCommand, queueLocks } from "../../scripts/check";
+import {
+  bundleNeeded,
+  checkEnv,
+  factoryTests,
+  fullChecksFor,
+  missingInstall,
+  nameStatusPaths,
+  queueCommand,
+  queueLocks,
+} from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -321,6 +330,19 @@ describe("factoryTests", () => {
   });
   test("docs, the factory README and app code run none", () => {
     expect(factoryTests(["factory/README.md", "src/domain/units.ts", "docs/x.md"], tests)).toEqual([]);
+  });
+});
+
+describe("fullChecksFor jest", () => {
+  const jest = (env: Record<string, string>) =>
+    fullChecksFor(["app/index.tsx"], env)
+      .find((c) => c.name === "jest")
+      ?.command.join(" ");
+  test("CI runs every screen test with coverage", () => {
+    expect(jest({ CI: "true" })).toBe("bun run jest --coverage");
+  });
+  test("a local full check runs only the screen tests the changes reach", () => {
+    expect(jest({})).toBe("bun run jest --changedSince=origin/main --passWithNoTests");
   });
 });
 
