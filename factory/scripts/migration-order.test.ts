@@ -13,7 +13,9 @@ describe("migrationOrderProblems", () => {
   test("two branches that took the same number: the one merged second must regenerate", () => {
     const problems = migrationOrderProblems(main, journal("0000_a", "0001_b", "0002_rest_timer"));
     expect(problems[0]).toBe("migration 2 is 0002_session_plan_changes on main but 0002_rest_timer here");
-    expect(problems.at(-1)).toContain("bun run drizzle-kit generate");
+    expect(problems.at(-1)).toContain("bun scripts/migration-recovery.ts plan");
+    expect(problems.at(-1)).toContain("carried forward");
+    expect(problems.at(-1)).not.toContain("delete this branch");
   });
 
   test("a branch behind main that adds a migration of its own is told to merge main and regenerate it", () => {

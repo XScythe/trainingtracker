@@ -26,8 +26,10 @@ export function migrationOrderProblems(main: Journal, branch: Journal): string[]
   }
   if (problems.length > 0)
     problems.push(
-      `Merge origin/main, delete this branch's own migrations (${own.map((e) => e.tag).join(", ")}: their .sql files, ` +
-        "snapshots and journal entries), then regenerate them with `bun run drizzle-kit generate` so they come after main's.",
+      `Merge origin/main, then recover this branch's own migrations (${own.map((e) => e.tag).join(", ")}) with ` +
+        "`bun scripts/migration-recovery.ts plan`, `reset`, `bun run drizzle-kit generate`, `verify`: main's drizzle/ stays " +
+        "whole (the numbered snapshot, journal and migrations.js are main's), and every statement of the branch's SQL " +
+        "that Drizzle did not regenerate (a backfill, an index, a trigger) is carried forward and tried on a populated database.",
     );
   return problems;
 }
