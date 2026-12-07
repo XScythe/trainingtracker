@@ -2,7 +2,12 @@ import { Text, TextInput, View, type TextInputProps } from "react-native";
 import { colors, TOUCH_TARGET } from "../../theme";
 
 /** A labelled text input; the label is its accessible name. */
-export function TextField({ label, error, editable = true, ...input }: TextInputProps & { label: string; error?: string }) {
+export function TextField({
+  label,
+  error,
+  editable = true,
+  ...input
+}: Omit<TextInputProps, "style" | "className"> & { label: string; error?: string }) {
   return (
     <View className="gap-1">
       <Text className="font-body text-caption text-text-muted">{label}</Text>
