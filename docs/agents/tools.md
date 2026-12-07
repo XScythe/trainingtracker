@@ -1,0 +1,11 @@
+# Shell tools
+
+Installed on the agent host (`~/.local/bin`). Prefer them over the classic tool in the left column.
+
+| Instead of                  | Use         | Notes                                                                                                                                                                                                                                                                      |
+| --------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grep`                      | `rg`        | **Enforced** by a Claude Code hook (`.claude/hooks/shell-tools.ts`). Same pattern and flags (`-n -i -l -c -v -o -w -F`); extended regex by default; recursive and `.gitignore`-aware without flags. In pipes too: `git log \| rg fix`. List files: `rg --files -g '*.ts'`. |
+| `find` by name              | `fd`        | `fd sessions src` (regex), `fd -e ts -t f`, `fd -g '*.test.ts'`. Skips hidden and `.gitignore`d files unless `-H` / `-I`.                                                                                                                                                  |
+| grep or sed for code shapes | `ast-grep`  | Structural search and rewrite on TypeScript: `ast-grep -p 'useState($A)' -l tsx`, `ast-grep -p 'console.log($$$)' -r '' -U`. Use it to find every instance of a review finding's class.                                                                                    |
+| `du`                        | `dust`      | `dust -d 2 ~/.t3/worktrees` sorts by size; much faster than `du -sh` over many worktrees.                                                                                                                                                                                  |
+| timing by hand              | `hyperfine` | `hyperfine 'bun run typecheck' 'bun run lint'` for repeatable timings with warm-up and variance.                                                                                                                                                                           |

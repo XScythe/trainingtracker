@@ -752,12 +752,52 @@ const guardsClaims = (): Claims => {
   ]);
   const flagged = (file: string) => kindProblems.some((p) => p.startsWith(`${file} `));
 
+  // Test-file probes: each is one staged test file; a probe is caught when a problem names its path. A claim's phrase is the cell text it backs.
+  const internals: [file: string, source: string, phrase: string][] = [
+    ["src/data/a.test.ts", "expect(db.select().from(t));", "`select(…).from(…)`"],
+    ["src/data/b.test.ts", "names(sqlite_master);", "`sqlite_master`"],
+    ["src/data/c.test.ts", "expect(db.all(sql`SELECT id FROM t`));", "`sql` template"],
+    ["src/data/d.test.ts", "expect(db.get(sql.raw('SELECT id FROM t')));", "`sql.raw(…)`"],
+    ["src/data/e.test.ts", "expect(sqlite.getAllSync('SELECT id FROM t'));", "`getAllSync`"],
+    ["tests/f.test.tsx", "const n = e.props.children;", "`x.props.children`"],
+    ["tests/g.test.tsx", "const n = e.props?.children;", "`x.props?.children`"],
+    ["tests/h.test.tsx", 'const n = e.props["children"];', '`x.props["children"]`'],
+    ["tests/i.test.tsx", "const { children } = e.props;", "`const { children } = x.props`"],
+    ["factory/scripts/n/m/j.test.tsx", "expect(run.steps).toEqual([]);", "an expression that reads a name `steps`"],
+    ["src/data/n/m/k.test.ts", "expect(db.select().from(t));", "at any depth"],
+    [
+      "src/data/l.test.ts",
+      "db.run(sql`INSERT INTO a SELECT * FROM seed`);\ndb.get(sql`INSERT INTO a VALUES (1) RETURNING id`);",
+      "`INSERT`, `UPDATE`",
+    ],
+    [
+      "src/data/m.test.ts",
+      "const a = 1; // db.select().from(t)\nconst b = 'SELECT * FROM t';\ntest('sqlite_master', () => {});",
+      "a comment, a test title or a string is never code",
+    ],
+    ["src/data/o.test.ts", "// internals-ok: probe\nexpect(db.select().from(t));", "`// internals-ok: <reason>`"],
+    ["src/data/p.test.ts", "const m = '// internals-ok: probe';\nexpect(db.select().from(t));", "`//` comment"],
+    [
+      "src/data/q.test.ts",
+      "const rows = db.select();\nexpect(await rows.from(t));",
+      "a Drizzle `select(…)` whose `.from(…)` is on another statement",
+    ],
+    ["src/data/r.test.ts", "expect(await db.query.sessions.findMany());", "relational `db.query` reads"],
+    ["src/data/s.test.ts", "const q = build();\nexpect(db.all(q));", "SQL built by a helper before the call"],
+    ["src/data/t.test.ts", "expect(db.get('SELECT id FROM t'));", "a `db.get(…)` with a plain string"],
+    ["tests/u.test.tsx", "const p = e.props;\nuse(p.children);", "`.props.children` read through a renamed variable"],
+  ];
+  const internalsProblems = guardsOver(internals.map(([file, source]) => ({ path: file, text: source, as: "staged" as const })));
+  const internalsFlagged = (file: string) => internalsProblems.some((p) => p.startsWith(`${file}:`));
+  // Phrases whose claim is that the probe is let through (an exemption in the Owns cell), as against the ones the tool does not read.
+  const letThrough = ["`INSERT`, `UPDATE`", "a comment, a test title or a string is never code", "`// internals-ok: <reason>`"];
   const MB = 1_000_000;
   const allowed = ["assets/a.bin", "assets/b.bin"];
   const caught = (files: Placed[], allow: string[] = [], ignore: string[] = []) => guardsOver(files, allow, ignore).length > 0;
   const local = gitleaksScope(false, {}, () => true);
   return merge(
     ...kinds.map(([file, , phrase]) => claim(flagged(file), phrase)),
+    ...internals.map(([file, , phrase]) => claim(letThrough.includes(phrase) ? !internalsFlagged(file) : internalsFlagged(file), phrase)),
     claim(!flagged("docs/tests/fixtures/synthetic-sets.csv") && flagged("docs/fixtures/synthetic-sets.csv"), "anywhere in the path"),
     claim(caught([{ path: "sets.csv", as: "untracked" }]), "untracked files Git does not ignore"),
     claim(caught([{ path: "exports/sets.csv", as: "untracked" }], [], ["exports/"]), "files Git ignores"),

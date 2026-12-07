@@ -2,14 +2,15 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
 import type { Exercise } from "../data/api";
-import type { CardioLog, SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
+import type { CardioLog, PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
 import { formatDuration } from "../domain/cardio-log";
 import type { LoadType } from "../domain/exercise-enrichment";
 import type { GymProfile } from "../domain/gym-profile";
+import { isHardSet } from "../domain/progression";
 import { SET_TYPES, SIDES, setLogProblems, type SetType, type Side } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
 import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
-import { displayToKg, displayToKm, distanceUnitFor, formatDistance, formatWeight, type WeightUnit } from "../domain/units";
+import { displayToKg, displayToKm, distanceUnitFor, formatDistance, formatWeight, kmToDisplay, type WeightUnit } from "../domain/units";
 import { helperTarget } from "../domain/helper-target";
 import { platesApply } from "../domain/plates";
 import { warmUpSets } from "../domain/warm-up";
@@ -39,6 +40,18 @@ function setLogText(log: SetLog, loadType: LoadType, unit: WeightUnit): string {
   parts.push(log.setType);
   if (log.rir !== null) parts.push(`RIR ${log.rir}`);
   return parts.join(" · ");
+}
+
+/**
+ * A previous set as the user reads it beside the one they are doing, e.g. "Previous: 60 kg × 8 reps · RIR 2". It reads as it was
+ * recorded, under the Load Type it was performed with, even when the Exercise's Load Type has been corrected since.
+ */
+function previousSetText(previous: PreviousSet | undefined, unit: WeightUnit): string {
+  if (!previous) return "Previous: —";
+  const parts = [setLogText(previous, previous.loadType, unit).split(" · ")[0]];
+  if (previous.setType !== "working") parts.push(previous.setType);
+  if (previous.rir !== null) parts.push(`RIR ${previous.rir}`);
+  return `Previous: ${parts.join(" · ")}`;
 }
 
 /** A number field; its accessible name adds the Exercise, e.g. "Reps Bench Press", since every Exercise has one. */
@@ -74,9 +87,23 @@ const EMPTY_DRAFT: SetDraft = {
   side: null,
 };
 
+/** The Progression Suggestion's amount as the amount field shows it; a distance is kept in km and typed in the user's unit. */
+const suggestedAmountText = (suggestion: { amount: number } | null, measure: Measure, unit: WeightUnit) =>
+  suggestion === null ? "" : String(measure === "km" ? kmToDisplay(suggestion.amount, unit) : suggestion.amount);
+
+/** The entry a set starts from before anything is typed: the Progression Suggestion's load and amount, else blank. */
+function suggestedDraft(suggestion: { amount: number; loadKg: number | null } | null, measure: Measure, unit: WeightUnit): SetDraft {
+  return {
+    ...EMPTY_DRAFT,
+    load: suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit),
+    amount: suggestedAmountText(suggestion, measure, unit),
+  };
+}
+
 /**
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
- * the next set, which keeps its load, amount and RIR after recording so a repeat set is one tap. Its
+ * the next set, which is pre-filled from the Progression Suggestion and goes back to it after each set is recorded, so each
+ * Working set is one tap; without a suggestion it keeps its load and amount so a repeat set is one tap. Its RIR is kept, and its
  * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
  * The entry is the Session's, kept by Session Exercise, so skipping or moving another Exercise, which
  * can take this one out of a Superset or into a different place in the screen, never clears it.
@@ -102,7 +129,8 @@ function SessionExerciseCard({
   profile: GymProfile | null;
   unit: WeightUnit;
   showRest: boolean;
-  draft: SetDraft;
+  /** The entry as typed so far; absent until the user types, when it starts from the suggestion. */
+  draft?: SetDraft;
   onDraft: (changes: Partial<SetDraft>) => void;
   onRecord: (entry: SetLogEntry) => void;
   /** Swap, skip and move, for an unfinished Session; null when the plan can no longer change. */
@@ -115,11 +143,20 @@ function SessionExerciseCard({
   } | null;
 }) {
   const name = nameOf(exercise);
-  const { load, amount, setType, rir, side } = draft;
+  const api = useAppData();
+  // Derived from history when the Exercise appears, never stored; the previous Sessions cannot change mid-Session.
+  const [previous] = useState<PreviousPerformance | null>(() => api.getPreviousPerformance(exercise.id));
+  const [suggestion] = useState(() => api.getProgressionSuggestion(exercise.id));
+  const suggestedLoad = suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit);
+  const { load, amount, setType, rir, side } = draft ?? suggestedDraft(suggestion, exercise.measure, unit);
+  // Every change writes the whole entry, so a field the user left alone keeps the value it shows, pre-filled or not.
+  const edit = (next: Partial<SetDraft>) => onDraft({ load, amount, setType, rir, side, ...next });
   const [helper, setHelper] = useState<"plates" | "warm-up" | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
   const loadLabel = LOAD_LABEL[exercise.loadType];
-  const loadKg = !loadLabel || load.trim() === "" ? null : displayToKg(Number(load), unit);
+  // An untouched pre-filled load records the kg it was suggested in, not its rounded display.
+  const loadKg =
+    !loadLabel || load.trim() === "" ? null : load === suggestedLoad && suggestion ? suggestion.loadKg : displayToKg(Number(load), unit);
   const typed = amount.trim() === "" ? Number.NaN : Number(amount);
   // Distances are typed in the user's unit and kept in km.
   const entry: SetLogEntry = {
@@ -135,6 +172,10 @@ function SessionExerciseCard({
     exercise.unilateral,
     distanceUnitFor(unit),
   );
+  // Each set lines up with the previous Session's Hard Set at the same position among Hard Sets.
+  const previousHardSets = previous?.sets ?? [];
+  const hardIndex = (i: number) => exercise.setLogs.slice(0, i).filter(isHardSet).length;
+  const hardSetsDone = exercise.setLogs.filter(isHardSet).length;
   // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
   const hasPlates = profile !== null && details !== null && platesApply(profile, details);
   const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
@@ -160,10 +201,22 @@ function SessionExerciseCard({
         </Text>
       )}
       {exercise.setLogs.map((log, i) => (
-        <Text key={log.id} testID="set-log" className="text-base">
-          {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
-        </Text>
+        <View key={log.id} className="flex-row flex-wrap items-baseline">
+          <Text testID="set-log" className="mr-3 text-base">
+            {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+          </Text>
+          {previous && isHardSet(log) && (
+            <Text testID="previous-set" className="text-sm text-gray-600">
+              {previousSetText(previousHardSets[hardIndex(i)], unit)}
+            </Text>
+          )}
+        </View>
       ))}
+      {previous && (
+        <Text testID="previous-set" className="mt-1 text-sm text-gray-600">
+          {previousSetText(previousHardSets[hardSetsDone], unit)}
+        </Text>
+      )}
       <View className="flex-row flex-wrap">
         {details && <Action label="Demo" name={name} onPress={() => setDemoOpen(true)} />}
         {hasPlates && <Action label="Plates" name={name} onPress={() => toggleHelper("plates")} />}
@@ -188,25 +241,25 @@ function SessionExerciseCard({
       )}
       {details && <DemoSheet exercise={details} visible={demoOpen} onClose={() => setDemoOpen(false)} />}
       <View className="flex-row flex-wrap">
-        {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={(text) => onDraft({ load: text })} />}
-        <Field label={amountLabel(exercise.measure, unit)} name={name} value={amount} onChange={(text) => onDraft({ amount: text })} />
+        {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={(text) => edit({ load: text })} />}
+        <Field label={amountLabel(exercise.measure, unit)} name={name} value={amount} onChange={(text) => edit({ amount: text })} />
       </View>
       <View className="mt-2 flex-row flex-wrap">
         {SET_TYPES.map((t) => (
-          <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => onDraft({ setType: t })} />
+          <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => edit({ setType: t })} />
         ))}
       </View>
       {exercise.unilateral && (
         <View className="flex-row flex-wrap">
           {SIDES.map((x) => (
-            <Choice key={x} label={SIDE_LABEL[x]} name={name} checked={side === x} onPress={() => onDraft({ side: x })} />
+            <Choice key={x} label={SIDE_LABEL[x]} name={name} checked={side === x} onPress={() => edit({ side: x })} />
           ))}
         </View>
       )}
       <View className="flex-row flex-wrap">
-        <Choice label="No RIR" name={name} checked={rir === null} onPress={() => onDraft({ rir: null })} />
+        <Choice label="No RIR" name={name} checked={rir === null} onPress={() => edit({ rir: null })} />
         {RIRS.map((r) => (
-          <Choice key={r} label={`RIR ${r}`} name={name} checked={rir === r} onPress={() => onDraft({ rir: r })} />
+          <Choice key={r} label={`RIR ${r}`} name={name} checked={rir === r} onPress={() => edit({ rir: r })} />
         ))}
       </View>
       {amount.trim() !== "" &&
@@ -221,8 +274,13 @@ function SessionExerciseCard({
         disabled={problems.length > 0}
         onPress={() => {
           onRecord(entry);
+          // The next set starts from the suggestion again, whatever this one was changed to (a warm-up's lighter load, a drop set's).
           // A unilateral Exercise's next set is the other side's.
-          onDraft({ setType: "working", ...(side !== null && { side: OTHER_SIDE[side] }) });
+          edit({
+            setType: "working",
+            ...(suggestion ? { load: suggestedLoad, amount: suggestedAmountText(suggestion, exercise.measure, unit) } : {}),
+            ...(side !== null && { side: OTHER_SIDE[side] }),
+          });
         }}
       />
       {changes && (
@@ -300,7 +358,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         profile={profile}
         unit={unit}
         showRest={restAppliesAfter(active, exercise.id)}
-        draft={drafts[exercise.id] ?? EMPTY_DRAFT}
+        draft={drafts[exercise.id]}
         onDraft={(changes) =>
           setDrafts((all) => ({
             ...all,

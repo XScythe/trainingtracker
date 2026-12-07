@@ -2,6 +2,8 @@
 //   live: what T3 itself last reported registering, checked against the link and main's workflow file
 //   lastVerifiedDeploy: deploy.ts's stamp, a record of what was true at its time (a manual relink leaves it behind)
 //   checkout and runs: the root checkout against origin/main, and every open run's version and agent model
+//   host and threads: the machine's load, and every live factory agent thread with its run (or "orphan": T3 resumed
+//   it after its run ended), worktree and process count; implementers counts the live implementer threads vs the cap
 // Any command that fails reports "unknown: <why>" in place of its value, and `verdict` is "ok" only when every part
 // was checked live and agrees. Usage: bun factory/scripts/status.ts [--root <dir>]   (default: the root checkout from
 // factory.json)
@@ -9,6 +11,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CmdResult, DEPLOYED_STAMP, factoryDir, lastRegistered, print, readConfig, runIn, WORKFLOW_LINK } from "./lib";
+import { type HostState, isLiveFactoryThread, processesIn, readHost, type ThreadRow } from "./host";
 import { loadWorkflowFile } from "./workflow-load";
 
 const WORKFLOW = "factory/workflows/trainingtracker-factory.ts";
@@ -18,6 +21,7 @@ type Run = { runId: string; workflow: string; version: number; title: string; st
 type RunDetail = { steps: { kind: string; status: string; threadId: string | null }[] };
 type Cmd = CmdResult;
 const UNKNOWN = "unknown:";
+const ORPHAN = "orphan: its run has ended";
 const failed = (what: string, cmd: Cmd) => `${UNKNOWN} ${what} failed${cmd.err ? `: ${cmd.err.split("\n")[0]}` : ""}`;
 
 /** What T3 runs now, from its own newest registration report, the link, and the versions main's file defines. */
@@ -59,12 +63,20 @@ export function verdict(parts: {
   live: string;
   checkout: { branch: string; clean: boolean | string; behindMain: number | string };
   runs: unknown;
+  host?: HostState | null;
+  threads?: { run: string }[] | string;
+  implementers?: { live: number; cap: number };
 }): string {
   const values = [parts.live, parts.checkout.branch, parts.checkout.clean, parts.checkout.behindMain, parts.runs];
   const runModels = Array.isArray(parts.runs) ? parts.runs.map((r: { model: unknown }) => r.model) : [];
   if ([...values, ...runModels].some((v) => typeof v === "string" && v.startsWith(UNKNOWN)))
     return "unknown: see the fields marked unknown";
   if (!parts.live.startsWith("matches main")) return `attention: ${parts.live}`;
+  if (parts.host?.overloaded) return `attention: host overloaded (${parts.host.overloaded})`;
+  const orphans = Array.isArray(parts.threads) ? parts.threads.filter((t) => t.run === ORPHAN).length : 0;
+  if (orphans > 0) return `attention: ${orphans} orphaned factory thread(s) still running`;
+  if (parts.implementers && parts.implementers.live > parts.implementers.cap)
+    return `attention: ${parts.implementers.live} implementer threads live, cap ${parts.implementers.cap}`;
   if (parts.checkout.branch !== "main" || parts.checkout.clean !== true || parts.checkout.behindMain !== 0) {
     return "attention: the root checkout is not a clean, current main";
   }
@@ -136,6 +148,9 @@ if (import.meta.main) {
   });
 
   const list = json<Run[]>("t3 workflow list", sh(["t3", "workflow", "list", "--json"]));
+  // Every thread an open run used, so a live factory thread that none of them owns shows as an orphan.
+  const owner = new Map<string, string>();
+  let ownersKnown = typeof list !== "string";
   const runs =
     typeof list === "string"
       ? list
@@ -143,6 +158,8 @@ if (import.meta.main) {
           .filter((r) => ["running", "waiting", "paused"].includes(r.status))
           .map((r) => {
             const detail = json<RunDetail>("t3 workflow show", sh(["t3", "workflow", "show", r.runId, "--json"]));
+            if (typeof detail === "string") ownersKnown = false;
+            else for (const step of detail.steps) if (step.threadId) owner.set(step.threadId, `${r.workflow}@${r.version} ${r.title}`);
             let model: string | null;
             if (typeof detail === "string") model = detail;
             else {
@@ -160,5 +177,38 @@ if (import.meta.main) {
             return { run: `${r.workflow}@${r.version}`, status: r.status, title: r.title, model };
           });
 
-  print({ verdict: verdict({ live, checkout, runs }), live, lastVerifiedDeploy, checkout, runs });
+  const host = readHost();
+  const listed = json<ThreadRow[]>("t3 thread list", sh(["t3", "thread", "list", "--json"]));
+  const threads =
+    typeof listed === "string"
+      ? listed
+      : listed.filter(isLiveFactoryThread).map((t) => {
+          const shown = json<{ thread?: { worktreePath?: string | null } }>(
+            "t3 thread show",
+            sh(["t3", "thread", "show", t.threadId, "--json"]),
+          );
+          const worktree = typeof shown === "string" ? shown : (shown.thread?.worktreePath ?? "");
+          return {
+            thread: t.title,
+            status: t.status,
+            run: owner.get(t.threadId) ?? (ownersKnown ? ORPHAN : `${UNKNOWN} a run could not be read`),
+            worktree,
+            processes: worktree.startsWith("/") ? processesIn(worktree) : 0,
+            threadId: t.threadId,
+          };
+        });
+  const implementers = {
+    live: Array.isArray(threads) ? threads.filter((t) => t.thread.startsWith("tt-implement")).length : 0,
+    cap: readConfig().throttle.maxParallelImplementations,
+  };
+  print({
+    verdict: verdict({ live, checkout, runs, host, threads, implementers }),
+    live,
+    lastVerifiedDeploy,
+    checkout,
+    host,
+    implementers,
+    threads,
+    runs,
+  });
 }
