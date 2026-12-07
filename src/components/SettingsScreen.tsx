@@ -21,7 +21,7 @@ export function SettingsScreen() {
         {`Default rest ${restText(rest)}`}
       </Text>
       <Text className="text-sm text-gray-600">Rest after a set of an Exercise without a Set Prescription. 0:00 starts no Rest Timer.</Text>
-      <View className="mt-2 flex-row">
+      <View testID="default-rest-controls" className="mt-2 flex-row flex-wrap">
         <Action label="Subtract 15 seconds" name="from the default rest" onPress={() => change(-REST_ADJUSTMENT_SECONDS)} />
         <Action label="Add 15 seconds" name="to the default rest" onPress={() => change(REST_ADJUSTMENT_SECONDS)} />
       </View>

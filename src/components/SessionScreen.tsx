@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { AppState, ScrollView, Text, TextInput, View } from "react-native";
 import type { Exercise } from "../data/api";
 import type { SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
@@ -26,7 +26,7 @@ import { warmUpSets } from "../domain/warm-up";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { Choice } from "./Choice";
-import { cancelRestEnd, scheduleRestEnd } from "../notifications/rest-notification";
+import { alertRestOver, canAlertOnTime, cancelRestEnd, requestExactAlarmAccess, scheduleRestEnd } from "../notifications/rest-notification";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "./SessionHelpers";
 import { LOAD_SIGN, MEASURE_LABEL, prescriptionSummary, restText } from "./SetPrescriptionForm";
 
@@ -231,31 +231,47 @@ function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; u
   );
 }
 
-/** The Rest Timer's countdown with its controls: add or subtract 15 seconds, or skip. */
+/**
+ * The Rest Timer's countdown with its controls: add or subtract 15 seconds, or skip. The controls wrap below
+ * the countdown, so all stay on a narrow screen. While `alertMayBeLate`, a running rest says so and offers the
+ * system setting that fixes it.
+ */
 function RestTimerPanel({
   timer,
   now,
+  alertMayBeLate,
   onAdjust,
   onSkip,
 }: {
   timer: RestTimer;
   now: number;
+  alertMayBeLate: boolean;
   onAdjust: (seconds: number) => void;
   onSkip: () => void;
 }) {
   if (timer.status === "idle") return null;
   return (
-    <View className="flex-row items-center border-b border-gray-300 bg-gray-50 px-4 py-2">
-      <Text testID="rest-timer" className="mr-4 text-xl font-bold">
+    <View className="border-b border-gray-300 bg-gray-50 px-4 py-2">
+      <Text testID="rest-timer" className="text-xl font-bold">
         {timer.status === "running" ? `Rest ${restText(restRemainingSeconds(timer, now))}` : "Rest over"}
       </Text>
-      {timer.status === "running" && (
-        <>
-          <Action label="Subtract 15 seconds" onPress={() => onAdjust(-REST_ADJUSTMENT_SECONDS)} />
-          <Action label="Add 15 seconds" onPress={() => onAdjust(REST_ADJUSTMENT_SECONDS)} />
-        </>
+      <View testID="rest-timer-controls" className="flex-row flex-wrap">
+        {timer.status === "running" && (
+          <>
+            <Action label="Subtract 15 seconds" onPress={() => onAdjust(-REST_ADJUSTMENT_SECONDS)} />
+            <Action label="Add 15 seconds" onPress={() => onAdjust(REST_ADJUSTMENT_SECONDS)} />
+          </>
+        )}
+        <Action label="Skip rest" onPress={onSkip} />
+      </View>
+      {timer.status === "running" && alertMayBeLate && (
+        <View>
+          <Text className="text-sm text-amber-700">The Rest Timer alert may be late: exact alarms are not allowed.</Text>
+          <View className="flex-row flex-wrap">
+            <Action label="Allow exact alarms" onPress={() => void requestExactAlarmAccess()} />
+          </View>
+        </View>
       )}
-      <Action label="Skip rest" onPress={onSkip} />
     </View>
   );
 }
@@ -278,7 +294,16 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     setNow(currentTime());
     api.setRestEndsAt(sessionId, restEndsAt(next));
     if (next.status === "running") void scheduleRestEnd(next.endsAt);
+    // Only subtracting hands over a done timer: the rest is completed now, so it is announced now.
+    else if (next.status === "done") void alertRestOver();
     else void cancelRestEnd();
+  };
+  const adjustTimer = (seconds: number) => {
+    const at = currentTime();
+    const current = settleRest(timer, at);
+    // A rest that ended since the last tick has had its notification: nothing is left to adjust or announce.
+    if (current.status === "running") changeTimer(adjustRest(current, seconds, at));
+    else setTimer(current);
   };
   useEffect(() => {
     if (timer.status !== "running") return;
@@ -294,6 +319,25 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (resumedEndsAt !== null) void scheduleRestEnd(resumedEndsAt);
   }, [resumedEndsAt]);
+  // Whether the running rest's alert can be late. Read again on return to the app, where the access may have
+  // changed in the system settings; once allowed, the pending alert is set again so that it is exact.
+  const [alertMayBeLate, setAlertMayBeLate] = useState(false);
+  useEffect(() => {
+    if (timer.status !== "running") return;
+    let wasLate = false;
+    const check = async () => {
+      const onTime = await canAlertOnTime();
+      setAlertMayBeLate(!onTime);
+      const endsAt = api.getSession(sessionId)?.restEndsAt ?? 0;
+      if (onTime && wasLate && endsAt > currentTime()) void scheduleRestEnd(endsAt);
+      wasLate = !onTime;
+    };
+    void check();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void check();
+    });
+    return () => subscription.remove();
+  }, [timer.status, api, sessionId]);
   // Each Exercise's next-set entry, by Session Exercise, so it outlives the card being drawn somewhere else.
   const [drafts, setDrafts] = useState<Record<string, SetDraft>>({});
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added.
@@ -363,7 +407,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         <RestTimerPanel
           timer={timer}
           now={now}
-          onAdjust={(seconds) => changeTimer(adjustRest(timer, seconds, currentTime()))}
+          alertMayBeLate={alertMayBeLate}
+          onAdjust={adjustTimer}
           onSkip={() => changeTimer(skipRest(timer))}
         />
       )}
