@@ -50,6 +50,7 @@ const T3Fake = {
     new Eff(() => {
       steps.push(name);
       if (name === "paused") return false;
+      if (name === "limited") return ""; // no usage limit in force; dispatch-limit.test.ts covers one
       if (name === "config") {
         const config = readConfig();
         return JSON.stringify({ ...config, throttle: { ...config.throttle, maxParallelImplementations: CAP } });
