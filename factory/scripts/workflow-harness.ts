@@ -39,6 +39,20 @@ void mock.module("node:child_process", () => ({
   },
 }));
 
+/**
+ * For a test with its own fake T3: while `during` runs, every `execFile` is answered by `respond` and nothing starts.
+ * That test imports this module, so the replacement above is in place before the workflow file loads.
+ */
+export const answeringCommands = async <T>(respond: Handler, during: () => T | Promise<T>): Promise<T> => {
+  const before = handler;
+  handler = respond;
+  try {
+    return await during();
+  } finally {
+    handler = before;
+  }
+};
+
 // A minimal stand-in for Effect: `yield*` hands the effect to the driver, which runs it.
 class Eff {
   constructor(readonly run: () => unknown) {}

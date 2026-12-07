@@ -443,25 +443,31 @@ type ReviewFeatures = {
    * v12 (rereview v11): a review rework that disputes returns each disputed finding with its reason, what accepting it
    * means and what fixing it anyway would take, and links its PR comment. The question names them and adds
    * `accept-dispute`: the human agrees, the ruling is posted on the PR, and the next round re-reviews the rest of the
-   * rework with those findings settled, without another rework agent.
+   * rework with those findings settled, without another rework agent. A light review has no next round: it goes on to
+   * checks and the merge question. A dispute that names no finding is asked without `accept-dispute`.
    */
   acceptDispute: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 const DISPUTE_CHOICES = ["accept-dispute", "rework", "skip-review", "hold"];
-/** What a review rework returns from v12 on: each disputed finding spelled out, so the question can name it. */
+/**
+ * What a review rework returns from v12 on: each disputed finding spelled out, so the question can name it. A `fixed`
+ * reply has none, and a `disputed` one that leaves them out still reaches the human, so both keys may be absent.
+ */
 const DisputedRework = Schema.Struct({
   outcome: Schema.Literals(["fixed", "disputed"]),
   notes: Schema.String,
-  disputes: Schema.Array(
-    Schema.Struct({
-      finding: Schema.String,
-      why: Schema.String,
-      ifAccepted: Schema.String,
-      ifFixed: Schema.String,
-    }),
+  disputes: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        finding: Schema.String,
+        why: Schema.String,
+        ifAccepted: Schema.String,
+        ifFixed: Schema.String,
+      }),
+    ),
   ),
-  commentUrl: Schema.String,
+  commentUrl: Schema.optionalKey(Schema.String),
 });
 type Dispute = { finding: string; why: string; ifAccepted: string; ifFixed: string };
 const disputeLines = (disputes: readonly Dispute[]) =>
@@ -469,21 +475,28 @@ const disputeLines = (disputes: readonly Dispute[]) =>
     (d, i) =>
       `${i + 1}. ${d.finding}\n   Why rework disputes it: ${d.why}\n   If you accept: ${d.ifAccepted}\n   To fix it anyway: ${d.ifFixed}`,
   );
-const rulingComment = (round: number, disputes: readonly Dispute[], reason: string) =>
-  [
+const rulingComment = (round: number, disputes: readonly Dispute[], reason: string, light: boolean) => {
+  const [these, them] = disputes.length === 1 ? ["this finding", "it"] : ["these findings", "them"];
+  const next = light
+    ? `A light review has one round: no later round reviews the rework. Settled:`
+    : `Later rounds treat ${them} as settled:`;
+  return [
     `<!-- factory:ruling round=${round} -->`,
-    `A human accepted rework's dispute of ${disputes.length === 1 ? "this finding" : "these findings"} from review round ${round}. Later rounds treat ${disputes.length === 1 ? "it" : "them"} as settled:`,
+    `A human accepted rework's dispute of ${these} from review round ${round}. ${next}`,
     "",
     ...disputes.map((d) => `- ${d.finding}`),
     ...(reason === "" ? [] : ["", `Reason: ${reason}`]),
   ].join("\n");
+};
 const settledScope = (settled: readonly string[]) =>
-  `A human accepted rework's dispute of these findings (see the \`<!-- factory:ruling\` comments); do not raise them again: ${settled.map((f) => `"${f}"`).join("; ")}.`;
+  `A human accepted rework's dispute of these findings (see the \`<!-- factory:ruling\` comments). They are settled and every other earlier finding is unsettled. Do not verify the settled ones, and do not raise them again: ${settled.map((f) => `"${f}"`).join("; ")}.`;
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
 const FULL_REVIEW_SCOPE =
   "Review the whole PR against `origin/main`. In round 2 and later, read the previous `<!-- factory:review` comment and the replies to it first.";
-const verifyScope = (sha: string, head = "HEAD") =>
-  `This is a **verify round**. Read the previous \`<!-- factory:review\` comment and the replies to it, then review only the rework: \`git diff ${sha}..${head}\`. For each earlier Blocking finding, say whether it is fixed. Block only on an earlier Blocking finding that is still unfixed, or on a bug this diff itself introduces; do not re-review unchanged code.`;
+/** The findings a later round answers for. Once a human settled some, every sentence of the scope leaves those out. */
+type EarlierBlocker = "earlier Blocking finding" | "earlier unsettled Blocking finding";
+const verifyScope = (sha: string, head = "HEAD", blocker: EarlierBlocker = "earlier Blocking finding") =>
+  `This is a **verify round**. Read the previous \`<!-- factory:review\` comment and the replies to it, then review only the rework: \`git diff ${sha}..${head}\`. For each ${blocker}, say whether it is fixed. Block only on an ${blocker} that is still unfixed, or on a bug this diff itself introduces; do not re-review unchanged code.`;
 // v10: what became of the previous round's rework inventory, as the verify round's reviewer is told it.
 type InventoryStatus =
   | { kind: "accepted"; round: number; key: string; head: string }
@@ -491,7 +504,7 @@ type InventoryStatus =
   | { kind: "none"; round: number; reason: string };
 const pinnedHead = (head: string) =>
   `Review exactly the commit GitHub has as the PR head, \`${head}\`: run \`git fetch origin\` and \`git checkout --detach ${head}\`, and \`git rev-parse HEAD\` must print it. A commit that exists only in a local checkout is not part of the PR: never review one.`;
-const inventoryScope = (status: InventoryStatus, head: string) => {
+const inventoryScope = (status: InventoryStatus, head: string, blocker: EarlierBlocker) => {
   const round = `The round ${status.round} rework`;
   switch (status.kind) {
     case "accepted":
@@ -499,18 +512,21 @@ const inventoryScope = (status: InventoryStatus, head: string) => {
         ? `${round}'s class inventory (the comment starting \`<!-- factory:rework round=${status.round} key=${status.key}\`) passed \`rework-inventory.ts\` for this head. Start from it: re-run each **Enumerated by** command.`
         : `${round}'s class inventory (the comment starting \`<!-- factory:rework round=${status.round} key=${status.key}\`) passed \`rework-inventory.ts\` for \`${status.head}\`, but GitHub's head is now \`${head}\`: more commits landed after it. Re-run its **Enumerated by** commands, and verify the later commits yourself.`;
     case "incomplete":
-      return `${round}'s class inventory failed \`rework-inventory.ts\` even after a retry (${status.problems.join("; ")}). Do not rely on it: verify every earlier Blocking finding yourself against the commits, sweeping each finding's whole class.`;
+      return `${round}'s class inventory failed \`rework-inventory.ts\` even after a retry (${status.problems.join("; ")}). Do not rely on it: verify every ${blocker} yourself against the commits, sweeping each finding's whole class.`;
     case "none":
-      return `${round} owes no class inventory (${status.reason}). Verify every earlier Blocking finding yourself against the commits, sweeping each finding's whole class.`;
+      return `${round} owes no class inventory (${status.reason}). Verify every ${blocker} yourself against the commits, sweeping each finding's whole class.`;
   }
 };
 /** v10's scope: the round's own scope on the head GitHub reports, plus what became of the previous inventory. */
-const pinnedScope = (round: number, previous: string, head: string, status: InventoryStatus | undefined) =>
-  [
-    round > 1 && previous !== "" ? verifyScope(previous, head) : FULL_REVIEW_SCOPE,
+const pinnedScope = (round: number, previous: string, head: string, status: InventoryStatus | undefined, settled: readonly string[]) => {
+  const blocker: EarlierBlocker = settled.length === 0 ? "earlier Blocking finding" : "earlier unsettled Blocking finding";
+  return [
+    round > 1 && previous !== "" ? verifyScope(previous, head, blocker) : FULL_REVIEW_SCOPE,
     pinnedHead(head),
-    ...(round > 1 && status ? [inventoryScope(status, head)] : []),
+    ...(round > 1 && status ? [inventoryScope(status, head, blocker)] : []),
+    ...(settled.length === 0 ? [] : [settledScope(settled)]),
   ].join(" ");
+};
 const numbered = (findings: readonly string[]) => findings.map((f, i) => `${i + 1}. ${f}`).join("\n");
 /** The checker's arguments: the workflow's check step and the rework's brief name the same command. */
 const inventoryCheckArgs = (number: number, round: number, count: number, key: string) => [
@@ -720,14 +736,14 @@ const reviewRounds = (
         );
       }
       const scope = features.reworkInventory
-        ? pinnedScope(round, previousHead, lastHead, lastInventory)
+        ? pinnedScope(round, previousHead, lastHead, lastInventory, settled)
         : features.verifyRounds && round > 1 && previousHead !== ""
           ? verifyScope(previousHead)
           : FULL_REVIEW_SCOPE;
       const reviewSpec = yield* step(
         `load-reviewer-${round}${options.suffix}`,
         { returns: AgentSpec },
-        loadAgent("reviewer", { prUrl: pr.url, round, scope: settled.length === 0 ? scope : `${scope} ${settledScope(settled)}` }),
+        loadAgent("reviewer", { prUrl: pr.url, round, scope }),
       );
       const reviewOptions = agentOptions(reviewSpec);
       const review = yield* agent(`review-${round}${options.suffix}`, {
@@ -818,16 +834,25 @@ const reviewRounds = (
         }
         const { disputes = [], commentUrl = "" } = rework.value as { disputes?: readonly Dispute[]; commentUrl?: string };
         const named = disputes.length === 0 ? "(rework named none; read its PR reply)" : disputes.map((d) => d.finding).join("; ");
+        // accept-dispute settles findings by name, so a dispute that names none offers nothing to accept.
+        const acceptable = features.acceptDispute && disputes.length > 0;
+        const accepting = size.light
+          ? "a light review has one round, so no reviewer looks at the rework again: checks and the merge question come next"
+          : "the next round re-reviews the rest of the rework";
+        const disputedCount = disputes.length === 0 ? "review findings" : `${disputes.length} of ${count} review findings`;
+        const overrule = acceptable
+          ? `accept-dispute (you agree; ${accepting}), rework (you overrule; your reason tells it what to do)`
+          : "rework (your reason tells it what to do)";
         const answer = yield* ask(`disputed-${round}${options.suffix}`, {
           kind: "escalation",
           title: features.acceptDispute
-            ? `Rework disputes ${disputes.length} of ${count} review findings on "${pr.title}": ${named}. accept-dispute (you agree; the next round re-reviews the rest of the rework), rework (you overrule; your reason tells it what to do), skip-review (go on to checks and the merge question), or hold?`
+            ? `Rework disputes ${disputedCount} on "${pr.title}": ${named}. ${overrule}, skip-review (go on to checks and the merge question), or hold?`
             : `Rework disputes review findings on "${pr.title}" (see its PR reply). rework (your reason tells it what to do), skip-review (go on to checks and the merge question), or hold?`,
-          choices: features.acceptDispute ? DISPUTE_CHOICES : ESCALATION_CHOICES,
+          choices: acceptable ? DISPUTE_CHOICES : ESCALATION_CHOICES,
           data: features.acceptDispute
             ? {
                 pr: pr.url,
-                dispute: commentUrl,
+                dispute: commentUrl || "(rework gave no comment URL; read its PR reply)",
                 disputed: disputeLines(disputes),
                 fixed: rework.value.notes,
                 findings: review.value.findings,
@@ -841,9 +866,11 @@ const reviewRounds = (
           yield* step(
             `ruling-${round}${options.suffix}`,
             { returns: Schema.String },
-            run("gh", ["pr", "comment", pr.url, "--body", rulingComment(round, disputes, reason)]),
+            run("gh", ["pr", "comment", pr.url, "--body", rulingComment(round, disputes, reason, size.light)]),
           );
           settled.push(...disputes.map((d) => d.finding));
+          // This round's rework is the one verified next: an older round's inventory says nothing about it.
+          lastInventory = { kind: "none", round, reason: "it disputed a finding and a human accepted the dispute" };
           if (size.light) {
             reviewNote = `light review (${size.reason}); round 1 findings reworked, a human accepted rework's dispute`;
             reviewPassed = false;
