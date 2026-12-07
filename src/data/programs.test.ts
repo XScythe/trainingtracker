@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type AppDataApi, type WorkoutTemplate } from "./api";
 import * as schema from "./schema";
-import { migrateToLatest, openTestDatabase } from "./testing";
+import { migrateToLatest, openTestDatabase, setWeightUnitAtOldVersion } from "./testing";
 
 const setup = () => {
   const db = openTestDatabase();
@@ -246,7 +246,7 @@ describe("Sessions and Program edits", () => {
   it("migrates a populated database to the schema with Programs, Workout Templates and Sessions", () => {
     const db = openTestDatabase({ version: 3 });
     const before = createAppDataApi(db, []);
-    before.setWeightUnit("kg");
+    setWeightUnitAtOldVersion(db, "kg");
     before.createGymProfile(presetSettings("home-dumbbells"));
     migrateToLatest(db);
     const api = createAppDataApi(db, []);

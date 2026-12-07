@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { AppState, ScrollView, Text, TextInput, View } from "react-native";
 import type { Exercise } from "../data/api";
 import type { CardioLog, PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
 import { formatDuration } from "../domain/cardio-log";
@@ -9,6 +9,17 @@ import type { GymProfile } from "../domain/gym-profile";
 import { isHardSet } from "../domain/progression";
 import { SET_TYPES, SIDES, setLogProblems, type SetType, type Side } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
+import {
+  REST_ADJUSTMENT_SECONDS,
+  adjustRest,
+  restAfterSet,
+  restEndsAt,
+  restRemainingSeconds,
+  restTimerAt,
+  settleRest,
+  skipRest,
+  type RestTimer,
+} from "../domain/rest-timer";
 import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
 import { displayToKg, displayToKm, distanceUnitFor, formatDistance, formatWeight, kmToDisplay, type WeightUnit } from "../domain/units";
 import { helperTarget } from "../domain/helper-target";
@@ -17,8 +28,9 @@ import { warmUpSets } from "../domain/warm-up";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { Choice } from "./Choice";
+import { alertRestOver, canAlertOnTime, cancelRestEnd, requestExactAlarmAccess, scheduleRestEnd } from "../notifications/rest-notification";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "./SessionHelpers";
-import { LOAD_SIGN, MEASURE_LABEL, prescriptionSummary } from "./SetPrescriptionForm";
+import { LOAD_SIGN, MEASURE_LABEL, prescriptionSummary, restText } from "./SetPrescriptionForm";
 
 /** What a set's load field is called for the Exercise's Load Type; distance Exercises have none. */
 const LOAD_LABEL: Partial<Record<LoadType, string>> = { external: "Load", bodyweight: "Added load", assisted: "Assistance", time: "Load" };
@@ -28,6 +40,9 @@ const SIDE_LABEL: Record<Side, string> = { left: "Left", right: "Right" };
 const OTHER_SIDE: Record<Side, Side> = { left: "right", right: "left" };
 const SET_TYPE_LABEL: Record<SetType, string> = { "warm-up": "Warm-up", working: "Working", drop: "Drop", failure: "Failure" };
 const RIRS = [0, 1, 2, 3, 4, 5];
+
+/** The clock, read when the user acts or a tick fires, never while rendering. */
+const currentTime = () => Date.now();
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
 
@@ -323,6 +338,51 @@ function cardioLogText(log: CardioLog, unit: WeightUnit): string {
 }
 
 /**
+ * The Rest Timer's countdown with its controls: add or subtract 15 seconds, or skip. The controls wrap below
+ * the countdown, so all stay on a narrow screen. While `alertMayBeLate`, a running rest says so and offers the
+ * system setting that fixes it.
+ */
+function RestTimerPanel({
+  timer,
+  now,
+  alertMayBeLate,
+  onAdjust,
+  onSkip,
+}: {
+  timer: RestTimer;
+  now: number;
+  alertMayBeLate: boolean;
+  onAdjust: (seconds: number) => void;
+  onSkip: () => void;
+}) {
+  if (timer.status === "idle") return null;
+  return (
+    <View className="border-b border-gray-300 bg-gray-50 px-4 py-2">
+      <Text testID="rest-timer" className="text-xl font-bold">
+        {timer.status === "running" ? `Rest ${restText(restRemainingSeconds(timer, now))}` : "Rest over"}
+      </Text>
+      <View testID="rest-timer-controls" className="flex-row flex-wrap">
+        {timer.status === "running" && (
+          <>
+            <Action label="Subtract 15 seconds" onPress={() => onAdjust(-REST_ADJUSTMENT_SECONDS)} />
+            <Action label="Add 15 seconds" onPress={() => onAdjust(REST_ADJUSTMENT_SECONDS)} />
+          </>
+        )}
+        <Action label="Skip rest" onPress={onSkip} />
+      </View>
+      {timer.status === "running" && alertMayBeLate && (
+        <View>
+          <Text className="text-sm text-amber-700">The Rest Timer alert may be late: exact alarms are not allowed.</Text>
+          <View className="flex-row flex-wrap">
+            <Action label="Allow exact alarms" onPress={() => void requestExactAlarmAccess()} />
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
  * The live Session: its Exercises in order, Supersets grouped, each with its Set Logs and the entry for
  * the next set. Every Set Log is saved the moment it is recorded; finishing stamps the end time.
  */
@@ -332,6 +392,58 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
   const refresh = () => setSession(api.getSession(sessionId)!);
+  // The Rest Timer lives by timestamps: what is stored is when the rest ends, so reopening is exact.
+  const [timer, setTimer] = useState(() => restTimerAt(session.restEndsAt, currentTime()));
+  const [now, setNow] = useState(() => currentTime());
+  const changeTimer = (next: RestTimer) => {
+    setTimer(next);
+    setNow(currentTime());
+    api.setRestEndsAt(sessionId, restEndsAt(next));
+    if (next.status === "running") void scheduleRestEnd(next.endsAt);
+    // Only subtracting hands over a done timer: the rest is completed now, so it is announced now.
+    else if (next.status === "done") void alertRestOver();
+    else void cancelRestEnd();
+  };
+  const adjustTimer = (seconds: number) => {
+    const at = currentTime();
+    const current = settleRest(timer, at);
+    // A rest that ended since the last tick has had its notification: nothing is left to adjust or announce.
+    if (current.status === "running") changeTimer(adjustRest(current, seconds, at));
+    else setTimer(current);
+  };
+  useEffect(() => {
+    if (timer.status !== "running") return;
+    const id = setInterval(() => {
+      const current = currentTime();
+      setNow(current);
+      setTimer((t) => settleRest(t, current));
+    }, 500);
+    return () => clearInterval(id);
+  }, [timer.status]);
+  // A rest still running when the screen opens keeps its notification, even if the system dropped it.
+  const [resumedEndsAt] = useState(() => (timer.status === "running" ? timer.endsAt : null));
+  useEffect(() => {
+    if (resumedEndsAt !== null) void scheduleRestEnd(resumedEndsAt);
+  }, [resumedEndsAt]);
+  // Whether the running rest's alert can be late. Read again on return to the app, where the access may have
+  // changed in the system settings; once allowed, the pending alert is set again so that it is exact.
+  const [alertMayBeLate, setAlertMayBeLate] = useState(false);
+  useEffect(() => {
+    if (timer.status !== "running") return;
+    let wasLate = false;
+    const check = async () => {
+      const onTime = await canAlertOnTime();
+      setAlertMayBeLate(!onTime);
+      const endsAt = api.getSession(sessionId)?.restEndsAt ?? 0;
+      if (onTime && wasLate && endsAt > currentTime()) void scheduleRestEnd(endsAt);
+      wasLate = !onTime;
+    };
+    void check();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void check();
+    });
+    return () => subscription.remove();
+  }, [timer.status, api, sessionId]);
   // Each Exercise's next-set entry, by Session Exercise, so it outlives the card being drawn somewhere else.
   const [drafts, setDrafts] = useState<Record<string, SetDraft>>({});
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added.
@@ -368,6 +480,15 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         onRecord={(entry) => {
           api.recordSetLog(exercise.id, entry);
           refresh();
+          const next = restAfterSet(
+            timer,
+            active,
+            exercise.id,
+            exercise.prescription?.restSeconds ?? null,
+            api.getDefaultRestSeconds(),
+            currentTime(),
+          );
+          if (next !== timer) changeTimer(next);
         }}
         changes={
           unfinished
@@ -387,64 +508,76 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   };
 
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
-      <Text className="text-lg font-bold">{session.title}</Text>
-      {active.length === 0 && notPerformed.length === 0 && <Text className="py-3 text-gray-600">No Exercises yet.</Text>}
-      {slotBlocks(active).map((block) =>
-        block.kind === "slot" ? (
-          card(block.slot)
-        ) : (
-          <View
-            key={block.supersetId}
-            testID="superset"
-            accessibilityLabel={`Superset ${block.slots.map(nameOf).join(" + ")}`}
-            className="my-2 border-l-4 border-blue-700 pl-3"
-          >
-            <Text className="pt-2 text-sm font-bold text-blue-700">Superset</Text>
-            {block.slots.map(card)}
-            {unfinished && (
-              <View className="flex-row flex-wrap">
-                <Action
-                  label="Move Superset up"
-                  name={block.slots.map(nameOf).join(" + ")}
-                  disabled={moveBlock(active, block.slots[0].id, -1) === null}
-                  onPress={() => reorder(moveBlock(active, block.slots[0].id, -1)!)}
-                />
-                <Action
-                  label="Move Superset down"
-                  name={block.slots.map(nameOf).join(" + ")}
-                  disabled={moveBlock(active, block.slots[0].id, 1) === null}
-                  onPress={() => reorder(moveBlock(active, block.slots[0].id, 1)!)}
-                />
-              </View>
-            )}
-          </View>
-        ),
-      )}
-      {notPerformed.map((e) => (
-        <NotPerformedExercise key={e.id} exercise={e} unit={unit} />
-      ))}
-      {session.cardioLogs.map((log) => (
-        <Text key={log.id} testID="cardio-log" className="border-b border-gray-200 py-3 text-base">
-          {cardioLogText(log, unit)}
-        </Text>
-      ))}
+    <View className="flex-1 bg-white">
       {unfinished && (
-        <View className="flex-row flex-wrap py-4">
-          <Action
-            label="Add Exercise"
-            onPress={() => router.push({ pathname: "/sessions/[id]/add-exercise", params: { id: sessionId } })}
-          />
-          <Action label="Add cardio" onPress={() => router.push({ pathname: "/sessions/[id]/add-cardio", params: { id: sessionId } })} />
-          <Action
-            label="Finish Session"
-            onPress={() => {
-              api.finishSession(sessionId);
-              router.dismissTo("/");
-            }}
-          />
-        </View>
+        <RestTimerPanel
+          timer={timer}
+          now={now}
+          alertMayBeLate={alertMayBeLate}
+          onAdjust={adjustTimer}
+          onSkip={() => changeTimer(skipRest(timer))}
+        />
       )}
-    </ScrollView>
+      <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
+        <Text className="text-lg font-bold">{session.title}</Text>
+        {active.length === 0 && notPerformed.length === 0 && <Text className="py-3 text-gray-600">No Exercises yet.</Text>}
+        {slotBlocks(active).map((block) =>
+          block.kind === "slot" ? (
+            card(block.slot)
+          ) : (
+            <View
+              key={block.supersetId}
+              testID="superset"
+              accessibilityLabel={`Superset ${block.slots.map(nameOf).join(" + ")}`}
+              className="my-2 border-l-4 border-blue-700 pl-3"
+            >
+              <Text className="pt-2 text-sm font-bold text-blue-700">Superset</Text>
+              {block.slots.map(card)}
+              {unfinished && (
+                <View className="flex-row flex-wrap">
+                  <Action
+                    label="Move Superset up"
+                    name={block.slots.map(nameOf).join(" + ")}
+                    disabled={moveBlock(active, block.slots[0].id, -1) === null}
+                    onPress={() => reorder(moveBlock(active, block.slots[0].id, -1)!)}
+                  />
+                  <Action
+                    label="Move Superset down"
+                    name={block.slots.map(nameOf).join(" + ")}
+                    disabled={moveBlock(active, block.slots[0].id, 1) === null}
+                    onPress={() => reorder(moveBlock(active, block.slots[0].id, 1)!)}
+                  />
+                </View>
+              )}
+            </View>
+          ),
+        )}
+        {notPerformed.map((e) => (
+          <NotPerformedExercise key={e.id} exercise={e} unit={unit} />
+        ))}
+        {session.cardioLogs.map((log) => (
+          <Text key={log.id} testID="cardio-log" className="border-b border-gray-200 py-3 text-base">
+            {cardioLogText(log, unit)}
+          </Text>
+        ))}
+        {unfinished && (
+          <View className="flex-row flex-wrap py-4">
+            <Action
+              label="Add Exercise"
+              onPress={() => router.push({ pathname: "/sessions/[id]/add-exercise", params: { id: sessionId } })}
+            />
+            <Action label="Add cardio" onPress={() => router.push({ pathname: "/sessions/[id]/add-cardio", params: { id: sessionId } })} />
+            <Action
+              label="Finish Session"
+              onPress={() => {
+                api.finishSession(sessionId);
+                void cancelRestEnd();
+                router.dismissTo("/");
+              }}
+            />
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 }

@@ -3,7 +3,7 @@ import { presetSettings } from "../domain/gym-profile";
 import { describe, expect, it } from "vitest";
 import { enrichmentProblems, type MovementPattern } from "../domain/exercise-enrichment";
 import { createAppDataApi } from "./api";
-import { createTestAppDataApi, migrateToLatest, openTestDatabase } from "./testing";
+import { createTestAppDataApi, migrateToLatest, openTestDatabase, setWeightUnitAtOldVersion } from "./testing";
 
 describe("app data API settings", () => {
   it("has no weight unit before one is chosen", () => {
@@ -22,6 +22,43 @@ describe("app data API settings", () => {
     const db = openTestDatabase();
     createAppDataApi(db).setWeightUnit("lb");
     expect(createAppDataApi(db).getWeightUnit()).toBe("lb");
+  });
+});
+
+describe("default rest setting", () => {
+  it("is 90 seconds until changed, and keeps the unit when it changes", () => {
+    const api = createAppDataApi(openTestDatabase());
+    expect(api.getDefaultRestSeconds()).toBe(90);
+    api.setWeightUnit("lb");
+    api.setDefaultRestSeconds(120);
+    expect(api.getDefaultRestSeconds()).toBe(120);
+    expect(api.getWeightUnit()).toBe("lb");
+  });
+
+  it("is kept when the weight unit is set afterwards and when the database is reopened", () => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db);
+    api.setDefaultRestSeconds(45);
+    api.setWeightUnit("kg");
+    expect(createAppDataApi(db).getDefaultRestSeconds()).toBe(45);
+  });
+
+  it("can be zero, which starts no timer, but not negative or fractional", () => {
+    const api = createAppDataApi(openTestDatabase());
+    api.setDefaultRestSeconds(0);
+    expect(api.getDefaultRestSeconds()).toBe(0);
+    expect(() => api.setDefaultRestSeconds(-15)).toThrow(RangeError);
+    expect(() => api.setDefaultRestSeconds(1.5)).toThrow(RangeError);
+    expect(api.getDefaultRestSeconds()).toBe(0);
+  });
+
+  it("migrates a database holding settings and keeps them", () => {
+    const db = openTestDatabase({ version: 7 });
+    setWeightUnitAtOldVersion(db, "lb");
+    migrateToLatest(db);
+    const api = createAppDataApi(db);
+    expect(api.getWeightUnit()).toBe("lb");
+    expect(api.getDefaultRestSeconds()).toBe(90);
   });
 });
 
@@ -166,7 +203,7 @@ describe("Gym Profiles", () => {
 
   it("migrates a database holding settings", () => {
     const db = openTestDatabase({ version: 1 });
-    createAppDataApi(db).setWeightUnit("lb");
+    setWeightUnitAtOldVersion(db, "lb");
     migrateToLatest(db);
     const api = createAppDataApi(db);
     expect(api.getWeightUnit()).toBe("lb");
