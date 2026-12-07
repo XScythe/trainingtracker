@@ -1,160 +1,223 @@
-// Drives tt-implement on a scripted fake T3 runtime: how v3 ends a run when the implementer fails, hits a usage
-// limit, or hands back `branch: null`, and that v2 keeps its old outcomes.
-import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
-import { factoryDir } from "./lib";
+// Drives tt-implement through the workflow's public interface on a scripted T3 (workflow-harness.ts): the commands it
+// runs, the brief it gives the agent and how the run ends. v3 ends a run by the implementer's own outcome and thread;
+// v2 keeps the behaviour its journaled runs were made with.
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { type FakeThread, limitWorld, type LimitWorld, NOTICE, threadId } from "./limit-world";
+import { lines, runWorkflow, scriptCalls, versionsOf, type World } from "./workflow-harness";
 
-const WORKFLOW_FILE = join(factoryDir, "workflows", "trainingtracker-factory.ts");
+setDefaultTimeout(60_000); // the recorder runs as its own process, which a loaded host makes slow
 
-type Body = (payload: unknown) => Eff;
-class Eff {
-  constructor(readonly run: () => unknown) {}
-  pipe(...fns: ((e: Eff) => Eff)[]): Eff {
-    return fns.reduce<Eff>((e, f) => f(e), this);
-  }
-  *[Symbol.iterator](): Generator<Eff, unknown, unknown> {
-    return yield this;
-  }
-}
-const drive = async (gen: Generator<unknown, unknown, unknown>) => {
-  let next = gen.next();
-  while (!next.done) next = gen.next(await (next.value as Eff).run());
-  return next.value;
-};
-const anything: unknown = new Proxy(function () {}, {
-  get: (_target, key) => (key === Symbol.toPrimitive ? () => "stub" : anything),
-  apply: () => anything,
+const TICKET = { number: 74, url: "https://github.com/o/r/issues/74", title: "t" };
+const OWN = threadId("a");
+const FAILED_AT = Date.now() - 5 * 60_000;
+const IN_TWO_HOURS = Math.floor(Date.now() / 60_000) * 60_000 + 2 * 3_600_000;
+/** A notice in UTC naming a reset two hours from now. */
+const AHEAD = (() => {
+  const d = new Date(IN_TWO_HOURS);
+  const clock = `${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, "0")}${d.getUTCHours() < 12 ? "am" : "pm"}`;
+  return `You've hit your 5-hour limit · resets ${clock} (UTC)`;
+})();
+
+/** The synthetic T3 the real usage-limit.ts reads when the workflow runs it. */
+let t3: LimitWorld;
+beforeEach(() => {
+  t3 = limitWorld();
 });
-const none = () => new Eff(() => undefined);
+afterEach(() => t3.dispose());
 
-type Scenario = {
-  built:
-    | { outcome: "failed"; reason: string }
-    | { outcome?: undefined; value: { branch: string | null; title: string; body: string; summary: string } };
-  limitUntil?: number | null;
-  labels?: string[];
-  existingBranch?: string;
-};
-let scenario: Scenario;
-let steps: string[] = [];
-const loading: { name: string; version: number; body: Body }[] = [];
+const failed = (thread: string | null = OWN) => ({
+  outcome: "failed" as const,
+  reason: "the agent's turn was cut short: failed",
+  ...(thread ? { thread: { threadId: thread } } : {}),
+});
+const handoff = (branch: string | null) => ({ outcome: "done" as const, value: { branch, title: "t", body: "b", summary: "s" } });
 
-const T3Fake = {
-  workflow: (name: string, options: { version: number }, body: Body) => {
-    loading.push({ name, version: options.version, body });
-    return { name, version: options.version };
+const world = (over: World & { labels?: string[]; onRemote?: string[] }): World => ({
+  ...over,
+  respond: (call) => {
+    if (call.command === "git" && call.args[0] === "ls-remote")
+      return (over.onRemote ?? [])
+        .filter((b) => `refs/heads/${b}` === call.args.at(-1))
+        .map((b) => `abc\trefs/heads/${b}`)
+        .join("\n");
+    if (call.command === "gh" && call.args[0] === "issue" && call.args[1] === "view") return JSON.stringify(over.labels ?? []);
+    if (call.command === "gh" && call.args[0] === "pr" && call.args[1] === "list") return "";
+    if (call.command === "gh" && call.args[0] === "pr" && call.args[1] === "create") return "https://github.com/o/r/pull/1";
+    const limit = scriptCalls([call], "usage-limit.ts")[0];
+    return limit ? t3.record(Date.now(), ...limit.args).out : over.respond?.(call);
   },
-  title: none,
-  subject: none,
-  tags: none,
-  step: (name: string) =>
-    new Eff(() => {
-      steps.push(name);
-      if (name === "existing-branch") return scenario.existingBranch ?? "";
-      if (name === "load-implementer")
-        return { brief: "b", instance: "i", model: "m", runtimeMode: "r", workspace: "worktree", timeout: "1 hour" };
-      if (name === "usage-limit") return JSON.stringify({ until: scenario.limitUntil ?? null });
-      if (name === "ticket-labels") return JSON.stringify(scenario.labels ?? []);
-      if (name === "open-pr") return "https://github.com/o/r/pull/1";
-      return "ok";
-    }),
-  agent: Object.assign(() => anything, {
-    try: (name: string) =>
-      new Eff(() => {
-        steps.push(`agent:${name}`);
-        return scenario.built;
-      }),
-  }),
-  stop: (reason: string) =>
-    new Eff(() => {
-      throw new Error(`stopped: ${reason}`);
-    }),
-};
-const EffectFake = {
-  gen: (f: () => Generator<unknown, unknown, unknown>) => new Eff(() => drive(f())),
-  fn:
-    (f: (...args: unknown[]) => Generator<unknown, unknown, unknown>) =>
-    (...args: unknown[]) =>
-      new Eff(() => drive(f(...args))),
-  map: () => (e: Eff) => e,
-  try: () => new Eff(() => "stub"),
-  tryPromise: () => new Eff(() => "stub"),
-};
-const install = (): (() => void) => {
-  const globals = globalThis as Record<string, unknown>;
-  const names = ["T3", "Effect", "Schema", "Option", "Duration", "Schedule"];
-  const saved = names.map((name) => [name, globals[name]] as const);
-  globals.T3 = new Proxy(T3Fake, { get: (target, key) => (key in target ? target[key as keyof typeof T3Fake] : anything) });
-  globals.Effect = EffectFake;
-  for (const name of ["Schema", "Option", "Duration", "Schedule"]) globals[name] = anything;
-  return () => {
-    for (const [name, value] of saved) globals[name] = value;
-  };
-};
+});
 
-const restoreLoad = install();
-const savedProject = process.env.TT_PROJECT;
-process.env.TT_PROJECT = join(factoryDir, "..");
-try {
-  await import(`${WORKFLOW_FILE}?implement=${Date.now()}`);
-} finally {
-  restoreLoad();
-  if (savedProject === undefined) delete process.env.TT_PROJECT;
-  else process.env.TT_PROJECT = savedProject;
-}
-const implementVersion = (version: number) => loading.find((w) => w.name === "tt-implement" && w.version === version)!;
+const FAILURE = "implementer failed: the agent's turn was cut short: failed";
+const own = (over: Partial<FakeThread> = {}): FakeThread => ({ id: "a", at: FAILED_AT, text: AHEAD, ...over });
+const killed = own({ text: "My pkill matched its own shell.", error: "Claude Code process terminated by signal SIGKILL." });
+const other = (over: Partial<FakeThread> = {}): FakeThread => ({ id: "b", at: FAILED_AT, text: AHEAD, ...over });
 
-/** How the run ended: its result, or the reason it stopped. */
-async function implement(next: Scenario, version = 3): Promise<string> {
-  scenario = next;
-  steps = [];
-  const restore = install();
-  try {
-    return JSON.stringify(
-      await drive(implementVersion(version).body({ number: 74, url: "https://x/issues/74", title: "t" })[Symbol.iterator]()),
+describe("tt-implement v3: a failed implementer, with the real recorder reading T3", () => {
+  test("its own attempt hit a usage limit: the run stops as a limit and the factory pause is recorded", async () => {
+    t3.thread(own());
+    const run = await runWorkflow("tt-implement", 3, TICKET, world({ attempt: failed() }));
+    expect(run.stopped).toBe(`usage limit until ${new Date(IN_TWO_HOURS).toISOString()}`);
+    expect(t3.stored()).toBe(IN_TWO_HOURS);
+  });
+
+  // Whatever else T3 holds, an attempt that did not itself hit a limit stays this ticket's failure.
+  const elsewhere: [string, FakeThread[]][] = [
+    ["the other implementation hit a limit", [killed, other()]],
+    ["a rework hit a limit", [killed, other({ title: "tt-review: rework-1" })]],
+    ["a review hit a limit", [killed, other({ title: "tt-review: review-1" })]],
+    ["a completed thread ends in a notice", [killed, other({ status: "completed", error: null })]],
+    ["a cancelled thread ends in a notice", [killed, other({ status: "cancelled" })]],
+    ["an idle thread ends in a notice", [killed, other({ status: "idle", error: null })]],
+    ["a non-Claude reviewer ran out", [killed, other({ provider: "opencode", error: "Free usage limit reached." })]],
+    ["its own last words quote a notice", [own({ text: `The fixture reads "${NOTICE}"`, error: "terminated by signal SIGKILL." })]],
+    ["its own thread completed", [own({ status: "completed", error: null })]],
+    ["its own thread was cancelled", [own({ status: "cancelled" })]],
+    ["its own thread is idle", [own({ status: "idle", error: null })]],
+    ["its own provider is not Claude", [own({ provider: "codex" })]],
+    ["T3 does not know the attempt's thread", [other()]],
+  ];
+  test.each(elsewhere)("%s: the failure stays the implementer's and nothing is recorded for it", async (_name, threads) => {
+    for (const thread of threads) t3.thread(thread);
+    const run = await runWorkflow("tt-implement", 3, TICKET, world({ attempt: failed() }));
+    expect(run.stopped).toBe(FAILURE);
+    expect(t3.sets()).toEqual([]);
+  });
+  test("with no thread of its own (the agent never started) there is no limit to read and the script is not run", async () => {
+    t3.thread(other());
+    const run = await runWorkflow("tt-implement", 3, TICKET, world({ attempt: failed(null) }));
+    expect(run.stopped).toBe(FAILURE);
+    expect(scriptCalls(run.calls, "usage-limit.ts")).toEqual([]);
+  });
+  test("releases the ticket for the next run on every failed end", async () => {
+    t3.thread(own());
+    for (const attempt of [failed(), failed(null), handoff(null)]) {
+      const run = await runWorkflow("tt-implement", 3, TICKET, world({ attempt }));
+      expect(lines(run.calls)).toContain(`gh issue edit ${TICKET.url} --remove-assignee @me`);
+    }
+  });
+});
+
+describe("tt-implement v3: branch: null", () => {
+  test("without the agent's ready-for-human label it is unfinished work, not an escalation", async () => {
+    const run = await runWorkflow("tt-implement", 3, TICKET, world({ attempt: handoff(null), labels: ["ready-for-agent"] }));
+    expect(run.stopped).toBe("implementer failed: unfinished handoff");
+  });
+  test("with ready-for-human it is an escalation", async () => {
+    const run = await runWorkflow("tt-implement", 3, TICKET, world({ attempt: handoff(null), labels: ["ready-for-human"] }));
+    expect(run.stopped).toBe("escalated to a human");
+  });
+  test("neither asks the usage-limit script anything: only a failed attempt can have hit a limit", async () => {
+    const run = await runWorkflow("tt-implement", 3, TICKET, world({ attempt: handoff(null) }));
+    expect(scriptCalls(run.calls, "usage-limit.ts")).toEqual([]);
+  });
+});
+
+describe("tt-implement v3: a handoff opens the draft PR from the branch on origin", () => {
+  test("the pushed branch becomes a draft PR", async () => {
+    const run = await runWorkflow(
+      "tt-implement",
+      3,
+      TICKET,
+      world({ attempt: handoff("factory/issue-74-x"), onRemote: ["factory/issue-74-x"] }),
     );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!message.startsWith("stopped: ")) throw error;
-    return message.slice("stopped: ".length);
-  } finally {
-    restore();
-  }
-}
-
-const failed = { outcome: "failed" as const, reason: "the agent's turn was cut short: failed" };
-const handoff = (branch: string | null) => ({ value: { branch, title: "t", body: "b", summary: "s" } });
-
-describe("tt-implement v3", () => {
-  test("a spent usage limit stops the run as a limit, not as this ticket's failure", async () => {
-    const until = Date.parse("2026-12-06T12:50:00Z");
-    expect(await implement({ built: failed, limitUntil: until })).toBe("usage limit until 2026-12-06T12:50:00.000Z");
+    expect(run.result).toEqual({ prUrl: "https://github.com/o/r/pull/1" });
+    const create = run.calls.find((c) => c.command === "gh" && c.args[1] === "create")!;
+    expect(create.args).toEqual(expect.arrayContaining(["--draft", "--head", "factory/issue-74-x", "--base", "main"]));
+    expect(scriptCalls(run.calls, "usage-limit.ts")).toEqual([]);
   });
-  test("any other failure is the implementer's, which grows the ticket's back-off", async () => {
-    expect(await implement({ built: failed })).toBe("implementer failed: the agent's turn was cut short: failed");
+  test("a branch that is only local (pushed under another name, or not at all) is refused before any PR is made", async () => {
+    const run = await runWorkflow(
+      "tt-implement",
+      3,
+      TICKET,
+      world({ attempt: handoff("factory/issue-74-x"), onRemote: ["t3/other-name"] }),
+    );
+    expect(run.failed).toMatch(/factory\/issue-74-x is not on origin/);
+    expect(run.calls.some((c) => c.command === "gh" && c.args[0] === "pr")).toBe(false);
   });
-  test("branch: null without the agent's ready-for-human label is unfinished work, not an escalation", async () => {
-    expect(await implement({ built: handoff(null), labels: ["ready-for-agent"] })).toBe("implementer failed: unfinished handoff");
-  });
-  test("branch: null with ready-for-human is an escalation", async () => {
-    expect(await implement({ built: handoff(null), labels: ["ready-for-human"] })).toBe("escalated to a human");
-  });
-  test("a handoff with a branch opens the PR; the run looks for earlier work in progress first", async () => {
-    expect(await implement({ built: handoff("factory/issue-74-x") })).toBe(JSON.stringify({ prUrl: "https://github.com/o/r/pull/1" }));
-    expect(steps.indexOf("existing-branch")).toBeLessThan(steps.indexOf("load-implementer"));
+  test("a PR already open for the branch is returned, never a second one", async () => {
+    const base = world({ attempt: handoff("factory/issue-74-x"), onRemote: ["factory/issue-74-x"] });
+    const run = await runWorkflow("tt-implement", 3, TICKET, {
+      ...base,
+      respond: (call) => (call.command === "gh" && call.args[1] === "list" ? "https://github.com/o/r/pull/9" : base.respond?.(call)),
+    });
+    expect(run.result).toEqual({ prUrl: "https://github.com/o/r/pull/9" });
+    expect(run.calls.some((c) => c.command === "gh" && c.args[1] === "create")).toBe(false);
   });
 });
 
-describe("tt-implement v2 keeps its journaled outcomes", () => {
-  test("a failure is the implementer's and branch: null is an escalation, with no new steps", async () => {
-    expect(await implement({ built: failed, limitUntil: Date.now() + 1000 }, 2)).toStartWith("implementer failed");
-    expect(await implement({ built: handoff(null) }, 2)).toBe("escalated to a human");
-    expect(steps).not.toContain("existing-branch");
-    expect(steps).not.toContain("ticket-labels");
+describe("the implementer's brief", () => {
+  const briefWith = async (onRemote: string[]) =>
+    (await runWorkflow("tt-implement", 3, TICKET, world({ attempt: handoff(null), onRemote }))).briefs;
+
+  test("is complete: every placeholder is filled with this ticket's", async () => {
+    const [brief] = await briefWith([]);
+    expect(brief).not.toMatch(/\{\{\w+\}\}/);
+    expect(brief).toContain(TICKET.url);
+    expect(brief).toMatch(/bun \S+\/factory\/scripts\/wip-branch\.ts resume 74\b/);
+    expect(brief).toContain("factory/issue-74-");
+  });
+  test("is the same whatever origin holds, so a retried step (which reuses it) cannot act on a stale branch", async () => {
+    const none = await briefWith([]);
+    const pushed = await briefWith(["factory/issue-74-x"]);
+    const moved = await briefWith(["factory/issue-74-y", "factory/issue-74-x"]);
+    expect(none).toHaveLength(1);
+    expect(pushed).toEqual(none);
+    expect(moved).toEqual(none);
+  });
+  test("is built before the agent runs without looking at origin: the only command before it is the claim", async () => {
+    const run = await runWorkflow("tt-implement", 3, TICKET, world({ attempt: handoff(null), onRemote: ["factory/issue-74-x"] }));
+    expect(lines(run.calls)[0]).toBe(`gh issue edit ${TICKET.url} --add-assignee @me`);
+    expect(run.calls.some((c) => c.command === "git" && c.args[0] === "ls-remote")).toBe(false);
   });
 });
 
-test("the implementer brief has the resume slot, and its default is empty", async () => {
-  const brief = await Bun.file(join(factoryDir, "agents", "implementer", "agent.md")).text();
-  expect(brief).toContain("{{resume}}");
+describe("tt-implement v2 keeps the behaviour its journaled runs were made with", () => {
+  test("is still registered next to v3", async () => {
+    expect(await versionsOf("tt-implement")).toEqual([3, 2, 1]);
+  });
+  test("a failure is the implementer's whatever any thread says, and branch: null is an escalation", async () => {
+    t3.thread(own());
+    const hit = await runWorkflow("tt-implement", 2, TICKET, world({ attempt: failed() }));
+    expect(hit.stopped).toBe("implementer failed: the agent's turn was cut short: failed");
+    const nothing = await runWorkflow("tt-implement", 2, TICKET, world({ attempt: handoff(null), labels: ["ready-for-agent"] }));
+    expect(nothing.stopped).toBe("escalated to a human");
+    // The same commands as before v3: the claim, the release, and no usage-limit script or label lookup.
+    expect(lines(hit.calls)).toEqual([
+      `gh issue edit ${TICKET.url} --add-assignee @me`,
+      `gh issue edit ${TICKET.url} --remove-assignee @me`,
+    ]);
+    expect(lines(nothing.calls)).toEqual(lines(hit.calls));
+  });
+  test("a handoff opens its PR without asking origin whether the branch is there, as before", async () => {
+    const run = await runWorkflow("tt-implement", 2, TICKET, world({ attempt: handoff("factory/issue-74-x"), onRemote: [] }));
+    expect(run.result).toEqual({ prUrl: "https://github.com/o/r/pull/1" });
+    expect(run.calls.some((c) => c.command === "git")).toBe(false);
+    expect(lines(run.calls).map((l) => l.split(" ").slice(0, 3).join(" "))).toEqual(["gh issue edit", "gh pr list", "gh pr create"]);
+  });
+});
+
+// T3 replays an interrupted run's journal against the code now registered. These journals hold what tt-implement v2
+// on main recorded; a v2 that asked for anything more would have to run a command, which the replay would show.
+describe("tt-implement v2 replays a journal main's v2 wrote", () => {
+  const spec = {
+    brief: "journaled brief",
+    instance: "claudeAgent",
+    model: "m",
+    runtimeMode: "full-access",
+    workspace: "worktree",
+    timeout: "3 hours",
+  };
+  const journal = { claim: "", "load-implementer": spec, release: "", "open-pr": "https://github.com/o/r/pull/7" };
+  test.each([
+    ["a failed implementer", failed(), { stopped: FAILURE }],
+    ["an escalation", handoff(null), { stopped: "escalated to a human" }],
+    ["a handoff", handoff("factory/issue-74-x"), { result: { prUrl: "https://github.com/o/r/pull/7" } }],
+  ])("%s ends as before, with the journaled brief and no new command", async (_name, attempt, end) => {
+    const run = await runWorkflow("tt-implement", 2, TICKET, world({ attempt, journal }));
+    expect(run).toMatchObject(end);
+    expect(run.briefs).toEqual(["journaled brief"]);
+    expect(run.calls).toEqual([]);
+  });
 });

@@ -69,8 +69,7 @@ const AgentSpec = Schema.Struct({
 type AgentSpec = typeof AgentSpec.Type;
 
 // Variables a brief may leave out: `{{inventory}}` is the class-inventory step, which only a rework with a checkpoint gets.
-// `{{resume}}` is the implementer's pushed work-in-progress branch, when an earlier run left one.
-const OPTIONAL_VARS: Record<string, string> = { inventory: "", resume: "" };
+const OPTIONAL_VARS: Record<string, string> = { inventory: "" };
 const loadAgent = (name: string, vars: Record<string, string | number>) =>
   readText(join(FACTORY, "agents", name, "agent.md")).pipe(
     Effect.map((text) => {
@@ -81,7 +80,9 @@ const loadAgent = (name: string, vars: Record<string, string | number>) =>
         const at = line.indexOf(":");
         if (at > 0) meta[line.slice(0, at).trim()] = line.slice(at + 1).trim();
       }
-      const brief = match[2].replace(/\{\{(\w+)\}\}/g, (_, key) => String(vars[key] ?? OPTIONAL_VARS[key] ?? `{{${key}}}`));
+      // `{{factory}}` is this checkout's factory folder, for scripts an agent runs from another worktree.
+      const known: Record<string, string | number> = { ...OPTIONAL_VARS, factory: FACTORY, ...vars };
+      const brief = match[2].replace(/\{\{(\w+)\}\}/g, (_, key) => String(known[key] ?? `{{${key}}}`));
       return {
         brief: `${brief.trim()}\n\nRepository: ${PROJECT} (GitHub XScythe/trainingtracker). Skills live in factory/skills.`,
         instance: meta.instance ?? "opencode",
@@ -224,7 +225,7 @@ const Handoff = Schema.Struct({
   summary: Schema.String,
 });
 
-const implementBody = (features: { resumeAndLimit: boolean }) =>
+const implementBody = (features: { limitAware: boolean }) =>
   Effect.fn(function* (ticket: typeof Ticket.Type) {
     yield* title(`Implement #${ticket.number} ${ticket.title}`);
     yield* subject(ticket.url);
@@ -232,46 +233,31 @@ const implementBody = (features: { resumeAndLimit: boolean }) =>
 
     yield* step("claim", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--add-assignee", "@me"]));
 
-    // v3: an earlier run's pushed work in progress is continued, not redone (#74 lost 106 minutes of uncommitted work).
-    const resume = features.resumeAndLimit
-      ? yield* step(
-          "existing-branch",
-          { returns: Schema.String },
-          // Branches stay on origin after a merge: one whose PR merged is finished work, not work in progress.
-          Effect.gen(function* () {
-            const out = yield* run("git", ["ls-remote", "--heads", "origin", `refs/heads/factory/issue-${ticket.number}-*`]);
-            for (const branch of out.matchAll(/refs\/heads\/(\S+)/g)) {
-              const merged = yield* run("gh", ["pr", "list", "--head", branch[1]!, "--state", "merged", "--json", "url", "--jq", "length"]);
-              if (merged === "0") return branch[1]!;
-            }
-            return "";
-          }),
-        )
-      : "";
     const spec = yield* step(
       "load-implementer",
       { returns: AgentSpec },
-      loadAgent("implementer", {
-        issueUrl: ticket.url,
-        issueNumber: ticket.number,
-        ...(resume
-          ? {
-              resume: ` An earlier run of this ticket was cut short and pushed its work in progress to \`${resume}\`. Check that branch out and continue from it (read its commits and diff against \`origin/main\` first); do not start over or create a new branch.`,
-            }
-          : {}),
-      }),
+      loadAgent("implementer", { issueUrl: ticket.url, issueNumber: ticket.number }),
     );
+    // v3: the brief is the same on every attempt. An earlier attempt's pushed work in progress is found by the agent
+    // itself when it starts (`wip-branch.ts resume`): T3 retries a failed agent step with this journaled brief, after
+    // the first attempt may have pushed, so nothing about the branch can be decided before the agent runs.
     const built = yield* agent.try("implement", { ...agentOptions(spec), issue: { project: PROJECT, url: ticket.url }, returns: Handoff });
 
     if (built.outcome === "failed" || built.value.branch === null) {
       yield* step("release", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--remove-assignee", "@me"]));
-      if (!features.resumeAndLimit)
+      if (!features.limitAware)
         return yield* stop(built.outcome === "failed" ? `implementer failed: ${built.reason}` : "escalated to a human");
       if (built.outcome === "failed") {
         // A spent usage limit pauses the whole factory once (dispatch skips until it resets); it is not this ticket's
-        // failure, so it does not grow the ticket's back-off.
-        const limit = JSON.parse(yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record"])));
-        if (typeof limit.until === "number") return yield* stop(`usage limit until ${new Date(limit.until).toISOString()}`);
+        // failure, so it does not grow the ticket's back-off. Only this attempt's own thread says so: another
+        // thread's limit notice never excuses a failure that has another cause.
+        const attempt: string | undefined = built.thread?.threadId;
+        if (attempt) {
+          const limit = JSON.parse(
+            yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record", "--thread", attempt])),
+          );
+          if (typeof limit.until === "number") return yield* stop(`usage limit until ${new Date(limit.until).toISOString()}`);
+        }
         return yield* stop(`implementer failed: ${built.reason}`);
       }
       // An escalation is the agent's own `ready-for-human` label; `branch: null` without it is unfinished work.
@@ -284,6 +270,13 @@ const implementBody = (features: { resumeAndLimit: boolean }) =>
       "open-pr",
       { returns: Schema.String },
       Effect.gen(function* () {
+        // The handed-off name must be a branch on origin: an agent that pushed under a local name, or not at all,
+        // would otherwise fail inside `gh pr create` with a message about the PR, not the branch.
+        if (features.limitAware) {
+          const pushed = yield* run("git", ["ls-remote", "--heads", "origin", `refs/heads/${handoff.branch!}`]);
+          if (pushed === "")
+            return yield* Effect.fail(new Error(`branch ${handoff.branch!} is not on origin: push it with wip-branch.ts push`));
+        }
         const existing = yield* run("gh", [
           "pr",
           "list",
@@ -318,10 +311,11 @@ const implementBody = (features: { resumeAndLimit: boolean }) =>
     return { prUrl };
   });
 
-// v3 continues an earlier run's pushed branch, records a spent usage limit instead of failing the ticket, and treats
-// `branch: null` as an escalation only when the ticket carries `ready-for-human`.
-workflow("tt-implement", { version: 2, payload: Ticket }, implementBody({ resumeAndLimit: false }));
-const implement = workflow("tt-implement", { version: 3, payload: Ticket }, implementBody({ resumeAndLimit: true }));
+// v3 records a spent usage limit instead of failing the ticket (read from the failed attempt's own thread), and treats
+// `branch: null` as an escalation only when the ticket carries `ready-for-human`. The agent continues an earlier
+// attempt's pushed branch itself (`wip-branch.ts`).
+workflow("tt-implement", { version: 2, payload: Ticket }, implementBody({ limitAware: false }));
+const implement = workflow("tt-implement", { version: 3, payload: Ticket }, implementBody({ limitAware: true }));
 
 // ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
 
