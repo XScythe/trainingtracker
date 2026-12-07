@@ -1,6 +1,8 @@
-import { and, asc, desc, eq, inArray, isNull, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType } from "../domain/exercise-enrichment";
+import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
+import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { supersetsStayTogether } from "../domain/superset";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
@@ -58,6 +60,18 @@ interface Session {
   exercises: SessionExercise[];
 }
 
+/** A Hard Set of an earlier Session, with the Load Type it was performed under, which may differ from the Exercise's now. */
+export type PreviousSet = SetLog & { loadType: LoadType };
+
+/** What an Exercise last did: the Hard Sets of the most recent finished Session it was performed in. */
+export interface PreviousPerformance {
+  sessionId: string;
+  /** Epoch milliseconds. */
+  startedAt: number;
+  /** Its Hard Sets (no warm-ups), row by row in the order the rows were added, each row's in the order they were recorded. */
+  sets: PreviousSet[];
+}
+
 /** A Set Log as entered; its measure follows the Session Exercise's Load Type. */
 export type SetLogEntry = Omit<SetLogInput, "measure">;
 
@@ -95,6 +109,19 @@ export interface SessionApi {
   reorderSessionExercises(sessionId: string, orderedIds: string[]): void;
   /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished and the Exercise active. */
   recordSetLog(sessionExerciseId: string, entry: SetLogEntry): SetLog;
+  /**
+   * The Session Exercise's Exercise as last performed, before its own Session: the Hard Sets of every row of it in the most
+   * recent finished Session with any, as they were recorded under their own Load Type; null the first time. Derived from history
+   * on every call.
+   */
+  getPreviousPerformance(sessionExerciseId: string): PreviousPerformance | null;
+  /**
+   * The Progression Suggestion for the Session Exercise by Double Progression from its previous performance at its current
+   * Load Type (the most recent finished Session with Hard Sets of that Load Type), its Set Prescription and the active Gym
+   * Profile; null the first time, or when it has never been performed at this Load Type. Derived on every call, never stored,
+   * so editing a past Session changes it.
+   */
+  getProgressionSuggestion(sessionExerciseId: string): ProgressionSuggestion | null;
   /** Stamps the Session's end time; Next Up then follows its Workout Template. */
   finishSession(id: string): void;
   /** Deletes an unfinished Session with its Set Logs. */
@@ -106,9 +133,12 @@ export interface SessionDependencies {
   exercises(): {
     id: string;
     name: string;
+    requiredEquipment: string[];
     loadType: LoadType;
     excluded: boolean;
   }[];
+  /** The active Gym Profile's settings; null when there is none. */
+  activeGymProfile(): GymProfileSettings | null;
   /** A Workout Template's name and its Exercise Slots in order, with their current Set Prescriptions; throws for an unknown template. */
   workoutTemplate(id: string): {
     name: string;
@@ -144,7 +174,7 @@ const prescriptionOf = ({ sets, measure, min, max: top, rir, restSeconds, loadKg
   loadKg,
 });
 
-export function createSessionApi(db: Database, deps: SessionDependencies, now: () => number = Date.now): SessionApi {
+export function createSessionApi(db: Database, deps: SessionDependencies, now: () => number = () => Date.now()): SessionApi {
   const toSetLog = ({ id, setType, measure, amount, loadKg, rir, recordedAt }: typeof schema.setLogs.$inferSelect): SetLog => ({
     id,
     setType,
@@ -219,6 +249,56 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     const row = db.select().from(schema.sessionExercises).where(eq(schema.sessionExercises.id, id)).get();
     if (!row) throw new RangeError(`no Session Exercise ${id}`);
     return row;
+  };
+  /**
+   * The Hard Sets of the most recent finished Session before the Session Exercise's own that has any of the Exercise's rows, with
+   * every row of the Exercise in it read in the order the rows were added. With `loadType`, only the rows of that Load Type count,
+   * since another Load Type's amounts and loads mean something else.
+   */
+  const previousPerformance = (sessionExerciseId: string, loadType?: LoadType): PreviousPerformance | null => {
+    const own = findSessionExercise(sessionExerciseId);
+    const ownSession = sessionRow(own.sessionId)!;
+    const rows = db
+      .select({
+        id: schema.sessionExercises.id,
+        loadType: schema.sessionExercises.loadType,
+        sessionId: schema.sessions.id,
+        startedAt: schema.sessions.startedAt,
+      })
+      .from(schema.sessionExercises)
+      .innerJoin(schema.sessions, eq(schema.sessions.id, schema.sessionExercises.sessionId))
+      .where(
+        and(
+          eq(schema.sessionExercises.exerciseId, own.exerciseId),
+          isNotNull(schema.sessions.endedAt),
+          lt(schema.sessions.startedAt, ownSession.startedAt),
+        ),
+      )
+      .orderBy(
+        desc(schema.sessions.startedAt),
+        desc(schema.sessions.endedAt),
+        desc(schema.sessions.id),
+        asc(schema.sessionExercises.position),
+      )
+      .all()
+      .filter((row) => loadType === undefined || row.loadType === loadType);
+    // Sessions newest first, each with its rows in the order they were added.
+    const sessions = new Map<string, typeof rows>();
+    for (const row of rows) sessions.set(row.sessionId, [...(sessions.get(row.sessionId) ?? []), row]);
+    for (const [sessionId, sessionRows] of sessions) {
+      const sets = sessionRows.flatMap((row) =>
+        db
+          .select()
+          .from(schema.setLogs)
+          .where(eq(schema.setLogs.sessionExerciseId, row.id))
+          .orderBy(asc(schema.setLogs.position))
+          .all()
+          .filter(isHardSet)
+          .map((log) => ({ ...toSetLog(log), loadType: row.loadType })),
+      );
+      if (sets.length > 0) return { sessionId, startedAt: sessionRows[0].startedAt, sets };
+    }
+    return null;
   };
   /** An active Session Exercise of an unfinished Session. */
   const findActive = (id: string) => {
@@ -374,6 +454,19 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         .returning()
         .get();
       return toSetLog(row);
+    },
+    getPreviousPerformance: (id) => previousPerformance(id),
+    getProgressionSuggestion(sessionExerciseId) {
+      const own = findSessionExercise(sessionExerciseId);
+      const previous = previousPerformance(sessionExerciseId, own.loadType);
+      if (!previous) return null;
+      return suggestProgression({
+        loadType: own.loadType,
+        requiredEquipment: deps.exercises().find((e) => e.id === own.exerciseId)?.requiredEquipment ?? [],
+        prescription: own.prescription,
+        previous: previous.sets,
+        profile: deps.activeGymProfile() ?? presetSettings("blank"),
+      });
     },
     finishSession(id) {
       findUnfinished(id);

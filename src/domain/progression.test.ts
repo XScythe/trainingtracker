@@ -1,0 +1,379 @@
+import { describe, expect, it } from "vitest";
+import exercises from "../../assets/free-exercise-db/exercises.json";
+import enrichments from "../../assets/exercise-enrichment.json";
+import type { ExerciseEnrichment } from "./exercise-enrichment";
+import { requiredEquipmentOf } from "./exercise-metadata";
+import { presetSettings } from "./gym-profile";
+import { suggestProgression, type PerformedSet, type ProgressionInput } from "./progression";
+import type { SetPrescription } from "./set-prescription";
+
+const prescription = (over: Partial<SetPrescription> = {}): SetPrescription => ({
+  sets: 3,
+  measure: "reps",
+  min: 6,
+  max: 10,
+  rir: null,
+  restSeconds: 120,
+  loadKg: null,
+  ...over,
+});
+const set = (amount: number, loadKg: number | null, over: Partial<PerformedSet> = {}): PerformedSet => ({
+  setType: "working",
+  amount,
+  loadKg,
+  rir: null,
+  ...over,
+});
+const commercial = presetSettings("commercial");
+const bench: ProgressionInput = {
+  loadType: "external",
+  requiredEquipment: ["barbell"],
+  prescription: prescription(),
+  previous: [],
+  profile: commercial,
+};
+const suggest = (over: Partial<ProgressionInput>) => suggestProgression({ ...bench, ...over });
+
+describe("Double Progression", () => {
+  it("suggests nothing the first time an Exercise is performed", () => {
+    expect(suggest({ previous: [] })).toBeNull();
+  });
+
+  it("suggests nothing when the last Session had only warm-up sets", () => {
+    expect(suggest({ previous: [set(10, 20, { setType: "warm-up" })] })).toBeNull();
+  });
+
+  it("keeps the load and aims for one more rep than the fewest reps last time", () => {
+    expect(suggest({ previous: [set(8, 60), set(7, 60), set(7, 60)] })).toEqual({ amount: 8, loadKg: 60 });
+  });
+
+  it("increases the load to the next the barbell and plates allow, at the bottom of the range, when every Hard Set hit the top", () => {
+    // 60 kg is the bar and 2 × 20 kg; the smallest pair of plates added is 2 × 1.25 kg.
+    expect(suggest({ previous: [set(10, 60), set(10, 60), set(10, 60)] })).toEqual({ amount: 6, loadKg: 62.5 });
+  });
+
+  it("increases a dumbbell by the Gym Profile's dumbbell step", () => {
+    const home = presetSettings("home-dumbbells"); // 2 kg steps
+    expect(suggest({ requiredEquipment: ["dumbbell"], profile: home, previous: [set(10, 16), set(10, 16)] })).toEqual({
+      amount: 6,
+      loadKg: 18,
+    });
+  });
+
+  it("increases a machine by the Gym Profile's stack step", () => {
+    expect(suggest({ requiredEquipment: ["machine"], previous: [set(10, 50), set(10, 50)] })).toEqual({ amount: 6, loadKg: 55 });
+  });
+
+  describe("which configured load source an increment comes from: the effective requirement, not the listing", () => {
+    // Dumbbells in 2 kg steps, plates in 2.5 kg jumps from a 20 kg bar, a 5 kg machine stack: at 31 kg each source differs.
+    const profile = { ...commercial, dumbbellIncrementKg: 2 };
+    const progress = (requiredEquipment: string[], loadKg = 31, over: Partial<ProgressionInput> = {}) =>
+      suggest({ requiredEquipment, profile, previous: [set(10, loadKg)], ...over });
+    const keeps = { amount: 11, loadKg: 31 };
+
+    it.each<[string[], { amount: number; loadKg: number }]>([
+      [["barbell"], { amount: 6, loadKg: 32.5 }],
+      [["bands", "barbell"], { amount: 6, loadKg: 32.5 }],
+      [["barbell", "other"], { amount: 6, loadKg: 32.5 }],
+      [["barbell", "e-z curl bar"], { amount: 6, loadKg: 32.5 }],
+      [["barbell", "e-z curl bar", "other"], { amount: 6, loadKg: 32.5 }],
+      [["dumbbell"], { amount: 6, loadKg: 32 }],
+      [["dumbbell", "other"], { amount: 6, loadKg: 32 }],
+      [["machine"], { amount: 6, loadKg: 35 }],
+      [["machine", "pull-up bar"], { amount: 6, loadKg: 35 }],
+      // E-Z bar only: the profile configures no E-Z bar weight, and the barbell's bar and plates are not its.
+      [["e-z curl bar"], keeps],
+      [["e-z curl bar", "other"], keeps],
+      [["bands", "e-z curl bar"], keeps],
+      // Cable stacks and kettlebells have no configured steps; the machine stack and dumbbell steps are not theirs.
+      [["cable"], keeps],
+      [["cable", "other"], keeps],
+      [["kettlebells"], keeps],
+      [["bands", "kettlebells"], keeps],
+      // Two configured sources: which one the load came from is unknown.
+      [["barbell", "dumbbell"], keeps],
+      [["dumbbell", "machine"], keeps],
+      [["barbell", "machine"], keeps],
+      // A configured source beside one with no steps is as ambiguous.
+      [["cable", "machine"], keeps],
+      [["dumbbell", "kettlebells"], keeps],
+      // Nothing that carries load.
+      [[], keeps],
+      [["bands"], keeps],
+      [["other"], keeps],
+      [["pull-up bar"], keeps],
+      [["exercise ball"], keeps],
+      [["medicine ball"], keeps],
+    ])("%j goes %j", (required, expected) => {
+      expect(progress(required)).toEqual(expected);
+    });
+
+    it("uses a source only when the Gym Profile ticks it: a barbell Exercise on a profile with only an E-Z bar has no steps", () => {
+      expect(progress(["barbell"], 31, { profile: { ...profile, equipment: ["e-z curl bar"] } })).toEqual(keeps);
+      expect(progress(["e-z curl bar"], 31, { profile: { ...profile, equipment: ["e-z curl bar"] } })).toEqual(keeps);
+      expect(progress(["cable"], 31, { profile: { ...profile, equipment: ["cable"] } })).toEqual(keeps);
+      expect(progress(["kettlebells"], 31, { profile: { ...profile, equipment: ["kettlebells"] } })).toEqual(keeps);
+      expect(progress(["barbell"], 31, { profile: { ...profile, equipment: ["barbell"] } })).toEqual({ amount: 6, loadKg: 32.5 });
+    });
+
+    it("does not mix the sources up in a profile that ticks them all, for a load at the top of one's range", () => {
+      // 50 kg is the dumbbells' top, but not the plates' or the stack's.
+      expect(progress(["dumbbell"], 50)).toEqual({ amount: 11, loadKg: 50 });
+      expect(progress(["barbell"], 50)).toEqual({ amount: 6, loadKg: 52.5 });
+      expect(progress(["machine"], 50)).toEqual({ amount: 6, loadKg: 55 });
+    });
+  });
+
+  describe("across the bundled catalog", () => {
+    // Every (requirement, Load Type external) pattern the catalog has, with the source its increment must come from, checked by hand.
+    // The profile's sources give 31 kg a distinct next load: plates 32.5, dumbbells 32, machine stack 35, none keeps 31.
+    const sources = {
+      plates: { amount: 6, loadKg: 32.5 },
+      dumbbell: { amount: 6, loadKg: 32 },
+      stack: { amount: 6, loadKg: 35 },
+      none: { amount: 11, loadKg: 31 },
+    };
+    const byRequirement: Record<string, keyof typeof sources> = {
+      bands: "none",
+      "bands+barbell": "plates",
+      barbell: "plates",
+      "barbell+e-z curl bar": "plates",
+      "barbell+e-z curl bar+other": "plates",
+      "barbell+other": "plates",
+      "bands+e-z curl bar": "none",
+      cable: "none",
+      dumbbell: "dumbbell",
+      "e-z curl bar": "none",
+      "e-z curl bar+other": "none",
+      "exercise ball": "none",
+      kettlebells: "none",
+      machine: "stack",
+      "medicine ball": "none",
+      "bands+other": "none",
+      other: "none",
+      "pull-up bar": "none",
+    };
+    const profile = { ...commercial, dumbbellIncrementKg: 2 };
+    const catalog = (exercises as { id: string; equipment: string | null }[])
+      .map((e) => ({ ...e, ...(enrichments as Record<string, ExerciseEnrichment>)[e.id] }))
+      .filter((e) => e.loadType === "external");
+
+    it("every external-weight Exercise takes its increment from the source its requirement names", () => {
+      const wrong = catalog
+        .filter((e) => {
+          const required = requiredEquipmentOf(e);
+          const expected = sources[byRequirement[required.join("+")] ?? "none"];
+          return JSON.stringify(suggest({ requiredEquipment: required, profile, previous: [set(10, 31)] })) !== JSON.stringify(expected);
+        })
+        .map((e) => e.id);
+      expect(wrong).toEqual([]);
+    });
+
+    it("has no requirement pattern the table does not decide", () => {
+      const patterns = new Set(catalog.map((e) => requiredEquipmentOf(e).join("+")));
+      expect([...patterns].filter((p) => !(p in byRequirement) && p !== "")).toEqual([]);
+    });
+
+    it("covers the cable-only, kettlebell-only and E-Z-only Exercises that were wrongly given steps", () => {
+      const only = (tag: string) =>
+        catalog.filter(
+          (e) => requiredEquipmentOf(e).every((t) => t === tag || t === "other" || t === "bands") && requiredEquipmentOf(e).includes(tag),
+        );
+      expect(only("cable")).toHaveLength(81);
+      expect(only("kettlebells")).toHaveLength(52);
+      expect(only("e-z curl bar").length).toBeGreaterThan(0);
+    });
+  });
+
+  it("keeps the load and adds a rep when the Gym Profile has no heavier load", () => {
+    const home = presetSettings("home-dumbbells"); // dumbbells up to 24 kg
+    expect(suggest({ requiredEquipment: ["dumbbell"], profile: home, previous: [set(10, 24), set(10, 24)] })).toEqual({
+      amount: 11,
+      loadKg: 24,
+    });
+  });
+
+  it("keeps the load and adds a rep when the Exercise's equipment has no load steps", () => {
+    expect(suggest({ requiredEquipment: ["bands"], previous: [set(10, 10)] })).toEqual({ amount: 11, loadKg: 10 });
+  });
+
+  it("ignores warm-up sets, which are not Hard Sets", () => {
+    const previous = [set(12, 20, { setType: "warm-up" }), set(10, 60), set(10, 60)];
+    expect(suggest({ previous })).toEqual({ amount: 6, loadKg: 62.5 });
+    expect(suggest({ previous: [set(5, 20, { setType: "warm-up" }), set(8, 60)] })).toEqual({ amount: 9, loadKg: 60 });
+  });
+
+  it("counts drop and failure sets as Hard Sets, at the heaviest load", () => {
+    const previous = [set(8, 60), set(7, 60, { setType: "failure" }), set(12, 40, { setType: "drop" })];
+    // Not every Hard Set reached the top (8, 7), so no load increase; the heaviest load's fewest reps is 7.
+    expect(suggest({ previous })).toEqual({ amount: 8, loadKg: 60 });
+  });
+
+  it("without a Set Prescription there is no top of the range: it keeps the load and adds a rep", () => {
+    expect(suggest({ prescription: null, previous: [set(15, 60)] })).toEqual({ amount: 16, loadKg: 60 });
+  });
+
+  describe("with RIR", () => {
+    const targeted = prescription({ rir: 2 });
+
+    it("skips the extra rep step: a set at the top with RIR at or above the target plus 2 goes straight to more load", () => {
+      const previous = [set(10, 60, { rir: 4 }), set(9, 60, { rir: 4 }), set(8, 60, { rir: 4 })];
+      expect(suggest({ prescription: targeted, previous })).toEqual({ amount: 6, loadKg: 62.5 });
+    });
+
+    it("keeps adding a rep when the top was hit with less RIR in reserve", () => {
+      const previous = [set(10, 60, { rir: 3 }), set(9, 60, { rir: 3 }), set(8, 60, { rir: 3 })];
+      expect(suggest({ prescription: targeted, previous })).toEqual({ amount: 9, loadKg: 60 });
+    });
+
+    it("does not skip when the target RIR is not set, or RIR was not recorded", () => {
+      const previous = [set(10, 60, { rir: 5 }), set(9, 60, { rir: 5 })];
+      expect(suggest({ prescription: prescription({ rir: null }), previous })).toEqual({ amount: 10, loadKg: 60 });
+      expect(suggest({ prescription: targeted, previous: [set(10, 60), set(9, 60, { rir: 5 })] })).toEqual({ amount: 10, loadKg: 60 });
+    });
+
+    it("keeps the load and aims for the bottom of the range after missing it with RIR 0", () => {
+      const previous = [set(6, 60), set(4, 60, { rir: 0 })];
+      expect(suggest({ prescription: targeted, previous })).toEqual({ amount: 6, loadKg: 60 });
+    });
+
+    it("adds a rep after missing the bottom without RIR 0", () => {
+      expect(suggest({ prescription: targeted, previous: [set(4, 60, { rir: 1 })] })).toEqual({ amount: 5, loadKg: 60 });
+      expect(suggest({ prescription: targeted, previous: [set(4, 60)] })).toEqual({ amount: 5, loadKg: 60 });
+    });
+
+    it("still increases when every Hard Set hit the top, whatever the RIR", () => {
+      expect(suggest({ prescription: targeted, previous: [set(10, 60, { rir: 0 }), set(10, 60, { rir: 0 })] })).toEqual({
+        amount: 6,
+        loadKg: 62.5,
+      });
+    });
+  });
+
+  describe("the RIR rules read the sets at the load they would act on", () => {
+    const targeted = prescription({ rir: 2 });
+    // [requirement or Load Type, heaviest load, lighter load, the next load up from the heaviest or null when the source has no steps]
+    const families: [string, Partial<ProgressionInput>, number, number | null, number | null][] = [
+      ["barbell", { requiredEquipment: ["barbell"] }, 60, 40, 62.5],
+      ["dumbbell", { requiredEquipment: ["dumbbell"] }, 20, 10, 22.5],
+      ["machine", { requiredEquipment: ["machine"] }, 50, 30, 55],
+      ["e-z curl bar", { requiredEquipment: ["e-z curl bar"] }, 30, 20, null],
+      ["kettlebells", { requiredEquipment: ["kettlebells"] }, 16, 8, null],
+      ["cable", { requiredEquipment: ["cable"] }, 40, 20, null],
+      ["weighted bodyweight", { loadType: "bodyweight", requiredEquipment: ["pull-up bar"] }, 10, 5, 12.5],
+      ["bodyweight, lighter set unweighted", { loadType: "bodyweight", requiredEquipment: [] }, 10, null, 12.5],
+    ];
+    const lighterTypes = ["working", "drop", "failure"] as const;
+    const cases = families.flatMap((f) => lighterTypes.map((t) => [...f, t] as const));
+
+    for (const [name, over, heavy, light, , type] of cases) {
+      it(`${name}: a top-of-range RIR result at a lighter ${type} load does not move the heavier load up`, () => {
+        const previous = [set(8, heavy, { rir: 2 }), set(10, light, { rir: 4, setType: type })];
+        expect(suggest({ ...over, prescription: targeted, previous })).toEqual({ amount: 9, loadKg: heavy });
+      });
+    }
+
+    for (const [name, over, heavy, light, next, type] of cases) {
+      it(`${name}: the same RIR result at the heaviest load still takes the ${type}-set history's load increase`, () => {
+        const previous = [set(10, heavy, { rir: 4 }), set(8, light, { rir: 2, setType: type })];
+        expect(suggest({ ...over, prescription: targeted, previous })).toEqual(
+          next === null ? { amount: 11, loadKg: heavy } : { amount: 6, loadKg: next },
+        );
+      });
+    }
+
+    for (const [name, over, heavy, light, , type] of cases) {
+      it(`${name}: missing the bottom with RIR 0 at a lighter ${type} load does not make the heavier load aim for the bottom`, () => {
+        const previous = [set(4, heavy, { rir: 1 }), set(3, light, { rir: 0, setType: type })];
+        expect(suggest({ ...over, prescription: targeted, previous })).toEqual({ amount: 5, loadKg: heavy });
+      });
+    }
+
+    for (const [name, over, heavy, light, , type] of cases) {
+      it(`${name}: missing the bottom with RIR 0 at the heaviest load, with a ${type} set lighter, aims for the bottom`, () => {
+        const previous = [set(4, heavy, { rir: 0 }), set(9, light, { rir: 3, setType: type })];
+        expect(suggest({ ...over, prescription: targeted, previous })).toEqual({ amount: 6, loadKg: heavy });
+      });
+    }
+
+    it("looks only at the heaviest load's sets whatever order they were recorded in", () => {
+      const previous = [set(10, 40, { rir: 4, setType: "drop" }), set(8, 60, { rir: 2 }), set(10, 40, { rir: 4 })];
+      expect(suggest({ prescription: targeted, previous })).toEqual({ amount: 9, loadKg: 60 });
+    });
+
+    it("does not count a recorded warm-up at a lighter load as RIR evidence either", () => {
+      const previous = [set(10, 20, { rir: 5, setType: "warm-up" }), set(8, 60, { rir: 2 })];
+      expect(suggest({ prescription: targeted, previous })).toEqual({ amount: 9, loadKg: 60 });
+    });
+  });
+
+  describe("time-held Exercises", () => {
+    const plank: ProgressionInput = {
+      loadType: "time",
+      requiredEquipment: [],
+      prescription: prescription({ measure: "seconds", min: 30, max: 60 }),
+      previous: [],
+      profile: commercial,
+    };
+
+    it("progress by seconds from the fewest held, past the top of the range too", () => {
+      expect(suggestProgression({ ...plank, previous: [set(40, null), set(35, null)] })).toEqual({ amount: 40, loadKg: null });
+      expect(suggestProgression({ ...plank, previous: [set(60, null), set(60, null)] })).toEqual({ amount: 65, loadKg: null });
+    });
+
+    it("keep any load used", () => {
+      expect(suggestProgression({ ...plank, previous: [set(45, 10)] })).toEqual({ amount: 50, loadKg: 10 });
+    });
+  });
+
+  describe("bodyweight Exercises", () => {
+    const pullUp: ProgressionInput = {
+      loadType: "bodyweight",
+      requiredEquipment: [],
+      prescription: prescription(),
+      previous: [],
+      profile: commercial,
+    };
+
+    it("progress by reps first", () => {
+      expect(suggestProgression({ ...pullUp, previous: [set(7, null), set(6, null)] })).toEqual({ amount: 7, loadKg: null });
+    });
+
+    it("then by added load, from none, at the bottom of the range", () => {
+      expect(suggestProgression({ ...pullUp, previous: [set(10, null), set(10, null)] })).toEqual({ amount: 6, loadKg: 2.5 });
+    });
+
+    it("then by the next added load", () => {
+      expect(suggestProgression({ ...pullUp, previous: [set(10, 2.5), set(10, 2.5)] })).toEqual({ amount: 6, loadKg: 5 });
+    });
+
+    it("keep adding reps when no added load is possible", () => {
+      const none = presetSettings("bodyweight");
+      expect(suggestProgression({ ...pullUp, profile: none, previous: [set(10, null)] })).toEqual({ amount: 11, loadKg: null });
+    });
+  });
+
+  describe("assisted and distance Exercises", () => {
+    it("assisted Exercises progress by reps at the same assistance", () => {
+      const input: ProgressionInput = {
+        ...bench,
+        loadType: "assisted",
+        requiredEquipment: ["machine"],
+        previous: [set(10, 30), set(10, 30)],
+      };
+      expect(suggestProgression(input)).toEqual({ amount: 11, loadKg: 30 });
+    });
+
+    it("distance Exercises get no suggestion", () => {
+      const rowing = prescription({ measure: "km", min: 1, max: 2 });
+      expect(suggest({ loadType: "distance", prescription: rowing, previous: [set(2, null)] })).toBeNull();
+    });
+  });
+
+  it("works in kg whatever unit the user reads: the suggestion is the same for a load entered in lb", () => {
+    // 135 lb entered is stored as 61.2 kg; the suggestion stays in kg and is only converted by the caller for display.
+    const kg = 135 / 2.2046226218;
+    const next = suggest({ previous: [set(10, kg)] });
+    expect(next).toEqual({ amount: 6, loadKg: 62.5 });
+  });
+});

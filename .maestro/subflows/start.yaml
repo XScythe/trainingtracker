@@ -2,12 +2,16 @@
 # A ticket that adds a first-run screen updates this file only.
 appId: app.trainingtracker
 ---
-- launchApp:
-    clearState: true
-# Wait for the first screen instead of racing app startup (text matches as a regex).
-- extendedWaitUntil:
-    visible: "Which units do you use\\?|Set up your first Gym Profile|Next Up"
-    timeout: 30000
+# Launch and wait for the first screen (text matches as a regex), trying again if none appears: on the emulator,
+# Android's delayed "remove task" cleanup of the previous flow can kill the new process before any app code runs.
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          clearState: true
+      - extendedWaitUntil:
+          visible: "Which units do you use\\?|Set up your first Gym Profile|Next Up"
+          timeout: 30000
 - runFlow:
     when:
       visible: "Which units do you use\\?"
