@@ -146,7 +146,7 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty.
+A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty. Pass `integer` for whole numbers such as reps.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.

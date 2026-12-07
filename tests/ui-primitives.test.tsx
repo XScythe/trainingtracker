@@ -1,0 +1,193 @@
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { useState } from "react";
+import { Text } from "react-native";
+import { Button } from "../src/components/ui/Button";
+import { Card } from "../src/components/ui/Card";
+import { Chip } from "../src/components/ui/Chip";
+import { EmptyState } from "../src/components/ui/EmptyState";
+import { ListRow } from "../src/components/ui/ListRow";
+import { NumberDisplay } from "../src/components/ui/NumberDisplay";
+import { Screen } from "../src/components/ui/Screen";
+import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { TextField } from "../src/components/ui/TextField";
+import { typeWithKeyboardOpen } from "./support/keyboard";
+
+jest.mock("react-native/Libraries/Components/ScrollView/ScrollView", () =>
+  jest.requireActual("./support/keyboard").keyboardAwareScrollViewModule(),
+);
+jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(() => Promise.resolve()), ImpactFeedbackStyle: { Light: "light" } }));
+
+describe("Screen", () => {
+  it("keeps the footer outside what scrolls", async () => {
+    await render(
+      <Screen footer={<Button variant="primary" label="Start Session" onPress={() => {}} />}>
+        <Text>Upper A</Text>
+      </Screen>,
+    );
+    const body = screen.getByTestId("screen-body");
+    expect(within(body).getByText("Upper A")).toBeTruthy();
+    expect(within(body).queryByRole("button", { name: "Start Session" })).toBeNull();
+    expect(within(screen.getByTestId("screen-footer")).getByRole("button", { name: "Start Session" })).toBeTruthy();
+  });
+
+  it.each([true, false])("presses a button while the keyboard is open (scroll: %s)", async (scroll) => {
+    const onPress = jest.fn();
+    await render(
+      <Screen scroll={scroll}>
+        <TextField label="Name" value="" onChangeText={() => {}} />
+        <Button label="Save" onPress={onPress} />
+      </Screen>,
+    );
+    await typeWithKeyboardOpen(screen.getByLabelText("Name"), "Push");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no footer unless given one", async () => {
+    await render(<Screen>{null}</Screen>);
+    expect(screen.queryByTestId("screen-footer")).toBeNull();
+  });
+});
+
+describe("Card", () => {
+  it("shows what it groups", async () => {
+    await render(
+      <Card testID="card">
+        <Text>Next Up</Text>
+        <Text>Upper A</Text>
+      </Card>,
+    );
+    expect(screen.getByTestId("card")).toHaveTextContent("Next UpUpper A");
+  });
+});
+
+describe("NumberDisplay", () => {
+  it("shows the number with its label and unit, in tabular figures", async () => {
+    await render(<NumberDisplay label="Load" value="100" unit="kg" />);
+    expect(screen.getByLabelText("Load 100 kg")).toHaveTextContent(/Load.*100.*kg/);
+    expect(screen.getByText("100")).toHaveStyle({ fontVariant: ["tabular-nums"] });
+  });
+
+  it("reads without a unit", async () => {
+    await render(<NumberDisplay label="Reps" value="8" size="title" highlight />);
+    expect(screen.getByLabelText("Reps 8")).toBeTruthy();
+  });
+});
+
+describe("TextField", () => {
+  function Held() {
+    const [value, setValue] = useState("");
+    return <TextField label="Program name" value={value} onChangeText={setValue} />;
+  }
+
+  it("takes text under its label", async () => {
+    await render(<Held />);
+    await fireEvent.changeText(screen.getByLabelText("Program name"), "Push Pull");
+    expect(screen.getByLabelText("Program name")).toHaveDisplayValue("Push Pull");
+  });
+
+  it("shows an error below it", async () => {
+    await render(<TextField label="Name" value="" onChangeText={() => {}} error="Give it a name." />);
+    expect(screen.getByText("Give it a name.")).toBeTruthy();
+  });
+
+  it("is at least a 48 dp touch target and can be read-only", async () => {
+    await render(<TextField label="Name" value="Upper A" editable={false} onChangeText={() => {}} />);
+    expect(screen.getByLabelText("Name")).toHaveStyle({ minHeight: 48 });
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+  });
+});
+
+describe("ListRow", () => {
+  it("is one button, found by its title", async () => {
+    const onPress = jest.fn();
+    await render(<ListRow icon="dumbbell" title="Back Squat" subtitle="Barbell" onPress={onPress} />);
+    const row = screen.getByRole("button", { name: /Back Squat/ });
+    expect(row).toHaveTextContent(/Back Squat.*Barbell/);
+    expect(row).toHaveStyle({ minHeight: 48 });
+    await fireEvent.press(row);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing while disabled", async () => {
+    const onPress = jest.fn();
+    await render(<ListRow title="Back Squat" name="Upper A" disabled onPress={onPress} />);
+    const row = screen.getByRole("button", { name: "Back Squat Upper A" });
+    expect(row).toBeDisabled();
+    await fireEvent.press(row);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it("is not a button without an action, and shows its trailing content", async () => {
+    await render(<ListRow title="Set 1" trailing={<Text>100 kg</Text>} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText("100 kg")).toBeTruthy();
+  });
+});
+
+describe("Chip", () => {
+  function Held() {
+    const [type, setType] = useState("working");
+    return (
+      <>
+        {["warm-up", "working"].map((option) => (
+          <Chip key={option} label={option} name="Back Squat" selected={type === option} onPress={() => setType(option)} />
+        ))}
+      </>
+    );
+  }
+
+  it("selects one of several", async () => {
+    await render(<Held />);
+    expect(screen.getByRole("radio", { name: "working Back Squat" })).toBeChecked();
+    await fireEvent.press(screen.getByRole("radio", { name: "warm-up Back Squat" }));
+    expect(screen.getByRole("radio", { name: "warm-up Back Squat" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "working Back Squat" })).not.toBeChecked();
+  });
+
+  it("works as a checkbox filter, a 48 dp touch target", async () => {
+    const onPress = jest.fn();
+    await render(<Chip role="checkbox" label="Barbell" selected={false} onPress={onPress} />);
+    const chip = screen.getByRole("checkbox", { name: "Barbell" });
+    expect(chip).toHaveStyle({ minHeight: 48 });
+    await fireEvent.press(chip);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing while disabled", async () => {
+    const onPress = jest.fn();
+    await render(<Chip label="Barbell" selected={false} disabled onPress={onPress} />);
+    const chip = screen.getByRole("radio", { name: "Barbell" });
+    expect(chip).toBeDisabled();
+    await fireEvent.press(chip);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("SectionHeader", () => {
+  it("is a heading with an optional action", async () => {
+    const onPress = jest.fn();
+    await render(<SectionHeader title="Workout Templates" action={<Button label="Add" onPress={onPress} />} />);
+    expect(screen.getByRole("header", { name: "Workout Templates" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EmptyState", () => {
+  it("says what is missing and offers the action that fixes it", async () => {
+    const onPress = jest.fn();
+    await render(
+      <EmptyState
+        icon="calendar-blank"
+        title="No Programs yet"
+        message="Create one to get started."
+        action={<Button label="New Program" onPress={onPress} />}
+      />,
+    );
+    expect(screen.getByText("No Programs yet")).toBeTruthy();
+    expect(screen.getByText("Create one to get started.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "New Program" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
