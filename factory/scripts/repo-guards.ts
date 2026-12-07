@@ -2,8 +2,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { checkEnv } from "../../scripts/check";
+import { checkTestInternals, isTestFile, type TestInternalsAllowlist } from "./test-internals";
 
-export type Allowlist = { sizeAllowlist: { path: string; reason: string }[] };
+export type Allowlist = { sizeAllowlist: { path: string; reason: string }[] } & TestInternalsAllowlist;
 export type Limits = { maxFileBytes: number; maxAssetsBytes: number };
 export type FileInfo = { path: string; bytes: number; text?: () => string };
 
@@ -109,7 +110,7 @@ const snapshot = (root: string, stagedOnly = false): Snapshot => {
     blobs.map((e) => e.oid),
   );
   const needsText = (e: { oid: string; path: string }) =>
-    (/\.json$/i.test(e.path) || e.path === "factory/repo-guards.json") && (sizes.get(e.oid) ?? 0) <= MAX_TEXT;
+    (/\.json$/i.test(e.path) || e.path === "factory/repo-guards.json" || isTestFile(e.path)) && (sizes.get(e.oid) ?? 0) <= MAX_TEXT;
   const texts = blobTexts(
     root,
     blobs.filter(needsText).map((e) => e.oid),
@@ -145,7 +146,14 @@ export const runGuards = (root: string, stagedOnly = false): string[] => {
         [staged, allowlist],
         [working, workingAllowlist],
       ];
-  const problems = audits.flatMap(([files, list]) => [...checkSizes(files, list), ...checkPersonalData(files)]);
+  const problems = audits.flatMap(([files, list]) => [
+    ...checkSizes(files, list),
+    ...checkPersonalData(files),
+    ...checkTestInternals(
+      files.filter((f): f is FileInfo & { text: () => string } => f.text !== undefined),
+      list,
+    ),
+  ]);
   return [...new Set(problems)];
 };
 
