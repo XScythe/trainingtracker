@@ -51,7 +51,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
-      # The APK's native code and bundled images: when both match a cached APK, only the JS bundle is rebuilt.
+      # Everything in the APK but the JS bundle: when a cached APK has the same key, only the bundle is rebuilt. The script
+      # runs expo prebuild to see what Gradle would build from, and the steps below build from the android/ it leaves.
       - name: Native key
         id: native
         run: scripts/ci/native-key.sh >> "$GITHUB_OUTPUT"
@@ -75,7 +76,6 @@ jobs:
             ~/.gradle/wrapper/dists
           key: ${{ steps.native.outputs.gradle }}
           restore-keys: gradle-v3-
-      - run: bunx expo prebuild --platform android --no-install
       - name: JS bundle into the cached APK
         if: steps.apk.outputs.cache-hit == 'true'
         run: |
