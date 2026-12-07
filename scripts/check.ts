@@ -106,6 +106,15 @@ export const bundleNeeded = (files: string[], env: Record<string, string | undef
 
 // The screen tests cost about 250 CPU-seconds in full. On this shared host the full check runs only the ones the
 // branch's changes reach, without the coverage gates; CI runs all of them with coverage.
+//
+// "Reach" is Jest's import graph, so it is trusted only for source files under app/, src/ and tests/ that still exist,
+// and for files no screen test reads (OUTSIDE_BUNDLE). Any other touched path (migrations the tests read from disk,
+// config, the lockfile, the transformer, a deleted module) or an unknown change set runs every screen test.
+const IN_JEST_GRAPH = /^(app|src|tests)\/.+\.tsx?$/;
+
+const jestGraphCovers = (file: string) => OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && fs.existsSync(file));
+
+const allJest: Check = { name: "jest", command: ["bun", "run", "jest"] };
 const affectedJest: Check = {
   name: "jest",
   command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
@@ -113,7 +122,9 @@ const affectedJest: Check = {
 
 export const fullChecksFor = (files: string[] | null, env: Record<string, string | undefined> = process.env): Check[] => {
   const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
-  return env.CI === "true" ? checks : checks.map((c) => (c.name === "jest" ? affectedJest : c));
+  if (env.CI === "true") return checks;
+  const jest = files?.every(jestGraphCovers) ? affectedJest : allJest;
+  return checks.map((c) => (c.name === "jest" ? jest : c));
 };
 
 export const quickChecks = (files: string[]): Check[] => {

@@ -6,9 +6,14 @@
 // The key covers the checkout-relative path, the source, the Babel config, jest-expo's Babel options, the jest config
 // with rootDir taken out, bun.lock (so a worktree on other dependency versions keeps its own entries) and this file.
 // Coverage-instrumented transforms keep babel-jest's per-checkout key: istanbul embeds the absolute path in them.
+//
+// Both keys also cover the files babel.config.js inlines into a module (drizzle/migrations.js carries its SQL): the
+// importer's own source does not change when one of them does. A specifier written with a backslash escape is not seen.
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+// The plugin's own rules for which imports it inlines and which file each one reads.
+const inlineImport = require("babel-plugin-inline-import/build/helper").default;
 
 const read = (file) => {
   try {
@@ -19,6 +24,30 @@ const read = (file) => {
 };
 
 const portable = (text, rootDir) => String(text).split(rootDir).join("<rootDir>");
+
+const inlinedExtensions = (rootDir) => {
+  const file = path.join(rootDir, "babel.config.js");
+  if (!fs.existsSync(file)) return [];
+  const { plugins = [] } = require(file)({ cache: () => {} });
+  return plugins.flatMap((p) => (Array.isArray(p) && p[0] === "inline-import" ? p[1].extensions : []));
+};
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Each quoted string in the source that ends in an inlined extension, with the content the plugin would put there. */
+const inlinedInputs = (sourceText, sourcePath, extensions) =>
+  extensions.flatMap((extension) => {
+    if (!sourceText.includes(extension)) return [];
+    // A lookahead, so a stray quote earlier on the line cannot swallow the one that opens a specifier.
+    const quoted = new RegExp(`(?=(["'])((?:(?!\\1)[^\\\\\\n])*?${escapeRegExp(extension)})\\1)`, "g");
+    return [...sourceText.matchAll(quoted)].map(([, , specifier]) => {
+      try {
+        return [specifier, inlineImport.getContents(specifier, sourcePath)];
+      } catch {
+        return [specifier, null]; // not a file: either not an import, or the transform will fail on it
+      }
+    });
+  });
 
 module.exports = {
   createTransformer({ babelJestPath, babelOptions }) {
@@ -43,6 +72,13 @@ module.exports = {
       shared.set(config.rootDir, digest);
       return digest;
     };
+    const extensions = new Map();
+    const withInlined = (base, sourceText, sourcePath, { config }) => {
+      if (!extensions.has(config.rootDir)) extensions.set(config.rootDir, inlinedExtensions(config.rootDir));
+      const inputs = inlinedInputs(sourceText, sourcePath, extensions.get(config.rootDir));
+      if (inputs.length === 0) return base;
+      return crypto.createHash("sha1").update(base).update(JSON.stringify(inputs)).digest("hex").slice(0, 32);
+    };
     const key = (sourceText, sourcePath, options) =>
       crypto
         .createHash("sha1")
@@ -61,10 +97,16 @@ module.exports = {
         .slice(0, 32);
     return {
       ...inner,
-      getCacheKey: (sourceText, sourcePath, options) =>
-        options.instrument ? inner.getCacheKey(sourceText, sourcePath, options) : key(sourceText, sourcePath, options),
-      getCacheKeyAsync: async (sourceText, sourcePath, options) =>
-        options.instrument ? inner.getCacheKeyAsync(sourceText, sourcePath, options) : key(sourceText, sourcePath, options),
+      getCacheKey: (sourceText, sourcePath, options) => {
+        const base = options.instrument ? inner.getCacheKey(sourceText, sourcePath, options) : key(sourceText, sourcePath, options);
+        return withInlined(base, sourceText, sourcePath, options);
+      },
+      getCacheKeyAsync: async (sourceText, sourcePath, options) => {
+        const base = options.instrument
+          ? await inner.getCacheKeyAsync(sourceText, sourcePath, options)
+          : key(sourceText, sourcePath, options);
+        return withInlined(base, sourceText, sourcePath, options);
+      },
     };
   },
 };

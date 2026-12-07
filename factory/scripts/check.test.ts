@@ -344,6 +344,59 @@ describe("fullChecksFor jest", () => {
   test("a local full check runs only the screen tests the changes reach", () => {
     expect(jest({})).toBe("bun run jest --changedSince=origin/main --passWithNoTests");
   });
+
+  const affected = "bun run jest --changedSince=origin/main --passWithNoTests";
+  const selected = (files: string[] | null) =>
+    fullChecksFor(files, {})
+      .find((c) => c.name === "jest")
+      ?.command.join(" ");
+  const repo = path.resolve(__dirname, "../..");
+  const tracked = (...globs: string[]) =>
+    execFileSync("git", ["ls-files", ...globs], { cwd: repo, encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
+
+  test("every migration the screen tests read at runtime runs them all, without coverage", () => {
+    const migrations = tracked("drizzle/*.sql", "drizzle/meta/_journal.json");
+    expect(migrations.length).toBeGreaterThan(1);
+    for (const file of migrations) expect([file, selected([file])]).toEqual([file, "bun run jest"]);
+  });
+
+  test("inputs every screen test shares, outside Jest's import graph, run them all", () => {
+    const shared = [
+      "jest.config.js",
+      "babel.config.js",
+      "tests/support/shared-cache-transformer.js",
+      "tsconfig.json",
+      "package.json",
+      "bun.lock",
+    ];
+    for (const file of shared) expect([file, selected([file])]).toEqual([file, "bun run jest"]);
+  });
+
+  test("anything else Jest's graph cannot answer for runs them all too", () => {
+    const others = [
+      // Config and data nobody listed.
+      "metro.config.js",
+      "tailwind.config.js",
+      "global.css",
+      "app.json",
+      "drizzle/migrations.js",
+      // A migration not committed yet, and a folder nobody has made yet.
+      "drizzle/9999_next.sql",
+      "patches/react-native.patch",
+      // A deleted or renamed-away module: Jest finds no importers for a file that is gone.
+      "src/components/Removed.tsx",
+    ];
+    for (const file of others) expect([file, selected([file])]).toEqual([file, "bun run jest"]);
+    expect(selected(["app/index.tsx", "drizzle/0000_long_stryfe.sql"])).toBe("bun run jest");
+    expect(selected(null)).toBe("bun run jest");
+  });
+
+  test("source files that exist, and files no screen test reads, keep the affected-only run", () => {
+    expect(selected(["app/index.tsx", "src/data/api.ts", "tests/home.test.tsx", "tests/support/keyboard.tsx"])).toBe(affected);
+    expect(selected(["docs/adr/x.md", "factory/scripts/lib.ts", ".github/workflows/check.yml", "README.md"])).toBe(affected);
+  });
 });
 
 describe("bundleNeeded", () => {
