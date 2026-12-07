@@ -354,6 +354,30 @@ describe("exact alarms", () => {
     expect(scheduled).not.toHaveBeenCalled();
   });
 
+  const laterActions = ["Add 15 seconds", "Subtract 15 seconds", "Skip rest", "Finish Session"];
+  const held = [
+    { at: "the access lookup", fn: () => Notifications.getExactAlarmPermissionsAsync },
+    { at: "the permission lookup", fn: () => Notifications.getPermissionsAsync },
+    { at: "the system call", fn: () => Notifications.scheduleNotificationAsync },
+  ].flatMap((gate) => laterActions.map((button) => ({ ...gate, button })));
+
+  it.each(held)("set again, held at $at, does not override a later $button", async ({ fn, button }) => {
+    deny();
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openSession(api, session.id);
+    await recordSet("Bench Press");
+    await settle();
+    exact.mockImplementation(async () => ({ granted: true }) as never);
+    const release = hold(fn() as never);
+    await comeBack();
+    await press(button);
+    await settle();
+    release();
+    await settle();
+    expect(system.pending).toBe(api.getSession(session.id)!.restEndsAt);
+  });
+
   it("warn for a freestyle rest and for a resumed one", async () => {
     deny();
     const { api } = setup();
