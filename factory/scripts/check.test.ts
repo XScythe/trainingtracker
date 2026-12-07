@@ -32,7 +32,8 @@ const scripts = Object.fromEntries([
 ]);
 
 // Without GITHUB_REF: on main's CI it is refs/heads/main, which makes every full run build the bundle.
-const { GITHUB_REF: _githubRef, ...inheritedEnv } = process.env;
+// Without CI: the runner never caches under CI, so a CI-inherited CI=true would hide the cache the tests below use.
+const { GITHUB_REF: _githubRef, CI: _ci, ...inheritedEnv } = process.env;
 const isolatedEnv = {
   ...inheritedEnv,
   GIT_CONFIG_GLOBAL: os.devNull,
@@ -167,6 +168,17 @@ describe("check runner CLI", () => {
     expect(cached.last).toContain("knip cached");
     expect(cached.last).toMatch(/guards \d/); // guards scans commits, so it always runs
     expect(cached.stdout).toContain("android bundle 5,170,488 bytes"); // a cached pass keeps its summary
+  }, 120_000);
+
+  test("a full run under CI never reuses a cached pass", () => {
+    const dir = makeRepo();
+    const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "check-cache-"));
+    const env = { ...isolatedEnv, CI: "true", TT_CHECK_NO_CACHE: "", TT_CHECK_CACHE_DIR: cacheDir };
+    const run = () => spawnSync("bun", [cli], { cwd: dir, encoding: "utf8", env });
+    expect(run().status).toBe(0);
+    const second = run();
+    expect(second.status).toBe(0);
+    expect((second.stdout + second.stderr).trim().split("\n").at(-1)).not.toContain("cached");
   }, 120_000);
 
   test("a full run whose changes are all docs skips the bundle", () => {
