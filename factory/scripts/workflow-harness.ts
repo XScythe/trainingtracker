@@ -75,7 +75,7 @@ class Ended extends Error {
 }
 
 type Body = (payload: unknown) => Eff;
-type Registered = { name: string; version: number; body: Body };
+type Registered = { name: string; version: number; body: Body; triggered: boolean };
 const registry: Registered[] = [];
 
 /** What a scenario sets up: how commands, the agent, the store and the run list answer. */
@@ -103,13 +103,22 @@ export type Outcome = {
   briefs: string[];
   /** The payloads of the runs it started. */
   started: unknown[];
+  /** Every run it started: which workflow, under which key, with what payload. */
+  starts: { workflow?: string; key?: string; payload: unknown }[];
+  /** What it wrote to the store, by key. */
+  stored: Record<string, unknown>;
+  /** The waits it opened, with their timeouts. */
+  waits: { name: string; timeout?: string }[];
 };
 
 // The scenario now running. The workflow file takes T3's functions once, when it loads, so they read this each call.
-let current: { world: World; outcome: Outcome } = { world: {}, outcome: { calls: [], briefs: [], started: [] } };
+let current: { world: World; outcome: Outcome } = {
+  world: {},
+  outcome: { calls: [], briefs: [], started: [], starts: [], stored: {}, waits: [] },
+};
 const t3 = {
-  workflow: (name: string, options: { version: number }, body: Body) => {
-    registry.push({ name, version: options.version, body });
+  workflow: (name: string, options: { version: number; triggers?: unknown[] }, body: Body) => {
+    registry.push({ name, version: options.version, body, triggered: (options.triggers?.length ?? 0) > 0 });
     return { name, version: options.version };
   },
   title: () => new Eff(() => undefined),
@@ -130,12 +139,24 @@ const t3 = {
   store: {
     entry: (key: string) => ({
       get: new Eff(() => ({ isSome: key in (current.world.store ?? {}), value: current.world.store?.[key] })),
+      set: (value: unknown) =>
+        new Eff(() => {
+          current.world.store = { ...current.world.store, [key]: value };
+          current.outcome.stored[key] = value;
+        }),
     }),
   },
+  // A wait whose timeout runs out: what a channel nobody signals does.
+  wait: (name: string, options: { timeout?: string }) =>
+    new Eff(() => {
+      current.outcome.waits.push({ name, timeout: options.timeout });
+      return { isSome: false };
+    }),
   runs: () => new Eff(() => (current.world.implementRuns ?? []).map((status) => ({ status }))),
-  start: (_workflow: unknown, payload: unknown) =>
+  start: (workflow: { name?: string }, payload: unknown, options?: { key?: string }) =>
     new Eff(() => {
       current.outcome.started.push(payload);
+      current.outcome.starts.push({ workflow: workflow?.name, key: options?.key, payload });
       return { runId: `run-${current.outcome.started.length}` };
     }),
   skip: (reason: string) =>
@@ -178,6 +199,7 @@ const install = (world: World, outcome: Outcome): (() => void) => {
           throw toError(error);
         }
       }),
+    succeed: (value: unknown) => new Eff(() => value),
     fail: (error: unknown) =>
       new Eff(() => {
         throw error;
@@ -198,7 +220,7 @@ let loaded: Promise<void> | null = null;
 /** Loads the workflow file once, registering every version of every workflow. */
 const load = (): Promise<void> => {
   loaded ??= (async () => {
-    const outcome: Outcome = { calls: [], briefs: [], started: [] };
+    const outcome: Outcome = { calls: [], briefs: [], started: [], starts: [], stored: {}, waits: [] };
     const restore = install({}, outcome);
     const saved = { project: process.env.TT_PROJECT, bun: process.env.BUN_BIN };
     process.env.TT_PROJECT = join(factoryDir, "..");
@@ -220,6 +242,15 @@ const load = (): Promise<void> => {
 };
 
 /** The versions registered under `name`, newest first. */
+/** The versions of `name` that declare triggers, oldest first. */
+export const triggeredVersions = async (name: string): Promise<number[]> => {
+  await load();
+  return registry
+    .filter((r) => r.name === name && r.triggered)
+    .map((r) => r.version)
+    .sort((a, b) => a - b);
+};
+
 export const versionsOf = async (name: string): Promise<number[]> => {
   await load();
   return registry
@@ -233,7 +264,7 @@ export async function runWorkflow(name: string, version: number, payload: unknow
   await load();
   const found = registry.find((w) => w.name === name && w.version === version);
   if (!found) throw new Error(`${name}@${version} is not registered`);
-  const outcome: Outcome = { calls: [], briefs: [], started: [] };
+  const outcome: Outcome = { calls: [], briefs: [], started: [], starts: [], stored: {}, waits: [] };
   const restore = install(world, outcome);
   handler = (call) => {
     outcome.calls.push(call);
