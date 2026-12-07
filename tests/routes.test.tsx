@@ -5,10 +5,23 @@ import RootLayout from "../app/_layout";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import { colors, fonts } from "../src/theme";
 
 jest.setTimeout(60000);
 
 const mockMigrations = { current: { success: true, error: undefined as Error | undefined } };
+const mockFonts = { current: [true, null] as [boolean, Error | null], requested: [] as string[] };
+const mockNavigation = { theme: undefined as { dark: boolean; colors: Record<string, string> } | undefined };
+const mockHideSplash = jest.fn(() => Promise.resolve());
+
+jest.mock("expo-font", () => ({
+  ...jest.requireActual("expo-font"),
+  useFonts: (requested: Record<string, unknown>) => {
+    mockFonts.requested = Object.keys(requested);
+    return mockFonts.current;
+  },
+}));
+jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: () => Promise.resolve(), hideAsync: () => mockHideSplash() }));
 
 jest.mock("../global.css", () => ({}), { virtual: true });
 jest.mock("expo-router", () => {
@@ -18,6 +31,11 @@ jest.mock("expo-router", () => {
     Stack: () => <T>Stack</T>,
     useLocalSearchParams: () => ({ id: "squat" }),
     useFocusEffect: () => undefined,
+    DarkTheme: { dark: true, colors: {} },
+    ThemeProvider: ({ value, children }: { value: typeof mockNavigation.theme; children: unknown }) => {
+      mockNavigation.theme = value;
+      return children;
+    },
   };
 });
 jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => mockMigrations.current }));
@@ -28,6 +46,37 @@ jest.mock("../src/components/ExerciseDetailScreen", () => {
 });
 
 describe("routes", () => {
+  beforeEach(() => {
+    mockMigrations.current = { success: true, error: undefined };
+    mockFonts.current = [true, null];
+    mockHideSplash.mockClear();
+  });
+
+  it("root layout renders nothing, behind the splash screen, until the fonts load", async () => {
+    mockFonts.current = [false, null];
+    await render(<RootLayout />);
+    expect(screen.queryByText("Which units do you use?")).toBeNull();
+    expect(mockHideSplash).not.toHaveBeenCalled();
+  });
+
+  it("root layout loads the families the theme names, and the icons, then drops the splash screen", async () => {
+    await render(<RootLayout />);
+    expect(screen.getByText("Which units do you use?")).toBeTruthy();
+    expect(mockFonts.requested).toEqual(expect.arrayContaining([...Object.values(fonts), "material-community"]));
+    expect(mockHideSplash).toHaveBeenCalled();
+  });
+
+  it("root layout opens with system fonts when a font cannot load", async () => {
+    mockFonts.current = [false, new Error("bad font")];
+    await render(<RootLayout />);
+    expect(screen.getByText("Which units do you use?")).toBeTruthy();
+  });
+
+  it("root layout gives navigation chrome the dark tokens", async () => {
+    await render(<RootLayout />);
+    expect(mockNavigation.theme).toMatchObject({ dark: true, colors: { background: colors.bg, card: colors.surface, text: colors.text } });
+  });
+
   it("exercises index route lists the exercises", async () => {
     const exercise = {
       id: "squat",

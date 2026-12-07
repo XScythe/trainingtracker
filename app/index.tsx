@@ -1,8 +1,15 @@
-import { Link, useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Text, View } from "react-native";
-import { Action } from "../src/components/Action";
+import { Text } from "react-native";
 import { useAppData } from "../src/components/AppDataProvider";
+import { Button } from "../src/components/ui/Button";
+import { Card } from "../src/components/ui/Card";
+import { EmptyState } from "../src/components/ui/EmptyState";
+import { Icon } from "../src/components/ui/Icon";
+import { ListRow } from "../src/components/ui/ListRow";
+import { Screen } from "../src/components/ui/Screen";
+import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { colors } from "../src/theme";
 
 /** @public Consumed by expo-router. */
 export default function HomeScreen() {
@@ -21,73 +28,79 @@ export default function HomeScreen() {
   const nextTemplate = next?.workoutTemplate ?? null;
   const setLogCount = unfinished?.exercises.reduce((n, e) => n + e.setLogs.length, 0) ?? 0;
 
+  // One primary action: resume what is unfinished, else start the Next Up, else start freestyle.
+  const footer = unfinished ? (
+    !confirmingDiscard && (
+      <Button
+        variant="primary"
+        label="Resume"
+        name={unfinished.title}
+        onPress={() => router.push({ pathname: "/sessions/[id]", params: { id: unfinished.id } })}
+      />
+    )
+  ) : (
+    <>
+      <Button variant={nextTemplate ? "secondary" : "primary"} label="Start freestyle" onPress={() => router.push("/sessions/start")} />
+      {nextTemplate && (
+        <Button
+          variant="primary"
+          label="Start"
+          name={nextTemplate.name}
+          onPress={() => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: nextTemplate.id } })}
+        />
+      )}
+    </>
+  );
+
   return (
-    <View className="flex-1 items-center justify-center bg-white p-6">
+    <Screen footer={footer}>
       {unfinished && (
-        <View className="mb-8 items-center rounded-lg border border-amber-500 p-4">
-          <Text className="text-lg font-bold">Unfinished Session</Text>
-          <Text className="mt-1 text-gray-600">{unfinished.title}</Text>
+        <Card>
+          <SectionHeader title="Unfinished Session" action={<Icon name="alert-circle-outline" color={colors.warning} />} />
+          <Text className="font-body text-body text-text-muted">{unfinished.title}</Text>
           {confirmingDiscard ? (
             <>
-              <Text className="mt-2 text-red-700">
+              <Text className="font-body text-body text-danger">
                 {`Discard ${unfinished.title} and its ${setLogCount} ${setLogCount === 1 ? "Set Log" : "Set Logs"}? This cannot be undone.`}
               </Text>
-              <View className="mt-2 flex-row">
-                <Action
-                  label="Discard Session"
-                  name={unfinished.title}
-                  onPress={() => {
-                    api.discardSession(unfinished.id);
-                    refresh();
-                  }}
-                />
-                <Action label="Keep" name={unfinished.title} onPress={() => setConfirmingDiscard(false)} />
-              </View>
+              <Button
+                variant="danger"
+                label="Discard Session"
+                name={unfinished.title}
+                onPress={() => {
+                  api.discardSession(unfinished.id);
+                  refresh();
+                }}
+              />
+              <Button label="Keep" name={unfinished.title} onPress={() => setConfirmingDiscard(false)} />
             </>
           ) : (
-            <View className="mt-2 flex-row">
-              <Action
-                label="Resume"
-                name={unfinished.title}
-                onPress={() => router.push({ pathname: "/sessions/[id]", params: { id: unfinished.id } })}
-              />
-              <Action label="Discard" name={unfinished.title} onPress={() => setConfirmingDiscard(true)} />
-            </View>
+            <Button variant="danger" label="Discard" name={unfinished.title} onPress={() => setConfirmingDiscard(true)} />
           )}
-        </View>
+        </Card>
       )}
-      <Text className="text-2xl font-bold">Next Up</Text>
-      {next === null && <Text className="mt-2 text-gray-600">No Next Up yet. Create a Program to get started.</Text>}
-      {next && next.workoutTemplate === null && <Text className="mt-2 text-gray-600">Add a Workout Template to {next.program.name}.</Text>}
-      {next?.workoutTemplate && (
-        <>
-          <Text testID="next-up" className="mt-2 text-xl">
-            {next.workoutTemplate.name}
-          </Text>
-          <Text className="mt-1 text-gray-600">{`${next.program.name} · ${next.program.goalProfile}`}</Text>
-        </>
-      )}
-      {!unfinished && (
-        <View className="mt-4 flex-row">
-          {nextTemplate && (
-            <Action
-              label="Start"
-              name={nextTemplate.name}
-              onPress={() => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: nextTemplate.id } })}
-            />
-          )}
-          <Action label="Start freestyle" onPress={() => router.push("/sessions/start")} />
-        </View>
-      )}
-      <Link href="/programs" className="mt-6 text-lg text-blue-700">
-        Programs
-      </Link>
-      <Link href="/exercises" className="mt-4 text-lg text-blue-700">
-        Exercises
-      </Link>
-      <Link href="/gym-profiles" className="mt-4 text-lg text-blue-700">
-        Gym Profiles
-      </Link>
-    </View>
+      <Card>
+        <SectionHeader title="Next Up" />
+        {next === null && (
+          <EmptyState icon="calendar-blank" title="Nothing planned" message="No Next Up yet. Create a Program to get started." />
+        )}
+        {next && next.workoutTemplate === null && (
+          <Text className="font-body text-body text-text-muted">Add a Workout Template to {next.program.name}.</Text>
+        )}
+        {next?.workoutTemplate && (
+          <>
+            <Text testID="next-up" className="font-display text-title text-text">
+              {next.workoutTemplate.name}
+            </Text>
+            <Text className="font-body text-body text-text-muted">{`${next.program.name} · ${next.program.goalProfile}`}</Text>
+          </>
+        )}
+      </Card>
+      <Card>
+        <ListRow icon="clipboard-list-outline" title="Programs" onPress={() => router.push("/programs")} />
+        <ListRow icon="dumbbell" title="Exercises" onPress={() => router.push("/exercises")} />
+        <ListRow icon="map-marker-outline" title="Gym Profiles" onPress={() => router.push("/gym-profiles")} />
+      </Card>
+    </Screen>
   );
 }

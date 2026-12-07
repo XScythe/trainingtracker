@@ -1,9 +1,5 @@
 [
   {
-    "path": "app/index.tsx",
-    "reason": "Restyled later in this branch"
-  },
-  {
     "path": "src/components/Action.tsx",
     "reason": "Shared by screens not yet restyled: goes with the last of #99 and #100"
   },

@@ -45,7 +45,7 @@ export function Button({
       className={`flex-row items-center justify-center gap-2 rounded-full px-5 py-2 active:opacity-80 ${look.box}`}
     >
       {icon && <Icon name={icon} size={20} color={look.color} />}
-      <Text className={`font-display text-heading uppercase ${look.label}`}>{label}</Text>
+      <Text className={`font-display text-heading ${look.label}`}>{label}</Text>
     </Pressable>
   );
 }

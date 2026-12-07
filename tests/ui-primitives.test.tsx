@@ -102,7 +102,9 @@ describe("ListRow", () => {
   it("is one button, found by its title", async () => {
     const onPress = jest.fn();
     await render(<ListRow icon="dumbbell" title="Back Squat" subtitle="Barbell" onPress={onPress} />);
-    const row = screen.getByRole("button", { name: /Back Squat/ });
+    // The name is the title alone, the subtitle a hint: icon glyphs are in neither.
+    const row = screen.getByRole("button", { name: "Back Squat" });
+    expect(screen.getByHintText("Barbell")).toBe(row);
     expect(row).toHaveTextContent(/Back Squat.*Barbell/);
     expect(row).toHaveStyle({ minHeight: 48 });
     await fireEvent.press(row);

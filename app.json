@@ -5,10 +5,15 @@
     "version": "0.1.0",
     "scheme": "trainingtracker",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
-    "plugins": ["expo-router", "expo-font", "expo-splash-screen"],
-    "android": {
-      "package": "app.trainingtracker"
-    }
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0D10",
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      ["expo-splash-screen", { "backgroundColor": "#0B0D10" }],
+      ["expo-status-bar", { "style": "light" }],
+      ["expo-navigation-bar", { "style": "light", "enforceContrast": false }]
+    ],
+    "android": { "package": "app.trainingtracker" }
   }
 }

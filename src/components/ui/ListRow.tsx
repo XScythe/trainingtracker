@@ -42,7 +42,9 @@ export function ListRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={name ? `${title} ${name}` : undefined}
+      // Set, so that the icons' glyphs never become part of the name.
+      accessibilityLabel={name ? `${title} ${name}` : title}
+      accessibilityHint={subtitle}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}

@@ -69,8 +69,8 @@ describe("Tailwind theme", () => {
 });
 
 describe("contrast of the text-on-background pairs the style guide allows", () => {
-  const pairs = guideTable("Allowed text and background pairs").flatMap(([text = "", backgrounds, sizes = ""]) =>
-    backgrounds!.split(", ").map((background) => ({ text, background, sizes })),
+  const pairs = guideTable("Allowed text and background pairs").flatMap(([text = "", backgrounds = "", sizes = ""]) =>
+    backgrounds.split(", ").map((background) => ({ text, background, sizes })),
   );
 
   it("measures the ratio the way WCAG does", () => {

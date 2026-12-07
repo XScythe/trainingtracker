@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 export function SectionHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <View className="flex-row items-center justify-between gap-3">
-      <Text accessibilityRole="header" className="flex-1 font-display text-heading uppercase text-text">
+      <Text accessibilityRole="header" className="flex-1 font-display text-heading text-text">
         {title}
       </Text>
       {action}
