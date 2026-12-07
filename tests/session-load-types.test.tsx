@@ -1,0 +1,371 @@
+import { Stack } from "expo-router";
+import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import AddCardioLogRoute from "../app/sessions/[id]/add-cardio";
+import SessionRoute from "../app/sessions/[id]/index";
+import { AppDataProvider } from "../src/components/AppDataProvider";
+import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
+import { migrateToLatest, openTestDatabase } from "../src/data/testing";
+import { sql } from "drizzle-orm";
+import type { EquipmentCategory, LoadType, MovementPattern } from "../src/domain/exercise-enrichment";
+import { presetSettings } from "../src/domain/gym-profile";
+
+jest.setTimeout(60000);
+
+const exercise = (
+  name: string,
+  loadType: LoadType = "external",
+  extra: Partial<Pick<BundledExercise, "unilateral" | "movementPattern">> = {},
+): BundledExercise => ({
+  id: name.replaceAll(" ", "_"),
+  name,
+  equipment: "dumbbell",
+  level: null,
+  category: "strength",
+  primaryMuscles: ["chest"],
+  secondaryMuscles: [],
+  instructions: [],
+  movementPattern: "horizontal push",
+  equipmentCategories: [],
+  loadType,
+  unilateral: false,
+  cues: [],
+  ...extra,
+});
+const cardio: { movementPattern: MovementPattern } = { movementPattern: "cardio" };
+
+const setup = (unit: "kg" | "lb" = "kg") => {
+  const api = createAppDataApi(openTestDatabase(), [
+    exercise("Dip", "bodyweight"),
+    exercise("Assisted Pull-up", "assisted"),
+    exercise("Plank", "time"),
+    exercise("Rowing Piece", "distance"),
+    exercise("Split Squat", "external", { unilateral: true }),
+    exercise("Treadmill", "distance", cardio),
+    exercise("Cycling", "time", cardio),
+    exercise("Bench Press"),
+  ]);
+  api.setWeightUnit(unit);
+  return { api, session: api.startSession() };
+};
+
+const openAt = async (api: AppDataApi, url: string) => {
+  const Layout = () => (
+    <AppDataProvider api={api}>
+      <Stack />
+    </AppDataProvider>
+  );
+  return renderRouter(
+    { _layout: Layout, "sessions/[id]/index": SessionRoute, "sessions/[id]/add-cardio": AddCardioLogRoute },
+    { initialUrl: url },
+  );
+};
+
+const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+const expectTexts = (testID: string, texts: string[]) => {
+  const elements = screen.queryAllByTestId(testID);
+  expect(elements).toHaveLength(texts.length);
+  for (const [i, text] of texts.entries()) expect(elements[i]).toHaveTextContent(text);
+};
+
+describe("Load Types in the Session screen", () => {
+  it("names the load of a bodyweight Exercise as added and an assisted one as assistance, and signs it when logged", async () => {
+    const { api, session } = setup();
+    api.addSessionExercise(session.id, "Dip");
+    api.addSessionExercise(session.id, "Assisted_Pull-up");
+    await openAt(api, `/sessions/${session.id}`);
+    await fireEvent.changeText(screen.getByLabelText("Added load (kg) Dip"), "20");
+    await fireEvent.changeText(screen.getByLabelText("Reps Dip"), "10");
+    await press("Record set Dip");
+    await fireEvent.changeText(screen.getByLabelText("Assistance (kg) Assisted Pull-up"), "25");
+    await fireEvent.changeText(screen.getByLabelText("Reps Assisted Pull-up"), "6");
+    await press("Record set Assisted Pull-up");
+    expectTexts("set-log", ["1. +20 kg × 10 reps · working", "1. −25 kg × 6 reps · working"]);
+    expect(api.getSession(session.id)?.exercises.map((e) => e.setLogs[0].loadKg)).toEqual([20, 25]);
+  });
+
+  it("logs a distance Exercise in the user's distance unit, kept in km: km for kg, miles for lb", async () => {
+    for (const [unit, label, typed, shown, storedKm] of [
+      ["kg", "km", "2.5", "2.5 km", 2.5],
+      ["lb", "mi", "3.1", "3.1 mi", 4.989],
+    ] as const) {
+      const { api, session } = setup(unit);
+      api.addSessionExercise(session.id, "Rowing_Piece");
+      await openAt(api, `/sessions/${session.id}`);
+      await fireEvent.changeText(screen.getByLabelText(`Distance (${label}) Rowing Piece`), typed);
+      await press("Record set Rowing Piece");
+      expectTexts("set-log", [`1. ${shown} · working`]);
+      expect(api.getSession(session.id)?.exercises[0].setLogs[0]).toMatchObject({ measure: "km" });
+      expect(api.getSession(session.id)?.exercises[0].setLogs[0].amount).toBeCloseTo(storedKm, 3);
+    }
+  });
+});
+
+describe("a unilateral Exercise in the Session screen", () => {
+  it("is logged per side: a set needs a side, and the next set starts on the other side", async () => {
+    const { api, session } = setup();
+    api.addSessionExercise(session.id, "Split_Squat");
+    await openAt(api, `/sessions/${session.id}`);
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Split Squat"), "20");
+    await fireEvent.changeText(screen.getByLabelText("Reps Split Squat"), "10");
+    expect(screen.getByText("side is required: left or right")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Record set Split Squat" })).toBeDisabled();
+
+    await fireEvent.press(screen.getByRole("radio", { name: "Left Split Squat" }));
+    expect(screen.queryByText("side is required: left or right")).toBeNull();
+    await press("Record set Split Squat");
+    expect(screen.getByRole("radio", { name: "Right Split Squat" })).toBeChecked();
+
+    // The right side has its own reps and load.
+    await fireEvent.changeText(screen.getByLabelText("Reps Split Squat"), "8");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Split Squat"), "22.5");
+    await press("Record set Split Squat");
+    expect(screen.getByRole("radio", { name: "Left Split Squat" })).toBeChecked();
+
+    expectTexts("set-log", ["1. 20 kg × 10 reps · left · working", "2. 22.5 kg × 8 reps · right · working"]);
+    expect(api.getSession(session.id)?.exercises[0].setLogs).toMatchObject([
+      { side: "left", amount: 10, loadKg: 20 },
+      { side: "right", amount: 8, loadKg: 22.5 },
+    ]);
+  });
+
+  it("offers no side for an Exercise that is not unilateral", async () => {
+    const { api, session } = setup();
+    api.addSessionExercise(session.id, "Bench_Press");
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.queryByRole("radio", { name: "Left Bench Press" })).toBeNull();
+  });
+});
+
+const loaded = (name: string, equipment: EquipmentCategory, unilateral: boolean): BundledExercise => ({
+  ...exercise(name, "external", { unilateral }),
+  equipment,
+  equipmentCategories: [equipment],
+});
+const idOf = (name: string) => name.replaceAll(" ", "_");
+/** One-sided and two-sided Exercises on a bar, on dumbbells and on a machine, with a working load for each pair. */
+const WARM_UP_PAIRS = [
+  ["Split Squat", "Back Squat", 100],
+  ["Single-arm Row", "Dumbbell Row", 40],
+  ["Single-leg Press", "Leg Press", 80],
+] as const;
+const warmUpLibrary = [
+  loaded("Split Squat", "barbell", true),
+  loaded("Back Squat", "barbell", false),
+  loaded("Single-arm Row", "dumbbell", true),
+  loaded("Dumbbell Row", "dumbbell", false),
+  loaded("Single-leg Press", "machine", true),
+  loaded("Leg Press", "machine", false),
+];
+const commercialGym = (db = openTestDatabase()) => {
+  const api = createAppDataApi(db, warmUpLibrary);
+  api.createGymProfile(presetSettings("commercial"));
+  return api;
+};
+
+describe("warm-ups for a unilateral Exercise in the Session screen", () => {
+  const start = {
+    freestyle: (api: AppDataApi, names: readonly string[]) => {
+      const session = api.startSession();
+      for (const name of names) api.addSessionExercise(session.id, idOf(name));
+      return session;
+    },
+    "from a Workout Template": (api: AppDataApi, names: readonly string[]) => {
+      const program = api.createProgram({ name: "Legs", goalProfile: "Hypertrophy" });
+      const template = api.addWorkoutTemplate(program.id, "A");
+      for (const name of names) api.addExerciseSlot(template.id, idOf(name));
+      return api.startSession({ workoutTemplateId: template.id });
+    },
+  };
+
+  it.each(["freestyle", "from a Workout Template"] as const)(
+    "are suggested and inserted for each side of each step, left then right, in a Session %s",
+    async (kind) => {
+      for (const [oneSided, twoSided, working] of WARM_UP_PAIRS) {
+        const api = commercialGym();
+        const session = start[kind](api, [oneSided, twoSided]);
+        await openAt(api, `/sessions/${session.id}`);
+        for (const name of [oneSided, twoSided]) {
+          await press(`Warm-up ${name}`);
+          await fireEvent.changeText(screen.getByLabelText(`Load (kg) ${name}`), String(working));
+          await press(`Insert warm-ups ${name}`);
+        }
+        const [oneSidedLogs, twoSidedLogs] = api.getSession(session.id)!.exercises.map((e) => e.setLogs);
+        expect(twoSidedLogs.length).toBeGreaterThan(0);
+        expect(oneSidedLogs.map((l) => [l.setType, l.side, l.loadKg, l.amount])).toEqual(
+          twoSidedLogs.flatMap((l) => (["left", "right"] as const).map((side) => ["warm-up", side, l.loadKg, l.amount])),
+        );
+        expect(twoSidedLogs.map((l) => l.side)).toEqual(twoSidedLogs.map(() => null));
+        expect(screen.queryByRole("button", { name: `Warm-up ${oneSided}` })).toBeNull();
+      }
+    },
+  );
+
+  it("are offered and inserted per side for a swapped-in Exercise, and each set shows its side", async () => {
+    const api = commercialGym();
+    const session = api.startSession();
+    const squat = api.addSessionExercise(session.id, "Back_Squat");
+    api.swapSessionExercise(squat.id, "Split_Squat");
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Warm-up Split Squat");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Split Squat"), "100");
+    await press("Insert warm-ups Split Squat");
+    expect(screen.getAllByTestId("set-log")[0]).toHaveTextContent("1. 20 kg × 10 reps · left · warm-up");
+    expect(screen.getAllByTestId("set-log")[1]).toHaveTextContent("2. 20 kg × 10 reps · right · warm-up");
+  });
+
+  it("are offered, with Left and Right, for an Exercise resumed from before sides were recorded", async () => {
+    const db = openTestDatabase({ version: 8 });
+    db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', NULL, 'Freestyle', 1000)`);
+    db.run(sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type)
+      VALUES ('e1', 's1', 0, 'Split_Squat', 'external')`);
+    migrateToLatest(db);
+    const api = commercialGym(db);
+    await openAt(api, "/sessions/s1");
+    expect(screen.getByRole("radio", { name: "Left Split Squat" })).toBeTruthy();
+    await press("Warm-up Split Squat");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Split Squat"), "100");
+    await press("Insert warm-ups Split Squat");
+    const sides = api.getSession("s1")!.exercises[0].setLogs.map((l) => l.side);
+    expect(sides.length).toBeGreaterThan(0);
+    expect(sides).toEqual(sides.map((_, i) => (i % 2 === 0 ? "left" : "right")));
+  });
+});
+
+describe("distances in the Session screen follow the user's unit", () => {
+  const setupTemplate = (unit: "kg" | "lb") => {
+    const { api, session } = setup(unit);
+    api.discardSession(session.id);
+    const program = api.createProgram({ name: "Cardio", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Erg");
+    api.addExerciseSlot(template.id, "Rowing_Piece");
+    return { api, session: api.startSession({ workoutTemplateId: template.id }) };
+  };
+
+  it.each([
+    ["kg", "km", "1–2 km", 1],
+    ["lb", "mi", "0.62–1.24 mi", 1.609344],
+  ] as const)("shows the target range and the invalid amount message in the unit for %s, storing km", async (unit, label, range, km) => {
+    const { api, session } = setupTemplate(unit);
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByText(new RegExp(`^\\d+ × ${range}`))).toBeTruthy();
+    const field = screen.getByLabelText(`Distance (${label}) Rowing Piece`);
+    for (const typed of ["0", "-1", "."]) {
+      await fireEvent.changeText(field, typed);
+      expect(screen.getByText(`${label} must be above 0`)).toBeTruthy();
+    }
+    await fireEvent.changeText(field, "1");
+    await press("Record set Rowing Piece");
+    expect(api.getSession(session.id)?.exercises[0].setLogs[0].amount).toBeCloseTo(km, 6);
+  });
+
+  it("shows miles for lb in the range a swapped-in distance Exercise takes over, and in an edited short one", async () => {
+    const { api, session } = setup("lb");
+    api.discardSession(session.id);
+    const program = api.createProgram({ name: "Cardio", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Erg");
+    api.addExerciseSlot(template.id, "Plank");
+    const short = api.addExerciseSlot(template.id, "Rowing_Piece");
+    api.updateSetPrescription(short.id, { sets: 4, min: 0.004, max: 5, rir: null, restSeconds: 60, loadKg: null });
+    const started = api.startSession({ workoutTemplateId: template.id });
+    api.swapSessionExercise(started.exercises[0].id, "Rowing_Piece");
+    await openAt(api, `/sessions/${started.id}`);
+    expect(screen.getByText(/^3 × 0\.62–1\.24 mi/)).toBeTruthy();
+    expect(screen.getByText(/^4 × <0\.01–3\.11 mi/)).toBeTruthy();
+    expect(screen.queryByText(/ km/)).toBeNull();
+  });
+
+  it("names miles in the message for a Cardio Log distance of 0 when the unit is lb", async () => {
+    const { api, session } = setup("lb");
+    await openAt(api, `/sessions/${session.id}/add-cardio`);
+    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
+    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "10");
+    await fireEvent.changeText(screen.getByLabelText("Distance (mi)"), "0");
+    expect(screen.getByText("distance must be above 0 mi")).toBeTruthy();
+  });
+
+  it.each([
+    ["kg", 0.004, "<0.01 km"],
+    ["lb", 0.005, "<0.01 mi"],
+  ] as const)("never shows a short distance as zero for %s, on any Set Log or Cardio Log", async (unit, km, shown) => {
+    const { api, session } = setup(unit);
+    const [, skipped, swapped] = [0, 1, 2].map(() => {
+      const added = api.addSessionExercise(session.id, "Rowing_Piece");
+      api.recordSetLog(added.id, { setType: "working", amount: km, loadKg: null, rir: null });
+      return added;
+    });
+    api.skipSessionExercise(skipped.id);
+    api.swapSessionExercise(swapped.id, "Plank");
+    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km, intensity: "easy" });
+    await openAt(api, `/sessions/${session.id}`);
+    expectTexts("set-log", [`1. ${shown} · working`]);
+    expectTexts("not-performed-set-log", [`1. ${shown} · working`, `1. ${shown} · working`]);
+    expectTexts("cardio-log", [`Treadmill · 10 min · ${shown} · easy`]);
+    expect(screen.queryByText(/(^| )0 (km|mi)/)).toBeNull();
+  });
+});
+
+describe("Cardio Logs in the Session screen", () => {
+  it("adds one to a freestyle Session: pick a cardio Exercise, then duration, distance and intensity", async () => {
+    const { api, session } = setup();
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Add cardio");
+    // Only cardio Exercises are offered.
+    expect(screen.queryByRole("radio", { name: "Bench Press" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add Cardio Log" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
+    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "25");
+    await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "4.2");
+    await fireEvent.press(screen.getByRole("radio", { name: "Vigorous" }));
+    await press("Add Cardio Log");
+
+    expect(screen).toHavePathname(`/sessions/${session.id}`);
+    expectTexts("cardio-log", ["Treadmill · 25 min · 4.2 km · vigorous"]);
+    expect(api.getSession(session.id)?.cardioLogs).toMatchObject([
+      { exerciseId: "Treadmill", durationSeconds: 1500, distanceKm: 4.2, intensity: "vigorous" },
+    ]);
+  });
+
+  it("adds one to a Session from a Workout Template, without a distance", async () => {
+    const { api } = setup();
+    const program = api.createProgram({ name: "Upper", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Upper A");
+    api.addExerciseSlot(template.id, "Bench_Press");
+    api.discardSession(api.getUnfinishedSession()!.id);
+    const followed = api.startSession({ workoutTemplateId: template.id });
+    await openAt(api, `/sessions/${followed.id}`);
+    await press("Add cardio");
+    await fireEvent.press(screen.getByRole("radio", { name: "Cycling" }));
+    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "20.5");
+    await fireEvent.press(screen.getByRole("radio", { name: "Easy" }));
+    await press("Add Cardio Log");
+    expectTexts("cardio-log", ["Cycling · 20:30 min · easy"]);
+    expect(api.getSession(followed.id)?.cardioLogs[0]).toMatchObject({ durationSeconds: 1230, distanceKm: null });
+  });
+
+  it("takes a distance in miles for lb, stored in km", async () => {
+    const { api, session } = setup("lb");
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Add cardio");
+    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
+    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "30");
+    await fireEvent.changeText(screen.getByLabelText("Distance (mi)"), "3");
+    await press("Add Cardio Log");
+    expectTexts("cardio-log", ["Treadmill · 30 min · 3 mi · moderate"]);
+    expect(api.getSession(session.id)?.cardioLogs[0].distanceKm).toBeCloseTo(4.828, 3);
+  });
+
+  it("will not add one without an Exercise or a duration", async () => {
+    const { api, session } = setup();
+    await openAt(api, `/sessions/${session.id}/add-cardio`);
+    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "0");
+    expect(screen.getByText("duration must be a whole number of seconds from 1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add Cardio Log" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
+    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "10");
+    await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "0");
+    expect(screen.getByText("distance must be above 0 km")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add Cardio Log" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "");
+    expect(screen.getByRole("button", { name: "Add Cardio Log" })).toBeEnabled();
+  });
+});
