@@ -439,8 +439,46 @@ type ReviewFeatures = {
    * became of the inventory.
    */
   reworkInventory: boolean;
+  /**
+   * v12 (rereview v11): a review rework that disputes returns each disputed finding with its reason, what accepting it
+   * means and what fixing it anyway would take, and links its PR comment. The question names them and adds
+   * `accept-dispute`: the human agrees, the ruling is posted on the PR, and the next round re-reviews the rest of the
+   * rework with those findings settled, without another rework agent.
+   */
+  acceptDispute: boolean;
 };
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
+const DISPUTE_CHOICES = ["accept-dispute", "rework", "skip-review", "hold"];
+/** What a review rework returns from v12 on: each disputed finding spelled out, so the question can name it. */
+const DisputedRework = Schema.Struct({
+  outcome: Schema.Literals(["fixed", "disputed"]),
+  notes: Schema.String,
+  disputes: Schema.Array(
+    Schema.Struct({
+      finding: Schema.String,
+      why: Schema.String,
+      ifAccepted: Schema.String,
+      ifFixed: Schema.String,
+    }),
+  ),
+  commentUrl: Schema.String,
+});
+type Dispute = { finding: string; why: string; ifAccepted: string; ifFixed: string };
+const disputeLines = (disputes: readonly Dispute[]) =>
+  disputes.map(
+    (d, i) =>
+      `${i + 1}. ${d.finding}\n   Why rework disputes it: ${d.why}\n   If you accept: ${d.ifAccepted}\n   To fix it anyway: ${d.ifFixed}`,
+  );
+const rulingComment = (round: number, disputes: readonly Dispute[], reason: string) =>
+  [
+    `<!-- factory:ruling round=${round} -->`,
+    `A human accepted rework's dispute of ${disputes.length === 1 ? "this finding" : "these findings"} from review round ${round}. Later rounds treat ${disputes.length === 1 ? "it" : "them"} as settled:`,
+    "",
+    ...disputes.map((d) => `- ${d.finding}`),
+    ...(reason === "" ? [] : ["", `Reason: ${reason}`]),
+  ].join("\n");
+const settledScope = (settled: readonly string[]) =>
+  `A human accepted rework's dispute of these findings (see the \`<!-- factory:ruling\` comments); do not raise them again: ${settled.map((f) => `"${f}"`).join("; ")}.`;
 // Round 1 (and every round of older versions) reviews the whole PR against origin/main.
 const FULL_REVIEW_SCOPE =
   "Review the whole PR against `origin/main`. In round 2 and later, read the previous `<!-- factory:review` comment and the replies to it first.";
@@ -621,6 +659,8 @@ const reviewRounds = (
     // Round by round: what became of the last rework's inventory, and the unresolved ones the merge question will name.
     let lastInventory: InventoryStatus | undefined;
     const inventoryGaps: string[] = [];
+    // Findings whose dispute a human accepted: every later round is told not to raise them again.
+    const settled: string[] = [];
     if (options.docsOnly) reviewNote = DOCS_ONLY_NOTE;
 
     for (let round = 1; ; round++) {
@@ -687,7 +727,7 @@ const reviewRounds = (
       const reviewSpec = yield* step(
         `load-reviewer-${round}${options.suffix}`,
         { returns: AgentSpec },
-        loadAgent("reviewer", { prUrl: pr.url, round, scope }),
+        loadAgent("reviewer", { prUrl: pr.url, round, scope: settled.length === 0 ? scope : `${scope} ${settledScope(settled)}` }),
       );
       const reviewOptions = agentOptions(reviewSpec);
       const review = yield* agent(`review-${round}${options.suffix}`, {
@@ -763,10 +803,10 @@ const reviewRounds = (
           ...(owesInventory ? { inventory: inventoryBrief(4, number, round, count, inventoryKey) } : {}),
         }),
       );
-      const rework = yield* agent(`rework-${round}${options.suffix}`, {
-        ...agentOptions(reworkSpec),
-        returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
-      });
+      const plainRework = Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String });
+      // v12 asks for each dispute spelled out; older versions keep the schema they journaled.
+      const reworkReturns = features.acceptDispute ? DisputedRework : plainRework;
+      const rework = yield* agent(`rework-${round}${options.suffix}`, { ...agentOptions(reworkSpec), returns: reworkReturns });
       if (rework.value.outcome === "disputed") {
         if (!features.escalationQuestions) {
           yield* step(
@@ -776,14 +816,41 @@ const reviewRounds = (
           );
           return yield* stop("rework disputed a finding");
         }
+        const { disputes = [], commentUrl = "" } = rework.value as { disputes?: readonly Dispute[]; commentUrl?: string };
+        const named = disputes.length === 0 ? "(rework named none; read its PR reply)" : disputes.map((d) => d.finding).join("; ");
         const answer = yield* ask(`disputed-${round}${options.suffix}`, {
           kind: "escalation",
-          title: `Rework disputes review findings on "${pr.title}" (see its PR reply). rework (your reason tells it what to do), skip-review (go on to checks and the merge question), or hold?`,
-          choices: ESCALATION_CHOICES,
-          data: { pr: pr.url, findings: review.value.findings, rework: rework.value.notes },
+          title: features.acceptDispute
+            ? `Rework disputes ${disputes.length} of ${count} review findings on "${pr.title}": ${named}. accept-dispute (you agree; the next round re-reviews the rest of the rework), rework (you overrule; your reason tells it what to do), skip-review (go on to checks and the merge question), or hold?`
+            : `Rework disputes review findings on "${pr.title}" (see its PR reply). rework (your reason tells it what to do), skip-review (go on to checks and the merge question), or hold?`,
+          choices: features.acceptDispute ? DISPUTE_CHOICES : ESCALATION_CHOICES,
+          data: features.acceptDispute
+            ? {
+                pr: pr.url,
+                dispute: commentUrl,
+                disputed: disputeLines(disputes),
+                fixed: rework.value.notes,
+                findings: review.value.findings,
+              }
+            : { pr: pr.url, findings: review.value.findings, rework: rework.value.notes },
           timeout: "14 days",
         });
         const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
+        const reason = Option.isSome(answer) ? (answer.value.reason?.trim() ?? "") : "";
+        if (choice === "accept-dispute") {
+          yield* step(
+            `ruling-${round}${options.suffix}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "comment", pr.url, "--body", rulingComment(round, disputes, reason)]),
+          );
+          settled.push(...disputes.map((d) => d.finding));
+          if (size.light) {
+            reviewNote = `light review (${size.reason}); round 1 findings reworked, a human accepted rework's dispute`;
+            reviewPassed = false;
+            break;
+          }
+          continue;
+        }
         if (choice === "hold") {
           yield* step(
             `dispute-hold-label-${round}${options.suffix}`,
@@ -797,15 +864,17 @@ const reviewRounds = (
           reviewPassed = false;
           break;
         }
-        const ruling = Option.isSome(answer) ? answer.value.reason?.trim() || "Fix the findings as written." : "";
+        const ruling = features.acceptDispute
+          ? `A human overruled your dispute: ${reason || "Fix the findings as written."}`
+          : `A human ruled on your dispute: ${Option.isSome(answer) ? reason || "Fix the findings as written." : ""}`;
         const insistSpec = yield* step(
           `load-insisted-rework-${round}${options.suffix}`,
           { returns: AgentSpec },
-          loadAgent(humanAgent, { prUrl: pr.url, round, findings: `${findings}\n- A human ruled on your dispute: ${ruling}` }),
+          loadAgent(humanAgent, { prUrl: pr.url, round, findings: `${findings}\n- ${ruling}` }),
         );
         const insisted = yield* agent(`insisted-rework-${round}${options.suffix}`, {
           ...agentOptions(insistSpec),
-          returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
+          returns: reworkReturns,
         });
         if (insisted.value.outcome === "disputed") {
           yield* step(
@@ -1190,6 +1259,7 @@ const REVIEW_V2: ReviewFeatures = {
   laterRoundsModel: false,
   docsFastPath: false,
   reworkInventory: false,
+  acceptDispute: false,
 };
 const REVIEW_V3: ReviewFeatures = {
   bodyCheck: true,
@@ -1205,6 +1275,7 @@ const REVIEW_V3: ReviewFeatures = {
   laterRoundsModel: false,
   docsFastPath: false,
   reworkInventory: false,
+  acceptDispute: false,
 };
 const REVIEW_V4: ReviewFeatures = {
   bodyCheck: true,
@@ -1220,6 +1291,7 @@ const REVIEW_V4: ReviewFeatures = {
   laterRoundsModel: false,
   docsFastPath: false,
   reworkInventory: false,
+  acceptDispute: false,
 };
 const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true, convertToDraft: false, resolveConflicts: false };
 const REVIEW_V6: ReviewFeatures = { ...REVIEW_V5, draftAtStart: true };
@@ -1227,6 +1299,7 @@ const REVIEW_V7: ReviewFeatures = { ...REVIEW_V5, convertToDraft: true, resolveC
 const REVIEW_V8: ReviewFeatures = { ...REVIEW_V7, laterRoundsModel: true };
 const REVIEW_V9: ReviewFeatures = { ...REVIEW_V8, docsFastPath: true };
 const REVIEW_V10: ReviewFeatures = { ...REVIEW_V9, reworkInventory: true };
+const REVIEW_V12: ReviewFeatures = { ...REVIEW_V10, acceptDispute: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
@@ -1238,7 +1311,8 @@ reviewWorkflow(9, REVIEW_V9, false);
 // v11 (rereview v10) runs two reviews at a time instead of three: the host and the Claude subscription could not keep
 // up with three reviews beside the implementer. Same features as v10.
 reviewWorkflow(10, REVIEW_V10, false);
-reviewWorkflow(11, REVIEW_V10, true, 2);
+reviewWorkflow(11, REVIEW_V10, false, 2);
+reviewWorkflow(12, REVIEW_V12, true, 2);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
@@ -1249,6 +1323,7 @@ rereviewWorkflow(7, REVIEW_V8);
 rereviewWorkflow(8, REVIEW_V9);
 rereviewWorkflow(9, REVIEW_V10);
 rereviewWorkflow(10, REVIEW_V10, 2);
+rereviewWorkflow(11, REVIEW_V12, 2);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 

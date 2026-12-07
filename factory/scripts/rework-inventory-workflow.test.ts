@@ -39,7 +39,8 @@ const anything: unknown = new Proxy(function () {}, {
 const some = (value: unknown) => ({ isSome: true, value });
 
 type Check = { ok: boolean; problems?: string[]; head?: string };
-type Outcome = { outcome: "fixed" | "disputed"; notes?: string };
+type Dispute = { finding: string; why: string; ifAccepted: string; ifFixed: string };
+type Outcome = { outcome: "fixed" | "disputed"; notes?: string; disputes?: Dispute[]; commentUrl?: string };
 type Scenario = {
   size?: { light: boolean; reason?: string };
   /** Review verdicts by round; a round past the list passes. */
@@ -55,7 +56,15 @@ type Scenario = {
   answers?: Record<string, { choice: string; reason?: string }>;
   failingChecksOnce?: boolean;
 };
-type Event = { kind: "step" | "agent" | "ask"; name: string; brief?: string; title?: string; echoed?: string };
+type Event = {
+  kind: "step" | "agent" | "ask";
+  name: string;
+  brief?: string;
+  title?: string;
+  echoed?: string;
+  choices?: string[];
+  data?: Record<string, unknown>;
+};
 
 class World {
   events: Event[] = [];
@@ -116,6 +125,7 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
   if (name.startsWith("checklist-")) return JSON.stringify({ eligible: false, changedLines: 2, deletedFiles: 0, guardProblems: [] });
   if (name.startsWith("list-failing-")) return "check: https://example.com";
   if (/^(do-merge|auto-merge)-\d+$/.test(name)) return undefined;
+  if (/^(ruling|dispute-hold-label|insisted-dispute-label)-\d+$/.test(name)) return "ok";
   if (["to-draft", "make-draft", "unescalate", "mark-ready", "sync-and-deploy", "dispatch-next"].includes(name)) return "ok";
   throw new Error(`unexpected step ${name}`);
 };
@@ -138,8 +148,8 @@ const agentResult = (name: string, options: { brief?: string }): unknown => {
   throw new Error(`unexpected agent ${name}`);
 };
 
-const askResult = (name: string, options: { title: string }) => {
-  world.events.push({ kind: "ask", name, title: options.title });
+const askResult = (name: string, options: { title: string; choices?: string[]; data?: Record<string, unknown> }) => {
+  world.events.push({ kind: "ask", name, title: options.title, choices: options.choices, data: options.data });
   return some(world.scenario.answers?.[name] ?? { choice: "merge" });
 };
 const waitResult = (name: string) => {
@@ -158,7 +168,8 @@ const T3Fake = {
   agent: Object.assign((name: string, options: { brief?: string }) => new Eff(() => agentResult(name, options)), {
     try: (name: string, options: { brief?: string }) => new Eff(() => agentResult(name, options)),
   }),
-  ask: (name: string, options: { title: string }) => new Eff(() => askResult(name, options)),
+  ask: (name: string, options: { title: string; choices?: string[]; data?: Record<string, unknown> }) =>
+    new Eff(() => askResult(name, options)),
   sleep: () => new Eff(() => undefined),
   pullRequests: new Proxy(
     { wait: (name: string) => new Eff(() => waitResult(name)) },
@@ -449,4 +460,87 @@ describe("older versions", () => {
       expect(w.brief("review-2")).not.toContain("rework-inventory.ts");
     },
   );
+});
+
+const DISPUTE: Dispute = {
+  finding: "finding B: rename the store key",
+  why: "the key is read by released builds; see src/data/keys.ts:12",
+  ifAccepted: "the key stays as it is",
+  ifFixed: "a migration that copies the old key",
+};
+const DISPUTED: Outcome = {
+  outcome: "disputed",
+  notes: "fixed finding A",
+  disputes: [DISPUTE],
+  commentUrl: `${PR_URL}#issuecomment-1`,
+};
+
+describe.each(NAMES)("%s: a review rework that disputes", (name) => {
+  test("the question names each disputed finding, why, and what each answer means, and offers accept-dispute", async () => {
+    const w = await runWorkflow(newest(name), {
+      verdicts: ["fail", "pass"],
+      rework: [DISPUTED],
+      answers: { "disputed-1": { choice: "hold" } },
+    }).catch(() => world);
+    const ask = w.find("disputed-1")!;
+    expect(ask.choices).toEqual(["accept-dispute", "rework", "skip-review", "hold"]);
+    expect(ask.title).toContain("disputes 1 of 2 review findings");
+    expect(ask.title).toContain("finding B: rename the store key");
+    expect(ask.data?.dispute).toBe(`${PR_URL}#issuecomment-1`);
+    expect(ask.data?.disputed).toEqual([
+      "1. finding B: rename the store key\n   Why rework disputes it: the key is read by released builds; see src/data/keys.ts:12\n   If you accept: the key stays as it is\n   To fix it anyway: a migration that copies the old key",
+    ]);
+    expect(ask.data?.fixed).toBe("fixed finding A");
+  });
+
+  test("accept-dispute posts the ruling and re-reviews the rework with the finding settled, without another rework agent", async () => {
+    const w = await runWorkflow(newest(name), {
+      verdicts: ["fail", "pass"],
+      rework: [DISPUTED],
+      answers: { "disputed-1": { choice: "accept-dispute", reason: "released builds read it" } },
+    });
+    expect(w.has("ruling-1")).toBe(true);
+    expect(w.has("insisted-rework-1")).toBe(false);
+    const verify = w.brief("review-2");
+    expect(verify).toContain('do not raise them again: "finding B: rename the store key"');
+    expect(verify).toContain(`git checkout --detach ${headOf(2)}`);
+    expect(w.mergeQuestion).not.toContain("review skipped");
+  });
+
+  test("rework overrules the dispute: the human's reason reaches the rework agent, and nothing is settled", async () => {
+    const w = await runWorkflow(newest(name), {
+      verdicts: ["fail", "pass"],
+      rework: [DISPUTED],
+      answers: { "disputed-1": { choice: "rework", reason: "write the migration" } },
+    });
+    expect(w.brief("insisted-rework-1")).toContain("A human overruled your dispute: write the migration");
+    expect(w.has("ruling-1")).toBe(false);
+    expect(w.brief("review-2")).not.toContain("do not raise them again");
+  });
+});
+
+describe("dispute briefs", () => {
+  test.each(["rework", "rework-human", "rework-light"])("%s explains each disputed finding in a PR comment", async (agent) => {
+    const brief = await Bun.file(join(ROOT, "factory", "agents", agent, "agent.md")).text();
+    for (const part of [
+      "<!-- factory:dispute round={{round}} -->",
+      "**The finding asks:**",
+      "**Why I dispute it:**",
+      "**If you accept the dispute:**",
+      "**To fix it anyway:**",
+      "`commentUrl`",
+    ])
+      expect(brief).toContain(part);
+  });
+});
+
+describe("before v12", () => {
+  test.each(NAMES.map((name) => [name, name === "tt-review" ? 11 : 10] as const))("%s v%i asks without accept-dispute", async (name, v) => {
+    const w = await runWorkflow(version(name, v), {
+      verdicts: ["fail", "pass"],
+      rework: [{ outcome: "disputed", notes: "finding A is wrong" }],
+      answers: { "disputed-1": { choice: "skip-review" } },
+    });
+    expect(w.find("disputed-1")!.choices).toEqual(["rework", "skip-review", "hold"]);
+  });
 });
