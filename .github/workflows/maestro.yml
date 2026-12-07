@@ -23,6 +23,8 @@ on:
       - ".maestro/**"
       - "drizzle/**"
       - "app.json"
+      - "app.config.*"
+      - "plugins/**"
       - "babel.config.js"
       - "metro.config.js"
       - "package.json"
