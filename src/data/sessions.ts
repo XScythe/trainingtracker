@@ -70,6 +70,8 @@ interface Session {
   startedAt: number;
   /** Epoch milliseconds; null while the Session is unfinished. */
   endedAt: number | null;
+  /** Epoch milliseconds when the Rest Timer's rest ends (or ended); null when it is idle. */
+  restEndsAt: number | null;
   exercises: SessionExercise[];
   /** Its Cardio Logs in the order they were added, whether it followed a Workout Template or is freestyle. */
   cardioLogs: CardioLog[];
@@ -127,6 +129,8 @@ export interface SessionApi {
   reorderSessionExercises(sessionId: string, orderedIds: string[]): void;
   /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished and the Exercise active. */
   recordSetLog(sessionExerciseId: string, entry: SetLogEntry): SetLog;
+  /** Stores when the Rest Timer's rest ends, or null for none, so resuming the Session shows the right remaining time; only while it is unfinished. */
+  setRestEndsAt(sessionId: string, endsAt: number | null): void;
   /** Saves a Cardio Log at once, after the Session's others; for a cardio Exercise, only while the Session is unfinished. */
   addCardioLog(sessionId: string, entry: CardioLogEntry): CardioLog;
   /**
@@ -267,6 +271,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       title: row.title,
       startedAt: row.startedAt,
       endedAt: row.endedAt,
+      restEndsAt: row.restEndsAt,
       exercises: exerciseRows.map((e) => ({
         id: e.id,
         exerciseId: e.exerciseId,
@@ -593,9 +598,13 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         profile: deps.activeGymProfile() ?? presetSettings("blank"),
       });
     },
+    setRestEndsAt(sessionId, endsAt) {
+      findUnfinished(sessionId);
+      db.update(schema.sessions).set({ restEndsAt: endsAt }).where(eq(schema.sessions.id, sessionId)).run();
+    },
     finishSession(id) {
       findUnfinished(id);
-      db.update(schema.sessions).set({ endedAt: now() }).where(eq(schema.sessions.id, id)).run();
+      db.update(schema.sessions).set({ endedAt: now(), restEndsAt: null }).where(eq(schema.sessions.id, id)).run();
     },
     discardSession(id) {
       findUnfinished(id);
