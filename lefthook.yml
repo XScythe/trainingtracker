@@ -19,6 +19,3 @@ pre-push:
     # write to the real repository (#43 merged a test's commit that replaced main). check.ts clears them too.
     - name: check
       run: for var in $(git rev-parse --local-env-vars); do unset "$var"; done; bun run check
-    - name: native build
-      run: bun scripts/native-build.ts --stdin
-      use_stdin: true

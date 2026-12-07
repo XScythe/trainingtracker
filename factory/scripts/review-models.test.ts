@@ -255,11 +255,13 @@ describe("review round models", () => {
     });
   }
 
-  test("only the newest versions check the rework's class inventory", () => {
+  test("only the versions with REVIEW_V10's features check the rework's class inventory", () => {
+    // tt-review v11 and tt-rereview v10 only lower concurrency, so the version before each checks too.
+    const INVENTORY_FROM: Record<string, number> = { "tt-review": 10, "tt-rereview": 9 };
     for (const w of registered) {
       reviewModels(w, { config: current, size: FULL, lastRound: 2 });
       const checked = trail.some((n) => n.startsWith("inventory-check-"));
-      expect({ w: label(w), checked }).toEqual({ w: label(w), checked: w === newest(w.name) });
+      expect({ w: label(w), checked }).toEqual({ w: label(w), checked: w.version >= (INVENTORY_FROM[w.name] ?? Infinity) });
     }
   });
 

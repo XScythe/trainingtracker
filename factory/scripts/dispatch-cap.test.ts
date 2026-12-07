@@ -1,11 +1,12 @@
-// Drives the newest tt-dispatch on a scripted fake T3 runtime and checks how many tickets it starts at the configured
+// Drives the newest tt-dispatch on a scripted fake T3 runtime and checks how many tickets it starts at a pinned
 // cap: active implement runs plus the live implementer threads no run stands for, and none without a census.
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { factoryDir, readConfig } from "./lib";
 
 const WORKFLOW_FILE = join(factoryDir, "workflows", "trainingtracker-factory.ts");
-const CAP = readConfig().throttle.maxParallelImplementations;
+// The tests pin their own cap and feed it through the config step, so they hold whatever factory.json says today.
+const CAP = 2;
 
 type Body = (payload: unknown) => Eff;
 type Registered = { name: string; version: number; body: Body };
@@ -49,7 +50,11 @@ const T3Fake = {
     new Eff(() => {
       steps.push(name);
       if (name === "paused") return false;
-      if (name === "config") return JSON.stringify(readConfig());
+      if (name === "limited") return ""; // no usage limit in force; dispatch-limit.test.ts covers one
+      if (name === "config") {
+        const config = readConfig();
+        return JSON.stringify({ ...config, throttle: { ...config.throttle, maxParallelImplementations: CAP } });
+      }
       if (name === "active") return scenario.active;
       if (name === "live") return JSON.stringify(scenario.census);
       if (name === "ready")
