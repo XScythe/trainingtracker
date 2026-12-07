@@ -1,8 +1,9 @@
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type BundledExercise } from "./api";
-import { openTestDatabase } from "./testing";
+import { migrateToLatest, openTestDatabase } from "./testing";
 
 const exercise = (name: string, loadType: LoadType = "external"): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
@@ -367,5 +368,91 @@ describe("a past Session's logs", () => {
     api.skipSessionExercise(session.exercises[0].id);
     api.finishSession(session.id);
     expect(logsOf(api, session.id)).toEqual([["Bench_Press", [["reps", 5]]]]);
+  });
+});
+
+const rowing: BundledExercise = { ...exercise("Rowing", "distance"), category: "cardio", movementPattern: "cardio" };
+
+describe("a past Session's Cardio Logs", () => {
+  /** `setup` with a cardio Exercise in the library too. */
+  const withRowing = () => {
+    const { db, upper } = setup();
+    const library = [exercise("Bench Press"), exercise("Plank", "time"), rowing];
+    return { api: createAppDataApi(db, library), upper };
+  };
+  const row = { exerciseId: "Rowing", durationSeconds: 1500, distanceKm: 4.2, intensity: "moderate" } as const;
+  const easy = { exerciseId: "Rowing", durationSeconds: 600, distanceKm: null, intensity: "easy" } as const;
+  /** A finished Session with these Cardio Logs and nothing else added. */
+  const performed = (api: Api, workoutTemplateId: string | null, entries: (typeof row | typeof easy)[]) => {
+    vi.setSystemTime(Date.UTC(2026, 0, 1) + day++ * DAY);
+    const session = api.startSession({ workoutTemplateId });
+    for (const entry of entries) api.addCardioLog(session.id, entry);
+    api.finishSession(session.id);
+    return session.id;
+  };
+
+  it("are read for a Workout Template's Session and a freestyle one, in the order added, in the detail and the history", () => {
+    const { api, upper } = withRowing();
+    const templated = performed(api, upper.id, [row, easy]);
+    const freestyle = performed(api, null, [easy]);
+    expect(api.getSession(templated)!.cardioLogs).toMatchObject([
+      { ...row, exerciseName: "Rowing" },
+      { ...easy, exerciseName: "Rowing" },
+    ]);
+    expect(api.getSession(freestyle)!.cardioLogs).toMatchObject([easy]);
+    expect(api.listSessions().map((s) => s.cardioLogs)).toEqual([
+      api.getSession(freestyle)!.cardioLogs,
+      api.getSession(templated)!.cardioLogs,
+    ]);
+    const next = api.startSession({ workoutTemplateId: upper.id });
+    expect(next.cardioLogs).toEqual([]);
+    expect(api.getPreviousSession(next.id)!.cardioLogs).toEqual(api.getSession(templated)!.cardioLogs);
+  });
+
+  it("go with their deleted or discarded Session, and no other Session's do", () => {
+    const { api, upper } = withRowing();
+    const keep = performed(api, null, [row]);
+    const gone = performed(api, upper.id, [easy]);
+    api.deleteSession(gone);
+    expect(api.getSession(gone)).toBeNull();
+    for (const remove of ["deleteSession", "discardSession"] as const) {
+      const running = api.startSession();
+      api.addCardioLog(running.id, easy);
+      api[remove](running.id);
+      expect(api.getSession(running.id)).toBeNull();
+    }
+    expect(api.getSession(keep)!.cardioLogs).toMatchObject([row]);
+  });
+
+  it("are added only to an unfinished Session, for a cardio Exercise that is not Excluded, and only when valid", () => {
+    const { api } = withRowing();
+    const session = api.startSession();
+    expect(() => api.addCardioLog(session.id, { ...easy, exerciseId: "Bench_Press" })).toThrow(/not a cardio Exercise/);
+    expect(() => api.addCardioLog(session.id, { ...easy, exerciseId: "Nothing" })).toThrow(/no Exercise/);
+    expect(() => api.addCardioLog(session.id, { ...easy, durationSeconds: 0 })).toThrow(/duration/);
+    api.excludeExercise("Rowing");
+    expect(() => api.addCardioLog(session.id, easy)).toThrow(/Excluded Exercise/);
+    expect(api.getSession(session.id)!.cardioLogs).toEqual([]);
+    api.finishSession(session.id);
+    expect(() => api.addCardioLog(session.id, easy)).toThrow(/finished/);
+  });
+
+  it("start empty for a database from before them, which keeps its Sessions and Set Logs", () => {
+    const db = openTestDatabase({ version: 8 });
+    db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at, ended_at) VALUES ('s1', NULL, 'Freestyle', 1000, 5000)`);
+    db.run(
+      sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type) VALUES ('e1', 's1', 0, 'Bench_Press', 'external')`,
+    );
+    db.run(sql`INSERT INTO set_logs (id, session_exercise_id, position, set_type, measure, amount, load_kg, rir, recorded_at)
+      VALUES ('l1', 'e1', 0, 'working', 'reps', 8, 60, 1, 2000)`);
+    migrateToLatest(db);
+
+    const api = createAppDataApi(db, [exercise("Bench Press"), rowing]);
+    expect(api.getSession("s1")).toMatchObject({ cardioLogs: [], exercises: [{ setLogs: [{ amount: 8, loadKg: 60, rir: 1 }] }] });
+    const running = api.startSession();
+    api.addCardioLog(running.id, easy);
+    expect(api.getSession(running.id)!.cardioLogs).toMatchObject([easy]);
+    api.deleteSession("s1");
+    expect(api.listSessions()).toEqual([]);
   });
 });

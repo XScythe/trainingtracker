@@ -1,7 +1,8 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import type { SessionExercise } from "../data/sessions";
+import type { CardioLog, SessionExercise } from "../data/sessions";
+import { formatDuration as formatCardioDuration } from "../domain/cardio-log";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { SetLogForm, setLogText } from "./SetLogForm";
@@ -9,17 +10,27 @@ import { formatDuration, formatSessionDate } from "./sessionFormat";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
 
-/** A past Session's Set Logs, each editable or deletable, with the Session Report and deleting the whole Session. */
+/** A Cardio Log as the user reads it, e.g. "Rowing · 25 min · 4.2 km · moderate". */
+function cardioLogText({ exerciseName, exerciseId, durationSeconds, distanceKm, intensity }: CardioLog): string {
+  const distance = distanceKm === null ? [] : [`${distanceKm} km`];
+  return [exerciseName ?? exerciseId, formatCardioDuration(durationSeconds), ...distance, intensity].join(" · ");
+}
+
+const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
+
+/** A past Session's Set Logs, each editable or deletable, and its Cardio Logs, with the Session Report and deleting the whole Session. */
 export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const api = useAppData();
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
   const [editing, setEditing] = useState<string | null>(null);
-  // Deleting a Session removes its Set Logs for good, so it asks first.
+  // Deleting a Session removes its logs for good, so it asks first.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const refresh = () => setSession(api.getSession(sessionId)!);
   const setCount = session.exercises.reduce((n, e) => n + e.setLogs.length, 0);
+  const cardioCount = session.cardioLogs.length;
+  const logCounts = [counted(setCount, "Set Log"), ...(cardioCount > 0 ? [counted(cardioCount, "Cardio Log")] : [])].join(" and ");
 
   return (
     <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
@@ -75,12 +86,20 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
           </View>
         );
       })}
+      {session.cardioLogs.length > 0 && (
+        <View className="border-b border-gray-200 py-3">
+          <Text className="text-base font-bold">Cardio Logs</Text>
+          {session.cardioLogs.map((log) => (
+            <Text key={log.id} testID="cardio-log" className="text-base">
+              {cardioLogText(log)}
+            </Text>
+          ))}
+        </View>
+      )}
       <View className="py-4">
         {confirmingDelete ? (
           <>
-            <Text className="text-red-700">
-              {`Delete ${session.title} and its ${setCount} ${setCount === 1 ? "Set Log" : "Set Logs"}? This cannot be undone.`}
-            </Text>
+            <Text className="text-red-700">{`Delete ${session.title} and its ${logCounts}? This cannot be undone.`}</Text>
             <View className="mt-2 flex-row">
               <Action
                 label="Delete Session"

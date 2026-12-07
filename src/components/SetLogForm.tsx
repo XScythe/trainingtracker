@@ -33,7 +33,10 @@ export interface SetDraft {
 
 export const EMPTY_DRAFT: SetDraft = { load: "", amount: "", setType: "working", rir: null };
 
-/** The Set Log a draft stands for. `filledFromKg` is the stored load its load field was filled with, kept while left as shown. */
+/**
+ * The Set Log a draft stands for. `filledFromKg` is the stored load its load field was filled with, kept while left as shown.
+ * A Load Type without a load field gets none.
+ */
 export function setLogEntryOf(draft: SetDraft, loadType: LoadType, unit: WeightUnit, filledFromKg: number | null): SetLogEntry {
   return {
     setType: draft.setType,
@@ -133,7 +136,9 @@ export function SetLogForm({
     rir: initial.rir,
     ...typed,
   };
-  const entry = setLogEntryOf(draft, loadType, unit, initial.loadKg);
+  // Without a load field (a distance) nothing here can change a saved load, so it stays.
+  const typedEntry = setLogEntryOf(draft, loadType, unit, initial.loadKg);
+  const entry = LOAD_LABEL[loadType] ? typedEntry : { ...typedEntry, loadKg: initial.loadKg };
   const problems = setLogProblems({ ...entry, measure }, loadType);
 
   return (

@@ -4,6 +4,7 @@ import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import type { GoalProfile } from "../domain/program";
 import type { Measure, SetPrescription } from "../domain/set-prescription";
+import type { Intensity } from "../domain/cardio-log";
 import type { SetType } from "../domain/set-log";
 import { sql } from "drizzle-orm";
 
@@ -208,4 +209,26 @@ export const setLogs = sqliteTable(
     recordedAt: integer("recorded_at").notNull(),
   },
   (t) => [index("set_logs_session_exercise").on(t.sessionExerciseId, t.position)],
+);
+
+/** A cardio Exercise performed in a Session: duration, optional distance and intensity. */
+export const cardioLogs = sqliteTable(
+  "cardio_logs",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** Order within the Session, ascending. */
+    position: integer("position").notNull(),
+    /** A bundled or Custom cardio Exercise; bundled Exercises are not rows, so there is no foreign key. */
+    exerciseId: text("exercise_id").notNull(),
+    durationSeconds: integer("duration_seconds").notNull(),
+    /** In km; null when no distance was recorded. */
+    distanceKm: real("distance_km"),
+    intensity: text("intensity").$type<Intensity>().notNull(),
+    /** Epoch milliseconds. */
+    recordedAt: integer("recorded_at").notNull(),
+  },
+  (t) => [index("cardio_logs_session").on(t.sessionId, t.position)],
 );

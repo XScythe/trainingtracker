@@ -426,6 +426,29 @@ describe("editing past Sessions", () => {
     expectTexts("set-log", ["1. 10 kg × 45 s · working", "1. 2.5 km · working"]);
   });
 
+  it.each(["a Workout Template's", "a freestyle"] as const)(
+    "shows the Cardio Logs of %s Session, and deletes them with it",
+    async (kind) => {
+      const rowing: BundledExercise = { ...exercise("Rowing", "distance"), category: "cardio", movementPattern: "cardio" };
+      const api = createAppDataApi(openTestDatabase(), [exercise("Bench Press"), rowing]);
+      api.createGymProfile(presetSettings("home-dumbbells"));
+      const program = api.createProgram({ name: "Upper", goalProfile: "Hypertrophy" });
+      const template = api.addWorkoutTemplate(program.id, "Upper A");
+      api.addExerciseSlot(template.id, "Bench_Press");
+      const session = api.startSession({ workoutTemplateId: kind === "a freestyle" ? null : template.id });
+      api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 1500, distanceKm: 4.2, intensity: "moderate" });
+      api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 90, distanceKm: null, intensity: "vigorous" });
+      api.finishSession(session.id);
+      await openAt(api, `/history/${session.id}`);
+
+      expectTexts("cardio-log", ["Rowing · 25 min · 4.2 km · moderate", "Rowing · 1:30 min · vigorous"]);
+      await press("Delete Session");
+      expect(screen.getByText(`Delete ${session.title} and its 0 Set Logs and 2 Cardio Logs? This cannot be undone.`)).toBeTruthy();
+      await press(`Delete Session ${session.title}`);
+      expect(api.getSession(session.id)).toBeNull();
+    },
+  );
+
   it("says so for a Session that does not exist", async () => {
     const { api } = setup();
     await openAt(api, "/history/missing");

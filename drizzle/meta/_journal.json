@@ -57,6 +57,13 @@
       "when": 1796564250151,
       "tag": "0007_session_plan_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796649873209,
+      "tag": "0008_cardio_logs",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max, sql } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
-import type { LoadType } from "../domain/exercise-enrichment";
+import { cardioLogProblems, type CardioLogInput } from "../domain/cardio-log";
+import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
 import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
@@ -17,6 +18,16 @@ type Database = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
 /** One performed set, as saved when it was recorded. */
 export interface SetLog extends SetLogInput {
   id: string;
+  /** Epoch milliseconds. */
+  recordedAt: number;
+}
+
+/** A cardio Exercise performed in a Session: duration, optional distance in km and intensity. */
+export interface CardioLog extends CardioLogInput {
+  id: string;
+  exerciseId: string;
+  /** The Exercise's current name; null if the Exercise no longer exists. */
+  exerciseName: string | null;
   /** Epoch milliseconds. */
   recordedAt: number;
 }
@@ -58,7 +69,12 @@ interface Session {
   /** Epoch milliseconds; null while the Session is unfinished. */
   endedAt: number | null;
   exercises: SessionExercise[];
+  /** Its Cardio Logs in the order they were added, whether it followed a Workout Template or is freestyle. */
+  cardioLogs: CardioLog[];
 }
+
+/** A Cardio Log as entered, for a cardio Exercise. */
+type CardioLogEntry = CardioLogInput & { exerciseId: string };
 
 /** A Hard Set of an earlier Session, with the Load Type it was performed under, which may differ from the Exercise's now. */
 export type PreviousSet = SetLog & { loadType: LoadType };
@@ -122,9 +138,11 @@ export interface SessionApi {
    * so editing a past Session changes it.
    */
   getProgressionSuggestion(sessionExerciseId: string): ProgressionSuggestion | null;
+  /** Saves a Cardio Log at once, after the Session's others; for a cardio Exercise, only while the Session is unfinished. */
+  addCardioLog(sessionId: string, entry: CardioLogEntry): CardioLog;
   /** Stamps the Session's end time; Next Up then follows its Workout Template. */
   finishSession(id: string): void;
-  /** Deletes an unfinished Session with its Set Logs. */
+  /** Deletes an unfinished Session with its Set Logs and Cardio Logs. */
   discardSession(id: string): void;
   /** Finished Sessions, newest first. */
   listSessions(): Session[];
@@ -134,7 +152,7 @@ export interface SessionApi {
   updateSetLog(id: string, entry: SetLogEntry): SetLog;
   /** Deletes one Set Log, in a finished Session too. */
   deleteSetLog(id: string): void;
-  /** Deletes a Session, finished or not, with its Exercises and Set Logs. */
+  /** Deletes a Session, finished or not, with its Exercises, Set Logs and Cardio Logs. */
   deleteSession(id: string): void;
 }
 
@@ -145,6 +163,7 @@ export interface SessionDependencies {
     name: string;
     requiredEquipment: string[];
     loadType: LoadType;
+    movementPattern: MovementPattern;
     excluded: boolean;
   }[];
   /** The active Gym Profile's settings; null when there is none. */
@@ -204,6 +223,12 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     exerciseSlotId !== null && deps.exerciseSlotExists(exerciseSlotId) ? exerciseSlotId : null;
   const exerciseNames = () => new Map(deps.exercises().map((e) => [e.id, e.name]));
   const toSession = (row: typeof schema.sessions.$inferSelect, names = exerciseNames()): Session => {
+    const cardioLogs = db
+      .select()
+      .from(schema.cardioLogs)
+      .where(eq(schema.cardioLogs.sessionId, row.id))
+      .orderBy(asc(schema.cardioLogs.position))
+      .all();
     const exerciseRows = db
       .select()
       .from(schema.sessionExercises)
@@ -241,6 +266,15 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         exerciseSlotId: e.exerciseSlotId,
         prescription: e.prescription,
         setLogs: logs.filter((l) => l.sessionExerciseId === e.id).map(toSetLog),
+      })),
+      cardioLogs: cardioLogs.map(({ id, exerciseId, durationSeconds, distanceKm, intensity, recordedAt }) => ({
+        id,
+        exerciseId,
+        exerciseName: names.get(exerciseId) ?? null,
+        durationSeconds,
+        distanceKm,
+        intensity,
+        recordedAt,
       })),
     };
   };
@@ -340,6 +374,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         .map((e) => e.id);
       if (exerciseIds.length > 0) tx.delete(schema.setLogs).where(inArray(schema.setLogs.sessionExerciseId, exerciseIds)).run();
       tx.delete(schema.sessionExercises).where(eq(schema.sessionExercises.sessionId, id)).run();
+      tx.delete(schema.cardioLogs).where(eq(schema.cardioLogs.sessionId, id)).run();
       tx.delete(schema.sessions).where(eq(schema.sessions.id, id)).run();
     });
   const unfinishedRow = () => db.select().from(schema.sessions).where(isNull(schema.sessions.endedAt)).get();
@@ -502,6 +537,27 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         previous: previous.sets,
         profile: deps.activeGymProfile() ?? presetSettings("blank"),
       });
+    },
+    addCardioLog(sessionId, { exerciseId, durationSeconds, distanceKm, intensity }) {
+      findUnfinished(sessionId);
+      const exercise = deps.exercises().find((e) => e.id === exerciseId);
+      if (!exercise) throw new RangeError(`no Exercise ${exerciseId}`);
+      if (exercise.excluded) throw new RangeError(`an Excluded Exercise is never added: ${exerciseId}`);
+      if (exercise.movementPattern !== "cardio") throw new RangeError(`not a cardio Exercise: ${exerciseId}`);
+      const input: CardioLogInput = { durationSeconds, distanceKm, intensity };
+      const problems = cardioLogProblems(input);
+      if (problems.length > 0) throw new RangeError(`invalid Cardio Log: ${problems.join(", ")}`);
+      const last = db
+        .select({ position: max(schema.cardioLogs.position) })
+        .from(schema.cardioLogs)
+        .where(eq(schema.cardioLogs.sessionId, sessionId))
+        .get();
+      const row = db
+        .insert(schema.cardioLogs)
+        .values({ ...input, id: randomUuid(), sessionId, exerciseId, position: (last?.position ?? -1) + 1, recordedAt: now() })
+        .returning()
+        .get();
+      return { ...input, id: row.id, exerciseId, exerciseName: exercise.name, recordedAt: row.recordedAt };
     },
     finishSession(id) {
       findUnfinished(id);

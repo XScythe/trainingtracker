@@ -59,6 +59,14 @@ describe("saving an edited Set Log", () => {
     expect(await save(onSubmit)).toMatchObject({ amount: 5.123456, loadKg: null });
   });
 
+  it("keeps a load saved on a distance Set Log, which has no load field to change it with", async () => {
+    for (const unit of ["kg", "lb"] as const) {
+      const onSubmit = await editing("distance", unit, logOf(22.68, { amount: 2 }, "distance"));
+      expect((await save(onSubmit)).loadKg).toBe(22.68);
+      await screen.unmount();
+    }
+  });
+
   it("converts a load that was typed, in the unit shown", async () => {
     const onSubmit = await editing("external", "lb", logOf(60));
     await fireEvent.changeText(screen.getByLabelText("Load (lb) x"), "135");
