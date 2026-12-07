@@ -104,8 +104,28 @@ const OUTSIDE_BUNDLE = /^(factory\/|docs\/|\.github\/|\.maestro\/|\.claude\/)|\.
 export const bundleNeeded = (files: string[], env: Record<string, string | undefined> = process.env): boolean =>
   env.GITHUB_REF === "refs/heads/main" || files.length === 0 || !files.every((f) => OUTSIDE_BUNDLE.test(f));
 
-const fullChecksFor = (files: string[] | null): Check[] =>
-  files === null || bundleNeeded(files) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
+// The screen tests cost about 250 CPU-seconds in full. On this shared host the full check runs only the ones the
+// branch's changes reach, without the coverage gates; CI runs all of them with coverage.
+//
+// "Reach" is Jest's import graph, so it is trusted only for source files under app/, src/ and tests/ that still exist,
+// and for files no screen test reads (OUTSIDE_BUNDLE). Any other touched path (migrations the tests read from disk,
+// config, the lockfile, the transformer, a deleted module) or an unknown change set runs every screen test.
+const IN_JEST_GRAPH = /^(app|src|tests)\/.+\.tsx?$/;
+
+const jestGraphCovers = (file: string) => OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && fs.existsSync(file));
+
+const allJest: Check = { name: "jest", command: ["bun", "run", "jest"] };
+const affectedJest: Check = {
+  name: "jest",
+  command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
+};
+
+export const fullChecksFor = (files: string[] | null, env: Record<string, string | undefined> = process.env): Check[] => {
+  const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
+  if (env.CI === "true") return checks;
+  const jest = files?.every(jestGraphCovers) ? affectedJest : allJest;
+  return checks.map((c) => (c.name === "jest" ? jest : c));
+};
 
 export const quickChecks = (files: string[]): Check[] => {
   const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
@@ -121,10 +141,7 @@ export const quickChecks = (files: string[]): Check[] => {
     name: "vitest",
     command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
   });
-  checks.push({
-    name: "jest",
-    command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
-  });
+  checks.push(affectedJest);
   checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
   // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.
   if (lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))
