@@ -84,7 +84,8 @@ const fakeSystem = () => {
   system.alerts = 0;
   scheduled.mockImplementation(async (request) => {
     const trigger = request.trigger as { type?: string; date?: number };
-    if (trigger.type === "date") system.pending = trigger.date!;
+    // As Android does: a date that has already passed replaces the pending alert with nothing, silently.
+    if (trigger.type === "date") system.pending = trigger.date! < Date.now() ? null : trigger.date!;
     else system.alerts += 1;
     return "rest-timer";
   });
@@ -484,6 +485,74 @@ describe("subtracting a rest to its end", () => {
       expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
     },
   );
+
+  // The rest is 150 seconds. Android silently drops a date that has passed by the time it arrives.
+  const slivers = [
+    { title: "subtracting leaves 0.3 seconds", elapsed: 134.7, press: true },
+    { title: "subtracting leaves a millisecond", elapsed: 134.999, press: true },
+    { title: "reopened with 0.4 seconds left", elapsed: 149.6, press: false },
+  ];
+  it.each(slivers)("announces it at once when too little is left to schedule: $title", async ({ elapsed, press: subtract }) => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const view = await openSession(api, session.id);
+    await recordSet("Bench Press");
+    await settle();
+    if (subtract) {
+      await advance(elapsed);
+      await press("Subtract 15 seconds");
+    } else {
+      await view.unmount();
+      jest.setSystemTime(START + elapsed * 1000);
+      await openSession(api, session.id);
+    }
+    await settle();
+    expect(system).toEqual({ pending: null, alerts: 1 });
+  });
+
+  const outlasted = [
+    {
+      title: "a subtraction, held at the permission lookup",
+      fn: () => Notifications.getPermissionsAsync,
+      before: 130,
+      button: "Subtract 15 seconds",
+    },
+    {
+      title: "an addition, held at the permission lookup",
+      fn: () => Notifications.getPermissionsAsync,
+      before: 149,
+      button: "Add 15 seconds",
+    },
+    { title: "the first set, behind an unanswered permission dialog", fn: () => Notifications.requestPermissionsAsync, before: 0 },
+  ];
+  it.each(outlasted)("announces a rest that ended before its alert could be set: $title", async ({ fn, before, button }) => {
+    jest.mocked(Notifications.requestPermissionsAsync).mockImplementation(async () => ({ granted: true }) as never);
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openSession(api, session.id);
+    if (button) {
+      await recordSet("Bench Press");
+      await settle();
+      await advance(before);
+    } else {
+      jest.mocked(Notifications.getPermissionsAsync).mockImplementationOnce(async () => ({ granted: false, canAskAgain: true }) as never);
+    }
+    const release = hold(fn() as never);
+    if (button) await press(button);
+    else await recordSet("Bench Press");
+    await settle();
+    jest.setSystemTime(api.getSession(session.id)!.restEndsAt! + 2000);
+    release();
+    await settle();
+    expect(system).toEqual({ pending: null, alerts: 1 });
+  });
+
+  it("schedules, and does not announce yet, with a full second left", async () => {
+    await scheduleRestEnd(START + 1000);
+    expect(system).toEqual({ pending: START + 1000, alerts: 0 });
+    await scheduleRestEnd(START + 999);
+    expect(system).toEqual({ pending: null, alerts: 1 });
+  });
 
   it("is not what Skip does: skipping is silent", async () => {
     const { api, upper } = setup();

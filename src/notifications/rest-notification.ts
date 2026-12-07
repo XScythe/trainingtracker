@@ -66,23 +66,35 @@ const askToNotify = () =>
     if (!permission.granted && permission.canAskAgain) await Notifications.requestPermissionsAsync();
   });
 
+/** Replaces the pending notification with one delivered now. */
+const announceNow = async () => {
+  await Notifications.cancelScheduledNotificationAsync(IDENTIFIER);
+  await Notifications.scheduleNotificationAsync({ identifier: IDENTIFIER, content: CONTENT, trigger: { channelId: CHANNEL_ID } });
+};
+
+/**
+ * A rest ending sooner than this is announced at once. The system drops, without a sound, a date that has passed
+ * when it arrives, and a rest with a sliver left (or one that ended behind a permission dialog) would get there late.
+ */
+const SOONEST_SCHEDULE_MS = 1000;
+
 /** Schedules (or reschedules) the notification for the moment the rest ends, `endsAt` in epoch milliseconds. */
 export function scheduleRestEnd(endsAt: number): Promise<void> {
+  // The time left is read when the system call is made, after any wait for the permission or for earlier updates.
   return update(askToNotify, () =>
-    Notifications.scheduleNotificationAsync({
-      identifier: IDENTIFIER,
-      content: CONTENT,
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: endsAt, channelId: CHANNEL_ID },
-    }),
+    endsAt - Date.now() < SOONEST_SCHEDULE_MS
+      ? announceNow()
+      : Notifications.scheduleNotificationAsync({
+          identifier: IDENTIFIER,
+          content: CONTENT,
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: endsAt, channelId: CHANNEL_ID },
+        }),
   );
 }
 
 /** Announces at once that the rest is over, in place of the pending notification. */
 export function alertRestOver(): Promise<void> {
-  return update(askToNotify, async () => {
-    await Notifications.cancelScheduledNotificationAsync(IDENTIFIER);
-    await Notifications.scheduleNotificationAsync({ identifier: IDENTIFIER, content: CONTENT, trigger: { channelId: CHANNEL_ID } });
-  });
+  return update(askToNotify, announceNow);
 }
 
 /** Cancels the pending notification, and clears one already delivered. */
