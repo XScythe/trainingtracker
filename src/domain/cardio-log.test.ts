@@ -35,11 +35,16 @@ describe("cardioLogProblems", () => {
   it("needs a known intensity", () => {
     expect(cardioLogProblems(cardioLog({ intensity: "brutal" as never }))).toEqual(["unknown intensity: brutal"]);
   });
+
+  it("reports every problem at once", () => {
+    expect(cardioLogProblems(cardioLog({ durationSeconds: 0, distanceKm: 0, intensity: "x" as never }))).toHaveLength(3);
+  });
 });
 
 describe("formatDuration", () => {
   it("reads whole minutes as minutes, otherwise as minutes and seconds", () => {
     expect(formatDuration(1500)).toBe("25 min");
+    expect(formatDuration(60)).toBe("1 min");
     expect(formatDuration(1530)).toBe("25:30 min");
     expect(formatDuration(65)).toBe("1:05 min");
     expect(formatDuration(45)).toBe("0:45 min");

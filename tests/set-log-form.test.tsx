@@ -16,13 +16,16 @@ const logOf = (loadKg: number | null, overrides: Partial<SetLog> = {}, loadType:
   amount: 8,
   loadKg,
   rir: null,
+  side: null,
   recordedAt: 1,
   ...overrides,
 });
 
 const editing = async (loadType: LoadType, unit: WeightUnit, log: SetLog) => {
   const onSubmit = jest.fn<void, [SetLogEntry]>();
-  await render(<SetLogForm name="x" loadType={loadType} measure={log.measure} unit={unit} initial={log} onSave={onSubmit} />);
+  await render(
+    <SetLogForm name="x" loadType={loadType} measure={log.measure} unit={unit} unilateral={false} initial={log} onSave={onSubmit} />,
+  );
   return onSubmit;
 };
 
@@ -88,7 +91,7 @@ describe("saving an edited Set Log", () => {
   it("follows a unit switch while it is open: an untouched load is still the saved one", async () => {
     const onSubmit = jest.fn<void, [SetLogEntry]>();
     const form = (unit: WeightUnit) => (
-      <SetLogForm name="x" loadType="external" measure="reps" unit={unit} initial={logOf(62.55)} onSave={onSubmit} />
+      <SetLogForm name="x" loadType="external" measure="reps" unit={unit} unilateral={false} initial={logOf(62.55)} onSave={onSubmit} />
     );
     const { rerender } = await render(form("kg"));
     await rerender(form("lb"));

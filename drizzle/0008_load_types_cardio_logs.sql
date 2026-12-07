@@ -10,4 +10,6 @@ CREATE TABLE `cardio_logs` (
 	FOREIGN KEY (`session_id`) REFERENCES `sessions`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE INDEX `cardio_logs_session` ON `cardio_logs` (`session_id`,`position`);
+CREATE INDEX `cardio_logs_session` ON `cardio_logs` (`session_id`,`position`);--> statement-breakpoint
+ALTER TABLE `session_exercises` ADD `unilateral` integer;--> statement-breakpoint
+ALTER TABLE `set_logs` ADD `side` text;

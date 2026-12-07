@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8fc19670-cd71-44fe-b695-205cacf1b8d7",
+  "id": "33831759-23b8-4c2d-9e72-2543f17f518f",
   "prevId": "bf676890-d87a-463c-b809-698e1771c9a4",
   "tables": {
     "cardio_logs": {
@@ -515,6 +515,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "unilateral": {
+          "name": "unilateral",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "superset_id": {
           "name": "superset_id",
           "type": "text",
@@ -691,6 +698,13 @@
         "rir": {
           "name": "rir",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "side": {
+          "name": "side",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

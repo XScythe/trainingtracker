@@ -1,20 +1,13 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import type { CardioLog, SessionExercise } from "../data/sessions";
-import { formatDuration as formatCardioDuration } from "../domain/cardio-log";
+import type { SessionExercise } from "../data/sessions";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { SetLogForm, setLogText } from "./SetLogForm";
-import { formatDuration, formatSessionDate } from "./sessionFormat";
+import { cardioLogText, formatDuration, formatSessionDate } from "./sessionFormat";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
-
-/** A Cardio Log as the user reads it, e.g. "Rowing · 25 min · 4.2 km · moderate". */
-function cardioLogText({ exerciseName, exerciseId, durationSeconds, distanceKm, intensity }: CardioLog): string {
-  const distance = distanceKm === null ? [] : [`${distanceKm} km`];
-  return [exerciseName ?? exerciseId, formatCardioDuration(durationSeconds), ...distance, intensity].join(" · ");
-}
 
 const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
 
@@ -58,6 +51,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                   loadType={exercise.loadType}
                   measure={exercise.measure}
                   unit={unit}
+                  unilateral={exercise.unilateral}
                   initial={log}
                   onSave={(entry) => {
                     api.updateSetLog(log.id, entry);
@@ -91,7 +85,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
           <Text className="text-base font-bold">Cardio Logs</Text>
           {session.cardioLogs.map((log) => (
             <Text key={log.id} testID="cardio-log" className="text-base">
-              {cardioLogText(log)}
+              {cardioLogText(log, unit)}
             </Text>
           ))}
         </View>

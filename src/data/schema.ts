@@ -5,7 +5,7 @@ import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import type { GoalProfile } from "../domain/program";
 import type { Measure, SetPrescription } from "../domain/set-prescription";
 import type { Intensity } from "../domain/cardio-log";
-import type { SetType } from "../domain/set-log";
+import type { Side, SetType } from "../domain/set-log";
 import { sql } from "drizzle-orm";
 
 /** A Session Exercise is still to be performed, was skipped, or was swapped for another Exercise. */
@@ -170,6 +170,11 @@ export const sessionExercises = sqliteTable(
     exerciseId: text("exercise_id").notNull(),
     /** The Exercise's Load Type when it was added, which decides what its Set Logs count. */
     loadType: text("load_type").$type<LoadType>().notNull(),
+    /**
+     * Whether the Exercise was unilateral when it was added, which decides whether its Set Logs have a side. Null for a
+     * Session Exercise from before this was recorded: it follows the Exercise as it is now until a set is recorded.
+     */
+    unilateral: integer("unilateral", { mode: "boolean" }),
     /** The Superset it is in, copied from the Workout Template; null for a single Exercise. */
     supersetId: text("superset_id"),
     /**
@@ -205,6 +210,8 @@ export const setLogs = sqliteTable(
     /** External load, added load or assistance in kg, by Load Type; null when none was used. */
     loadKg: real("load_kg"),
     rir: integer("rir"),
+    /** The side of a unilateral Exercise's set, with its own amount and load; null for any other. */
+    side: text("side").$type<Side>(),
     /** Epoch milliseconds. */
     recordedAt: integer("recorded_at").notNull(),
   },

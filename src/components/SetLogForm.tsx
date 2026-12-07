@@ -2,23 +2,30 @@ import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import type { SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
-import { SET_TYPES, setLogProblems, type SetType } from "../domain/set-log";
+import { SET_TYPES, SIDES, setLogProblems, type Side, type SetType } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
-import { enteredLoadKg, formatWeight, type WeightUnit } from "../domain/units";
+import { displayToKm, distanceUnitFor, enteredLoadKg, formatDistance, formatWeight, kmToDisplay, type WeightUnit } from "../domain/units";
 import { Action } from "./Action";
 import { Choice } from "./Choice";
 import { LOAD_SIGN, MEASURE_LABEL } from "./SetPrescriptionForm";
 
 /** What a set's load field is called for the Exercise's Load Type; distance Exercises have none. */
 const LOAD_LABEL: Partial<Record<LoadType, string>> = { external: "Load", bodyweight: "Added load", assisted: "Assistance", time: "Load" };
-const AMOUNT_LABEL: Record<Measure, string> = { reps: "Reps", seconds: "Seconds", km: "km" };
+const SIDE_LABEL: Record<Side, string> = { left: "Left", right: "Right" };
 const SET_TYPE_LABEL: Record<SetType, string> = { "warm-up": "Warm-up", working: "Working", drop: "Drop", failure: "Failure" };
 const RIRS = [0, 1, 2, 3, 4, 5];
 
-/** One recorded set as the user reads it, e.g. "62.5 kg × 8 reps · failure · RIR 0". */
+/** A distance is typed in the user's distance unit, which goes with the weight unit. */
+const amountLabel = (measure: Measure, unit: WeightUnit) =>
+  measure === "km" ? `Distance (${distanceUnitFor(unit)})` : measure === "seconds" ? "Seconds" : "Reps";
+
+/** One recorded set as the user reads it, e.g. "62.5 kg × 8 reps · left · failure · RIR 0". */
 export function setLogText(log: SetLog, loadType: LoadType, unit: WeightUnit): string {
   const load = log.loadKg === null ? "" : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(log.loadKg, unit)} ${unit} × `;
-  const parts = [`${load}${log.amount} ${MEASURE_LABEL[log.measure]}`, log.setType];
+  const amount = log.measure === "km" ? formatDistance(log.amount, unit) : `${log.amount} ${MEASURE_LABEL[log.measure]}`;
+  const parts = [`${load}${amount}`];
+  if (log.side !== null) parts.push(log.side);
+  parts.push(log.setType);
   if (log.rir !== null) parts.push(`RIR ${log.rir}`);
   return parts.join(" · ");
 }
@@ -29,20 +36,35 @@ export interface SetDraft {
   amount: string;
   setType: SetType;
   rir: number | null;
+  side: Side | null;
 }
 
-export const EMPTY_DRAFT: SetDraft = { load: "", amount: "", setType: "working", rir: null };
+export const EMPTY_DRAFT: SetDraft = { load: "", amount: "", setType: "working", rir: null, side: null };
+
+/** The Progression Suggestion's amount as the amount field shows it; a distance is kept in km and typed in the user's unit. */
+export const suggestedAmountText = (suggestion: { amount: number } | null, measure: Measure, unit: WeightUnit) =>
+  suggestion === null ? "" : String(measure === "km" ? kmToDisplay(suggestion.amount, unit) : suggestion.amount);
 
 /**
  * The Set Log a draft stands for. `filledFromKg` is the stored load its load field was filled with, kept while left as shown.
- * A Load Type without a load field gets none.
+ * A Load Type without a load field gets none, and only a unilateral Exercise's set has a side.
  */
-export function setLogEntryOf(draft: SetDraft, loadType: LoadType, unit: WeightUnit, filledFromKg: number | null): SetLogEntry {
+export function setLogEntryOf(
+  draft: SetDraft,
+  loadType: LoadType,
+  measure: Measure,
+  unit: WeightUnit,
+  filledFromKg: number | null,
+  unilateral: boolean,
+): SetLogEntry {
+  const typed = draft.amount.trim() === "" ? Number.NaN : Number(draft.amount);
   return {
     setType: draft.setType,
-    amount: draft.amount.trim() === "" ? Number.NaN : Number(draft.amount),
+    // Distances are typed in the user's unit and kept in km.
+    amount: measure === "km" ? displayToKm(typed, unit) : typed,
     loadKg: LOAD_LABEL[loadType] ? enteredLoadKg(draft.load, unit, filledFromKg) : null,
     rir: draft.rir,
+    side: unilateral ? draft.side : null,
   };
 }
 
@@ -62,12 +84,13 @@ function Field({ label, name, value, onChange }: { label: string; name: string; 
   );
 }
 
-/** The entry of one set: load, amount, Set Type and RIR, with why it cannot be saved yet once an amount is typed. */
+/** The entry of one set: load, amount, Set Type, side for a unilateral Exercise, and RIR, with why it cannot be saved yet once an amount is typed. */
 export function SetFields({
   name,
   loadType,
   measure,
   unit,
+  unilateral,
   draft,
   problems,
   onChange,
@@ -76,23 +99,31 @@ export function SetFields({
   loadType: LoadType;
   measure: Measure;
   unit: WeightUnit;
+  unilateral: boolean;
   draft: SetDraft;
   problems: readonly string[];
   onChange: (changes: Partial<SetDraft>) => void;
 }) {
   const loadLabel = LOAD_LABEL[loadType];
-  const { load, amount, setType, rir } = draft;
+  const { load, amount, setType, rir, side } = draft;
   return (
     <>
       <View className="flex-row flex-wrap">
         {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={(text) => onChange({ load: text })} />}
-        <Field label={AMOUNT_LABEL[measure]} name={name} value={amount} onChange={(text) => onChange({ amount: text })} />
+        <Field label={amountLabel(measure, unit)} name={name} value={amount} onChange={(text) => onChange({ amount: text })} />
       </View>
       <View className="mt-2 flex-row flex-wrap">
         {SET_TYPES.map((t) => (
           <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => onChange({ setType: t })} />
         ))}
       </View>
+      {unilateral && (
+        <View className="flex-row flex-wrap">
+          {SIDES.map((x) => (
+            <Choice key={x} label={SIDE_LABEL[x]} name={name} checked={side === x} onPress={() => onChange({ side: x })} />
+          ))}
+        </View>
+      )}
       <View className="flex-row flex-wrap">
         <Choice label="No RIR" name={name} checked={rir === null} onPress={() => onChange({ rir: null })} />
         {RIRS.map((r) => (
@@ -115,6 +146,7 @@ export function SetLogForm({
   loadType,
   measure,
   unit,
+  unilateral,
   initial,
   onSave,
   onCancel,
@@ -123,6 +155,8 @@ export function SetLogForm({
   loadType: LoadType;
   measure: Measure;
   unit: WeightUnit;
+  /** Whether the Exercise is unilateral, so its set needs a side. */
+  unilateral: boolean;
   initial: SetLog;
   onSave: (entry: SetLogEntry) => void;
   onCancel?: () => void;
@@ -131,15 +165,16 @@ export function SetLogForm({
   const [typed, setTyped] = useState<Partial<SetDraft>>({});
   const draft: SetDraft = {
     load: initial.loadKg === null ? "" : formatWeight(initial.loadKg, unit),
-    amount: String(initial.amount),
+    amount: String(measure === "km" ? kmToDisplay(initial.amount, unit) : initial.amount),
     setType: initial.setType,
     rir: initial.rir,
+    side: initial.side,
     ...typed,
   };
   // Without a load field (a distance) nothing here can change a saved load, so it stays.
-  const typedEntry = setLogEntryOf(draft, loadType, unit, initial.loadKg);
+  const typedEntry = setLogEntryOf(draft, loadType, measure, unit, initial.loadKg, unilateral);
   const entry = LOAD_LABEL[loadType] ? typedEntry : { ...typedEntry, loadKg: initial.loadKg };
-  const problems = setLogProblems({ ...entry, measure }, loadType);
+  const problems = setLogProblems({ ...entry, side: entry.side ?? null, measure }, loadType, unilateral, distanceUnitFor(unit));
 
   return (
     <View>
@@ -148,6 +183,7 @@ export function SetLogForm({
         loadType={loadType}
         measure={measure}
         unit={unit}
+        unilateral={unilateral}
         draft={draft}
         problems={problems}
         onChange={(changes) => setTyped((before) => ({ ...before, ...changes }))}
