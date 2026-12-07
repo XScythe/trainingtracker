@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "77f7aba6-d697-4f53-86ed-b57a783fe041",
+  "id": "33831759-23b8-4c2d-9e72-2543f17f518f",
   "prevId": "bf676890-d87a-463c-b809-698e1771c9a4",
   "tables": {
     "cardio_logs": {
@@ -519,9 +519,8 @@
           "name": "unilateral",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
+          "notNull": false,
+          "autoincrement": false
         },
         "superset_id": {
           "name": "superset_id",

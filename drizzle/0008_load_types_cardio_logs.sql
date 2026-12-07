@@ -11,5 +11,5 @@ CREATE TABLE `cardio_logs` (
 );
 --> statement-breakpoint
 CREATE INDEX `cardio_logs_session` ON `cardio_logs` (`session_id`,`position`);--> statement-breakpoint
-ALTER TABLE `session_exercises` ADD `unilateral` integer DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE `session_exercises` ADD `unilateral` integer;--> statement-breakpoint
 ALTER TABLE `set_logs` ADD `side` text;

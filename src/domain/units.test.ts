@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { displayToKg, displayToKm, distanceUnitFor, formatDistance, formatWeight, isWeightUnit, kgToDisplay, kmToDisplay } from "./units";
+import {
+  displayToKg,
+  displayToKm,
+  distanceUnitFor,
+  formatDistance,
+  formatDistanceAmount,
+  formatWeight,
+  isWeightUnit,
+  kgToDisplay,
+  kmToDisplay,
+} from "./units";
 
 describe("weight unit conversion", () => {
   it("leaves kg unchanged", () => {
@@ -58,5 +68,28 @@ describe("distance unit conversion", () => {
     expect(formatDistance(2.456, "kg")).toBe("2.46 km");
     expect(formatDistance(10, "lb")).toBe("6.21 mi");
     expect(formatDistance(1.609344, "lb")).toBe("1 mi");
+  });
+
+  it("shows a positive distance that would round to 0 as under 0.01, whatever its size, in either unit", () => {
+    for (const km of [0.0049, 0.004, 0.001, 1e-7, 1e-120, Number.MIN_VALUE]) {
+      expect(formatDistance(km, "kg")).toBe("<0.01 km");
+      expect(formatDistance(km, "lb")).toBe("<0.01 mi");
+    }
+    // 0.008 km is 0.00497 mi: it rounds to 0 in miles only.
+    expect(formatDistance(0.008, "kg")).toBe("0.01 km");
+    expect(formatDistance(0.008, "lb")).toBe("<0.01 mi");
+  });
+
+  it("shows the smallest distance two decimals can say as it rounds, and only zero as zero", () => {
+    expect(formatDistance(0.005, "kg")).toBe("0.01 km");
+    expect(formatDistance(0.00805, "lb")).toBe("0.01 mi");
+    expect(formatDistance(0, "kg")).toBe("0 km");
+    expect(formatDistance(0, "lb")).toBe("0 mi");
+  });
+
+  it("gives the number alone, rounded the same way, for a target range", () => {
+    expect(formatDistanceAmount(1.609344, "lb")).toBe("1");
+    expect(formatDistanceAmount(2, "kg")).toBe("2");
+    expect(formatDistanceAmount(0.004, "lb")).toBe("<0.01");
   });
 });

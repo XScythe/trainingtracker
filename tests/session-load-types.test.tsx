@@ -4,8 +4,10 @@ import AddCardioLogRoute from "../app/sessions/[id]/add-cardio";
 import SessionRoute from "../app/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
-import { openTestDatabase } from "../src/data/testing";
-import type { LoadType, MovementPattern } from "../src/domain/exercise-enrichment";
+import { migrateToLatest, openTestDatabase } from "../src/data/testing";
+import { sql } from "drizzle-orm";
+import type { EquipmentCategory, LoadType, MovementPattern } from "../src/domain/exercise-enrichment";
+import { presetSettings } from "../src/domain/gym-profile";
 
 jest.setTimeout(60000);
 
@@ -131,6 +133,174 @@ describe("a unilateral Exercise in the Session screen", () => {
     api.addSessionExercise(session.id, "Bench_Press");
     await openAt(api, `/sessions/${session.id}`);
     expect(screen.queryByRole("radio", { name: "Left Bench Press" })).toBeNull();
+  });
+});
+
+const loaded = (name: string, equipment: EquipmentCategory, unilateral: boolean): BundledExercise => ({
+  ...exercise(name, "external", { unilateral }),
+  equipment,
+  equipmentCategories: [equipment],
+});
+const idOf = (name: string) => name.replaceAll(" ", "_");
+/** One-sided and two-sided Exercises on a bar, on dumbbells and on a machine, with a working load for each pair. */
+const WARM_UP_PAIRS = [
+  ["Split Squat", "Back Squat", 100],
+  ["Single-arm Row", "Dumbbell Row", 40],
+  ["Single-leg Press", "Leg Press", 80],
+] as const;
+const warmUpLibrary = [
+  loaded("Split Squat", "barbell", true),
+  loaded("Back Squat", "barbell", false),
+  loaded("Single-arm Row", "dumbbell", true),
+  loaded("Dumbbell Row", "dumbbell", false),
+  loaded("Single-leg Press", "machine", true),
+  loaded("Leg Press", "machine", false),
+];
+const commercialGym = (db = openTestDatabase()) => {
+  const api = createAppDataApi(db, warmUpLibrary);
+  api.createGymProfile(presetSettings("commercial"));
+  return api;
+};
+
+describe("warm-ups for a unilateral Exercise in the Session screen", () => {
+  const start = {
+    freestyle: (api: AppDataApi, names: readonly string[]) => {
+      const session = api.startSession();
+      for (const name of names) api.addSessionExercise(session.id, idOf(name));
+      return session;
+    },
+    "from a Workout Template": (api: AppDataApi, names: readonly string[]) => {
+      const program = api.createProgram({ name: "Legs", goalProfile: "Hypertrophy" });
+      const template = api.addWorkoutTemplate(program.id, "A");
+      for (const name of names) api.addExerciseSlot(template.id, idOf(name));
+      return api.startSession({ workoutTemplateId: template.id });
+    },
+  };
+
+  it.each(["freestyle", "from a Workout Template"] as const)(
+    "are suggested and inserted for each side of each step, left then right, in a Session %s",
+    async (kind) => {
+      for (const [oneSided, twoSided, working] of WARM_UP_PAIRS) {
+        const api = commercialGym();
+        const session = start[kind](api, [oneSided, twoSided]);
+        await openAt(api, `/sessions/${session.id}`);
+        for (const name of [oneSided, twoSided]) {
+          await press(`Warm-up ${name}`);
+          await fireEvent.changeText(screen.getByLabelText(`Load (kg) ${name}`), String(working));
+          await press(`Insert warm-ups ${name}`);
+        }
+        const [oneSidedLogs, twoSidedLogs] = api.getSession(session.id)!.exercises.map((e) => e.setLogs);
+        expect(twoSidedLogs.length).toBeGreaterThan(0);
+        expect(oneSidedLogs.map((l) => [l.setType, l.side, l.loadKg, l.amount])).toEqual(
+          twoSidedLogs.flatMap((l) => (["left", "right"] as const).map((side) => ["warm-up", side, l.loadKg, l.amount])),
+        );
+        expect(twoSidedLogs.map((l) => l.side)).toEqual(twoSidedLogs.map(() => null));
+        expect(screen.queryByRole("button", { name: `Warm-up ${oneSided}` })).toBeNull();
+      }
+    },
+  );
+
+  it("are offered and inserted per side for a swapped-in Exercise, and each set shows its side", async () => {
+    const api = commercialGym();
+    const session = api.startSession();
+    const squat = api.addSessionExercise(session.id, "Back_Squat");
+    api.swapSessionExercise(squat.id, "Split_Squat");
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Warm-up Split Squat");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Split Squat"), "100");
+    await press("Insert warm-ups Split Squat");
+    expect(screen.getAllByTestId("set-log")[0]).toHaveTextContent("1. 20 kg × 10 reps · left · warm-up");
+    expect(screen.getAllByTestId("set-log")[1]).toHaveTextContent("2. 20 kg × 10 reps · right · warm-up");
+  });
+
+  it("are offered, with Left and Right, for an Exercise resumed from before sides were recorded", async () => {
+    const db = openTestDatabase({ version: 8 });
+    db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', NULL, 'Freestyle', 1000)`);
+    db.run(sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type)
+      VALUES ('e1', 's1', 0, 'Split_Squat', 'external')`);
+    migrateToLatest(db);
+    const api = commercialGym(db);
+    await openAt(api, "/sessions/s1");
+    expect(screen.getByRole("radio", { name: "Left Split Squat" })).toBeTruthy();
+    await press("Warm-up Split Squat");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Split Squat"), "100");
+    await press("Insert warm-ups Split Squat");
+    const sides = api.getSession("s1")!.exercises[0].setLogs.map((l) => l.side);
+    expect(sides.length).toBeGreaterThan(0);
+    expect(sides).toEqual(sides.map((_, i) => (i % 2 === 0 ? "left" : "right")));
+  });
+});
+
+describe("distances in the Session screen follow the user's unit", () => {
+  const setupTemplate = (unit: "kg" | "lb") => {
+    const { api, session } = setup(unit);
+    api.discardSession(session.id);
+    const program = api.createProgram({ name: "Cardio", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Erg");
+    api.addExerciseSlot(template.id, "Rowing_Piece");
+    return { api, session: api.startSession({ workoutTemplateId: template.id }) };
+  };
+
+  it.each([
+    ["kg", "km", "1–2 km", 1],
+    ["lb", "mi", "0.62–1.24 mi", 1.609344],
+  ] as const)("shows the target range and the invalid amount message in the unit for %s, storing km", async (unit, label, range, km) => {
+    const { api, session } = setupTemplate(unit);
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByText(new RegExp(`^\\d+ × ${range}`))).toBeTruthy();
+    const field = screen.getByLabelText(`Distance (${label}) Rowing Piece`);
+    for (const typed of ["0", "-1", "."]) {
+      await fireEvent.changeText(field, typed);
+      expect(screen.getByText(`${label} must be above 0`)).toBeTruthy();
+    }
+    await fireEvent.changeText(field, "1");
+    await press("Record set Rowing Piece");
+    expect(api.getSession(session.id)?.exercises[0].setLogs[0].amount).toBeCloseTo(km, 6);
+  });
+
+  it("shows miles for lb in the range a swapped-in distance Exercise takes over, and in an edited short one", async () => {
+    const { api, session } = setup("lb");
+    api.discardSession(session.id);
+    const program = api.createProgram({ name: "Cardio", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Erg");
+    api.addExerciseSlot(template.id, "Plank");
+    const short = api.addExerciseSlot(template.id, "Rowing_Piece");
+    api.updateSetPrescription(short.id, { sets: 4, min: 0.004, max: 5, rir: null, restSeconds: 60, loadKg: null });
+    const started = api.startSession({ workoutTemplateId: template.id });
+    api.swapSessionExercise(started.exercises[0].id, "Rowing_Piece");
+    await openAt(api, `/sessions/${started.id}`);
+    expect(screen.getByText(/^3 × 0\.62–1\.24 mi/)).toBeTruthy();
+    expect(screen.getByText(/^4 × <0\.01–3\.11 mi/)).toBeTruthy();
+    expect(screen.queryByText(/ km/)).toBeNull();
+  });
+
+  it("names miles in the message for a Cardio Log distance of 0 when the unit is lb", async () => {
+    const { api, session } = setup("lb");
+    await openAt(api, `/sessions/${session.id}/add-cardio`);
+    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
+    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "10");
+    await fireEvent.changeText(screen.getByLabelText("Distance (mi)"), "0");
+    expect(screen.getByText("distance must be above 0 mi")).toBeTruthy();
+  });
+
+  it.each([
+    ["kg", 0.004, "<0.01 km"],
+    ["lb", 0.005, "<0.01 mi"],
+  ] as const)("never shows a short distance as zero for %s, on any Set Log or Cardio Log", async (unit, km, shown) => {
+    const { api, session } = setup(unit);
+    const [, skipped, swapped] = [0, 1, 2].map(() => {
+      const added = api.addSessionExercise(session.id, "Rowing_Piece");
+      api.recordSetLog(added.id, { setType: "working", amount: km, loadKg: null, rir: null });
+      return added;
+    });
+    api.skipSessionExercise(skipped.id);
+    api.swapSessionExercise(swapped.id, "Plank");
+    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km, intensity: "easy" });
+    await openAt(api, `/sessions/${session.id}`);
+    expectTexts("set-log", [`1. ${shown} · working`]);
+    expectTexts("not-performed-set-log", [`1. ${shown} · working`, `1. ${shown} · working`]);
+    expectTexts("cardio-log", [`Treadmill · 10 min · ${shown} · easy`]);
+    expect(screen.queryByText(/(^| )0 (km|mi)/)).toBeNull();
   });
 });
 

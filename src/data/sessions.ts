@@ -178,8 +178,16 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
    */
   const liveSlotId = ({ exerciseSlotId }: { exerciseSlotId: string | null }) =>
     exerciseSlotId !== null && deps.exerciseSlotExists(exerciseSlotId) ? exerciseSlotId : null;
+  /**
+   * Whether a Session Exercise's Set Logs are per side: as recorded, or, for one from before that was recorded (null),
+   * as the Exercise is now; not for an Exercise that no longer exists. What the Session shows and what a Set Log is
+   * checked against are both decided here.
+   */
+  const isUnilateral = (row: { unilateral: boolean | null; exerciseId: string }, exercises?: ReturnType<typeof deps.exercises>) =>
+    row.unilateral ?? (exercises ?? deps.exercises()).find((e) => e.id === row.exerciseId)?.unilateral ?? false;
   const toSession = (row: typeof schema.sessions.$inferSelect): Session => {
-    const names = new Map(deps.exercises().map((e) => [e.id, e.name]));
+    const exercises = deps.exercises();
+    const names = new Map(exercises.map((e) => [e.id, e.name]));
     const exerciseRows = db
       .select()
       .from(schema.sessionExercises)
@@ -218,7 +226,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         exerciseName: names.get(e.exerciseId) ?? null,
         loadType: e.loadType,
         measure: measureFor(e.loadType),
-        unilateral: e.unilateral,
+        unilateral: isUnilateral(e, exercises),
         supersetId: e.supersetId,
         status: e.status,
         exerciseSlotId: e.exerciseSlotId,
@@ -409,18 +417,23 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     recordSetLog(sessionExerciseId, { setType, amount, loadKg, rir, side = null }) {
       const exercise = findActive(sessionExerciseId);
       const input: SetLogInput = { setType, measure: measureFor(exercise.loadType), amount, loadKg, rir, side };
-      const problems = setLogProblems(input, exercise.loadType, exercise.unilateral);
+      const unilateral = isUnilateral(exercise);
+      const problems = setLogProblems(input, exercise.loadType, unilateral);
       if (problems.length > 0) throw new RangeError(`invalid Set Log: ${problems.join(", ")}`);
       const last = db
         .select({ position: max(schema.setLogs.position) })
         .from(schema.setLogs)
         .where(eq(schema.setLogs.sessionExerciseId, sessionExerciseId))
         .get();
-      const row = db
-        .insert(schema.setLogs)
-        .values({ ...input, id: randomUuid(), sessionExerciseId, position: (last?.position ?? -1) + 1, recordedAt: now() })
-        .returning()
-        .get();
+      const row = db.transaction((tx) => {
+        // The first set recorded settles it, so a later edit of the Exercise never changes how this one is logged.
+        tx.update(schema.sessionExercises).set({ unilateral }).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();
+        return tx
+          .insert(schema.setLogs)
+          .values({ ...input, id: randomUuid(), sessionExerciseId, position: (last?.position ?? -1) + 1, recordedAt: now() })
+          .returning()
+          .get();
+      });
       return toSetLog(row);
     },
     addCardioLog(sessionId, { exerciseId, durationSeconds, distanceKm, intensity }) {

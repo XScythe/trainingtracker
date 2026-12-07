@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import enrichments from "../../assets/exercise-enrichment.json";
+import bundledExercises from "../../assets/free-exercise-db/exercises.json";
 import { presetSettings } from "../domain/gym-profile";
-import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
+import type { ExerciseEnrichment, LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { createAppDataApi, type BundledExercise } from "./api";
 import { migrateToLatest, openTestDatabase } from "./testing";
 
@@ -229,13 +231,23 @@ describe("Cardio Logs", () => {
     expect(api.getSession(session.id)?.cardioLogs).toEqual([]);
   });
 
-  it("are closed once the Session is finished, and go with a discarded Session", () => {
-    const { db, api } = setup();
+  it("go with a discarded Session, along with its Set Logs", () => {
+    const { api } = setup();
     const session = api.startSession();
+    const squat = api.addSessionExercise(session.id, "Split_Squat");
+    api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: 20, rir: null, side: "left" });
     api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: 1, intensity: "easy" });
     api.discardSession(session.id);
-    expect(db.all(sql`SELECT * FROM cardio_logs`)).toEqual([]);
+    expect(api.getSession(session.id)).toBeNull();
+    expect(api.getUnfinishedSession()).toBeNull();
+    expect(() => api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: 1, intensity: "easy" })).toThrow(
+      /no Session/,
+    );
+    expect(api.startSession()).toMatchObject({ exercises: [], cardioLogs: [] });
+  });
 
+  it("are closed once the Session is finished", () => {
+    const { api } = setup();
     const next = api.startSession();
     api.finishSession(next.id);
     expect(() => api.addCardioLog(next.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: 1, intensity: "easy" })).toThrow(
@@ -264,23 +276,115 @@ describe("Cardio Logs", () => {
 });
 
 describe("migrating to the Load Type and Cardio Log schema", () => {
-  it("keeps recorded Set Logs as they were, with no side, and Session Exercises as not unilateral", () => {
-    const db = openTestDatabase({ version: 8 });
+  type TestDatabase = ReturnType<typeof openTestDatabase>;
+  /** The schema before this change. */
+  const openOld = () => openTestDatabase({ version: 8 });
+  const insertOldSession = (db: TestDatabase) =>
     db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', NULL, 'Freestyle', 1000)`);
-    db.run(
-      sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type) VALUES ('e1', 's1', 0, 'Bench_Press', 'external')`,
-    );
-    db.run(sql`INSERT INTO set_logs (id, session_exercise_id, position, set_type, measure, amount, load_kg, rir, recorded_at)
-      VALUES ('l1', 'e1', 0, 'working', 'reps', 8, 60, 1, 2000)`);
-    migrateToLatest(db);
+  /** A Session Exercise as the schema before this change kept it: nothing says whether it is unilateral. */
+  const insertOldExercise = (db: TestDatabase, id: string, position: number, exerciseId: string, loadType: LoadType = "external") =>
+    db.run(sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type)
+      VALUES (${id}, 's1', ${position}, ${exerciseId}, ${loadType})`);
+  const set = { setType: "working", amount: 10, loadKg: 20, rir: null } as const;
 
-    const api = createAppDataApi(db, library);
-    const resumed = api.getUnfinishedSession();
-    expect(resumed?.id).toBe("s1");
-    expect(resumed?.exercises[0]).toMatchObject({ unilateral: false, setLogs: [{ amount: 8, loadKg: 60, rir: 1, side: null }] });
-    expect(resumed?.cardioLogs).toEqual([]);
+  /** An unfinished Session with a bilateral Exercise, and unilateral ones from a template, by hand and from a swap. */
+  const populated = () => {
+    const db = openOld();
+    insertOldSession(db);
+    insertOldExercise(db, "bench", 0, "Bench_Press");
+    insertOldExercise(db, "squat", 1, "Split_Squat");
+    insertOldExercise(db, "hold", 2, "Single-leg_Plank", "time");
+    insertOldExercise(db, "out", 3, "Plank", "time");
+    insertOldExercise(db, "in", 4, "Single-arm_Dip", "bodyweight");
+    db.run(sql`UPDATE session_exercises SET exercise_slot_id = 'slot-1' WHERE id = 'squat'`);
+    db.run(sql`UPDATE session_exercises SET status = 'swapped' WHERE id = 'out'`);
+    db.run(sql`INSERT INTO set_logs (id, session_exercise_id, position, set_type, measure, amount, load_kg, rir, recorded_at)
+      VALUES ('l1', 'bench', 0, 'working', 'reps', 8, 60, 1, 2000), ('l2', 'squat', 0, 'working', 'reps', 10, 20, NULL, 3000)`);
+    migrateToLatest(db);
+    return createAppDataApi(db, library);
+  };
+  const resumed = (api: ReturnType<typeof createAppDataApi>, id: string) => api.getUnfinishedSession()!.exercises.find((e) => e.id === id)!;
+
+  it("keeps recorded Set Logs as they were, with no side, and cardio ready to add", () => {
+    const api = populated();
+    expect(api.getUnfinishedSession()?.id).toBe("s1");
+    expect(resumed(api, "bench").setLogs).toMatchObject([{ amount: 8, loadKg: 60, rir: 1, side: null }]);
+    expect(resumed(api, "squat").setLogs).toMatchObject([{ amount: 10, loadKg: 20, rir: null, side: null }]);
+    expect(api.getUnfinishedSession()?.cardioLogs).toEqual([]);
     expect(api.addCardioLog("s1", { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: null, intensity: "easy" })).toMatchObject({
       durationSeconds: 600,
     });
+  });
+
+  it("logs new sets of a resumed unilateral Exercise per side, with or without sets from before", () => {
+    const api = populated();
+    for (const id of ["squat", "hold", "in"]) {
+      const before = resumed(api, id).setLogs;
+      expect(resumed(api, id).unilateral).toBe(true);
+      expect(() => api.recordSetLog(id, set)).toThrow(/side is required/);
+      api.recordSetLog(id, { ...set, side: "left" });
+      api.recordSetLog(id, { ...set, side: "right" });
+      expect(resumed(api, id).setLogs.map((l) => l.side)).toEqual([...before.map(() => null), "left", "right"]);
+    }
+  });
+
+  it("keeps a resumed bilateral Exercise bilateral", () => {
+    const api = populated();
+    expect(resumed(api, "bench").unilateral).toBe(false);
+    expect(() => api.recordSetLog("bench", { ...set, side: "left" })).toThrow(/only for a unilateral/);
+    expect(api.recordSetLog("bench", set).side).toBeNull();
+  });
+
+  it("resolves every bundled unilateral Exercise, and no other bundled one", () => {
+    const db = openOld();
+    insertOldSession(db);
+    const catalog = bundledExercises.map((e) => ({
+      id: e.id,
+      unilateral: (enrichments as Record<string, ExerciseEnrichment>)[e.id].unilateral,
+    }));
+    for (const [position, { id }] of catalog.entries()) insertOldExercise(db, `row-${position}`, position, id);
+    migrateToLatest(db);
+    const exercises = createAppDataApi(db).getUnfinishedSession()!.exercises;
+    expect(catalog.filter((e) => e.unilateral).length).toBeGreaterThan(100);
+    expect(exercises.map((e) => [e.exerciseId, e.unilateral])).toEqual(catalog.map((e) => [e.id, e.unilateral]));
+  });
+
+  it("resolves a Custom Exercise and an edited bundled one as the user has them, and a missing one as bilateral", () => {
+    const db = openOld();
+    const old = createAppDataApi(db, library);
+    const edited = (name: string, unilateral: boolean) => ({
+      name,
+      movementPattern: "horizontal pull" as const,
+      primaryMuscles: ["lats"],
+      secondaryMuscles: [],
+      equipment: null,
+      requiredEquipment: [],
+      loadType: "external" as const,
+      unilateral,
+      notes: "",
+    });
+    const custom = old.createCustomExercise({ ...edited("Landmine Row", true), photoUri: null });
+    old.updateExercise("Bench_Press", edited("Bench Press", true));
+    old.updateExercise("Split_Squat", edited("Split Squat", false));
+    insertOldSession(db);
+    for (const [position, id] of [custom.id, "Bench_Press", "Split_Squat", "gone"].entries()) insertOldExercise(db, id, position, id);
+    migrateToLatest(db);
+    const api = createAppDataApi(db, library);
+    expect(api.getUnfinishedSession()?.exercises.map((e) => e.unilateral)).toEqual([true, true, false, false]);
+    expect(api.recordSetLog(custom.id, { ...set, side: "left" }).side).toBe("left");
+    expect(api.recordSetLog("gone", set).side).toBeNull();
+  });
+
+  it("settles a resumed Exercise at its first new set, not at a rejected one, whatever the Exercise becomes later", () => {
+    const api = populated();
+    const edit = (unilateral: boolean) => api.updateExercise("Split_Squat", { ...api.getExercise("Split_Squat")!, unilateral });
+    expect(() => api.recordSetLog("squat", set)).toThrow(/side is required/);
+    edit(false);
+    expect(resumed(api, "squat").unilateral).toBe(false);
+    edit(true);
+    api.recordSetLog("squat", { ...set, side: "left" });
+    edit(false);
+    expect(resumed(api, "squat").unilateral).toBe(true);
+    expect(api.recordSetLog("squat", { ...set, side: "right" }).side).toBe("right");
   });
 });

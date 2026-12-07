@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardioLogProblems, formatDuration, INTENSITIES, type CardioLogInput } from "./cardio-log";
 
-const run = (overrides: Partial<CardioLogInput> = {}): CardioLogInput => ({
+const cardioLog = (overrides: Partial<CardioLogInput> = {}): CardioLogInput => ({
   durationSeconds: 1800,
   distanceKm: 5,
   intensity: "moderate",
@@ -11,33 +11,33 @@ const run = (overrides: Partial<CardioLogInput> = {}): CardioLogInput => ({
 describe("cardioLogProblems", () => {
   it("accepts a duration with a distance and an intensity, at every intensity", () => {
     expect(INTENSITIES).toEqual(["easy", "moderate", "vigorous"]);
-    for (const intensity of INTENSITIES) expect(cardioLogProblems(run({ intensity }))).toEqual([]);
+    for (const intensity of INTENSITIES) expect(cardioLogProblems(cardioLog({ intensity }))).toEqual([]);
   });
 
   it("takes the distance as optional", () => {
-    expect(cardioLogProblems(run({ distanceKm: null }))).toEqual([]);
+    expect(cardioLogProblems(cardioLog({ distanceKm: null }))).toEqual([]);
   });
 
   it("needs a duration of whole seconds from 1", () => {
     for (const durationSeconds of [0, -60, 90.5, Number.NaN]) {
-      expect(cardioLogProblems(run({ durationSeconds }))).toEqual(["duration must be a whole number of seconds from 1"]);
+      expect(cardioLogProblems(cardioLog({ durationSeconds }))).toEqual(["duration must be a whole number of seconds from 1"]);
     }
-    expect(cardioLogProblems(run({ durationSeconds: 1 }))).toEqual([]);
+    expect(cardioLogProblems(cardioLog({ durationSeconds: 1 }))).toEqual([]);
   });
 
   it("needs a distance, when given, above 0 km", () => {
     for (const distanceKm of [0, -1, Number.NaN]) {
-      expect(cardioLogProblems(run({ distanceKm }))).toEqual(["distance must be above 0 km"]);
+      expect(cardioLogProblems(cardioLog({ distanceKm }))).toEqual(["distance must be above 0 km"]);
     }
-    expect(cardioLogProblems(run({ distanceKm: 0.1 }))).toEqual([]);
+    expect(cardioLogProblems(cardioLog({ distanceKm: 0.1 }))).toEqual([]);
   });
 
   it("needs a known intensity", () => {
-    expect(cardioLogProblems(run({ intensity: "brutal" as never }))).toEqual(["unknown intensity: brutal"]);
+    expect(cardioLogProblems(cardioLog({ intensity: "brutal" as never }))).toEqual(["unknown intensity: brutal"]);
   });
 
   it("reports every problem at once", () => {
-    expect(cardioLogProblems(run({ durationSeconds: 0, distanceKm: 0, intensity: "x" as never }))).toHaveLength(3);
+    expect(cardioLogProblems(cardioLog({ durationSeconds: 0, distanceKm: 0, intensity: "x" as never }))).toHaveLength(3);
   });
 });
 

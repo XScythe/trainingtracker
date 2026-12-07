@@ -170,8 +170,11 @@ export const sessionExercises = sqliteTable(
     exerciseId: text("exercise_id").notNull(),
     /** The Exercise's Load Type when it was added, which decides what its Set Logs count. */
     loadType: text("load_type").$type<LoadType>().notNull(),
-    /** Whether the Exercise was unilateral when it was added, which decides whether its Set Logs have a side. */
-    unilateral: integer("unilateral", { mode: "boolean" }).notNull().default(false),
+    /**
+     * Whether the Exercise was unilateral when it was added, which decides whether its Set Logs have a side. Null for a
+     * Session Exercise from before this was recorded: it follows the Exercise as it is now until a set is recorded.
+     */
+    unilateral: integer("unilateral", { mode: "boolean" }),
     /** The Superset it is in, copied from the Workout Template; null for a single Exercise. */
     supersetId: text("superset_id"),
     /**

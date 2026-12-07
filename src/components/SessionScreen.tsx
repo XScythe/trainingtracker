@@ -81,7 +81,8 @@ const EMPTY_DRAFT: SetDraft = {
  * The entry is the Session's, kept by Session Exercise, so skipping or moving another Exercise, which
  * can take this one out of a Superset or into a different place in the screen, never clears it.
  * Its helpers open in place: the Exercise's demo sheet, the plate calculator for an Exercise loaded on a bar the
- * Gym Profile has, and suggested warm-ups for a bilateral external-weight Exercise before its first set.
+ * Gym Profile has, and suggested warm-ups for an external-weight Exercise before its first set; a unilateral
+ * Exercise's are done on each side, so each step is inserted as a left and a right Set Log.
  */
 function SessionExerciseCard({
   exercise,
@@ -132,10 +133,11 @@ function SessionExerciseCard({
     { ...entry, side: entry.side ?? null, measure: exercise.measure },
     exercise.loadType,
     exercise.unilateral,
+    distanceUnitFor(unit),
   );
   // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
   const hasPlates = profile !== null && details !== null && platesApply(profile, details);
-  const canWarmUp = profile !== null && exercise.loadType === "external" && !exercise.unilateral && exercise.setLogs.length === 0;
+  const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
   const toggleHelper = (h: "plates" | "warm-up") => setHelper(helper === h ? null : h);
   // The load being entered is what the helpers work toward; while the field is blank, the Set Prescription's target load.
   const target = helperTarget(load, unit, exercise.prescription?.loadKg ?? null);
@@ -149,7 +151,12 @@ function SessionExerciseCard({
       </Text>
       {exercise.prescription && (
         <Text className="text-sm text-gray-600">
-          {prescriptionSummary({ ...exercise.prescription, loadType: exercise.loadType, prescribedFor: exercise.loadType }, unit, showRest)}
+          {prescriptionSummary(
+            { ...exercise.prescription, loadType: exercise.loadType, prescribedFor: exercise.loadType },
+            unit,
+            showRest,
+            unit,
+          )}
         </Text>
       )}
       {exercise.setLogs.map((log, i) => (
@@ -170,7 +177,11 @@ function SessionExerciseCard({
           unit={unit}
           name={name}
           onInsert={() => {
-            for (const { loadKg: warmUpKg, reps } of warmUps) onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null });
+            for (const { loadKg: warmUpKg, reps } of warmUps) {
+              for (const warmUpSide of exercise.unilateral ? SIDES : [null]) {
+                onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null, side: warmUpSide });
+              }
+            }
             setHelper(null);
           }}
         />

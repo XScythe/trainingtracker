@@ -1,5 +1,6 @@
 import type { LoadType } from "./exercise-enrichment";
 import type { Measure } from "./set-prescription";
+import type { DistanceUnit } from "./units";
 
 /** The role of a Set Log; only working, drop and failure sets are Hard Sets. */
 export const SET_TYPES = ["warm-up", "working", "drop", "failure"] as const;
@@ -38,13 +39,13 @@ const isWhole = (n: number, from: number) => Number.isInteger(n) && n >= from;
 /**
  * Why a Set Log cannot be recorded for an Exercise of `loadType`; empty when it can. An external-weight
  * set needs its load (0 included); the other Load Types may have none. A unilateral Exercise's set needs a
- * side, and no other Exercise's has one.
+ * side, and no other Exercise's has one. A distance problem names `distanceUnit`, the unit the user types it in.
  */
-export function setLogProblems(s: SetLogInput, loadType: LoadType, unilateral = false): string[] {
+export function setLogProblems(s: SetLogInput, loadType: LoadType, unilateral = false, distanceUnit: DistanceUnit = "km"): string[] {
   const problems: string[] = [];
   if (!isSetType(s.setType)) problems.push(`unknown Set Type: ${String(s.setType)}`);
   if (s.measure === "km") {
-    if (!(s.amount > 0)) problems.push("km must be above 0");
+    if (!(s.amount > 0)) problems.push(`${distanceUnit} must be above 0`);
   } else if (!isWhole(s.amount, 1)) {
     problems.push(`${s.measure} must be a whole number from 1`);
   }

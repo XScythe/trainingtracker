@@ -38,7 +38,16 @@ export function displayToKm(value: number, unit: WeightUnit): number {
   return unit === "kg" ? value : value * KM_PER_MILE;
 }
 
-/** Stored km as the user reads it, with its unit: to two decimal places, without trailing zeros. */
+/**
+ * Stored km as the number the user reads: in their unit, to two decimal places, without trailing zeros. A positive
+ * distance that would round to 0 reads "<0.01", so it never reads as none.
+ */
+export function formatDistanceAmount(km: number, unit: WeightUnit): string {
+  const rounded = Math.round(kmToDisplay(km, unit) * 100) / 100;
+  return km > 0 && rounded === 0 ? "<0.01" : String(rounded);
+}
+
+/** Stored km as the user reads it, with its unit. */
 export function formatDistance(km: number, unit: WeightUnit): string {
-  return `${Math.round(kmToDisplay(km, unit) * 100) / 100} ${distanceUnitFor(unit)}`;
+  return `${formatDistanceAmount(km, unit)} ${distanceUnitFor(unit)}`;
 }

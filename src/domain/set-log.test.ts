@@ -59,6 +59,15 @@ describe("setLogProblems", () => {
     expect(setLogProblems(working({ measure: "seconds", amount: Number.NaN }), "time")).toEqual(["seconds must be a whole number from 1"]);
     expect(setLogProblems(working({ measure: "km", amount: 2.4 }), "distance")).toEqual([]);
     expect(setLogProblems(working({ measure: "km", amount: 0 }), "distance")).toEqual(["km must be above 0"]);
+    // The message names the unit the amount was typed in; only a distance amount has one to name.
+    for (const amount of [0, -1, Number.NaN]) {
+      expect(setLogProblems(working({ measure: "km", amount }), "distance", false, "mi")).toEqual(["mi must be above 0"]);
+    }
+    expect(setLogProblems(working({ measure: "km", amount: 0 }), "distance", true, "mi")).toEqual([
+      "mi must be above 0",
+      "side is required: left or right",
+    ]);
+    expect(setLogProblems(working({ amount: 0 }), "external", false, "mi")).toEqual(["reps must be a whole number from 1"]);
   });
 
   it("limits RIR to whole numbers from 0 to 5", () => {
