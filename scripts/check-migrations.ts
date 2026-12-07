@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { migrationOrderProblems } from "./migration-order";
 import { schemaDifferences, schemaFromJournal } from "./migration-schema";
 
 const run = (...args: string[]) => spawnSync("bun", ["run", "drizzle-kit", ...args], { encoding: "utf8" });
@@ -14,7 +15,18 @@ const fail = (message: string, output = ""): never => {
 
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), "drizzle-check-"));
 
+const JOURNAL = "drizzle/meta/_journal.json";
+
+/** The branch's migrations against origin/main's; skipped where origin/main is not fetched (a shallow clone). */
+const checkOrder = () => {
+  const onMain = spawnSync("git", ["show", `origin/main:${JOURNAL}`], { encoding: "utf8" });
+  if (onMain.status !== 0) return;
+  const problems = migrationOrderProblems(JSON.parse(onMain.stdout), JSON.parse(fs.readFileSync(JOURNAL, "utf8")));
+  if (problems.length > 0) fail("The branch's migrations do not come after main's:", problems.join("\n"));
+};
+
 const main = () => {
+  checkOrder();
   const consistency = run("check");
   if (consistency.status !== 0) fail("drizzle-kit check failed", consistency.stdout + consistency.stderr);
 
