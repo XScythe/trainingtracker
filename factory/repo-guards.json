@@ -1,5 +1,22 @@
 {
   "sizeAllowlist": [
-    { "path": "assets/free-exercise-db/exercises.json", "reason": "Vendored free-exercise-db dataset, the Exercise library source" }
+    {
+      "path": "assets/free-exercise-db/exercises.json",
+      "reason": "Vendored free-exercise-db dataset, the Exercise library source"
+    }
+  ],
+  "testInternalsAllowlist": [
+    {
+      "path": "factory/scripts/dispatch-cap.test.ts",
+      "reason": "Predates the test-internals guard and asserts the workflow's step trail. Rewrite to assert the dispatch outcome (#90's review asks for it), then delete this entry."
+    },
+    {
+      "path": "tests/session-changes.test.tsx",
+      "reason": "Predates the test-internals guard: names() and textOf() read host nodes' props.children. Move to toHaveTextContent when next touched, then delete this entry."
+    },
+    {
+      "path": "tests/session-helpers.test.tsx",
+      "reason": "Predates the test-internals guard: texts() reads host nodes' props.children. Move to toHaveTextContent when next touched, then delete this entry."
+    }
   ]
 }

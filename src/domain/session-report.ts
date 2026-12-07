@@ -1,5 +1,6 @@
 import type { LoadType } from "./exercise-enrichment";
-import type { SetLogInput, SetType } from "./set-log";
+import { isHardSet } from "./progression";
+import type { SetLogInput } from "./set-log";
 import { measureFor } from "./set-prescription";
 
 /** The Set Log facts a Session Report reads; a data-layer Set Log fits. */
@@ -23,12 +24,7 @@ export interface ReportSession {
   exercises: readonly ReportExercise[];
 }
 
-/** Whether a Set Type makes its Set Log a Hard Set, the unit of training volume: every Set Type but a warm-up. */
-export function isHardSet(setType: SetType): boolean {
-  return setType !== "warm-up";
-}
-
-const hardSetsOf = (logs: readonly ReportSetLog[]) => logs.filter((l) => isHardSet(l.setType));
+const hardSetsOf = (logs: readonly ReportSetLog[]) => logs.filter(isHardSet);
 
 export function hardSetCount(logs: readonly ReportSetLog[]): number {
   return hardSetsOf(logs).length;
@@ -74,7 +70,11 @@ export interface ExerciseComparison {
    * Load Type with a load: not a distance, and a hold only when either Session recorded a load for it.
    */
   load: { kg: number; previousKg: number; verdict: Verdict } | null;
-  /** Reps, seconds or km totalled over the Hard Sets. Only when both Load Types count the same measure. */
+  /**
+   * Reps, seconds or km totalled over the Hard Sets, against the previous Hard Sets of the same Load Type. When there are none,
+   * against those of every Load Type counting the same measure, unless another row of this Exercise counts it too: a previous
+   * set is never counted in two rows.
+   */
   amount: { total: number; previous: number; verdict: Verdict } | null;
 }
 
@@ -123,8 +123,11 @@ function occurrencesOf(session: ReportSession): Occurrences[] {
   return [...groups.values()];
 }
 
-/** Totals over distances in floating point differ in the last bits (0.1 + 0.2); twelve significant digits is far below any distance logged. */
-const clean = (total: number) => Number(total.toPrecision(12));
+/**
+ * Floating point leaves equal distances and loads differing in the last bits (0.1 + 0.2 is not 0.3); twelve significant digits is
+ * far below any distance or load logged.
+ */
+const clean = (value: number) => Number(value.toPrecision(12));
 
 const verdict = (now: number, before: number, lowerIsBetter = false): Verdict => {
   if (now === before) return "same";
@@ -139,16 +142,20 @@ const compared = (now: number, previous: number, lowerIsBetter = false) => ({
 
 const loadOf = (logs: readonly ReportSetLog[], loadType: LoadType) => {
   const loads = hardSetsOf(logs).map((l) => l.loadKg ?? 0);
-  return loadType === "assisted" ? Math.min(...loads) : Math.max(...loads);
+  return clean(loadType === "assisted" ? Math.min(...loads) : Math.max(...loads));
 };
 
 const amountOf = (logs: readonly ReportSetLog[]) => clean(hardSetsOf(logs).reduce((total, l) => total + l.amount, 0));
 
-function comparisonOf(now: Occurrences, previous: readonly Occurrences[]): ExerciseComparison | null {
-  const past = previous.filter((p) => p.exerciseId === now.exerciseId && hardSetCount(p.setLogs) > 0);
+/** `current` and `previous` are every row of the two Sessions; `now` is one of `current`. */
+function comparisonOf(now: Occurrences, current: readonly Occurrences[], previous: readonly Occurrences[]): ExerciseComparison | null {
+  const performed = (rows: readonly Occurrences[]) => rows.filter((r) => r.exerciseId === now.exerciseId && hardSetCount(r.setLogs) > 0);
+  const past = performed(previous);
   if (hardSetCount(now.setLogs) === 0 || past.length === 0) return null;
-  const sameMeasure = past.filter((p) => measureFor(p.loadType) === measureFor(now.loadType));
+  const sameMeasure = (r: Occurrences) => measureFor(r.loadType) === measureFor(now.loadType);
   const sameLoadType = past.find((p) => p.loadType === now.loadType);
+  const onlyRowOfItsMeasure = performed(current).filter(sameMeasure).length === 1;
+  const amountPast = sameLoadType ? [sameLoadType] : onlyRowOfItsMeasure ? past.filter(sameMeasure) : [];
   const recordsLoad = (logs: readonly ReportSetLog[]) => hardSetsOf(logs).some((l) => l.loadKg !== null);
   const hasLoad =
     sameLoadType !== undefined &&
@@ -157,7 +164,7 @@ function comparisonOf(now: Occurrences, previous: readonly Occurrences[]): Exerc
   const load = hasLoad
     ? compared(loadOf(now.setLogs, now.loadType), loadOf(sameLoadType.setLogs, now.loadType), now.loadType === "assisted")
     : null;
-  const amount = sameMeasure.length > 0 ? compared(amountOf(now.setLogs), amountOf(sameMeasure.flatMap((p) => p.setLogs))) : null;
+  const amount = amountPast.length > 0 ? compared(amountOf(now.setLogs), amountOf(amountPast.flatMap((p) => p.setLogs))) : null;
   return load || amount
     ? {
         load: load && { kg: load.now, previousKg: load.previous, verdict: load.verdict },
@@ -172,13 +179,14 @@ function comparisonOf(now: Occurrences, previous: readonly Occurrences[]): Exerc
  */
 export function sessionReport(session: ReportSession, previous: ReportSession | null, bodyWeightKg: number | null): SessionReport {
   const before = previous ? occurrencesOf(previous) : [];
-  const exercises = occurrencesOf(session).map((e): ExerciseReport => ({
+  const rows = occurrencesOf(session);
+  const exercises = rows.map((e): ExerciseReport => ({
     exerciseId: e.exerciseId,
     exerciseName: e.exerciseName,
     loadType: e.loadType,
     hardSets: hardSetCount(e.setLogs),
     volumeKg: volumeKg(e.setLogs, e.loadType, bodyWeightKg),
-    comparison: comparisonOf(e, before),
+    comparison: comparisonOf(e, rows, before),
   }));
   return {
     durationMs: session.endedAt === null ? null : session.endedAt - session.startedAt,

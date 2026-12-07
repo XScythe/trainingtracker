@@ -4,7 +4,7 @@ import type { SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { SET_TYPES, setLogProblems, type SetType } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
-import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
+import { enteredLoadKg, formatWeight, type WeightUnit } from "../domain/units";
 import { Action } from "./Action";
 import { Choice } from "./Choice";
 import { LOAD_SIGN, MEASURE_LABEL } from "./SetPrescriptionForm";
@@ -23,6 +23,26 @@ export function setLogText(log: SetLog, loadType: LoadType, unit: WeightUnit): s
   return parts.join(" · ");
 }
 
+/** The fields of one set, as typed. */
+export interface SetDraft {
+  load: string;
+  amount: string;
+  setType: SetType;
+  rir: number | null;
+}
+
+export const EMPTY_DRAFT: SetDraft = { load: "", amount: "", setType: "working", rir: null };
+
+/** The Set Log a draft stands for. `filledFromKg` is the stored load its load field was filled with, kept while left as shown. */
+export function setLogEntryOf(draft: SetDraft, loadType: LoadType, unit: WeightUnit, filledFromKg: number | null): SetLogEntry {
+  return {
+    setType: draft.setType,
+    amount: draft.amount.trim() === "" ? Number.NaN : Number(draft.amount),
+    loadKg: LOAD_LABEL[loadType] ? enteredLoadKg(draft.load, unit, filledFromKg) : null,
+    rir: draft.rir,
+  };
+}
+
 /** A number field; its accessible name adds the Exercise, e.g. "Reps Bench Press", since every Exercise has one. */
 function Field({ label, name, value, onChange }: { label: string; name: string; value: string; onChange: (text: string) => void }) {
   return (
@@ -39,59 +59,41 @@ function Field({ label, name, value, onChange }: { label: string; name: string; 
   );
 }
 
-/**
- * The entry of one set of an Exercise: load, amount, Set Type and RIR, valid before it can be submitted.
- * It keeps its values after submitting so a repeat set is one tap; its Set Type goes back to Working, so
- * a warm-up, drop or failure set is chosen for each set it applies to. With `initial` it edits a Set Log.
- */
-export function SetLogForm({
+/** The entry of one set: load, amount, Set Type and RIR, with why it cannot be saved yet once an amount is typed. */
+export function SetFields({
   name,
   loadType,
   measure,
   unit,
-  initial,
-  submitLabel,
-  onSubmit,
-  onCancel,
+  draft,
+  problems,
+  onChange,
 }: {
   name: string;
   loadType: LoadType;
   measure: Measure;
   unit: WeightUnit;
-  initial?: SetLog;
-  submitLabel: string;
-  onSubmit: (entry: SetLogEntry) => void;
-  onCancel?: () => void;
+  draft: SetDraft;
+  problems: readonly string[];
+  onChange: (changes: Partial<SetDraft>) => void;
 }) {
-  // The load field shows the saved load to one decimal; what was typed replaces it, null while it is untouched.
-  const [typedLoad, setLoad] = useState<string | null>(null);
-  const shownLoad = initial?.loadKg == null ? "" : formatWeight(initial.loadKg, unit);
-  const load = typedLoad ?? shownLoad;
-  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
-  const [setType, setSetType] = useState<SetType>(initial?.setType ?? "working");
-  const [rir, setRir] = useState<number | null>(initial?.rir ?? null);
   const loadLabel = LOAD_LABEL[loadType];
-  // A load left as shown is the saved load itself: reading the one-decimal display back would change it.
-  const unchanged = initial !== undefined && load === shownLoad;
-  const loadKg = !loadLabel || load.trim() === "" ? null : unchanged ? (initial.loadKg ?? null) : displayToKg(Number(load), unit);
-  const entry: SetLogEntry = { setType, amount: amount.trim() === "" ? Number.NaN : Number(amount), loadKg, rir };
-  const problems = setLogProblems({ ...entry, measure }, loadType);
-
+  const { load, amount, setType, rir } = draft;
   return (
-    <View>
+    <>
       <View className="flex-row flex-wrap">
-        {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={setLoad} />}
-        <Field label={AMOUNT_LABEL[measure]} name={name} value={amount} onChange={setAmount} />
+        {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={(text) => onChange({ load: text })} />}
+        <Field label={AMOUNT_LABEL[measure]} name={name} value={amount} onChange={(text) => onChange({ amount: text })} />
       </View>
       <View className="mt-2 flex-row flex-wrap">
         {SET_TYPES.map((t) => (
-          <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => setSetType(t)} />
+          <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => onChange({ setType: t })} />
         ))}
       </View>
       <View className="flex-row flex-wrap">
-        <Choice label="No RIR" name={name} checked={rir === null} onPress={() => setRir(null)} />
+        <Choice label="No RIR" name={name} checked={rir === null} onPress={() => onChange({ rir: null })} />
         {RIRS.map((r) => (
-          <Choice key={r} label={`RIR ${r}`} name={name} checked={rir === r} onPress={() => setRir(r)} />
+          <Choice key={r} label={`RIR ${r}`} name={name} checked={rir === r} onPress={() => onChange({ rir: r })} />
         ))}
       </View>
       {amount.trim() !== "" &&
@@ -100,16 +102,53 @@ export function SetLogForm({
             {problem}
           </Text>
         ))}
+    </>
+  );
+}
+
+/** Editing a recorded Set Log: its fields filled with what was saved, valid before it can be saved. */
+export function SetLogForm({
+  name,
+  loadType,
+  measure,
+  unit,
+  initial,
+  onSave,
+  onCancel,
+}: {
+  name: string;
+  loadType: LoadType;
+  measure: Measure;
+  unit: WeightUnit;
+  initial: SetLog;
+  onSave: (entry: SetLogEntry) => void;
+  onCancel?: () => void;
+}) {
+  // Only what was typed is held: an untouched load field shows the saved load in whatever the unit is now.
+  const [typed, setTyped] = useState<Partial<SetDraft>>({});
+  const draft: SetDraft = {
+    load: initial.loadKg === null ? "" : formatWeight(initial.loadKg, unit),
+    amount: String(initial.amount),
+    setType: initial.setType,
+    rir: initial.rir,
+    ...typed,
+  };
+  const entry = setLogEntryOf(draft, loadType, unit, initial.loadKg);
+  const problems = setLogProblems({ ...entry, measure }, loadType);
+
+  return (
+    <View>
+      <SetFields
+        name={name}
+        loadType={loadType}
+        measure={measure}
+        unit={unit}
+        draft={draft}
+        problems={problems}
+        onChange={(changes) => setTyped((before) => ({ ...before, ...changes }))}
+      />
       <View className="flex-row">
-        <Action
-          label={submitLabel}
-          name={name}
-          disabled={problems.length > 0}
-          onPress={() => {
-            onSubmit(entry);
-            setSetType("working");
-          }}
-        />
+        <Action label="Save" name={name} disabled={problems.length > 0} onPress={() => onSave(entry)} />
         {onCancel && <Action label="Cancel" name={name} onPress={onCancel} />}
       </View>
     </View>

@@ -1,0 +1,393 @@
+import { Stack } from "expo-router";
+import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import AddSessionExerciseRoute from "../app/sessions/[id]/add-exercise";
+import SessionRoute from "../app/sessions/[id]/index";
+import SwapSessionExerciseRoute from "../app/sessions/[id]/swap";
+import { AppDataProvider } from "../src/components/AppDataProvider";
+import { sql } from "drizzle-orm";
+import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
+import { migrateToLatest, openTestDatabase } from "../src/data/testing";
+import type { LoadType } from "../src/domain/exercise-enrichment";
+import { presetSettings } from "../src/domain/gym-profile";
+
+jest.setTimeout(60000);
+
+const exercise = (
+  name: string,
+  equipment: string,
+  movementPattern: string,
+  loadType: LoadType = "external",
+  primaryMuscles = ["chest"],
+): BundledExercise => ({
+  id: name.replaceAll(" ", "_"),
+  name,
+  equipment,
+  level: null,
+  category: "strength",
+  primaryMuscles,
+  secondaryMuscles: [],
+  instructions: [],
+  movementPattern: movementPattern as BundledExercise["movementPattern"],
+  equipmentCategories: [],
+  loadType,
+  unilateral: false,
+  cues: [],
+});
+
+/** A commercial gym; Upper A is Bench Press (barbell), Fly (cable) and Pec Deck (machine). */
+const setup = () => {
+  const api = createAppDataApi(openTestDatabase(), [
+    exercise("Bench Press", "barbell", "horizontal push"),
+    exercise("Dumbbell Press", "dumbbell", "horizontal push"),
+    exercise("Fly", "cable", "isolation"),
+    exercise("Pec Deck", "machine", "isolation"),
+    exercise("Plank", "body only", "core", "time", ["abdominals"]),
+  ]);
+  api.setWeightUnit("kg");
+  api.createGymProfile(presetSettings("commercial"));
+  const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
+  const upper = api.addWorkoutTemplate(program.id, "Upper A");
+  for (const id of ["Bench_Press", "Fly", "Pec_Deck"]) api.addExerciseSlot(upper.id, id);
+  return { api, upper };
+};
+
+const openAt = async (api: AppDataApi, url: string) => {
+  const Layout = () => (
+    <AppDataProvider api={api}>
+      <Stack />
+    </AppDataProvider>
+  );
+  return renderRouter(
+    {
+      _layout: Layout,
+      "sessions/[id]/index": SessionRoute,
+      "sessions/[id]/add-exercise": AddSessionExerciseRoute,
+      "sessions/[id]/swap": SwapSessionExerciseRoute,
+    },
+    { initialUrl: url },
+  );
+};
+
+const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+const names = () => screen.queryAllByTestId("session-exercise-name").map((e) => e.props.children as string);
+const textOf = (testID: string) => screen.queryAllByTestId(testID).map((e) => e.props.children as string);
+
+describe("changing the plan mid-Session", () => {
+  it("swaps an Exercise for an Alternative mid-Session; sets already recorded stay with the original", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 6, loadKg: 80, rir: 2 });
+    await openAt(api, `/sessions/${session.id}`);
+    expect(names()).toEqual(["Bench Press", "Fly", "Pec Deck"]);
+
+    await press("Swap Bench Press");
+    expect(screen).toHavePathname(`/sessions/${session.id}/swap`);
+    expect(screen.getByText("Same Pattern")).toBeTruthy();
+    expect(screen.getByText("Same Muscles")).toBeTruthy();
+    // Same Pattern: the other equipment of its pattern; Same Muscles: the rest, without repeating the first list.
+    expect(screen.getByRole("button", { name: "Swap to Dumbbell Press" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Swap to Fly" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Swap to Plank" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Swap to Bench Press" })).toBeNull();
+
+    await press("Swap to Dumbbell Press");
+    expect(screen).toHavePathname(`/sessions/${session.id}`);
+    expect(names()).toEqual(["Dumbbell Press", "Fly", "Pec Deck"]);
+    expect(screen.getByText("Swapped out")).toBeTruthy();
+    expect(textOf("not-performed-name")).toEqual(["Bench Press"]);
+    expect(screen.getByTestId("not-performed-set-log")).toHaveTextContent("1. 80 kg × 6 reps · working · RIR 2");
+    expect(screen.queryAllByTestId("set-log")).toHaveLength(0);
+
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) Dumbbell Press"), "30");
+    await fireEvent.changeText(screen.getByLabelText("Reps Dumbbell Press"), "10");
+    await press("Record set Dumbbell Press");
+    expect(screen.getAllByTestId("set-log")).toHaveLength(1);
+    const [bench, dumbbell] = api.getSession(session.id)!.exercises;
+    expect([bench.exerciseId, bench.setLogs.length, dumbbell.exerciseId, dumbbell.setLogs.length]).toEqual([
+      "Bench_Press",
+      1,
+      "Dumbbell_Press",
+      1,
+    ]);
+    expect(api.listExerciseSlots(upper.id)[0].exerciseId).toBe("Bench_Press");
+  });
+
+  it("offers never an Excluded Exercise, nor one the active Gym Profile cannot support", async () => {
+    const { api, upper } = setup();
+    api.excludeExercise("Fly");
+    api.createGymProfile({ ...presetSettings("commercial"), name: "Barbell only", equipment: ["barbell"] });
+    const barbellOnly = api.listGymProfiles().find((p) => p.name === "Barbell only")!;
+    api.setActiveGymProfile(barbellOnly.id);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Swap Bench Press");
+    expect(screen.queryByRole("button", { name: "Swap to Fly" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Swap to Dumbbell Press" })).toBeNull();
+    expect(screen.getByText("No Alternatives for the active Gym Profile.")).toBeTruthy();
+  });
+
+  it("can also update the Workout Template, when the Exercise came from one", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Swap Bench Press");
+    const option = screen.getByRole("switch", { name: "Also update the Workout Template" });
+    expect(option).not.toBeChecked();
+    await fireEvent(option, "valueChange", true);
+    await press("Swap to Dumbbell Press");
+    expect(api.listExerciseSlots(upper.id).map((s) => s.exerciseId)).toEqual(["Dumbbell_Press", "Fly", "Pec_Deck"]);
+  });
+
+  it("leaves the Workout Template alone by default", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Swap Fly");
+    await press("Swap to Pec Deck");
+    expect(api.listExerciseSlots(upper.id).map((s) => s.exerciseId)).toEqual(["Bench_Press", "Fly", "Pec_Deck"]);
+  });
+
+  it("has no template option for an Exercise added freestyle", async () => {
+    const { api } = setup();
+    const session = api.startSession();
+    const added = api.addSessionExercise(session.id, "Bench_Press");
+    await openAt(api, `/sessions/${session.id}/swap?sessionExerciseId=${added.id}`);
+    expect(screen.queryByRole("switch", { name: "Also update the Workout Template" })).toBeNull();
+  });
+
+  it("skips an Exercise: it is recorded as skipped, not deleted", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Skip Fly");
+    expect(names()).toEqual(["Bench Press", "Pec Deck"]);
+    expect(screen.getByText("Skipped")).toBeTruthy();
+    expect(textOf("not-performed-name")).toEqual(["Fly"]);
+    expect(api.getSession(session.id)!.exercises.map((e) => e.status)).toEqual(["active", "skipped", "active"]);
+  });
+
+  it("adds an Exercise during the Session", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Add Exercise");
+    await press("Add Plank");
+    expect(names()).toEqual(["Bench Press", "Fly", "Pec Deck", "Plank"]);
+  });
+
+  it("reorders the remaining Exercises", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByRole("button", { name: "Move up Bench Press" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move down Pec Deck" })).toBeDisabled();
+    await press("Move down Bench Press");
+    expect(names()).toEqual(["Fly", "Bench Press", "Pec Deck"]);
+    await press("Move up Pec Deck");
+    expect(names()).toEqual(["Fly", "Pec Deck", "Bench Press"]);
+    await press("Skip Pec Deck");
+    await press("Move up Bench Press");
+    expect(names()).toEqual(["Bench Press", "Fly"]);
+    expect(api.getSession(session.id)!.exercises.map((e) => e.exerciseId)).toEqual(["Bench_Press", "Pec_Deck", "Fly"]);
+  });
+
+  it("moves a Superset's Exercises within it, and the Superset as a block", async () => {
+    const { api, upper } = setup();
+    const [bench, fly] = api.listExerciseSlots(upper.id);
+    api.groupSuperset(upper.id, [bench.id, fly.id]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByRole("button", { name: "Move up Bench Press" })).toBeDisabled();
+    await press("Move down Bench Press");
+    expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Fly + Bench Press");
+    await press("Move Superset down Fly + Bench Press");
+    expect(names()).toEqual(["Pec Deck", "Fly", "Bench Press"]);
+  });
+
+  it("changes nothing once the Session is finished", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.finishSession(session.id);
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.queryByRole("button", { name: "Swap Bench Press" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip Bench Press" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move down Bench Press" })).toBeNull();
+  });
+});
+
+describe("the template option follows the Exercise Slot that can still be updated", () => {
+  const option = () => screen.queryByRole("switch", { name: "Also update the Workout Template" });
+  const swapPath = (sessionId: string, sessionExerciseId: string) => `/sessions/${sessionId}/swap?sessionExerciseId=${sessionExerciseId}`;
+
+  it.each([
+    [
+      "its Exercise Slot is deleted",
+      (api: AppDataApi, upper: { id: string; programId: string }) => api.deleteExerciseSlot(api.listExerciseSlots(upper.id)[0].id),
+    ],
+    ["its Workout Template is deleted", (api: AppDataApi, upper: { id: string; programId: string }) => api.deleteWorkoutTemplate(upper.id)],
+    ["its Program is deleted", (api: AppDataApi, upper: { id: string; programId: string }) => api.deleteProgram(upper.programId)],
+  ])("is not offered once %s, so the swap cannot silently change only the Session", async (_, remove) => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    remove(api, upper);
+    await openAt(api, swapPath(session.id, session.exercises[0].id));
+    expect(option()).toBeNull();
+  });
+
+  it("is offered for the Exercises whose slots remain, and for the Exercise swapped in", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.deleteExerciseSlot(api.listExerciseSlots(upper.id)[0].id);
+    await openAt(api, swapPath(session.id, session.exercises[1].id));
+    expect(option()).toBeTruthy();
+  });
+
+  it("is offered for a Session from before slots were recorded, when its slot is the only one it can be", async () => {
+    const db = openTestDatabase({ version: 7 });
+    const before = createAppDataApi(db, [
+      exercise("Bench Press", "barbell", "horizontal push"),
+      exercise("Dumbbell Press", "dumbbell", "horizontal push"),
+    ]);
+    before.createGymProfile(presetSettings("commercial"));
+    const program = before.createProgram({
+      name: "Upper Lower",
+      goalProfile: "Hypertrophy",
+    });
+    const template = before.addWorkoutTemplate(program.id, "Upper A");
+    before.addExerciseSlot(template.id, "Bench_Press");
+    const prescription = JSON.stringify({
+      sets: 3,
+      measure: "reps",
+      min: 5,
+      max: 8,
+      rir: null,
+      restSeconds: 120,
+      loadKg: null,
+    });
+    db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', ${template.id}, 'Upper A', 1000)`);
+    db.run(
+      sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type, prescription) VALUES ('e1', 's1', 0, 'Bench_Press', 'external', ${prescription})`,
+    );
+    migrateToLatest(db);
+    const api = createAppDataApi(db, [
+      exercise("Bench Press", "barbell", "horizontal push"),
+      exercise("Dumbbell Press", "dumbbell", "horizontal push"),
+    ]);
+    await openAt(api, swapPath("s1", "e1"));
+    const toggle = option();
+    expect(toggle).toBeTruthy();
+    await fireEvent(toggle!, "valueChange", true);
+    await press("Swap to Dumbbell Press");
+    expect(api.listExerciseSlots(template.id).map((s) => s.exerciseId)).toEqual(["Dumbbell_Press"]);
+  });
+});
+
+describe("skipping an Exercise keeps what is typed for the others", () => {
+  const field = (label: string, name: string) => screen.getByLabelText(`${label} ${name}`).props.value as string;
+  /** Types a load, an amount, a Set Type and a RIR for `name`; each Exercise gets values of its own. */
+  const fill = async (name: string, n: number) => {
+    await fireEvent.changeText(screen.getByLabelText(`Load (kg) ${name}`), `${20 + n}`);
+    await fireEvent.changeText(screen.getByLabelText(`Reps ${name}`), `${5 + n}`);
+    await fireEvent.press(
+      screen.getByRole("radio", {
+        name: `${["Warm-up", "Drop", "Failure"][n % 3]} ${name}`,
+      }),
+    );
+    await fireEvent.press(screen.getByRole("radio", { name: `RIR ${(n % 5) + 1} ${name}` }));
+  };
+  const expectFilled = (name: string, n: number) => {
+    expect([field("Load (kg)", name), field("Reps", name)]).toEqual([`${20 + n}`, `${5 + n}`]);
+    expect(
+      screen.getByRole("radio", {
+        name: `${["Warm-up", "Drop", "Failure"][n % 3]} ${name}`,
+      }),
+    ).toBeChecked();
+    expect(screen.getByRole("radio", { name: `RIR ${(n % 5) + 1} ${name}` })).toBeChecked();
+    expect(screen.getByRole("radio", { name: `Working ${name}` })).not.toBeChecked();
+  };
+  const superset = async (members: string[]) => {
+    const { api, upper } = setup();
+    api.groupSuperset(
+      upper.id,
+      api
+        .listExerciseSlots(upper.id)
+        .filter((s) => members.includes(s.exerciseId))
+        .map((s) => s.id),
+    );
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    return { api, session };
+  };
+  const NAMES = ["Bench Press", "Fly", "Pec Deck"];
+
+  it.each([
+    ["Bench Press", "Fly"],
+    ["Fly", "Bench Press"],
+  ])("when a two-Exercise Superset becomes a single Exercise, %s skipped: %s keeps its fields", async (skipped, survivor) => {
+    await superset(["Bench_Press", "Fly"]);
+    await fill("Bench Press", 1);
+    await fill("Fly", 2);
+    await press(`Skip ${skipped}`);
+    expect(screen.queryByTestId("superset")).toBeNull();
+    expectFilled(survivor, survivor === "Bench Press" ? 1 : 2);
+  });
+
+  it.each([
+    ["Bench Press", "Fly"],
+    ["Fly", "Bench Press"],
+  ])("keeps what is kept for repeating a recorded set when %s is skipped", async (skipped, survivor) => {
+    const { api, session } = await superset(["Bench_Press", "Fly"]);
+    await fill(survivor, 1);
+    await press(`Record set ${survivor}`);
+    // Recording keeps load, amount and RIR for a repeat, and sends the Set Type back to Working.
+    await press(`Skip ${skipped}`);
+    expect(field("Load (kg)", survivor)).toBe("21");
+    expect(field("Reps", survivor)).toBe("6");
+    expect(screen.getByRole("radio", { name: `RIR 2 ${survivor}` })).toBeChecked();
+    expect(screen.getByRole("radio", { name: `Working ${survivor}` })).toBeChecked();
+    await press(`Record set ${survivor}`);
+    const logs = api.getSession(session.id)!.exercises.find((e) => e.exerciseName === survivor)!.setLogs;
+    expect(logs.map((l) => [l.amount, l.loadKg, l.rir])).toEqual([
+      [6, 21, 2],
+      [6, 21, 2],
+    ]);
+  });
+
+  const orders = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ];
+  it.each(orders)(
+    "a Superset of three reduced to one by skipping %s, %s: the survivor %s keeps its fields at each step",
+    async (a, b, survivor) => {
+      await superset(["Bench_Press", "Fly", "Pec_Deck"]);
+      for (const [n, name] of NAMES.entries()) await fill(name, n);
+      await press(`Skip ${NAMES[a]}`);
+      expect(screen.getByTestId("superset")).toBeTruthy();
+      for (const n of [b, survivor]) expectFilled(NAMES[n], n);
+      await press(`Skip ${NAMES[b]}`);
+      expect(screen.queryByTestId("superset")).toBeNull();
+      expectFilled(NAMES[survivor], survivor);
+    },
+  );
+
+  it("keeps a single Exercise's fields when it moves past a Superset", async () => {
+    await superset(["Bench_Press", "Fly"]);
+    await fill("Pec Deck", 2);
+    await press("Move up Pec Deck");
+    expect(names()).toEqual(["Pec Deck", "Bench Press", "Fly"]);
+    expectFilled("Pec Deck", 2);
+  });
+
+  it("keeps the fields of an Exercise skipped in a Superset out of the other Exercises", async () => {
+    await superset(["Bench_Press", "Fly"]);
+    await fill("Pec Deck", 0);
+    await press("Skip Bench Press");
+    expectFilled("Pec Deck", 0);
+    expect(field("Reps", "Fly")).toBe("");
+  });
+});

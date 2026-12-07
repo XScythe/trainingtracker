@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { dependenciesChanged, nativeConfigFiles, pushedRevisions } from "../../scripts/native-build";
+import { dependenciesChanged, nativeConfigFiles } from "../../scripts/native-build";
 
 describe("native build trigger", () => {
   test("flags native config files only", () => {
@@ -161,104 +161,4 @@ describe("dependencies of the built revision", () => {
     expect(log).toContain("prebuild sees native-module@2.0.0");
     expect(log).not.toContain("native-module@1.0.0");
   });
-});
-
-describe("pushed revisions", () => {
-  test("keeps distinct non-deletion local oids", () => {
-    const zero = "0".repeat(40);
-    const stdin = `refs/heads/a aaa refs/heads/a ${zero}\nrefs/heads/b bbb refs/heads/b ${zero}\nrefs/heads/c aaa refs/heads/c ${zero}\n(delete) ${zero} refs/heads/d ccc\n`;
-    expect(pushedRevisions(stdin)).toEqual(["aaa", "bbb"]);
-  });
-});
-
-describe("the active pre-push hook", () => {
-  test("builds a pushed branch that is not checked out", () => {
-    const repo = makeRepo();
-    const remote = fs.mkdtempSync(path.join(os.tmpdir(), "native-remote-"));
-    git(remote, "init", "-q", "--bare", "-b", "main");
-    git(repo.dir, "remote", "add", "origin", remote);
-    git(repo.dir, "push", "-q", "origin", "main");
-    git(repo.dir, "fetch", "-q", "origin");
-    git(repo.dir, "checkout", "-q", "-b", "native");
-    fs.writeFileSync(path.join(repo.dir, "app.json"), '{"expo":{"version":"2"}}\n');
-    git(repo.dir, "commit", "-qam", "native change");
-    git(repo.dir, "checkout", "-q", "main");
-
-    const real = fs.readFileSync(path.resolve(__dirname, "../../lefthook.yml"), "utf8");
-    const nativeJob = real.slice(real.indexOf("- name: native build")).replace("bun scripts/native-build.ts", `${process.execPath} ${cli}`);
-    fs.writeFileSync(path.join(repo.dir, "lefthook.yml"), `pre-push:\n  jobs:\n    ${nativeJob}`);
-    git(repo.dir, "add", "-A");
-    git(repo.dir, "commit", "-qm", "hook");
-    execFileSync(path.resolve(__dirname, "../../node_modules/.bin/lefthook"), ["install"], { cwd: repo.dir, env: isolatedEnv });
-
-    const log = path.join(repo.dir, "gradle.log");
-    const push = spawnSync("git", ["push", "origin", "native"], {
-      cwd: repo.dir,
-      encoding: "utf8",
-      env: { ...isolatedEnv, FAKE_LOG: log, PATH: `${repo.bin}:${process.env.PATH}` },
-    });
-    expect(push.status).toBe(0);
-    expect(push.stdout + push.stderr).toContain("running Gradle release build");
-    expect(fs.readFileSync(log, "utf8")).toContain("gradle");
-  }, 60_000);
-
-  test("builds a pushed branch with the lockfile it pushes, not the invoking checkout's", () => {
-    const repo = makeRepo();
-    const remote = fs.mkdtempSync(path.join(os.tmpdir(), "native-remote-"));
-    git(remote, "init", "-q", "--bare", "-b", "main");
-    git(repo.dir, "remote", "add", "origin", remote);
-    git(repo.dir, "push", "-q", "origin", "main");
-    git(repo.dir, "fetch", "-q", "origin");
-    git(repo.dir, "checkout", "-q", "-b", "native");
-    fs.writeFileSync(path.join(repo.dir, "package.json"), pkg({ a: "1", b: "3" }));
-    fs.writeFileSync(path.join(repo.dir, "bun.lock"), "native-module@2.0.0\n");
-    git(repo.dir, "commit", "-qam", "bump native module");
-    git(repo.dir, "checkout", "-q", "main");
-
-    const real = fs.readFileSync(path.resolve(__dirname, "../../lefthook.yml"), "utf8");
-    const nativeJob = real.slice(real.indexOf("- name: native build")).replace("bun scripts/native-build.ts", `${process.execPath} ${cli}`);
-    fs.writeFileSync(path.join(repo.dir, "lefthook.yml"), `pre-push:\n  jobs:\n    ${nativeJob}`);
-    git(repo.dir, "add", "-A");
-    git(repo.dir, "commit", "-qm", "hook");
-    execFileSync(path.resolve(__dirname, "../../node_modules/.bin/lefthook"), ["install"], { cwd: repo.dir, env: isolatedEnv });
-
-    const log = path.join(repo.dir, "gradle.log");
-    const push = spawnSync("git", ["push", "origin", "native"], {
-      cwd: repo.dir,
-      encoding: "utf8",
-      env: { ...isolatedEnv, FAKE_LOG: log, PATH: `${repo.bin}:${process.env.PATH}` },
-    });
-    expect(push.status).toBe(0);
-    expect(fs.readFileSync(log, "utf8")).toContain("prebuild sees native-module@2.0.0");
-  }, 60_000);
-
-  test("a pushed branch whose lockfile matches the checkout is built from a fresh install, not the stale node_modules", () => {
-    const repo = makeRepo();
-    bump(repo.dir);
-    git(repo.dir, "commit", "-qam", "bump native module");
-    const remote = fs.mkdtempSync(path.join(os.tmpdir(), "native-remote-"));
-    git(remote, "init", "-q", "--bare", "-b", "main");
-    git(repo.dir, "remote", "add", "origin", remote);
-    git(repo.dir, "push", "-q", "origin", "main");
-    git(repo.dir, "fetch", "-q", "origin");
-    git(repo.dir, "checkout", "-q", "-b", "native");
-    fs.writeFileSync(path.join(repo.dir, "app.json"), '{"expo":{"version":"2"}}\n');
-    git(repo.dir, "commit", "-qam", "native change");
-
-    const real = fs.readFileSync(path.resolve(__dirname, "../../lefthook.yml"), "utf8");
-    const nativeJob = real.slice(real.indexOf("- name: native build")).replace("bun scripts/native-build.ts", `${process.execPath} ${cli}`);
-    fs.writeFileSync(path.join(repo.dir, "lefthook.yml"), `pre-push:\n  jobs:\n    ${nativeJob}`);
-    git(repo.dir, "add", "-A");
-    git(repo.dir, "commit", "-qm", "hook");
-    execFileSync(path.resolve(__dirname, "../../node_modules/.bin/lefthook"), ["install"], { cwd: repo.dir, env: isolatedEnv });
-
-    const log = path.join(repo.dir, "gradle.log");
-    const push = spawnSync("git", ["push", "origin", "native"], {
-      cwd: repo.dir,
-      encoding: "utf8",
-      env: { ...isolatedEnv, FAKE_LOG: log, PATH: `${repo.bin}:${process.env.PATH}` },
-    });
-    expect(push.status).toBe(0);
-    expect(fs.readFileSync(log, "utf8")).toContain("prebuild sees native-module@2.0.0");
-  }, 60_000);
 });

@@ -1,5 +1,5 @@
-import { Stack } from "expo-router";
-import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { router, Stack } from "expo-router";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import HomeScreen from "../app/index";
 import HistorySessionRoute from "../app/history/[id]";
 import HistoryRoute from "../app/history/index";
@@ -84,8 +84,12 @@ const openAt = async (api: AppDataApi, url = "/") => {
 };
 
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
-const setLogTexts = () => screen.queryAllByTestId("set-log").map((e) => [e.props.children].flat().join(""));
-const texts = (testID: string) => screen.queryAllByTestId(testID).map((e) => e.props.children as string);
+/** The elements with `testID` read exactly these texts, in this order. */
+const expectTexts = (testID: string, texts: string[]) => {
+  const elements = screen.queryAllByTestId(testID);
+  expect(elements).toHaveLength(texts.length);
+  for (const [i, text] of texts.entries()) expect(elements[i]).toHaveTextContent(text, { exact: true });
+};
 
 describe("the Session Report", () => {
   it("opens when a Session is finished, with duration, Hard Sets and volume, and nothing to compare for a first Session", async () => {
@@ -123,7 +127,7 @@ describe("the Session Report", () => {
       [62.5, 6],
     ]);
     await openAt(api, `/sessions/${second}/report`);
-    expect(texts("report-comparison")).toEqual(["Load 62.5 kg, better than 60 kg", "Reps 12, worse than 16"]);
+    expectTexts("report-comparison", ["Load 62.5 kg, better than 60 kg", "Reps 12, worse than 16"]);
     expect(screen.queryByText(/nothing to compare/)).toBeNull();
   });
 
@@ -167,7 +171,7 @@ describe("the Session Report across history", () => {
     await openAt(api, `/sessions/${second}/report`);
     expect(screen.getAllByText("Bench Press")).toHaveLength(1);
     expect(screen.getByText("2 Hard Sets · 1080 kg")).toBeTruthy();
-    expect(texts("report-comparison")).toEqual(["Load 60 kg, same as 60 kg", "Reps 18, better than 16"]);
+    expectTexts("report-comparison", ["Load 60 kg, same as 60 kg", "Reps 18, better than 16"]);
     expect(errors.mock.calls.filter(([message]) => /same key/.test(String(message)))).toEqual([]);
   });
 
@@ -193,7 +197,8 @@ describe("the Session Report across history", () => {
   it("compares only the reps once the Exercise changed between rep-counting Load Types: a load added to the body weight is not an external load", async () => {
     const { api, id } = afterLoadTypeChange("external", NEW_TYPE, [10, 12], [60, 8]);
     await openAt(api, `/sessions/${id}/report`);
-    expect(texts("report-comparison")).toEqual(["Reps 12, better than 8"]);
+    expect(screen).toHavePathname(`/sessions/${id}/report`);
+    expectTexts("report-comparison", ["Reps 12, better than 8"]);
   });
 
   it("compares nothing once the Exercise changed to a Load Type that measures differently", async () => {
@@ -201,6 +206,20 @@ describe("the Session Report across history", () => {
     await openAt(api, `/sessions/${id}/report`);
     expect(screen.getByText("1 Hard Set · 0 kg")).toBeTruthy();
     expect(screen.queryAllByTestId("report-comparison")).toHaveLength(0);
+  });
+
+  it("names the Load Type on each row of an Exercise performed under two, and only then", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    api.updateExercise("Bench_Press", { ...api.getExercise("Bench_Press")!, loadType: "bodyweight" });
+    const again = api.addSessionExercise(session.id, "Bench_Press");
+    api.recordSetLog(again.id, { setType: "working", amount: 12, loadKg: null, rir: null });
+    api.finishSession(session.id);
+    await openAt(api, `/sessions/${session.id}/report`);
+    expect(screen.getByText("Bench Press · External weight")).toBeTruthy();
+    expect(screen.getByText("Bench Press · Bodyweight with added load")).toBeTruthy();
+    expect(screen.getByText("Plank")).toBeTruthy();
   });
 
   it("compares a weighted hold's load and seconds", async () => {
@@ -217,7 +236,8 @@ describe("the Session Report across history", () => {
     hold(5, 60);
     const second = hold(10, 45);
     await openAt(api, `/sessions/${second}/report`);
-    expect(texts("report-comparison")).toEqual(["Load 10 kg, better than 5 kg", "Seconds 45, worse than 60"]);
+    expect(screen).toHavePathname(`/sessions/${second}/report`);
+    expectTexts("report-comparison", ["Load 10 kg, better than 5 kg", "Seconds 45, worse than 60"]);
   });
 
   it("shows equivalent distances as the same, with no floating-point digits", async () => {
@@ -233,7 +253,8 @@ describe("the Session Report across history", () => {
       [null, 0.2],
     ]);
     await openAt(api, `/sessions/${second}/report`);
-    expect(texts("report-comparison")).toEqual(["km 0.3, same as 0.3"]);
+    expect(screen).toHavePathname(`/sessions/${second}/report`);
+    expectTexts("report-comparison", ["km 0.3, same as 0.3"]);
   });
 });
 
@@ -254,10 +275,45 @@ describe("History", () => {
     await fireEvent.press(rows[1]);
     expect(screen.getByText("Upper A")).toBeTruthy();
     expect(screen.getByText(/Mon, 2 Mar 2026 · 52 min/)).toBeTruthy();
-    expect(texts("history-exercise-name")).toEqual(["Bench Press", "Plank"]);
-    expect(setLogTexts()).toEqual(["1. 60 kg × 8 reps · working", "2. 65 kg × 6 reps · working"]);
+    expectTexts("history-exercise-name", ["Bench Press", "Plank"]);
+    expectTexts("set-log", ["1. 60 kg × 8 reps · working", "2. 65 kg × 6 reps · working"]);
     await press("Session Report");
     expect(screen).toHavePathname(`/sessions/${api.listSessions()[1].id}/report`);
+  });
+
+  it("reopens the report of the Session that was opened, not the latest, and again with what was edited since", async () => {
+    const { api, upper } = setup();
+    const older = perform(api, upper.id, [
+      [60, 8],
+      [60, 8],
+    ]);
+    perform(api, upper.id, [[70, 5]]);
+    await openAt(api, "/history");
+    await fireEvent.press(screen.getAllByTestId("history-session")[1]);
+    await press("Session Report");
+    expect(screen).toHavePathname(`/sessions/${older}/report`);
+    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 960 kg");
+    expect(screen.getByText("First Upper A Session: nothing to compare with yet.")).toBeTruthy();
+
+    await press("Done");
+    await press("Delete set 2 Bench Press");
+    await press("Session Report");
+    expect(screen.getByTestId("report-hard-sets")).toHaveTextContent("Hard Sets: 1");
+    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 480 kg");
+  });
+
+  it("reopens a freestyle Session's report, with a repeated Exercise on one row", async () => {
+    const { api } = setup();
+    const session = api.startSession();
+    for (const reps of [8, 6]) {
+      const added = api.addSessionExercise(session.id, "Bench_Press");
+      api.recordSetLog(added.id, { setType: "working", amount: reps, loadKg: 50, rir: null });
+    }
+    api.finishSession(session.id);
+    await openAt(api, `/history/${session.id}`);
+    await press("Session Report");
+    expect(screen.getByText("2 Hard Sets · 700 kg")).toBeTruthy();
+    expect(screen.getAllByTestId("report-exercise")).toHaveLength(1);
   });
 
   it("says so when there are no Sessions, and leaves out the unfinished one", async () => {
@@ -290,7 +346,7 @@ describe("editing past Sessions", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
     await press("Save set 1 Bench Press");
 
-    expect(setLogTexts()).toEqual(["1. 62.5 kg × 9 reps · failure · RIR 0", "2. 60 kg × 7 reps · working"]);
+    expectTexts("set-log", ["1. 62.5 kg × 9 reps · failure · RIR 0", "2. 60 kg × 7 reps · working"]);
     expect(api.getSession(id)!.exercises[0].setLogs[0]).toMatchObject({ setType: "failure", amount: 9, loadKg: 62.5, rir: 0 });
   });
 
@@ -322,7 +378,7 @@ describe("editing past Sessions", () => {
   it("deletes a Set Log", async () => {
     const { api, id } = await detail();
     await press("Delete set 1 Bench Press");
-    expect(setLogTexts()).toEqual(["1. 60 kg × 7 reps · working"]);
+    expectTexts("set-log", ["1. 60 kg × 7 reps · working"]);
     expect(api.getSession(id)!.exercises[0].setLogs).toHaveLength(1);
   });
 
@@ -341,6 +397,33 @@ describe("editing past Sessions", () => {
     expect(screen).toHavePathname("/history");
     expect(screen.getByText("No Sessions yet.")).toBeTruthy();
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(upper.id);
+  });
+
+  it("changes what the next Session of the Exercise is pre-filled with", async () => {
+    const { api, upper } = await detail();
+    await press("Edit set 1 Bench Press");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Bench Press"), "50");
+    await press("Save set 1 Bench Press");
+    await press("Delete set 2 Bench Press");
+    const next = api.startSession({ workoutTemplateId: upper.id });
+    await act(async () => router.push(`/sessions/${next.id}`));
+    expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("50");
+    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
+  });
+
+  it("shows the logs of a freestyle Session, holds and distances included", async () => {
+    const api = createAppDataApi(openTestDatabase(), [exercise("Plank", "time"), exercise("Run", "distance")]);
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const session = api.startSession();
+    const plank = api.addSessionExercise(session.id, "Plank");
+    const run = api.addSessionExercise(session.id, "Run");
+    api.recordSetLog(plank.id, { setType: "working", amount: 45, loadKg: 10, rir: null });
+    api.recordSetLog(run.id, { setType: "working", amount: 2.5, loadKg: null, rir: null });
+    api.finishSession(session.id);
+    await openAt(api, `/history/${session.id}`);
+    expect(screen).toHavePathname(`/history/${session.id}`);
+    expectTexts("history-exercise-name", ["Plank", "Run"]);
+    expectTexts("set-log", ["1. 10 kg × 45 s · working", "1. 2.5 km · working"]);
   });
 
   it("says so for a Session that does not exist", async () => {

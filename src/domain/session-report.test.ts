@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { LoadType } from "./exercise-enrichment";
+import { isHardSet } from "./progression";
 import { measureFor } from "./set-prescription";
 import {
   hardSetCount,
-  isHardSet,
   sessionReport,
   setVolumeKg,
   volumeKg,
@@ -39,8 +39,8 @@ const session = (exercises: ReportExercise[], overrides: Partial<ReportSession> 
 
 describe("Hard Sets", () => {
   it("are the working, drop and failure sets, never a warm-up", () => {
-    expect(isHardSet("warm-up")).toBe(false);
-    for (const setType of ["working", "drop", "failure"] as const) expect(isHardSet(setType)).toBe(true);
+    expect(isHardSet({ setType: "warm-up" })).toBe(false);
+    for (const setType of ["working", "drop", "failure"] as const) expect(isHardSet({ setType })).toBe(true);
   });
 
   it("are counted over Set Logs, with warm-ups excluded", () => {
@@ -276,7 +276,8 @@ describe("Session Report of an Exercise that occurs more than once in a Session"
       ["bodyweight", 1],
     ]);
     expect(exercises[0].comparison?.load).toEqual({ kg: 20, previousKg: 15, verdict: "better" });
-    expect(exercises[1].comparison?.load).toBeNull();
+    // The previous external reps are the external row's alone.
+    expect(exercises[1].comparison).toBeNull();
   });
 });
 
@@ -302,5 +303,99 @@ describe("Session Report of distances", () => {
     expect(amountOf([0.1, 0.2], [0.35])).toMatchObject({ total: 0.3, verdict: "worse" });
     expect(amountOf([5.001], [5])).toMatchObject({ verdict: "better" });
     expect(amountOf([0.0000011], [0.000001])).toMatchObject({ verdict: "better" });
+  });
+});
+
+describe("Session Report of an Exercise saved under several Load Types", () => {
+  const REP_TYPES = ["external", "bodyweight", "assisted"] as const;
+  const subsets = [1, 2, 3, 4, 5, 6, 7].map((mask) => REP_TYPES.filter((_, i) => mask & (1 << i)));
+  /** One set of a distinct number of reps per Load Type, so a total names the sets in it. */
+  const REPS = { external: 1, bodyweight: 10, assisted: 100 } as const;
+  const under = (types: readonly (typeof REP_TYPES)[number][]) =>
+    session(types.map((loadType) => exercise("x", [set({ loadKg: 20, amount: REPS[loadType] })], { loadType })));
+  const rows = (now: readonly (typeof REP_TYPES)[number][], before: readonly (typeof REP_TYPES)[number][]) =>
+    sessionReport(under(now), under(before), null).exercises;
+
+  it("never counts a previous set in two rows' comparisons, whichever rep-counting Load Types either Session saved", () => {
+    for (const now of subsets) {
+      for (const before of subsets) {
+        const claimed = rows(now, before).map((row) => row.comparison?.amount?.previous ?? 0);
+        const all = before.reduce((n, t) => n + REPS[t], 0);
+        const total = claimed.reduce((n, c) => n + c, 0);
+        expect({ now, before, within: total <= all }).toEqual({ now, before, within: true });
+      }
+    }
+  });
+
+  it("compares a row with its own Load Type's previous sets alone when there are any", () => {
+    expect(rows(["external"], ["external", "assisted"])[0].comparison?.amount?.previous).toBe(1);
+    expect(rows(["external", "bodyweight"], ["external"]).map((r) => r.comparison?.amount?.previous ?? null)).toEqual([1, null]);
+  });
+
+  it("compares a single row with the reps of every previous Load Type when its own was not among them", () => {
+    expect(rows(["external"], ["bodyweight", "assisted"])[0].comparison?.amount?.previous).toBe(110);
+  });
+
+  it("compares neither of two rows with reps that belong to no particular one of them", () => {
+    expect(rows(["external", "bodyweight"], ["assisted"]).map((r) => r.comparison)).toEqual([null, null]);
+  });
+
+  it("does not count a row without Hard Sets as sharing the previous reps", () => {
+    const current = session([
+      exercise("x", [set({ amount: 8 })], { loadType: "external" }),
+      exercise("x", [set({ setType: "warm-up" })], { loadType: "bodyweight" }),
+    ]);
+    expect(sessionReport(current, under(["assisted"]), null).exercises[0].comparison?.amount?.previous).toBe(100);
+  });
+});
+
+describe("Session Report of loads equal but for floating point", () => {
+  it("calls them the same, for every Load Type with a load", () => {
+    for (const loadType of ["external", "bodyweight", "assisted", "time"] as const) {
+      const at = (loadKg: number) => session([exercise("x", [setFor(loadType, { loadKg })], { loadType })]);
+      for (const [a, b] of [
+        [0.1 + 0.2, 0.3],
+        [20 + 2.5 * 1.0000000000000002, 22.5],
+        [(135 / 2.2046226218) * 1.0000000000000002, 135 / 2.2046226218],
+      ]) {
+        expect(sessionReport(at(a), at(b), null).exercises[0].comparison?.load?.verdict).toBe("same");
+        expect(sessionReport(at(b), at(a), null).exercises[0].comparison?.load?.verdict).toBe("same");
+      }
+    }
+  });
+
+  it("still tells loads a gram apart", () => {
+    const at = (loadKg: number) => session([exercise("x", [set({ loadKg })])]);
+    expect(sessionReport(at(60.001), at(60), null).exercises[0].comparison?.load?.verdict).toBe("better");
+  });
+});
+
+describe("Session Report of an Exercise repeated on one side only, or split into legs", () => {
+  const once = (reps: number) => session([exercise("bench", [set({ amount: reps })])]);
+  const twice = (a: number, b: number) => session([exercise("bench", [set({ amount: a })]), exercise("bench", [set({ amount: b })])]);
+
+  it("is one row compared with all of them, whichever Session repeated it", () => {
+    for (const [now, before, total, previous] of [
+      [twice(5, 6), once(8), 11, 8],
+      [once(8), twice(5, 6), 8, 11],
+    ] as const) {
+      const { exercises } = sessionReport(now, before, null);
+      expect(exercises).toHaveLength(1);
+      expect(exercises[0].comparison?.amount).toMatchObject({ total, previous });
+    }
+  });
+
+  it("sums distances spread over occurrences and many legs to the same total, in either order", () => {
+    const legs = (...kms: number[]) =>
+      session(kms.map((km) => exercise("run", [setFor("distance", { amount: km })], { loadType: "distance" })));
+    const hundred = Array.from({ length: 100 }, () => 0.1);
+    for (const [a, b] of [
+      [legs(0.1, 0.2), legs(0.3)],
+      [legs(...hundred), legs(10)],
+      [legs(0.2, 0.1), legs(0.1, 0.2)],
+    ]) {
+      expect(sessionReport(a, b, null).exercises[0].comparison?.amount?.verdict).toBe("same");
+      expect(sessionReport(b, a, null).exercises[0].comparison?.amount?.verdict).toBe("same");
+    }
   });
 });

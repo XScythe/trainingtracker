@@ -5,7 +5,7 @@
   "baseBranch": "main",
   "throttle": {
     "dispatchEnabled": true,
-    "maxParallelImplementations": 3,
+    "maxParallelImplementations": 1,
     "maxReviewRounds": 3
   },
   "prGuard": {

@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -103,8 +104,28 @@ const OUTSIDE_BUNDLE = /^(factory\/|docs\/|\.github\/|\.maestro\/|\.claude\/)|\.
 export const bundleNeeded = (files: string[], env: Record<string, string | undefined> = process.env): boolean =>
   env.GITHUB_REF === "refs/heads/main" || files.length === 0 || !files.every((f) => OUTSIDE_BUNDLE.test(f));
 
-const fullChecksFor = (files: string[] | null): Check[] =>
-  files === null || bundleNeeded(files) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
+// The screen tests cost about 250 CPU-seconds in full. On this shared host the full check runs only the ones the
+// branch's changes reach, without the coverage gates; CI runs all of them with coverage.
+//
+// "Reach" is Jest's import graph, so it is trusted only for source files under app/, src/ and tests/ that still exist,
+// and for files no screen test reads (OUTSIDE_BUNDLE). Any other touched path (migrations the tests read from disk,
+// config, the lockfile, the transformer, a deleted module) or an unknown change set runs every screen test.
+const IN_JEST_GRAPH = /^(app|src|tests)\/.+\.tsx?$/;
+
+const jestGraphCovers = (file: string) => OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && fs.existsSync(file));
+
+const allJest: Check = { name: "jest", command: ["bun", "run", "jest"] };
+const affectedJest: Check = {
+  name: "jest",
+  command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
+};
+
+export const fullChecksFor = (files: string[] | null, env: Record<string, string | undefined> = process.env): Check[] => {
+  const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
+  if (env.CI === "true") return checks;
+  const jest = files?.every(jestGraphCovers) ? affectedJest : allJest;
+  return checks.map((c) => (c.name === "jest" ? jest : c));
+};
 
 export const quickChecks = (files: string[]): Check[] => {
   const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
@@ -120,14 +141,43 @@ export const quickChecks = (files: string[]): Check[] => {
     name: "vitest",
     command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
   });
-  checks.push({
-    name: "jest",
-    command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
-  });
+  checks.push(affectedJest);
   checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
-  if (files.some((f) => f.startsWith("factory/") || f === "scripts/check.ts"))
-    checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
+  // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.
+  if (lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))
+    checks.push({ name: "knip", command: ["bun", "run", "knip"] });
+  const factory = factoryTests(files);
+  if (factory === "all") checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
+  else if (factory.length > 0) checks.push({ name: "factory", command: ["bun", "test", ...factory] });
   return checks;
+};
+
+const FACTORY_TESTS = "factory/scripts";
+
+/**
+ * The factory tests a quick check runs: "all" when the workflow file, an agent or factory.json changed (the scripted
+ * runtime tests read them all); otherwise each changed test, and every test that imports a changed script. All 422
+ * took about 110 s of every quick check before.
+ */
+export const factoryTests = (
+  files: string[],
+  tests: () => { file: string; source: string }[] = () =>
+    (fs.existsSync(FACTORY_TESTS) ? fs.readdirSync(FACTORY_TESTS) : [])
+      .filter((f) => f.endsWith(".test.ts"))
+      .map((f) => ({ file: `${FACTORY_TESTS}/${f}`, source: fs.readFileSync(path.join(FACTORY_TESTS, f), "utf8") })),
+): string[] | "all" => {
+  if (files.some((f) => /^factory\/(workflows|agents)\//.test(f) || f === "factory/factory.json")) return "all";
+  const scripts = files.filter((f) => /^(factory\/scripts|scripts)\/[^/]+\.ts$/.test(f));
+  if (scripts.length === 0) return [];
+  const all = tests();
+  const picked = new Set(scripts.filter((f) => f.endsWith(".test.ts") && all.some((t) => t.file === f)));
+  for (const script of scripts.filter((f) => !f.endsWith(".test.ts"))) {
+    const name = path.basename(script, ".ts");
+    const imports = new RegExp(`from ["'][./]*(?:[\\w-]+/)*${name.replaceAll("-", "\\-")}["']`);
+    const runs = new RegExp(`[/"'\`]${name.replaceAll("-", "\\-")}\\.ts`);
+    for (const t of all) if (imports.test(t.source) || runs.test(t.source)) picked.add(t.file);
+  }
+  return [...picked].sort();
 };
 
 const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {
@@ -171,44 +221,138 @@ const report = (results: CheckResult[], totalMs: number): { text: string; ok: bo
       : [],
   );
   if (summaries.length > 0) parts.push(summaries.join("\n"));
-  const timings = results.map((r) => `${r.name} ${(r.ms / 1000).toFixed(1)}s`).join(", ");
+  const timings = results.map((r) => `${r.name} ${r.ms === 0 ? "cached" : `${(r.ms / 1000).toFixed(1)}s`}`).join(", ");
   const status = failed.length === 0 ? "check ok" : `check FAILED (${failed.map((r) => r.name).join(", ")})`;
   parts.push(`${status} in ${(totalMs / 1000).toFixed(1)}s (${timings})`);
   return { text: parts.join("\n\n"), ok: failed.length === 0 };
 };
 
+/**
+ * The working tree's content as a tree hash (tracked and untracked files, through a scratch index so the real index
+ * is untouched), or null when Git cannot say. Two full checks of the same tree get the same result.
+ */
+const treeKey = (): string | null => {
+  const index = path.join(os.tmpdir(), `trainingtracker-check-index-${process.pid}`);
+  const env = { ...(checkEnv() as NodeJS.ProcessEnv), GIT_INDEX_FILE: index };
+  try {
+    const git = (...args: string[]) => spawnSync("git", args, { env, encoding: "utf8" });
+    if (git("read-tree", "HEAD").status !== 0 || git("add", "-A").status !== 0) return null;
+    const tree = git("write-tree");
+    return tree.status === 0 ? tree.stdout.trim() : null;
+  } finally {
+    fs.rmSync(index, { force: true });
+  }
+};
+
+const CACHE_DIR = process.env.TT_CHECK_CACHE_DIR ?? path.join(os.tmpdir(), "trainingtracker-check-cache");
+// gitleaks scans commits, not only the tree, so guards always runs.
+const UNCACHED = new Set(["guards"]);
+const CACHE_DAYS = 7;
+
+/** Where a passed full check of this tree is recorded; the command is part of the key, so a changed check reruns. */
+const cacheFile = (tree: string, check: Check): string =>
+  path.join(CACHE_DIR, `${tree}-${check.name}-${createHash("sha256").update(check.command.join("\0")).digest("hex").slice(0, 12)}.ok`);
+
+const pruneCache = () => {
+  const cutoff = Date.now() - CACHE_DAYS * 86_400_000;
+  for (const name of fs.existsSync(CACHE_DIR) ? fs.readdirSync(CACHE_DIR) : []) {
+    const file = path.join(CACHE_DIR, name);
+    if (fs.statSync(file).mtimeMs < cutoff) fs.rmSync(file, { force: true });
+  }
+};
+
+/**
+ * A full check skips each check that already passed on this exact tree (outside CI): a push after a fix reruns only
+ * what failed, and a rework round or a second push of the same commit reruns nothing. TT_CHECK_NO_CACHE=1 runs all.
+ */
+const runCached = async (checks: Check[], tree: string | null): Promise<CheckResult[]> => {
+  if (tree === null) return Promise.all(checks.map(runCheck));
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+  pruneCache();
+  return Promise.all(
+    checks.map(async (check) => {
+      if (UNCACHED.has(check.name)) return runCheck(check);
+      const file = cacheFile(tree, check);
+      if (fs.existsSync(file)) return { ...check, code: 0, output: fs.readFileSync(file, "utf8"), ms: 0 };
+      const result = await runCheck(check);
+      // Keep only the summary lines a passing check prints, so a cached pass reports the same summary.
+      if (result.code === 0)
+        fs.writeFileSync(
+          file,
+          result.output
+            .split("\n")
+            .filter((l) => l.startsWith("summary: "))
+            .join("\n"),
+        );
+      return result;
+    }),
+  );
+};
+
 const main = async (quick: boolean) => {
   const checks = quick ? quickChecks(changedFiles()) : fullChecksFor(touchedPaths());
   const start = Date.now();
-  const results = await Promise.all(checks.map(runCheck));
+  const cache = !quick && !process.env.CI && !process.env.TT_CHECK_NO_CACHE;
+  const results = await runCached(checks, cache ? treeKey() : null);
   const { text, ok } = report(results, Date.now() - start);
   (ok ? console.log : console.error)(text);
   return ok ? 0 : 1;
 };
 
+type Locks = [string, ...string[]];
 const CHECK_LOCK = path.join(os.tmpdir(), "trainingtracker-check.lock");
+const quickLock = (slot: number) => path.join(os.tmpdir(), `trainingtracker-check-quick-${slot}.lock`);
+const QUICK_LOCKS: Locks = [quickLock(1), quickLock(2)];
 const BUSY = 75;
 
 /**
- * Parallel agents on one machine each run the full check on push; run together they starve each other until tests time
- * out. Full checks therefore take turns on a machine-wide flock; quick checks and CI do not queue.
+ * Parallel agents on one machine each run checks; run together they starve each other until tests time out. Full
+ * checks therefore take turns on a machine-wide flock, and quick checks share two slots. CI does not queue.
+ * Returns the lock files to try in order (the first is waited on when all are busy).
  */
-export const queueCommand = (
+export const queueLocks = (
   args: string[],
   env: Record<string, string | undefined> = process.env,
   hasFlock = spawnSync("flock", ["--version"]).status === 0,
-): string[] | null => {
-  if (args.includes("--quick") || env.CI || env.TT_CHECK_LOCKED || !hasFlock) return null;
-  return ["flock", "-E", String(BUSY), CHECK_LOCK, process.execPath, ...process.argv.slice(1)];
+): Locks | null => {
+  if (env.CI || env.TT_CHECK_LOCKED || !hasFlock) return null;
+  return args.includes("--quick") ? QUICK_LOCKS : [CHECK_LOCK];
 };
 
-const runQueued = (command: string[]): number => {
+/** The command that runs this check again holding `lock`. */
+export const queueCommand = (lock: string, argv = process.argv): [string, ...string[]] => [
+  "flock",
+  "-E",
+  String(BUSY),
+  lock,
+  process.execPath,
+  ...argv.slice(1),
+];
+
+const runQueued = (locks: Locks): number => {
   const env = { ...process.env, TT_CHECK_LOCKED: "1" };
-  const [cmd, ...rest] = command as [string, ...string[]];
-  const first = spawnSync(cmd, ["-n", ...rest], { stdio: "inherit", env });
-  if (first.status !== BUSY) return first.status ?? 1;
-  console.log("check: another full check is running on this machine; waiting for it to finish");
+  for (const lock of locks) {
+    const [cmd, ...rest] = queueCommand(lock);
+    const tried = spawnSync(cmd, ["-n", ...rest], { stdio: "inherit", env });
+    if (tried.status !== BUSY) return tried.status ?? 1;
+  }
+  console.log("check: other checks are running on this machine; waiting for one to finish");
+  const [cmd, ...rest] = queueCommand(locks[0]);
   return spawnSync(cmd, rest, { stdio: "inherit", env }).status ?? 1;
+};
+
+/**
+ * Outside CI, checks run below agents, T3 and interactive work: nice 10 for CPU, the idle I/O class for disk. Every
+ * check process inherits both. Best effort: a missing `ionice` or a refused change leaves the defaults.
+ */
+const lowerPriority = (env: Record<string, string | undefined> = process.env) => {
+  if (env.CI) return;
+  try {
+    if (os.getPriority() < 10) os.setPriority(10);
+  } catch {
+    // not permitted: run at the inherited priority
+  }
+  spawnSync("ionice", ["-c", "3", "-p", String(process.pid)], { stdio: "ignore" });
 };
 
 /** Without node_modules every check fails at once with "Script not found" and exit 127; say the one fix instead. */
@@ -226,6 +370,7 @@ if (import.meta.main) {
     console.error(missing);
     process.exit(1);
   }
-  const queued = queueCommand(process.argv.slice(2));
-  process.exit(queued ? runQueued(queued) : await main(process.argv.includes("--quick")));
+  lowerPriority();
+  const locks = queueLocks(process.argv.slice(2));
+  process.exit(locks ? runQueued(locks) : await main(process.argv.includes("--quick")));
 }

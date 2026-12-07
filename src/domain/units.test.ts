@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayToKg, formatWeight, isWeightUnit, kgToDisplay } from "./units";
+import { displayToKg, enteredLoadKg, formatWeight, isWeightUnit, kgToDisplay } from "./units";
 
 describe("weight unit conversion", () => {
   it("leaves kg unchanged", () => {
@@ -32,5 +32,27 @@ describe("weight unit conversion", () => {
     expect(isWeightUnit("lb")).toBe(true);
     expect(isWeightUnit("stone")).toBe(false);
     expect(isWeightUnit(null)).toBe(false);
+  });
+});
+
+describe("the load a load field stands for", () => {
+  it("is the stored load it was filled with while the field still reads as that load, in either unit", () => {
+    for (const unit of ["kg", "lb"] as const) {
+      for (const kg of [20.125, 62.55, 0.04, 100.249, 61.23496, 0]) expect(enteredLoadKg(formatWeight(kg, unit), unit, kg)).toBe(kg);
+    }
+  });
+
+  it("is what was typed, converted, once it reads differently or was never filled", () => {
+    expect(enteredLoadKg("20.2", "kg", 20.125)).toBe(20.2);
+    expect(enteredLoadKg("20.10", "kg", 20.125)).toBe(20.1);
+    expect(enteredLoadKg("135", "lb", null)).toBeCloseTo(61.235, 3);
+    // The same digits in the other unit are another load.
+    expect(enteredLoadKg(formatWeight(20.125, "kg"), "lb", 20.125)).toBeCloseTo(9.117, 3);
+  });
+
+  it("is none when blank, and not a number when unreadable", () => {
+    expect(enteredLoadKg("", "kg", 20)).toBeNull();
+    expect(enteredLoadKg("  ", "lb", null)).toBeNull();
+    expect(enteredLoadKg("heavy", "kg", 20)).toBeNaN();
   });
 });

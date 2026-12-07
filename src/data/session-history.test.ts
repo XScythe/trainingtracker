@@ -172,6 +172,21 @@ describe("editing past Sessions", () => {
     expect(() => api.deleteSession(gone.id)).toThrow(/no Session/);
   });
 
+  it("leaves no Set Log of a deleted or discarded Session behind, on skipped and unfinished ones too", () => {
+    const { api, upper } = setup();
+    const record = (id: string) => api.recordSetLog(id, { setType: "working", amount: 8, loadKg: 60, rir: null }).id;
+    for (const remove of ["deleteSession", "discardSession"] as const) {
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      const skipped = record(session.exercises[0].id);
+      api.skipSessionExercise(session.exercises[0].id);
+      const added = record(api.addSessionExercise(session.id, "Bench_Press").id);
+      api[remove](session.id);
+      expect(api.getSession(session.id)).toBeNull();
+      expect(api.getUnfinishedSession()).toBeNull();
+      for (const id of [skipped, added]) expect(() => api.deleteSetLog(id)).toThrow(/no Set Log/);
+    }
+  });
+
   it("also deletes the unfinished Session, which frees the slot for a new one", () => {
     const { api, upper } = setup();
     const running = api.startSession({ workoutTemplateId: upper.id });
@@ -195,8 +210,8 @@ describe("editing past Sessions", () => {
   });
 });
 
-/** What a Progression Suggestion for the next Session will be derived from is the last time's Set Logs: the previous Session of the same Workout Template. */
-describe("the previous Session a Progression Suggestion is derived from, after editing past Sessions", () => {
+/** What the next Session Report compares with. */
+describe("the previous Session of the same Workout Template, after editing past Sessions", () => {
   const lastTime = (api: Api, id: string) => api.getPreviousSession(id)?.exercises[0].setLogs.map((l) => [l.loadKg, l.amount]);
 
   it("reflects an edited Set Log, in the previous Session and in the history list", () => {
@@ -254,5 +269,103 @@ describe("the previous Session a Progression Suggestion is derived from, after e
     api.updateSetLog(free.exercises[0].setLogs[0].id, { setType: "working", amount: 1, loadKg: 1, rir: null });
     api.deleteSession(free.id);
     expect(lastTime(api, next.id)).toEqual([[60, 8]]);
+  });
+});
+
+describe("the Progression Suggestion after editing past Sessions", () => {
+  /** A started Upper A Session, and what is suggested for its Bench Press as history stands each time it is asked. */
+  const nextBench = (api: Api, workoutTemplateId: string) => {
+    const [bench] = api.startSession({ workoutTemplateId }).exercises;
+    return () => api.getProgressionSuggestion(bench.id);
+  };
+  const edit = (loadKg: number, amount: number, setType: "working" | "warm-up" = "working") => ({ setType, amount, loadKg, rir: null });
+
+  it("follows an edited Set Log: its reps, its load and its Set Type", () => {
+    const { api, upper } = setup();
+    const done = perform(api, upper.id, [
+      [60, 8],
+      [60, 9],
+    ]);
+    const [one, two] = done.exercises[0].setLogs;
+    const suggestion = nextBench(api, upper.id);
+    expect(suggestion()).toEqual({ loadKg: 60, amount: 9 });
+    api.updateSetLog(one.id, edit(60, 10));
+    expect(suggestion()).toEqual({ loadKg: 60, amount: 10 });
+    api.updateSetLog(two.id, edit(70, 9));
+    expect(suggestion()).toEqual({ loadKg: 70, amount: 10 });
+    api.updateSetLog(two.id, edit(70, 9, "warm-up"));
+    expect(suggestion()).toEqual({ loadKg: 60, amount: 11 });
+  });
+
+  it("follows a deleted Set Log, back to the Session before once the last one has none left, and to nothing", () => {
+    const { api, upper } = setup();
+    const older = perform(api, upper.id, [[55, 10]]);
+    const recent = perform(api, upper.id, [
+      [60, 8],
+      [65, 9],
+    ]);
+    const [light, heavy] = recent.exercises[0].setLogs;
+    const suggestion = nextBench(api, upper.id);
+    expect(suggestion()).toEqual({ loadKg: 65, amount: 10 });
+    api.deleteSetLog(heavy.id);
+    expect(suggestion()).toEqual({ loadKg: 60, amount: 9 });
+    api.deleteSetLog(light.id);
+    expect(suggestion()).toEqual({ loadKg: 55, amount: 11 });
+    api.deleteSetLog(older.exercises[0].setLogs[0].id);
+    expect(suggestion()).toBeNull();
+  });
+
+  it("follows a deleted Session: the one before it counts again, and with none there is no suggestion", () => {
+    const { api, upper } = setup();
+    const oldest = perform(api, upper.id, [[55, 10]]);
+    const recent = perform(api, upper.id, [[60, 8]]);
+    const suggestion = nextBench(api, upper.id);
+    expect(suggestion()).toEqual({ loadKg: 60, amount: 9 });
+    api.deleteSession(recent.id);
+    expect(suggestion()).toEqual({ loadKg: 55, amount: 11 });
+    api.deleteSession(oldest.id);
+    expect(suggestion()).toBeNull();
+  });
+
+  it("follows edits and deletes of a freestyle Session too, which no Workout Template's comparison sees", () => {
+    const { api, upper } = setup();
+    perform(api, upper.id, [[60, 8]]);
+    const free = perform(api, null, [[40, 9]]);
+    const suggestion = nextBench(api, upper.id);
+    expect(suggestion()).toEqual({ loadKg: 40, amount: 10 });
+    api.updateSetLog(free.exercises[0].setLogs[0].id, edit(42.5, 8));
+    expect(suggestion()).toEqual({ loadKg: 42.5, amount: 9 });
+    api.deleteSession(free.id);
+    expect(suggestion()).toEqual({ loadKg: 60, amount: 9 });
+  });
+
+  it("follows an edit of a Set Log on an Exercise that was then skipped", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const log = api.recordSetLog(session.exercises[0].id, edit(60, 8));
+    api.skipSessionExercise(session.exercises[0].id);
+    api.finishSession(session.id);
+    vi.advanceTimersByTime(DAY);
+    const suggestion = nextBench(api, upper.id);
+    api.updateSetLog(log.id, edit(50, 9));
+    expect(suggestion()).toEqual({ loadKg: 50, amount: 10 });
+  });
+});
+
+describe("a past Session's logs", () => {
+  /** What the history detail reads: each Exercise with its Set Logs' measure and amount. */
+  const logsOf = (api: Api, id: string) =>
+    api.getSession(id)!.exercises.map((e) => [e.exerciseId, e.setLogs.map((l) => [l.measure, l.amount])]);
+
+  it("are read for a Workout Template's Session, a freestyle one, and a skipped Exercise", () => {
+    const { api, upper, lower } = setup();
+    expect(logsOf(api, perform(api, upper.id).id)).toEqual([["Bench_Press", [["reps", 8]]]]);
+    expect(logsOf(api, perform(api, lower.id).id)).toEqual([["Plank", [["seconds", 30]]]]);
+    expect(logsOf(api, perform(api, null).id)).toEqual([["Bench_Press", [["reps", 8]]]]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 5, loadKg: 60, rir: null });
+    api.skipSessionExercise(session.exercises[0].id);
+    api.finishSession(session.id);
+    expect(logsOf(api, session.id)).toEqual([["Bench_Press", [["reps", 5]]]]);
   });
 });

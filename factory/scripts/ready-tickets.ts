@@ -1,6 +1,7 @@
 // Lists tickets the implementer may start now: open, `ready-for-agent`, unassigned, no open blockers, and not
-// backing off after implement runs that failed in a row.
+// backing off after implement runs that failed in a row. Lists none while the host is overloaded (`host.ts`).
 // Usage: bun factory/scripts/ready-tickets.ts
+import { readHost } from "./host";
 import { factoryDir, gh, print, readConfig, runIn } from "./lib";
 
 type Ticket = { number: number; url: string; title: string; createdAt: string; assignees: unknown[] };
@@ -47,7 +48,11 @@ function implementRuns(): ImplementRun[] {
   return [];
 }
 
-if (import.meta.main) {
+const overloaded = import.meta.main ? readHost()?.overloaded : null;
+if (overloaded) {
+  console.error(`ready-tickets: the host is overloaded (${overloaded}), so no ticket starts this tick`);
+  print([]);
+} else if (import.meta.main) {
   const { repo } = readConfig();
   const tickets = gh<Ticket[]>([
     "issue",

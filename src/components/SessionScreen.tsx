@@ -1,33 +1,114 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import type { SessionExercise, SetLogEntry } from "../data/sessions";
-import { restAppliesAfter, slotBlocks } from "../domain/superset";
-import type { WeightUnit } from "../domain/units";
+import type { Exercise } from "../data/api";
+import type { PreviousPerformance, PreviousSet, SessionExercise, SetLogEntry } from "../data/sessions";
+import type { GymProfile } from "../domain/gym-profile";
+import { isHardSet } from "../domain/progression";
+import { setLogProblems } from "../domain/set-log";
+import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
+import { formatWeight, type WeightUnit } from "../domain/units";
+import { helperTarget } from "../domain/helper-target";
+import { platesApply } from "../domain/plates";
+import { warmUpSets } from "../domain/warm-up";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
-import { SetLogForm, setLogText } from "./SetLogForm";
+import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "./SessionHelpers";
+import { EMPTY_DRAFT, SetFields, setLogEntryOf, setLogText, type SetDraft } from "./SetLogForm";
 import { prescriptionSummary } from "./SetPrescriptionForm";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
 
 /**
+ * A previous set as the user reads it beside the one they are doing, e.g. "Previous: 60 kg × 8 reps · RIR 2". It reads as it was
+ * recorded, under the Load Type it was performed with, even when the Exercise's Load Type has been corrected since.
+ */
+function previousSetText(previous: PreviousSet | undefined, unit: WeightUnit): string {
+  if (!previous) return "Previous: —";
+  const parts = [setLogText(previous, previous.loadType, unit).split(" · ")[0]];
+  if (previous.setType !== "working") parts.push(previous.setType);
+  if (previous.rir !== null) parts.push(`RIR ${previous.rir}`);
+  return `Previous: ${parts.join(" · ")}`;
+}
+
+/** The entry a set starts from before anything is typed: the Progression Suggestion's load and amount, else blank. */
+function suggestedDraft(suggestion: { amount: number; loadKg: number | null } | null, unit: WeightUnit): SetDraft {
+  return {
+    ...EMPTY_DRAFT,
+    load: suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit),
+    amount: suggestion ? String(suggestion.amount) : "",
+  };
+}
+
+/**
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
- * the next set, which keeps its load, amount and RIR after recording so a repeat set is one tap. Its
+ * the next set, which is pre-filled from the Progression Suggestion and goes back to it after each set is recorded, so each
+ * Working set is one tap; without a suggestion it keeps its load and amount so a repeat set is one tap. Its RIR is kept, and its
  * Set Type goes back to Working, so a warm-up, drop or failure set is chosen for each set it applies to.
+ * The entry is the Session's, kept by Session Exercise, so skipping or moving another Exercise, which
+ * can take this one out of a Superset or into a different place in the screen, never clears it.
+ * Its helpers open in place: the Exercise's demo sheet, the plate calculator for an Exercise loaded on a bar the
+ * Gym Profile has, and suggested warm-ups for an external-weight Exercise before its first set.
  */
 function SessionExerciseCard({
   exercise,
+  details,
+  profile,
   unit,
   showRest,
+  draft,
+  onDraft,
   onRecord,
+  changes,
 }: {
   exercise: SessionExercise;
+  /** The Exercise's metadata; null if it no longer exists. */
+  details: Exercise | null;
+  /** The active Gym Profile; null when none is active. */
+  profile: GymProfile | null;
   unit: WeightUnit;
   showRest: boolean;
+  /** The entry as typed so far; absent until the user types, when it starts from the suggestion. */
+  draft?: SetDraft;
+  onDraft: (changes: Partial<SetDraft>) => void;
   onRecord: (entry: SetLogEntry) => void;
+  /** Swap, skip and move, for an unfinished Session; null when the plan can no longer change. */
+  changes: {
+    onSwap: () => void;
+    onSkip: () => void;
+    /** Where the Exercise goes by one place up or down, as the new order of the active Exercises; null at the ends. */
+    moveTo: (by: -1 | 1) => string[] | null;
+    onMove: (orderedIds: string[]) => void;
+  } | null;
 }) {
   const name = nameOf(exercise);
+  const api = useAppData();
+  // Derived from history when the Exercise appears, never stored. Past Sessions are edited from History, which this screen is not
+  // beneath, so it appears again, and derives again, after any such edit.
+  const [previous] = useState<PreviousPerformance | null>(() => api.getPreviousPerformance(exercise.id));
+  const [suggestion] = useState(() => api.getProgressionSuggestion(exercise.id));
+  const suggestedLoad = suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit);
+  const { load, amount, setType, rir } = draft ?? suggestedDraft(suggestion, unit);
+  // Every change writes the whole entry, so a field the user left alone keeps the value it shows, pre-filled or not.
+  const edit = (next: Partial<SetDraft>) => onDraft({ load, amount, setType, rir, ...next });
+  const [helper, setHelper] = useState<"plates" | "warm-up" | null>(null);
+  const [demoOpen, setDemoOpen] = useState(false);
+  // An untouched pre-filled load records the kg it was suggested in, not its rounded display.
+  const entry = setLogEntryOf({ load, amount, setType, rir }, exercise.loadType, unit, suggestion?.loadKg ?? null);
+  const problems = setLogProblems({ ...entry, measure: exercise.measure }, exercise.loadType);
+  // Each set lines up with the previous Session's Hard Set at the same position among Hard Sets.
+  const previousHardSets = previous?.sets ?? [];
+  const hardIndex = (i: number) => exercise.setLogs.slice(0, i).filter(isHardSet).length;
+  const hardSetsDone = exercise.setLogs.filter(isHardSet).length;
+  // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
+  const hasPlates = profile !== null && details !== null && platesApply(profile, details);
+  const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
+  const toggleHelper = (h: "plates" | "warm-up") => setHelper(helper === h ? null : h);
+  // The load being entered is what the helpers work toward; while the field is blank, the Set Prescription's target load.
+  const target = helperTarget(load, unit, exercise.prescription?.loadKg ?? null);
+  // Worked out only while the warm-up panel is open, so typing a load with it closed does no work.
+  const warmUps = helper === "warm-up" && profile && details && target.kind === "load" ? warmUpSets(profile, details, target.kg) : [];
+
   return (
     <View className="border-b border-gray-200 py-3">
       <Text testID="session-exercise-name" className="text-base font-bold">
@@ -39,18 +120,87 @@ function SessionExerciseCard({
         </Text>
       )}
       {exercise.setLogs.map((log, i) => (
-        <Text key={log.id} testID="set-log" className="text-base">
-          {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
-        </Text>
+        <View key={log.id} className="flex-row flex-wrap items-baseline">
+          <Text testID="set-log" className="mr-3 text-base">
+            {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+          </Text>
+          {previous && isHardSet(log) && (
+            <Text testID="previous-set" className="text-sm text-gray-600">
+              {previousSetText(previousHardSets[hardIndex(i)], unit)}
+            </Text>
+          )}
+        </View>
       ))}
-      <SetLogForm
+      {previous && (
+        <Text testID="previous-set" className="mt-1 text-sm text-gray-600">
+          {previousSetText(previousHardSets[hardSetsDone], unit)}
+        </Text>
+      )}
+      <View className="flex-row flex-wrap">
+        {details && <Action label="Demo" name={name} onPress={() => setDemoOpen(true)} />}
+        {hasPlates && <Action label="Plates" name={name} onPress={() => toggleHelper("plates")} />}
+        {canWarmUp && <Action label="Warm-up" name={name} onPress={() => toggleHelper("warm-up")} />}
+      </View>
+      {profile && hasPlates && helper === "plates" && <PlateCalculatorPanel target={target} profile={profile} unit={unit} />}
+      {canWarmUp && helper === "warm-up" && (
+        <WarmUpPanel
+          target={target}
+          sets={warmUps}
+          unit={unit}
+          name={name}
+          onInsert={() => {
+            for (const { loadKg: warmUpKg, reps } of warmUps) onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null });
+            setHelper(null);
+          }}
+        />
+      )}
+      {details && <DemoSheet exercise={details} visible={demoOpen} onClose={() => setDemoOpen(false)} />}
+      <SetFields
         name={name}
         loadType={exercise.loadType}
         measure={exercise.measure}
         unit={unit}
-        submitLabel="Record set"
-        onSubmit={onRecord}
+        draft={{ load, amount, setType, rir }}
+        problems={problems}
+        onChange={edit}
       />
+      <Action
+        label="Record set"
+        name={name}
+        disabled={problems.length > 0}
+        onPress={() => {
+          onRecord(entry);
+          // The next set starts from the suggestion again, whatever this one was changed to (a warm-up's lighter load, a drop set's).
+          edit({ setType: "working", ...(suggestion ? { load: suggestedLoad, amount: String(suggestion.amount) } : {}) });
+        }}
+      />
+      {changes && (
+        <View className="flex-row flex-wrap">
+          <Action label="Swap" name={name} onPress={changes.onSwap} />
+          <Action label="Skip" name={name} onPress={changes.onSkip} />
+          <Action label="Move up" name={name} disabled={changes.moveTo(-1) === null} onPress={() => changes.onMove(changes.moveTo(-1)!)} />
+          <Action label="Move down" name={name} disabled={changes.moveTo(1) === null} onPress={() => changes.onMove(changes.moveTo(1)!)} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const NOT_PERFORMED_LABEL = { skipped: "Skipped", swapped: "Swapped out" } as const;
+
+/** An Exercise skipped or swapped away: kept in the Session with the sets already recorded on it. */
+function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
+  return (
+    <View className="border-b border-gray-200 py-2">
+      <Text className="text-sm text-gray-600">{NOT_PERFORMED_LABEL[exercise.status as keyof typeof NOT_PERFORMED_LABEL]}</Text>
+      <Text testID="not-performed-name" className="text-base">
+        {nameOf(exercise)}
+      </Text>
+      {exercise.setLogs.map((log, i) => (
+        <Text key={log.id} testID="not-performed-set-log" className="text-base">
+          {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -65,27 +215,65 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
   const refresh = () => setSession(api.getSession(sessionId)!);
+  // Each Exercise's next-set entry, by Session Exercise, so it outlives the card being drawn somewhere else.
+  const [drafts, setDrafts] = useState<Record<string, SetDraft>>({});
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added.
   useFocusEffect(useCallback(() => setSession(api.getSession(sessionId)!), [api, sessionId]));
 
-  const card = (exercise: SessionExercise) => (
-    <SessionExerciseCard
-      key={exercise.id}
-      exercise={exercise}
-      unit={unit}
-      showRest={restAppliesAfter(session.exercises, exercise.id)}
-      onRecord={(entry) => {
-        api.recordSetLog(exercise.id, entry);
-        refresh();
-      }}
-    />
-  );
+  const profile = api.getActiveGymProfile();
+  const unfinished = session.endedAt === null;
+  // Skipped and swapped-out Exercises are shown apart, so Supersets and rest follow the Exercises still to do.
+  const active = session.exercises.filter((e) => e.status === "active");
+  const notPerformed = session.exercises.filter((e) => e.status !== "active");
+  const reorder = (orderedIds: string[]) => {
+    api.reorderSessionExercises(sessionId, orderedIds);
+    refresh();
+  };
+
+  const card = (exercise: SessionExercise) => {
+    // In a Superset, Move up and Move down reorder within it; a single Exercise moves past whole blocks.
+    const inSuperset = slotBlocks(active).some((b) => b.kind === "superset" && b.slots.some((e) => e.id === exercise.id));
+    return (
+      <SessionExerciseCard
+        key={exercise.id}
+        exercise={exercise}
+        details={api.getExercise(exercise.exerciseId)}
+        profile={profile}
+        unit={unit}
+        showRest={restAppliesAfter(active, exercise.id)}
+        draft={drafts[exercise.id]}
+        onDraft={(changes) =>
+          setDrafts((all) => ({
+            ...all,
+            [exercise.id]: { ...(all[exercise.id] ?? EMPTY_DRAFT), ...changes },
+          }))
+        }
+        onRecord={(entry) => {
+          api.recordSetLog(exercise.id, entry);
+          refresh();
+        }}
+        changes={
+          unfinished
+            ? {
+                onSwap: () => router.push({ pathname: "/sessions/[id]/swap", params: { id: sessionId, sessionExerciseId: exercise.id } }),
+                onSkip: () => {
+                  api.skipSessionExercise(exercise.id);
+                  refresh();
+                },
+                moveTo: (by) => (inSuperset ? moveWithinSuperset(active, exercise.id, by) : moveBlock(active, exercise.id, by)),
+                onMove: reorder,
+              }
+            : null
+        }
+      />
+    );
+  };
 
   return (
     <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
       <Text className="text-lg font-bold">{session.title}</Text>
-      {session.exercises.length === 0 && <Text className="py-3 text-gray-600">No Exercises yet.</Text>}
-      {slotBlocks(session.exercises).map((block) =>
+      {active.length === 0 && notPerformed.length === 0 && <Text className="py-3 text-gray-600">No Exercises yet.</Text>}
+      {slotBlocks(active).map((block) =>
         block.kind === "slot" ? (
           card(block.slot)
         ) : (
@@ -97,10 +285,29 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
           >
             <Text className="pt-2 text-sm font-bold text-blue-700">Superset</Text>
             {block.slots.map(card)}
+            {unfinished && (
+              <View className="flex-row flex-wrap">
+                <Action
+                  label="Move Superset up"
+                  name={block.slots.map(nameOf).join(" + ")}
+                  disabled={moveBlock(active, block.slots[0].id, -1) === null}
+                  onPress={() => reorder(moveBlock(active, block.slots[0].id, -1)!)}
+                />
+                <Action
+                  label="Move Superset down"
+                  name={block.slots.map(nameOf).join(" + ")}
+                  disabled={moveBlock(active, block.slots[0].id, 1) === null}
+                  onPress={() => reorder(moveBlock(active, block.slots[0].id, 1)!)}
+                />
+              </View>
+            )}
           </View>
         ),
       )}
-      {session.endedAt === null && (
+      {notPerformed.map((e) => (
+        <NotPerformedExercise key={e.id} exercise={e} unit={unit} />
+      ))}
+      {unfinished && (
         <View className="flex-row py-4">
           <Action
             label="Add Exercise"

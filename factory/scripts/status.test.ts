@@ -164,3 +164,18 @@ describe("status.ts at the CLI boundary", () => {
 
   test("cleanup", () => rmSync(scratch, { recursive: true, force: true }));
 });
+
+describe("host and threads in the verdict", () => {
+  const ok = { live: "matches main (reported x)", checkout: { branch: "main", clean: true, behindMain: 0 }, runs: [] };
+  const calm = { load1: 3, cores: 6, memAvailableMb: 5000, swapFreeMb: 100, overloaded: null };
+  test("a calm host, owned threads and implementers within the cap are ok", () => {
+    expect(verdict({ ...ok, host: calm, threads: [{ run: "tt-review@10 x" }], implementers: { live: 2, cap: 2 } })).toBe("ok");
+  });
+  test("an overloaded host, an orphan or implementers over the cap need attention", () => {
+    expect(verdict({ ...ok, host: { ...calm, overloaded: "load 20 on 6 cores" } })).toBe("attention: host overloaded (load 20 on 6 cores)");
+    expect(verdict({ ...ok, threads: [{ run: "orphan: its run has ended" }] })).toBe(
+      "attention: 1 orphaned factory thread(s) still running",
+    );
+    expect(verdict({ ...ok, implementers: { live: 3, cap: 2 } })).toBe("attention: 3 implementer threads live, cap 2");
+  });
+});

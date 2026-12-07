@@ -6,12 +6,19 @@ import { measureFor } from "../domain/set-prescription";
 import { formatWeight, type WeightUnit } from "../domain/units";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
+import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { formatDuration, formatSessionDate } from "./sessionFormat";
 
 const kg = (value: number, unit: WeightUnit) => `${formatWeight(value, unit)} ${unit}`;
 
 const AMOUNT_NAME = { reps: "Reps", seconds: "Seconds", km: "km" } as const;
 const LOAD_NAME: Partial<Record<LoadType, string>> = { external: "Load", bodyweight: "Added load", assisted: "Assistance", time: "Load" };
+/** The row's Exercise, with its Load Type when the same Exercise has another row to tell it from. */
+function rowTitle(row: ExerciseReport, rows: readonly ExerciseReport[]): string {
+  const name = row.exerciseName ?? row.exerciseId;
+  return rows.some((r) => r !== row && r.exerciseId === row.exerciseId) ? `${name} · ${LOAD_TYPE_LABELS[row.loadType]}` : name;
+}
+
 const against = (verdict: Verdict) => (verdict === "same" ? "same as" : `${verdict} than`);
 
 /** The comparison lines, e.g. "Load 62.5 kg, better than 60 kg" and "Reps 12, worse than 16"; each only where the Sessions measured the same thing. */
@@ -47,7 +54,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
       )}
       {report.exercises.map((exercise) => (
         <View key={`${exercise.exerciseId}:${exercise.loadType}`} testID="report-exercise" className="border-b border-gray-200 py-3">
-          <Text className="text-base font-bold">{exercise.exerciseName ?? exercise.exerciseId}</Text>
+          <Text className="text-base font-bold">{rowTitle(exercise, report.exercises)}</Text>
           <Text>{`${exercise.hardSets} Hard ${exercise.hardSets === 1 ? "Set" : "Sets"} · ${kg(exercise.volumeKg, unit)}`}</Text>
           {exercise.comparison &&
             comparisonLines(exercise, exercise.comparison, unit).map((line) => (

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replaces the JS bundle inside a cached release APK with a freshly built one, then re-aligns and re-signs it.
-# Only valid when the APK was built from the same native fingerprint and the same bundled images and fonts:
-# the workflow's cache key guarantees both.
+# Only valid when nothing else in the APK would change: the workflow's cache key (scripts/ci/native-key.sh, which says
+# what it covers) guarantees that.
 # Usage: scripts/ci/swap-js-bundle.sh <cached.apk> <index.android.bundle> <out.apk>
 set -euo pipefail
 cached=$1 bundle=$2 out=$3

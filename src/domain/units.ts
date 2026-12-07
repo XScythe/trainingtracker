@@ -20,3 +20,14 @@ export function displayToKg(value: number, unit: WeightUnit): number {
 export function formatWeight(kg: number, unit: WeightUnit): string {
   return String(Math.round(kgToDisplay(kg, unit) * 10) / 10);
 }
+
+/**
+ * The load in kg a load field stands for; null when it is blank. `filledFromKg` is the stored load the field was filled with, if
+ * any: while the field still reads as that load is displayed, it is that load itself, since reading its one-decimal display back
+ * would change it.
+ */
+export function enteredLoadKg(text: string, unit: WeightUnit, filledFromKg: number | null): number | null {
+  if (text.trim() === "") return null;
+  if (filledFromKg !== null && text === formatWeight(filledFromKg, unit)) return filledFromKg;
+  return displayToKg(Number(text), unit);
+}

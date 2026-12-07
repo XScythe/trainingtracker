@@ -48,8 +48,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                   measure={exercise.measure}
                   unit={unit}
                   initial={log}
-                  submitLabel="Save"
-                  onSubmit={(entry) => {
+                  onSave={(entry) => {
                     api.updateSetLog(log.id, entry);
                     setEditing(null);
                     refresh();
