@@ -2,6 +2,8 @@
 # Leaves the Session unfinished, on the Session screen.
 appId: app.trainingtracker
 ---
+- scrollUntilVisible:
+    element: "Programs"
 - tapOn: "Programs"
 - tapOn: "New Program"
 - tapOn: "Program name"

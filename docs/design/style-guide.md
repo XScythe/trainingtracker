@@ -83,6 +83,10 @@ A light haptic impact (`expo-haptics`) on primary actions, such as logging a set
 
 One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it.
 
+## Charts
+
+victory-native charts, in token colors from `colors`: the smoothed or derived series is a line in `info`, the raw measurements are dots in `text-muted`, grid lines are `border` and axis labels `text-muted` in Inter at caption size. Sit a chart in a `Card` with a caption saying what the dots and the line are. The canvas says nothing to a screen reader, so the box around it is `accessible` and describes what is charted. `src/components/WeightChart.tsx` is the example.
+
 ## Primitives
 
 All in `src/components/ui/`. Screens compose them; a screen that needs something they cannot do changes the primitive and this guide, rather than styling its own copy.

@@ -2,7 +2,7 @@
 
 End-to-end journeys for the Android app. Every `*.yaml` here is a flow; later tickets add more.
 
-Every flow begins with `- runFlow: subflows/start.yaml`, which clears app data, waits for the app (launching again, up to twice, if no first screen appears), and passes the first-run screens to Home. A ticket that adds a first-run screen changes that one file. Tap list rows by `testID` (`id:`), not by text that a search field or heading may also show. Wait with `extendedWaitUntil` rather than assuming a screen is already there.
+Every flow begins with `- runFlow: subflows/start.yaml`, which clears app data, waits for the app (launching again, up to twice, if no first screen appears), and passes the first-run screens to Home. A ticket that adds a first-run screen changes that one file. Tap list rows by `testID` (`id:`), not by text that a search field or heading may also show. Wait with `extendedWaitUntil` rather than assuming a screen is already there. The CI emulator is small (320×640 dp), so `scrollUntilVisible` a row of Home's menu before tapping it.
 
 CI (`.github/workflows/maestro.yml`) reuses the last APK built for the same native fingerprint and image/font set, and only rebuilds and swaps in the JS bundle (`scripts/ci/swap-js-bundle.sh`); a change to native dependencies, `app.json` or bundled images builds the full APK.
 

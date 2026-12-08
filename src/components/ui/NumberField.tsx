@@ -81,7 +81,7 @@ export function NumberField({
           keyboardType={integer ? "number-pad" : "decimal-pad"}
           selectTextOnFocus
           autoFocus={autoFocus}
-          returnKeyType="done"
+          returnKeyType={onSubmit ? "done" : undefined}
           onSubmitEditing={onSubmit}
           style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
           className="flex-1 rounded-card border border-border bg-surface-raised px-3 text-center font-display text-title text-text"
