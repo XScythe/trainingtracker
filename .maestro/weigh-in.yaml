@@ -8,8 +8,9 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Weight \\(kg\\)"
     timeout: 15000
-# The keyboard is open on the weight field already.
+# The field is not tapped: the keyboard is open on it already, so what is typed lands in it.
 - inputText: "80.4"
+- assertVisible: "80\\.4"
 - hideKeyboard
 - tapOn: "Save Weigh-in"
 - extendedWaitUntil:

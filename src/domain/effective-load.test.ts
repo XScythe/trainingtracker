@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveLoadKg } from "./effective-load";
+import { bodyWeightLoadKg, effectiveLoadKg } from "./effective-load";
 
 describe("effectiveLoadKg", () => {
   it("is the external load as entered, whatever the body weight", () => {
@@ -39,5 +39,31 @@ describe("effectiveLoadKg", () => {
 
   it("is unknown for an external-weight set with no load", () => {
     expect(effectiveLoadKg("external", null, 80)).toBeNull();
+  });
+});
+
+describe("bodyWeightLoadKg", () => {
+  it("is the effective load of a bodyweight or assisted set, weighted or not", () => {
+    expect(bodyWeightLoadKg("bodyweight", 20, 80)).toBe(100);
+    expect(bodyWeightLoadKg("bodyweight", null, 80)).toBe(80);
+    expect(bodyWeightLoadKg("assisted", 20, 80)).toBe(60);
+    expect(bodyWeightLoadKg("assisted", null, 80)).toBe(80);
+    expect(bodyWeightLoadKg("assisted", 90, 80)).toBe(0);
+  });
+
+  it("is unknown without a body weight", () => {
+    expect(bodyWeightLoadKg("bodyweight", 20, null)).toBeNull();
+    expect(bodyWeightLoadKg("assisted", null, null)).toBeNull();
+  });
+
+  it("is nothing for a Load Type that does not move body weight", () => {
+    for (const loadType of ["external", "time", "distance"] as const) expect(bodyWeightLoadKg(loadType, 20, 80)).toBeNull();
+  });
+
+  it("is nothing for a load that cannot be recorded", () => {
+    for (const loadKg of [-5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(bodyWeightLoadKg("bodyweight", loadKg, 80)).toBeNull();
+      expect(bodyWeightLoadKg("assisted", loadKg, 80)).toBeNull();
+    }
   });
 });

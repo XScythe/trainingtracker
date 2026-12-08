@@ -11,12 +11,20 @@ export interface TrendWeightPoint extends WeighInInput {
   trendKg: number;
 }
 
+/** One Weigh-in on the way to a chart: its local day, and that day's Trend Weight if this is the Weigh-in that counts for it. */
+export interface TrendWeightEntry {
+  /** As `dayNumber` counts it. */
+  day: number;
+  weightKg: number;
+  trendKg: number | null;
+}
+
 /** The days Trend Weight averages over, the day itself included. */
 const TREND_DAYS = 7;
 const MS_PER_DAY = 86_400_000;
 
 /** The local calendar day of a time, as a count of days, so that days around a clock change are still one apart. */
-export function dayNumber(time: number): number {
+function dayNumber(time: number): number {
   const date = new Date(time);
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / MS_PER_DAY;
 }
@@ -24,18 +32,36 @@ export function dayNumber(time: number): number {
 /** Oldest first; of two recorded at the same time, the one given later stays later. */
 const byTime = <T extends WeighInInput>(weighIns: readonly T[]): T[] => [...weighIns].sort((a, b) => a.recordedAt - b.recordedAt);
 
+/** The Weigh-in that counts for each day that has one, its latest, by day and oldest first. */
+function latestOfEachDay<T extends WeighInInput>(weighIns: readonly T[]): Map<number, T> {
+  const latest = new Map<number, T>();
+  for (const weighIn of byTime(weighIns)) latest.set(dayNumber(weighIn.recordedAt), weighIn);
+  return latest;
+}
+
 /**
  * Trend Weight: a 7-day moving average of Weigh-ins, one point for each day that has one, oldest first. A day with several
  * Weigh-ins counts only its latest. A day without any is left out of the average rather than filled in.
  */
 export function trendWeight(weighIns: readonly WeighInInput[]): TrendWeightPoint[] {
-  const latestOfDay = new Map<number, WeighInInput>();
-  for (const weighIn of byTime(weighIns)) latestOfDay.set(dayNumber(weighIn.recordedAt), weighIn);
-  const days = [...latestOfDay];
+  const days = [...latestOfEachDay(weighIns)];
   return days.map(([day, { recordedAt, weightKg }], i) => {
     const window = days.slice(0, i + 1).filter(([other]) => other > day - TREND_DAYS);
     const total = window.reduce((sum, [, other]) => sum + other.weightKg, 0);
     return { recordedAt, weightKg, trendKg: total / window.length };
+  });
+}
+
+/**
+ * Every Weigh-in, oldest first, with the Trend Weight on the one that counts for its day and null on that day's others, so a
+ * chart of all Weigh-ins draws the Trend Weight without choosing among them.
+ */
+export function trendWeightSeries(weighIns: readonly WeighInInput[]): TrendWeightEntry[] {
+  const latest = latestOfEachDay(weighIns);
+  const trend = new Map(trendWeight(weighIns).map((point) => [dayNumber(point.recordedAt), point.trendKg]));
+  return byTime(weighIns).map((weighIn) => {
+    const day = dayNumber(weighIn.recordedAt);
+    return { day, weightKg: weighIn.weightKg, trendKg: latest.get(day) === weighIn ? trend.get(day)! : null };
   });
 }
 

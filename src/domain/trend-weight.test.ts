@@ -5,6 +5,7 @@ import {
   formatWeeklyChange,
   timeOnDate,
   trendWeight,
+  trendWeightSeries,
   weeklyTrendChangeKg,
   weighInProblems,
 } from "./trend-weight";
@@ -54,6 +55,43 @@ describe("Trend Weight", () => {
 
   it("takes a day to be a local calendar day, from just after midnight to just before the next", () => {
     expect(trendWeight([weighIn(1, 80, 0), weighIn(1, 82, 23), weighIn(2, 84, 0)]).map((p) => p.weightKg)).toEqual([82, 84]);
+  });
+});
+
+describe("Trend Weight series, one entry for each Weigh-in", () => {
+  /** Each entry as [days after 1 March, Weigh-in, Trend Weight]. */
+  const series = (...weighIns: ReturnType<typeof weighIn>[]) =>
+    trendWeightSeries(weighIns).map((p) => [p.day - trendWeightSeries([weighIn(1, 1)])[0].day, p.weightKg, p.trendKg]);
+
+  it("is nothing without Weigh-ins", () => {
+    expect(series()).toEqual([]);
+  });
+
+  it("puts a day's Trend Weight on the Weigh-in that counts for it, the latest, whatever order they come in", () => {
+    expect(series(weighIn(2, 81, 20), weighIn(2, 83, 7), weighIn(1, 80), weighIn(2, 82, 12))).toEqual([
+      [0, 80, 80],
+      [1, 83, null],
+      [1, 82, null],
+      [1, 81, 80.5],
+    ]);
+  });
+
+  it("of Weigh-ins recorded at the same time puts it on the one given later", () => {
+    expect(series(weighIn(1, 80), weighIn(1, 81))).toEqual([
+      [0, 80, null],
+      [0, 81, 81],
+    ]);
+    // Equal weights too: only one of the two carries the Trend Weight.
+    expect(series(weighIn(1, 80), weighIn(1, 80))).toEqual([
+      [0, 80, null],
+      [0, 80, 80],
+    ]);
+  });
+
+  it("carries exactly the points of the Trend Weight, over days with gaps and a clock change", () => {
+    const weighIns = [weighIn(1, 80, 0), weighIn(1, 82, 23), weighIn(28, 84, 23), weighIn(29, 83, 0), weighIn(29, 86, 4), weighIn(40, 85)];
+    const carried = trendWeightSeries(weighIns).filter((p) => p.trendKg !== null);
+    expect(carried.map((p) => [p.weightKg, p.trendKg])).toEqual(trendWeight(weighIns).map((p) => [p.weightKg, p.trendKg]));
   });
 });
 

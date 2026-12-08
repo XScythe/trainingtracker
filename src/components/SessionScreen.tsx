@@ -20,6 +20,8 @@ import {
 } from "../domain/rest-timer";
 import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
 import { distanceUnitFor, formatWeight, type WeightUnit } from "../domain/units";
+import { bodyWeightLoadKg } from "../domain/effective-load";
+import type { LoadType } from "../domain/exercise-enrichment";
 import { helperTarget } from "../domain/helper-target";
 import { platesApply } from "../domain/plates";
 import { warmUpSets } from "../domain/warm-up";
@@ -63,6 +65,32 @@ function suggestedDraft(suggestion: { amount: number; loadKg: number | null } | 
 }
 
 /**
+ * What a bodyweight or assisted set effectively moves, under the load as entered; nothing for another Load Type or without a
+ * Weigh-in. Shown only: a Set Log keeps what was entered.
+ */
+function EffectiveLoad({
+  testID,
+  loadType,
+  loadKg,
+  bodyWeightKg,
+  unit,
+}: {
+  testID: "effective-load" | "entry-effective-load";
+  loadType: LoadType;
+  loadKg: number | null;
+  bodyWeightKg: number | null;
+  unit: WeightUnit;
+}) {
+  const effectiveKg = bodyWeightLoadKg(loadType, loadKg, bodyWeightKg);
+  if (effectiveKg === null) return null;
+  return (
+    <Text testID={testID} className="mr-3 font-body text-caption text-text-muted">
+      {`Effective load: ${formatWeight(effectiveKg, unit)} ${unit}`}
+    </Text>
+  );
+}
+
+/**
  * One Exercise of the Session: its Set Prescription, the Set Logs recorded so far, and the entry for
  * the next set, which is pre-filled from the Progression Suggestion and goes back to it after each set is recorded, so each
  * Working set is one tap; without a suggestion it keeps its load and amount so a repeat set is one tap. Its RIR is kept, and its
@@ -78,6 +106,7 @@ function SessionExerciseCard({
   details,
   profile,
   unit,
+  bodyWeightKg,
   showRest,
   draft,
   onDraft,
@@ -90,6 +119,8 @@ function SessionExerciseCard({
   /** The active Gym Profile; null when none is active. */
   profile: GymProfile | null;
   unit: WeightUnit;
+  /** The body weight on the Session's day; null before the first Weigh-in. */
+  bodyWeightKg: number | null;
   showRest: boolean;
   /** The entry as typed so far; absent until the user types, when it starts from the suggestion. */
   draft?: SetDraft;
@@ -164,6 +195,7 @@ function SessionExerciseCard({
           <Text testID="set-log" className="mr-3 text-base">
             {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
           </Text>
+          <EffectiveLoad testID="effective-load" loadType={exercise.loadType} loadKg={log.loadKg} bodyWeightKg={bodyWeightKg} unit={unit} />
           {previous && isHardSet(log) && (
             <Text testID="previous-set" className="text-sm text-gray-600">
               {previousSetText(previousHardSets[hardIndex(i)], unit)}
@@ -209,6 +241,13 @@ function SessionExerciseCard({
         problems={problems}
         onChange={edit}
       />
+      <EffectiveLoad
+        testID="entry-effective-load"
+        loadType={exercise.loadType}
+        loadKg={entry.loadKg}
+        bodyWeightKg={bodyWeightKg}
+        unit={unit}
+      />
       <Action
         label="Record set"
         name={name}
@@ -237,7 +276,15 @@ function SessionExerciseCard({
 }
 
 /** An Exercise skipped or swapped away: kept in the Session with the sets already recorded on it. */
-function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
+function NotPerformedExercise({
+  exercise,
+  unit,
+  bodyWeightKg,
+}: {
+  exercise: SessionExercise;
+  unit: WeightUnit;
+  bodyWeightKg: number | null;
+}) {
   return (
     <View className="border-b border-gray-200 py-2">
       <Text className="text-sm text-gray-600">{NOT_PERFORMED_LABEL[exercise.status as keyof typeof NOT_PERFORMED_LABEL]}</Text>
@@ -245,9 +292,12 @@ function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; u
         {nameOf(exercise)}
       </Text>
       {exercise.setLogs.map((log, i) => (
-        <Text key={log.id} testID="not-performed-set-log" className="text-base">
-          {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
-        </Text>
+        <View key={log.id} className="flex-row flex-wrap items-baseline">
+          <Text testID="not-performed-set-log" className="mr-3 text-base">
+            {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+          </Text>
+          <EffectiveLoad testID="effective-load" loadType={exercise.loadType} loadKg={log.loadKg} bodyWeightKg={bodyWeightKg} unit={unit} />
+        </View>
       ))}
     </View>
   );
@@ -362,8 +412,16 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   }, [timer.status, api, sessionId]);
   // Each Exercise's next-set entry, by Session Exercise, so it outlives the card being drawn somewhere else.
   const [drafts, setDrafts] = useState<Record<string, SetDraft>>({});
-  // The Exercise picker is its own screen; coming back from it shows the Exercise it added.
-  useFocusEffect(useCallback(() => setSession(api.getSession(sessionId)!), [api, sessionId]));
+  // Bodyweight and assisted sets are measured with the body weight of the Session's day, as in its Session Report.
+  const [bodyWeightKg, setBodyWeightKg] = useState(() => api.getBodyWeightKg(session.startedAt));
+  // The Exercise picker is its own screen; coming back from it shows the Exercise it added. A Weigh-in recorded meanwhile counts.
+  useFocusEffect(
+    useCallback(() => {
+      const current = api.getSession(sessionId)!;
+      setSession(current);
+      setBodyWeightKg(api.getBodyWeightKg(current.startedAt));
+    }, [api, sessionId]),
+  );
 
   const profile = api.getActiveGymProfile();
   const unfinished = session.endedAt === null;
@@ -385,6 +443,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         details={api.getExercise(exercise.exerciseId)}
         profile={profile}
         unit={unit}
+        bodyWeightKg={bodyWeightKg}
         showRest={restAppliesAfter(active, exercise.id)}
         draft={drafts[exercise.id]}
         onDraft={(changes) =>
@@ -469,7 +528,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
           ),
         )}
         {notPerformed.map((e) => (
-          <NotPerformedExercise key={e.id} exercise={e} unit={unit} />
+          <NotPerformedExercise key={e.id} exercise={e} unit={unit} bodyWeightKg={bodyWeightKg} />
         ))}
         {session.cardioLogs.map((log) => (
           <Text key={log.id} testID="cardio-log" className="border-b border-gray-200 py-3 text-base">

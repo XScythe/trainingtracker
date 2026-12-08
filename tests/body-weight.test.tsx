@@ -82,7 +82,9 @@ describe("recording a Weigh-in from home", () => {
     await openAt(api);
     await press("Record Weigh-in");
     expect(screen.getByLabelText("Date (year-month-day)")).toHaveDisplayValue("2026-03-20");
-    expect(screen.getByLabelText("Weight (kg)").props.autoFocus).toBe(true);
+    // That the keyboard is already on the weight field only a device can show: `.maestro/weigh-in.yaml` types without tapping it.
+    expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("");
+    expect(screen.getByRole("button", { name: "Save Weigh-in" })).toBeDisabled();
     await type("Weight (kg)", "80.4");
     await press("Save Weigh-in");
     expect(api.listWeighIns()).toMatchObject([{ weightKg: 80.4, recordedAt: NOW }]);
@@ -174,6 +176,34 @@ describe("body weight screen", () => {
     expect(screen.getByLabelText("Body weight chart: 3 Weigh-ins from 10 Mar 2026 to 12 Mar 2026, with Trend Weight")).toBeTruthy();
   });
 
+  it("puts the Trend Weight of Weigh-ins saved for the same time on the one saved later", async () => {
+    const api = setup();
+    api.addWeighIn({ weightKg: 80, recordedAt: at(12) });
+    api.addWeighIn({ weightKg: 81, recordedAt: at(12) });
+    await openAt(api, "/body-weight");
+    expectChart(["2026-03-12: Weigh-in 80, trend none", "2026-03-12: Weigh-in 81, trend 81"]);
+    expect(screen.getByLabelText("Trend Weight 81 kg")).toBeTruthy();
+  });
+
+  it.each([
+    ["one day", [12, 12], "Dots: Weigh-ins (kg). Ring: Trend Weight."],
+    ["several days", [11, 12], "Dots: Weigh-ins (kg). Line: Trend Weight."],
+  ])("says how the Trend Weight is drawn for Weigh-ins of %s", async (_name, days, caption) => {
+    const api = setup();
+    for (const day of days) api.addWeighIn({ weightKg: 80, recordedAt: at(day) });
+    await openAt(api, "/body-weight");
+    expect(screen.getByText(caption)).toBeTruthy();
+  });
+
+  it("opens a Weigh-in with what was saved, ready to be saved again", async () => {
+    const api = setup();
+    const added = api.addWeighIn({ weightKg: 80, recordedAt: at(10) });
+    await openAt(api, `/weigh-ins/${added.id}`);
+    expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("80");
+    expect(screen.getByLabelText("Date (year-month-day)")).toHaveDisplayValue("2026-03-10");
+    expect(screen.getByRole("button", { name: "Save Weigh-in" })).toBeEnabled();
+  });
+
   it("shows the Trend Weight and its weekly change in the user's unit", async () => {
     const api = setup("lb");
     api.addWeighIn({ weightKg: displayToKg(180, "lb"), recordedAt: at(1) });
@@ -263,6 +293,14 @@ describe("onboarding's first Weigh-in", () => {
     await press("Skip");
     expect(screen.getByText("Home")).toBeTruthy();
     expect(api.listWeighIns()).toEqual([]);
+  });
+
+  it("starts empty and dated today, with nothing to save until a weight is typed", async () => {
+    await onboard(setup());
+    expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("");
+    expect(screen.getByLabelText("Date (year-month-day)")).toHaveDisplayValue("2026-03-20");
+    expect(screen.getByRole("button", { name: "Save Weigh-in" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
   });
 
   it("records the Weigh-in entered, in the user's unit, and goes on", async () => {

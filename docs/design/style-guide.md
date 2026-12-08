@@ -85,7 +85,7 @@ One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primiti
 
 ## Charts
 
-victory-native charts, in token colors from `colors`: the smoothed or derived series is a line in `info`, the raw measurements are dots in `text-muted`, grid lines are `border` and axis labels `text-muted` in Inter at caption size. Sit a chart in a `Card` with a caption saying what the dots and the line are. The canvas says nothing to a screen reader, so the box around it is `accessible` and describes what is charted. `src/components/WeightChart.tsx` is the example.
+victory-native charts, in token colors from `colors`: the smoothed or derived series is a line in `info` (while it has a single point, a ring in `info` around that day's dot), the raw measurements are dots in `text-muted`, grid lines are `border` and axis labels `text-muted` in Inter at caption size. Sit a chart in a `Card` with a caption saying what the dots and the line (or ring) are. The canvas says nothing to a screen reader, so the box around it is `accessible` and describes what is charted. `src/components/WeightChart.tsx` is the example.
 
 ## Primitives
 
