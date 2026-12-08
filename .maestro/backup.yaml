@@ -1,0 +1,21 @@
+appId: app.trainingtracker
+---
+# Export a Backup, as far as Android's "save as" picker with the suggested file name.
+- runFlow: subflows/start.yaml
+- scrollUntilVisible:
+    element: "Settings.*"
+- tapOn: "Settings.*"
+- extendedWaitUntil:
+    visible:
+      id: "default-rest"
+    timeout: 15000
+- tapOn: "Backup and export.*"
+- extendedWaitUntil:
+    visible: "Export Backup"
+    timeout: 15000
+- takeScreenshot: backup-and-export
+- tapOn: "Export Backup"
+- extendedWaitUntil:
+    visible: "trainingtracker-backup-.*\\.json"
+    timeout: 30000
+- takeScreenshot: backup-file-picker

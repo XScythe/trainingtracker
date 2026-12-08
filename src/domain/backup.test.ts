@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { BACKUP_VERSION, parseBackup, serializeBackup } from "./backup";
+import v0 from "./fixtures/synthetic-backup-v0.json";
+import v1 from "./fixtures/synthetic-backup-v1.json";
+
+const text = (document: unknown) => JSON.stringify(document);
+/** The version 1 fixture with one change, to damage it. */
+const damaged = (change: (copy: Record<string, any>) => void) => {
+  const copy = structuredClone(v1) as Record<string, any>;
+  change(copy);
+  return text(copy);
+};
+
+describe("serialise and parse", () => {
+  it("reads a version 1 Backup as written", () => {
+    expect(parseBackup(text(v1))).toEqual(v1);
+  });
+
+  it("writes a Backup that reads back the same", () => {
+    const backup = parseBackup(text(v1));
+    expect(parseBackup(serializeBackup(backup))).toEqual(backup);
+    expect(JSON.parse(serializeBackup(backup))).toEqual(v1);
+  });
+
+  it("is at version 1", () => {
+    expect(BACKUP_VERSION).toBe(1);
+  });
+});
+
+describe("older format versions", () => {
+  it("migrates the version 0 fixture, filling what that version did not record", () => {
+    const backup = parseBackup(text(v0));
+    expect(backup.backupVersion).toBe(1);
+    expect(backup.exportedAt).toBe(v0.exportedAt);
+    expect(backup.tables.settings).toEqual([{ id: 1, weightUnit: "lb", defaultRestSeconds: null }]);
+    expect(backup.tables.sessions).toEqual([{ ...v0.tables.sessions[0], restEndsAt: null }]);
+    expect(backup.tables.sessionExercises).toEqual([{ ...v0.tables.sessionExercises[0], unilateral: null }]);
+    expect(backup.tables.setLogs).toEqual([{ ...v0.tables.setLogs[0], side: null }]);
+    expect(backup.tables.cardioLogs).toEqual([]);
+    expect(backup.photos).toEqual([]);
+  });
+
+  // Every version before the current one needs a frozen fixture here; a version bump adds its predecessor's.
+  const fixtures: Record<number, unknown> = { 0: v0, 1: v1 };
+  it.each(Array.from({ length: BACKUP_VERSION + 1 }, (_, version) => version))("reads format version %i", (version) => {
+    expect(fixtures[version]).toMatchObject({ backupVersion: version });
+    expect(parseBackup(text(fixtures[version])).backupVersion).toBe(BACKUP_VERSION);
+  });
+});
+
+describe("files it will not restore", () => {
+  it("rejects a Backup from a newer version of the app, saying what to do", () => {
+    expect(() => parseBackup(text({ ...v1, backupVersion: 2 }))).toThrow(
+      "This Backup is format version 2, and this app reads up to version 1. Update TrainingTracker, then restore it.",
+    );
+  });
+
+  it.each([
+    ["text that is not JSON", "Date,Set\n1,2"],
+    ["JSON that is not an object", "[1, 2]"],
+    ["an object without a format version", text({ tables: {} })],
+    ["a negative format version", text({ ...v1, backupVersion: -1 })],
+    ["a fractional format version", text({ ...v1, backupVersion: 0.5 })],
+  ])("rejects %s as not a Backup", (_what, content) => {
+    expect(() => parseBackup(content)).toThrow("This file is not a TrainingTracker Backup.");
+  });
+
+  it.each<[string, (copy: Record<string, any>) => void, string]>([
+    ["a missing table", (b) => delete b.tables.setLogs, "setLogs is missing"],
+    ["a row that is not an object", (b) => (b.tables.programs = [7]), "programs row 1 is not a record"],
+    ["a missing value", (b) => delete b.tables.setLogs[0].amount, "setLogs row 1 has no valid amount"],
+    ["a value of the wrong type", (b) => (b.tables.setLogs[0].amount = "10"), "setLogs row 1 has no valid amount"],
+    ["a fraction where a whole number belongs", (b) => (b.tables.sessions[0].startedAt = 1.5), "sessions row 1 has no valid startedAt"],
+    ["a null that is not allowed", (b) => (b.tables.programs[0].name = null), "programs row 1 has no valid name"],
+    ["a flag that is not true or false", (b) => (b.tables.programs[0].active = 1), "programs row 1 has no valid active"],
+    ["a list that is not one", (b) => (b.tables.gymProfiles[0].equipment = "barbell"), "gymProfiles row 1 has no valid equipment"],
+    ["no export time", (b) => delete b.exportedAt, "it has no export time"],
+    ["no tables", (b) => delete b.tables, "it has no tables"],
+    ["no photo list", (b) => delete b.photos, "it has no photo list"],
+    ["a photo without its content", (b) => delete b.photos[0].base64, "photo 1 is incomplete"],
+    ["a photo name that leaves the photo folder", (b) => (b.photos[0].fileName = "../evil.jpg"), "photo 1 is incomplete"],
+    ["a photo name that is a folder", (b) => (b.photos[0].fileName = ".."), "photo 1 is incomplete"],
+  ])("rejects %s as damaged", (_what, change, problem) => {
+    expect(() => parseBackup(damaged(change))).toThrow(`This Backup is damaged: ${problem}.`);
+  });
+
+  it("rejects an older Backup that lacks a table, rather than migrating it", () => {
+    const copy = structuredClone(v0) as { tables: Record<string, unknown> };
+    delete copy.tables.setLogs;
+    expect(() => parseBackup(text(copy))).toThrow("This Backup is damaged: setLogs is missing.");
+  });
+
+  it("throws a BackupError, so a screen can tell it from a bug", () => {
+    expect(() => parseBackup("nonsense")).toThrow(expect.objectContaining({ name: "BackupError" }));
+  });
+});

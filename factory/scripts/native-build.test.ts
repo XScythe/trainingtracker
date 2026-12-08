@@ -7,11 +7,8 @@ import { dependenciesChanged, nativeConfigFiles } from "../../scripts/native-bui
 
 describe("native build trigger", () => {
   test("flags native config files only", () => {
-    expect(nativeConfigFiles(["app.json", "android/build.gradle", "plugins/x.js", "src/a.ts", "README.md"])).toEqual([
-      "app.json",
-      "android/build.gradle",
-      "plugins/x.js",
-    ]);
+    const files = ["app.json", "android/build.gradle", "plugins/x.js", "modules/m/android/M.kt", "src/a.ts", "README.md"];
+    expect(nativeConfigFiles(files)).toEqual(["app.json", "android/build.gradle", "plugins/x.js", "modules/m/android/M.kt"]);
     expect(nativeConfigFiles(["src/a.ts"])).toEqual([]);
   });
 

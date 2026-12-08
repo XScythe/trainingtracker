@@ -4,7 +4,10 @@ import os from "node:os";
 import path from "node:path";
 
 export const nativeConfigFiles = (files: string[]): string[] =>
-  files.filter((f) => f === "app.json" || f.startsWith("app.config.") || f.startsWith("android/") || f.startsWith("plugins/"));
+  files.filter(
+    (f) =>
+      f === "app.json" || f.startsWith("app.config.") || f.startsWith("android/") || f.startsWith("plugins/") || f.startsWith("modules/"),
+  );
 
 const sameEntries = (a: unknown, b: unknown): boolean => {
   const entries = (map: unknown) => Object.entries((map && typeof map === "object" ? map : {}) as Record<string, unknown>);

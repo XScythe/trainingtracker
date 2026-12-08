@@ -1,0 +1,45 @@
+import { File, FileMode } from "expo-file-system";
+import { createDocument } from "../../modules/create-document";
+import type { PhotoFiles } from "../data/backup";
+import { exercisePhotoFolder } from "./exercisePhoto";
+
+/**
+ * Writes `text` to a file the user places and names, through Android's "save as" (the Storage Access Framework), so it
+ * can go to the phone or to Drive; false when they back out. The folder picker would not do: Drive offers no folders.
+ */
+export async function saveToChosenFile(suggestedName: string, mimeType: string, text: string): Promise<boolean> {
+  const uri = await createDocument(suggestedName, mimeType);
+  if (uri === null) return false;
+  // Truncated, so choosing an existing, longer file leaves nothing of it behind.
+  const handle = new File(uri).open(FileMode.Truncate);
+  try {
+    await handle.writeBytes(new TextEncoder().encode(text));
+  } finally {
+    handle.close();
+  }
+  return true;
+}
+
+/** The text of a file the user picks; null when they back out. Any type is offered: not every app marks JSON as such. */
+export async function readChosenFile(): Promise<string | null> {
+  const picked = await File.pickFileAsync({});
+  return picked.canceled ? null : picked.result.text();
+}
+
+export const devicePhotoFiles: PhotoFiles = {
+  async read(uri) {
+    const file = new File(uri);
+    return file.exists ? { fileName: file.name, base64: await file.base64() } : null;
+  },
+  async write(fileName, base64) {
+    const folder = exercisePhotoFolder();
+    folder.create({ intermediates: true, idempotent: true });
+    const file = new File(folder, fileName);
+    await file.write(base64, { encoding: "base64" });
+    return file.uri;
+  },
+  remove(fileName) {
+    const file = new File(exercisePhotoFolder(), fileName);
+    if (file.exists) file.delete();
+  },
+};
