@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GRACE_MS, liveImplementerThreads, liveRuns, orphanThreads, threadIdsIn, unrepresented, type ThreadRow } from "./live-implementers";
+import {
+  deferredThreads,
+  GRACE_MS,
+  liveImplementerThreads,
+  liveRuns,
+  orphanThreads,
+  threadIdsIn,
+  unrepresented,
+  type ThreadRow,
+} from "./live-implementers";
 
 const id = (n: number) => `workflow:${String(n).padStart(64, "0")}`;
 const now = Date.parse("2026-12-06T14:00:00Z");
@@ -35,6 +44,20 @@ describe("orphanThreads", () => {
       thread(5, { title: "other: step" }),
     ];
     expect(orphanThreads(threads, new Set(), now)).toEqual([]);
+  });
+});
+
+describe("deferredThreads", () => {
+  const born = (ago: number) => new Date(now - ago).toISOString();
+  test("a live factory thread no run owns is deferred up to and at the end of its grace period, then an orphan", () => {
+    const threads = [thread(1, { createdAt: born(0) }), thread(2, { createdAt: born(GRACE_MS) }), thread(3)];
+    expect(deferredThreads(threads, new Set(), now).map((t) => t.threadId)).toEqual([id(1), id(2)]);
+    expect(orphanThreads(threads, new Set(), now).map((t) => t.threadId)).toEqual([id(3)]);
+  });
+  test("an owned, ended or person's thread is not deferred, however young", () => {
+    const young = { createdAt: born(0) };
+    const threads = [thread(1, young), thread(2, { ...young, status: "completed" }), thread(3, { ...young, createdBy: "user" })];
+    expect(deferredThreads(threads, new Set([id(1)]), now)).toEqual([]);
   });
 });
 
@@ -156,6 +179,8 @@ const alive = (pidFile: string) => {
 };
 
 type Out = {
+  deferred: { threadId: string }[];
+  settled: boolean;
   live: number | null;
   unrepresented: number | null;
   reaped: { threadId: string }[];
@@ -345,6 +370,38 @@ describe("the command gives no census when a required listing is unavailable", (
     });
     expect(out).toMatchObject({ live: 1, reaped: [] });
     expect(alive(pid)).toBe(true);
+  });
+});
+
+describe("the command says whether it settled everything", () => {
+  const ended = { status: "interrupted", worktreePath: null };
+  const live = { status: "running", worktreePath: null };
+  const run = { runId: "r1", workflow: "tt-implement", status: "running" };
+
+  test("an empty census is settled", async () => {
+    expect(await command({})).toMatchObject({ live: 0, deferred: [], settled: true });
+  });
+  test("every orphan confirmed stopped is settled, as is a thread a live run owns", async () => {
+    expect(await command({ threadList: [real(1)], details: { [id(1)]: ended } })).toMatchObject({ settled: true });
+    const owned = await command({ threadList: [real(1)], workflowList: [run], shows: { r1: `{"threadId":"${id(1)}"}` } });
+    expect(owned).toMatchObject({ settled: true });
+  });
+  test.each(["threadList", "workflowList"] as const)("an unavailable %s is not settled", async (listing) => {
+    expect(await command({ [listing]: "fail" })).toMatchObject({ live: null, settled: false });
+  });
+  test.each(["fail", "garbage", "", '{"steps":['])("a live run whose detail is %j is not settled and reaps nothing", async (show) => {
+    const out = await command({ threadList: [real(1)], workflowList: [run], shows: { r1: show }, details: { [id(1)]: ended } });
+    expect(out).toMatchObject({ reaped: [], settled: false });
+  });
+  test("an orphan not confirmed stopped is not settled, even next to one that was", async () => {
+    const out = await command({ threadList: [real(1), real(2)], details: { [id(1)]: ended, [id(2)]: live } });
+    expect(ids(out.reaped)).toEqual([id(1)]);
+    expect(out.settled).toBe(false);
+  });
+  test("a young unowned thread of any factory workflow is listed as deferred and is not settled", async () => {
+    const out = await command({ threadList: [thread(1, { createdAt: new Date().toISOString(), title: "tt-review: rework-1" })] });
+    expect(ids(out.deferred)).toEqual([id(1)]);
+    expect(out.settled).toBe(false);
   });
 });
 

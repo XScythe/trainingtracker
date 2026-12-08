@@ -175,7 +175,7 @@ describe("the implementer's brief", () => {
 
 describe("tt-implement v2 keeps the behaviour its journaled runs were made with", () => {
   test("is still registered next to v3", async () => {
-    expect(await versionsOf("tt-implement")).toEqual([3, 2, 1]);
+    expect(await versionsOf("tt-implement")).toEqual([4, 3, 2, 1]);
   });
   test("a failure is the implementer's whatever any thread says, and branch: null is an escalation", async () => {
     t3.thread(own());

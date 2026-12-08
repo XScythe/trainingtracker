@@ -1,12 +1,14 @@
-// A synthetic T3 for tests of the usage-limit recorder: a `t3` on PATH that lists and shows threads and keeps the
-// workflow store, and a state database holding each message's stored time (the columns usage-limit.ts reads). The real
-// usage-limit.ts runs against it as its own process, at whatever clock the test gives it.
+// A synthetic T3 for tests of the factory's sweeps: a `t3` on PATH that lists and shows threads and workflow runs and
+// keeps the workflow store, and a state database holding each message's stored time (the columns usage-limit.ts reads).
+// The real usage-limit.ts and live-implementers.ts run against it, each as its own process, at whatever clock the test
+// gives it. No thread has a worktree, so a census here never signals a process.
 import { Database } from "bun:sqlite";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const SCRIPT = join(import.meta.dir, "usage-limit.ts");
+const CENSUS = join(import.meta.dir, "live-implementers.ts");
 export const NOTICE = "You've hit your 5-hour limit · resets 1:50pm (Europe/Berlin)";
 const RATE_LIMIT = "Claude API rate limit reached. Try again later.";
 
@@ -27,7 +29,20 @@ export type FakeThread = {
   at: number;
   /** The thread's last update, which T3 moves on after the notice; defaults to `at`. */
   updatedAt?: number;
+  /** When T3 created the thread; defaults to `at`. */
+  createdAt?: number;
+  /** The listing still says live, but `thread show` reports the turn ended: a census confirms such an orphan stopped. */
+  stops?: boolean;
 };
+export type FakeRun = {
+  runId: string;
+  workflow: string;
+  status: string;
+  /** What `workflow show` prints; "fail" makes it fail. Defaults to a run that names no thread. */
+  show?: string;
+};
+/** The `t3` commands a test can break. */
+export type T3Command = "thread list" | "thread show" | "workflow list" | "workflow show" | "workflow store set";
 
 export const threadId = (id: string) => `workflow:${id.repeat(64)}`;
 const runId = (id: string, ordinal: number) => `run:${id}:${ordinal}`;
@@ -40,9 +55,14 @@ export function limitWorld() {
     join(dir, "t3"),
     `#!/bin/sh
 d='${dir}'
+for broken in "$1 $2" "$1 $2 $3"; do
+  if [ -e "$d/broken-$broken" ]; then echo "t3 $broken: broken" >&2; exit 1; fi
+done
 case "$1 $2 $3" in
   "thread list "*) cat "$d/list.json" ;;
   "thread show "*) cat "$d/show-$3.json" ;;
+  "workflow list "*) cat "$d/runs.json" ;;
+  "workflow show "*) cat "$d/run-$3.json" ;;
   "workflow store list") cat "$d/store.json" ;;
   "workflow store set") echo "$5" >> "$d/sets"; printf '[{"key":"%s","value":%s}]' "$4" "$5" > "$d/store.json" ;;
   *) echo "unexpected t3 $*" >&2; exit 2 ;;
@@ -51,6 +71,7 @@ esac
     { mode: 0o755 },
   );
   writeFileSync(join(dir, "list.json"), "[]");
+  writeFileSync(join(dir, "runs.json"), "[]");
   writeFileSync(join(dir, "store.json"), "[]");
   writeFileSync(join(dir, "sets"), "");
   const database = join(dir, "userdata", "statev2.sqlite");
@@ -60,6 +81,24 @@ esac
   );
   const rows: Record<string, unknown>[] = [];
   let messages = 0;
+  const env = (now: number) => ({
+    ...process.env,
+    HOME: dir,
+    PATH: `${dir}:${process.env.PATH}`,
+    T3CODE_HOME: dir,
+    FAKE_NOW: String(now),
+  });
+  const run = (now: number, script: string, args: string[]) => {
+    const result = Bun.spawnSync([process.execPath, "--preload", join(dir, "clock.js"), script, ...args], {
+      env: env(now),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const out = result.stdout.toString().trim();
+    const err = result.stderr.toString();
+    if (result.exitCode !== 0) throw new Error(`${script} exited ${result.exitCode}: ${err}`);
+    return { out, err };
+  };
 
   return {
     /** Adds a thread, or replaces what T3 says about one already added. */
@@ -75,6 +114,7 @@ esac
         providerInstanceId: thread.provider ?? "claudeAgent",
         latestRunId: runId(thread.id, latest),
         updatedAt: new Date(thread.updatedAt ?? thread.at).toISOString(),
+        createdAt: new Date(thread.createdAt ?? thread.at).toISOString(),
       };
       db.query("delete from orchestration_v2_projection_messages where thread_id = ?").run(id);
       for (const message of said) {
@@ -94,7 +134,7 @@ esac
       writeFileSync(
         join(dir, `show-${id}.json`),
         JSON.stringify({
-          thread: row,
+          thread: thread.stops ? { ...row, status: "interrupted" } : row,
           error: thread.error === undefined ? RATE_LIMIT : thread.error,
           messages: said.map((m) => ({ role: m.role, runId: runId(thread.id, m.run ?? 1), text: m.text })),
         }),
@@ -112,21 +152,37 @@ esac
     sets(): number[] {
       return readFileSync(join(dir, "sets"), "utf8").split("\n").filter(Boolean).map(Number);
     },
+    /** The workflow runs T3 lists. */
+    runs(list: FakeRun[]): void {
+      writeFileSync(join(dir, "runs.json"), JSON.stringify(list.map(({ show: _show, ...row }) => row)));
+      for (const entry of list) {
+        rmSync(join(dir, `broken-workflow show ${entry.runId}`), { force: true });
+        if (entry.show === "fail") writeFileSync(join(dir, `broken-workflow show ${entry.runId}`), "");
+        else writeFileSync(join(dir, `run-${entry.runId}.json`), entry.show ?? "{}");
+      }
+    },
+    /** Makes a `t3` command fail until it is mended. `what` may name one thread or run: "thread show <id>". */
+    breaks(what: T3Command | `${T3Command} ${string}`): void {
+      writeFileSync(join(dir, `broken-${what}`), "");
+    },
+    mends(what: T3Command | `${T3Command} ${string}`): void {
+      rmSync(join(dir, `broken-${what}`), { force: true });
+    },
     /** Takes T3's database away, as a version that moved or renamed it would. */
     loseDatabase(): void {
-      rmSync(database);
+      renameSync(database, `${database}.gone`);
+    },
+    findDatabase(): void {
+      renameSync(`${database}.gone`, database);
+    },
+    /** Runs live-implementers.ts while the clock reads `now`. */
+    census(now: number): { out: string; err: string } {
+      return run(now, CENSUS, []);
     },
     /** Runs usage-limit.ts with `args` while the clock reads `now`. */
-    record(now: number, ...args: string[]): { until: number | null; out: string; err: string } {
-      const result = Bun.spawnSync([process.execPath, "--preload", join(dir, "clock.js"), SCRIPT, ...args], {
-        env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, T3CODE_HOME: dir, FAKE_NOW: String(now) },
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const out = result.stdout.toString().trim();
-      const err = result.stderr.toString();
-      if (result.exitCode !== 0) throw new Error(`usage-limit.ts exited ${result.exitCode}: ${err}`);
-      return { until: (JSON.parse(out) as { until: number | null }).until, out, err };
+    record(now: number, ...args: string[]): { until: number | null; settled?: boolean; out: string; err: string } {
+      const { out, err } = run(now, SCRIPT, args);
+      return { ...(JSON.parse(out) as { until: number | null; settled?: boolean }), out, err };
     },
     dispose(): void {
       db.close();
