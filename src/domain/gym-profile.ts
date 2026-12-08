@@ -1,4 +1,4 @@
-import { kgToDisplay, type WeightUnit } from "./units";
+import { kgToDisplay, readsAsTyped, type WeightUnit } from "./units";
 
 export interface PlatePair {
   weightKg: number;
@@ -163,7 +163,10 @@ export function achievableLoads(profile: GymProfileSettings): AchievableLoads {
   };
 }
 
-/** The smallest load increase the profile allows above `loadKg`, or null when none. */
+/**
+ * The smallest load increase the profile allows above `loadKg`, or null when none. A load that reads as `loadKg` was typed
+ * is no increase: 49.6 lb typed for 22.5 kg of plates is not raised to 22.5 kg.
+ */
 export function nextLoadAbove(profile: GymProfileSettings, loadKg: number, kind: keyof AchievableLoads): number | null {
-  return achievableLoadsOf(profile, kind).find((l) => l > loadKg + EPSILON) ?? null;
+  return achievableLoadsOf(profile, kind).find((l) => l > loadKg + EPSILON && !readsAsTyped(loadKg, l)) ?? null;
 }

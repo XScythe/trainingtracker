@@ -1,6 +1,7 @@
 import type { EquipmentCategory, LoadType } from "./exercise-enrichment";
 import { EQUIPMENT_CATEGORY_TAGS, requiredEquipmentOf, supportsExercise } from "./exercise-metadata";
 import { achievableLoadsOf, type AchievableLoads, type GymProfileSettings } from "./gym-profile";
+import { readsAsTyped } from "./units";
 
 export interface WarmUpSet {
   loadKg: number;
@@ -47,7 +48,8 @@ function nearest(loads: readonly number[], target: number): number {
  * Warm-up sets ramping to `workingKg`, the first working load of an external-weight Exercise: for a
  * barbell the empty bar × 10, then about 50% × 5, 70% × 3 and 85% × 1, each rounded to a load the Gym
  * Profile can make (dumbbells and machines skip the bar). A step that rounds to the step before it, or
- * to the working load or above, is left out, all compared as the same normalised kg. Bodyweight, assisted,
+ * to the working load or above, is left out, all compared as the same normalised kg; so is a step that reads
+ * as the working load was typed. Bodyweight, assisted,
  * time-held and distance Exercises, Exercises the Gym Profile lacks any required Equipment for, and
  * Equipment the Gym Profile can't load, get none.
  */
@@ -64,7 +66,8 @@ export function warmUpSets(profile: GymProfileSettings, exercise: WarmUpExercise
   const ramp: WarmUpSet[] = [];
   for (const step of steps) {
     const previous = ramp.at(-1)?.loadKg ?? 0;
-    if (step.loadKg > previous + SAME_KG && step.loadKg < working - SAME_KG) ramp.push(step);
+    const belowWorking = step.loadKg < working - SAME_KG && !readsAsTyped(workingKg, step.loadKg);
+    if (step.loadKg > previous + SAME_KG && belowWorking) ramp.push(step);
   }
   return ramp;
 }
