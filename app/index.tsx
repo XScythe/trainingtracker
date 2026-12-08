@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { Action } from "../src/components/Action";
 import { useAppData } from "../src/components/AppDataProvider";
+import { cancelRestEnd } from "../src/notifications/rest-notification";
 
 /** @public Consumed by expo-router. */
 export default function HomeScreen() {
@@ -38,6 +39,7 @@ export default function HomeScreen() {
                   name={unfinished.title}
                   onPress={() => {
                     api.discardSession(unfinished.id);
+                    void cancelRestEnd();
                     refresh();
                   }}
                 />
@@ -79,7 +81,10 @@ export default function HomeScreen() {
           <Action label="Start freestyle" onPress={() => router.push("/sessions/start")} />
         </View>
       )}
-      <Link href="/programs" className="mt-6 text-lg text-blue-700">
+      <Link href="/history" className="mt-6 text-lg text-blue-700">
+        History
+      </Link>
+      <Link href="/programs" className="mt-4 text-lg text-blue-700">
         Programs
       </Link>
       <Link href="/exercises" className="mt-4 text-lg text-blue-700">
@@ -87,6 +92,9 @@ export default function HomeScreen() {
       </Link>
       <Link href="/gym-profiles" className="mt-4 text-lg text-blue-700">
         Gym Profiles
+      </Link>
+      <Link href="/settings" className="mt-4 text-lg text-blue-700">
+        Settings
       </Link>
     </View>
   );

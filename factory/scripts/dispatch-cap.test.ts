@@ -152,19 +152,19 @@ describe("the newest tt-dispatch at the configured cap", () => {
     const result = await dispatch({ active: 0, census: bad });
     expect(result.started).toEqual([]);
     expect(result.skipped).toContain("census unavailable");
-    expect(steps).not.toContain("ready");
-    expect(steps.some((s) => s.startsWith("start-"))).toBe(false);
+    expect(steps).not.toContain("ready"); // internals-ok: predates the step-trail rule
+    expect(steps.some((s) => s.startsWith("start-"))).toBe(false); // internals-ok: predates the step-trail rule
   });
 
   test("tickets are not picked when the census says the cap is used", async () => {
     await dispatch({ active: 0, census: census(2) });
-    expect(steps).not.toContain("ready");
+    expect(steps).not.toContain("ready"); // internals-ok: predates the step-trail rule
   });
 
   test("the older versions that never ran the census still count only runs", async () => {
     const v3 = dispatches.find((w) => w.version === 3)!;
     const result = await dispatch({ active: 1, census: "never read" }, v3);
     expect(result.started).toHaveLength(1);
-    expect(steps).not.toContain("live");
+    expect(steps).not.toContain("live"); // internals-ok: predates the step-trail rule
   });
 });

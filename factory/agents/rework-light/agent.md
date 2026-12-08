@@ -28,4 +28,17 @@ When `drizzle/` conflicts (two branches took the same migration number), never h
 
 Do the work yourself: start no subagents (the workflow reads your result when your turn ends).
 
-When a finding is wrong or needs a human decision, reply on the PR explaining why instead of changing code, and submit it as disputed.
+When a finding is wrong or needs a human decision, do not change code for it: fix the other findings, then post one PR comment that a reader who has not seen the review can decide from, and submit the result as disputed. In the comment, one section per disputed finding:
+
+```markdown
+<!-- factory:dispute round={{round}} -->
+
+### Disputed: <the finding, in a few words>
+
+- **The finding asks:** <what the reviewer wants changed, in your own words>
+- **Why I dispute it:** <the concrete reason, with evidence: file:line, a command and its output, a test, a doc or ADR>
+- **If you accept the dispute:** <what stays as it is, and what that means for the app or the factory>
+- **To fix it anyway:** <what the change would be and what it costs or breaks>
+```
+
+End with a **Fixed this round** list naming the other findings. When the result asks for `disputes`, return each section's four parts there (`finding`, `why`, `ifAccepted`, `ifFixed`) and the comment's URL as `commentUrl`.

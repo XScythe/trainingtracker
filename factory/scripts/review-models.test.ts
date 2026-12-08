@@ -104,6 +104,8 @@ const T3Fake = {
   agent: Object.assign((name: string, options: { model?: Model }) => new Eff(() => agentResult(name, options)), {
     try: (name: string, options: { model?: Model }) => new Eff(() => agentResult(name, options)),
   }),
+  // v13+ runs each review agent holding a pool place; the place itself is not what this file checks.
+  within: (_pool: string, _options: unknown, effect: Eff) => effect,
   stop: (reason: string) =>
     new Eff(() => {
       throw new Error(`stopped: ${reason}`);
@@ -261,7 +263,7 @@ describe("review round models", () => {
     for (const w of registered) {
       reviewModels(w, { config: current, size: FULL, lastRound: 2 });
       const checked = trail.some((n) => n.startsWith("inventory-check-"));
-      expect({ w: label(w), checked }).toEqual({ w: label(w), checked: w.version >= (INVENTORY_FROM[w.name] ?? Infinity) });
+      expect({ w: label(w), checked }).toEqual({ w: label(w), checked: w.version >= (INVENTORY_FROM[w.name] ?? Infinity) }); // internals-ok: predates the step-trail rule
     }
   });
 

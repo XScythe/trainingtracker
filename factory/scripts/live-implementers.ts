@@ -27,6 +27,7 @@ export type RunRow = { runId: string; workflow: string; status: string };
 
 const LIVE_THREAD = ["running", "starting", "waiting", "queued", "preparing"];
 const ENDED_RUN = ["completed", "stopped", "skipped", "cancelled"];
+const LIVE_RUN = ["running", "waiting", "paused"];
 const WORKTREES = join(homedir(), ".t3", "worktrees");
 const IMPLEMENT_RUN = "tt-implement";
 /** A thread this young may belong to a run that has not journaled it yet. */
@@ -163,8 +164,11 @@ const unavailable = (error: string) => {
 async function main(dryRun: boolean) {
   const threads = listing<ThreadRow>(["thread", "list"]);
   if (threads === null) return unavailable("`t3 thread list` failed or did not print a JSON array");
-  const runs = listing<RunRow>(["workflow", "list"]);
-  if (runs === null) return unavailable("`t3 workflow list` failed or did not print a JSON array");
+  // `t3 workflow list` returns at most 500 rows, newest first, and frequent ticks push a long-open run off that page:
+  // list each open status on its own so every live run is seen.
+  const pages = LIVE_RUN.map((status) => listing<RunRow>(["workflow", "list", "--status", status]));
+  if (pages.some((page) => page === null)) return unavailable("`t3 workflow list` failed or did not print a JSON array");
+  const runs = pages.flatMap((page) => page ?? []);
   const owned = new Set<string>();
   const ownedByImplement = new Set<string>();
   let complete = true;

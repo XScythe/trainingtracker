@@ -16,6 +16,8 @@ export const settings = sqliteTable(
   {
     id: integer("id").primaryKey(),
     weightUnit: text("weight_unit", { enum: ["kg", "lb"] }),
+    /** The Rest Timer's rest for an Exercise without a Set Prescription, in seconds; null until changed. */
+    defaultRestSeconds: integer("default_rest_seconds"),
   },
   (t) => [check("settings_singleton", sql`${t.id} = 1`)],
 );
@@ -143,6 +145,8 @@ export const sessions = sqliteTable(
     startedAt: integer("started_at").notNull(),
     /** Epoch milliseconds; null while the Session is unfinished. */
     endedAt: integer("ended_at"),
+    /** Epoch milliseconds when the running Rest Timer's rest ends (or ended); null when it is idle. */
+    restEndsAt: integer("rest_ends_at"),
   },
   (t) => [
     index("sessions_started_at").on(t.startedAt),
