@@ -12,6 +12,7 @@ import m0007 from './0007_session_plan_changes.sql';
 import m0008 from './0008_load_types_cardio_logs.sql';
 import m0009 from './0009_rest_timer.sql';
 import m0010 from './0010_exercise_mappings.sql';
+import m0011 from './0011_lyfta_source_rows.sql';
 
   export default {
     journal,
@@ -26,7 +27,8 @@ m0006,
 m0007,
 m0008,
 m0009,
-m0010
+m0010,
+m0011
     }
   }
   

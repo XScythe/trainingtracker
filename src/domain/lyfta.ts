@@ -27,7 +27,12 @@ export interface LyftaRow {
 
 export interface LyftaSession {
   title: string;
-  /** Epoch milliseconds. */
+  /**
+   * The start time as the export writes it, e.g. "2024-03-08T07:15:00": a wall-clock time without a time zone, so it
+   * is the same wherever the file is read. With the title it tells one Session from another.
+   */
+  sourceStartedAt: string;
+  /** `sourceStartedAt` as a time on this device, in epoch milliseconds: what the app shows. */
   startedAt: number;
   /** Epoch milliseconds. */
   endedAt: number;
@@ -59,11 +64,16 @@ const positive = (number: number | null) => (number !== null && number > 0 ? num
 const SECONDS_PER_DAY = 86400;
 
 /**
- * An Excel serial date (days since 30 December 1899, with the time as the fraction) as epoch milliseconds. It holds a
- * wall-clock time without a time zone, so it is read as one on this device.
+ * The wall-clock time an Excel serial date (days since 30 December 1899, with the time as the fraction) holds, to the
+ * second. The result carries it in its UTC fields.
  */
-function epochOfSerial(serial: number): number {
-  const wall = new Date(Date.UTC(1899, 11, 30) + Math.round(serial * SECONDS_PER_DAY) * 1000);
+const wallClockOfSerial = (serial: number) => new Date(Date.UTC(1899, 11, 30) + Math.round(serial * SECONDS_PER_DAY) * 1000);
+
+/**
+ * A wall-clock time read as one on this device, in epoch milliseconds. Not one to one: a time the clocks skipped lands
+ * on a later one.
+ */
+function epochOfWallClock(wall: Date): number {
   return new Date(
     wall.getUTCFullYear(),
     wall.getUTCMonth(),
@@ -97,8 +107,8 @@ function rowOf(cell: (column: Column) => Cell): LyftaRow {
 }
 
 /**
- * The export's Sessions. Rows with the same start time and title are one Session. Throws a RangeError, with a message
- * for the user, for a file that is not a Lyfta export.
+ * The export's Sessions. Rows with the same start time, as the export writes it, and title are one Session. Throws a
+ * RangeError, with a message for the user, for a file that is not a Lyfta export.
  */
 export function parseLyftaExport(bytes: Uint8Array): LyftaExport {
   const [header = [], ...rows] = readFirstSheet(bytes);
@@ -119,15 +129,18 @@ export function parseLyftaExport(bytes: Uint8Array): LyftaExport {
       continue;
     }
     const title = textOf(cell("Title"));
-    const startedAt = epochOfSerial(date);
-    const key = `${startedAt}\n${title}`;
+    const wall = wallClockOfSerial(date);
+    const sourceStartedAt = wall.toISOString().slice(0, 19);
+    const key = `${sourceStartedAt}\n${title}`;
     let session = sessions.get(key);
     if (!session) {
       const duration = Math.round((positive(numberOf(cell("Duration"))) ?? 0) * SECONDS_PER_DAY);
-      session = { title, startedAt, endedAt: startedAt + duration * 1000, rows: [] };
+      const startedAt = epochOfWallClock(wall);
+      session = { title, sourceStartedAt, startedAt, endedAt: startedAt + duration * 1000, rows: [] };
       sessions.set(key, session);
     }
     session.rows.push(row);
   }
-  return { sessions: [...sessions.values()].sort((a, b) => a.startedAt - b.startedAt), skippedRows };
+  const oldestFirst = (a: LyftaSession, b: LyftaSession) => a.startedAt - b.startedAt || a.sourceStartedAt.localeCompare(b.sourceStartedAt);
+  return { sessions: [...sessions.values()].sort(oldestFirst), skippedRows };
 }

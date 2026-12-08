@@ -91,8 +91,8 @@ describe("planLyftaImport", () => {
     const { startedAt } = planned("Upper Day");
     const result = plan(fixture, {
       existing: [
-        { title: "Upper Day", startedAt },
-        { title: "Another title", startedAt: planned("Legs and Cardio").startedAt },
+        { title: "Upper Day", startedAt, sourceStartedAt: null },
+        { title: "Another title", startedAt: planned("Legs and Cardio").startedAt, sourceStartedAt: null },
       ],
     });
     expect(result.sessions.map((s) => s.title)).toEqual(["Legs and Cardio"]);
@@ -111,6 +111,30 @@ describe("planLyftaImport", () => {
       ["Hammer Curls", null, [10]],
       ["Barbell Squat", null, [40]],
     ]);
+  });
+
+  it("starts the Exercise again when a Cardio Log or a Superset's row came between its sets", () => {
+    const squat = (loadKg: number, superset?: number): LyftaFixtureRow => ({
+      Exercise: "Barbell Squat",
+      Weight: loadKg,
+      Reps: 5,
+      ...(superset !== undefined && { "Superset id": superset }),
+    });
+    const grouped = (sets: LyftaFixtureRow[]) =>
+      planSets(sets).sessions[0].exercises.map((e) => [e.exerciseId, e.setLogs.map((log) => log.loadKg)]);
+    const curl = { Exercise: "Hammer Curls", "Superset id": 1, Weight: 10, Reps: 10 };
+
+    expect(grouped([squat(50), { Exercise: "Walking, Treadmill", Time: lyftaTime(5, 0) }, squat(60)])).toEqual([
+      ["Barbell Squat", [50]],
+      ["Barbell Squat", [60]],
+    ]);
+    expect(grouped([curl, squat(50), curl, squat(60)])).toEqual([
+      ["Hammer Curls", [10, 10]],
+      ["Barbell Squat", [50]],
+      ["Barbell Squat", [60]],
+    ]);
+    // A row that records nothing comes between nothing.
+    expect(grouped([squat(50), { Exercise: "Walking, Treadmill", Distance: 1 }, squat(60)])).toEqual([["Barbell Squat", [50, 60]]]);
   });
 
   it("groups the rows sharing a Superset id into adjacent Exercises of one Superset", () => {
@@ -190,7 +214,9 @@ describe("planLyftaImport", () => {
 
   it("turns a cardio Exercise's rows into Cardio Logs, as moderate since the export records no intensity", () => {
     const legs = planned("Legs and Cardio");
-    expect(legs.cardioLogs).toEqual([{ exerciseId: "Walking, Treadmill", durationSeconds: 300, distanceKm: 0.4, intensity: "moderate" }]);
+    expect(legs.cardioLogs).toMatchObject([
+      { exerciseId: "Walking, Treadmill", durationSeconds: 300, distanceKm: 0.4, intensity: "moderate" },
+    ]);
     expect(legs.exercises.map((e) => e.exerciseId)).not.toContain("Walking, Treadmill");
     expect(plan().summary.warnings).toContain("Lyfta records no intensity: 1 Cardio Log was imported as moderate.");
   });
@@ -227,7 +253,7 @@ describe("planLyftaImport", () => {
   });
 
   it("warns only about what it imports", () => {
-    const everything = plan().sessions.map(({ title, startedAt }) => ({ title, startedAt }));
+    const everything = plan().sessions;
     expect(plan(fixture, { existing: everything }).summary).toEqual({ imported: 0, duplicates: 2, waitingForReview: 1, warnings: [] });
   });
 

@@ -4,6 +4,7 @@
  */
 import type { CardioLogInput } from "./cardio-log";
 import type { LoadType } from "./exercise-enrichment";
+import type { SourceRow } from "./import-source";
 import type { LyftaExport, LyftaRow, LyftaSession } from "./lyfta";
 import type { SetLogInput } from "./set-log";
 import { measureFor, type Measure } from "./set-prescription";
@@ -23,17 +24,19 @@ interface ImportedExercise {
   loadType: LoadType;
   /** Shared with its adjacent neighbours in the Superset; null for a single Exercise. */
   supersetId: string | null;
-  setLogs: SetLogInput[];
+  setLogs: (SetLogInput & { source: SourceRow })[];
 }
 
 export interface ImportedSession {
   title: string;
+  /** The start time as the export writes it, which recognises the Session when it is imported again. */
+  sourceStartedAt: string;
   /** Epoch milliseconds. */
   startedAt: number;
   /** Epoch milliseconds. */
   endedAt: number;
   exercises: ImportedExercise[];
-  cardioLogs: (CardioLogInput & { exerciseId: string })[];
+  cardioLogs: (CardioLogInput & { exerciseId: string; source: SourceRow })[];
 }
 
 export interface ImportSummary {
@@ -50,8 +53,8 @@ export interface LyftaImportInput {
   exercises: readonly ImportableExercise[];
   /** The remembered Exercise Mappings of this Import Source: its Exercise name to an Exercise id. */
   mappings: ReadonlyMap<string, string>;
-  /** The Sessions already recorded. */
-  existing: readonly { title: string; startedAt: number }[];
+  /** The Sessions already recorded; `sourceStartedAt` is null for one that was not imported. */
+  existing: readonly { title: string; startedAt: number; sourceStartedAt: string | null }[];
   newId: () => string;
 }
 
@@ -89,14 +92,24 @@ interface MatchedRow {
   exercise: ImportableExercise;
 }
 
+/** What a row becomes, which decides what is said of a Set Type the app does not know. */
+type Destination = "set" | "Cardio Log";
+
+function warnUnknownSetType({ unknownSetType: unknown }: LyftaRow, destination: Destination, warnings: Warnings) {
+  if (unknown === null) return;
+  const outcome = destination === "set" ? "imported as working" : "imported without it, as a Cardio Log has none";
+  warnings.add(`type ${destination} ${unknown}`, (n) => `Unknown Set Type "${unknown}": ${counted(n, destination)} ${was(n)} ${outcome}.`);
+}
+
 interface StrengthSet {
   exerciseId: string;
   loadType: LoadType;
   supersetId: string | null;
   setLog: SetLogInput;
+  source: SourceRow;
 }
 
-function strengthSet({ row, exercise }: MatchedRow, warnings: Warnings): StrengthSet | null {
+function strengthSet({ row, exercise }: MatchedRow, source: SourceRow, warnings: Warnings): StrengthSet | null {
   const name = row.exerciseName;
   const loadType = loggedAs(row, exercise.loadType);
   if (loadType === null) {
@@ -115,14 +128,12 @@ function strengthSet({ row, exercise }: MatchedRow, warnings: Warnings): Strengt
   if (row.weightKg === null && loadType === "external") {
     warnings.add(`weight ${name}`, (n) => `${name}: ${counted(n, "set")} had no weight and ${was(n)} imported as 0 kg.`);
   }
-  const unknown = row.unknownSetType;
-  if (unknown !== null) {
-    warnings.add(`type ${unknown}`, (n) => `Unknown Set Type "${unknown}": ${counted(n, "set")} ${was(n)} imported as working.`);
-  }
+  warnUnknownSetType(row, "set", warnings);
   return {
     exerciseId: exercise.id,
     loadType,
     supersetId: row.supersetId,
+    source,
     setLog: {
       setType: row.setType,
       measure,
@@ -136,26 +147,31 @@ function strengthSet({ row, exercise }: MatchedRow, warnings: Warnings): Strengt
 }
 
 /**
- * The Session's Exercises in order. Consecutive sets of an Exercise are one; all the sets of a Superset id are gathered
- * where the first of them is, one Exercise each, so a Superset's Exercises are adjacent however its rows alternate.
+ * The Session's Exercises in order. Sets of an Exercise on consecutive rows are one; all the sets of a Superset id are
+ * gathered where the first of them is, one Exercise each, so a Superset's Exercises are adjacent however its rows
+ * alternate. This is the app's grouping: each Set Log's `source` keeps the export's.
  */
-function exercisesOf(sets: readonly StrengthSet[], newId: () => string): ImportedExercise[] {
+function exercisesOf(sets: readonly (StrengthSet & { afterCardio: boolean })[], newId: () => string): ImportedExercise[] {
   const same = (a: { exerciseId: string; loadType: LoadType }, b: { exerciseId: string; loadType: LoadType }) =>
     a.exerciseId === b.exerciseId && a.loadType === b.loadType;
   const blocks: { supersetId: string | null; exercises: ImportedExercise[] }[] = [];
-  for (const { exerciseId, loadType, supersetId, setLog } of sets) {
-    let block = supersetId === null ? blocks.at(-1) : blocks.find((b) => b.supersetId === supersetId);
-    const joins = block?.supersetId === supersetId && (supersetId !== null || same(block.exercises[0], { exerciseId, loadType }));
-    if (!block || !joins) {
+  let previous: StrengthSet | undefined;
+  for (const set of sets) {
+    const { exerciseId, loadType, supersetId, setLog, source, afterCardio } = set;
+    // Outside a Superset, only the set just before can be continued; its block is then the last one.
+    const continues = !afterCardio && previous?.supersetId === null && same(previous, set);
+    let block = supersetId === null ? (continues ? blocks.at(-1) : undefined) : blocks.find((b) => b.supersetId === supersetId);
+    previous = set;
+    if (!block) {
       block = { supersetId, exercises: [] };
       blocks.push(block);
     }
-    let exercise = block.exercises.find((e) => same(e, { exerciseId, loadType }));
+    let exercise = block.exercises.find((e) => same(e, set));
     if (!exercise) {
       exercise = { exerciseId, loadType, supersetId: null, setLogs: [] };
       block.exercises.push(exercise);
     }
-    exercise.setLogs.push(setLog);
+    exercise.setLogs.push({ ...setLog, source });
   }
   return blocks.flatMap(({ supersetId, exercises }) => {
     if (supersetId === null || exercises.length < 2) return exercises;
@@ -165,31 +181,43 @@ function exercisesOf(sets: readonly StrengthSet[], newId: () => string): Importe
 }
 
 function sessionOf(
-  { title, startedAt, endedAt }: LyftaSession,
+  { title, sourceStartedAt, startedAt, endedAt }: LyftaSession,
   rows: readonly MatchedRow[],
   warnings: Warnings,
   newId: () => string,
 ): ImportedSession | null {
-  const sets: StrengthSet[] = [];
+  const sets: (StrengthSet & { afterCardio: boolean })[] = [];
   const cardioLogs: ImportedSession["cardioLogs"] = [];
-  for (const matched of rows) {
+  let afterCardio = false;
+  for (const [ordinal, matched] of rows.entries()) {
     const { row, exercise } = matched;
+    const source = { ordinal, supersetId: row.supersetId };
     if (!exercise.cardio) {
-      const set = strengthSet(matched, warnings);
-      if (set) sets.push(set);
+      const set = strengthSet(matched, source, warnings);
+      if (!set) continue;
+      sets.push({ ...set, afterCardio });
+      afterCardio = false;
     } else if (row.seconds === null) {
       const name = row.exerciseName;
       warnings.add(`cardio ${name}`, (n) => `${name}: ${counted(n, "row")} had no time for a Cardio Log and ${was(n)} left out.`);
     } else {
       warnings.add("intensity", (n) => `Lyfta records no intensity: ${counted(n, "Cardio Log")} ${was(n)} imported as moderate.`);
-      cardioLogs.push({ exerciseId: exercise.id, durationSeconds: row.seconds, distanceKm: row.distanceKm, intensity: "moderate" });
+      warnUnknownSetType(row, "Cardio Log", warnings);
+      const log = { durationSeconds: row.seconds, distanceKm: row.distanceKm, intensity: "moderate" as const };
+      cardioLogs.push({ exerciseId: exercise.id, ...log, source });
+      afterCardio = true;
     }
   }
   if (sets.length === 0 && cardioLogs.length === 0) return null;
-  return { title, startedAt, endedAt, exercises: exercisesOf(sets, newId), cardioLogs };
+  return { title, sourceStartedAt, startedAt, endedAt, exercises: exercisesOf(sets, newId), cardioLogs };
 }
 
-const sessionKey = ({ title, startedAt }: { title: string; startedAt: number }) => `${startedAt}\n${title}`;
+/**
+ * What tells a recorded Session from another: an imported one the start time its export wrote, which the phone's time
+ * zone does not change; one recorded in the app, its start instant.
+ */
+const recordedKey = (title: string, start: { sourceStartedAt: string } | { startedAt: number }) =>
+  "sourceStartedAt" in start ? `source ${start.sourceStartedAt}\n${title}` : `instant ${start.startedAt}\n${title}`;
 
 /**
  * The Sessions to record, oldest first, with the summary to show. A Session is imported only when every Exercise name
@@ -203,7 +231,11 @@ export function planLyftaImport({ parsed, exercises, mappings, existing, newId }
   // Custom Exercises last, so each takes the name over a bundled Exercise of the same name.
   const byName = new Map([...exercises].sort((a, b) => Number(a.custom) - Number(b.custom)).map((e) => [e.name.trim(), e]));
   const match = (name: string) => byId.get(mappings.get(name) ?? "") ?? byName.get(name);
-  const recorded = new Set(existing.map(sessionKey));
+  const recorded = new Set(
+    existing.map(({ title, startedAt, sourceStartedAt }) =>
+      recordedKey(title, sourceStartedAt === null ? { startedAt } : { sourceStartedAt }),
+    ),
+  );
   const warnings = warningTally();
   const { skippedRows } = parsed;
   if (skippedRows > 0) {
@@ -216,7 +248,8 @@ export function planLyftaImport({ parsed, exercises, mappings, existing, newId }
   let empty = 0;
   for (const exported of parsed.sessions) {
     const source = { ...exported, title: exported.title || "Freestyle" };
-    if (recorded.has(sessionKey(source))) {
+    const { title, startedAt, sourceStartedAt } = source;
+    if (recorded.has(recordedKey(title, { sourceStartedAt })) || recorded.has(recordedKey(title, { startedAt }))) {
       duplicates++;
       continue;
     }

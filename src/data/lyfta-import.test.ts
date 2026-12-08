@@ -1,16 +1,18 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   lyftaDuration,
   lyftaSession,
+  lyftaTime,
   lyftaWorkbook,
   serialIn2024,
   SYNTHETIC_LYFTA_ROWS,
   type LyftaFixtureRow,
 } from "../domain/fixtures/synthetic-lyfta";
 import { presetSettings } from "../domain/gym-profile";
+import { parseLyftaExport } from "../domain/lyfta";
 import { createAppDataApi, type AppDataApi } from "./api";
 import { createTestAppDataApi, migrateToLatest, openTestDatabase } from "./testing";
 
@@ -186,12 +188,244 @@ describe("importing a Lyfta export", () => {
     db.run(
       sql`INSERT INTO sessions (id, title, started_at, ended_at) VALUES ('old', 'Legs and Cardio', ${startedAt}, ${startedAt + 1000})`,
     );
+    db.run(sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type) VALUES ('e', 'old', 0, 'x', 'external')`);
+    db.run(
+      sql`INSERT INTO set_logs (id, session_exercise_id, position, set_type, measure, amount, recorded_at) VALUES ('s', 'e', 0, 'working', 'reps', 5, ${startedAt})`,
+    );
+    db.run(
+      sql`INSERT INTO cardio_logs (id, session_id, position, exercise_id, duration_seconds, intensity, recorded_at) VALUES ('c', 'old', 0, 'x', 60, 'easy', ${startedAt})`,
+    );
 
     migrateToLatest(db);
     const api = createAppDataApi(db);
     api.rememberExerciseMapping("lyfta", "Imaginary Sled Contraption", idOf(api, "Barbell Squat"));
 
     expect(api.importLyftaExport(fixture)).toMatchObject({ imported: 2, duplicates: 1, waitingForReview: 0 });
-    expect(api.getSession("old")).toMatchObject({ title: "Legs and Cardio", startedAt, exercises: [] });
+    const old = api.getSession("old")!;
+    expect(old).toMatchObject({ title: "Legs and Cardio", startedAt });
+    // Logs from before rows were kept have no place in an export.
+    expect(old.exercises[0].setLogs[0]).not.toHaveProperty("source");
+    expect(old.cardioLogs[0]).not.toHaveProperty("source");
+  });
+});
+
+/** Runs `run` with the device in another time zone. */
+function inZone<T>(zone: string, run: () => T): T {
+  vi.stubEnv("TZ", zone);
+  try {
+    return run();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}
+
+/** Gives the fixture's one unknown name a meaning, so every Session of it imports. */
+const mapEveryName = (api: AppDataApi) => api.rememberExerciseMapping("lyfta", "Imaginary Sled Contraption", idOf(api, "Barbell Squat"));
+
+const pushAt = (date: number, title = "Push") => lyftaSession(title, date, lyftaDuration(0, 30, 0), [{ Exercise: "Pullups", Reps: 5 }]);
+
+describe("recognising a Session again, whatever the phone's time zone", () => {
+  it("changes zones in this test run", () => {
+    expect(inZone("America/New_York", () => new Date(2024, 0, 1).getTimezoneOffset())).toBe(300);
+    expect(inZone("Europe/Berlin", () => new Date(2024, 0, 1).getTimezoneOffset())).toBe(-60);
+  });
+
+  it.each([
+    ["Europe/Berlin", "Europe/Berlin"],
+    ["Europe/Berlin", "Africa/Lagos"],
+    ["Europe/Berlin", "America/New_York"],
+    ["America/New_York", "Europe/Berlin"],
+    ["Asia/Kolkata", "Pacific/Chatham"],
+    ["Pacific/Kiritimati", "Pacific/Pago_Pago"],
+    ["UTC", "Australia/Lord_Howe"],
+  ])("imports only the new Session of an overlapping export, from %s to %s", (first, later) => {
+    const api = createTestAppDataApi();
+    mapEveryName(api);
+    expect(inZone(first, () => api.importLyftaExport(fixture))).toMatchObject({ imported: 3, duplicates: 0 });
+
+    expect(inZone(later, () => api.importLyftaExport(overlapping))).toMatchObject({ imported: 1, duplicates: 3, waitingForReview: 0 });
+    expect(api.listSessions()).toHaveLength(4);
+  });
+
+  it("recognises an untitled Session again in another zone", () => {
+    const api = createTestAppDataApi();
+    const untitled = lyftaWorkbook(pushAt(serialIn2024(5, 2, 9), ""));
+    inZone("Europe/Berlin", () => api.importLyftaExport(untitled));
+
+    expect(inZone("Asia/Tokyo", () => api.importLyftaExport(untitled))).toMatchObject({ imported: 0, duplicates: 1 });
+  });
+
+  it("imports another Session that starts at the same instant in the zone it is read in", () => {
+    const api = createTestAppDataApi();
+    inZone("Europe/Berlin", () => api.importLyftaExport(lyftaWorkbook(pushAt(serialIn2024(5, 2, 18)))));
+
+    // 17:00 in London is the instant 18:00 was in Berlin, but the export wrote another time.
+    const london = inZone("Europe/London", () => api.importLyftaExport(lyftaWorkbook(pushAt(serialIn2024(5, 2, 17)))));
+    expect(london).toMatchObject({ imported: 1, duplicates: 0 });
+  });
+
+  // Each pair is one clock-hour or one day apart, and lands on one instant where the clocks skipped.
+  it.each([
+    ["America/New_York", serialIn2024(3, 10, 2, 30), serialIn2024(3, 10, 3, 30)],
+    ["Europe/Berlin", serialIn2024(3, 31, 2, 15), serialIn2024(3, 31, 3, 15)],
+    ["Australia/Lord_Howe", serialIn2024(10, 6, 2, 10), serialIn2024(10, 6, 2, 40)],
+    // Samoa skipped 30 December 2011.
+    ["Pacific/Apia", 40907 + 9 / 24, 40908 + 9 / 24],
+  ])("keeps two Sessions the export tells apart across a clock gap in %s", (zone, skipped, after) => {
+    const api = createTestAppDataApi();
+    const both = lyftaWorkbook([...pushAt(after), ...pushAt(skipped)]);
+    inZone(zone, () => {
+      expect(new Set(parseLyftaExport(both).sessions.map((s) => s.startedAt)).size).toBe(1);
+      expect(api.importLyftaExport(both)).toMatchObject({ imported: 2, duplicates: 0 });
+      expect(api.importLyftaExport(both)).toMatchObject({ imported: 0, duplicates: 2 });
+    });
+    expect(api.listSessions().map((s) => s.exercises[0].setLogs.length)).toEqual([1, 1]);
+  });
+
+  it("imports the second of such a pair when a later export brings it", () => {
+    const api = createTestAppDataApi();
+    inZone("America/New_York", () => {
+      api.importLyftaExport(lyftaWorkbook(pushAt(serialIn2024(3, 10, 3, 30))));
+      const later = lyftaWorkbook([...pushAt(serialIn2024(3, 10, 3, 30)), ...pushAt(serialIn2024(3, 10, 2, 30))]);
+      expect(api.importLyftaExport(later)).toMatchObject({ imported: 1, duplicates: 1 });
+    });
+  });
+});
+
+type Expected = [ordinal: number, exercise: string, supersetId: string | null, amount: number];
+
+/** What each row of one Session of the export says, in row order. */
+const exportedRows = (rows: readonly LyftaFixtureRow[]): Expected[] =>
+  rows.map((row, ordinal) => [
+    ordinal,
+    row.Exercise === "Imaginary Sled Contraption" ? "Barbell Squat" : String(row.Exercise),
+    row["Superset id"] === undefined ? null : String(row["Superset id"]),
+    Number(row.Reps ?? Math.round(Number(row.Time) * 24 * 60)),
+  ]);
+
+/** The same, rebuilt from what a stored Session's Set Logs and Cardio Logs keep. */
+const storedRows = (session: ReturnType<AppDataApi["listSessions"]>[number]): Expected[] =>
+  [
+    ...session.exercises.flatMap((e) => e.setLogs.map((log) => ({ name: e.exerciseName!, amount: log.amount, source: log.source }))),
+    ...session.cardioLogs.map((log) => ({ name: log.exerciseName!, amount: log.durationSeconds, source: log.source })),
+  ]
+    .map(({ name, amount, source }): Expected => [source!.ordinal, name, source!.supersetId, amount])
+    .sort((a, b) => a[0] - b[0]);
+
+const squat = (reps: number, superset?: number | string): LyftaFixtureRow => ({
+  Exercise: "Barbell Squat",
+  Weight: 60,
+  Reps: reps,
+  ...(superset !== undefined && { "Superset id": superset }),
+});
+const curl = (reps: number, superset?: number | string): LyftaFixtureRow => ({ ...squat(reps, superset), Exercise: "Hammer Curls" });
+const walk = (minutes: number, superset?: number): LyftaFixtureRow => ({
+  Exercise: "Walking, Treadmill",
+  Time: lyftaTime(minutes, 0),
+  ...(superset !== undefined && { "Superset id": superset }),
+});
+const row = (minutes: number, superset?: number): LyftaFixtureRow => ({ ...walk(minutes, superset), Exercise: "Rowing, Stationary" });
+const hold = (seconds: number): LyftaFixtureRow => ({ Exercise: "Plank", "Superset id": 1, Time: lyftaTime(0, seconds) });
+
+describe("keeping the export's row order and Superset ids", () => {
+  it("keeps every row of every Session of the fixture", () => {
+    const api = createTestAppDataApi();
+    mapEveryName(api);
+    api.importLyftaExport(fixture);
+
+    const sessions = api.listSessions();
+    expect(sessions.map((s) => s.title)).toEqual(["Upper Day", "Legs and Cardio", "Odd Machines"]);
+    for (const session of sessions) {
+      expect(storedRows(session)).toEqual(exportedRows(SYNTHETIC_LYFTA_ROWS.filter((r) => r.Title === session.title)));
+    }
+  });
+
+  it.each<[string, LyftaFixtureRow[]]>([
+    ["cardio before strength", [walk(5), squat(5)]],
+    ["cardio between Exercises", [squat(5), walk(5), curl(8)]],
+    ["cardio between sets of one Exercise", [squat(5), walk(5), squat(4)]],
+    ["a Superset of one strength Exercise and cardio", [squat(5, 1), walk(5, 1)]],
+    ["a Superset of two strength Exercises and cardio", [squat(5, 1), walk(5, 1), curl(8, 1)]],
+    ["a Superset of cardio only", [walk(5, 1), row(3, 1), walk(4, 1)]],
+    ["a Load Type changing back and forth in a Superset", [hold(30), { ...hold(0), Time: 0, Reps: 12 }, hold(40)]],
+    ["a Superset id on rows apart", [squat(5, 1), curl(8), squat(4, 1)]],
+    ["two Supersets taking turns", [squat(5, 1), curl(8, 2), squat(4, 1), curl(7, 2)]],
+    ["an Exercise inside and outside a Superset", [squat(5), squat(4, 1), curl(8, 1), squat(3)]],
+    ["a text Superset id", [squat(5, "a"), curl(8, "a")]],
+    ["two cardio Exercises taking turns", [walk(5), row(3), walk(4), row(2)]],
+  ])("keeps %s", (_, rows) => {
+    const api = createTestAppDataApi();
+    api.importLyftaExport(workbookOf(rows));
+
+    expect(storedRows(api.listSessions()[0])).toEqual(exportedRows(rows));
+  });
+
+  it("counts a row it leaves out, so the others keep their places", () => {
+    const api = createTestAppDataApi();
+    api.importLyftaExport(workbookOf([squat(5), { Exercise: "Barbell Squat", Weight: 60 }, walk(5)]));
+
+    expect(storedRows(api.listSessions()[0]).map(([ordinal]) => ordinal)).toEqual([0, 2]);
+  });
+
+  it("keeps a Set Log's place when it is edited, and gives none to one recorded in the app", () => {
+    const api = createTestAppDataApi();
+    api.importLyftaExport(workbookOf([walk(5), squat(5, 1)]));
+    const [log] = api.listSessions()[0].exercises[0].setLogs;
+
+    expect(api.updateSetLog(log.id, { setType: "working", amount: 9, loadKg: 60, rir: null }).source).toEqual({
+      ordinal: 1,
+      supersetId: "1",
+    });
+    const session = api.startSession();
+    const exercise = api.addSessionExercise(session.id, idOf(api, "Barbell Squat"));
+    expect(api.recordSetLog(exercise.id, { setType: "working", amount: 5, loadKg: 60, rir: null })).not.toHaveProperty("source");
+  });
+});
+
+describe("warning about unknown Set Types", () => {
+  const warningsAbout = (rows: LyftaFixtureRow[]) => {
+    const api = createTestAppDataApi();
+    mapEveryName(api);
+    return api.importLyftaExport(lyftaWorkbook(rows)).warnings.filter((w) => w.startsWith("Unknown Set Type"));
+  };
+
+  const ofSet = (type: string) => `Unknown Set Type "${type}": 1 set was imported as working.`;
+  const ofCardio = (type: string) => `Unknown Set Type "${type}": 1 Cardio Log was imported without it, as a Cardio Log has none.`;
+
+  it.each(SYNTHETIC_LYFTA_ROWS.map((r, i) => [i + 2, r.Exercise, i] as const))(
+    "warns about it on row %i of the fixture, %s",
+    (_, exercise, at) => {
+      const rows = SYNTHETIC_LYFTA_ROWS.map((r, i) => (i === at ? { ...r, "Set Type": "NEW_TYPE" } : r));
+
+      expect(warningsAbout(rows).filter((w) => w.includes("NEW_TYPE"))).toEqual([
+        exercise === "Walking, Treadmill" ? ofCardio("NEW_TYPE") : ofSet("NEW_TYPE"),
+      ]);
+    },
+  );
+
+  const session = (...sets: LyftaFixtureRow[]) => lyftaSession("Push", serialIn2024(5, 1, 9), lyftaDuration(0, 30, 0), sets);
+  const typed = (set: LyftaFixtureRow, type: string): LyftaFixtureRow => ({ ...set, "Set Type": type });
+
+  it("counts sets and Cardio Logs of one type apart", () => {
+    const rows = session(typed(squat(5), "X"), typed(walk(5), "X"), typed(row(3), "X"));
+
+    expect(warningsAbout(rows)).toEqual([
+      ofSet("X"),
+      'Unknown Set Type "X": 2 Cardio Logs were imported without it, as a Cardio Log has none.',
+    ]);
+  });
+
+  it("warns about an empty Set Type on a Cardio Log", () => {
+    expect(warningsAbout(session(typed(walk(5), "")))).toEqual([ofCardio("")]);
+  });
+
+  it("warns about it on a set kept in another measure than its Exercise's", () => {
+    expect(warningsAbout(session(typed({ Exercise: "Plank", Reps: 12 }, "X")))).toEqual([ofSet("X")]);
+  });
+
+  it("says nothing of the type of a row it leaves out", () => {
+    const rows = session(typed({ Exercise: "Walking, Treadmill", Distance: 1 }, "X"), typed({ Exercise: "Barbell Squat" }, "Y"));
+
+    expect(warningsAbout(rows)).toEqual([]);
   });
 });

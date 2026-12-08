@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
-import type { ImportSource } from "../domain/import-source";
+import type { ImportSource, SourceRow } from "../domain/import-source";
 import { parseLyftaExport } from "../domain/lyfta";
 import { planLyftaImport, type ImportedSession, type ImportSummary } from "../domain/lyfta-import";
 import { randomUuid } from "./ids";
@@ -12,8 +12,8 @@ type Database = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
 export interface ImportApi {
   /**
    * Records the Sessions of a Lyfta xlsx export as finished freestyle Sessions, all at once or none. A Session already
-   * recorded (same start time and title) is skipped; one with an exercise name that matches no Exercise Mapping and no
-   * Exercise's exact name is left for review. Throws a RangeError, with a message for the user, for another file.
+   * recorded (same title, and start time as the export writes it, whatever the phone's time zone) is skipped; one with an
+   * exercise name that matches no Exercise Mapping and no Exercise's exact name is left for review. Throws a RangeError, with a message for the user, for another file.
    */
   importLyftaExport(bytes: Uint8Array): ImportSummary;
   /** Remembers which Exercise an Import Source's exercise name means, replacing what it meant before. */
@@ -24,6 +24,8 @@ export interface ImportApi {
 export interface ImportDependencies {
   exercises(): { id: string; name: string; loadType: LoadType; movementPattern: MovementPattern; custom: boolean }[];
 }
+
+const sourceColumns = ({ ordinal, supersetId }: SourceRow) => ({ sourceOrdinal: ordinal, sourceSupersetId: supersetId });
 
 function insertSession(db: Pick<Database, "insert">, { exercises, cardioLogs, ...session }: ImportedSession) {
   const sessionId = randomUuid();
@@ -38,15 +40,15 @@ function insertSession(db: Pick<Database, "insert">, { exercises, cardioLogs, ..
       // Its sets have no side, so it is recorded as not unilateral whatever the Exercise is.
       .values({ id: sessionExerciseId, sessionId, position, exerciseId, loadType, supersetId, unilateral: false })
       .run();
-    for (const [setPosition, setLog] of setLogs.entries()) {
+    for (const [setPosition, { source, ...setLog }] of setLogs.entries()) {
       db.insert(schema.setLogs)
-        .values({ ...setLog, id: randomUuid(), sessionExerciseId, position: setPosition, recordedAt })
+        .values({ ...setLog, ...sourceColumns(source), id: randomUuid(), sessionExerciseId, position: setPosition, recordedAt })
         .run();
     }
   }
-  for (const [position, cardioLog] of cardioLogs.entries()) {
+  for (const [position, { source, ...cardioLog }] of cardioLogs.entries()) {
     db.insert(schema.cardioLogs)
-      .values({ ...cardioLog, id: randomUuid(), sessionId, position, recordedAt })
+      .values({ ...cardioLog, ...sourceColumns(source), id: randomUuid(), sessionId, position, recordedAt })
       .run();
   }
 }
@@ -60,7 +62,14 @@ export function createImportApi(db: Database, deps: ImportDependencies): ImportA
         parsed,
         exercises: deps.exercises().map(({ movementPattern, ...e }) => ({ ...e, cardio: movementPattern === "cardio" })),
         mappings: new Map(mappings.map((m) => [m.name, m.exerciseId])),
-        existing: db.select({ title: schema.sessions.title, startedAt: schema.sessions.startedAt }).from(schema.sessions).all(),
+        existing: db
+          .select({
+            title: schema.sessions.title,
+            startedAt: schema.sessions.startedAt,
+            sourceStartedAt: schema.sessions.sourceStartedAt,
+          })
+          .from(schema.sessions)
+          .all(),
         newId: randomUuid,
       });
       db.transaction((tx) => {

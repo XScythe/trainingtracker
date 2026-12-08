@@ -144,6 +144,11 @@ export const sessions = sqliteTable(
     title: text("title").notNull().default(""),
     /** Epoch milliseconds. */
     startedAt: integer("started_at").notNull(),
+    /**
+     * An imported Session's start time as its Import Source wrote it, without a time zone: with the title, what
+     * recognises it when it is imported again. Null for a Session recorded in the app.
+     */
+    sourceStartedAt: text("source_started_at"),
     /** Epoch milliseconds; null while the Session is unfinished. */
     endedAt: integer("ended_at"),
     /** Epoch milliseconds when the running Rest Timer's rest ends (or ended); null when it is idle. */
@@ -217,6 +222,12 @@ export const setLogs = sqliteTable(
     rir: integer("rir"),
     /** The side of a unilateral Exercise's set, with its own amount and load; null for any other. */
     side: text("side").$type<Side>(),
+    /**
+     * An imported log's row among its Session's rows in the export, from 0, and the export's Superset id: the order and
+     * grouping as written, which `position` and the Session Exercises do not hold. Both null for a log recorded in the app.
+     */
+    sourceOrdinal: integer("source_ordinal"),
+    sourceSupersetId: text("source_superset_id"),
     /** Epoch milliseconds. */
     recordedAt: integer("recorded_at").notNull(),
   },
@@ -239,6 +250,9 @@ export const cardioLogs = sqliteTable(
     /** In km; null when no distance was recorded. */
     distanceKm: real("distance_km"),
     intensity: text("intensity").$type<Intensity>().notNull(),
+    /** As on `setLogs`. */
+    sourceOrdinal: integer("source_ordinal"),
+    sourceSupersetId: text("source_superset_id"),
     /** Epoch milliseconds. */
     recordedAt: integer("recorded_at").notNull(),
   },
