@@ -1,11 +1,14 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { SessionExercise } from "../data/sessions";
-import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { SetLogForm, setLogText } from "./SetLogForm";
 import { cardioLogText, formatDuration, formatSessionDate } from "./sessionFormat";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
 
@@ -26,23 +29,21 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const logCounts = [counted(setCount, "Set Log"), ...(cardioCount > 0 ? [counted(cardioCount, "Cardio Log")] : [])].join(" and ");
 
   return (
-    <ScrollView className="flex-1 bg-bg px-4 pt-2" keyboardShouldPersistTaps="handled">
-      <Text className="text-xl font-bold text-text">{session.title}</Text>
-      <Text className="text-text-muted">
-        {formatSessionDate(session.startedAt)}
-        {session.endedAt !== null && ` · ${formatDuration(session.endedAt - session.startedAt)}`}
-      </Text>
-      <View className="flex-row py-2">
-        <Action label="Session Report" onPress={() => router.push({ pathname: "/sessions/[id]/report", params: { id: sessionId } })} />
+    <Screen>
+      <View>
+        <SectionHeader title={session.title} />
+        <Text className="font-body text-caption text-text-muted">
+          {formatSessionDate(session.startedAt)}
+          {session.endedAt !== null && ` · ${formatDuration(session.endedAt - session.startedAt)}`}
+        </Text>
       </View>
+      <Button label="Session Report" onPress={() => router.push({ pathname: "/sessions/[id]/report", params: { id: sessionId } })} />
       {session.exercises.map((exercise) => {
         const name = nameOf(exercise);
         return (
-          <View key={exercise.id} className="border-b border-border py-3">
-            <Text testID="history-exercise-name" className="text-base font-bold text-text">
-              {name}
-            </Text>
-            {exercise.setLogs.length === 0 && <Text className="text-text-muted">No Set Logs.</Text>}
+          <Card key={exercise.id}>
+            <SectionHeader testID="history-exercise-name" title={name} />
+            {exercise.setLogs.length === 0 && <Text className="font-body text-body text-text-muted">No Set Logs.</Text>}
             {exercise.setLogs.map((log, i) =>
               editing === log.id ? (
                 <SetLogForm
@@ -61,12 +62,13 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                   onCancel={() => setEditing(null)}
                 />
               ) : (
-                <View key={log.id} className="flex-row flex-wrap items-center">
-                  <Text testID="set-log" className="mr-4 text-base text-text">
+                <View key={log.id} className="flex-row flex-wrap items-center gap-2">
+                  <Text testID="set-log" className="grow font-strong text-body text-text">
                     {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
                   </Text>
-                  <Action label="Edit" name={`set ${i + 1} ${name}`} onPress={() => setEditing(log.id)} />
-                  <Action
+                  <Button label="Edit" name={`set ${i + 1} ${name}`} onPress={() => setEditing(log.id)} />
+                  <Button
+                    variant="danger"
                     label="Delete"
                     name={`set ${i + 1} ${name}`}
                     onPress={() => {
@@ -77,39 +79,36 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                 </View>
               ),
             )}
-          </View>
+          </Card>
         );
       })}
       {session.cardioLogs.length > 0 && (
-        <View className="border-b border-border py-3">
-          <Text className="text-base font-bold text-text">Cardio Logs</Text>
+        <Card>
+          <SectionHeader title="Cardio Logs" />
           {session.cardioLogs.map((log) => (
-            <Text key={log.id} testID="cardio-log" className="text-base text-text">
+            <Text key={log.id} testID="cardio-log" className="font-body text-body text-text">
               {cardioLogText(log, unit)}
             </Text>
           ))}
-        </View>
+        </Card>
       )}
-      <View className="py-4">
-        {confirmingDelete ? (
-          <>
-            <Text className="text-danger">{`Delete ${session.title} and its ${logCounts}? This cannot be undone.`}</Text>
-            <View className="mt-2 flex-row">
-              <Action
-                label="Delete Session"
-                name={session.title}
-                onPress={() => {
-                  api.deleteSession(sessionId);
-                  router.back();
-                }}
-              />
-              <Action label="Keep" name={session.title} onPress={() => setConfirmingDelete(false)} />
-            </View>
-          </>
-        ) : (
-          <Action label="Delete Session" onPress={() => setConfirmingDelete(true)} />
-        )}
-      </View>
-    </ScrollView>
+      {confirmingDelete ? (
+        <View className="gap-2">
+          <Text className="font-body text-body text-danger">{`Delete ${session.title} and its ${logCounts}? This cannot be undone.`}</Text>
+          <Button
+            variant="danger"
+            label="Delete Session"
+            name={session.title}
+            onPress={() => {
+              api.deleteSession(sessionId);
+              router.back();
+            }}
+          />
+          <Button label="Keep" name={session.title} onPress={() => setConfirmingDelete(false)} />
+        </View>
+      ) : (
+        <Button variant="danger" label="Delete Session" onPress={() => setConfirmingDelete(true)} />
+      )}
+    </Screen>
   );
 }

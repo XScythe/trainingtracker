@@ -34,6 +34,16 @@ describe("Button", () => {
     expect(screen.getByRole("button", { name: "Save" })).toHaveStyle({ minHeight: 48 });
   });
 
+  it("is at least 56 dp when large", async () => {
+    await render(<Button size="large" label="Skip rest" onPress={() => {}} />);
+    expect(screen.getByRole("button", { name: "Skip rest" })).toHaveStyle({ minHeight: 56 });
+  });
+
+  it("can be named by more than it shows", async () => {
+    await render(<Button label="+15 s" accessibilityLabel="Add 15 seconds" onPress={() => {}} />);
+    expect(screen.getByRole("button", { name: "Add 15 seconds" })).toHaveTextContent("+15 s");
+  });
+
   it("gives a light haptic impact on a primary action", async () => {
     await render(<Button variant="primary" label="Record set" onPress={() => {}} />);
     await fireEvent.press(screen.getByRole("button", { name: "Record set" }));

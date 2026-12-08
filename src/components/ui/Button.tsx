@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Pressable, Text } from "react-native";
-import { colors, TOUCH_TARGET } from "../../theme";
+import { colors, LARGE_TOUCH_TARGET, TOUCH_TARGET } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
 const LOOKS = {
@@ -12,19 +12,24 @@ const DISABLED = { box: "bg-surface-raised", label: "text-text-subtle", color: c
 
 /**
  * An action. `primary` is a screen's one accent action and gives a light haptic impact; `danger` destroys data.
- * `name` completes the accessible name with what it acts on, e.g. "Discard Upper A".
+ * `name` completes the accessible name with what it acts on, e.g. "Discard Upper A";
+ * `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is for what is pressed mid-set.
  */
 export function Button({
   label,
   name,
+  accessibilityLabel,
   variant = "secondary",
+  size = "regular",
   icon,
   disabled = false,
   onPress,
 }: {
   label: string;
   name?: string;
+  accessibilityLabel?: string;
   variant?: keyof typeof LOOKS;
+  size?: "regular" | "large";
   icon?: IconName;
   disabled?: boolean;
   onPress: () => void;
@@ -33,7 +38,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={name ? `${label} ${name}` : label}
+      accessibilityLabel={accessibilityLabel ?? (name ? `${label} ${name}` : label)}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={() => {
@@ -41,8 +46,8 @@ export function Button({
         if (variant === "primary") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         onPress();
       }}
-      style={{ minHeight: TOUCH_TARGET }}
-      className={`flex-row items-center justify-center gap-2 rounded-full px-5 py-2 active:opacity-80 ${look.box}`}
+      style={{ minHeight: size === "large" ? LARGE_TOUCH_TARGET : TOUCH_TARGET }}
+      className={`flex-row items-center justify-center gap-2 rounded-full py-2 active:opacity-80 ${size === "large" ? "px-3" : "px-5"} ${look.box}`}
     >
       {icon && <Icon name={icon} size={20} color={look.color} />}
       <Text className={`font-display text-heading ${look.label}`}>{label}</Text>

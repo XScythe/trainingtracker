@@ -55,9 +55,23 @@ appId: app.trainingtracker
 - tapOn: "Reps Barbell Bench Press - Medium Grip"
 - inputText: "8"
 - hideKeyboard
+# The Session mid-set: the entry in big numbers, the log-set button at the bottom.
+- takeScreenshot: session-mid-set
 - tapOn: "Record set Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible:
+      id: "rest-timer"
+    timeout: 15000
+- takeScreenshot: session-rest-timer
+# The Rest Timer takes the bottom of the screen: scroll to the RIR chips above it.
+- scrollUntilVisible:
+    element: "RIR 1 Barbell Bench Press - Medium Grip"
+    direction: DOWN
 - tapOn: "RIR 1 Barbell Bench Press - Medium Grip"
 - tapOn: "Record set Barbell Bench Press - Medium Grip"
+- scrollUntilVisible:
+    element: "1. 60 kg × 8 reps · working"
+    direction: UP
 - assertVisible: "1. 60 kg × 8 reps · working"
 - assertVisible: "2. 60 kg × 8 reps · working · RIR 1"
 - takeScreenshot: session-two-sets

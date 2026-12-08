@@ -1,9 +1,15 @@
 import { useState } from "react";
-import { ScrollView, Switch, Text, View } from "react-native";
+import { View } from "react-native";
 import type { Exercise } from "../data/api";
 import type { SessionExercise } from "../data/sessions";
-import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { EmptyState } from "./ui/EmptyState";
+import { ListRow } from "./ui/ListRow";
+import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
+import { SwitchRow } from "./ui/SwitchRow";
 
 /**
  * The Alternatives of a Session Exercise to swap it for, Same Pattern then Same Muscles, from the active Gym
@@ -31,35 +37,29 @@ export function SwapExerciseScreen({
     { title: "Same Muscles", items: sameMuscles.filter((e) => !shown.has(e.id)) },
   ];
   const option = (e: Exercise) => (
-    <Action key={e.id} label="Swap to" name={e.name} onPress={() => onSwap(e.id, canUpdateWorkoutTemplate && updateWorkoutTemplate)} />
+    <ListRow
+      key={e.id}
+      title={e.name}
+      subtitle={[e.primaryMuscles.join(", "), e.equipment].filter(Boolean).join(" · ")}
+      accessibilityLabel={`Swap to ${e.name}`}
+      onPress={() => onSwap(e.id, canUpdateWorkoutTemplate && updateWorkoutTemplate)}
+    />
   );
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-lg font-bold">{`Swap ${exercise.exerciseName ?? exercise.exerciseId}`}</Text>
-        <Action label="Cancel" onPress={onCancel} />
-      </View>
+    <Screen>
+      <SectionHeader title={`Swap ${exercise.exerciseName ?? exercise.exerciseId}`} action={<Button label="Cancel" onPress={onCancel} />} />
       {canUpdateWorkoutTemplate && (
-        <View className="flex-row items-center justify-between py-2">
-          <Text>Also update the Workout Template</Text>
-          <Switch
-            accessibilityLabel="Also update the Workout Template"
-            value={updateWorkoutTemplate}
-            onValueChange={setUpdateWorkoutTemplate}
-          />
-        </View>
+        <SwitchRow label="Also update the Workout Template" value={updateWorkoutTemplate} onValueChange={setUpdateWorkoutTemplate} />
       )}
-      {samePattern.length + sameMuscles.length === 0 && (
-        <Text className="py-3 text-gray-600">No Alternatives for the active Gym Profile.</Text>
-      )}
+      {samePattern.length + sameMuscles.length === 0 && <EmptyState title="No Alternatives for the active Gym Profile." />}
       {lists.map(({ title, items }) =>
         items.length === 0 ? null : (
-          <View key={title}>
-            <Text className="mt-4 font-semibold">{title}</Text>
-            {items.map(option)}
+          <View key={title} className="gap-2">
+            <SectionHeader title={title} />
+            <Card>{items.map(option)}</Card>
           </View>
         ),
       )}
-    </ScrollView>
+    </Screen>
   );
 }

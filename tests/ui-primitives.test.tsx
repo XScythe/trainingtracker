@@ -9,6 +9,7 @@ import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { Screen } from "../src/components/ui/Screen";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
 import { typeWithKeyboardOpen } from "./support/keyboard";
 
@@ -66,6 +67,21 @@ describe("NumberDisplay", () => {
     await render(<NumberDisplay label="Load" value="100" unit="kg" />);
     expect(screen.getByLabelText("Load 100 kg")).toHaveTextContent(/Load.*100.*kg/);
     expect(screen.getByText("100")).toHaveStyle({ fontVariant: ["tabular-nums"] });
+  });
+
+  it("is typed straight into, named by its label and what it is for", async () => {
+    const onFocus = jest.fn();
+    function Held() {
+      const [value, setValue] = useState("8");
+      return <NumberDisplay label="Reps" name="Bench Press" value={value} onChangeText={setValue} onFocus={onFocus} />;
+    }
+    await render(<Held />);
+    const input = screen.getByLabelText("Reps Bench Press");
+    await fireEvent(input, "focus");
+    expect(onFocus).toHaveBeenCalledTimes(1);
+    await fireEvent.changeText(input, "12");
+    expect(input).toHaveDisplayValue("12");
+    expect(input).toHaveStyle({ minHeight: 48, fontVariant: ["tabular-nums"] });
   });
 
   it("reads without a unit", async () => {
@@ -191,5 +207,21 @@ describe("EmptyState", () => {
     expect(screen.getByText("Create one to get started.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "New Program" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SwitchRow", () => {
+  it("turns on and off under its label", async () => {
+    const onValueChange = jest.fn();
+    await render(<SwitchRow label="Also update the Workout Template" value={false} onValueChange={onValueChange} />);
+    await fireEvent(screen.getByRole("switch", { name: "Also update the Workout Template" }), "valueChange", true);
+    expect(onValueChange).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("ListRow named by more than it shows", () => {
+  it("takes the name it is given", async () => {
+    await render(<ListRow testID="row" title="Fly" accessibilityLabel="Swap to Fly" onPress={() => {}} />);
+    expect(screen.getByRole("button", { name: "Swap to Fly" })).toHaveTextContent(/Fly/);
   });
 });

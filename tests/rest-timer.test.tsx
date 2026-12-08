@@ -573,6 +573,7 @@ describe("subtracting a rest to its end", () => {
     await openSession(api, session.id);
     await recordSet("Curl");
     await recordSet("Bench Press");
+    await fireEvent.press(screen.getByRole("radio", { name: "Log next Curl" }));
     await press("Record set Curl");
     await settle();
     expect(screen.queryByTestId("rest-timer")).toBeNull();

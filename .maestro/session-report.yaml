@@ -11,8 +11,8 @@ appId: app.trainingtracker
       id: "report-hard-sets"
     timeout: 15000
 - assertVisible: "Push A"
-- assertVisible: "Hard Sets: 2"
-- assertVisible: "Total volume: 960 kg"
+- assertVisible: "Hard Sets 2"
+- assertVisible: "Total volume 960 kg"
 - assertVisible: "First Push A Session: nothing to compare with yet."
 - takeScreenshot: session-report
 - tapOn: "Done"
@@ -42,8 +42,8 @@ appId: app.trainingtracker
       id: "report-hard-sets"
     timeout: 15000
 - assertVisible: "Push A"
-- assertVisible: "Hard Sets: 2"
-- assertVisible: "Total volume: 960 kg"
+- assertVisible: "Hard Sets 2"
+- assertVisible: "Total volume 960 kg"
 - assertVisible: "First Push A Session: nothing to compare with yet."
 - takeScreenshot: session-report-from-history
 - tapOn: "Done"
@@ -58,6 +58,6 @@ appId: app.trainingtracker
     visible:
       id: "report-hard-sets"
     timeout: 15000
-- assertVisible: "Hard Sets: 1"
-- assertVisible: "Total volume: 480 kg"
+- assertVisible: "Hard Sets 1"
+- assertVisible: "Total volume 480 kg"
 - takeScreenshot: session-report-after-delete

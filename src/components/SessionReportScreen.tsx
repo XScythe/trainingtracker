@@ -1,13 +1,17 @@
 import { useRouter } from "expo-router";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { sessionReport, type ExerciseComparison, type ExerciseReport, type Verdict } from "../domain/session-report";
 import { measureFor } from "../domain/set-prescription";
 import { formatWeight, type WeightUnit } from "../domain/units";
-import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { formatDuration, formatSessionDate } from "./sessionFormat";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { NumberDisplay } from "./ui/NumberDisplay";
+import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
 
 const kg = (value: number, unit: WeightUnit) => `${formatWeight(value, unit)} ${unit}`;
 
@@ -41,35 +45,40 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
   const report = sessionReport(session, api.getPreviousSession(sessionId), null);
 
   return (
-    <ScrollView className="flex-1 bg-bg px-4 pt-2">
-      <Text className="text-xl font-bold text-text">{session.title}</Text>
-      <Text className="text-text-muted">{formatSessionDate(session.startedAt)}</Text>
-      <View className="mt-3">
-        {report.durationMs !== null && (
-          <Text testID="report-duration" className="text-text">{`Duration: ${formatDuration(report.durationMs)}`}</Text>
-        )}
-        <Text testID="report-hard-sets" className="text-text">{`Hard Sets: ${report.hardSets}`}</Text>
-        <Text testID="report-volume" className="text-text">{`Total volume: ${kg(report.volumeKg, unit)}`}</Text>
+    <Screen
+      footer={
+        <Button variant="primary" size="large" label="Done" onPress={() => (router.canGoBack() ? router.back() : router.dismissTo("/"))} />
+      }
+    >
+      <View>
+        <SectionHeader title={session.title} />
+        <Text className="font-body text-caption text-text-muted">{formatSessionDate(session.startedAt)}</Text>
       </View>
+      <Card>
+        <View className="flex-row flex-wrap justify-around gap-4">
+          {report.durationMs !== null && (
+            <NumberDisplay testID="report-duration" size="title" label="Duration" value={formatDuration(report.durationMs)} />
+          )}
+          <NumberDisplay testID="report-hard-sets" size="title" label="Hard Sets" value={String(report.hardSets)} />
+          <NumberDisplay testID="report-volume" size="title" label="Total volume" value={formatWeight(report.volumeKg, unit)} unit={unit} />
+        </View>
+      </Card>
       {!report.comparesWithPrevious && (
-        <Text className="mt-3 text-text-muted">First {session.title} Session: nothing to compare with yet.</Text>
+        <Text className="font-body text-body text-text-muted">First {session.title} Session: nothing to compare with yet.</Text>
       )}
       {report.exercises.map((exercise) => (
-        <View key={`${exercise.exerciseId}:${exercise.loadType}`} testID="report-exercise" className="border-b border-border py-3">
-          <Text className="text-base font-bold text-text">{rowTitle(exercise, report.exercises)}</Text>
-          <Text className="text-text">{`${exercise.hardSets} Hard ${exercise.hardSets === 1 ? "Set" : "Sets"} · ${kg(exercise.volumeKg, unit)}`}</Text>
+        <Card key={`${exercise.exerciseId}:${exercise.loadType}`} testID="report-exercise">
+          <SectionHeader title={rowTitle(exercise, report.exercises)} />
+          <Text className="font-body text-body text-text">{`${exercise.hardSets} Hard ${exercise.hardSets === 1 ? "Set" : "Sets"} · ${kg(exercise.volumeKg, unit)}`}</Text>
           {exercise.comparison &&
             comparisonLines(exercise, exercise.comparison, unit).map((line) => (
-              <Text key={line} testID="report-comparison" className="text-text-muted">
+              <Text key={line} testID="report-comparison" className="font-body text-body text-text-muted">
                 {line}
               </Text>
             ))}
-        </View>
+        </Card>
       ))}
       {/* Personal Records and Insights get their own sections here, below the totals and comparison. */}
-      <View className="flex-row py-4">
-        <Action label="Done" onPress={() => (router.canGoBack() ? router.back() : router.dismissTo("/"))} />
-      </View>
-    </ScrollView>
+    </Screen>
   );
 }
