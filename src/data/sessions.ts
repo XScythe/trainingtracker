@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max, sql } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { cardioLogProblems, type CardioLogInput } from "../domain/cardio-log";
@@ -77,6 +77,9 @@ interface Session {
   cardioLogs: CardioLog[];
 }
 
+/** A Cardio Log as entered, for a cardio Exercise. */
+type CardioLogEntry = CardioLogInput & { exerciseId: string };
+
 /** A Hard Set of an earlier Session, with the Load Type it was performed under, which may differ from the Exercise's now. */
 export type PreviousSet = SetLog & { loadType: LoadType };
 
@@ -91,9 +94,6 @@ export interface PreviousPerformance {
 
 /** A Set Log as entered; its measure follows the Session Exercise's Load Type, and its side is for a unilateral Exercise only. */
 export type SetLogEntry = Omit<SetLogInput, "measure" | "side"> & { side?: SetLogInput["side"] };
-
-/** A Cardio Log as entered, for a cardio Exercise. */
-type CardioLogEntry = CardioLogInput & { exerciseId: string };
 
 export interface SessionApi {
   /**
@@ -150,6 +150,16 @@ export interface SessionApi {
   finishSession(id: string): void;
   /** Deletes an unfinished Session with its Set Logs and Cardio Logs. */
   discardSession(id: string): void;
+  /** Finished Sessions, newest first. */
+  listSessions(): Session[];
+  /** The latest finished Session of the same Workout Template that started before this one; null for the first, and for a freestyle or unknown Session. */
+  getPreviousSession(id: string): Session | null;
+  /** Replaces a Set Log's values, in a finished Session too; its measure, place and time stay, and its side may change. */
+  updateSetLog(id: string, entry: SetLogEntry): SetLog;
+  /** Deletes one Set Log, in a finished Session too. */
+  deleteSetLog(id: string): void;
+  /** Deletes a Session, finished or not, with its Exercises, Set Logs and Cardio Logs. */
+  deleteSession(id: string): void;
 }
 
 /** What the Session module needs from the rest of the app data API. */
@@ -226,8 +236,8 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
    */
   const isUnilateral = (row: { unilateral: boolean | null; exerciseId: string }, exercises?: ReturnType<typeof deps.exercises>) =>
     row.unilateral ?? (exercises ?? deps.exercises()).find((e) => e.id === row.exerciseId)?.unilateral ?? false;
-  const toSession = (row: typeof schema.sessions.$inferSelect): Session => {
-    const exercises = deps.exercises();
+  // The Exercises are read once by the caller: a list of Sessions reads them once, not once per Session.
+  const toSession = (row: typeof schema.sessions.$inferSelect, exercises = deps.exercises()): Session => {
     const names = new Map(exercises.map((e) => [e.id, e.name]));
     const exerciseRows = db
       .select()
@@ -359,6 +369,32 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     if (row.status !== "active") throw new RangeError(`Session Exercise ${id} is not active: it was ${row.status}`);
     return row;
   };
+  /** Finished Sessions newest first; Sessions that started in the same millisecond keep the order they were saved in, latest first. */
+  const finishedRows = () =>
+    db
+      .select()
+      .from(schema.sessions)
+      .where(isNotNull(schema.sessions.endedAt))
+      .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
+      .all();
+  const findSetLog = (id: string) => {
+    const log = db.select().from(schema.setLogs).where(eq(schema.setLogs.id, id)).get();
+    if (!log) throw new RangeError(`no Set Log ${id}`);
+    return { log, exercise: findSessionExercise(log.sessionExerciseId) };
+  };
+  const removeSession = (id: string) =>
+    db.transaction((tx) => {
+      const exerciseIds = tx
+        .select({ id: schema.sessionExercises.id })
+        .from(schema.sessionExercises)
+        .where(eq(schema.sessionExercises.sessionId, id))
+        .all()
+        .map((e) => e.id);
+      if (exerciseIds.length > 0) tx.delete(schema.setLogs).where(inArray(schema.setLogs.sessionExerciseId, exerciseIds)).run();
+      tx.delete(schema.sessionExercises).where(eq(schema.sessionExercises.sessionId, id)).run();
+      tx.delete(schema.cardioLogs).where(eq(schema.cardioLogs.sessionId, id)).run();
+      tx.delete(schema.sessions).where(eq(schema.sessions.id, id)).run();
+    });
   const unfinishedRow = () => db.select().from(schema.sessions).where(isNull(schema.sessions.endedAt)).get();
 
   return {
@@ -572,20 +608,35 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     },
     discardSession(id) {
       findUnfinished(id);
-      db.transaction((tx) => {
-        const exerciseIds = tx
-          .select({ id: schema.sessionExercises.id })
-          .from(schema.sessionExercises)
-          .where(eq(schema.sessionExercises.sessionId, id))
-          .all()
-          .map((e) => e.id);
-        if (exerciseIds.length > 0) tx.delete(schema.setLogs).where(inArray(schema.setLogs.sessionExerciseId, exerciseIds)).run();
-        tx.delete(schema.sessionExercises).where(eq(schema.sessionExercises.sessionId, id)).run();
-        tx.delete(schema.cardioLogs).where(eq(schema.cardioLogs.sessionId, id)).run();
-        tx.delete(schema.sessions)
-          .where(and(eq(schema.sessions.id, id), isNull(schema.sessions.endedAt)))
-          .run();
-      });
+      removeSession(id);
+    },
+    listSessions() {
+      const exercises = deps.exercises();
+      return finishedRows().map((row) => toSession(row, exercises));
+    },
+    getPreviousSession(id) {
+      const row = sessionRow(id);
+      if (!row || row.workoutTemplateId === null) return null;
+      const sameTemplate = finishedRows().filter((r) => r.workoutTemplateId === row.workoutTemplateId);
+      const at = sameTemplate.findIndex((r) => r.id === id);
+      // A finished Session's next-older entry; an unfinished one is not listed, so the first that started earlier.
+      const previous = at >= 0 ? sameTemplate[at + 1] : sameTemplate.find((r) => r.startedAt <= row.startedAt);
+      return previous ? toSession(previous) : null;
+    },
+    updateSetLog(id, { setType, amount, loadKg, rir, side = null }) {
+      const { exercise, log } = findSetLog(id);
+      const input: SetLogInput = { setType, measure: log.measure, amount, loadKg, rir, side };
+      const problems = setLogProblems(input, exercise.loadType, isUnilateral(exercise));
+      if (problems.length > 0) throw new RangeError(`invalid Set Log: ${problems.join(", ")}`);
+      return toSetLog(db.update(schema.setLogs).set(input).where(eq(schema.setLogs.id, id)).returning().get());
+    },
+    deleteSetLog(id) {
+      findSetLog(id);
+      db.delete(schema.setLogs).where(eq(schema.setLogs.id, id)).run();
+    },
+    deleteSession(id) {
+      if (!sessionRow(id)) throw new RangeError(`no Session ${id}`);
+      removeSession(id);
     },
   };
 }

@@ -1,13 +1,11 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { AppState, ScrollView, Text, TextInput, View } from "react-native";
+import { AppState, ScrollView, Text, View } from "react-native";
 import type { Exercise } from "../data/api";
-import type { CardioLog, PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../data/sessions";
-import { formatDuration } from "../domain/cardio-log";
-import type { LoadType } from "../domain/exercise-enrichment";
+import type { PreviousPerformance, PreviousSet, SessionExercise, SetLogEntry } from "../data/sessions";
 import type { GymProfile } from "../domain/gym-profile";
 import { isHardSet } from "../domain/progression";
-import { SET_TYPES, SIDES, setLogProblems, type SetType, type Side } from "../domain/set-log";
+import { SIDES, setLogProblems, type Side } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
 import {
   REST_ADJUSTMENT_SECONDS,
@@ -21,41 +19,27 @@ import {
   type RestTimer,
 } from "../domain/rest-timer";
 import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
-import { displayToKg, displayToKm, distanceUnitFor, formatDistance, formatWeight, kmToDisplay, type WeightUnit } from "../domain/units";
+import { distanceUnitFor, formatWeight, type WeightUnit } from "../domain/units";
 import { helperTarget } from "../domain/helper-target";
 import { platesApply } from "../domain/plates";
 import { warmUpSets } from "../domain/warm-up";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
-import { Choice } from "./Choice";
 import { alertRestOver, canAlertOnTime, cancelRestEnd, requestExactAlarmAccess, scheduleRestEnd } from "../notifications/rest-notification";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "./SessionHelpers";
-import { LOAD_SIGN, MEASURE_LABEL, prescriptionSummary, restText } from "./SetPrescriptionForm";
-
-/** What a set's load field is called for the Exercise's Load Type; distance Exercises have none. */
-const LOAD_LABEL: Partial<Record<LoadType, string>> = { external: "Load", bodyweight: "Added load", assisted: "Assistance", time: "Load" };
-const amountLabel = (measure: Measure, unit: WeightUnit) =>
-  measure === "km" ? `Distance (${distanceUnitFor(unit)})` : measure === "seconds" ? "Seconds" : "Reps";
-const SIDE_LABEL: Record<Side, string> = { left: "Left", right: "Right" };
-const OTHER_SIDE: Record<Side, Side> = { left: "right", right: "left" };
-const SET_TYPE_LABEL: Record<SetType, string> = { "warm-up": "Warm-up", working: "Working", drop: "Drop", failure: "Failure" };
-const RIRS = [0, 1, 2, 3, 4, 5];
+import { EMPTY_DRAFT, SetFields, setLogEntryOf, setLogText, suggestedAmountText, type SetDraft } from "./SetLogForm";
+import { prescriptionSummary, restText } from "./SetPrescriptionForm";
+import { cardioLogText } from "./sessionFormat";
 
 /** The clock, read when the user acts or a tick fires, never while rendering. */
 const currentTime = () => Date.now();
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
 
-/** One recorded set as the user reads it, e.g. "62.5 kg × 8 reps · left · failure · RIR 0". */
-function setLogText(log: SetLog, loadType: LoadType, unit: WeightUnit): string {
-  const load = log.loadKg === null ? "" : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(log.loadKg, unit)} ${unit} × `;
-  const amount = log.measure === "km" ? formatDistance(log.amount, unit) : `${log.amount} ${MEASURE_LABEL[log.measure]}`;
-  const parts = [`${load}${amount}`];
-  if (log.side !== null) parts.push(log.side);
-  parts.push(log.setType);
-  if (log.rir !== null) parts.push(`RIR ${log.rir}`);
-  return parts.join(" · ");
-}
+/** The side a unilateral Exercise's next set is done on: the other one. */
+const OTHER_SIDE: Record<Side, Side> = { left: "right", right: "left" };
+
+const NOT_PERFORMED_LABEL = { skipped: "Skipped", swapped: "Swapped out" } as const;
 
 /**
  * A previous set as the user reads it beside the one they are doing, e.g. "Previous: 60 kg × 8 reps · RIR 2". It reads as it was
@@ -68,43 +52,6 @@ function previousSetText(previous: PreviousSet | undefined, unit: WeightUnit): s
   if (previous.rir !== null) parts.push(`RIR ${previous.rir}`);
   return `Previous: ${parts.join(" · ")}`;
 }
-
-/** A number field; its accessible name adds the Exercise, e.g. "Reps Bench Press", since every Exercise has one. */
-function Field({ label, name, value, onChange }: { label: string; name: string; value: string; onChange: (text: string) => void }) {
-  return (
-    <View className="mr-4 mt-2 w-28">
-      <Text className="text-sm text-gray-600">{label}</Text>
-      <TextInput
-        accessibilityLabel={`${label} ${name}`}
-        value={value}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        className="border-b border-gray-300 py-1 text-base"
-      />
-    </View>
-  );
-}
-
-/** The fields of the next set of one Session Exercise, as typed. */
-interface SetDraft {
-  load: string;
-  amount: string;
-  setType: SetType;
-  rir: number | null;
-  side: Side | null;
-}
-
-const EMPTY_DRAFT: SetDraft = {
-  load: "",
-  amount: "",
-  setType: "working",
-  rir: null,
-  side: null,
-};
-
-/** The Progression Suggestion's amount as the amount field shows it; a distance is kept in km and typed in the user's unit. */
-const suggestedAmountText = (suggestion: { amount: number } | null, measure: Measure, unit: WeightUnit) =>
-  suggestion === null ? "" : String(measure === "km" ? kmToDisplay(suggestion.amount, unit) : suggestion.amount);
 
 /** The entry a set starts from before anything is typed: the Progression Suggestion's load and amount, else blank. */
 function suggestedDraft(suggestion: { amount: number; loadKg: number | null } | null, measure: Measure, unit: WeightUnit): SetDraft {
@@ -159,7 +106,8 @@ function SessionExerciseCard({
 }) {
   const name = nameOf(exercise);
   const api = useAppData();
-  // Derived from history when the Exercise appears, never stored; the previous Sessions cannot change mid-Session.
+  // Derived from history when the Exercise appears, never stored. Past Sessions are edited from History, which this screen is not
+  // beneath, so it appears again, and derives again, after any such edit.
   const [previous] = useState<PreviousPerformance | null>(() => api.getPreviousPerformance(exercise.id));
   const [suggestion] = useState(() => api.getProgressionSuggestion(exercise.id));
   const suggestedLoad = suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit);
@@ -168,19 +116,15 @@ function SessionExerciseCard({
   const edit = (next: Partial<SetDraft>) => onDraft({ load, amount, setType, rir, side, ...next });
   const [helper, setHelper] = useState<"plates" | "warm-up" | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
-  const loadLabel = LOAD_LABEL[exercise.loadType];
   // An untouched pre-filled load records the kg it was suggested in, not its rounded display.
-  const loadKg =
-    !loadLabel || load.trim() === "" ? null : load === suggestedLoad && suggestion ? suggestion.loadKg : displayToKg(Number(load), unit);
-  const typed = amount.trim() === "" ? Number.NaN : Number(amount);
-  // Distances are typed in the user's unit and kept in km.
-  const entry: SetLogEntry = {
-    setType,
-    amount: exercise.measure === "km" ? displayToKm(typed, unit) : typed,
-    loadKg,
-    rir,
-    side: exercise.unilateral ? side : null,
-  };
+  const entry = setLogEntryOf(
+    { load, amount, setType, rir, side },
+    exercise.loadType,
+    exercise.measure,
+    unit,
+    suggestion?.loadKg ?? null,
+    exercise.unilateral,
+  );
   const problems = setLogProblems(
     { ...entry, side: entry.side ?? null, measure: exercise.measure },
     exercise.loadType,
@@ -255,34 +199,16 @@ function SessionExerciseCard({
         />
       )}
       {details && <DemoSheet exercise={details} visible={demoOpen} onClose={() => setDemoOpen(false)} />}
-      <View className="flex-row flex-wrap">
-        {loadLabel && <Field label={`${loadLabel} (${unit})`} name={name} value={load} onChange={(text) => edit({ load: text })} />}
-        <Field label={amountLabel(exercise.measure, unit)} name={name} value={amount} onChange={(text) => edit({ amount: text })} />
-      </View>
-      <View className="mt-2 flex-row flex-wrap">
-        {SET_TYPES.map((t) => (
-          <Choice key={t} label={SET_TYPE_LABEL[t]} name={name} checked={setType === t} onPress={() => edit({ setType: t })} />
-        ))}
-      </View>
-      {exercise.unilateral && (
-        <View className="flex-row flex-wrap">
-          {SIDES.map((x) => (
-            <Choice key={x} label={SIDE_LABEL[x]} name={name} checked={side === x} onPress={() => edit({ side: x })} />
-          ))}
-        </View>
-      )}
-      <View className="flex-row flex-wrap">
-        <Choice label="No RIR" name={name} checked={rir === null} onPress={() => edit({ rir: null })} />
-        {RIRS.map((r) => (
-          <Choice key={r} label={`RIR ${r}`} name={name} checked={rir === r} onPress={() => edit({ rir: r })} />
-        ))}
-      </View>
-      {amount.trim() !== "" &&
-        problems.map((problem) => (
-          <Text key={problem} className="mt-1 text-red-700">
-            {problem}
-          </Text>
-        ))}
+      <SetFields
+        name={name}
+        loadType={exercise.loadType}
+        measure={exercise.measure}
+        unit={unit}
+        unilateral={exercise.unilateral}
+        draft={{ load, amount, setType, rir, side }}
+        problems={problems}
+        onChange={edit}
+      />
       <Action
         label="Record set"
         name={name}
@@ -310,8 +236,6 @@ function SessionExerciseCard({
   );
 }
 
-const NOT_PERFORMED_LABEL = { skipped: "Skipped", swapped: "Swapped out" } as const;
-
 /** An Exercise skipped or swapped away: kept in the Session with the sets already recorded on it. */
 function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
   return (
@@ -327,14 +251,6 @@ function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; u
       ))}
     </View>
   );
-}
-
-/** One Cardio Log as the user reads it, e.g. "Treadmill · 25 min · 4.2 km · vigorous"; the distance is left out when none was recorded. */
-function cardioLogText(log: CardioLog, unit: WeightUnit): string {
-  const parts = [log.exerciseName ?? log.exerciseId, formatDuration(log.durationSeconds)];
-  if (log.distanceKm !== null) parts.push(formatDistance(log.distanceKm, unit));
-  parts.push(log.intensity);
-  return parts.join(" · ");
 }
 
 /**
@@ -572,7 +488,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
               onPress={() => {
                 api.finishSession(sessionId);
                 void cancelRestEnd();
-                router.dismissTo("/");
+                router.replace({ pathname: "/sessions/[id]/report", params: { id: sessionId } });
               }}
             />
           </View>

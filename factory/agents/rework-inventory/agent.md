@@ -28,4 +28,4 @@ The round's Blocking findings (the inventory has one section for each, numbered 
 
 Do the work yourself: start no subagents (the workflow reads your result when your turn ends).
 
-When a diagnostic is wrong or a finding needs a human decision, reply on the PR explaining why instead of changing anything, and submit it as disputed.
+When a diagnostic is wrong or a finding needs a human decision, change nothing for it and submit the result as disputed, after posting one PR comment a reader who has not seen the review can decide from: for each disputed item, what it asks, why you dispute it (with evidence: file:line, a command and its output, a test), what accepting the dispute leaves as it is, and what fixing it anyway would take.

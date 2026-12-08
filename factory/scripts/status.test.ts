@@ -110,14 +110,15 @@ describe("status.ts at the CLI boundary", () => {
   test("a failed detail or thread lookup marks that run's model unknown, not absent", () => {
     const t3 = [
       'case "$2" in',
-      `  list) echo '[{"runId":"r1","workflow":"tt-review","version":9,"title":"a","status":"waiting"},{"runId":"r2","workflow":"tt-review","version":9,"title":"b","status":"running"}]';;`,
+      // Open runs are listed one status at a time (`--status <s>`), running first.
+      `  list) case "$4" in waiting) echo '[{"runId":"r1","workflow":"tt-review","version":9,"title":"a","status":"waiting"}]';; running) echo '[{"runId":"r2","workflow":"tt-review","version":9,"title":"b","status":"running"}]';; *) echo '[]';; esac;;`,
       `  show) if [ "$1" = thread ]; then echo "no thread" >&2; exit 1; fi; if [ "$3" = r1 ]; then echo "gone" >&2; exit 1; fi; echo '{"steps":[{"kind":"agent","status":"running","threadId":"t1"}]}';;`,
       "esac",
     ].join("\n");
     const out = run({ git: "exit 1", t3 });
     expect(out.runs.map((r: { model: string }) => r.model)).toEqual([
-      "unknown: t3 workflow show failed: gone",
       "unknown: t3 thread show failed: no thread",
+      "unknown: t3 workflow show failed: gone",
     ]);
     expect(out.verdict).toStartWith("unknown");
   });
