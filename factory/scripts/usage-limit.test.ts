@@ -156,6 +156,26 @@ test("recentlyStopped reads only failed factory agent threads from the last half
   expect(recentlyStopped(rows, now)).toEqual(rows.slice(0, 1));
 });
 
+describe("recentlyStopped reads back to the last settled scan", () => {
+  const now = at("2026-12-20T10:00:00Z");
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  const stoppedAt = (ago: number) => [fields({ updatedAt: new Date(now - ago).toISOString() })];
+  const read = (ago: number, since?: number) => recentlyStopped(stoppedAt(ago), now, since).length === 1;
+
+  test("a failure at the very moment that scan began is read, one before it is not", () => {
+    expect(read(3 * HOUR, now - 3 * HOUR)).toBe(true);
+    expect(read(3 * HOUR + 1, now - 3 * HOUR)).toBe(false);
+  });
+  test("never less than the last half hour, whatever --since says", () => {
+    for (const since of [now - MINUTE, now, now + HOUR]) expect(read(30 * MINUTE, since)).toBe(true);
+  });
+  test("never more than eight days: the longest limit is a week, so an older one has reset", () => {
+    expect(read(8 * 24 * HOUR, 0)).toBe(true);
+    expect(read(8 * 24 * HOUR + 1, 0)).toBe(false);
+  });
+});
+
 // The script itself, as its own process against a synthetic T3 (limit-world.ts): what it prints and what it stores.
 describe("usage-limit.ts", () => {
   let world: LimitWorld;
@@ -246,9 +266,35 @@ describe("usage-limit.ts", () => {
     expect(world.sets()).toEqual([]);
     expect(world.record(now, "--record", "--thread", limited).until).toBe(resetsAt);
   });
+  test("a scan that read everything is settled, with or without a limit", () => {
+    expect(world.record(now, "--record").settled).toBe(true);
+    const id = world.thread({ id: "b", at: failedAt });
+    expect(world.record(now, "--record").settled).toBe(true);
+    expect(world.record(now, "--record", "--thread", id).settled).toBe(true);
+    world.thread({ id: "c", at: failedAt, error: "terminated by signal SIGKILL." });
+    expect(world.record(now, "--record").settled).toBe(true);
+  });
+  test.each(["thread list", "thread show", "workflow store set"] as const)("a scan while `t3 %s` fails is not settled", (command) => {
+    world.thread({ id: "b", at: failedAt });
+    world.breaks(command);
+    expect(world.record(now, "--record").settled).toBe(false);
+  });
+  test("a scan that cannot date a notice is not settled", () => {
+    world.thread({ id: "b", at: failedAt });
+    world.loseDatabase();
+    expect(world.record(now, "--record").settled).toBe(false);
+  });
+  test("--since reads a failure older than half an hour", () => {
+    world.thread({ id: "b", at: failedAt });
+    const later = failedAt + 10 * 60_000 + 35 * 60_000;
+    world.thread({ id: "c", at: failedAt, text: "You've hit your weekly limit · resets Dec 8, 5am (Europe/Berlin)" });
+    expect(world.record(later).until).toBeNull();
+    expect(world.record(later, "--since", String(failedAt)).until).toBe(at("2026-12-08T04:00:00Z"));
+  });
   test("--thread on a thread T3 cannot show is no limit", () => {
     expect(world.record(now, "--record", "--thread", threadId("e")).until).toBeNull();
     expect(world.record(now, "--record", "--thread").until).toBeNull();
+    expect(world.record(now, "--record", "--thread", threadId("e")).settled).toBe(false);
   });
   test("the longest of several genuine limits is recorded", () => {
     world.thread({ id: "b", at: failedAt });

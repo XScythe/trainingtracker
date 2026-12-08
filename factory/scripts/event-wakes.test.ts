@@ -8,72 +8,87 @@ const MINUTE = 60_000;
 const NOW = Date.parse("2026-12-07T12:00:00Z");
 const SERVER = NOW - 3 * 60 * MINUTE;
 const clock = (serverStart = SERVER, now = NOW) => JSON.stringify({ now, serverStart });
-const state = (fields: Partial<{ serverStart: number; sweptAt: number; pending: number }> = {}) => ({
-  "tt/reap": { serverStart: SERVER, sweptAt: NOW - 5 * MINUTE, pending: 0, ...fields },
-});
 const respond =
   (census: { reaped?: string[] } = {}, until: number | null = null) =>
   (call: Call) => {
     const name = script(call)?.name;
-    if (name === "live-implementers.ts") return JSON.stringify({ live: 0, unrepresented: 0, reaped: census.reaped ?? [], unstopped: [] });
-    if (name === "usage-limit.ts") return JSON.stringify({ until });
+    if (name === "live-implementers.ts")
+      return JSON.stringify({ live: 0, unrepresented: 0, reaped: census.reaped ?? [], unstopped: [], deferred: [], settled: true });
+    if (name === "usage-limit.ts") return JSON.stringify({ until, settled: true });
     return undefined;
   };
-const reap = (world: Parameters<typeof runWorkflow>[3]) => runWorkflow("tt-reap", 2, {}, world);
+/** One reaper over successive ticks. Its store is carried from tick to tick as it is, and no test reads it. */
+const reaper = () => {
+  let store: Record<string, unknown> = {};
+  return async (now: number, serverStart = SERVER, answers = respond()) => {
+    const run = await runWorkflow("tt-reap", 2, {}, { journal: { clock: clock(serverStart, now) }, store, respond: answers });
+    store = { ...store, ...run.stored };
+    return run;
+  };
+};
+/** A reaper with nothing pending whose last sweep was at NOW, on the server `SERVER`. */
+const sweptAtNow = async () => {
+  const tick = reaper();
+  await tick(NOW - 2 * MINUTE);
+  await tick(NOW);
+  return tick;
+};
+const sweeps = (run: Awaited<ReturnType<typeof runWorkflow>>) => scriptCalls(run.calls, "live-implementers.ts").length;
 
 describe("tt-reap v2", () => {
   test("a tick with the same server and a recent sweep runs nothing and ends skipped", async () => {
-    const run = await reap({ journal: { clock: clock() }, store: state(), respond: respond() });
+    const tick = await sweptAtNow();
+    const run = await tick(NOW + 2 * MINUTE);
     expect(run.skipped).toBe("nothing to reap");
     expect(run.calls).toEqual([]);
     expect(run.stored).toEqual({});
   });
 
-  test("a T3 restart (new server start) sweeps on that tick and the next, then goes quiet", async () => {
-    const restarted = SERVER + 20 * MINUTE;
-    const first = await reap({ journal: { clock: clock(restarted) }, store: state(), respond: respond() });
-    expect(scriptCalls(first.calls, "live-implementers.ts")).toHaveLength(1);
-    expect(first.skipped).toBe("swept (T3 restarted): nothing to stop");
-    expect(first.stored["tt/reap"]).toEqual({ serverStart: restarted, sweptAt: NOW, pending: 1 });
+  test("the first tick ever sweeps, and so does the next, then it goes quiet", async () => {
+    const tick = reaper();
+    expect(sweeps(await tick(NOW))).toBe(1);
+    expect(sweeps(await tick(NOW + 2 * MINUTE))).toBe(1);
+    expect((await tick(NOW + 4 * MINUTE)).skipped).toBe("nothing to reap");
+  });
 
-    const second = await reap({
-      journal: { clock: clock(restarted, NOW + 2 * MINUTE) },
-      store: { "tt/reap": first.stored["tt/reap"] },
-      respond: respond(),
-    });
-    expect(second.skipped).toBe("swept (after a T3 restart): nothing to stop");
-    expect(second.stored["tt/reap"]).toMatchObject({ pending: 0 });
-
-    const third = await reap({ journal: { clock: clock(restarted, NOW + 4 * MINUTE) }, store: { "tt/reap": second.stored["tt/reap"] } });
+  test.each([
+    ["a later start", SERVER + 20 * MINUTE],
+    ["an earlier start (the host clock moved back)", SERVER - 20 * MINUTE],
+    ["a start just past the tolerance", SERVER + 11_000],
+  ])("a T3 restart (%s) sweeps on that tick and the next, then goes quiet", async (_what, restarted) => {
+    const tick = await sweptAtNow();
+    expect((await tick(NOW + 2 * MINUTE, restarted)).skipped).toBe("swept (T3 restarted): nothing to stop");
+    expect((await tick(NOW + 4 * MINUTE, restarted)).skipped).toBe("swept (follow-up): nothing to stop");
+    const third = await tick(NOW + 6 * MINUTE, restarted);
     expect(third.skipped).toBe("nothing to reap");
     expect(third.calls).toEqual([]);
   });
 
-  test("uptime jitter under the tolerance is not a restart", async () => {
-    const run = await reap({ journal: { clock: clock(SERVER + 3_000) }, store: state() });
-    expect(run.skipped).toBe("nothing to reap");
+  test.each([3_000, -3_000, 9_000])("uptime jitter of %i ms under the tolerance is not a restart", async (jitter) => {
+    const tick = await sweptAtNow();
+    expect((await tick(NOW + 2 * MINUTE, SERVER + jitter)).skipped).toBe("nothing to reap");
   });
 
-  test("30 minutes after the last sweep the backstop sweeps", async () => {
-    const run = await reap({ journal: { clock: clock() }, store: state({ sweptAt: NOW - 30 * MINUTE }), respond: respond() });
-    expect(scriptCalls(run.calls, "live-implementers.ts")).toHaveLength(1);
-    expect(run.skipped).toBe("swept (backstop): nothing to stop");
-  });
-
-  test("the first tick ever sweeps", async () => {
-    const run = await reap({ journal: { clock: clock() }, store: {}, respond: respond() });
-    expect(scriptCalls(run.calls, "live-implementers.ts")).toHaveLength(1);
+  test("30 minutes after the last sweep the backstop sweeps, however many quiet ticks came between", async () => {
+    const tick = await sweptAtNow();
+    for (let minute = 2; minute < 30; minute += 2) expect((await tick(NOW + minute * MINUTE)).skipped).toBe("nothing to reap");
+    expect((await tick(NOW + 30 * MINUTE - 1)).skipped).toBe("nothing to reap");
+    expect((await tick(NOW + 30 * MINUTE)).skipped).toBe("swept (backstop): nothing to stop");
+    expect((await tick(NOW + 32 * MINUTE)).skipped).toBe("nothing to reap");
+    expect(sweeps(await tick(NOW + 60 * MINUTE))).toBe(1);
   });
 
   test("a sweep that stopped orphans stays on the page", async () => {
-    const run = await reap({ journal: { clock: clock(SERVER + MINUTE * 9) }, store: state(), respond: respond({ reaped: ["t1", "t2"] }) });
+    const tick = await sweptAtNow();
+    const run = await tick(NOW + 2 * MINUTE, SERVER + 9 * MINUTE, respond({ reaped: ["t1", "t2"] }));
     expect(run.skipped).toBeUndefined();
     expect(run.result).toMatchObject({ why: "T3 restarted", reaped: 2 });
   });
 
   test("a usage limit found by the sweep wakes the factory at its reset, once per reset", async () => {
     const until = NOW + 90 * MINUTE;
-    const run = await reap({ journal: { clock: clock(SERVER + 20 * MINUTE) }, store: state(), respond: respond({}, until) });
+    const tick = await sweptAtNow();
+    const run = await tick(NOW + 2 * MINUTE, SERVER + 20 * MINUTE, respond({}, until));
     expect(run.starts).toEqual([
       { workflow: "tt-wake", key: `limit-reset/${until}`, payload: { until: until + MINUTE, reason: "usage limit reset", sweep: true } },
     ]);

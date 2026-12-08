@@ -24,7 +24,7 @@ const dispatch = (version: number, store: World["store"]) => runWorkflow("tt-dis
 const scripts = (calls: readonly Call[]) => lines(calls).filter((l) => /\.ts( |$)/.test(l.split(" ")[0] ?? ""));
 
 describe.each([5, 6])("tt-dispatch v%i at a usage limit", (v) => {
-  test("is v6 or the version before it (v6 only changes the trigger)", async () => {
+  test("is v6 or the version before it (v6 changes the trigger and asks for a sweep, not the limit gate)", async () => {
     expect((await versionsOf("tt-dispatch")).slice(0, 2)).toEqual([6, 5]);
   });
 

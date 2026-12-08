@@ -10,8 +10,11 @@
 // hour. The thread's `updatedAt` is not that time: it moves on after the notice (on 2026-12-06 a thread read as updated
 // 16 minutes after the reset it announced). `t3 thread show` prints no message times, so this reads the message's row
 // from T3's state database, read-only. When that fails nothing is recorded and stderr says why.
-// Prints {"until": <epoch ms or null>}; with --record it also raises `tt/limited-until` for dispatch (never lowers it).
-// Usage: bun factory/scripts/usage-limit.ts [--record] [--thread <thread id>]
+// Prints {"until": <epoch ms or null>, "settled": <boolean>}; with --record it also raises `tt/limited-until` for dispatch
+// (never lowers it). `settled` is false when something could not be read or stored (the listing, a thread, a notice's
+// time, the record), so `until: null` then means "unknown", and the caller scans the same interval again.
+// Usage: bun factory/scripts/usage-limit.ts [--record] [--since <epoch ms>] [--thread <thread id>]
+//   --since: when the last settled scan began; every failure from then on is read, however long ago that was.
 //   --thread: read that thread alone (the attempt a run is deciding about) instead of every recent failed thread.
 import { Database } from "bun:sqlite";
 import { homedir } from "node:os";
@@ -19,8 +22,10 @@ import { join } from "node:path";
 import { factoryDir, print, runIn } from "./lib";
 
 const LIMITED_KEY = "tt/limited-until";
-/** Threads updated this recently are read; older failures have been dealt with by earlier ticks. */
+/** Every scan reads at least this far back; `--since` takes it further, to the last settled scan. */
 const RECENT_MS = 30 * 60 * 1000;
+/** The longest Claude limit is a week, so a notice older than this has reset whatever `--since` says. */
+const LONGEST_LIMIT_MS = 8 * 24 * 60 * 60 * 1000;
 /** When the message names no reset time we can read, wait this long. */
 const FALLBACK_MS = 60 * 60 * 1000;
 /** The notice names a minute: one written during that minute means that reset, not tomorrow's. */
@@ -119,11 +124,16 @@ const RATE_LIMIT_ERROR = /\b(rate|usage) limit\b/i;
 const isFactoryThread = (thread: ThreadFields) =>
   thread.createdBy === "system" && thread.threadId.startsWith("workflow:") && thread.title.startsWith("tt-");
 
-/** Failed Claude factory agent threads that stopped recently: the ones a spent limit would have ended. */
-export const recentlyStopped = (threads: readonly ThreadFields[], now: number): ThreadFields[] =>
-  threads.filter(
-    (t) => isFactoryThread(t) && t.status === "failed" && t.providerInstanceId === PROVIDER && now - Date.parse(t.updatedAt) < RECENT_MS,
+/**
+ * Failed Claude factory agent threads that stopped in the last half hour, or since `since` when that is earlier: the ones
+ * a spent limit would have ended and no settled scan has read.
+ */
+export const recentlyStopped = (threads: readonly ThreadFields[], now: number, since = now): ThreadFields[] => {
+  const from = Math.max(now - LONGEST_LIMIT_MS, Math.min(now - RECENT_MS, since));
+  return threads.filter(
+    (t) => isFactoryThread(t) && t.status === "failed" && t.providerInstanceId === PROVIDER && Date.parse(t.updatedAt) >= from,
   );
+};
 
 /** The final message of a thread the provider ended with a limit. */
 type Notice = { threadId: string; runId: string; text: string };
@@ -168,11 +178,16 @@ function writtenAt(notice: Notice): number | null {
   }
 }
 
-/** When the limit that ended this thread resets, or null when none did or its notice cannot be dated. */
-function resetOf(shown: ThreadDetail): number | null {
+/**
+ * When the limit that ended this thread resets (`resetsAt`, null when none did). `read` is false when that cannot be
+ * told: T3 did not show the thread, or its notice cannot be dated.
+ */
+function resetOf(shown: ThreadDetail | null): { read: boolean; resetsAt: number | null } {
+  if (!shown?.thread) return { read: false, resetsAt: null };
   const notice = endingNotice(shown);
-  const observedAt = notice && writtenAt(notice);
-  return notice && observedAt !== null ? limitResetsAt(notice.text, observedAt) : null;
+  if (!notice) return { read: true, resetsAt: null };
+  const observedAt = writtenAt(notice);
+  return observedAt === null ? { read: false, resetsAt: null } : { read: true, resetsAt: limitResetsAt(notice.text, observedAt) };
 }
 
 const t3Json = <T>(args: string[]): T | null => {
@@ -187,15 +202,26 @@ const t3Json = <T>(args: string[]): T | null => {
 
 if (import.meta.main) {
   const now = Date.now();
-  const only = process.argv.indexOf("--thread");
-  const ids =
-    only >= 0
-      ? [process.argv[only + 1] ?? ""]
-      : recentlyStopped(t3Json<ThreadFields[]>(["thread", "list", "--json"]) ?? [], now).map((thread) => thread.threadId);
+  const option = (name: string) => {
+    const at = process.argv.indexOf(name);
+    return at >= 0 ? (process.argv[at + 1] ?? "") : null;
+  };
+  const only = option("--thread");
+  const since = Number(option("--since") ?? Number.NaN);
+  let settled = true;
+  let ids: string[];
+  if (only !== null) ids = [only];
+  else {
+    const listed = t3Json<unknown>(["thread", "list", "--json"]);
+    if (!Array.isArray(listed)) settled = false;
+    ids = Array.isArray(listed)
+      ? recentlyStopped(listed as ThreadFields[], now, Number.isFinite(since) ? since : now).map((thread) => thread.threadId)
+      : [];
+  }
   let until: number | null = null;
   for (const id of ids) {
-    const shown = id === "" ? null : t3Json<ThreadDetail>(["thread", "show", id, "--json"]);
-    const resetsAt = shown ? resetOf(shown) : null;
+    const { read, resetsAt } = resetOf(id === "" ? null : t3Json<ThreadDetail>(["thread", "show", id, "--json"]));
+    if (!read) settled = false;
     if (resetsAt !== null && resetsAt > now && (until === null || resetsAt > until)) until = resetsAt;
   }
   if (until !== null && process.argv.includes("--record")) {
@@ -206,9 +232,11 @@ if (import.meta.main) {
       console.error(`usage-limit: Claude usage limit already recorded until ${new Date(kept.value).toISOString()}`);
     } else {
       const stored = runIn(factoryDir, ["t3", "workflow", "store", "set", LIMITED_KEY, String(until)]);
-      if (!stored.ok) console.error(`usage-limit: could not record the limit: ${stored.err}`);
-      else console.error(`usage-limit: Claude usage limit until ${new Date(until).toISOString()}`);
+      if (!stored.ok) {
+        settled = false;
+        console.error(`usage-limit: could not record the limit: ${stored.err}`);
+      } else console.error(`usage-limit: Claude usage limit until ${new Date(until).toISOString()}`);
     }
   }
-  print({ until });
+  print({ until, settled });
 }

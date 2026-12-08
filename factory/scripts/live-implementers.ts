@@ -8,8 +8,11 @@
 // shares the checkout, which is never swept), whose detail cannot be read, or that is still live after the sweep stays
 // counted and is listed under `unstopped`.
 // Prints {"live": <live implementer threads>, "unrepresented": <of those, owned by no live tt-implement run>,
-// "reaped": [...], "unstopped": [...]}. When a required listing fails or is not JSON it prints
-// {"live": null, "unrepresented": null, "error": "..."} and reaps nothing: dispatch must start nothing without a census.
+// "reaped": [...], "unstopped": [...], "deferred": [...], "settled": <boolean>}. When a required listing fails or is not
+// JSON it prints {"live": null, "unrepresented": null, "settled": false, "error": "..."} and reaps nothing: dispatch must
+// start nothing without a census. `settled` is true only when every live run could be read and no unowned factory thread
+// is left live, whether not confirmed stopped (`unstopped`) or still inside its grace period (`deferred`); anything else
+// asks for another sweep, so a failed census is never mistaken for an empty one.
 // Usage: bun factory/scripts/live-implementers.ts [--dry-run]
 //   TT_STOP_GRACE_MS (5000): wait between TERM and KILL; TT_CONFIRM_MS (15000): how long to wait for T3 to show the stop.
 import { readdirSync, readlinkSync } from "node:fs";
@@ -36,11 +39,18 @@ const isFactoryThread = (thread: ThreadRow) =>
   thread.title.startsWith("tt-") &&
   LIVE_THREAD.includes(thread.status);
 
+const unowned = (threads: readonly ThreadRow[], owned: ReadonlySet<string>) =>
+  threads.filter((thread) => isFactoryThread(thread) && !owned.has(thread.threadId));
+const pastGrace = (thread: ThreadRow, now: number) => now - Date.parse(thread.createdAt) > GRACE_MS;
+
 /** Live factory threads no live run owns, older than the grace period. Paused and waiting runs still own theirs. */
 export function orphanThreads(threads: readonly ThreadRow[], owned: ReadonlySet<string>, now: number): ThreadRow[] {
-  return threads.filter(
-    (thread) => isFactoryThread(thread) && !owned.has(thread.threadId) && now - Date.parse(thread.createdAt) > GRACE_MS,
-  );
+  return unowned(threads, owned).filter((thread) => pastGrace(thread, now));
+}
+
+/** Live factory threads no live run owns that are too young to judge: a later sweep has to look at them again. */
+export function deferredThreads(threads: readonly ThreadRow[], owned: ReadonlySet<string>, now: number): ThreadRow[] {
+  return unowned(threads, owned).filter((thread) => !pastGrace(thread, now));
 }
 
 /** Implementer threads that are live and not confirmed stopped. */
@@ -54,6 +64,16 @@ export const unrepresented = (live: readonly ThreadRow[], ownedByImplementRuns: 
 /** Runs that have not ended: they may still use their threads. */
 export const liveRuns = (runs: readonly RunRow[]): RunRow[] =>
   runs.filter((run) => run.workflow.startsWith("tt-") && !ENDED_RUN.includes(run.status));
+
+/** Whether a command printed JSON: half an answer, or none, does not say which threads a run owns. */
+const isJson = (text: string): boolean => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** Thread ids a run's `t3 workflow show --json` mentions. */
 export const threadIdsIn = (shown: string): string[] => [...new Set(shown.match(/workflow:[0-9a-f]{64}/g) ?? [])];
@@ -137,7 +157,7 @@ type Unstopped = Outcome & { why: string };
 
 const unavailable = (error: string) => {
   console.error(`live-implementers: ${error}; nothing is reaped and dispatch gets no census`);
-  print({ live: null, unrepresented: null, reaped: [], unstopped: [], error });
+  print({ live: null, unrepresented: null, reaped: [], unstopped: [], deferred: [], settled: false, error });
 };
 
 async function main(dryRun: boolean) {
@@ -150,14 +170,16 @@ async function main(dryRun: boolean) {
   let complete = true;
   for (const run of liveRuns(runs)) {
     const shown = runIn(factoryDir, ["t3", "workflow", "show", run.runId, "--json"]);
-    if (!shown.ok) complete = false;
+    if (!shown.ok || !isJson(shown.out)) complete = false;
     for (const id of threadIdsIn(shown.out)) {
       owned.add(id);
       if (run.workflow === IMPLEMENT_RUN) ownedByImplement.add(id);
     }
   }
   // A run whose threads could not be read might own any of them: reap nothing rather than a live run's agent.
-  const orphans = complete ? orphanThreads(threads, owned, Date.now()) : [];
+  const now = Date.now();
+  const orphans = complete ? orphanThreads(threads, owned, now) : [];
+  const deferred = deferredThreads(threads, owned, now).map(({ threadId, title }) => ({ threadId, title }));
   if (!complete) console.error("live-implementers: a live run could not be read, so nothing is reaped");
   const reaped: Outcome[] = [];
   const unstopped: Unstopped[] = [];
@@ -187,7 +209,8 @@ async function main(dryRun: boolean) {
     }
   }
   const live = liveImplementerThreads(threads, new Set(reaped.map((r) => r.threadId)));
-  print({ live: live.length, unrepresented: unrepresented(live, ownedByImplement).length, reaped, unstopped });
+  const settled = complete && unstopped.length === 0 && deferred.length === 0;
+  print({ live: live.length, unrepresented: unrepresented(live, ownedByImplement).length, reaped, unstopped, deferred, settled });
 }
 
 if (import.meta.main) await main(process.argv.includes("--dry-run"));
