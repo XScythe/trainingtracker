@@ -186,6 +186,7 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
     );
   }
   if (name.startsWith("feedback-comment-")) return undefined;
+  if (name.startsWith("kept-merge-answer-")) return undefined;
   if (["to-draft", "make-draft", "unescalate", "mark-ready", "sync-and-deploy", "dispatch-next"].includes(name)) return "ok";
   throw new Error(`unexpected step ${name}`);
 };
@@ -965,13 +966,53 @@ describe("risk ratings", () => {
   });
 });
 
+// A merge answer, then main moves and a conflict fix merges it in: v16 merges on that answer while the edits are the ones
+// rated and checks are green, and asks again otherwise.
+describe("a kept merge answer", () => {
+  const MAIN_MOVED_AT_MERGE: Scenario = { conflicting: ["merge-1-mergeable"], risk: ["high", "low"] };
+  const KEEPS = [
+    ["tt-review", 16],
+    ["tt-rereview", 15],
+  ] as const;
+
+  test.each(KEEPS)("%s v%i merges without a second question when the conflict fix kept the PR's edits", async (name, v) => {
+    const w = await runWorkflow(version(name, v), MAIN_MOVED_AT_MERGE);
+    expect(w.askedRisks).toEqual(["high"]);
+  });
+
+  test.each(KEEPS)("%s v%i asks again when the edits changed or could not be read", async (name, v) => {
+    const same = { base: "base", head: "head", same: true };
+    for (const second of [
+      { base: "base", head: "head", same: false },
+      { base: "", head: "", same: false },
+    ]) {
+      const w = await runWorkflow(version(name, v), { ...MAIN_MOVED_AT_MERGE, edits: [same, second] });
+      expect(w.askedRisks).toEqual(["high", "low"]);
+    }
+  });
+
+  test.each(KEEPS)("%s v%i asks again after a rework answer, whose edits were never approved", async (name, v) => {
+    const w = await runWorkflow(version(name, v), { answers: { "ask-merge-1": { choice: "rework", reason: "r" } } });
+    expect(w.askedRisks.length).toBe(2);
+  });
+
+  test.each([
+    ["tt-review", 15],
+    ["tt-rereview", 14],
+  ] as const)("%s v%i still asks again after the conflict fix", async (name, v) => {
+    expect((await runWorkflow(version(name, v), MAIN_MOVED_AT_MERGE)).askedRisks).toEqual(["high", "high"]);
+  });
+});
+
 // The same two merge questions, with the PR in real Git: the head moves after the first one, and the risk agent would now
-// answer "low" instead of "high". Every command the workflow uses to compare the two heads runs for real.
+// answer "low" instead of "high". Every command the workflow uses to compare the two heads runs for real. The ratings are
+// v15's (tt-rereview v14), the last version that asks again after a conflict fix at the merge answer; v16 is checked below.
+const RATES: Record<string, number> = { "tt-review": 15, "tt-rereview": 14 };
 describe("risk ratings against real Git", () => {
-  const askedRisks = async (name: string, states: PrStates, secondPush: Scenario) => {
+  const askedRisks = async (name: string, states: PrStates, secondPush: Scenario, v = RATES[name]) => {
     const pr = prRepo(states);
     try {
-      return (await runWorkflow(newest(name), { ...secondPush, risk: ["high", "low"], pr })).askedRisks;
+      return (await runWorkflow(version(name, v), { ...secondPush, risk: ["high", "low"], pr })).askedRisks;
     } finally {
       pr.remove();
     }
@@ -999,6 +1040,22 @@ describe("risk ratings against real Git", () => {
     "rates again after main moved with %s",
     async (_what, states) => {
       expect(await askedRisks("tt-review", states, MERGED_MAIN)).toEqual(["high", "low"]);
+    },
+    60_000,
+  );
+
+  test.each(KEPT.slice(0, 4))(
+    "v16 merges on the first answer when main moved with %s",
+    async (_what, states) => {
+      expect(await askedRisks("tt-review", states, MERGED_MAIN, 16)).toEqual(["high"]);
+    },
+    60_000,
+  );
+
+  test.each(MOVED_AND_CHANGED.slice(0, 4))(
+    "v16 asks again when main moved with %s",
+    async (_what, states) => {
+      expect(await askedRisks("tt-review", states, MERGED_MAIN, 16)).toEqual(["high", "low"]);
     },
     60_000,
   );

@@ -636,6 +636,12 @@ type ReviewFeatures = {
    * so main editing next to the PR's change forced a new one.
    */
   rateByEdits?: boolean;
+  /**
+   * v16 (rereview v15): a merge answer outlives a conflict fix that keeps the PR's edits. When the human answered merge,
+   * main had moved and the conflict fix left the edits `pr-edits.ts` finds the same as the rated ones, with checks green,
+   * the run merges without asking again and says so on the PR. Changed edits, red checks or a docs-only head ask again.
+   */
+  keepMergeAnswer?: boolean;
 };
 const REVIEW_POOL = "tt-review";
 const REVIEW_PLACES = 2;
@@ -1196,6 +1202,7 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
           ...(features.agentPlaces === true ? { agentPlaces: true } : {}),
           ...(features.rateOnce === true ? { rateOnce: true } : {}),
           ...(features.rateByEdits === true ? { rateByEdits: true } : {}),
+          ...(features.keepMergeAnswer === true ? { keepMergeAnswer: true } : {}),
           ...(features.docsFastPath
             ? {
                 docsFastPath: {
@@ -1269,6 +1276,8 @@ const mergeWithRework = (
     rateOnce?: boolean;
     /** v15: the PR diff is compared by `pr-edits.ts` instead of a patch id (`ReviewFeatures.rateByEdits`). */
     rateByEdits?: boolean;
+    /** v16: merge on an earlier merge answer while the PR's edits stay the same (`ReviewFeatures.keepMergeAnswer`). */
+    keepMergeAnswer?: boolean;
     /**
      * v9: whether the PR was docs only when it was sized, and how to review a head that no longer is. Every head can
      * change in between (pre-ready conflicts, CI rework, conflicts during checks or at the merge answer, human feedback),
@@ -1293,6 +1302,8 @@ const mergeWithRework = (
      * v15's commits (`base` and `head`, "" when unread, which `pr-edits.ts` never finds the same).
      */
     let rated: { diff: string; base: string; head: string; level: RiskLevel } | undefined;
+    /** v16: the human answered merge on the last pass, and a conflict fix sent the run round again. */
+    let answeredMerge = false;
 
     for (let pass = 1; merged === undefined; pass++) {
       let standing = yield* pullRequests.wait(`await-checks-${pass}`, ref, { until: "checks", timeout: "3 hours" });
@@ -1410,16 +1421,37 @@ const mergeWithRework = (
         break;
       }
 
-      const decision = yield* ask(`ask-merge-${pass}`, {
-        kind: "merge",
-        title: `Merge "${pr.title}"? risk ${level}, checks ${standing.value.checks}, ${checklist.changedLines} lines changed, ${checklist.deletedFiles} files deleted${checklist.guardProblems?.length ? `, ⚠ ${checklist.guardProblems.join("; ")}` : ""}${note ? `, ${note}` : ""}. Pick rework and give a reason to send it back.`,
-        choices: ["merge", "rework", "hold"],
-        data: { pr: pr.url, risk: level, checklist, ...(docsOnly ? { head: docsHead } : {}) },
-        timeout: "14 days",
-      });
-      if (Option.isNone(decision) || decision.value.choice === "hold") return yield* stop("held for a human");
-      if (decision.value.choice === "merge") {
-        if (review.resolveConflicts && (yield* resolveConflicts(pr, `merge-${pass}`, review))) continue;
+      // v16: the human's merge answer stands for edits that are still the ones rated, on green checks.
+      const kept = review.keepMergeAnswer === true && answeredMerge && edits.same && standing.value.checks === "passing";
+      answeredMerge = false;
+      let choice = "merge";
+      let reason: string | undefined;
+      if (kept) {
+        yield* step(
+          `kept-merge-answer-${pass}`,
+          { returns: Schema.Void },
+          pullRequests.comment(
+            ref,
+            `<!-- factory:kept-merge-answer pass=${pass} -->\nMerging on the earlier merge answer: main was merged in to resolve a conflict, the PR's edits are unchanged (\`pr-edits.ts\`) and checks are green.`,
+          ),
+        );
+      } else {
+        const decision = yield* ask(`ask-merge-${pass}`, {
+          kind: "merge",
+          title: `Merge "${pr.title}"? risk ${level}, checks ${standing.value.checks}, ${checklist.changedLines} lines changed, ${checklist.deletedFiles} files deleted${checklist.guardProblems?.length ? `, ⚠ ${checklist.guardProblems.join("; ")}` : ""}${note ? `, ${note}` : ""}. Pick rework and give a reason to send it back.`,
+          choices: ["merge", "rework", "hold"],
+          data: { pr: pr.url, risk: level, checklist, ...(docsOnly ? { head: docsHead } : {}) },
+          timeout: "14 days",
+        });
+        if (Option.isNone(decision) || decision.value.choice === "hold") return yield* stop("held for a human");
+        choice = decision.value.choice;
+        reason = decision.value.reason;
+      }
+      if (choice === "merge") {
+        if (review.resolveConflicts && (yield* resolveConflicts(pr, `merge-${pass}`, review))) {
+          answeredMerge = true;
+          continue;
+        }
         if (docsOnly) {
           // Merge only the head that was sized docs only; a newer head goes round again to be sized.
           const result = yield* step(
@@ -1439,7 +1471,7 @@ const mergeWithRework = (
         break;
       }
 
-      const feedback = decision.value.reason?.trim() || "No reason given: read the newest human comments on the PR and address them.";
+      const feedback = reason?.trim() || "No reason given: read the newest human comments on the PR and address them.";
       yield* step(
         `feedback-comment-${pass}`,
         { returns: Schema.Void },
@@ -1580,6 +1612,7 @@ const REVIEW_V12: ReviewFeatures = { ...REVIEW_V10, acceptDispute: true };
 const REVIEW_V13: ReviewFeatures = { ...REVIEW_V12, agentPlaces: true };
 const REVIEW_V14: ReviewFeatures = { ...REVIEW_V13, rateOnce: true };
 const REVIEW_V15: ReviewFeatures = { ...REVIEW_V14, rateByEdits: true };
+const REVIEW_V16: ReviewFeatures = { ...REVIEW_V15, keepMergeAnswer: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
@@ -1595,7 +1628,8 @@ reviewWorkflow(11, REVIEW_V10, false, 2);
 reviewWorkflow(12, REVIEW_V12, false, 2);
 reviewWorkflow(13, REVIEW_V13, false, null);
 reviewWorkflow(14, REVIEW_V14, false, null);
-reviewWorkflow(15, REVIEW_V15, true, null);
+reviewWorkflow(15, REVIEW_V15, false, null);
+reviewWorkflow(16, REVIEW_V16, true, null);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
@@ -1610,6 +1644,7 @@ rereviewWorkflow(11, REVIEW_V12, 2);
 rereviewWorkflow(12, REVIEW_V13, null);
 rereviewWorkflow(13, REVIEW_V14, null);
 rereviewWorkflow(14, REVIEW_V15, null);
+rereviewWorkflow(15, REVIEW_V16, null);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
