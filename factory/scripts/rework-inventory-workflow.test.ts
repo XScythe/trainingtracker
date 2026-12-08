@@ -62,6 +62,12 @@ type Scenario = {
   maxRounds?: number;
   answers?: Record<string, { choice: string; reason?: string }>;
   failingChecksOnce?: boolean;
+  /** What each risk agent answers, in order; past the list, low. */
+  risk?: ("low" | "medium" | "high")[];
+  /** The conflict checks (`<tag>-mergeable`) that find the PR conflicting with main. */
+  conflicting?: string[];
+  /** The PR diff's patch id each pass reads (v14+); past the list, the same id. */
+  diffIds?: string[];
 };
 type Event = {
   kind: "step" | "agent" | "ask";
@@ -82,6 +88,7 @@ class World {
   /** The commands of the steps that write to the PR. */
   commands: Call[] = [];
   checkCalls = 0;
+  riskCalls = 0;
   ciFailed = false;
   constructor(readonly scenario: Scenario) {}
   find(name: string) {
@@ -109,6 +116,10 @@ class World {
   }
   get checks() {
     return this.events.filter((e) => e.name.startsWith("inventory-check-"));
+  }
+  /** The risk each merge question named, in the order they were asked. */
+  get askedRisks() {
+    return this.events.filter((e) => e.kind === "ask" && e.name.startsWith("ask-merge-")).map((e) => e.data!.risk);
   }
   get mergeQuestion() {
     return this.events.find((e) => e.kind === "ask" && e.name.startsWith("ask-merge-"))!.title!;
@@ -148,7 +159,8 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
   if (name.startsWith("body-check-")) return JSON.stringify({ ok: true, problems: [] });
   if (name.startsWith("paused-")) return false;
   if (name.endsWith("-conflict-brief")) return spec;
-  if (name.endsWith("-mergeable")) return "MERGEABLE";
+  if (name.endsWith("-mergeable")) return scenario.conflicting?.includes(name) ? "CONFLICTING" : "MERGEABLE";
+  if (name.startsWith("diff-id-")) return `${scenario.diffIds?.[Number(/\d+/.exec(name)![0]) - 1] ?? "same"}\n`;
   if (name.startsWith("checklist-")) return JSON.stringify({ eligible: false, changedLines: 2, deletedFiles: 0, guardProblems: [] });
   if (name.startsWith("list-failing-")) return "check: https://example.com";
   if (/^(do-merge|auto-merge)-\d+$/.test(name)) return undefined;
@@ -183,7 +195,8 @@ const agentResult = (name: string, options: AgentOptions): unknown => {
   }
   if (/^rework-\d+$/.test(name)) return answer(options, { notes: "", ...(scenario.rework?.[round - 1] ?? { outcome: "fixed" }) });
   if (name.startsWith("inventory-fix-")) return answer(options, { notes: "", ...(scenario.retry ?? { outcome: "fixed" }) });
-  if (/^risk-\d+$/.test(name)) return answer(options, { level: "low" });
+  if (/^risk-\d+$/.test(name)) return answer(options, { level: scenario.risk?.[world.riskCalls++] ?? "low" });
+  if (name.endsWith("-conflict-fix")) return answer(options, { outcome: "fixed", notes: "" });
   if (name.startsWith("insisted-rework-")) return answer(options, { notes: "", ...(scenario.insisted ?? { outcome: "fixed" }) });
   if (name.startsWith("check-fix-")) {
     world.ciFailed = false;
@@ -851,6 +864,8 @@ const BUSY: Scenario = { verdicts: ["fail", "pass"], failingChecksOnce: true };
 
 describe("review places", () => {
   test.each([
+    ["tt-review", 14],
+    ["tt-rereview", 13],
     ["tt-review", 13],
     ["tt-rereview", 12],
   ] as const)("%s v%i has no run-wide concurrency; each agent holds a tt-review place, and nothing else does", async (name, v) => {
@@ -877,5 +892,43 @@ describe("review places", () => {
     const agents = places.filter((p) => p.what === "agent");
     expect(agents.length).toBeGreaterThanOrEqual(5);
     expect(new Set(agents.map((p) => p.held))).toEqual(new Set([""]));
+  });
+});
+
+// Each risk agent answers the next level in `risk`, so what the merge questions name shows which ratings were made and used.
+describe("risk ratings", () => {
+  const MAIN_MOVED_DURING_CI: Scenario = { conflicting: ["pass-1-mergeable"], risk: ["high", "low"] };
+  const MAIN_MOVED_AT_MERGE: Scenario = { conflicting: ["merge-1-mergeable"], risk: ["high", "low"] };
+
+  test.each([
+    ["tt-review", 14],
+    ["tt-rereview", 13],
+  ] as const)("%s v%i resolves a conflict found after CI before rating, so the one rating is the one asked about", async (name, v) => {
+    const w = await runWorkflow(version(name, v), MAIN_MOVED_DURING_CI);
+    expect(w.askedRisks).toEqual(["high"]);
+  });
+
+  test.each([
+    ["tt-review", 13],
+    ["tt-rereview", 12],
+  ] as const)("%s v%i still rates before resolving, and asks with the second rating", async (name, v) => {
+    const w = await runWorkflow(version(name, v), MAIN_MOVED_DURING_CI);
+    expect(w.askedRisks).toEqual(["low"]);
+  });
+
+  test.each([
+    ["tt-review", 14],
+    ["tt-rereview", 13],
+  ] as const)("%s v%i keeps the rating after a conflict fix that leaves the PR diff unchanged", async (name, v) => {
+    const w = await runWorkflow(version(name, v), MAIN_MOVED_AT_MERGE);
+    expect(w.askedRisks).toEqual(["high", "high"]);
+  });
+
+  test.each([
+    ["tt-review", 14],
+    ["tt-rereview", 13],
+  ] as const)("%s v%i rates again when the conflict fix changed the PR diff, or the diff could not be read", async (name, v) => {
+    expect((await runWorkflow(version(name, v), { ...MAIN_MOVED_AT_MERGE, diffIds: ["a", "b"] })).askedRisks).toEqual(["high", "low"]);
+    expect((await runWorkflow(version(name, v), { ...MAIN_MOVED_AT_MERGE, diffIds: ["", ""] })).askedRisks).toEqual(["high", "low"]);
   });
 });

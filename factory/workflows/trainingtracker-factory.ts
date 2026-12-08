@@ -623,6 +623,13 @@ type ReviewFeatures = {
    * Older versions' `concurrency` is the same pool, so their open runs and v13's share the places.
    */
   agentPlaces?: boolean;
+  /**
+   * v14 (rereview v13): the risk agent rates a head once. A conflict with main is resolved before the rating instead of
+   * after it (v13 rated, found main had moved, fixed the conflict and rated again), and a pass whose PR diff is the same
+   * as the last rated one (`gh pr diff` through `git patch-id --stable`: a merge of main that leaves the PR's own change
+   * alone) keeps that rating. A diff that cannot be read is rated again.
+   */
+  rateOnce?: boolean;
 };
 const REVIEW_POOL = "tt-review";
 const REVIEW_PLACES = 2;
@@ -1181,6 +1188,7 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
           humanAgent,
           resolveConflicts: features.resolveConflicts,
           ...(features.agentPlaces === true ? { agentPlaces: true } : {}),
+          ...(features.rateOnce === true ? { rateOnce: true } : {}),
           ...(features.docsFastPath
             ? {
                 docsFastPath: {
@@ -1250,6 +1258,8 @@ const mergeWithRework = (
     resolveConflicts: boolean;
     /** v13: each agent holds a place in the review pool while it works (`ReviewFeatures.agentPlaces`). */
     agentPlaces?: boolean;
+    /** v14: resolve conflicts before the risk agent, and keep a rating while the PR diff is unchanged (`ReviewFeatures.rateOnce`). */
+    rateOnce?: boolean;
     /**
      * v9: whether the PR was docs only when it was sized, and how to review a head that no longer is. Every head can
      * change in between (pre-ready conflicts, CI rework, conflicts during checks or at the merge answer, human feedback),
@@ -1269,6 +1279,8 @@ const mergeWithRework = (
     let docsOnly = review.docsFastPath?.docsOnly ?? false;
     let note = review.note;
     let passed = review.passed;
+    /** v14: the last rating and the PR diff it was given ("" when unread, which never matches). */
+    let rated: { diff: string; level: RiskLevel } | undefined;
 
     for (let pass = 1; merged === undefined; pass++) {
       let standing = yield* pullRequests.wait(`await-checks-${pass}`, ref, { until: "checks", timeout: "3 hours" });
@@ -1334,27 +1346,46 @@ const mergeWithRework = (
         }
       }
 
+      // Main may have moved while checks ran (parallel tickets): resolve, then go round again for fresh checks. v14 does
+      // it before the risk agent, so a head about to change is never rated.
+      const resolveFirst = review.rateOnce === true && review.resolveConflicts;
+      if (resolveFirst && (yield* resolveConflicts(pr, `pass-${pass}`, review))) continue;
+
       const checklist = JSON.parse(
         yield* step(`checklist-${pass}`, { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
       );
-      // A docs-only head gets no risk agent: its risk is "unrated", which never auto-merges and never reads as low.
-      const level: RiskLevel = docsOnly
-        ? "unrated"
-        : (yield* placed(review)(
-            agent(`risk-${pass}`, {
-              ...agentOptions(
-                yield* step(
-                  `load-risk-${pass}`,
-                  { returns: AgentSpec },
-                  loadAgent("risk", { prUrl: pr.url, checklist: JSON.stringify(checklist, null, 2) }),
-                ),
+      const diff =
+        review.rateOnce === true && !docsOnly
+          ? (yield* step(
+              `diff-id-${pass}`,
+              { returns: Schema.String },
+              run("sh", ["-c", `gh pr diff '${pr.url}' 2>/dev/null | git patch-id --stable | cut -c1-40`]),
+            )).trim()
+          : "";
+      let level: RiskLevel;
+      if (docsOnly) {
+        // A docs-only head gets no risk agent: its risk is "unrated", which never auto-merges and never reads as low.
+        level = "unrated";
+      } else if (rated !== undefined && diff !== "" && rated.diff === diff) {
+        level = rated.level;
+      } else {
+        const risk = yield* placed(review)(
+          agent(`risk-${pass}`, {
+            ...agentOptions(
+              yield* step(
+                `load-risk-${pass}`,
+                { returns: AgentSpec },
+                loadAgent("risk", { prUrl: pr.url, checklist: JSON.stringify(checklist, null, 2) }),
               ),
-              returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
-            }),
-          )).value.level;
+            ),
+            returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
+          }),
+        );
+        level = risk.value.level;
+        rated = { diff, level };
+      }
 
-      // Main may have moved while checks ran (parallel tickets): resolve, then go round again for fresh checks.
-      if (review.resolveConflicts && (yield* resolveConflicts(pr, `pass-${pass}`, review))) continue;
+      if (!resolveFirst && review.resolveConflicts && (yield* resolveConflicts(pr, `pass-${pass}`, review))) continue;
 
       const autoMerge = config.autoMerge.enabled && passed && checklist.eligible && level === "low" && standing.value.checks === "passing";
       if (autoMerge) {
@@ -1531,6 +1562,7 @@ const REVIEW_V9: ReviewFeatures = { ...REVIEW_V8, docsFastPath: true };
 const REVIEW_V10: ReviewFeatures = { ...REVIEW_V9, reworkInventory: true };
 const REVIEW_V12: ReviewFeatures = { ...REVIEW_V10, acceptDispute: true };
 const REVIEW_V13: ReviewFeatures = { ...REVIEW_V12, agentPlaces: true };
+const REVIEW_V14: ReviewFeatures = { ...REVIEW_V13, rateOnce: true };
 reviewWorkflow(2, REVIEW_V2, false);
 reviewWorkflow(3, REVIEW_V3, false);
 reviewWorkflow(4, REVIEW_V4, false);
@@ -1544,7 +1576,8 @@ reviewWorkflow(9, REVIEW_V9, false);
 reviewWorkflow(10, REVIEW_V10, false);
 reviewWorkflow(11, REVIEW_V10, false, 2);
 reviewWorkflow(12, REVIEW_V12, false, 2);
-reviewWorkflow(13, REVIEW_V13, true, null);
+reviewWorkflow(13, REVIEW_V13, false, null);
+reviewWorkflow(14, REVIEW_V14, true, null);
 rereviewWorkflow(1, REVIEW_V2);
 rereviewWorkflow(2, REVIEW_V3);
 rereviewWorkflow(3, REVIEW_V4);
@@ -1557,6 +1590,7 @@ rereviewWorkflow(9, REVIEW_V10);
 rereviewWorkflow(10, REVIEW_V10, 2);
 rereviewWorkflow(11, REVIEW_V12, 2);
 rereviewWorkflow(12, REVIEW_V13, null);
+rereviewWorkflow(13, REVIEW_V14, null);
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
