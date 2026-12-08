@@ -1,0 +1,10 @@
+appId: app.trainingtracker
+---
+# The Gym Profile editor, for review: CI uploads the screenshot with the maestro-screenshots artifact.
+- runFlow: subflows/start.yaml
+- tapOn: "Gym Profiles"
+- tapOn: "Edit Commercial gym"
+- extendedWaitUntil:
+    visible: "Save"
+    timeout: 15000
+- takeScreenshot: gym-profile-editor

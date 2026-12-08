@@ -20,7 +20,7 @@ describe("UnitsGate", () => {
     const db = openTestDatabase();
     await render(app(db));
     expect(screen.getByText("Which units do you use?")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "kg", selected: true })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "kg", checked: true })).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("radio", { name: "lb" }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));

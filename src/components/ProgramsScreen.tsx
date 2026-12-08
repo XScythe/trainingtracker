@@ -1,9 +1,13 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
-import { Action } from "./Action";
+import { useCallback, useState, type ReactNode } from "react";
+import { Text, View } from "react-native";
 import { useAppData } from "./AppDataProvider";
 import { ProgramForm } from "./ProgramForm";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { EmptyState } from "./ui/EmptyState";
+import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
 
 export function ProgramsScreen() {
   const api = useAppData();
@@ -14,15 +18,17 @@ export function ProgramsScreen() {
   useFocusEffect(useCallback(() => setPrograms(api.listPrograms()), [api]));
   const open = (id: string) => router.push({ pathname: "/programs/[id]", params: { id } });
 
-  return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
-      {programs.length === 0 && <Text className="py-3 text-gray-600">No Programs yet.</Text>}
+  // The new Program's form goes first, where it is seen however many Programs there are.
+  const screen = (form: ReactNode, footer: ReactNode) => (
+    <Screen footer={footer}>
+      {form}
+      {programs.length === 0 && <EmptyState icon="clipboard-list-outline" title="No Programs yet." />}
       {programs.map((program) => (
-        <View key={program.id} className="border-b border-gray-200 py-3">
-          <Text className="text-base">{program.active ? `${program.name} (active)` : program.name}</Text>
-          <Text className="text-sm text-gray-600">{program.goalProfile}</Text>
-          <View className="flex-row flex-wrap">
-            <Action
+        <Card key={program.id}>
+          <SectionHeader title={program.active ? `${program.name} (active)` : program.name} />
+          <Text className="font-body text-caption text-text-muted">{program.goalProfile}</Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Button
               label={program.active ? "Deactivate" : "Activate"}
               name={program.name}
               onPress={() => {
@@ -30,8 +36,9 @@ export function ProgramsScreen() {
                 refresh();
               }}
             />
-            <Action label="Edit" name={program.name} onPress={() => open(program.id)} />
-            <Action
+            <Button label="Edit" name={program.name} onPress={() => open(program.id)} />
+            <Button
+              variant="danger"
               label="Delete"
               name={program.name}
               onPress={() => {
@@ -40,24 +47,25 @@ export function ProgramsScreen() {
               }}
             />
           </View>
-        </View>
+        </Card>
       ))}
-      <View className="py-4">
-        {adding ? (
-          <ProgramForm
-            initial={{ name: "", goalProfile: "Hypertrophy" }}
-            submitLabel="Create Program"
-            onSubmit={(settings) => {
-              const created = api.createProgram(settings);
-              setAdding(false);
-              refresh();
-              open(created.id);
-            }}
-          />
-        ) : (
-          <Action label="New Program" onPress={() => setAdding(true)} />
-        )}
-      </View>
-    </ScrollView>
+    </Screen>
+  );
+
+  if (!adding) return screen(null, <Button variant="primary" label="New Program" onPress={() => setAdding(true)} />);
+  return (
+    <ProgramForm
+      initial={{ name: "", goalProfile: "Hypertrophy" }}
+      submitLabel="Create Program"
+      submitVariant="primary"
+      onSubmit={(settings) => {
+        const created = api.createProgram(settings);
+        setAdding(false);
+        refresh();
+        open(created.id);
+      }}
+    >
+      {screen}
+    </ProgramForm>
   );
 }

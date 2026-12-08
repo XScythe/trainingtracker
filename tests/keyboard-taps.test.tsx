@@ -105,7 +105,7 @@ describe("Taps with the keyboard open", () => {
     await renderWith(api, <ExerciseLibraryScreen />);
     await typeWithKeyboardOpen(screen.getByLabelText("Search exercises"), "squat");
     expect(screen.getByText("2 exercises")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Equipment machine" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Equipment machine" }));
     expect(screen.getByText("1 exercises")).toBeTruthy();
     await fireEvent.press(screen.getByText("Hack Squat"));
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: "hack" } });

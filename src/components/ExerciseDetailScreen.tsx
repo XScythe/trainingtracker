@@ -1,33 +1,32 @@
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { Exercise } from "../data/api";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseImageLoop } from "./ExerciseImageLoop";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { EmptyState } from "./ui/EmptyState";
+import { ListRow } from "./ui/ListRow";
+import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
 
 function AlternativeList({ title, items }: { title: string; items: Exercise[] }) {
   return (
-    <>
-      <Text className="mt-4 font-semibold">{title}</Text>
-      {items.length === 0 ? <Text className="text-gray-600">None for this Gym Profile.</Text> : null}
+    <Card>
+      <SectionHeader title={title} />
+      {items.length === 0 ? <EmptyState title="None for this Gym Profile." /> : null}
       {items.map((alt) => (
         <Link key={alt.id} href={{ pathname: "/exercises/[id]", params: { id: alt.id } }} asChild>
-          <Pressable accessibilityRole="link" accessibilityLabel={`Alternative ${alt.name}`} className="py-2">
-            <Text className="text-base">{alt.name}</Text>
-            <Text className="text-sm text-gray-600">{alt.equipment ?? "No equipment"}</Text>
-          </Pressable>
+          <ListRow role="link" accessibilityLabel={`Alternative ${alt.name}`} title={alt.name} subtitle={alt.equipment ?? "No equipment"} />
         </Link>
       ))}
-    </>
+    </Card>
   );
 }
 
-function Action({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="mr-4 py-1">
-      <Text className="text-blue-700">{label}</Text>
-    </Pressable>
-  );
+function Body({ children }: { children: string }) {
+  return <Text className="font-body text-body text-text">{children}</Text>;
 }
 
 function origin(exercise: Exercise) {
@@ -43,25 +42,25 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const exercise = api.getExercise(exerciseId);
   if (!exercise) {
     return (
-      <View className="flex-1 items-center justify-center bg-white p-6">
-        <Text>Exercise not found.</Text>
-      </View>
+      <Screen>
+        <EmptyState title="Exercise not found." />
+      </Screen>
     );
   }
   const { samePattern, sameMuscles } = api.getAlternatives(exercise.id);
   return (
-    <ScrollView className="flex-1 bg-white" contentContainerClassName="p-4">
-      <Text className="text-2xl font-bold">{exercise.name}</Text>
-      <Text className="text-gray-600">{origin(exercise)}</Text>
-      {exercise.excluded ? <Text className="text-gray-600">Excluded: never offered as an Alternative.</Text> : null}
-      <View className="flex-row flex-wrap">
+    <Screen>
+      <View className="gap-1">
+        <Text className="font-display text-title text-text">{exercise.name}</Text>
+        <Text className="font-body text-body text-text-muted">{origin(exercise)}</Text>
+        {exercise.excluded ? <Text className="font-body text-body text-warning">Excluded: never offered as an Alternative.</Text> : null}
+      </View>
+      <View className="flex-row flex-wrap gap-2">
         <Link href={{ pathname: "/exercises/edit/[id]", params: { id: exercise.id } }} asChild>
-          <Pressable accessibilityRole="link" className="mr-4 py-1">
-            <Text className="text-blue-700">Edit</Text>
-          </Pressable>
+          <Button role="link" label="Edit" />
         </Link>
         {exercise.overridden ? (
-          <Action
+          <Button
             label="Reset to original"
             onPress={() => {
               api.resetExercise(exercise.id);
@@ -69,7 +68,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
             }}
           />
         ) : null}
-        <Action
+        <Button
           label={exercise.excluded ? "Restore" : "Exclude"}
           onPress={() => {
             if (exercise.excluded) api.restoreExercise(exercise.id);
@@ -79,34 +78,36 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
         />
       </View>
       <ExerciseImageLoop exerciseId={exercise.id} />
-      <Text className="mt-4 font-semibold">Movement pattern</Text>
-      <Text>{exercise.movementPattern}</Text>
+      <Card>
+        <SectionHeader title="Movement pattern" />
+        <Body>{exercise.movementPattern}</Body>
+        <SectionHeader title="Primary muscles" />
+        <Body>{exercise.primaryMuscles.join(", ") || "None listed"}</Body>
+        <SectionHeader title="Secondary muscles" />
+        <Body>{exercise.secondaryMuscles.join(", ") || "None listed"}</Body>
+        <SectionHeader title="Equipment" />
+        <Body>{exercise.equipment ?? "Not listed"}</Body>
+      </Card>
       {exercise.notes ? (
-        <>
-          <Text className="mt-4 font-semibold">Notes</Text>
-          <Text>{exercise.notes}</Text>
-        </>
+        <Card>
+          <SectionHeader title="Notes" />
+          <Body>{exercise.notes}</Body>
+        </Card>
       ) : null}
-      <Text className="mt-4 font-semibold">Cues</Text>
-      {exercise.cues.map((cue, i) => (
-        <Text key={i} className="mt-1">
-          • {cue}
-        </Text>
-      ))}
-      <Text className="mt-4 font-semibold">Primary muscles</Text>
-      <Text>{exercise.primaryMuscles.join(", ") || "None listed"}</Text>
-      <Text className="mt-4 font-semibold">Secondary muscles</Text>
-      <Text>{exercise.secondaryMuscles.join(", ") || "None listed"}</Text>
-      <Text className="mt-4 font-semibold">Equipment</Text>
-      <Text>{exercise.equipment ?? "Not listed"}</Text>
-      <Text className="mt-4 font-semibold">Instructions</Text>
-      {exercise.instructions.map((step, i) => (
-        <Text key={i} className="mt-1">
-          {i + 1}. {step}
-        </Text>
-      ))}
+      <Card>
+        <SectionHeader title="Cues" />
+        {exercise.cues.map((cue, i) => (
+          <Body key={i}>{`• ${cue}`}</Body>
+        ))}
+      </Card>
+      <Card>
+        <SectionHeader title="Instructions" />
+        {exercise.instructions.map((step, i) => (
+          <Body key={i}>{`${i + 1}. ${step}`}</Body>
+        ))}
+      </Card>
       <AlternativeList title="Same Pattern" items={samePattern} />
       <AlternativeList title="Same Muscles" items={sameMuscles} />
-    </ScrollView>
+    </Screen>
   );
 }

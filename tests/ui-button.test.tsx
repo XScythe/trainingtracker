@@ -63,6 +63,6 @@ describe("Button", () => {
     const onPress = jest.fn();
     await render(<Button role="link" label="Edit" onPress={onPress} />);
     await fireEvent.press(screen.getByRole("link", { name: "Edit" }), { nativeEvent: { locationX: 7 } });
-    expect(onPress).toHaveBeenCalledWith(expect.objectContaining({ nativeEvent: { locationX: 7 } }));
+    expect(onPress).toHaveBeenCalledWith(expect.objectContaining({ nativeEvent: expect.objectContaining({ locationX: 7 }) }));
   });
 });

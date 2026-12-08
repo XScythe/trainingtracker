@@ -1,7 +1,14 @@
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { FlatList, ScrollView, Text, View } from "react-native";
 import { useAppData } from "./AppDataProvider";
+import { Button } from "./ui/Button";
+import { Chip } from "./ui/Chip";
+import { EmptyState } from "./ui/EmptyState";
+import { ListRow } from "./ui/ListRow";
+import { Screen } from "./ui/Screen";
+import { SwitchRow } from "./ui/SwitchRow";
+import { TextField } from "./ui/TextField";
 
 function FilterRow({
   label,
@@ -15,20 +22,24 @@ function FilterRow({
   onSelect: (value: string | undefined) => void;
 }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" className="flex-grow-0 py-1">
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      className="flex-grow-0"
+      contentContainerClassName="gap-2"
+    >
       {options.map((option) => {
         const on = option === selected;
         return (
-          <Pressable
+          <Chip
             key={option}
-            accessibilityRole="button"
+            role="checkbox"
+            label={option}
             accessibilityLabel={`${label} ${option}`}
-            accessibilityState={{ selected: on }}
+            selected={on}
             onPress={() => onSelect(on ? undefined : option)}
-            className={`mr-2 rounded-full border px-3 py-1 ${on ? "border-black bg-black" : "border-gray-400"}`}
-          >
-            <Text className={on ? "text-white" : "text-black"}>{option}</Text>
-          </Pressable>
+          />
         );
       })}
     </ScrollView>
@@ -60,36 +71,28 @@ export function ExerciseLibraryScreen() {
   const exercises = api.listExercises({ search, muscle, equipment, activeGymProfileOnly: !showAll, excluded });
 
   return (
-    <View className="flex-1 bg-white px-4 pt-2">
-      <TextInput
-        accessibilityLabel="Search exercises"
-        placeholder="Search exercises"
-        value={search}
-        onChangeText={setSearch}
-        autoCorrect={false}
-        className="rounded-lg border border-gray-400 px-3 py-2"
-      />
-      <FilterRow label="Muscle" options={options.muscles} selected={muscle} onSelect={setMuscle} />
-      <FilterRow label="Equipment" options={options.equipment} selected={equipment} onSelect={setEquipment} />
-      {activeProfile && (
-        <View className="flex-row items-center justify-between py-1">
-          <Text>Show all exercises (not just {activeProfile.name})</Text>
-          <Switch accessibilityLabel="Show all exercises" value={showAll} onValueChange={setShowAll} />
-        </View>
-      )}
-      <View className="flex-row items-center justify-between py-1">
-        <Text>Show Excluded Exercises</Text>
-        <Switch accessibilityLabel="Show Excluded Exercises" value={excluded} onValueChange={setExcluded} />
-      </View>
-      <View className="flex-row items-center justify-between py-1">
-        <Text className="text-gray-600">
-          {exercises.length} {excluded ? "excluded " : ""}exercises
-        </Text>
+    <Screen
+      scroll={false}
+      footer={
         <Link href="/exercises/new" asChild>
-          <Pressable accessibilityRole="link">
-            <Text className="text-blue-700">New Custom Exercise</Text>
-          </Pressable>
+          <Button role="link" variant="primary" label="New Custom Exercise" />
         </Link>
+      }
+    >
+      <View className="gap-2">
+        <TextField label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
+        <FilterRow label="Muscle" options={options.muscles} selected={muscle} onSelect={setMuscle} />
+        <FilterRow label="Equipment" options={options.equipment} selected={equipment} onSelect={setEquipment} />
+        {activeProfile && (
+          <SwitchRow
+            label={`Show all exercises (not just ${activeProfile.name})`}
+            accessibilityLabel="Show all exercises"
+            value={showAll}
+            onValueChange={setShowAll}
+          />
+        )}
+        <SwitchRow label="Show Excluded Exercises" value={excluded} onValueChange={setExcluded} />
+        <Text className="font-body text-caption text-text-muted">{`${exercises.length} ${excluded ? "excluded " : ""}exercises`}</Text>
       </View>
       <FlatList
         keyboardShouldPersistTaps="handled"
@@ -97,35 +100,32 @@ export function ExerciseLibraryScreen() {
         keyExtractor={(e) => e.id}
         initialNumToRender={20}
         windowSize={7}
-        ListEmptyComponent={<Text className="py-4 text-gray-600">No exercises match.</Text>}
+        ListEmptyComponent={<EmptyState icon="magnify" title="No exercises match." />}
         renderItem={({ item }) => (
-          <View className="flex-row items-center border-b border-gray-200">
-            <Link href={{ pathname: "/exercises/[id]", params: { id: item.id } }} asChild>
-              <Pressable testID="exercise-row" accessibilityRole="link" className="flex-1 py-3">
-                <Text className="text-base">{item.name}</Text>
-                <Text className="text-sm text-gray-600">
-                  {item.primaryMuscles.join(", ")}
-                  {item.equipment ? ` · ${item.equipment}` : ""}
-                  {item.custom ? " · custom" : ""}
-                </Text>
-              </Pressable>
-            </Link>
+          <View className="flex-row items-center gap-2 border-b border-border">
+            <View className="flex-1">
+              <Link href={{ pathname: "/exercises/[id]", params: { id: item.id } }} asChild>
+                <ListRow
+                  role="link"
+                  testID="exercise-row"
+                  title={item.name}
+                  subtitle={`${item.primaryMuscles.join(", ")}${item.equipment ? ` · ${item.equipment}` : ""}${item.custom ? " · custom" : ""}`}
+                />
+              </Link>
+            </View>
             {item.excluded ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Restore ${item.name}`}
+              <Button
+                label="Restore"
+                name={item.name}
                 onPress={() => {
                   api.restoreExercise(item.id);
                   refresh();
                 }}
-                className="py-3 pl-4"
-              >
-                <Text className="text-blue-700">Restore</Text>
-              </Pressable>
+              />
             ) : null}
           </View>
         )}
       />
-    </View>
+    </Screen>
   );
 }

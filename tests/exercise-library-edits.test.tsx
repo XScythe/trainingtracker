@@ -163,7 +163,7 @@ describe("library filters on screen", () => {
     api.updateExercise(created.id, { ...api.getExercise(created.id)!, equipment: "pull-up bar", requiredEquipment: ["pull-up bar"] });
     await rerender();
     expect(screen.getByText("4 exercises")).toBeTruthy();
-    expect(screen.getByLabelText("Equipment pull-up bar").props.accessibilityState).toEqual({ selected: false });
+    expect(screen.getByLabelText("Equipment pull-up bar").props.accessibilityState).toEqual({ checked: false });
   });
 });
 

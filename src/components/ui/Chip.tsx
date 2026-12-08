@@ -26,8 +26,9 @@ export function Chip({
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? (name ? `${label} ${name}` : label)}
-      accessibilityState={{ checked: selected, disabled }}
-      disabled={disabled}
+      accessibilityState={{ checked: selected }}
+      // Only when it is: an enabled chip's state is whether it is checked, and Pressable adds `disabled` to it.
+      disabled={disabled || undefined}
       onPress={onPress}
       style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
       className={`items-center justify-center rounded-full border px-4 active:opacity-80 ${

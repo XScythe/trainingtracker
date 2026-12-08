@@ -1,11 +1,17 @@
 import { useMemo, useState } from "react";
-import { Image, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { Image, Text, View } from "react-native";
 import type { CustomExerciseInput } from "../data/api";
 import { LOAD_TYPES, MOVEMENT_PATTERNS, type LoadType } from "../domain/exercise-enrichment";
 import { metadataProblems, withListedEquipment } from "../domain/exercise-metadata";
 import { gymProfileEquipmentOptions } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
 import { pickExercisePhoto } from "./exercisePhoto";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { Chip } from "./ui/Chip";
+import { Screen } from "./ui/Screen";
+import { SwitchRow } from "./ui/SwitchRow";
+import { TextField } from "./ui/TextField";
 
 export const LOAD_TYPE_LABELS: Record<LoadType, string> = {
   external: "External weight",
@@ -30,40 +36,38 @@ export const blankExercise: CustomExerciseInput = {
   photoUri: null,
 };
 
+/** The chips of one field of an Exercise: one of several, or any of them with `multiple`. */
 function Chips({
   label,
   options,
   selected,
+  multiple = false,
   onToggle,
   render = (o) => o,
 }: {
   label: string;
   options: readonly string[];
   selected: readonly string[];
+  multiple?: boolean;
   onToggle: (option: string) => void;
   render?: (option: string) => string;
 }) {
   return (
-    <>
-      <Text className="mt-4 text-gray-700">{label}</Text>
-      <View className="flex-row flex-wrap">
-        {options.map((option) => {
-          const on = selected.includes(option);
-          return (
-            <Pressable
-              key={option}
-              accessibilityRole="checkbox"
-              accessibilityLabel={`${label} ${render(option)}`}
-              accessibilityState={{ checked: on }}
-              onPress={() => onToggle(option)}
-              className={`mb-2 mr-2 rounded-full border px-3 py-1 ${on ? "border-black bg-black" : "border-gray-400"}`}
-            >
-              <Text className={on ? "text-white" : "text-black"}>{render(option)}</Text>
-            </Pressable>
-          );
-        })}
+    <View className="gap-1">
+      <Text className="font-body text-caption text-text-muted">{label}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {options.map((option) => (
+          <Chip
+            key={option}
+            role={multiple ? "checkbox" : "radio"}
+            label={render(option)}
+            accessibilityLabel={`${label} ${render(option)}`}
+            selected={selected.includes(option)}
+            onPress={() => onToggle(option)}
+          />
+        ))}
       </View>
-    </>
+    </View>
   );
 }
 
@@ -92,15 +96,25 @@ export function ExerciseEditor({
   const [problem, setProblem] = useState<string | null>(null);
   const set = (changes: Partial<CustomExerciseInput>) => setInput((current) => ({ ...current, ...changes }));
 
+  const submit = () => {
+    const problems = metadataProblems(input);
+    if (problems.length > 0) {
+      setProblem(`Needs ${problems.map((p) => p.replace(/^no /, "a ")).join(" and ")}.`);
+      return;
+    }
+    onSubmit(input);
+  };
+
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
-      <Text className="text-gray-700">Name</Text>
-      <TextInput
-        accessibilityLabel="Name"
-        value={input.name}
-        onChangeText={(name) => set({ name })}
-        className="rounded-lg border border-gray-400 px-3 py-2"
-      />
+    <Screen
+      footer={
+        <>
+          {problem ? <Text className="font-body text-body text-danger">{problem}</Text> : null}
+          <Button variant="primary" label={submitLabel} onPress={submit} />
+        </>
+      }
+    >
+      <TextField label="Name" value={input.name} onChangeText={(name) => set({ name })} />
       <Chips
         label="Movement pattern"
         options={MOVEMENT_PATTERNS}
@@ -109,12 +123,14 @@ export function ExerciseEditor({
       />
       <Chips
         label="Primary muscles"
+        multiple
         options={options.muscles}
         selected={input.primaryMuscles}
         onToggle={(m) => set({ primaryMuscles: toggled(input.primaryMuscles, m) })}
       />
       <Chips
         label="Secondary muscles"
+        multiple
         options={options.muscles}
         selected={input.secondaryMuscles}
         onToggle={(m) => set({ secondaryMuscles: toggled(input.secondaryMuscles, m) })}
@@ -127,11 +143,14 @@ export function ExerciseEditor({
       />
       <Chips
         label="Equipment needed"
+        multiple
         options={requirementOptions}
         selected={input.requiredEquipment}
         onToggle={(e) => set({ requiredEquipment: toggled(input.requiredEquipment, e) })}
       />
-      <Text className="text-sm text-gray-600">A Gym Profile needs every selected item, but any one selected bar will do.</Text>
+      <Text className="font-body text-caption text-text-muted">
+        A Gym Profile needs every selected item, but any one selected bar will do.
+      </Text>
       <Chips
         label="Load type"
         options={LOAD_TYPES}
@@ -139,57 +158,35 @@ export function ExerciseEditor({
         onToggle={(t) => set({ loadType: t as LoadType })}
         render={(t) => LOAD_TYPE_LABELS[t as LoadType]}
       />
-      <View className="mt-4 flex-row items-center justify-between">
-        <Text className="text-gray-700">Unilateral (logged per side)</Text>
-        <Switch accessibilityLabel="Unilateral" value={input.unilateral} onValueChange={(unilateral) => set({ unilateral })} />
-      </View>
-      <Text className="mt-4 text-gray-700">Notes</Text>
-      <TextInput
-        accessibilityLabel="Notes"
-        value={input.notes}
-        onChangeText={(notes) => set({ notes })}
-        multiline
-        className="rounded-lg border border-gray-400 px-3 py-2"
+      <SwitchRow
+        label="Unilateral (logged per side)"
+        accessibilityLabel="Unilateral"
+        value={input.unilateral}
+        onValueChange={(unilateral) => set({ unilateral })}
       />
+      <TextField label="Notes" value={input.notes} onChangeText={(notes) => set({ notes })} multiline />
       {withPhoto && (
-        <View className="mt-4">
-          <Text className="text-gray-700">Photo</Text>
+        <Card>
+          <Text className="font-body text-caption text-text-muted">Photo</Text>
           {input.photoUri ? (
-            <Image accessibilityLabel="Exercise photo" source={{ uri: input.photoUri }} style={{ width: "100%", aspectRatio: 1.4 }} />
+            <Image
+              accessibilityLabel="Exercise photo"
+              source={{ uri: input.photoUri }}
+              className="rounded-card"
+              style={{ width: "100%", aspectRatio: 1.4 }}
+            />
           ) : null}
-          <View className="flex-row">
-            <Pressable
-              accessibilityRole="button"
+          <View className="flex-row flex-wrap gap-2">
+            <Button
+              label={input.photoUri ? "Change photo" : "Add photo"}
               onPress={() => {
                 void pickExercisePhoto().then((photoUri) => photoUri && set({ photoUri }));
               }}
-              className="mr-4 py-1"
-            >
-              <Text className="text-blue-700">{input.photoUri ? "Change photo" : "Add photo"}</Text>
-            </Pressable>
-            {input.photoUri ? (
-              <Pressable accessibilityRole="button" onPress={() => set({ photoUri: null })} className="py-1">
-                <Text className="text-blue-700">Remove photo</Text>
-              </Pressable>
-            ) : null}
+            />
+            {input.photoUri ? <Button label="Remove photo" onPress={() => set({ photoUri: null })} /> : null}
           </View>
-        </View>
+        </Card>
       )}
-      {problem ? <Text className="mt-4 text-red-700">{problem}</Text> : null}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          const problems = metadataProblems(input);
-          if (problems.length > 0) {
-            setProblem(`Needs ${problems.map((p) => p.replace(/^no /, "a ")).join(" and ")}.`);
-            return;
-          }
-          onSubmit(input);
-        }}
-        className="my-6 items-center rounded-lg bg-black px-8 py-3"
-      >
-        <Text className="text-white">{submitLabel}</Text>
-      </Pressable>
-    </ScrollView>
+    </Screen>
   );
 }

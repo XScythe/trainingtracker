@@ -1,9 +1,10 @@
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import type { ExerciseSlot, SetPrescriptionInput } from "../data/api";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, type WeightUnit } from "../domain/units";
-import { Action } from "./Action";
+import { Button } from "./ui/Button";
+import { NumberField } from "./ui/NumberField";
 
 export const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "s", km: "km" };
 
@@ -47,18 +48,36 @@ export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest
 const required = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 const optional = (text: string) => (text.trim() === "" ? null : Number(text));
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
+/** Far above any Set Prescription, so a typed number is never changed: `setPrescriptionProblems` judges the values. */
+const MAX_TARGET = 100_000;
+
+/** What a stepper of the range adds or takes away, by what a set counts. */
+const RANGE_STEP: Record<Measure, number> = { reps: 1, seconds: 5, km: 0.5 };
+
+/** One target, held as the text of its field: blank for none. */
+function Field({
+  label,
+  value,
+  step = 1,
+  integer = true,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  step?: number;
+  integer?: boolean;
+  onChange: (text: string) => void;
+}) {
   return (
-    <View className="mr-4 mt-2 w-28">
-      <Text className="text-sm text-gray-600">{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        className="border-b border-gray-300 py-1 text-base"
-      />
-    </View>
+    <NumberField
+      label={label}
+      value={value === "" ? null : Number(value)}
+      onChange={(next) => onChange(next === null ? "" : String(next))}
+      min={0}
+      max={MAX_TARGET}
+      step={step}
+      integer={integer}
+    />
   );
 }
 
@@ -115,24 +134,26 @@ export function SetPrescriptionForm({
   };
   const problems = setPrescriptionProblems({ ...prescription, measure: slot.measure });
 
+  const range = { step: RANGE_STEP[slot.measure], integer: slot.measure !== "km" };
+
   return (
-    <View>
-      <View className="flex-row flex-wrap">
-        <Field label="Sets" value={draft.sets} onChange={set("sets")} />
-        <Field label={`Min ${slot.measure}`} value={draft.min} onChange={set("min")} />
-        <Field label={`Max ${slot.measure}`} value={draft.max} onChange={set("max")} />
-        <Field label="Target RIR" value={draft.rir} onChange={set("rir")} />
-        {showRest && <Field label="Rest (seconds)" value={draft.rest} onChange={set("rest")} />}
-        {loadLabel && <Field label={`${loadLabel} (${unit})`} value={draft.load} onChange={set("load")} />}
-      </View>
+    <View className="gap-2">
+      <Field label="Sets" value={draft.sets} onChange={set("sets")} />
+      <Field label={`Min ${slot.measure}`} value={draft.min} onChange={set("min")} {...range} />
+      <Field label={`Max ${slot.measure}`} value={draft.max} onChange={set("max")} {...range} />
+      <Field label="Target RIR" value={draft.rir} onChange={set("rir")} />
+      {showRest && <Field label="Rest (seconds)" value={draft.rest} step={15} onChange={set("rest")} />}
+      {loadLabel && (
+        <Field label={`${loadLabel} (${unit})`} value={draft.load} step={unit === "kg" ? 2.5 : 5} integer={false} onChange={set("load")} />
+      )}
       {problems.map((problem) => (
-        <Text key={problem} className="mt-1 text-red-700">
+        <Text key={problem} className="font-body text-body text-danger">
           {problem}
         </Text>
       ))}
-      <View className="mt-2 flex-row">
-        <Action label="Save Set Prescription" disabled={problems.length > 0} onPress={() => onSave(prescription)} />
-        <Action label="Cancel" onPress={onCancel} />
+      <View className="flex-row flex-wrap gap-2">
+        <Button label="Save Set Prescription" disabled={problems.length > 0} onPress={() => onSave(prescription)} />
+        <Button label="Cancel" onPress={onCancel} />
       </View>
     </View>
   );

@@ -1,8 +1,13 @@
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { gymProfileEquipmentOptions, type GymProfileSettings, type PlatePair } from "../domain/gym-profile";
 import { displayToKg, kgToDisplay, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
+import { Button } from "./ui/Button";
+import { Chip } from "./ui/Chip";
+import { NumberField } from "./ui/NumberField";
+import { Screen } from "./ui/Screen";
+import { TextField } from "./ui/TextField";
 
 const show = (kg: number, unit: WeightUnit) => String(Number(kgToDisplay(kg, unit).toFixed(2)));
 const parse = (text: string, unit: WeightUnit) => {
@@ -25,32 +30,42 @@ function parsePlates(text: string, unit: WeightUnit): PlatePair[] {
     .filter((p) => p.weightKg > 0);
 }
 
-function NumberField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+/** Far above any real plate, dumbbell or stack, so a typed number is never changed. */
+const MAX_WEIGHT = 100_000;
+
+/** One weight of a Gym Profile, held as the text of its field so that an untouched one keeps its exact kg. */
+function WeightField({ label, value, step, onChange }: { label: string; value: string; step: number; onChange: (v: string) => void }) {
   return (
-    <View className="mt-3">
-      <Text className="text-gray-700">{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        className="rounded-lg border border-gray-400 px-3 py-2"
-      />
-    </View>
+    <NumberField
+      label={label}
+      value={value === "" ? null : Number(value)}
+      onChange={(next) => onChange(next === null ? "" : String(next))}
+      min={0}
+      max={MAX_WEIGHT}
+      step={step}
+    />
   );
 }
 
 export function GymProfileEditor({
+  title,
   initial,
   submitLabel,
   onSubmit,
 }: {
+  /** Heads the form where there is no navigation header, as in onboarding. */
+  title?: string;
   initial: GymProfileSettings;
   submitLabel: string;
   onSubmit: (settings: GymProfileSettings) => void;
 }) {
   const api = useAppData();
   const unit = api.getWeightUnit() ?? "kg";
+  // What a stepper adds or takes away: typical plate, dumbbell and stack increments in each unit.
+  const steps =
+    unit === "kg"
+      ? { barbell: 2.5, increment: 0.5, dumbbellMax: 2.5, stackMax: 5 }
+      : { barbell: 5, increment: 1, dumbbellMax: 5, stackMax: 10 };
   // The profile's own Equipment stays listed, so a tag no Exercise lists any more can still be removed.
   const equipmentOptions = useMemo(
     () => [...new Set([...gymProfileEquipmentOptions(api.getExerciseFilterOptions().equipment), ...initial.equipment])],
@@ -69,64 +84,53 @@ export function GymProfileEditor({
     setEquipment((current) => (current.includes(option) ? current.filter((e) => e !== option) : [...current, option]));
 
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
-      <Text className="text-gray-700">Name</Text>
-      <TextInput accessibilityLabel="Name" value={name} onChangeText={setName} className="rounded-lg border border-gray-400 px-3 py-2" />
-      <Text className="mt-4 text-gray-700">Equipment</Text>
-      <View className="flex-row flex-wrap">
-        {equipmentOptions.map((option) => {
-          const on = equipment.includes(option);
-          return (
-            <Pressable
-              key={option}
-              accessibilityRole="checkbox"
-              accessibilityLabel={option}
-              accessibilityState={{ checked: on }}
-              onPress={() => toggle(option)}
-              className={`mb-2 mr-2 rounded-full border px-3 py-1 ${on ? "border-black bg-black" : "border-gray-400"}`}
-            >
-              <Text className={on ? "text-white" : "text-black"}>{option}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <NumberField label={`Barbell weight (${unit})`} value={barbell} onChange={setBarbell} />
-      <View className="mt-3">
-        <Text className="text-gray-700">{`Plate pairs (${unit} x pairs, e.g. 20x2, 10x2)`}</Text>
-        <TextInput
-          accessibilityLabel="Plate pairs"
-          value={plates}
-          onChangeText={setPlates}
-          autoCorrect={false}
-          className="rounded-lg border border-gray-400 px-3 py-2"
+    <Screen
+      topInset={title !== undefined}
+      footer={
+        <Button
+          variant="primary"
+          label={submitLabel}
+          onPress={() =>
+            onSubmit({
+              name: name.trim() || "Gym",
+              equipment,
+              barbellKg: unchangedOr(barbell, show(initial.barbellKg, unit), initial.barbellKg, unit),
+              plates: plates === formatPlates(initial.plates, unit) ? initial.plates : parsePlates(plates, unit),
+              dumbbellIncrementKg:
+                unchangedOr(dumbbellStep, show(initial.dumbbellIncrementKg, unit), initial.dumbbellIncrementKg, unit) ||
+                initial.dumbbellIncrementKg,
+              dumbbellMaxKg: unchangedOr(dumbbellMax, show(initial.dumbbellMaxKg, unit), initial.dumbbellMaxKg, unit),
+              machineStackStepKg:
+                unchangedOr(stackStep, show(initial.machineStackStepKg, unit), initial.machineStackStepKg, unit) ||
+                initial.machineStackStepKg,
+              machineStackMaxKg: unchangedOr(stackMax, show(initial.machineStackMaxKg, unit), initial.machineStackMaxKg, unit),
+            })
+          }
         />
+      }
+    >
+      {title !== undefined && <Text className="font-display text-title text-text">{title}</Text>}
+      <TextField label="Name" value={name} onChangeText={setName} />
+      <View className="gap-1">
+        <Text className="font-body text-caption text-text-muted">Equipment</Text>
+        <View className="flex-row flex-wrap gap-2">
+          {equipmentOptions.map((option) => (
+            <Chip key={option} role="checkbox" label={option} selected={equipment.includes(option)} onPress={() => toggle(option)} />
+          ))}
+        </View>
       </View>
-      <NumberField label={`Dumbbell increment (${unit})`} value={dumbbellStep} onChange={setDumbbellStep} />
-      <NumberField label={`Heaviest dumbbell (${unit})`} value={dumbbellMax} onChange={setDumbbellMax} />
-      <NumberField label={`Machine stack step (${unit})`} value={stackStep} onChange={setStackStep} />
-      <NumberField label={`Machine stack maximum (${unit})`} value={stackMax} onChange={setStackMax} />
-      <Pressable
-        accessibilityRole="button"
-        onPress={() =>
-          onSubmit({
-            name: name.trim() || "Gym",
-            equipment,
-            barbellKg: unchangedOr(barbell, show(initial.barbellKg, unit), initial.barbellKg, unit),
-            plates: plates === formatPlates(initial.plates, unit) ? initial.plates : parsePlates(plates, unit),
-            dumbbellIncrementKg:
-              unchangedOr(dumbbellStep, show(initial.dumbbellIncrementKg, unit), initial.dumbbellIncrementKg, unit) ||
-              initial.dumbbellIncrementKg,
-            dumbbellMaxKg: unchangedOr(dumbbellMax, show(initial.dumbbellMaxKg, unit), initial.dumbbellMaxKg, unit),
-            machineStackStepKg:
-              unchangedOr(stackStep, show(initial.machineStackStepKg, unit), initial.machineStackStepKg, unit) ||
-              initial.machineStackStepKg,
-            machineStackMaxKg: unchangedOr(stackMax, show(initial.machineStackMaxKg, unit), initial.machineStackMaxKg, unit),
-          })
-        }
-        className="my-6 items-center rounded-lg bg-black px-8 py-3"
-      >
-        <Text className="text-white">{submitLabel}</Text>
-      </Pressable>
-    </ScrollView>
+      <WeightField label={`Barbell weight (${unit})`} value={barbell} step={steps.barbell} onChange={setBarbell} />
+      <TextField
+        label={`Plate pairs (${unit} x pairs, e.g. 20x2, 10x2)`}
+        accessibilityLabel="Plate pairs"
+        value={plates}
+        onChangeText={setPlates}
+        autoCorrect={false}
+      />
+      <WeightField label={`Dumbbell increment (${unit})`} value={dumbbellStep} step={steps.increment} onChange={setDumbbellStep} />
+      <WeightField label={`Heaviest dumbbell (${unit})`} value={dumbbellMax} step={steps.dumbbellMax} onChange={setDumbbellMax} />
+      <WeightField label={`Machine stack step (${unit})`} value={stackStep} step={steps.increment} onChange={setStackStep} />
+      <WeightField label={`Machine stack maximum (${unit})`} value={stackMax} step={steps.stackMax} onChange={setStackMax} />
+    </Screen>
   );
 }

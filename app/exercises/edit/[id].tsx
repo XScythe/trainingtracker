@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text } from "react-native";
 import { useAppData } from "../../../src/components/AppDataProvider";
 import { ExerciseEditor } from "../../../src/components/ExerciseEditor";
+import { EmptyState } from "../../../src/components/ui/EmptyState";
+import { Screen } from "../../../src/components/ui/Screen";
 
 /** @public Consumed by expo-router. */
 export default function EditExerciseRoute() {
@@ -9,7 +10,12 @@ export default function EditExerciseRoute() {
   const api = useAppData();
   const router = useRouter();
   const exercise = api.getExercise(id);
-  if (!exercise) return <Text className="p-6">Exercise not found.</Text>;
+  if (!exercise)
+    return (
+      <Screen>
+        <EmptyState title="Exercise not found." />
+      </Screen>
+    );
   return (
     <ExerciseEditor
       initial={exercise}

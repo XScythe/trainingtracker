@@ -335,7 +335,7 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
     expectFields(/^M(in|ax) /, [`Min ${toMeasure}`, `Max ${toMeasure}`], range.split("–"));
     // Only the new Load Type's load field, if it has one, and empty: the old load meant something else.
     const loadField = LOAD_FIELD[to];
-    expectFields(/\(kg\)$/, loadField ? [`${loadField} (kg)`] : [], loadField ? [""] : []);
+    expectFields(/^(?!Decrease |Increase ).*\(kg\)$/, loadField ? [`${loadField} (kg)`] : [], loadField ? [""] : []);
     await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
     expect(screen.queryByText(/Load Type changed/)).toBeNull();
     expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ prescribedFor: to, loadKg: null });

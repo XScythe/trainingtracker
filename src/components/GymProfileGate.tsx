@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { presetSettings, type GymProfilePresetId } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
 import { GymProfileEditor } from "./GymProfileEditor";
 import { GymProfilePresetPicker } from "./GymProfilePresetPicker";
+import { Screen } from "./ui/Screen";
 
 export function GymProfileGate({ children }: { children: ReactNode }) {
   const api = useAppData();
@@ -13,23 +14,21 @@ export function GymProfileGate({ children }: { children: ReactNode }) {
   if (done) return <>{children}</>;
   if (!preset) {
     return (
-      <View className="flex-1 justify-center bg-white p-6">
-        <Text className="mb-6 text-center text-2xl font-bold">Set up your first Gym Profile</Text>
+      <Screen topInset>
+        <Text className="text-center font-display text-title text-text">Set up your first Gym Profile</Text>
         <GymProfilePresetPicker onPick={setPreset} />
-      </View>
+      </Screen>
     );
   }
   return (
-    <View className="flex-1 bg-white">
-      <Text className="px-4 pt-4 text-xl font-bold">Your Gym Profile</Text>
-      <GymProfileEditor
-        initial={presetSettings(preset)}
-        submitLabel="Save and continue"
-        onSubmit={(settings) => {
-          api.createGymProfile(settings);
-          setDone(true);
-        }}
-      />
-    </View>
+    <GymProfileEditor
+      title="Your Gym Profile"
+      initial={presetSettings(preset)}
+      submitLabel="Save and continue"
+      onSubmit={(settings) => {
+        api.createGymProfile(settings);
+        setDone(true);
+      }}
+    />
   );
 }

@@ -1,59 +1,40 @@
-import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Text, View } from "react-native";
 import type { ProgramSettings } from "../data/api";
 import { GOAL_PROFILES } from "../domain/program";
+import { Button } from "./ui/Button";
+import { Chip } from "./ui/Chip";
+import { TextField } from "./ui/TextField";
 
-/** A Program's name and Goal Profile, chosen from the five. */
+/**
+ * A Program's name and Goal Profile, chosen from the five. The screen places the fields and the submit button, so that
+ * where creating a Program is its primary action the button can sit in the footer.
+ */
 export function ProgramForm({
   initial,
   submitLabel,
+  submitVariant,
   onSubmit,
+  children,
 }: {
   initial: ProgramSettings;
   submitLabel: string;
+  submitVariant?: "primary";
   onSubmit: (settings: ProgramSettings) => void;
+  children: (fields: ReactNode, submit: ReactNode) => ReactNode;
 }) {
   const [name, setName] = useState(initial.name);
   const [goalProfile, setGoalProfile] = useState(initial.goalProfile);
-  const blank = name.trim() === "";
-  return (
-    <View>
-      <Text className="text-sm text-gray-600">Name</Text>
-      <TextInput
-        accessibilityLabel="Program name"
-        value={name}
-        onChangeText={setName}
-        placeholder="e.g. Upper Lower"
-        className="mb-3 border-b border-gray-300 py-1 text-base"
-      />
-      <Text className="text-sm text-gray-600">Goal Profile</Text>
-      <View className="mb-3">
+  return children(
+    <View className="gap-2">
+      <TextField label="Program name" value={name} onChangeText={setName} placeholder="e.g. Upper Lower" />
+      <Text className="font-body text-caption text-text-muted">Goal Profile</Text>
+      <View className="flex-row flex-wrap gap-2">
         {GOAL_PROFILES.map((goal) => (
-          <Pressable
-            key={goal}
-            accessibilityRole="radio"
-            accessibilityLabel={goal}
-            accessibilityState={{ checked: goal === goalProfile }}
-            onPress={() => setGoalProfile(goal)}
-            className="py-1"
-          >
-            <Text className={goal === goalProfile ? "font-bold text-blue-700" : "text-gray-800"}>
-              {goal === goalProfile ? "● " : "○ "}
-              {goal}
-            </Text>
-          </Pressable>
+          <Chip key={goal} label={goal} selected={goal === goalProfile} onPress={() => setGoalProfile(goal)} />
         ))}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={submitLabel}
-        accessibilityState={{ disabled: blank }}
-        disabled={blank}
-        onPress={() => onSubmit({ name, goalProfile })}
-        className="py-1"
-      >
-        <Text className={blank ? "text-gray-400" : "text-blue-700"}>{submitLabel}</Text>
-      </Pressable>
-    </View>
+    </View>,
+    <Button variant={submitVariant} label={submitLabel} disabled={name.trim() === ""} onPress={() => onSubmit({ name, goalProfile })} />,
   );
 }
