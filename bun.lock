@@ -23,6 +23,7 @@
         "expo-sqlite": "^58.0.18",
         "expo-status-bar": "^58.0.5",
         "expo-system-ui": "~58.0.7",
+        "fflate": "^0.8.4",
         "nativewind": "^4.2.7",
         "react": "19.3.0",
         "react-native": "^0.88.1",
@@ -30,6 +31,7 @@
         "react-native-safe-area-context": "^5.11.1",
         "react-native-screens": "^4.30.1",
         "react-native-worklets": "0.13.0",
+        "saxes": "^6.0.0",
         "tailwindcss": "3",
       },
       "devDependencies": {
@@ -1219,6 +1221,8 @@
     "fdir": ["fdir@6.5.0", "", { "peerDependencies": { "picomatch": "^3 || ^4" }, "optionalPeers": ["picomatch"] }, "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg=="],
 
     "fetch-nodeshim": ["fetch-nodeshim@0.4.11", "", {}, "sha512-mdKkKZtNfL3PAK940FSnTgA5XhsGP2IZTE4mv6UoJxixPnslS2oG02Oz06BzH88QwDOJtXRaFqABIJ2Zha6h2A=="],
+
+    "fflate": ["fflate@0.8.4", "", {}, "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ=="],
 
     "fill-range": ["fill-range@7.1.1", "", { "dependencies": { "to-regex-range": "^5.0.1" } }, "sha512-YsGpe3WHLK8ZYi4tWDg2Jy3ebRz2rXowDxnld4bkQB00cc/1Zw9AWnC0i9ztDJitivtQvaI9KaLyKrc+hBW0yg=="],
 
