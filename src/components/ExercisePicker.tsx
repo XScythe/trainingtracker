@@ -8,6 +8,7 @@ import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { SwitchRow } from "./ui/SwitchRow";
 import { TextField } from "./ui/TextField";
+import { useKeyboardHeight } from "./useKeyboardHeight";
 
 /**
  * Picks an Exercise for a new Exercise Slot or a Session: by default only what the active Gym Profile supports,
@@ -15,6 +16,7 @@ import { TextField } from "./ui/TextField";
  */
 export function ExercisePicker({ onPick, onCancel }: { onPick: (exerciseId: string) => void; onCancel: () => void }) {
   const api = useAppData();
+  const keyboardHeight = useKeyboardHeight();
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
   const activeProfile = api.getActiveGymProfile();
@@ -27,6 +29,7 @@ export function ExercisePicker({ onPick, onCancel }: { onPick: (exerciseId: stri
       <FlatList
         testID="exercise-list"
         keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: keyboardHeight }}
         // Android would otherwise detach the search field once scrolled past, while it is being typed into.
         removeClippedSubviews={false}
         ListHeaderComponent={

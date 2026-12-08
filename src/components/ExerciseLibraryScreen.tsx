@@ -9,6 +9,7 @@ import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 import { SwitchRow } from "./ui/SwitchRow";
 import { TextField } from "./ui/TextField";
+import { useKeyboardHeight } from "./useKeyboardHeight";
 
 function FilterRow({
   label,
@@ -56,6 +57,7 @@ function useFacet(options: readonly string[]) {
 
 export function ExerciseLibraryScreen() {
   const api = useAppData();
+  const keyboardHeight = useKeyboardHeight();
   const options = api.getExerciseFilterOptions();
   const [search, setSearch] = useState("");
   const [muscle, setMuscle] = useFacet(options.muscles);
@@ -83,6 +85,7 @@ export function ExerciseLibraryScreen() {
       <FlatList
         testID="exercise-list"
         keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: keyboardHeight }}
         // Android would otherwise detach the search field once scrolled past, while it is being typed into.
         removeClippedSubviews={false}
         ListHeaderComponent={

@@ -47,7 +47,7 @@ export function NumberField({
   const blank = value.trim() === "";
   const number = typedNumber(value);
   const unreadable = !blank && Number.isNaN(number);
-  // Fine enough to keep every decimal typed, coarse enough to drop floating point residue.
+  // What a stepper writes keeps six decimals: more than a weight or distance is typed to, without floating point residue.
   const precision = integer ? 1 : 1_000_000;
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n * precision) / precision));
   const accessibleName = name ? `${label} ${name}` : label;
