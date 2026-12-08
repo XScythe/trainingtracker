@@ -68,8 +68,8 @@ const bound = (name: ts.BindingName, text: string): boolean =>
 
 const declared = (d: ts.VariableDeclaration, text: string): Binding => {
   if (ts.isIdentifier(d.name)) return { value: d.initializer };
-  const element = d.name.elements.find((e): e is ts.BindingElement => ts.isBindingElement(e) && bound(e.name, text))!;
   if (ts.isArrayBindingPattern(d.name)) return { elementOf: d.initializer };
+  const element = d.name.elements.find((e) => bound(e.name, text))!;
   const key = element.propertyName ?? element.name;
   return { value: d.initializer, key: ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? key.text : "" };
 };
