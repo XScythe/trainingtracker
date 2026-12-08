@@ -1,0 +1,457 @@
+import { router, Stack } from "expo-router";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import HomeScreen from "../app/index";
+import HistorySessionRoute from "../app/history/[id]";
+import HistoryRoute from "../app/history/index";
+import SessionRoute from "../app/sessions/[id]/index";
+import SessionReportRoute from "../app/sessions/[id]/report";
+import { AppDataProvider } from "../src/components/AppDataProvider";
+import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
+import { openTestDatabase } from "../src/data/testing";
+import type { LoadType } from "../src/domain/exercise-enrichment";
+import { presetSettings } from "../src/domain/gym-profile";
+
+jest.setTimeout(60000);
+
+const exercise = (name: string, loadType: LoadType = "external"): BundledExercise => ({
+  id: name.replaceAll(" ", "_"),
+  name,
+  equipment: "dumbbell",
+  level: null,
+  category: "strength",
+  primaryMuscles: ["chest"],
+  secondaryMuscles: [],
+  instructions: [],
+  movementPattern: "horizontal push",
+  equipmentCategories: [],
+  loadType,
+  unilateral: false,
+  cues: [],
+});
+
+/** A Hypertrophy Program with Upper A (Bench Press, Plank) and Lower A (Fly). */
+const setup = (unit: "kg" | "lb" = "kg") => {
+  const api = createAppDataApi(openTestDatabase(), [exercise("Bench Press"), exercise("Fly"), exercise("Plank", "time")]);
+  api.setWeightUnit(unit);
+  api.createGymProfile(presetSettings("home-dumbbells"));
+  const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
+  const upper = api.addWorkoutTemplate(program.id, "Upper A");
+  const lower = api.addWorkoutTemplate(program.id, "Lower A");
+  api.addExerciseSlot(upper.id, "Bench_Press");
+  api.addExerciseSlot(upper.id, "Plank");
+  api.addExerciseSlot(lower.id, "Fly");
+  return { api, upper, lower };
+};
+
+const MINUTE = 60_000;
+let clock = Date.UTC(2026, 2, 2, 18);
+beforeEach(() => {
+  clock = Date.UTC(2026, 2, 2, 18);
+  jest.spyOn(Date, "now").mockImplementation(() => clock);
+});
+afterEach(() => jest.restoreAllMocks());
+
+/** A finished Session of `templateId` on its own day: Bench Press sets of [kg, reps], then a 45 s plank. */
+const perform = (api: AppDataApi, templateId: string, sets: [number, number][]) => {
+  const session = api.startSession({ workoutTemplateId: templateId });
+  const [first] = session.exercises;
+  for (const [loadKg, amount] of sets) {
+    api.recordSetLog(first.id, { setType: "working", amount, loadKg, rir: null });
+  }
+  clock += 52 * MINUTE;
+  api.finishSession(session.id);
+  clock += 24 * 60 * MINUTE;
+  return session.id;
+};
+
+const openAt = async (api: AppDataApi, url = "/") => {
+  const Layout = () => (
+    <AppDataProvider api={api}>
+      <Stack />
+    </AppDataProvider>
+  );
+  return renderRouter(
+    {
+      _layout: Layout,
+      index: HomeScreen,
+      "history/index": HistoryRoute,
+      "history/[id]": HistorySessionRoute,
+      "sessions/[id]/index": SessionRoute,
+      "sessions/[id]/report": SessionReportRoute,
+    },
+    { initialUrl: url },
+  );
+};
+
+const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+/** The elements with `testID` read exactly these texts, in this order. */
+const expectTexts = (testID: string, texts: string[]) => {
+  const elements = screen.queryAllByTestId(testID);
+  expect(elements).toHaveLength(texts.length);
+  for (const [i, text] of texts.entries()) expect(elements[i]).toHaveTextContent(text, { exact: true });
+};
+
+describe("the Session Report", () => {
+  it("opens when a Session is finished, with duration, Hard Sets and volume, and nothing to compare for a first Session", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "warm-up", amount: 10, loadKg: 40, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "failure", amount: 6, loadKg: 60, rir: 0 });
+    clock += 52 * MINUTE;
+    await openAt(api, `/sessions/${session.id}`);
+    await press("Finish Session");
+
+    expect(screen).toHavePathname(`/sessions/${session.id}/report`);
+    expect(screen.getByText("Upper A")).toBeTruthy();
+    expect(screen.getByTestId("report-duration")).toHaveTextContent("Duration: 52 min");
+    expect(screen.getByTestId("report-hard-sets")).toHaveTextContent("Hard Sets: 2");
+    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 840 kg");
+    expect(screen.getByText("First Upper A Session: nothing to compare with yet.")).toBeTruthy();
+    expect(screen.getByText("2 Hard Sets · 840 kg")).toBeTruthy();
+    expect(screen.queryAllByTestId("report-comparison")).toHaveLength(0);
+
+    await press("Done");
+    expect(screen).toHavePathname("/");
+  });
+
+  it("compares each Exercise with the previous Session of the same Workout Template, better or worse", async () => {
+    const { api, upper, lower } = setup();
+    perform(api, upper.id, [
+      [60, 8],
+      [60, 8],
+    ]);
+    perform(api, lower.id, [[20, 12]]);
+    const second = perform(api, upper.id, [
+      [62.5, 6],
+      [62.5, 6],
+    ]);
+    await openAt(api, `/sessions/${second}/report`);
+    expectTexts("report-comparison", ["Load 62.5 kg, better than 60 kg", "Reps 12, worse than 16"]);
+    expect(screen.queryByText(/nothing to compare/)).toBeNull();
+  });
+
+  it("shows loads in the user's unit", async () => {
+    const { api, upper } = setup("lb");
+    const id = perform(api, upper.id, [[45, 10]]);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 992.1 lb");
+  });
+});
+
+describe("the Session Report across history", () => {
+  /** A finished Session of `templateId` whose first Exercise got these Set Logs. */
+  const performWith = (api: AppDataApi, templateId: string, logs: [loadKg: number | null, amount: number][]) => {
+    const session = api.startSession({ workoutTemplateId: templateId });
+    for (const [loadKg, amount] of logs) api.recordSetLog(session.exercises[0].id, { setType: "working", amount, loadKg, rir: null });
+    clock += 52 * MINUTE;
+    api.finishSession(session.id);
+    clock += 24 * 60 * MINUTE;
+    return session.id;
+  };
+  const bench = (loadType: LoadType) => ({ ...exercise("Bench Press", loadType) });
+  const NEW_TYPE: LoadType = "bodyweight";
+
+  it("shows one row for an Exercise that occurs twice, with one comparison and no repeated key", async () => {
+    const { api, upper } = setup();
+    api.addExerciseSlot(upper.id, "Bench_Press");
+    const errors = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const run = (reps: number) => {
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      for (const slot of session.exercises.filter((e) => e.exerciseId === "Bench_Press")) {
+        api.recordSetLog(slot.id, { setType: "working", amount: reps, loadKg: 60, rir: null });
+      }
+      clock += 52 * MINUTE;
+      api.finishSession(session.id);
+      clock += 24 * 60 * MINUTE;
+      return session.id;
+    };
+    run(8);
+    const second = run(9);
+    await openAt(api, `/sessions/${second}/report`);
+    expect(screen.getAllByText("Bench Press")).toHaveLength(1);
+    expect(screen.getByText("2 Hard Sets · 1080 kg")).toBeTruthy();
+    expectTexts("report-comparison", ["Load 60 kg, same as 60 kg", "Reps 18, better than 16"]);
+    expect(errors.mock.calls.filter(([message]) => /same key/.test(String(message)))).toEqual([]);
+  });
+
+  /** An Exercise saved first with Load Type `first`, then changed to `changed`; a Session of each. Returns the second's id. */
+  const afterLoadTypeChange = (
+    first: LoadType,
+    changed: LoadType,
+    then: [loadKg: number | null, amount: number],
+    before: [number | null, number],
+  ) => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, [bench(first)]);
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const program = api.createProgram({ name: "P", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Upper A");
+    api.addExerciseSlot(template.id, "Bench_Press");
+    performWith(api, template.id, [before]);
+    const later = createAppDataApi(db, [bench(first)]);
+    later.updateExercise("Bench_Press", { ...later.getExercise("Bench_Press")!, loadType: changed });
+    return { api: later, id: performWith(later, template.id, [then]) };
+  };
+
+  it("compares only the reps once the Exercise changed between rep-counting Load Types: a load added to the body weight is not an external load", async () => {
+    const { api, id } = afterLoadTypeChange("external", NEW_TYPE, [10, 12], [60, 8]);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen).toHavePathname(`/sessions/${id}/report`);
+    expectTexts("report-comparison", ["Reps 12, better than 8"]);
+  });
+
+  it("compares nothing once the Exercise changed to a Load Type that measures differently", async () => {
+    const { api, id } = afterLoadTypeChange("external", "time", [null, 45], [60, 8]);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen.getByText("1 Hard Set · 0 kg")).toBeTruthy();
+    expect(screen.queryAllByTestId("report-comparison")).toHaveLength(0);
+  });
+
+  it("names the Load Type on each row of an Exercise performed under two, and only then", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    api.updateExercise("Bench_Press", { ...api.getExercise("Bench_Press")!, loadType: "bodyweight" });
+    const again = api.addSessionExercise(session.id, "Bench_Press");
+    api.recordSetLog(again.id, { setType: "working", amount: 12, loadKg: null, rir: null });
+    api.finishSession(session.id);
+    await openAt(api, `/sessions/${session.id}/report`);
+    expect(screen.getByText("Bench Press · External weight")).toBeTruthy();
+    expect(screen.getByText("Bench Press · Bodyweight with added load")).toBeTruthy();
+    expect(screen.getByText("Plank")).toBeTruthy();
+  });
+
+  it("compares a weighted hold's load and seconds", async () => {
+    const { api, upper } = setup();
+    const hold = (loadKg: number | null, seconds: number) => {
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      const plank = session.exercises[1];
+      api.recordSetLog(plank.id, { setType: "working", amount: seconds, loadKg, rir: null });
+      clock += 52 * MINUTE;
+      api.finishSession(session.id);
+      clock += 24 * 60 * MINUTE;
+      return session.id;
+    };
+    hold(5, 60);
+    const second = hold(10, 45);
+    await openAt(api, `/sessions/${second}/report`);
+    expect(screen).toHavePathname(`/sessions/${second}/report`);
+    expectTexts("report-comparison", ["Load 10 kg, better than 5 kg", "Seconds 45, worse than 60"]);
+  });
+
+  it("shows equivalent distances as the same, with no floating-point digits", async () => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, [exercise("Run", "distance")]);
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const program = api.createProgram({ name: "P", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Cardio");
+    api.addExerciseSlot(template.id, "Run");
+    performWith(api, template.id, [[null, 0.3]]);
+    const second = performWith(api, template.id, [
+      [null, 0.1],
+      [null, 0.2],
+    ]);
+    await openAt(api, `/sessions/${second}/report`);
+    expect(screen).toHavePathname(`/sessions/${second}/report`);
+    expectTexts("report-comparison", ["km 0.3, same as 0.3"]);
+  });
+});
+
+describe("History", () => {
+  it("lists Sessions newest first, and opening one shows its Set Logs", async () => {
+    const { api, upper, lower } = setup();
+    perform(api, upper.id, [
+      [60, 8],
+      [65, 6],
+    ]);
+    perform(api, lower.id, [[20, 12]]);
+    await openAt(api);
+    await fireEvent.press(screen.getByText("History"));
+    expect(screen).toHavePathname("/history");
+    const rows = screen.getAllByTestId("history-session");
+    expect(rows.map((r) => r.props.accessibilityLabel)).toEqual(["Open Lower A Tue, 3 Mar 2026", "Open Upper A Mon, 2 Mar 2026"]);
+
+    await fireEvent.press(rows[1]);
+    expect(screen.getByText("Upper A")).toBeTruthy();
+    expect(screen.getByText(/Mon, 2 Mar 2026 · 52 min/)).toBeTruthy();
+    expectTexts("history-exercise-name", ["Bench Press", "Plank"]);
+    expectTexts("set-log", ["1. 60 kg × 8 reps · working", "2. 65 kg × 6 reps · working"]);
+    await press("Session Report");
+    expect(screen).toHavePathname(`/sessions/${api.listSessions()[1].id}/report`);
+  });
+
+  it("reopens the report of the Session that was opened, not the latest, and again with what was edited since", async () => {
+    const { api, upper } = setup();
+    const older = perform(api, upper.id, [
+      [60, 8],
+      [60, 8],
+    ]);
+    perform(api, upper.id, [[70, 5]]);
+    await openAt(api, "/history");
+    await fireEvent.press(screen.getAllByTestId("history-session")[1]);
+    await press("Session Report");
+    expect(screen).toHavePathname(`/sessions/${older}/report`);
+    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 960 kg");
+    expect(screen.getByText("First Upper A Session: nothing to compare with yet.")).toBeTruthy();
+
+    await press("Done");
+    await press("Delete set 2 Bench Press");
+    await press("Session Report");
+    expect(screen.getByTestId("report-hard-sets")).toHaveTextContent("Hard Sets: 1");
+    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 480 kg");
+  });
+
+  it("reopens a freestyle Session's report, with a repeated Exercise on one row", async () => {
+    const { api } = setup();
+    const session = api.startSession();
+    for (const reps of [8, 6]) {
+      const added = api.addSessionExercise(session.id, "Bench_Press");
+      api.recordSetLog(added.id, { setType: "working", amount: reps, loadKg: 50, rir: null });
+    }
+    api.finishSession(session.id);
+    await openAt(api, `/history/${session.id}`);
+    await press("Session Report");
+    expect(screen.getByText("2 Hard Sets · 700 kg")).toBeTruthy();
+    expect(screen.getAllByTestId("report-exercise")).toHaveLength(1);
+  });
+
+  it("says so when there are no Sessions, and leaves out the unfinished one", async () => {
+    const { api, upper } = setup();
+    api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, "/history");
+    expect(screen.getByText("No Sessions yet.")).toBeTruthy();
+  });
+});
+
+describe("editing past Sessions", () => {
+  const detail = async () => {
+    const { api, upper, lower } = setup();
+    const id = perform(api, upper.id, [
+      [60, 8],
+      [60, 7],
+    ]);
+    await openAt(api, "/history");
+    await fireEvent.press(screen.getByTestId("history-session"));
+    return { api, id, upper, lower };
+  };
+
+  it("edits a Set Log: its load, reps, Set Type and RIR", async () => {
+    const { api, id } = await detail();
+    await press("Edit set 1 Bench Press");
+    expect(screen.getByLabelText("Load (kg) set 1 Bench Press").props.value).toBe("60");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Bench Press"), "62.5");
+    await fireEvent.changeText(screen.getByLabelText("Reps set 1 Bench Press"), "9");
+    await fireEvent.press(screen.getByRole("radio", { name: "Failure set 1 Bench Press" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
+    await press("Save set 1 Bench Press");
+
+    expectTexts("set-log", ["1. 62.5 kg × 9 reps · failure · RIR 0", "2. 60 kg × 7 reps · working"]);
+    expect(api.getSession(id)!.exercises[0].setLogs[0]).toMatchObject({ setType: "failure", amount: 9, loadKg: 62.5, rir: 0 });
+  });
+
+  it.each(["kg", "lb"] as const)(
+    "saves an edit that leaves the load alone without changing the load that was saved, in %s",
+    async (unit) => {
+      const { api, upper } = setup(unit);
+      const id = perform(api, upper.id, [[62.55, 8]]);
+      await openAt(api, "/history");
+      await fireEvent.press(screen.getByTestId("history-session"));
+      await press("Edit set 1 Bench Press");
+      await fireEvent.press(screen.getByRole("radio", { name: "RIR 1 set 1 Bench Press" }));
+      await press("Save set 1 Bench Press");
+      expect(api.getSession(id)!.exercises[0].setLogs[0]).toMatchObject({ loadKg: 62.55, rir: 1 });
+    },
+  );
+
+  it("will not save an invalid edit, and cancelling keeps the Set Log as it was", async () => {
+    const { api, id } = await detail();
+    await press("Edit set 2 Bench Press");
+    await fireEvent.changeText(screen.getByLabelText("Reps set 2 Bench Press"), "0");
+    expect(screen.getByText("reps must be a whole number from 1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save set 2 Bench Press" })).toBeDisabled();
+    await press("Cancel set 2 Bench Press");
+    expect(screen.getByText("2. 60 kg × 7 reps · working")).toBeTruthy();
+    expect(api.getSession(id)!.exercises[0].setLogs[1].amount).toBe(7);
+  });
+
+  it("deletes a Set Log", async () => {
+    const { api, id } = await detail();
+    await press("Delete set 1 Bench Press");
+    expectTexts("set-log", ["1. 60 kg × 7 reps · working"]);
+    expect(api.getSession(id)!.exercises[0].setLogs).toHaveLength(1);
+  });
+
+  it("deletes the whole Session only after asking, and Next Up moves back", async () => {
+    const { api, id, upper, lower } = await detail();
+    expect(api.getNextUp()?.workoutTemplate?.id).toBe(lower.id);
+    await press("Delete Session");
+    expect(screen.getByText("Delete Upper A and its 2 Set Logs? This cannot be undone.")).toBeTruthy();
+    await press("Keep Upper A");
+    expect(api.getSession(id)).not.toBeNull();
+
+    await press("Delete Session");
+    await press("Delete Session Upper A");
+    expect(api.getSession(id)).toBeNull();
+    // Back on the History list, which no longer shows it.
+    expect(screen).toHavePathname("/history");
+    expect(screen.getByText("No Sessions yet.")).toBeTruthy();
+    expect(api.getNextUp()?.workoutTemplate?.id).toBe(upper.id);
+  });
+
+  it("changes what the next Session of the Exercise is pre-filled with", async () => {
+    const { api, upper } = await detail();
+    await press("Edit set 1 Bench Press");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Bench Press"), "50");
+    await press("Save set 1 Bench Press");
+    await press("Delete set 2 Bench Press");
+    const next = api.startSession({ workoutTemplateId: upper.id });
+    await act(async () => router.push(`/sessions/${next.id}`));
+    expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("50");
+    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
+  });
+
+  it("shows the logs of a freestyle Session, holds and distances included", async () => {
+    const api = createAppDataApi(openTestDatabase(), [exercise("Plank", "time"), exercise("Run", "distance")]);
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const session = api.startSession();
+    const plank = api.addSessionExercise(session.id, "Plank");
+    const run = api.addSessionExercise(session.id, "Run");
+    api.recordSetLog(plank.id, { setType: "working", amount: 45, loadKg: 10, rir: null });
+    api.recordSetLog(run.id, { setType: "working", amount: 2.5, loadKg: null, rir: null });
+    api.finishSession(session.id);
+    await openAt(api, `/history/${session.id}`);
+    expect(screen).toHavePathname(`/history/${session.id}`);
+    expectTexts("history-exercise-name", ["Plank", "Run"]);
+    expectTexts("set-log", ["1. 10 kg × 45 s · working", "1. 2.5 km · working"]);
+  });
+
+  it.each(["a Workout Template's", "a freestyle"] as const)(
+    "shows the Cardio Logs of %s Session, and deletes them with it",
+    async (kind) => {
+      const rowing: BundledExercise = { ...exercise("Rowing", "distance"), category: "cardio", movementPattern: "cardio" };
+      const api = createAppDataApi(openTestDatabase(), [exercise("Bench Press"), rowing]);
+      api.createGymProfile(presetSettings("home-dumbbells"));
+      const program = api.createProgram({ name: "Upper", goalProfile: "Hypertrophy" });
+      const template = api.addWorkoutTemplate(program.id, "Upper A");
+      api.addExerciseSlot(template.id, "Bench_Press");
+      const session = api.startSession({ workoutTemplateId: kind === "a freestyle" ? null : template.id });
+      api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 1500, distanceKm: 4.2, intensity: "moderate" });
+      api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 90, distanceKm: null, intensity: "vigorous" });
+      api.finishSession(session.id);
+      await openAt(api, `/history/${session.id}`);
+
+      expectTexts("cardio-log", ["Rowing · 25 min · 4.2 km · moderate", "Rowing · 1:30 min · vigorous"]);
+      await press("Delete Session");
+      expect(screen.getByText(`Delete ${session.title} and its 0 Set Logs and 2 Cardio Logs? This cannot be undone.`)).toBeTruthy();
+      await press(`Delete Session ${session.title}`);
+      expect(api.getSession(session.id)).toBeNull();
+    },
+  );
+
+  it("says so for a Session that does not exist", async () => {
+    const { api } = setup();
+    await openAt(api, "/history/missing");
+    expect(screen.getByText("Session not found.")).toBeTruthy();
+  });
+});

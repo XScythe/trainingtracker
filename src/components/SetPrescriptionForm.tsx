@@ -24,7 +24,7 @@ export function loadTypeChange(slot: ExerciseSlot): string | null {
     : null;
 }
 
-const restText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+export const restText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 /**
  * One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2:30 · 60 kg". Without

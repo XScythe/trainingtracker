@@ -4,7 +4,7 @@ import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import { presetSettings } from "../domain/gym-profile";
 import type { GoalProfile } from "../domain/program";
 import { createAppDataApi, type BundledExercise, type ExerciseSlot } from "./api";
-import { migrateToLatest, openTestDatabase } from "./testing";
+import { migrateToLatest, openTestDatabase, setWeightUnitAtOldVersion } from "./testing";
 
 const bundled = (id: string, loadType: LoadType = "external"): BundledExercise => ({
   id,
@@ -371,7 +371,7 @@ describe("migration to Exercise Slots", () => {
   it("keeps a populated database's Programs and Workout Templates", () => {
     const db = openTestDatabase({ version: 4 });
     const before = createAppDataApi(db, library());
-    before.setWeightUnit("lb");
+    setWeightUnitAtOldVersion(db, "lb");
     before.createGymProfile(presetSettings("home-dumbbells"));
     const program = before.createProgram({ name: "Upper Lower", goalProfile: "General Fitness" });
     const upper = before.addWorkoutTemplate(program.id, "Upper A");

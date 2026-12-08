@@ -13,6 +13,7 @@ import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi } from "../src/data/api";
 import { exerciseImages } from "../src/data/exerciseImages";
 import { openAppDatabase } from "../src/data/client";
+import { configureRestNotifications } from "../src/notifications/rest-notification";
 import { colors, fonts, TITLE_SIZE } from "../src/theme";
 import { appFonts } from "../src/theme/fonts";
 
@@ -35,6 +36,9 @@ const navigationTheme = {
 /** @public Consumed by expo-router. */
 export default function RootLayout() {
   const db = useMemo(() => openAppDatabase(), []);
+  useEffect(() => {
+    void configureRestNotifications();
+  }, []);
   const { success, error } = useMigrations(db, migrations);
   const api = useMemo(() => createAppDataApi(db, undefined, exerciseImages), [db]);
   const [fontsLoaded, fontError] = useFonts(appFonts);

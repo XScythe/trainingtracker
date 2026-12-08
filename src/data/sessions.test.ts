@@ -91,6 +91,37 @@ describe("Session persistence", () => {
   });
 });
 
+describe("Rest Timer persistence", () => {
+  it("stores when the rest ends, which a reopened database still has", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sessions-"));
+    tempDirs.push(dir);
+    const file = path.join(dir, "trainingtracker.db");
+    const db = openTestDatabase({ file });
+    const api = createAppDataApi(db, library);
+    const { upper } = seed(api);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    expect(session.restEndsAt).toBeNull();
+    api.setRestEndsAt(session.id, 123_456);
+    expect(api.getSession(session.id)?.restEndsAt).toBe(123_456);
+    db.$client.close();
+
+    const reopened = createAppDataApi(openTestDatabase({ file }), library);
+    expect(reopened.getUnfinishedSession()?.restEndsAt).toBe(123_456);
+    reopened.setRestEndsAt(session.id, null);
+    expect(reopened.getSession(session.id)?.restEndsAt).toBeNull();
+  });
+
+  it("only exists while the Session is unfinished, and finishing clears it", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.setRestEndsAt(session.id, 5000);
+    api.finishSession(session.id);
+    expect(api.getSession(session.id)?.restEndsAt).toBeNull();
+    expect(() => api.setRestEndsAt(session.id, 5000)).toThrow(RangeError);
+    expect(() => api.setRestEndsAt("nope", 5000)).toThrow(RangeError);
+  });
+});
+
 describe("starting a Session", () => {
   it("from a Workout Template copies its Exercise Slots in order, with Set Prescriptions and Supersets", () => {
     const { api, upper } = setup();
@@ -700,5 +731,23 @@ describe("previous performance and Progression Suggestions", () => {
     const { api } = setup();
     expect(() => api.getPreviousPerformance("nope")).toThrow(/no Session Exercise/);
     expect(() => api.getProgressionSuggestion("nope")).toThrow(/no Session Exercise/);
+  });
+});
+
+describe("migrating to the Rest Timer schema", () => {
+  it("keeps an unfinished Session with its Set Logs, now without a running rest", () => {
+    const db = openTestDatabase({ version: 7 });
+    const { upper } = seed(createAppDataApi(db, library));
+    db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('live', ${upper.id}, 'Upper A', 1000)`);
+    db.run(
+      sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type) VALUES ('se1', 'live', 0, 'Bench_Press', 'external')`,
+    );
+    db.run(
+      sql`INSERT INTO set_logs (id, session_exercise_id, position, set_type, measure, amount, load_kg, rir, recorded_at) VALUES ('sl1', 'se1', 0, 'working', 'reps', 8, 60, 2, 1500)`,
+    );
+    migrateToLatest(db);
+    const resumed = createAppDataApi(db, library).getUnfinishedSession();
+    expect(resumed).toMatchObject({ id: "live", title: "Upper A", restEndsAt: null });
+    expect(resumed?.exercises[0].setLogs).toMatchObject([{ amount: 8, loadKg: 60, rir: 2 }]);
   });
 });

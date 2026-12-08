@@ -9,6 +9,7 @@ import { Icon } from "../src/components/ui/Icon";
 import { ListRow } from "../src/components/ui/ListRow";
 import { Screen } from "../src/components/ui/Screen";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { cancelRestEnd } from "../src/notifications/rest-notification";
 import { colors } from "../src/theme";
 
 /** @public Consumed by expo-router. */
@@ -69,6 +70,7 @@ export default function HomeScreen() {
                 name={unfinished.title}
                 onPress={() => {
                   api.discardSession(unfinished.id);
+                  void cancelRestEnd();
                   refresh();
                 }}
               />
@@ -100,6 +102,8 @@ export default function HomeScreen() {
         <ListRow icon="clipboard-list-outline" title="Programs" onPress={() => router.push("/programs")} />
         <ListRow icon="dumbbell" title="Exercises" onPress={() => router.push("/exercises")} />
         <ListRow icon="map-marker-outline" title="Gym Profiles" onPress={() => router.push("/gym-profiles")} />
+        <ListRow icon="history" title="History" onPress={() => router.push("/history")} />
+        <ListRow icon="cog-outline" title="Settings" onPress={() => router.push("/settings")} />
       </Card>
     </Screen>
   );

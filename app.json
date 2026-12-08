@@ -12,8 +12,12 @@
       "expo-font",
       ["expo-splash-screen", { "backgroundColor": "#0B0D10" }],
       ["expo-status-bar", { "style": "light" }],
-      ["expo-navigation-bar", { "style": "light", "enforceContrast": false }]
+      ["expo-navigation-bar", { "style": "light", "enforceContrast": false }],
+      "expo-notifications"
     ],
-    "android": { "package": "app.trainingtracker" }
+    "android": {
+      "package": "app.trainingtracker",
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM", "android.permission.USE_EXACT_ALARM"]
+    }
   }
 }
