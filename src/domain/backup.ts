@@ -180,7 +180,7 @@ function holds(kind: ColumnKind, value: unknown): boolean {
 /** A table's rows with exactly the format's columns, each holding what it should; a list column must be a list. */
 function rowsOf(table: BackupTable, rows: unknown): BackupRow[] {
   if (!Array.isArray(rows)) throw damaged(`${table} is missing`);
-  const columns = Object.entries(BACKUP_FORMAT[table]) as [string, ColumnKind][];
+  const columns = Object.entries<ColumnKind>(BACKUP_FORMAT[table]);
   return rows.map((row: unknown, index) => {
     if (!isRecord(row)) throw damaged(`${table} row ${index + 1} is not a record`);
     return Object.fromEntries(
