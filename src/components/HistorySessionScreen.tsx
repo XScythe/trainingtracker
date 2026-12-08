@@ -5,7 +5,7 @@ import type { SessionExercise } from "../data/sessions";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { SetLogForm, setLogText } from "./SetLogForm";
-import { cardioLogText, formatDuration, formatSessionDate } from "./sessionFormat";
+import { cardioLogText, formatDuration, formatDate } from "./sessionFormat";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
 
@@ -29,7 +29,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
     <ScrollView className="flex-1 bg-bg px-4 pt-2" keyboardShouldPersistTaps="handled">
       <Text className="text-xl font-bold text-text">{session.title}</Text>
       <Text className="text-text-muted">
-        {formatSessionDate(session.startedAt)}
+        {formatDate(session.startedAt)}
         {session.endedAt !== null && ` · ${formatDuration(session.endedAt - session.startedAt)}`}
       </Text>
       <View className="flex-row py-2">

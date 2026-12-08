@@ -83,6 +83,10 @@ A light haptic impact (`expo-haptics`) on primary actions, such as logging a set
 
 One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it.
 
+## Charts
+
+victory-native charts, in token colors from `colors`: the smoothed or derived series is a line in `info` (while it has a single point, a ring in `info` around that day's dot), the raw measurements are dots in `text-muted`, grid lines are `border` and axis labels `text-muted` in Inter at caption size. Sit a chart in a `Card` with a caption saying what the dots and the line (or ring) are. The canvas says nothing to a screen reader, so the box around it is `accessible` and describes what is charted. `src/components/WeightChart.tsx` is the example.
+
 ## Primitives
 
 All in `src/components/ui/`. Screens compose them; a screen that needs something they cannot do changes the primitive and this guide, rather than styling its own copy.
@@ -150,7 +154,7 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty. Pass `integer` for whole numbers such as reps.
+A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty. Pass `integer` for whole numbers such as reps, `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.

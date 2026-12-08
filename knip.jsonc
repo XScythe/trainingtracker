@@ -3,6 +3,8 @@
   "entry": [
     "app/**/*.{ts,tsx}",
     "tests/**/*.test.{ts,tsx}",
+    // Named by a suite's @jest-environment docblock, not imported.
+    "tests/support/skia-environment.js",
     "src/**/*.test.{ts,tsx}",
     "scripts/*.{ts,js}",
     "scripts/ci/*.ts",

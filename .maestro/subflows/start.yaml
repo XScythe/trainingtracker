@@ -28,6 +28,11 @@ appId: app.trainingtracker
       - scrollUntilVisible:
           element: "Save and continue"
       - tapOn: "Save and continue"
+      - extendedWaitUntil:
+          visible: "Your first Weigh-in"
+          timeout: 15000
+      # The first Weigh-in is optional; flows start without one.
+      - tapOn: "Skip"
 - extendedWaitUntil:
     visible: "Next Up"
     timeout: 15000

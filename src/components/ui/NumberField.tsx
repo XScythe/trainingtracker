@@ -34,6 +34,8 @@ export function NumberField({
   max,
   step = 1,
   integer = false,
+  autoFocus = false,
+  onSubmit,
 }: {
   label: string;
   name?: string | undefined;
@@ -44,9 +46,16 @@ export function NumberField({
   step?: number;
   /** Whole numbers only, e.g. reps. */
   integer?: boolean | undefined;
+  /** Opens the keyboard on arrival, for a screen whose one job is this number. */
+  autoFocus?: boolean;
+  /** The keyboard's done key. */
+  onSubmit?: () => void;
 }) {
   // The typed text and the value it stood for: stale once the value changes any other way.
   const [draft, setDraft] = useState<{ text: string; value: number | null }>();
+  // Android selects all again at the first layout while focused, so the next key would replace what is typed (the field's
+  // height changes with its first character). It has selected the old value by the time focus is reported here.
+  const [focused, setFocused] = useState(false);
   const precision = integer ? 1 : 1000;
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n * precision) / precision));
   const accessibleName = name ? `${label} ${name}` : label;
@@ -71,9 +80,16 @@ export function NumberField({
           accessibilityLabel={accessibleName}
           value={draft && draft.value === value ? draft.text : format(value)}
           onChangeText={type}
-          onBlur={() => setDraft(undefined)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            setDraft(undefined);
+          }}
           keyboardType={integer ? "number-pad" : "decimal-pad"}
-          selectTextOnFocus
+          selectTextOnFocus={!focused}
+          autoFocus={autoFocus}
+          returnKeyType={onSubmit ? "done" : undefined}
+          onSubmitEditing={onSubmit}
           style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
           className="flex-1 rounded-card border border-border bg-surface-raised px-3 text-center font-display text-title text-text"
         />

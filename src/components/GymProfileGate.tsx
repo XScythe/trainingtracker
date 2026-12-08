@@ -2,15 +2,18 @@ import { useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { presetSettings, type GymProfilePresetId } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
+import { FirstWeighInStep } from "./FirstWeighInStep";
 import { GymProfileEditor } from "./GymProfileEditor";
 import { GymProfilePresetPicker } from "./GymProfilePresetPicker";
 
 export function GymProfileGate({ children }: { children: ReactNode }) {
   const api = useAppData();
-  const [done, setDone] = useState(() => api.listGymProfiles().length > 0);
+  // Onboarding: the first Gym Profile, then the optional first Weigh-in. Once there is a Gym Profile, neither shows again.
+  const [step, setStep] = useState<"gym-profile" | "weigh-in" | "done">(() => (api.listGymProfiles().length > 0 ? "done" : "gym-profile"));
   const [preset, setPreset] = useState<GymProfilePresetId>();
 
-  if (done) return <>{children}</>;
+  if (step === "done") return <>{children}</>;
+  if (step === "weigh-in") return <FirstWeighInStep onDone={() => setStep("done")} />;
   if (!preset) {
     return (
       <View className="flex-1 justify-center bg-white p-6">
@@ -27,7 +30,7 @@ export function GymProfileGate({ children }: { children: ReactNode }) {
         submitLabel="Save and continue"
         onSubmit={(settings) => {
           api.createGymProfile(settings);
-          setDone(true);
+          setStep("weigh-in");
         }}
       />
     </View>
