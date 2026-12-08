@@ -1,5 +1,5 @@
 import { renderRouter } from "expo-router/testing-library";
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import fs from "node:fs";
 import path from "node:path";
 import { createAppDataApi } from "../src/data/api";
@@ -10,7 +10,13 @@ import { textProblems } from "./support/rendered-text";
 jest.setTimeout(120000);
 
 const mockDatabase = { current: undefined as unknown };
+const mockMigrations = { current: { success: true } as { success: boolean; error?: Error } };
 const mockCapture = jest.fn(async () => "file:///cache/shot.png");
+const mockCaptureView = jest.fn(async (_view: unknown) => "file:///cache/view.png");
+/** The folder the user picks for the screenshot; rejects when they pick none. */
+const mockPickFolder = jest.fn<Promise<unknown>, []>();
+/** What is in the folders the user can browse: name to contents. */
+const mockSaved = new Map<string, string>();
 const mockShare = jest.fn(async (_url: string) => {});
 const mockCopied: string[] = [];
 const mockOpened: string[] = [];
@@ -20,7 +26,7 @@ jest.mock("expo-font", () => ({ ...jest.requireActual("expo-font"), useFonts: ()
 jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: () => Promise.resolve(), hideAsync: () => Promise.resolve() }));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
-jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => ({ success: true }) }));
+jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => mockMigrations.current }));
 jest.mock("../src/data/client", () => ({ openAppDatabase: () => mockDatabase.current }));
 jest.mock("../src/notifications/rest-notification", () => ({
   configureRestNotifications: async () => {},
@@ -30,11 +36,15 @@ jest.mock("../src/notifications/rest-notification", () => ({
   canAlertOnTime: async () => true,
   requestExactAlarmAccess: async () => {},
 }));
-jest.mock("react-native-view-shot", () => ({ captureScreen: () => mockCapture() }));
+jest.mock("react-native-view-shot", () => ({
+  captureScreen: () => mockCapture(),
+  captureRef: (view: unknown) => mockCaptureView(view),
+}));
 jest.mock("expo-sharing", () => ({ shareAsync: (url: string) => mockShare(url) }));
 jest.mock("expo-application", () => ({ nativeApplicationVersion: "9.8.7", nativeBuildVersion: "42" }));
 jest.mock("expo-file-system", () => ({
   Paths: { document: "file:///documents" },
+  Directory: { pickDirectoryAsync: () => mockPickFolder() },
   File: class {
     uri: string;
     constructor(...parts: string[]) {
@@ -43,8 +53,26 @@ jest.mock("expo-file-system", () => ({
     async copy(to: { uri: string }) {
       mockCopied.push(`${this.uri} -> ${to.uri}`);
     }
+    async bytes() {
+      return `bytes of ${this.uri}`;
+    }
   },
 }));
+
+/** A folder of the phone's shared storage, as the system's folder picker hands one over. */
+const mockFolder = (write?: () => Promise<void>) => ({
+  createFile: (name: string, mimeType: string) => {
+    const file = `${mimeType} Pictures/${name}`;
+    mockSaved.set(file, "");
+    return {
+      write: async (bytes: string) => {
+        await write?.();
+        mockSaved.set(file, bytes);
+      },
+      delete: () => void mockSaved.delete(file),
+    };
+  },
+});
 
 const app = path.join(__dirname, "..", "app");
 /** Every route file of the app, as the path to open it at. */
@@ -66,6 +94,12 @@ beforeEach(() => {
   api.setWeightUnit("kg");
   api.createGymProfile({ ...presetSettings("commercial"), name: "Zebra Basement" });
   mockDatabase.current = database;
+  mockMigrations.current = { success: true };
+  mockCaptureView.mockReset();
+  mockCaptureView.mockImplementation(async () => "file:///cache/view.png");
+  mockPickFolder.mockReset();
+  mockPickFolder.mockImplementation(async () => mockFolder());
+  mockSaved.clear();
   mockCapture.mockReset();
   mockCapture.mockImplementation(async () => "file:///cache/shot.png");
   mockShare.mockReset();
@@ -161,7 +195,8 @@ describe("Report a bug", () => {
     await fireEvent.press(screen.getByRole("button", { name: "More options" }));
     await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
     await settle();
-    expect(preview()).toHaveTextContent(/RangeError: no room for <n> in <text>/);
+    expect(preview()).toHaveTextContent(/RangeError: message withheld/);
+    expect(preview()).not.toHaveTextContent(/no room|137|Zebra/);
   });
 
   it("requires a description", async () => {
@@ -175,23 +210,67 @@ describe("Report a bug", () => {
     expect(screen.queryByText("Say what went wrong.")).toBeNull();
   });
 
-  it("saves and shares the screenshot, then opens the issue showing exactly the previewed text", async () => {
+  it("saves the screenshot where the user can browse to it, then opens the issue showing exactly the previewed text", async () => {
     const order: string[] = [];
-    mockShare.mockImplementation(async (url) => void order.push(`share ${url}, ${mockOpened.length} opened`));
+    mockShare.mockImplementation(async (url) => void order.push(`share ${url}, ${mockSaved.size} saved, ${mockOpened.length} opened`));
     await openReport();
     await describeBug("The timer stops");
     await fireEvent.changeText(screen.getByLabelText("What did you expect? (optional)"), "It keeps running");
     await submit();
-    expect(mockCopied).toEqual(["file:///cache/shot.png -> file:///documents/trainingtracker-bug-report.png"]);
-    expect(order).toEqual(["share file:///documents/trainingtracker-bug-report.png, 0 opened"]);
+    expect([...mockSaved]).toEqual([
+      [expect.stringMatching(/^image\/png Pictures\/trainingtracker-bug-report-\d+\.png$/), "bytes of file:///cache/shot.png"],
+    ]);
+    expect(order).toEqual(["share file:///documents/trainingtracker-bug-report.png, 1 saved, 0 opened"]);
     expect(mockOpened).toHaveLength(1);
     expect(mockOpened[0]).toContain("https://github.com/XScythe/trainingtracker/issues/new?");
     expect(new URL(mockOpened[0]).searchParams.get("title")).toBe("The timer stops");
-    expect(new URL(mockOpened[0]).searchParams.get("labels")).toBe("bug,needs-triage");
+    expect(new URL(mockOpened[0]).searchParams.has("labels")).toBe(false);
     expect(preview()).toHaveTextContent(openedBody()!, { normalizer: (text) => text });
     expect(openedBody()).toContain("## Expected\n\nIt keeps running");
     expect(openedBody()).toContain("## Screenshot");
     expect(openedBody()).toContain("## App state");
+    expect(openedBody()).toContain("<!-- trainingtracker:bug-report -->");
+  });
+
+  const NOT_SAVED = "The screenshot was not saved. Choose a folder for it, or turn it off to open the issue without it.";
+
+  it.each([
+    ["the user picks no folder", () => Promise.reject(new Error("cancelled"))],
+    [
+      "the folder takes no new file",
+      async () => ({
+        createFile: () => {
+          throw new Error("read only");
+        },
+      }),
+    ],
+    ["the file cannot be written", async () => mockFolder(() => Promise.reject(new Error("no space")))],
+  ])("stays, leaving nothing behind, when %s", async (_, pick) => {
+    mockPickFolder.mockImplementation(pick);
+    await openReport();
+    await describeBug("The timer stops");
+    await submit();
+    expect(screen.getByText(NOT_SAVED)).toBeTruthy();
+    expect([...mockSaved]).toEqual([]);
+    expect(mockShare).not.toHaveBeenCalled();
+    expect(mockOpened).toEqual([]);
+    mockPickFolder.mockImplementation(async () => mockFolder());
+    await submit();
+    expect(screen.queryByText(NOT_SAVED)).toBeNull();
+    expect(mockSaved.size).toBe(1);
+    expect(mockOpened).toHaveLength(1);
+  });
+
+  it.each([
+    ["is dismissed", async () => {}],
+    ["cannot be shown", () => Promise.reject(new Error("no share sheet"))],
+  ])("has the screenshot saved and opens the issue when the share sheet %s", async (_, share) => {
+    mockShare.mockImplementation(share);
+    await openReport();
+    await describeBug("The timer stops");
+    await submit();
+    expect(mockSaved.size).toBe(1);
+    expect(mockOpened).toHaveLength(1);
   });
 
   it("leaves the screenshot and the app state out of the preview and the body when toggled off", async () => {
@@ -205,7 +284,8 @@ describe("Report a bug", () => {
     expect(preview()).not.toHaveTextContent(/## App state|Schema migration/);
     expect(screen.queryByLabelText("Screenshot of the screen being reported")).toBeNull();
     await submit();
-    expect(openedBody()).toBe("## Description\n\nThe timer stops");
+    expect(openedBody()).toBe("## Description\n\nThe timer stops\n\n<!-- trainingtracker:bug-report -->");
+    expect(mockPickFolder).not.toHaveBeenCalled();
     expect(mockShare).not.toHaveBeenCalled();
     expect(mockCopied).toEqual([]);
   });
@@ -218,17 +298,6 @@ describe("Report a bug", () => {
     expect(screen.getByText("No screenshot could be taken.")).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Include screenshot" })).toBeDisabled();
     expect(preview()).not.toHaveTextContent(/## Screenshot/);
-  });
-
-  it("says so, and stays, when the screenshot cannot be shared", async () => {
-    mockShare.mockImplementation(async () => {
-      throw new Error("no share sheet");
-    });
-    await openReport();
-    await describeBug("The timer stops");
-    await submit();
-    expect(screen.getByText("Could not share the screenshot. Turn it off to open the issue without it.")).toBeTruthy();
-    expect(mockOpened).toEqual([]);
   });
 
   it("says so when the browser cannot be opened", async () => {
@@ -247,5 +316,160 @@ describe("Report a bug", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Close menu" }));
     expect(screen.queryByRole("button", { name: "Report a bug" })).toBeNull();
     expect(mockCapture).not.toHaveBeenCalled();
+  });
+});
+
+describe("Report a bug where there is no navigation header", () => {
+  const freshDatabase = (setUp: (api: ReturnType<typeof createAppDataApi>) => void) => {
+    const database = openTestDatabase();
+    setUp(createAppDataApi(database, []));
+    mockDatabase.current = database;
+  };
+  const press = async (name: string) => {
+    await fireEvent.press(screen.getByRole("button", { name }));
+    await settle();
+  };
+  const reportFromHere = async () => {
+    await fireEvent.press(within(screen.getByTestId("reportable-view")).getByRole("button", { name: "More options" }));
+    await press("Report a bug");
+  };
+
+  /** Each visible state outside the navigator: how to reach it, what it shows, and how the report names it. */
+  const states = {
+    "the units step": {
+      reach: async () => {
+        freshDatabase(() => {});
+        await renderRouter(app, { initialUrl: "/" });
+        await settle();
+        await fireEvent.press(screen.getByRole("radio", { name: "lb" }));
+      },
+      shows: () => expect(screen.getByRole("radio", { name: "lb" })).toBeSelected(),
+      route: "/first-run/units",
+    },
+    "the Gym Profile presets": {
+      reach: async () => {
+        freshDatabase((api) => api.setWeightUnit("kg"));
+        await renderRouter(app, { initialUrl: "/" });
+        await settle();
+      },
+      shows: () => expect(screen.getByText("Set up your first Gym Profile")).toBeTruthy(),
+      route: "/first-run/gym-profile-presets",
+    },
+    "the first Gym Profile's editor": {
+      reach: async () => {
+        freshDatabase((api) => api.setWeightUnit("kg"));
+        await renderRouter(app, { initialUrl: "/" });
+        await settle();
+        await press("Commercial gym");
+        await fireEvent.changeText(screen.getByLabelText("Name"), "Half typed");
+      },
+      shows: () => expect(screen.getByLabelText("Name").props.value).toBe("Half typed"),
+      route: "/first-run/gym-profile",
+    },
+    "the demo over a live Session": {
+      reach: async () => {
+        const api = createAppDataApi(mockDatabase.current as ReturnType<typeof openTestDatabase>);
+        const session = api.startSession();
+        api.addSessionExercise(session.id, "Barbell_Squat");
+        await renderRouter(app, { initialUrl: `/sessions/${session.id}` });
+        await settle();
+        await press("Demo Barbell Squat");
+      },
+      shows: () => expect(screen.getByRole("button", { name: "Close demo Barbell Squat" })).toBeTruthy(),
+      route: "/sessions/<id>/demo",
+    },
+    "a database that would not update": {
+      reach: async () => {
+        mockMigrations.current = { success: false, error: new Error("no such column: Zebra") };
+        // Nothing can be read from it either.
+        mockDatabase.current = {};
+        await renderRouter(app, { initialUrl: "/" });
+        await settle();
+      },
+      shows: () => expect(screen.getByText(/Could not update the database/)).toBeTruthy(),
+      route: "/database-update-failed",
+    },
+  };
+
+  describe.each(Object.entries(states))("on %s", (_, state) => {
+    it("reports that state, with a screenshot of it, and returns to it unchanged", async () => {
+      await state.reach();
+      state.shows();
+      // The state's own menu: a navigation header under a sheet cannot be reached.
+      const view = screen.getByTestId("reportable-view");
+      await fireEvent.press(within(view).getByRole("button", { name: "More options" }));
+      await press("Report a bug");
+
+      // A capture of the view itself, since a capture of the screen misses what a sheet draws over it.
+      expect(mockCaptureView).toHaveBeenCalledTimes(1);
+      expect(mockCapture).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Screenshot of the screen being reported").props.source).toEqual({ uri: "file:///cache/view.png" });
+      expect(preview()).toHaveTextContent(new RegExp(`Route: ${state.route} `));
+      expect(preview()).not.toHaveTextContent(/Zebra/);
+      // The report's own bar; the state behind it is not all restyled yet.
+      expect(textProblems().filter((problem) => /^"(Report a bug|Close)":/.test(problem))).toEqual([]);
+
+      await describeBug("It stops");
+      await submit();
+      expect(mockSaved.size).toBe(1);
+      expect(openedBody()).toContain(`Route: ${state.route}\n`);
+
+      await press("Close report");
+      expect(screen.queryByLabelText("What went wrong?")).toBeNull();
+      state.shows();
+    });
+  });
+
+  it("says what it cannot read of a database that would not update", async () => {
+    await states["a database that would not update"].reach();
+    await reportFromHere();
+    expect(preview()).toHaveTextContent(/Schema migration: unknown/);
+    expect(preview()).toHaveTextContent(/Rows per table: unknown/);
+  });
+
+  it("still reports when the view cannot be captured", async () => {
+    mockCaptureView.mockImplementation(async () => {
+      throw new Error("no surface");
+    });
+    await states["the Gym Profile presets"].reach();
+    await reportFromHere();
+    expect(screen.getByText("No screenshot could be taken.")).toBeTruthy();
+  });
+
+  it("has the header menu on an address no screen answers", async () => {
+    await openReport("/nowhere/at-all");
+    expect(screen.getByLabelText("What went wrong?")).toBeTruthy();
+    expect(preview()).not.toHaveTextContent(/nowhere|at-all/);
+  });
+
+  // A new full-screen sheet, or a new step before the navigator, needs the action and a state above.
+  it("knows every file that draws over or instead of the navigator", () => {
+    const root = path.join(__dirname, "..");
+    const sources = ["app", "src/components"].flatMap((dir) =>
+      fs
+        .readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })
+        .filter((file) => file.endsWith(".tsx"))
+        .map((file) => `${dir}/${file}`),
+    );
+    const using = (pattern: RegExp) => sources.filter((file) => pattern.test(fs.readFileSync(path.join(root, file), "utf8"))).sort();
+    expect(using(/<Modal\b/)).toEqual(
+      [
+        // The header menu itself.
+        "src/components/ui/HeaderMenu.tsx",
+        // The report, over what it reports.
+        "src/components/ReportableView.tsx",
+        // The demo sheet, which holds a ReportableView.
+        "src/components/SessionHelpers.tsx",
+      ].sort(),
+    );
+    expect(using(/<ReportableView\b/)).toEqual([
+      "app/_layout.tsx",
+      "src/components/GymProfileGate.tsx",
+      "src/components/SessionHelpers.tsx",
+      "src/components/UnitsGate.tsx",
+    ]);
+    // What wraps the navigator in the root layout can replace it.
+    const wrappers = [...fs.readFileSync(path.join(root, "app/_layout.tsx"), "utf8").matchAll(/<(\w+Gate)\b/g)].map((match) => match[1]);
+    expect(wrappers).toEqual(["UnitsGate", "GymProfileGate"]);
   });
 });

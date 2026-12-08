@@ -112,7 +112,7 @@ interface NextUp {
 type ExerciseImage = number | { uri: string };
 
 export interface AppDataApi extends SessionApi {
-  /** What a bug report needs to know of the database. `personalTexts` is only for redacting: it is never sent. */
+  /** What a bug report says about the database: counts and versions, nothing the user entered. */
   getBugReportFacts(): BugReportFacts;
   /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them; the Excluded Exercises to restore are all listed, whatever the Gym Profile. */
   listExercises(filter?: LibraryFilter & { activeGymProfileOnly?: boolean; excluded?: boolean }): Exercise[];
@@ -474,7 +474,7 @@ export function createAppDataApi(
   });
   return {
     ...sessions,
-    getBugReportFacts: () => readBugReportFacts(db, [...bundled, ...allExercises()], sessions.getUnfinishedSession() !== null),
+    getBugReportFacts: () => readBugReportFacts(db, sessions.getUnfinishedSession() !== null),
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
     getActiveProgram,

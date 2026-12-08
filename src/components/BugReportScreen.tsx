@@ -1,8 +1,9 @@
 import * as Application from "expo-application";
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import { useState } from "react";
 import { Image, Linking, Platform, Text, View } from "react-native";
+import type { AppDataApi } from "../data/api";
 import { issueFor, redactAppState } from "../domain/bug-report";
 import { useAppData } from "./AppDataProvider";
 import { recentErrors } from "./errorLog";
@@ -14,11 +15,35 @@ import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { TextField } from "./ui/TextField";
 
-/** Keeps the screenshot on the device, replacing the last report's, and offers it to the share sheet. */
+/** A database that would not open or update is itself a thing to report, so what cannot be read is left unknown. */
+function readFacts(api: AppDataApi) {
+  try {
+    return api.getBugReportFacts();
+  } catch {
+    return { schemaVersion: null, rowCounts: null, sessionInProgress: null };
+  }
+}
+
+/**
+ * Writes the screenshot into a folder the user picks in Android's own picker, so the browser's attachment picker can
+ * reach it whatever happens next. Rejects, leaving no file, when none is picked or it cannot be written.
+ */
+async function saveScreenshot(captured: string): Promise<void> {
+  const folder = await Directory.pickDirectoryAsync();
+  const saved = folder.createFile(`trainingtracker-bug-report-${Date.now()}.png`, "image/png");
+  try {
+    await saved.write(await new File(captured).bytes());
+  } catch (error) {
+    saved.delete();
+    throw error;
+  }
+}
+
+/** Offers a copy to the share sheet, replacing the last report's. */
 async function shareScreenshot(captured: string): Promise<void> {
   const saved = new File(Paths.document, "trainingtracker-bug-report.png");
   await new File(captured).copy(saved, { overwrite: true });
-  await shareAsync(saved.uri, { mimeType: "image/png", dialogTitle: "Save the screenshot, then attach it to the issue" });
+  await shareAsync(saved.uri, { mimeType: "image/png", dialogTitle: "Share the screenshot (already saved)" });
 }
 
 /** Writes a bug report into a new GitHub issue, which the user sends from the browser: the app holds no token. */
@@ -30,7 +55,7 @@ export function BugReportScreen() {
     return {
       screenshot: subject.screenshot,
       appState: redactAppState({
-        ...api.getBugReportFacts(),
+        ...readFacts(api),
         appVersion: Application.nativeApplicationVersion ?? "unknown",
         build: Application.nativeBuildVersion ?? "unknown",
         platform: Platform.OS,
@@ -59,11 +84,13 @@ export function BugReportScreen() {
     try {
       if (withScreenshot && screenshot) {
         try {
-          await shareScreenshot(screenshot);
+          await saveScreenshot(screenshot);
         } catch {
-          setFailure("Could not share the screenshot. Turn it off to open the issue without it.");
+          setFailure("The screenshot was not saved. Choose a folder for it, or turn it off to open the issue without it.");
           return;
         }
+        // It is saved, so the sheet is only another way to hand it on: the issue opens whatever happens there.
+        await shareScreenshot(screenshot).catch(() => {});
       }
       await Linking.openURL(issue.url).catch(() => setFailure("Could not open the browser."));
     } finally {
@@ -109,7 +136,8 @@ export function BugReportScreen() {
         {withScreenshot && screenshot !== null && (
           <>
             <Text className="font-body text-caption text-text-muted">
-              Check it shows nothing private. It opens in the share sheet first: save it there, then attach it to the issue.
+              Check it shows nothing private. First choose a folder to save it in, such as Pictures, and attach it to the issue from there.
+              The share sheet follows.
             </Text>
             <Image
               accessible

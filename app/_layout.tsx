@@ -10,6 +10,7 @@ import migrations from "../drizzle/migrations";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { installErrorCapture } from "../src/components/errorLog";
 import { GymProfileGate } from "../src/components/GymProfileGate";
+import { ReportableView } from "../src/components/ReportableView";
 import { ReportBugMenu } from "../src/components/ReportBugMenu";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi } from "../src/data/api";
@@ -61,9 +62,13 @@ export default function RootLayout() {
   if (!ready) return null;
   if (error) {
     return (
-      <View className="flex-1 items-center justify-center bg-bg p-6">
-        <Text className="font-body text-body text-text">Could not update the database: {error.message}</Text>
-      </View>
+      <AppDataProvider api={api}>
+        <ReportableView source={["database-update-failed"]}>
+          <View className="flex-1 items-center justify-center bg-bg p-6">
+            <Text className="font-body text-body text-text">Could not update the database: {error.message}</Text>
+          </View>
+        </ReportableView>
+      </AppDataProvider>
     );
   }
 

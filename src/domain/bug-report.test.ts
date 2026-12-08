@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { captureError, formatAppState, issueFor, redactAppState, type AppStateFacts, type CapturedError } from "./bug-report";
+import {
+  BUG_REPORT_MARKER,
+  captureError,
+  formatAppState,
+  issueFor,
+  redactAppState,
+  type AppStateFacts,
+  type CapturedError,
+  type Issue,
+} from "./bug-report";
 
 const facts = (overrides: Partial<AppStateFacts> = {}): AppStateFacts => ({
   appVersion: "0.1.0",
@@ -11,13 +20,11 @@ const facts = (overrides: Partial<AppStateFacts> = {}): AppStateFacts => ({
   platform: "android",
   osVersion: "35",
   errors: [],
-  personalTexts: [],
   ...overrides,
 });
 
 /** The one line the state keeps of an error with this message. */
-const redacted = (message: string, personalTexts: string[] = []) =>
-  redactAppState(facts({ errors: [{ name: "Error", message }], personalTexts })).errors[0];
+const redacted = (message: string, name = "Error") => redactAppState(facts({ errors: [{ name, message }] })).errors[0];
 
 describe("redactAppState", () => {
   it("keeps versions, platform, row counts and whether a Session is in progress", () => {
@@ -47,36 +54,62 @@ describe("redactAppState", () => {
     expect(redactAppState(facts({ route })).route).toBe("/exercises/<id>/<id>");
   });
 
+  // Nothing of a message is copied, so these inputs, once redacted piece by piece, all become the same fixed line.
   it.each([
-    ["a load of 102.5 kg for 8 reps", "a load of <n> kg for <n> reps"],
-    ['no Program "Summer Cut"', "no Program <text>"],
-    ["note 'left knee hurts' is too long", "note <text> is too long"],
-    ["name `Garage` taken", "name <text> taken"],
-    ["note “bad sleep” saved", "note <text> saved"],
-    ["can't read property 'Garage' of undefined", "can't read property <text> of undefined"],
-    ["Farmer's Walk is 'Farmer's Walk'", "Farmer's Walk is <text>"],
-    ['bad JSON: "{"name":"Garage"}" here', "bad JSON: <text> here"],
-    ['unterminated "left knee', "unterminated <text>"],
-    ["no Session 3f2b8a10-9c4d-4e21-8f6a-1b2c3d4e5f60", "no Session <id>"],
-    ["started Tuesday, December 8 2026", "started <date>, <date> <n> <n>"],
-    ["started Tue Dec 08 2026 18:30:00", "started <date> <date> <n> <n> <n>"],
-    ["Failed query: update\nparams: Garage,102.5,left knee", "Failed query: update"],
-    ["Failed query: insert params: Garage", "Failed query: insert"],
-  ])("redacts %j", (message, expected) => {
-    expect(redacted(message)).toBe(`Error: ${expected}`);
+    "a load of 102.5 kg for 8 reps",
+    'no Program "Summer Cut"',
+    "note 'left knee hurts' is too long",
+    "name `Garage` taken",
+    "note “bad sleep” saved",
+    "Farmer's Walk is 'Farmer's Walk'",
+    'bad JSON: "{"name":"Garage"}" here',
+    'unterminated "left knee',
+    "no Session 3f2b8a10-9c4d-4e21-8f6a-1b2c3d4e5f60",
+    "started Tuesday, December 8 2026",
+    "started Tue Dec 08 2026 18:30:00",
+    "no Exercise Barbell_Squat in garage gym (Left knee)",
+    "Q",
+    "empezó el martes, 8 de diciembre",
+    "Name „Keller“ ist vergeben",
+    "名前「地下室」は使用中です",
+    "load ١٠٢٫٥ x ８",
+    "x".repeat(500),
+    "",
+  ])("withholds the message %j", (message) => {
+    expect(redacted(message)).toBe("Error: message withheld");
   });
 
-  it("replaces names, notes and ids the app holds even when the error does not quote them", () => {
-    expect(redacted("no Exercise Barbell_Squat in garage gym (Left knee)", ["Barbell_Squat", "Garage Gym", "left knee", ""])).toBe(
-      "Error: no Exercise <text> in <text> (<text>)",
-    );
-    // Only whole words: a short name must not eat the middle of others.
-    expect(redacted("a curl is not curly", ["Curl"])).toBe("Error: a <text> is not curly");
+  it.each([
+    ["Failed query: update\nparams: Garage,102.5,left knee", "database query failed"],
+    ["Failed query: insert params: Garage constraint failed", "database query failed"],
+    ["Error code 19: UNIQUE constraint failed: gym_profiles.name", "database constraint failed"],
+    ["Error code 5: database is locked", "database is locked"],
+    ["Cannot read property 'Garage' of undefined", "read a property of undefined or null"],
+    ["Cannot read properties of null (reading 'Garage')", "read a property of undefined or null"],
+    ["undefined is not an object (evaluating 'garage.name')", "read a property of undefined or null"],
+    ["garage.open is not a function", "called something that is not a function"],
+    ["Maximum call stack size exceeded", "maximum call stack size exceeded"],
+    ["Out of memory", "out of memory"],
+    ["Network request failed", "network request failed"],
+    ["JSON Parse error: Unexpected character: G", "invalid JSON"],
+    ["Unexpected token G in JSON at position 4", "invalid JSON"],
+  ])("summarizes %j as %s", (message, summary) => {
+    expect(redacted(message)).toBe(`Error: ${summary}`);
   });
 
-  it("cuts a very long message", () => {
-    expect(redacted("x".repeat(500))).toBe(`Error: ${"x".repeat(200)}…`);
-  });
+  it.each(["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "URIError", "EvalError", "AggregateError", "Thrown"])(
+    "keeps the error kind %s",
+    (name) => {
+      expect(redacted("boom", name)).toBe(`${name}: message withheld`);
+    },
+  );
+
+  it.each(["Garage Gym", "Q", "TypeError: Garage", "typeerror", "", "toString", "__proto__"])(
+    "calls an error named %j plainly Error",
+    (name) => {
+      expect(redacted("boom", name)).toBe("Error: message withheld");
+    },
+  );
 });
 
 describe("captureError", () => {
@@ -93,20 +126,32 @@ describe("captureError", () => {
     expect(captureError([], { note: "left knee" })).toEqual([{ name: "Thrown", message: "a value of type object" }]);
     expect(captureError([], null)).toEqual([{ name: "Thrown", message: "a value of type object" }]);
   });
+
+  it("records an Error whose name or message is not text as empty", () => {
+    const odd = Object.assign(new Error(), { name: { note: "left knee" }, message: 137.5 });
+    expect(captureError([], odd)).toEqual([{ name: "", message: "" }]);
+    expect(redactAppState(facts({ errors: captureError([], odd) })).errors).toEqual(["Error: message withheld"]);
+  });
 });
 
 describe("issueFor", () => {
   const appState = redactAppState(facts());
   const report = { description: "The timer stops & resets?", expected: "It keeps running = always #1", screenshot: true, appState };
   const params = (url: string) => new URL(url).searchParams;
+  /** The link as a browser serializes it is the link, it is short enough, and it carries the title and body back. */
+  const expectSound = (issue: Issue) => {
+    expect(new URL(issue.url).href).toBe(issue.url);
+    expect(issue.url.length).toBeLessThan(8000);
+    expect(params(issue.url).get("title")).toBe(issue.title);
+    expect(params(issue.url).get("body")).toBe(issue.body);
+  };
 
-  it("prefills a correctly encoded new issue with title, body and labels", () => {
+  it("prefills a correctly encoded new issue with title and body", () => {
     const issue = issueFor(report);
     expect(issue.url.startsWith("https://github.com/XScythe/trainingtracker/issues/new?")).toBe(true);
-    expect(issue.url).not.toMatch(/[ \n#]/);
-    expect(params(issue.url).get("title")).toBe("The timer stops & resets?");
-    expect(params(issue.url).get("body")).toBe(issue.body);
-    expect(params(issue.url).get("labels")).toBe("bug,needs-triage");
+    expect(issue.url).not.toMatch(/[ \n#']/);
+    expectSound(issue);
+    expect(issue.title).toBe("The timer stops & resets?");
     expect(issue.body).toContain("## Description\n\nThe timer stops & resets?");
     expect(issue.body).toContain("## Expected\n\nIt keeps running = always #1");
     expect(issue.body).toContain("## Screenshot");
@@ -114,9 +159,19 @@ describe("issueFor", () => {
     expect(issue.body).toContain("Schema migration: 10");
   });
 
+  // GitHub 404s a `labels` link for a reporter who may not label, so the labels come from a workflow that reads the mark.
+  it.each([true, false].flatMap((screenshot) => [appState, null].map((state) => [screenshot, state] as const)))(
+    "asks for no permission in the link, and marks the body for labelling (screenshot %s, state %o)",
+    (screenshot, state) => {
+      const issue = issueFor({ ...report, screenshot, appState: state });
+      expect([...params(issue.url).keys()]).toEqual(["title", "body"]);
+      expect(issue.body.endsWith(`\n\n${BUG_REPORT_MARKER}`)).toBe(true);
+    },
+  );
+
   it("leaves out what is blank or not included", () => {
     const issue = issueFor({ description: "Stops", expected: "  ", screenshot: false, appState: null });
-    expect(issue.body).toBe("## Description\n\nStops");
+    expect(issue.body).toBe(`## Description\n\nStops\n\n${BUG_REPORT_MARKER}`);
   });
 
   it("titles the issue with the description's first line, cut short", () => {
@@ -124,55 +179,131 @@ describe("issueFor", () => {
     expect(issueFor({ ...report, description: "y".repeat(300) }).title).toBe(`${"y".repeat(80)}…`);
   });
 
-  // Newest first, told apart by a letter, from A (the newest) to T (the oldest); accented text takes several times its length in a link.
-  const errors = Array.from({ length: 20 }, (_, i) => ({
-    name: "Error",
-    message: `${String.fromCharCode(65 + i).repeat(3)} ${"é ".repeat(80)}`,
-  }));
-  const long = redactAppState(facts({ errors }));
+  // Newest first, told apart by a letter, from A (the newest) to T (the oldest).
+  const errors = Array.from({ length: 20 }, (_, i) => `Error: ${String.fromCharCode(65 + i).repeat(3)} ${"é ".repeat(80)}`);
+  const long = { ...appState, errors };
+  const kept = (issue: Issue) => issue.body.split("\n").filter((line) => line.startsWith("- Error:")).length;
+  const SHORTENED = "Text shortened to keep the link under GitHub's length limit.";
+  const leftOut = (count: number) => `${count} older errors left out to keep the link under GitHub's length limit.`;
+  const apostrophes = "Can't read 'item'. ".repeat(600);
 
-  it("stays under 8000 characters with a long error list, trimming the oldest errors and saying so", () => {
-    const issue = issueFor({ ...report, appState: long });
-    expect(issue.url.length).toBeLessThan(8000);
-    expect(issue.body).toContain("Error: AAA");
-    expect(issue.body).not.toContain("Error: TTT");
-    const kept = issue.body.split("\n").filter((line) => line.startsWith("- Error:")).length;
-    expect(kept).toBeGreaterThan(0);
-    expect(issue.body).toContain(`${20 - kept} older errors left out to keep the link under GitHub's length limit.`);
-    expect(issue.body).toContain("The timer stops & resets?");
+  const paths = {
+    untrimmed: {
+      report: {
+        ...report,
+        description: "Can't read 'item'.",
+        expected: "It's read",
+        appState: { ...appState, errors: errors.slice(0, 2) },
+      },
+      check: (issue: Issue) => {
+        expect(kept(issue)).toBe(2);
+        expect(issue.body).not.toContain("left out");
+        expect(issue.body).not.toContain(SHORTENED);
+        expect(issue.body).toContain("Can't read 'item'.");
+      },
+    },
+    "oldest errors left out": {
+      report: { ...report, appState: long },
+      check: (issue: Issue) => {
+        expect(kept(issue)).toBeGreaterThan(0);
+        expect(kept(issue)).toBeLessThan(20);
+        expect(issue.body).toContain("Error: AAA");
+        expect(issue.body).not.toContain("Error: TTT");
+        expect(issue.body).toContain(leftOut(20 - kept(issue)));
+        expect(issue.body).not.toContain(SHORTENED);
+        expect(issue.body).toContain("The timer stops & resets?");
+        expect(issue.body).toContain("It keeps running = always #1");
+      },
+    },
+    "every error left out, no text cut": {
+      report: { ...report, description: "d".repeat(7150), appState: long },
+      check: (issue: Issue) => {
+        expect(kept(issue)).toBe(0);
+        expect(issue.body).toContain(leftOut(20));
+        expect(issue.body).not.toContain(SHORTENED);
+        expect(issue.body).toContain("d".repeat(7150));
+      },
+    },
+    "expectation shortened": {
+      report: { ...report, expected: apostrophes, appState: long },
+      check: (issue: Issue) => {
+        expect(issue.body).toContain(leftOut(20));
+        expect(issue.body).toContain(SHORTENED);
+        expect(issue.body).toContain("The timer stops & resets?");
+        expect(issue.body).toContain("## Expected\n\nCan't read");
+        expect(issue.body).not.toContain(apostrophes.trim());
+      },
+    },
+    "description shortened": {
+      report: { ...report, description: apostrophes, appState: long },
+      check: (issue: Issue) => {
+        expect(issue.body).toContain(leftOut(20));
+        expect(issue.body).toContain(SHORTENED);
+        expect(issue.body).not.toContain("## Expected");
+        expect(issue.body).toContain("## Description\n\nCan't read");
+        expect(issue.body).toContain("Schema migration: 10");
+      },
+    },
+  };
+
+  describe.each(Object.entries(paths))("%s", (_, path) => {
+    it.each([
+      [true, true],
+      [true, false],
+      [false, true],
+      [false, false],
+    ])("stays sound with screenshot %s and app state %s", (screenshot, withState) => {
+      const issue = issueFor({ ...path.report, screenshot, appState: withState ? path.report.appState : null });
+      expectSound(issue);
+      expect(issue.body.includes("## Screenshot")).toBe(screenshot);
+      expect(issue.body.includes("## App state")).toBe(withState);
+      if (withState && screenshot) path.check(issue);
+    });
   });
 
-  it("lists the newest error first and says nothing about trimming when all fit", () => {
-    const state = redactAppState(
-      facts({
-        errors: [
-          { name: "Error", message: "new" },
-          { name: "Error", message: "old" },
-        ],
-      }),
-    );
-    const { body } = issueFor({ ...report, appState: state });
-    expect(body).toContain("- Error: new\n- Error: old");
-    expect(body).not.toContain("left out");
+  // Every printable ASCII character, and what takes several bytes or code units, at lengths on both sides of the limit.
+  const characters = [...Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)), "\n", "\t", "é", "’", "名", "🏋", "\uD83C"];
+
+  it.each(characters)("stays sound for a text made of %j at every length near the limit", (character) => {
+    const perCharacter =
+      issueFor({ ...report, description: `a${character.repeat(100)}a` }).url.length - issueFor({ ...report, description: "aa" }).url.length;
+    const atLimit = Math.floor(7500 / Math.max(1, perCharacter / 100));
+    // The lengths do reach the limit: the longest has to be shortened.
+    expect(issueFor({ ...report, description: `a${character.repeat(atLimit * 2)}a`, appState: long }).body).toContain(SHORTENED);
+    for (const length of [atLimit - 40, atLimit, atLimit + 40, atLimit * 2]) {
+      expectSound(issueFor({ ...report, description: `a${character.repeat(length)}a`, appState: long }));
+      expectSound(issueFor({ ...report, expected: `a${character.repeat(length)}a`, appState: long }));
+    }
   });
 
-  it("shortens a huge description only after every error has gone, and says so", () => {
-    const issue = issueFor({ ...report, description: "🏋".repeat(4000), appState: long });
-    expect(issue.url.length).toBeLessThan(8000);
-    expect(issue.body).toContain("20 older errors left out");
-    expect(issue.body).toContain("Text shortened to keep the link under GitHub's length limit.");
-    expect(issue.body).toContain("Schema migration: 10");
-    expect(params(issue.url).get("body")).toBe(issue.body);
-  });
-
-  it("shortens a huge expectation before the description", () => {
-    const issue = issueFor({ ...report, expected: "z ".repeat(6000) });
-    expect(issue.url.length).toBeLessThan(8000);
-    expect(issue.body).toContain("The timer stops & resets?");
-    expect(issue.body).toContain("Text shortened");
+  it("stays sound at every length across the first point of trimming", () => {
+    const bodies = new Set<boolean>();
+    for (let length = 7000; length < 7700; length += 1) {
+      const issue = issueFor({ ...report, description: "y".repeat(length), appState: long });
+      expectSound(issue);
+      bodies.add(issue.body.includes(SHORTENED));
+    }
+    // Both sides of the point where text starts to be cut.
+    expect([...bodies].sort()).toEqual([false, true]);
   });
 
   it("survives half of a surrogate pair in what was typed", () => {
     expect(issueFor({ ...report, description: "bad \uD83C text" }).title).toBe("bad � text");
+  });
+
+  it("lists the newest error first and says nothing about trimming when all fit", () => {
+    const { body } = issueFor({ ...report, appState: { ...appState, errors: ["Error: new", "Error: old"] } });
+    expect(body).toContain("- Error: new\n- Error: old");
+    expect(body).not.toContain("left out");
+  });
+
+  it("says what is unknown when the database could not be read", () => {
+    const { body } = issueFor({
+      ...report,
+      appState: redactAppState(facts({ schemaVersion: null, rowCounts: null, sessionInProgress: null })),
+    });
+    expect(body).toContain("Schema migration: unknown");
+    expect(body).toContain("Session in progress: unknown");
+    expect(body).toContain("Rows per table: unknown");
   });
 });

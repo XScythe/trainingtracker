@@ -1,0 +1,20 @@
+name: label-bug-reports
+# Labels the issues the app's "Report a bug" opens. The link cannot name the labels itself: GitHub refuses such a link
+# to a reporter who may not label issues. The app marks the body instead (src/domain/bug-report.ts).
+on:
+  issues:
+    types: [opened]
+permissions: {}
+jobs:
+  label:
+    if: contains(github.event.issue.body, '<!-- trainingtracker:bug-report -->')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write # add the two labels
+    steps:
+      # Nothing the reporter wrote reaches the shell: only the issue's number and the repository's name.
+      - run: gh api --silent "repos/${REPO}/issues/${ISSUE}/labels" -f "labels[]=bug" -f "labels[]=needs-triage"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
