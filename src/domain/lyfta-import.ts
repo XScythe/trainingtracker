@@ -201,7 +201,7 @@ export function planLyftaImport({ parsed, exercises, mappings, existing, newId }
 } {
   const byId = new Map(exercises.map((e) => [e.id, e]));
   // Custom Exercises last, so each takes the name over a bundled Exercise of the same name.
-  const byName = new Map(exercises.toSorted((a, b) => Number(a.custom) - Number(b.custom)).map((e) => [e.name.trim(), e]));
+  const byName = new Map([...exercises].sort((a, b) => Number(a.custom) - Number(b.custom)).map((e) => [e.name.trim(), e]));
   const match = (name: string) => byId.get(mappings.get(name) ?? "") ?? byName.get(name);
   const recorded = new Set(existing.map(sessionKey));
   const warnings = warningTally();

@@ -1,4 +1,4 @@
-import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { PlatePair } from "../domain/gym-profile";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
@@ -6,6 +6,7 @@ import type { GoalProfile } from "../domain/program";
 import type { Measure, SetPrescription } from "../domain/set-prescription";
 import type { Intensity } from "../domain/cardio-log";
 import type { Side, SetType } from "../domain/set-log";
+import type { ImportSource } from "../domain/import-source";
 import { sql } from "drizzle-orm";
 
 /** A Session Exercise is still to be performed, was skipped, or was swapped for another Exercise. */
@@ -242,4 +243,17 @@ export const cardioLogs = sqliteTable(
     recordedAt: integer("recorded_at").notNull(),
   },
   (t) => [index("cardio_logs_session").on(t.sessionId, t.position)],
+);
+
+/** An Exercise Mapping: what an Import Source's exercise name means, so later imports match it automatically. */
+export const exerciseMappings = sqliteTable(
+  "exercise_mappings",
+  {
+    source: text("source").$type<ImportSource>().notNull(),
+    /** The exercise name as the Import Source writes it. */
+    name: text("name").notNull(),
+    /** A bundled or Custom Exercise; bundled Exercises are not rows, so there is no foreign key. */
+    exerciseId: text("exercise_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.source, t.name] })],
 );
