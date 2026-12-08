@@ -9,9 +9,9 @@ const SHARED_STRINGS = "xl/sharedStrings.xml";
 const SHEET = /^xl\/worksheets\/sheet(\d+)\.xml$/;
 
 interface XmlHandlers {
-  open(name: string, attributes: Record<string, string>): void;
-  close(name: string): void;
-  text(text: string): void;
+  open: (name: string, attributes: Record<string, string>) => void;
+  close: (name: string) => void;
+  text: (text: string) => void;
 }
 
 /** Walks one XML part, naming elements without their namespace prefix. */
@@ -47,7 +47,7 @@ function sharedStrings(xml: Uint8Array): string[] {
 
 /** "A" is column 0, "Z" 25, "AA" 26. */
 const columnOf = (reference: string) =>
-  [...reference.replace(/\d+$/, "")].reduce((column, letter) => column * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+  Array.from(reference.replace(/\d+$/, ""), (letter) => letter.charCodeAt(0) - 64).reduce((column, digit) => column * 26 + digit, 0) - 1;
 
 function sheetRows(xml: Uint8Array, strings: readonly string[]): Cell[][] {
   const rows: Cell[][] = [];
