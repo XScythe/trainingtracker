@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
-import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import AnalyticsRoute from "../app/analytics";
 import HistoryCompareRoute from "../app/history/compare/[id]";
 import HistorySessionRoute from "../app/history/[id]";
@@ -10,6 +10,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { textProblems } from "./support/rendered-text";
+import { placedText } from "./support/text-layout";
 
 jest.setTimeout(60000);
 
@@ -47,6 +48,10 @@ const setup = (unit: "kg" | "lb" = "kg") => {
     exercise("Bench Press"),
     exercise("Curl", { primaryMuscles: ["biceps"], secondaryMuscles: [] }),
     exercise("Rowing", { primaryMuscles: ["lats"], secondaryMuscles: [], movementPattern: "cardio", loadType: "time" }),
+    exercise("Dip", { loadType: "bodyweight" }),
+    exercise("Assisted Pull-Up", { loadType: "assisted" }),
+    exercise("Plank", { loadType: "time" }),
+    exercise("Carry", { loadType: "distance" }),
   ]);
   api.setWeightUnit(unit);
   api.createGymProfile(presetSettings("home-dumbbells"));
@@ -137,20 +142,20 @@ describe("analytics", () => {
     await openAt(api, "/analytics");
 
     await choose("Volume");
-    expectWeeks("week-volume", ["This week500 kg", "Week of 2 Mar480 kg"], (week) => `${week}0 kg`);
+    expectWeeks("week-volume", ["This week500kg", "Week of 2 Mar480kg"], (week) => `${week}0kg`);
     expect(textProblems()).toEqual([]);
 
     await choose("Per Exercise");
     expect(screen.queryAllByTestId("exercise-week-volume")).toHaveLength(0);
-    expect(screen.getByText("980 kg over 12 weeks")).toBeTruthy();
-    await press("Bench Press");
-    expectWeeks("exercise-week-volume", ["This week500 kg", "Week of 2 Mar480 kg"], (week) => `${week}0 kg`);
-    await press("Bench Press");
+    expectTexts("exercise-total", ["980kg"]);
+    await press("Bench Press 980 kg over 12 weeks");
+    expectWeeks("exercise-week-volume", ["This week500kg", "Week of 2 Mar480kg"], (week) => `${week}0kg`);
+    await press("Bench Press 980 kg over 12 weeks");
     expect(screen.queryAllByTestId("exercise-week-volume")).toHaveLength(0);
     expect(textProblems()).toEqual([]);
 
     await choose("Cardio");
-    expectWeeks("week-cardio", ["This week0 min", "Week of 2 Mar20 min"], (week) => `${week}0 min`);
+    expectWeeks("week-cardio", ["This week0min", "Week of 2 Mar20min"], (week) => `${week}0min`);
     expect(textProblems()).toEqual([]);
   });
 
@@ -160,7 +165,7 @@ describe("analytics", () => {
     await openAt(api, "/analytics");
     await choose("Volume");
     expect(screen.getByRole("header", { name: "Total volume per week" })).toBeTruthy();
-    expectWeeks("week-volume", ["This week220.5 lb"], (week) => `${week}0 lb`);
+    expectWeeks("week-volume", ["This week220.5lb"], (week) => `${week}0lb`);
   });
 
   it("keeps counting an Exercise excluded after it was performed", async () => {
@@ -196,9 +201,9 @@ describe("comparing Sessions", () => {
     await press("Compare Upper A");
 
     expect(screen).toHavePathname(`/history/compare/${second}`);
-    expect(screen.getByTestId("comparison-dates")).toHaveTextContent("Mon, 2 Mar 2026Mon, 9 Mar 2026", { exact: false });
+    expect(screen.getByTestId("comparison-dates")).toHaveTextContent("Mon, 2 Mar 2026Mon, 9 Mar 2026", { exact: true });
     expect(screen.getByRole("header", { name: "Bench Press" })).toBeTruthy();
-    expectTexts("comparison-row", ["Hard Sets22same", "Load60 kg62.5 kgbetter", "Reps1612worse", "Volume960 kg750 kgworse"]);
+    expectTexts("comparison-row", ["Hard Setssame22", "Loadbetter60kg62.5kg", "Repsworse1612", "Volumeworse960kg750kg"]);
   });
 
   it("starts from the Session before and lets another of the same template be chosen, the earlier always first", async () => {
@@ -210,11 +215,11 @@ describe("comparing Sessions", () => {
 
     // The first Session has none before it, so the one after it is shown.
     expect(screen.getByRole("radio", { name: "Mon, 2 Mar 2026", checked: true })).toBeTruthy();
-    expectTexts("comparison-row", ["Hard Sets11same", "Load50 kg60 kgbetter", "Reps88same", "Volume400 kg480 kgbetter"]);
+    expectTexts("comparison-row", ["Hard Setssame11", "Loadbetter50kg60kg", "Repssame88", "Volumebetter400kg480kg"]);
     expect(textProblems()).toEqual([]);
 
     await choose("Mon, 9 Mar 2026");
-    expectTexts("comparison-row", ["Hard Sets11same", "Load50 kg55 kgbetter", "Reps88same", "Volume400 kg440 kgbetter"]);
+    expectTexts("comparison-row", ["Hard Setssame11", "Loadbetter50kg55kg", "Repssame88", "Volumebetter400kg440kg"]);
   });
 
   it("shows a dash and no verdict for an Exercise only one Session performed", async () => {
@@ -232,13 +237,13 @@ describe("comparing Sessions", () => {
     expect(screen.getByRole("header", { name: "Bench Press" })).toBeTruthy();
     expectTexts("comparison-row", [
       "Hard Sets–1",
-      "Load–12 kg",
+      "Load–12kg",
       "Reps–10",
-      "Volume–120 kg",
+      "Volume–120kg",
       "Hard Sets1–",
-      "Load60 kg–",
+      "Load60kg–",
       "Reps8–",
-      "Volume480 kg–",
+      "Volume480kg–",
     ]);
   });
 
@@ -255,5 +260,281 @@ describe("comparing Sessions", () => {
     }
     await openAt(api, `/history/compare/${only}`);
     expect(screen.getByText("Nothing to compare with")).toBeTruthy();
+  });
+});
+
+/** A finished Session of the template started at `startedAt`: one working set of [kg, amount] per Exercise listed. */
+const performEach = (api: AppDataApi, workoutTemplateId: string, startedAt: number, sets: [string, number | null, number][]) => {
+  clock = startedAt;
+  const session = api.startSession({ workoutTemplateId });
+  for (const [exerciseId, loadKg, amount] of sets) {
+    const performed = session.exercises.find((e) => e.exerciseId === exerciseId) ?? api.addSessionExercise(session.id, exerciseId);
+    api.recordSetLog(performed.id, { setType: "working", amount, loadKg, rir: null });
+  }
+  clock += 20_000;
+  api.finishSession(session.id);
+  clock = NOW;
+  return session.id;
+};
+
+/** Opens the comparison of a Session of `earlier` sets with one of `later` sets a week after it. */
+const compareSets = async (unit: "kg" | "lb", earlier: [string, number | null, number][], later: [string, number | null, number][]) => {
+  const { api, upper } = setup(unit);
+  performEach(api, upper.id, LAST_WEEK, earlier);
+  const id = performEach(api, upper.id, THIS_WEEK, later);
+  await openAt(api, `/history/compare/${id}`);
+};
+
+describe("a comparison's verdict against the figures it shows", () => {
+  /** One Exercise of every Load Type, each pair differing by less than either unit shows. */
+  const smaller: [string, number | null, number][] = [
+    ["Bench_Press", 60.01, 1],
+    ["Dip", 60.01, 1],
+    ["Assisted_Pull-Up", 20.01, 5],
+    ["Plank", 10.01, 45],
+    ["Carry", null, 0.301],
+  ];
+  const larger: [string, number | null, number][] = [
+    ["Bench_Press", 60.02, 1],
+    ["Dip", 60.02, 1],
+    ["Assisted_Pull-Up", 20.02, 5],
+    ["Plank", 10.02, 45],
+    ["Carry", null, 0.304],
+  ];
+
+  it.each([
+    ["kg", "rising", ["60", "20", "10", "0.3", "km"]],
+    ["kg", "falling", ["60", "20", "10", "0.3", "km"]],
+    ["lb", "rising", ["132.3", "44.1", "22.1", "0.19", "mi"]],
+    ["lb", "falling", ["132.3", "44.1", "22.1", "0.19", "mi"]],
+  ] as const)("is a tie for every Load Type's measure that reads the same: %s, %s", async (unit, direction, shown) => {
+    const [load, assistance, held, distance, distanceUnit] = shown;
+    await compareSets(unit, ...(direction === "rising" ? ([smaller, larger] as const) : ([larger, smaller] as const)));
+    const same = (label: string, value: string, suffix = "") => `${label}same${value}${suffix}${value}${suffix}`;
+    expectTexts("comparison-row", [
+      same("Hard Sets", "1"),
+      same("Load", load, unit),
+      same("Reps", "1"),
+      same("Volume", load, unit),
+      same("Hard Sets", "1"),
+      same("Added load", load, unit),
+      same("Reps", "1"),
+      same("Volume", load, unit),
+      same("Hard Sets", "1"),
+      same("Assistance", assistance, unit),
+      same("Reps", "5"),
+      same("Hard Sets", "1"),
+      same("Load", held, unit),
+      same("Seconds", "45"),
+      same("Hard Sets", "1"),
+      same("Distance", distance, distanceUnit),
+    ]);
+    expect(screen.queryAllByLabelText(/(better|worse)$/)).toHaveLength(0);
+  });
+
+  it("is a tie for two distances too short to show", async () => {
+    await compareSets("kg", [["Carry", null, 0.001]], [["Carry", null, 0.004]]);
+    expectTexts("comparison-row", ["Hard Setssame11", "Distancesame<0.01km<0.01km"]);
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("still calls a volume that reads differently better while its load reads the same", async () => {
+    await compareSets("kg", [["Bench_Press", 60.01, 10]], [["Bench_Press", 60.04, 10]]);
+    expectTexts("comparison-row", ["Hard Setssame11", "Loadsame60kg60kg", "Repssame1010", "Volumebetter600.1kg600.4kg"]);
+    expect(textProblems()).toEqual([]);
+  });
+
+  it.each([
+    ["better", 60.04, 60.06, "60kg60.1kg"],
+    ["worse", 60.06, 60.04, "60.1kg60kg"],
+  ])("keeps %s for a load that crosses the shown precision", async (verdict, from, to, shown) => {
+    await compareSets("kg", [["Bench_Press", from, 1]], [["Bench_Press", to, 1]]);
+    expectTexts("comparison-row", ["Hard Setssame11", `Load${verdict}${shown}`, "Repssame11", `Volume${verdict}${shown}`]);
+    expect(textProblems()).toEqual([]);
+  });
+});
+
+describe("naming the Sessions of a comparison", () => {
+  const at = (hours: number, minutes = 0, seconds = 0) => new Date(2026, 2, 9, hours, minutes, seconds).getTime();
+  const DAY = "Mon, 9 Mar 2026";
+  const bench = (api: AppDataApi, templateId: string, startedAt: number, loadKg: number) =>
+    performEach(api, templateId, startedAt, [["Bench_Press", loadKg, 8]]);
+  /** The heading, the column headings and what the load row says aloud, between the Sessions named. */
+  const expectNames = (opened: string, earlier: string, later: string, loads: [number, number]) => {
+    expect(screen.getByRole("header", { name: `Upper A · ${opened}` })).toBeTruthy();
+    expectTexts("comparison-dates", [`${earlier}${later}`]);
+    const verdict = loads[1] > loads[0] ? "better" : "worse";
+    expect(screen.getByLabelText(`Load: ${earlier} ${loads[0]} kg, ${later} ${loads[1]} kg, ${verdict}`)).toBeTruthy();
+  };
+  const chips = () => screen.getAllByRole("radio").map((chip) => chip.props.accessibilityLabel as string);
+
+  it.each([
+    ["earlier", "07:00", "18:00"],
+    ["later", "18:00", "07:00"],
+  ])("tells two Sessions of one day apart by their times, opened from the %s one", async (from, openedTime, otherTime) => {
+    const { api, upper } = setup();
+    const morning = bench(api, upper.id, at(7), 60);
+    const evening = bench(api, upper.id, at(18), 65);
+    await openAt(api, `/history/compare/${from === "earlier" ? morning : evening}`);
+    expect(chips()).toEqual([`${DAY} ${otherTime}`]);
+    expectNames(`${DAY} ${openedTime}`, `${DAY} 07:00`, `${DAY} 18:00`, [60, 65]);
+  });
+
+  it.each([
+    ["earliest", 0, ["18:00", "12:00"], ["07:00", "12:00"], [60, 62.5]],
+    ["latest", 2, ["12:00", "07:00"], ["12:00", "18:00"], [62.5, 65]],
+  ] as const)("tells three Sessions of one day apart, opened from the %s one", async (_, opened, offered, [earlier, later], loads) => {
+    const { api, upper } = setup();
+    const ids = [bench(api, upper.id, at(7), 60), bench(api, upper.id, at(12), 62.5), bench(api, upper.id, at(18), 65)];
+    await openAt(api, `/history/compare/${ids[opened]}`);
+    expect(chips()).toEqual(offered.map((time) => `${DAY} ${time}`));
+    expectNames(`${DAY} ${["07:00", "12:00", "18:00"][opened]}`, `${DAY} ${earlier}`, `${DAY} ${later}`, [...loads]);
+  });
+
+  it("numbers Sessions started within one minute, and only those", async () => {
+    const { api, upper } = setup();
+    bench(api, upper.id, at(7), 60);
+    bench(api, upper.id, at(7, 0, 30), 62.5);
+    const evening = bench(api, upper.id, at(18), 65);
+    await openAt(api, `/history/compare/${evening}`);
+    expect(chips()).toEqual([`${DAY} 07:00 (2)`, `${DAY} 07:00 (1)`]);
+    expectNames(`${DAY} 18:00`, `${DAY} 07:00 (2)`, `${DAY} 18:00`, [62.5, 65]);
+    await choose(`${DAY} 07:00 (1)`);
+    expectNames(`${DAY} 18:00`, `${DAY} 07:00 (1)`, `${DAY} 18:00`, [60, 65]);
+  });
+
+  it("gives a time only to the Sessions that share a day", async () => {
+    const { api, upper } = setup();
+    bench(api, upper.id, LAST_WEEK, 60);
+    bench(api, upper.id, at(7), 62.5);
+    const evening = bench(api, upper.id, at(18), 65);
+    await openAt(api, `/history/compare/${evening}`);
+    expect(chips()).toEqual([`${DAY} 07:00`, "Mon, 2 Mar 2026"]);
+    await choose("Mon, 2 Mar 2026");
+    expectNames(`${DAY} 18:00`, "Mon, 2 Mar 2026", `${DAY} 18:00`, [60, 65]);
+  });
+});
+
+describe("a comparison on a compact screen", () => {
+  const heavy = (scale: number): [string, number | null, number][] => [
+    ["Bench_Press", 250.25 * scale, 200],
+    ["Dip", 100.5 * scale, 100],
+    ["Assisted_Pull-Up", 88.5 * scale, 100],
+    ["Plank", 100.5 * scale, 3600],
+    ["Carry", null, 42.195 * scale],
+  ];
+  const widths = [320, 360];
+
+  /** Every word fits its box, and both Sessions' figures stand in the columns of their headings. */
+  const expectReadable = (width: number) => {
+    const texts = placedText(width);
+    expect(texts.filter((t) => t.needs > t.width).map((t) => `"${t.shown}" needs ${t.needs} of ${t.width} dp`)).toEqual([]);
+    const columns = texts.filter((t) => t.testID === "comparison-dates").map((t) => [t.left, t.width]);
+    expect(columns).toHaveLength(2);
+    for (const [column, [left, columnWidth]] of columns.entries()) {
+      const cells = texts.filter((t) => t.testID === ["comparison-earlier", "comparison-later"][column]);
+      expect(cells.length).toBeGreaterThan(0);
+      // A number and its unit are each measured against the whole cell, which is what they have once wrapped.
+      expect(cells.filter((c) => c.left !== left || c.width !== columnWidth)).toEqual([]);
+      expect(columnWidth).toBeGreaterThanOrEqual(112);
+    }
+  };
+
+  it.each(["kg", "lb"] as const)("keeps every measure of every Load Type readable and in column, in %s", async (unit) => {
+    await compareSets(unit, heavy(1), heavy(0.5));
+    for (const label of ["Hard Sets", "Load", "Added load", "Assistance", "Reps", "Seconds", "Distance", "Volume"]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    for (const width of widths) expectReadable(width);
+  });
+
+  it("keeps dashes, distances too short to show and numbered same-minute names readable", async () => {
+    const { api, upper } = setup("lb");
+    const first = performEach(api, upper.id, new Date(2026, 8, 30, 23, 59).getTime(), [["Carry", null, 0.001]]);
+    performEach(api, upper.id, new Date(2026, 8, 30, 23, 59, 30).getTime(), [["Dip", 5, 8]]);
+    await openAt(api, `/history/compare/${first}`);
+    expect(screen.getAllByText("Wed, 30 Sept 2026 23:59 (1)", { exact: false }).length).toBeGreaterThan(0);
+    for (const width of widths) expectReadable(width);
+  });
+});
+
+describe("the numbers of the analytics and comparison screens", () => {
+  /** Each element with `testID` draws every number as the numeric primitive does: display font, tabular, title size. */
+  const expectNumeric = (testID: string, values: string[]) => {
+    const elements = screen.getAllByTestId(testID);
+    expect(elements.length).toBeGreaterThanOrEqual(values.length);
+    for (const [i, value] of values.entries()) {
+      const number = within(elements[i]).getByText(value);
+      expect(number).toHaveStyle({ fontVariant: ["tabular-nums"] });
+      expect(String(number.props.className).split(" ")).toEqual(expect.arrayContaining(["font-display", "text-title"]));
+    }
+  };
+
+  it.each(["kg", "lb"] as const)("are numeric displays in every analytics view, in %s", async (unit) => {
+    const { api, upper } = setup(unit);
+    clock = THIS_WEEK;
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 10, loadKg: 100, rir: null });
+    api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 20 * 60 + 30, distanceKm: null, intensity: "easy" });
+    api.finishSession(session.id);
+    clock = NOW;
+    const volume = unit === "kg" ? "1000" : "2204.6";
+    await openAt(api, "/analytics");
+
+    expectNumeric("muscle-hard-sets", ["1", "0.5", "0"]);
+    await choose("Volume");
+    expectNumeric("week-volume", [volume, "0"]);
+    await choose("Per Exercise");
+    expectNumeric("exercise-total", [volume]);
+    expect(screen.getByRole("button", { name: `Bench Press ${volume} ${unit} over 12 weeks` })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Bench Press/ }));
+    expectNumeric("exercise-week-volume", [volume, "0"]);
+    await choose("Cardio");
+    expectNumeric("week-cardio", ["20:30", "0"]);
+    expect(screen.getByLabelText("This week: 20:30 min")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("are numeric displays in both columns of every measure of a comparison, dashes included", async () => {
+    await compareSets(
+      "kg",
+      [
+        ["Carry", null, 0.001],
+        ["Plank", 10, 45],
+      ],
+      [["Bench_Press", 60, 8]],
+    );
+    expectNumeric("comparison-earlier", ["–", "–", "–", "–", "1", "<0.01", "1", "10", "45"]);
+    expectNumeric("comparison-later", ["1", "60", "8", "480", "–", "–", "–", "–", "–"]);
+    expect(textProblems()).toEqual([]);
+  });
+});
+
+describe("analytics on a compact screen", () => {
+  it.each(["kg", "lb"] as const)("keeps every view's labels and large numbers readable, in %s", async (unit) => {
+    const { api, upper } = setup(unit);
+    clock = THIS_WEEK;
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    for (let i = 0; i < 10; i += 1) {
+      api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 100, loadKg: 250.25, rir: null });
+    }
+    api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 999 * 60 + 59, distanceKm: null, intensity: "easy" });
+    api.finishSession(session.id);
+    clock = NOW;
+    await openAt(api, "/analytics");
+    const expectReadable = () => {
+      const texts = placedText(320);
+      expect(texts.length).toBeGreaterThan(0);
+      expect(texts.filter((t) => t.needs > t.width).map((t) => `"${t.shown}" needs ${t.needs} of ${t.width} dp`)).toEqual([]);
+    };
+
+    expectReadable();
+    await choose("Volume");
+    expectReadable();
+    await choose("Per Exercise");
+    await fireEvent.press(screen.getByRole("button", { name: /^Bench Press/ }));
+    expectReadable();
+    await choose("Cardio");
+    expectReadable();
   });
 });

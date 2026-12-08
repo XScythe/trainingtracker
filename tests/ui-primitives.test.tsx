@@ -68,6 +68,13 @@ describe("NumberDisplay", () => {
     expect(screen.getByText("100")).toHaveStyle({ fontVariant: ["tabular-nums"] });
   });
 
+  it.each(["center", "end"] as const)("leaves the naming to what surrounds it when it has no label, aligned %s", async (align) => {
+    await render(<NumberDisplay value="100" unit="kg" size="title" align={align} />);
+    expect(screen.queryByLabelText(/100/)).toBeNull();
+    expect(screen.getByText("100")).toHaveStyle({ fontVariant: ["tabular-nums"] });
+    expect(screen.getByText("kg")).toBeTruthy();
+  });
+
   it("reads without a unit", async () => {
     await render(<NumberDisplay label="Reps" value="8" size="title" highlight />);
     expect(screen.getByLabelText("Reps 8")).toBeTruthy();

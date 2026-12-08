@@ -2,51 +2,61 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { comparableSessions, compareSessions, type ComparedPerformance, type ComparisonRow, type Verdict } from "../domain/session-report";
 import { measureFor } from "../domain/set-prescription";
-import { formatDistance, formatWeight, type WeightUnit } from "../domain/units";
+import { distanceUnitFor, formatDistanceAmount, formatWeight, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
-import { formatSessionDate } from "./sessionFormat";
+import { sessionNames } from "./sessionFormat";
 import { LOAD_NAME } from "./SessionReportScreen";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
+import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
 const AMOUNT_NAME = { reps: "Reps", seconds: "Seconds", km: "Distance" } as const;
 const NONE = "–";
 
+/** One side of a line as it reads. */
+interface Shown {
+  value: string;
+  unit?: string;
+}
+
 interface Measured {
   label: string;
-  earlier: string;
-  later: string;
+  earlier: Shown;
+  later: Shown;
   verdict: Verdict | null;
 }
 
-/** The lines of one Exercise: only the measures at least one of the Sessions has. */
+const spoken = ({ value, unit }: Shown) => (unit ? `${value} ${unit}` : value);
+
+/**
+ * The lines of one Exercise: only the measures at least one of the Sessions has. Two figures that read the same are called the
+ * same, however little they differ beyond the places shown.
+ */
 function measuredLines(row: ComparisonRow, unit: WeightUnit): Measured[] {
   const measure = measureFor(row.loadType);
-  const kg = (value: number) => `${formatWeight(value, unit)} ${unit}`;
+  const count = (value: number): Shown => ({ value: String(value) });
+  const weight = (kg: number): Shown => ({ value: formatWeight(kg, unit), unit });
+  const distance = (km: number): Shown => ({ value: formatDistanceAmount(km, unit), unit: distanceUnitFor(unit) });
   const line = (
     label: string,
     value: (p: ComparedPerformance) => number | null,
-    text: (value: number) => string,
+    show: (value: number) => Shown,
     verdict: Verdict | null,
   ): Measured[] => {
-    const [earlier, later] = [row.earlier, row.later].map((p) => (p ? value(p) : null));
-    if (earlier === null && later === null) return [];
-    return [{ label, earlier: earlier === null ? NONE : text(earlier), later: later === null ? NONE : text(later), verdict }];
+    const [a, b] = [row.earlier, row.later].map((p) => (p ? value(p) : null));
+    if (a === null && b === null) return [];
+    const [earlier, later] = [a, b].map((side) => (side === null ? { value: NONE } : show(side)));
+    return [{ label, earlier, later, verdict: verdict && spoken(earlier) === spoken(later) ? "same" : verdict }];
   };
   return [
-    ...line("Hard Sets", (p) => p.hardSets, String, row.verdicts?.hardSets ?? null),
-    ...line(LOAD_NAME[row.loadType] ?? "Load", (p) => p.loadKg, kg, row.verdicts?.load ?? null),
-    ...line(
-      AMOUNT_NAME[measure],
-      (p) => p.amount,
-      (value) => (measure === "km" ? formatDistance(value, unit) : String(value)),
-      row.verdicts?.amount ?? null,
-    ),
-    ...line("Volume", (p) => p.volumeKg, kg, row.verdicts?.volumeKg ?? null),
+    ...line("Hard Sets", (p) => p.hardSets, count, row.verdicts?.hardSets ?? null),
+    ...line(LOAD_NAME[row.loadType] ?? "Load", (p) => p.loadKg, weight, row.verdicts?.load ?? null),
+    ...line(AMOUNT_NAME[measure], (p) => p.amount, measure === "km" ? distance : count, row.verdicts?.amount ?? null),
+    ...line("Volume", (p) => p.volumeKg, weight, row.verdicts?.volumeKg ?? null),
   ];
 }
 
@@ -74,12 +84,8 @@ export function SessionComparisonScreen({ sessionId }: { sessionId: string }) {
 
   // Body weight is unknown until Weigh-ins exist, as in the Session Report.
   const { earlier, later, rows } = compareSessions(session, other, null);
-  /** The date, with the time when another Session offered was on the same day. */
-  const nameOf = (startedAt: number) => {
-    const date = formatSessionDate(startedAt);
-    const sameDay = others.filter((s) => formatSessionDate(s.startedAt) === date).length > 1;
-    return sameDay ? `${date} ${new Date(startedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : date;
-  };
+  const names = sessionNames([session, ...others]);
+  const nameOf = ({ id }: { id: string }) => names.get(id)!;
   const title = (row: ComparisonRow) => {
     const name = row.exerciseName ?? row.exerciseId;
     return rows.some((r) => r !== row && r.exerciseId === row.exerciseId) ? `${name} · ${LOAD_TYPE_LABELS[row.loadType]}` : name;
@@ -87,18 +93,17 @@ export function SessionComparisonScreen({ sessionId }: { sessionId: string }) {
 
   return (
     <Screen>
-      <SectionHeader title={`${session.title} · ${formatSessionDate(session.startedAt)}`} />
+      <SectionHeader title={`${session.title} · ${nameOf(session)}`} />
       <Text className="font-body text-caption text-text-muted">Compare with</Text>
       <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
         {others.map((s) => (
-          <Chip key={s.id} label={nameOf(s.startedAt)} selected={s.id === other.id} onPress={() => setOtherId(s.id)} />
+          <Chip key={s.id} label={nameOf(s)} selected={s.id === other.id} onPress={() => setOtherId(s.id)} />
         ))}
       </View>
+      {/* As far in from the edges as a Card's content, and split like each row, so the headings stand over their figures. */}
       <View testID="comparison-dates" className="flex-row gap-2 px-4">
-        <View className="flex-1" />
-        <Text className="w-20 text-right font-strong text-caption text-text">{formatSessionDate(earlier.startedAt)}</Text>
-        <Text className="w-20 text-right font-strong text-caption text-text">{formatSessionDate(later.startedAt)}</Text>
-        <View className="w-14" />
+        <Text className="flex-1 text-right font-strong text-caption text-text">{nameOf(earlier)}</Text>
+        <Text className="flex-1 text-right font-strong text-caption text-text">{nameOf(later)}</Text>
       </View>
       {rows.length === 0 && <EmptyState icon="compare-horizontal" title="No Hard Sets in either Session" />}
       {rows.map((row) => (
@@ -109,19 +114,26 @@ export function SessionComparisonScreen({ sessionId }: { sessionId: string }) {
               key={m.label}
               testID="comparison-row"
               accessible
-              accessibilityLabel={`${m.label}: ${m.earlier}, then ${m.later}${m.verdict ? `, ${m.verdict}` : ""}`}
-              className="flex-row items-baseline gap-2"
+              accessibilityLabel={`${m.label}: ${nameOf(earlier)} ${spoken(m.earlier)}, ${nameOf(later)} ${spoken(m.later)}${m.verdict ? `, ${m.verdict}` : ""}`}
             >
-              <Text className="flex-1 font-body text-caption text-text-muted">{m.label}</Text>
-              <Text className="w-20 text-right font-body text-body text-text">{m.earlier}</Text>
-              <Text className="w-20 text-right font-strong text-body text-text">{m.later}</Text>
-              <Text
-                className={`w-14 text-right font-strong text-caption ${
-                  m.verdict === "better" ? "text-accent" : m.verdict === "worse" ? "text-warning" : "text-text-muted"
-                }`}
-              >
-                {m.verdict}
-              </Text>
+              <View className="flex-row items-baseline gap-2">
+                <Text className="flex-1 font-body text-caption text-text-muted">{m.label}</Text>
+                <Text
+                  className={`font-strong text-caption ${
+                    m.verdict === "better" ? "text-accent" : m.verdict === "worse" ? "text-warning" : "text-text-muted"
+                  }`}
+                >
+                  {m.verdict}
+                </Text>
+              </View>
+              <View className="flex-row items-baseline gap-2">
+                <View testID="comparison-earlier" className="flex-1">
+                  <NumberDisplay {...m.earlier} size="title" align="end" />
+                </View>
+                <View testID="comparison-later" className="flex-1">
+                  <NumberDisplay {...m.later} size="title" align="end" />
+                </View>
+              </View>
             </View>
           ))}
         </Card>

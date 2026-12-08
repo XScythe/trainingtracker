@@ -10,6 +10,7 @@ import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
+import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -23,10 +24,10 @@ const dayOf = (week: TrainingWeek) => new Date(week.weekStart).toLocaleDateStrin
 const weekName = (week: TrainingWeek, index: number) => (index === 0 ? "This week" : `Week of ${dayOf(week)}`);
 
 /** A label with its number. A Goal Profile's range or target for it goes in the row's `subtitle`, once Goal Profiles are chosen. */
-function Figure({ testID, label, value }: { testID: string; label: string; value: string }) {
+function Figure({ testID, label, value, unit }: { testID: string; label: string; value: string; unit?: string }) {
   return (
-    <View testID={testID} accessible accessibilityLabel={`${label}: ${value}`}>
-      <ListRow title={label} trailing={<Text className="font-display text-heading text-text">{value}</Text>} />
+    <View testID={testID} accessible accessibilityLabel={`${label}: ${unit ? `${value} ${unit}` : value}`}>
+      <ListRow title={label} trailing={<NumberDisplay value={value} unit={unit} size="title" />} />
     </View>
   );
 }
@@ -54,7 +55,6 @@ export function AnalyticsScreen() {
   const [weekIndex, setWeekIndex] = useState(0);
   const [openSeries, setOpenSeries] = useState<string | null>(null);
   const { weeks, exercises, muscles } = data;
-  const kg = (value: number) => `${formatWeight(value, unit)} ${unit}`;
 
   const week = weeks[weekIndex];
   const trained = new Set(week.hardSets.map((m) => m.muscle));
@@ -104,7 +104,7 @@ export function AnalyticsScreen() {
           <SectionHeader title="Total volume per week" />
           <Note>Load × reps of Hard Sets. Bodyweight Exercises count their added load only, assisted ones nothing.</Note>
           {weeks.map((w, i) => (
-            <Figure key={w.weekStart} testID="week-volume" label={weekName(w, i)} value={kg(w.volumeKg)} />
+            <Figure key={w.weekStart} testID="week-volume" label={weekName(w, i)} value={formatWeight(w.volumeKg, unit)} unit={unit} />
           ))}
         </Card>
       )}
@@ -118,12 +118,25 @@ export function AnalyticsScreen() {
               <View key={key}>
                 <ListRow
                   title={seriesName(series)}
-                  subtitle={`${kg(series.totalKg)} over 12 weeks`}
+                  subtitle="Total over 12 weeks"
+                  // The row's own name hides what is inside it from a screen reader, so the total is part of the name.
+                  name={`${formatWeight(series.totalKg, unit)} ${unit} over 12 weeks`}
+                  trailing={
+                    <View testID="exercise-total">
+                      <NumberDisplay value={formatWeight(series.totalKg, unit)} unit={unit} size="title" />
+                    </View>
+                  }
                   onPress={() => setOpenSeries(openSeries === key ? null : key)}
                 />
                 {openSeries === key &&
                   weeks.map((w, i) => (
-                    <Figure key={w.weekStart} testID="exercise-week-volume" label={weekName(w, i)} value={kg(series.weeklyKg[i])} />
+                    <Figure
+                      key={w.weekStart}
+                      testID="exercise-week-volume"
+                      label={weekName(w, i)}
+                      value={formatWeight(series.weeklyKg[i], unit)}
+                      unit={unit}
+                    />
                   ))}
               </View>
             );
@@ -133,14 +146,10 @@ export function AnalyticsScreen() {
       {view === "Cardio" && (
         <Card>
           <SectionHeader title="Cardio minutes per week" />
-          {weeks.map((w, i) => (
-            <Figure
-              key={w.weekStart}
-              testID="week-cardio"
-              label={weekName(w, i)}
-              value={formatDuration(Math.round(w.cardioMinutes * 60))}
-            />
-          ))}
+          {weeks.map((w, i) => {
+            const [minutes, min] = formatDuration(Math.round(w.cardioMinutes * 60)).split(" ");
+            return <Figure key={w.weekStart} testID="week-cardio" label={weekName(w, i)} value={minutes} unit={min} />;
+          })}
         </Card>
       )}
     </Screen>
