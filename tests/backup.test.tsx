@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { router, Stack } from "expo-router";
 import { fireEvent as routerFireEvent, renderRouter, screen as routerScreen } from "expo-router/testing-library";
 import BackupRoute from "../app/backup";
@@ -21,8 +21,10 @@ const mockPhone = {
   files: new Map<string, string>(),
   saveTo: null as string | null,
   open: null as string | null,
-  asked: [] as { action: string; type?: string | undefined; title?: unknown }[],
+  asked: [] as { action: string; type?: string; title?: string }[],
   writeFails: false,
+  /** The disk fills part-way through writing an app file, such as a photo. */
+  fills: false,
 };
 
 jest.mock("expo-file-system", () => {
@@ -34,10 +36,12 @@ jest.mock("expo-file-system", () => {
     }
     create() {}
   }
+  const { PathUtilities } = jest.requireActual("../node_modules/expo-file-system/build/pathUtilities");
   class File {
     uri: string;
     constructor(...parts: unknown[]) {
-      this.uri = join(parts);
+      // A document's URI goes through the real library's joining, which must leave it as the picker gave it.
+      this.uri = parts.length === 1 && String(parts[0]).startsWith("content:") ? PathUtilities.join(parts[0]) : join(parts);
     }
     get name() {
       return this.uri.split("/").at(-1)!;
@@ -54,7 +58,11 @@ jest.mock("expo-file-system", () => {
       return this.text();
     }
     async write(content: string) {
-      mockPhone.files.set(this.uri, content);
+      mockPhone.files.set(this.uri, mockPhone.fills ? content.slice(0, 3) : content);
+      if (mockPhone.fills) throw new Error("no space left");
+    }
+    delete() {
+      if (!mockPhone.files.delete(this.uri)) throw new Error("no such file");
     }
     open(mode: string) {
       if (mockPhone.writeFails) throw new Error("no space left");
@@ -74,13 +82,20 @@ jest.mock("expo-file-system", () => {
   }
   return { File, Directory, Paths: { document: "file:///documents" }, FileMode: { Truncate: "wt" } };
 });
-jest.mock("expo-intent-launcher", () => ({
-  ResultCode: { Success: -1, Canceled: 0 },
-  startActivityAsync: async (action: string, params: { type?: string; extra?: Record<string, unknown> }) => {
-    mockPhone.asked.push({ action, type: params.type, title: params.extra?.["android.intent.extra.TITLE"] });
-    return mockPhone.saveTo === null ? { resultCode: 0 } : { resultCode: -1, data: mockPhone.saveTo };
-  },
-}));
+// The app's own native module: Android's "save as" answers with the chosen document's URI, or null when backed out.
+jest.mock("expo", () => {
+  const actual = jest.requireActual("expo");
+  const createDocument = {
+    createDocument: async (title: string, type: string) => {
+      mockPhone.asked.push({ action: "save as", type, title });
+      return mockPhone.saveTo;
+    },
+  };
+  return {
+    ...actual,
+    requireNativeModule: (name: string) => (name === "CreateDocument" ? createDocument : actual.requireNativeModule(name)),
+  };
+});
 const mockCancelRestEnd = jest.fn(async () => undefined);
 jest.mock("../src/notifications/rest-notification", () => ({ cancelRestEnd: () => mockCancelRestEnd() }));
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
@@ -102,6 +117,8 @@ const bench: BundledExercise = {
 };
 
 const empty = () => createAppDataApi(openTestDatabase(), [bench]);
+
+const noPhotos = { read: async () => null, write: async () => "", remove: () => {} };
 
 /** A user of kg with one Program, one finished Session of two Set Logs and one unfinished Session of one. */
 const setup = () => {
@@ -127,6 +144,7 @@ beforeEach(() => {
   mockPhone.open = CHOSEN;
   mockPhone.asked = [];
   mockPhone.writeFails = false;
+  mockPhone.fills = false;
   mockCancelRestEnd.mockClear();
   jest.spyOn(Date, "now").mockReturnValue(new Date(2026, 2, 2, 12).getTime());
 });
@@ -149,9 +167,7 @@ describe("export a Backup", () => {
     const api = setup();
     await open(api);
     await press("Export Backup");
-    expect(mockPhone.asked).toEqual([
-      { action: "android.intent.action.CREATE_DOCUMENT", type: "application/json", title: "trainingtracker-backup-2026-03-02.json" },
-    ]);
+    expect(mockPhone.asked).toEqual([{ action: "save as", type: "application/json", title: "trainingtracker-backup-2026-03-02.json" }]);
     const saved = parseBackup(mockPhone.files.get(CHOSEN)!);
     expect(saved.tables.setLogs).toHaveLength(3);
     expect(saved.tables.programs).toMatchObject([{ name: "Upper Lower" }]);
@@ -173,8 +189,10 @@ describe("export a Backup", () => {
     expect(message()).toHaveTextContent("Could not save the Backup: no space left");
   });
 
-  it("carries a Custom Exercise's photo, and restores it among the app's photos on a new phone", async () => {
-    const photoUri = "file:///documents/exercise-photos/1-sled.jpg";
+  const PHOTO = "file:///documents/exercise-photos/1-sled.jpg";
+
+  /** `setup`, with a Custom Exercise whose photo is on the phone. */
+  const withPhoto = () => {
     const api = setup();
     api.createCustomExercise({
       name: "Sled",
@@ -186,26 +204,74 @@ describe("export a Backup", () => {
       loadType: "distance",
       unilateral: false,
       notes: "",
-      photoUri,
+      photoUri: PHOTO,
     });
-    mockPhone.files.set(photoUri, "c3ludGhldGlj");
-    await open(api);
+    mockPhone.files.set(PHOTO, "c3ludGhldGlj");
+    return api;
+  };
+  const sledPhoto = (api: AppDataApi) => api.listExercises().find((e) => e.custom)!.photoUri!;
+  const appFiles = () => [...mockPhone.files].filter(([uri]) => uri.startsWith("file:"));
+
+  it("carries a Custom Exercise's photo, and restores it among the app's photos on a new phone", async () => {
+    await open(withPhoto());
     await press("Export Backup");
 
-    mockPhone.files.delete(photoUri);
+    mockPhone.files.delete(PHOTO);
     const newPhone = empty();
     await open(newPhone);
     await press("Restore a Backup");
     await press("Replace all data");
-    expect(mockPhone.files.get(photoUri)).toBe("c3ludGhldGlj");
-    expect(newPhone.listExercises().find((e) => e.custom)?.photoUri).toBe(photoUri);
+    expect(sledPhoto(newPhone)).toMatch(/^file:\/\/\/documents\/exercise-photos\/[^/]+\.jpg$/);
+    expect(appFiles()).toEqual([[sledPhoto(newPhone), "c3ludGhldGlj"]]);
   });
+
+  it("leaves the photo on the phone, and no other file, when the disk fills during a restore", async () => {
+    const api = withPhoto();
+    await open(api);
+    await press("Export Backup");
+
+    mockPhone.files.set(PHOTO, "bmV3ZXIgcGhvdG8=");
+    mockPhone.fills = true;
+    await press("Restore a Backup");
+    await press("Replace all data");
+    expect(message()).toHaveTextContent("Could not restore the Backup: no space left");
+    expect(sledPhoto(api)).toBe(PHOTO);
+    expect(appFiles()).toEqual([[PHOTO, "bmV3ZXIgcGhvdG8="]]);
+  });
+});
+
+describe("saving to the document Android's picker names", () => {
+  const documents = [
+    "content://com.android.providers.downloads.documents/document/msf%3A1000000033",
+    "content://com.android.externalstorage.documents/document/primary%3ADownload%2FGym%20log%2Fbackup%20(1).json",
+    "content://com.google.android.apps.docs.storage/document/acc%3D1%3Bdoc%3Dencoded%3Dab%2Bcd%3D%3D",
+  ];
+  /** What each export's file holds of `setup`'s three Set Logs: how many are read back from it. */
+  const exports = [
+    ["Export Backup", (text: string) => parseBackup(text).tables.setLogs.length],
+    ["Export CSV", (text: string) => text.trimEnd().split("\r\n").slice(1).length],
+  ] as const;
+
+  it.each(documents.flatMap((uri) => exports.map(([button, setLogsIn]) => [button, uri, setLogsIn] as const)))(
+    "%s writes the whole file to %s and nowhere else",
+    async (button, uri, setLogsIn) => {
+      mockPhone.saveTo = uri;
+      // An older, longer file the user chose to replace.
+      mockPhone.files.set(uri, "x".repeat(100_000));
+      await open(setup());
+      await press(button);
+      expect([...mockPhone.files.keys()]).toEqual([uri]);
+      const text = mockPhone.files.get(uri)!;
+      expect(text).not.toContain("xxxx");
+      expect(setLogsIn(text)).toBe(3);
+    },
+  );
 });
 
 describe("restore a Backup", () => {
   const savedBackup = async () => {
     const api = setup();
-    mockPhone.files.set(CHOSEN, serializeBackup(await api.createBackup({ read: async () => null, write: async () => "" })));
+    mockPhone.files.set(CHOSEN, serializeBackup(await api.createBackup(noPhotos)));
   };
   const other = () => {
     const api = empty();
@@ -224,6 +290,7 @@ describe("restore a Backup", () => {
     );
     expect(api.listPrograms().map((p) => p.name)).toEqual(["Old plan"]);
     expect(screen.queryByRole("button", { name: "Export Backup" })).toBeNull();
+    expect(within(screen.getByTestId("screen-body")).getByRole("button", { name: "Keep my data" })).toBeTruthy();
 
     await press("Replace all data");
     expect(api.listPrograms().map((p) => p.name)).toEqual(["Upper Lower"]);
@@ -276,20 +343,33 @@ describe("restore a Backup", () => {
 });
 
 describe("export CSV", () => {
+  it("says why it could not be saved", async () => {
+    mockPhone.writeFails = true;
+    await open(setup());
+    await press("Export CSV");
+    expect(message()).toHaveTextContent("Could not save the CSV: no space left");
+  });
+
+  it("writes nothing and says nothing when the picker is closed", async () => {
+    mockPhone.saveTo = null;
+    await open(setup());
+    await press("Export CSV");
+    expect([...mockPhone.files]).toEqual([]);
+    expect(screen.queryByTestId("backup-message")).toBeNull();
+  });
+
   it("writes every Set Log, the unfinished Session's too, in the user's unit, marked as UTF-8 for spreadsheets", async () => {
     const api = setup();
     api.setWeightUnit("lb");
     await open(api);
     await press("Export CSV");
-    expect(mockPhone.asked).toEqual([
-      { action: "android.intent.action.CREATE_DOCUMENT", type: "text/csv", title: "trainingtracker-set-logs-2026-03-02.csv" },
-    ]);
+    expect(mockPhone.asked).toEqual([{ action: "save as", type: "text/csv", title: "trainingtracker-set-logs-2026-03-02.csv" }]);
     const csv = mockPhone.files.get(CHOSEN)!;
     expect(csv.startsWith("﻿Date,")).toBe(true);
     expect(csv).toContain("Load (lb)");
     const rows = csv.trimEnd().split("\r\n").slice(1);
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toBe("2026-03-02,12:00,Freestyle,,Bench Press,1,working,external,,132.28,,,8,,,2");
+    expect(rows[0]).toBe("2026-03-02,2026-03-02 12:00,Freestyle,,Bench Press,1,working,external,,132.28,,,8,,,2");
     expect(rows[2]).toContain("warm-up");
     expect(message()).toHaveTextContent("CSV saved.");
   });
@@ -311,10 +391,32 @@ describe("the Backup screen's look", () => {
 });
 
 describe("from Settings", () => {
+  /** The route inside the app's navigation, with an empty database. */
+  const route = async (initialUrl: "/settings" | "/backup") => {
+    const api = empty();
+    api.setWeightUnit("kg");
+    const Layout = () => (
+      <AppDataProvider api={api}>
+        <Stack />
+      </AppDataProvider>
+    );
+    await renderRouter({ _layout: Layout, settings: SettingsRoute, backup: BackupRoute }, { initialUrl });
+  };
+
+  it.each([
+    ["/settings", ["Subtract 15 seconds from the default rest", "Add 15 seconds to the default rest", "Backup and export"]],
+    ["/backup", ["Restore a Backup", "Export CSV"]],
+  ] as const)("scrolls all of %s, so what does not fit can be reached", async (url, buttons) => {
+    await route(url);
+    const body = routerScreen.getByTestId("screen-body");
+    expect(body.type).toBe("RCTScrollView");
+    for (const name of buttons) expect(within(body).getByRole("button", { name })).toBeTruthy();
+  });
+
   it("opens Backup and export, and Settings shows the restored default rest on return", async () => {
     const source = setup();
     source.setDefaultRestSeconds(135);
-    mockPhone.files.set(CHOSEN, serializeBackup(await source.createBackup({ read: async () => null, write: async () => "" })));
+    mockPhone.files.set(CHOSEN, serializeBackup(await source.createBackup(noPhotos)));
     const api = empty();
     api.setWeightUnit("kg");
     const Layout = () => (

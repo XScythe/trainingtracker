@@ -16,7 +16,8 @@ export interface CsvSession {
     exerciseName: string | null;
     /** The Load Type the Set Logs were recorded under, which may not be the Exercise's now. */
     loadType: LoadType;
-    setLogs: readonly SetLogInput[];
+    /** `recordedAt` is in epoch milliseconds. */
+    setLogs: readonly (SetLogInput & { recordedAt: number })[];
   }[];
 }
 
@@ -33,6 +34,9 @@ const rounded = (value: number, decimals: number) => Math.round(value * 10 ** de
 
 const two = (n: number) => String(n).padStart(2, "0");
 
+/** The date, as 2026-03-02, in the phone's time zone. */
+const dateOf = (when: Date) => `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())}`;
+
 const field = (value: string | number | null) => {
   const text = value === null ? "" : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
@@ -40,8 +44,9 @@ const field = (value: string | number | null) => {
 
 /**
  * Every Set Log as CSV for a spreadsheet: one row each, Sessions oldest first, dates and times in the phone's time zone,
- * loads in the user's unit and distances in the unit that goes with it. Each row reads as it was logged: under its Load
- * Type then, with the amount in the column of its own measure.
+ * loads in the user's unit and distances in the unit that goes with it. A row is dated by when its Set Log was recorded,
+ * which may be after the day its Session started. Each row reads as it was logged: under its Load Type then, with the
+ * amount in the column of its own measure.
  */
 export function setLogsCsv(sessions: readonly CsvSession[], unit: WeightUnit): string {
   const header = [
@@ -66,15 +71,14 @@ export function setLogsCsv(sessions: readonly CsvSession[], unit: WeightUnit): s
     .sort((a, b) => a.startedAt - b.startedAt)
     .flatMap((session) => {
       const started = new Date(session.startedAt);
-      const date = `${started.getFullYear()}-${two(started.getMonth() + 1)}-${two(started.getDate())}`;
-      const time = `${two(started.getHours())}:${two(started.getMinutes())}`;
+      const start = `${dateOf(started)} ${two(started.getHours())}:${two(started.getMinutes())}`;
       return session.exercises.flatMap((exercise) =>
         exercise.setLogs.map((log, index) => {
           const load = log.loadKg === null ? null : rounded(kgToDisplay(log.loadKg, unit), 2);
           const column = LOAD_COLUMN[exercise.loadType];
           return [
-            date,
-            time,
+            dateOf(new Date(log.recordedAt)),
+            start,
             session.title,
             session.workoutTemplateId === null ? null : session.title,
             exercise.exerciseName ?? exercise.exerciseId,

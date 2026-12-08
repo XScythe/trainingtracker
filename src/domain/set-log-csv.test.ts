@@ -1,18 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { setLogsCsv, type CsvSession } from "./set-log-csv";
-import type { SetLogInput } from "./set-log";
+import { SET_TYPES } from "./set-log";
+import type { LoadType } from "./exercise-enrichment";
 
 /** A local time, so the dates read the same in every time zone. */
 const at = (day: number, hour: number, minute: number) => new Date(2026, 2, day, hour, minute).getTime();
 
-const set = (changes: Partial<SetLogInput>): SetLogInput => ({
+type Logged = CsvSession["exercises"][number]["setLogs"][number];
+
+const set = (changes: Partial<Logged>): Logged => ({
   setType: "working",
   measure: "reps",
   amount: 8,
   loadKg: null,
   rir: null,
   side: null,
+  recordedAt: at(2, 18, 10),
   ...changes,
+});
+
+/** The Session with every Set Log recorded a few minutes after it started, so on the same day. */
+const performed = (session: CsvSession): CsvSession => ({
+  ...session,
+  exercises: session.exercises.map((exercise) => ({
+    ...exercise,
+    setLogs: exercise.setLogs.map((log) => ({ ...log, recordedAt: session.startedAt + 5 * 60_000 })),
+  })),
 });
 
 const upper: CsvSession = {
@@ -50,12 +63,12 @@ describe("setLogsCsv", () => {
   it("writes unilateral, bodyweight and time-held Set Logs, one row each", () => {
     expect(lines(setLogsCsv([upper], "kg"))).toEqual([
       HEADER,
-      "2026-03-02,18:05,Upper A,Upper A,Split Squat,1,working,external,left,22.5,,,8,,,2",
-      "2026-03-02,18:05,Upper A,Upper A,Split Squat,2,working,external,right,21.25,,,7,,,0",
-      "2026-03-02,18:05,Upper A,Upper A,Dip,1,warm-up,bodyweight,,,,,5,,,",
-      "2026-03-02,18:05,Upper A,Upper A,Dip,2,working,bodyweight,,,10,,6,,,",
-      "2026-03-02,18:05,Upper A,Upper A,Plank,1,working,time,,,,,,45,,",
-      "2026-03-02,18:05,Upper A,Upper A,Plank,2,failure,time,,10,,,,30,,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Split Squat,1,working,external,left,22.5,,,8,,,2",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Split Squat,2,working,external,right,21.25,,,7,,,0",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Dip,1,warm-up,bodyweight,,,,,5,,,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Dip,2,working,bodyweight,,,10,,6,,,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Plank,1,working,time,,,,,,45,,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Plank,2,failure,time,,10,,,,30,,",
       "",
     ]);
   });
@@ -74,17 +87,17 @@ describe("setLogsCsv", () => {
         { exerciseId: "sled", exerciseName: "Sled", loadType: "distance", setLogs: [set({ measure: "km", amount: 1.609344 })] },
       ],
     };
-    expect(lines(setLogsCsv([freestyle], "lb"))).toEqual([
+    expect(lines(setLogsCsv([performed(freestyle)], "lb"))).toEqual([
       "Date,Session start,Session,Workout Template,Exercise,Set,Set Type,Load Type,Side,Load (lb),Added load (lb),Assistance (lb),Reps,Seconds,Distance (mi),RIR",
-      "2026-03-03,07:00,Freestyle,,Bench,1,working,external,,100,,,8,,,",
-      "2026-03-03,07:00,Freestyle,,Pull-up,1,working,assisted,,,,25,8,,,",
-      "2026-03-03,07:00,Freestyle,,Sled,1,working,distance,,,,,,,1,",
+      "2026-03-03,2026-03-03 07:00,Freestyle,,Bench,1,working,external,,100,,,8,,,",
+      "2026-03-03,2026-03-03 07:00,Freestyle,,Pull-up,1,working,assisted,,,,25,8,,,",
+      "2026-03-03,2026-03-03 07:00,Freestyle,,Sled,1,working,distance,,,,,,,1,",
       "",
     ]);
   });
 
   it("writes Sessions oldest first, whatever order they come in", () => {
-    const earlier: CsvSession = { ...upper, startedAt: at(1, 9, 30) };
+    const earlier = performed({ ...upper, startedAt: at(1, 9, 30) });
     const dates = lines(setLogsCsv([upper, earlier], "kg"))
       .slice(1, -1)
       .map((line) => line.slice(0, 10));
@@ -106,9 +119,9 @@ describe("setLogsCsv", () => {
         exercises: [{ exerciseId: "hang", exerciseName: "Hang", loadType: "time", setLogs: [set({ measure: "seconds", amount: 40 })] }],
       },
     ];
-    expect(lines(setLogsCsv(history, "kg")).slice(1, -1)).toEqual([
-      "2026-03-01,09:00,Freestyle,,Hang,1,working,bodyweight,,,5,,9,,,",
-      "2026-03-08,09:00,Freestyle,,Hang,1,working,time,,,,,,40,,",
+    expect(lines(setLogsCsv(history.map(performed), "kg")).slice(1, -1)).toEqual([
+      "2026-03-01,2026-03-01 09:00,Freestyle,,Hang,1,working,bodyweight,,,5,,9,,,",
+      "2026-03-08,2026-03-08 09:00,Freestyle,,Hang,1,working,time,,,,,,40,,",
     ]);
   });
 
@@ -122,14 +135,59 @@ describe("setLogsCsv", () => {
         { exerciseId: "x", exerciseName: "Two\nlines", loadType: "external", setLogs: [set({ loadKg: 0 })] },
       ],
     };
-    expect(setLogsCsv([odd], "kg")).toBe(
+    expect(setLogsCsv([performed(odd)], "kg")).toBe(
       [
         HEADER,
-        '2026-03-04,12:00,"Push, ""heavy""","Push, ""heavy""",gone-1,1,working,external,,0,,,8,,,',
-        '2026-03-04,12:00,"Push, ""heavy""","Push, ""heavy""","Two\nlines",1,working,external,,0,,,8,,,',
+        '2026-03-04,2026-03-04 12:00,"Push, ""heavy""","Push, ""heavy""",gone-1,1,working,external,,0,,,8,,,',
+        '2026-03-04,2026-03-04 12:00,"Push, ""heavy""","Push, ""heavy""","Two\nlines",1,working,external,,0,,,8,,,',
         "",
       ].join("\r\n"),
     );
+  });
+
+  /** The first two columns of each row: the Set Log's date and its Session's start. */
+  const dates = (startedAt: number, recorded: number[], loadType: LoadType, unit: "kg" | "lb", setType: Logged["setType"] = "working") =>
+    lines(
+      setLogsCsv(
+        [
+          {
+            title: "Freestyle",
+            workoutTemplateId: null,
+            startedAt,
+            exercises: [
+              { exerciseId: "x", exerciseName: "X", loadType, setLogs: recorded.map((recordedAt) => set({ recordedAt, setType })) },
+            ],
+          },
+        ],
+        unit,
+      ),
+    )
+      .slice(1, -1)
+      .map((line) => line.split(",").slice(0, 2));
+
+  const loadTypes: LoadType[] = ["external", "bodyweight", "assisted", "time", "distance"];
+  it.each(loadTypes.flatMap((loadType) => (["kg", "lb"] as const).map((unit) => [loadType, unit] as const)))(
+    "dates each %s Set Log in %s by when it was recorded, with the Session's start beside it",
+    (loadType, unit) => {
+      expect(dates(at(2, 23, 30), [at(2, 23, 55), at(3, 0, 5)], loadType, unit)).toEqual([
+        ["2026-03-02", "2026-03-02 23:30"],
+        ["2026-03-03", "2026-03-02 23:30"],
+      ]);
+    },
+  );
+
+  it.each(SET_TYPES)("dates a %s set by when it was recorded", (setType) => {
+    expect(dates(at(2, 23, 30), [at(3, 0, 5)], "external", "kg", setType)).toEqual([["2026-03-03", "2026-03-02 23:30"]]);
+  });
+
+  it.each([
+    ["on the stroke of midnight", at(2, 23, 59), at(3, 0, 0), "2026-03-03", "2026-03-02 23:59"],
+    ["in the next month", at(31, 23, 50), new Date(2026, 3, 1, 0, 10).getTime(), "2026-04-01", "2026-03-31 23:50"],
+    ["in the next year", new Date(2025, 11, 31, 23, 50).getTime(), new Date(2026, 0, 1, 0, 10).getTime(), "2026-01-01", "2025-12-31 23:50"],
+    ["days later, in a Session left unfinished", at(2, 18, 0), at(9, 7, 30), "2026-03-09", "2026-03-02 18:00"],
+    ["after the phone's clock went back", at(2, 0, 5), at(1, 23, 55), "2026-03-01", "2026-03-02 00:05"],
+  ])("dates a set recorded %s by when it was recorded", (_when, startedAt, recordedAt, date, start) => {
+    expect(dates(startedAt, [recordedAt], "external", "kg")).toEqual([[date, start]]);
   });
 
   it("is only the header without any Set Log", () => {

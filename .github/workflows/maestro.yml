@@ -25,6 +25,7 @@ on:
       - "app.json"
       - "app.config.*"
       - "plugins/**"
+      - "modules/**"
       - "babel.config.js"
       - "metro.config.js"
       - "package.json"

@@ -1,5 +1,5 @@
 import { File, FileMode } from "expo-file-system";
-import { ResultCode, startActivityAsync } from "expo-intent-launcher";
+import { createDocument } from "../../modules/create-document";
 import type { PhotoFiles } from "../data/backup";
 import { exercisePhotoFolder } from "./exercisePhoto";
 
@@ -8,14 +8,10 @@ import { exercisePhotoFolder } from "./exercisePhoto";
  * can go to the phone or to Drive; false when they back out. The folder picker would not do: Drive offers no folders.
  */
 export async function saveToChosenFile(suggestedName: string, mimeType: string, text: string): Promise<boolean> {
-  const { resultCode, data } = await startActivityAsync("android.intent.action.CREATE_DOCUMENT", {
-    category: "android.intent.category.OPENABLE",
-    type: mimeType,
-    extra: { "android.intent.extra.TITLE": suggestedName },
-  });
-  if (resultCode !== ResultCode.Success || !data) return false;
+  const uri = await createDocument(suggestedName, mimeType);
+  if (uri === null) return false;
   // Truncated, so choosing an existing, longer file leaves nothing of it behind.
-  const handle = new File(data).open(FileMode.Truncate);
+  const handle = new File(uri).open(FileMode.Truncate);
   try {
     await handle.writeBytes(new TextEncoder().encode(text));
   } finally {
@@ -41,5 +37,9 @@ export const devicePhotoFiles: PhotoFiles = {
     const file = new File(folder, fileName);
     await file.write(base64, { encoding: "base64" });
     return file.uri;
+  },
+  remove(fileName) {
+    const file = new File(exercisePhotoFolder(), fileName);
+    if (file.exists) file.delete();
   },
 };
