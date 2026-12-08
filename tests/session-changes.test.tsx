@@ -6,7 +6,7 @@ import SwapSessionExerciseRoute from "../app/sessions/[id]/swap";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { sql } from "drizzle-orm";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
-import { migrateToLatest, openTestDatabase } from "../src/data/testing";
+import { migrateToLatest, openTestDatabase, seedAtOldVersion } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 
@@ -254,7 +254,7 @@ describe("the template option follows the Exercise Slot that can still be update
       goalProfile: "Hypertrophy",
     });
     const template = before.addWorkoutTemplate(program.id, "Upper A");
-    before.addExerciseSlot(template.id, "Bench_Press");
+    seedAtOldVersion(db, () => before.addExerciseSlot(template.id, "Bench_Press"));
     const prescription = JSON.stringify({
       sets: 3,
       measure: "reps",
