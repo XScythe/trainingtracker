@@ -9,6 +9,7 @@ import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { Screen } from "../src/components/ui/Screen";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
 import { typeWithKeyboardOpen } from "./support/keyboard";
 
@@ -66,6 +67,18 @@ describe("NumberDisplay", () => {
     await render(<NumberDisplay label="Load" value="100" unit="kg" />);
     expect(screen.getByLabelText("Load 100 kg")).toHaveTextContent(/Load.*100.*kg/);
     expect(screen.getByText("100")).toHaveStyle({ fontVariant: ["tabular-nums"] });
+  });
+
+  it("is typed straight into, named by its label and what it is for", async () => {
+    function Held() {
+      const [value, setValue] = useState("8");
+      return <NumberDisplay label="Reps" name="Bench Press" value={value} onChangeText={setValue} />;
+    }
+    await render(<Held />);
+    const input = screen.getByLabelText("Reps Bench Press");
+    await fireEvent.changeText(input, "12");
+    expect(input).toHaveDisplayValue("12");
+    expect(input).toHaveStyle({ minHeight: 48, fontVariant: ["tabular-nums"] });
   });
 
   it("reads without a unit", async () => {
@@ -174,6 +187,17 @@ describe("SectionHeader", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
+
+  it("is title size as a screen's title, heading size for a section or card", async () => {
+    await render(
+      <>
+        <SectionHeader variant="title" title="Upper A" />
+        <SectionHeader title="Cardio Logs" />
+      </>,
+    );
+    expect(screen.getByText("Upper A").props.className).toContain("text-title");
+    expect(screen.getByText("Cardio Logs").props.className).toContain("text-heading");
+  });
 });
 
 describe("EmptyState", () => {
@@ -191,5 +215,31 @@ describe("EmptyState", () => {
     expect(screen.getByText("Create one to get started.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "New Program" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SwitchRow", () => {
+  it("turns on and off under its label", async () => {
+    const onValueChange = jest.fn();
+    await render(<SwitchRow label="Also update the Workout Template" value={false} onValueChange={onValueChange} />);
+    await fireEvent.press(screen.getByRole("switch", { name: "Also update the Workout Template" }));
+    expect(onValueChange).toHaveBeenCalledWith(true);
+  });
+
+  it("is switched by pressing anywhere on its row, a full touch target", async () => {
+    const onValueChange = jest.fn();
+    await render(<SwitchRow label="Show Excluded Exercises" value onValueChange={onValueChange} />);
+    const row = screen.getByRole("switch", { name: "Show Excluded Exercises" });
+    expect(row).toBeChecked();
+    expect(row).toHaveStyle({ minHeight: 48 });
+    await fireEvent.press(screen.getByText("Show Excluded Exercises"));
+    expect(onValueChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("ListRow named by more than it shows", () => {
+  it("takes the name it is given", async () => {
+    await render(<ListRow testID="row" title="Fly" accessibilityLabel="Swap to Fly" onPress={() => {}} />);
+    expect(screen.getByRole("button", { name: "Swap to Fly" })).toHaveTextContent(/Fly/);
   });
 });

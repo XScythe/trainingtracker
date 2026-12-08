@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { SIDES, type SetType, type Side } from "./set-log";
+import { expectedExercise, type SequencedExercise } from "./set-sequence";
+
+/** An Exercise of a Session with a Set Prescription of `sets`; `sets: null` for one added freestyle. */
+const exercise = (
+  id: string,
+  { sets = 3, superset = null, unilateral = false }: { sets?: number | null; superset?: string | null; unilateral?: boolean } = {},
+): SequencedExercise => ({ id, supersetId: superset, unilateral, prescription: sets === null ? null : { sets }, setLogs: [] });
+
+/** Records sets in the order given, e.g. "A", "A:warm-up", "A:left", on a clock that moves on with each. */
+const after = (exercises: SequencedExercise[], ...logged: string[]): SequencedExercise[] =>
+  logged.reduce((all, entry, at) => {
+    const [id, ...marks] = entry.split(":");
+    const side: Side | null = SIDES.find((s) => marks.includes(s)) ?? null;
+    const setType = (marks.find((m) => m !== "left" && m !== "right") ?? "working") as SetType;
+    return all.map((e) => (e.id === id ? { ...e, setLogs: [...e.setLogs, { setType, side, recordedAt: at }] } : e));
+  }, exercises);
+
+const next = (exercises: SequencedExercise[]) => expectedExercise(exercises)?.id ?? null;
+/** What is expected before each set, when every set is recorded where it is expected. */
+const walk = (exercises: SequencedExercise[], sideOf: (id: string, done: number) => string = (id) => id) => {
+  const logged: string[] = [];
+  const order: string[] = [];
+  for (let id = next(exercises); id !== null && order.length < 50; id = next(after(exercises, ...logged))) {
+    logged.push(sideOf(id, order.filter((o) => o === id).length));
+    order.push(id);
+  }
+  return order.join("");
+};
+
+describe("the Exercise the next set of a Session is expected on", () => {
+  it("runs a single Exercise's Set Prescription, then the next Exercise's, then expects nothing", () => {
+    expect(walk([exercise("A"), exercise("B", { sets: 2 })])).toBe("AAABB");
+  });
+
+  it("goes round a Superset's members, from the last back to the first", () => {
+    expect(
+      walk([exercise("A", { superset: "s" }), exercise("B", { superset: "s" }), exercise("C", { superset: "s" }), exercise("D")]),
+    ).toBe("ABCABCABCDDD");
+  });
+
+  it("goes on with the members that have sets left when the prescriptions differ", () => {
+    expect(walk([exercise("A", { superset: "s", sets: 4 }), exercise("B", { superset: "s", sets: 2 })])).toBe("ABABAA");
+  });
+
+  it("does both sides of a unilateral Exercise's set before moving on, alone and in a Superset", () => {
+    const sides = (id: string, done: number) => (id === "A" ? `A:${done % 2 === 0 ? "left" : "right"}` : id);
+    expect(walk([exercise("A", { sets: 2, unilateral: true }), exercise("B", { sets: 1 })], sides)).toBe("AAAAB");
+    expect(walk([exercise("A", { sets: 2, superset: "s", unilateral: true }), exercise("B", { sets: 2, superset: "s" })], sides)).toBe(
+      "AABAAB",
+    );
+  });
+
+  it("carries on a partly done Superset where it stopped", () => {
+    const superset = [exercise("A", { superset: "s" }), exercise("B", { superset: "s" })];
+    expect(next(after(superset, "A"))).toBe("B");
+    expect(next(after(superset, "A", "B", "A"))).toBe("B");
+    expect(next(after(superset, "A", "B"))).toBe("A");
+    expect(next(after(superset, "B"))).toBe("A");
+  });
+
+  it("keeps a Superset alternating after a member is swapped in with none of its sets done", () => {
+    // B has done two rounds; C has just taken the other member's place.
+    const [c, b] = [exercise("C", { superset: "s" }), exercise("B", { superset: "s" })];
+    const swapped = after([c, b], "B", "B");
+    expect(next(swapped)).toBe("C");
+    expect(next(after([c, b], "B", "B", "C"))).toBe("B");
+    expect(next(after([c, b], "B", "B", "C", "B"))).toBe("C");
+  });
+
+  it("goes round from the last Hard Set, whatever warm-up was logged since", () => {
+    const superset = [
+      exercise("A", { superset: "s", unilateral: true }),
+      exercise("B", { superset: "s" }),
+      exercise("C", { superset: "s" }),
+    ];
+    expect(next(after(superset, "A:left", "A:right", "B", "A:warm-up:left"))).toBe("C");
+    expect(next(after(superset, "A:left", "C:warm-up"))).toBe("A");
+  });
+
+  it("stays with an Exercise started out of order until it is done, then goes back to the first left", () => {
+    const three = [exercise("A"), exercise("B", { sets: 2 }), exercise("C")];
+    expect(next(after(three, "B"))).toBe("B");
+    expect(next(after(three, "B", "B"))).toBe("A");
+    expect(next(after(three, "A", "C"))).toBe("C");
+  });
+
+  it("does not move on for an extra set on a finished Exercise", () => {
+    const two = [exercise("A", { sets: 1 }), exercise("B"), exercise("C")];
+    expect(next(after(two, "A", "B", "A"))).toBe("B");
+  });
+
+  it("counts Hard Sets only: warm-ups do not use up a prescription or a Superset round", () => {
+    expect(next(after([exercise("A", { sets: 1 }), exercise("B")], "A:warm-up", "A:warm-up"))).toBe("A");
+    expect(next(after([exercise("A", { sets: 1 }), exercise("B")], "B:warm-up"))).toBe("B");
+    expect(next(after([exercise("A", { superset: "s" }), exercise("B", { superset: "s" })], "B:warm-up"))).toBe("A");
+    expect(next(after([exercise("A", { sets: 1 }), exercise("B")], "A:drop"))).toBe("B");
+    expect(next(after([exercise("A", { sets: 1 }), exercise("B")], "A:failure"))).toBe("B");
+  });
+
+  it("counts a unilateral Exercise's Set Logs from before sides were recorded as a set each", () => {
+    expect(next(after([exercise("A", { sets: 2, unilateral: true }), exercise("B")], "A", "A"))).toBe("B");
+  });
+
+  it("stays on an Exercise added freestyle, which has no number of sets to finish", () => {
+    expect(next(after([exercise("A", { sets: null }), exercise("B", { sets: null })], "B", "B"))).toBe("B");
+  });
+
+  it("expects nothing when there is no Exercise, or every prescription is done", () => {
+    expect(next([])).toBeNull();
+    expect(next(after([exercise("A", { sets: 1 })], "A"))).toBeNull();
+  });
+});

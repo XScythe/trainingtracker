@@ -33,7 +33,7 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 
 Every pair meets WCAG AA: 4.5:1 for body text, 3:1 for large text. `src/theme/theme.test.ts` reads this table and computes each ratio, so a new pair goes here first. "large" means `heading` size and up in the display font.
 
-A disabled control gets no exception: its body text and its read-only values are `text-muted`, never `text-subtle`. `bg` on `text-muted` is a disabled, selected Chip; `bg` on `info` is the selected choice of a screen not yet restyled.
+A disabled control gets no exception: its body text and its read-only values are `text-muted`, never `text-subtle`. `bg` on `text-muted` is a disabled, selected Chip.
 
 `tests/ui-contrast.test.tsx` renders each state of each primitive against this table, and `src/theme/screen-contrast.test.ts` reads the classes of each state of the screens and other components, taking a background from the same file only. Neither measures the momentary dimming of a pressed control, the platform's own color for text that names none, or what a color prop draws (icons, a placeholder outside the primitives).
 
@@ -47,7 +47,7 @@ A disabled control gets no exception: its body text and its read-only values are
 | `warning`     | `bg`, `surface`, `surface-raised` | any   |
 | `info`        | `bg`, `surface`, `surface-raised` | any   |
 | `on-accent`   | `accent`                          | any   |
-| `bg`          | `text`, `text-muted`, `info`      | any   |
+| `bg`          | `text`, `text-muted`              | any   |
 
 ## Type
 
@@ -59,25 +59,25 @@ Barlow Condensed (bold, tabular figures) for numbers and titles; Inter for body 
 | `font-body`    | Inter Regular         |
 | `font-strong`  | Inter Semi Bold       |
 
-| Size           | dp  | Use                             |
-| -------------- | --- | ------------------------------- |
-| `text-display` | 56  | Load and reps in a live Session |
-| `text-title`   | 28  | Screen titles, key numbers      |
-| `text-heading` | 20  | Section and card headings       |
-| `text-body`    | 16  | Everything read                 |
-| `text-caption` | 13  | Labels and metadata             |
+| Size           | dp  | Use                                                       |
+| -------------- | --- | --------------------------------------------------------- |
+| `text-display` | 56  | Load, reps and the Rest Timer countdown in a live Session |
+| `text-title`   | 28  | Screen titles, key numbers                                |
+| `text-heading` | 20  | Section and card headings                                 |
+| `text-body`    | 16  | Everything read                                           |
+| `text-caption` | 13  | Labels and metadata                                       |
 
 ## Layout
 
 - 4-point spacing grid: Tailwind's spacing scale, where `1` is 4 dp (`metro.config.js` sets a 16 dp rem).
 - Cards: 12 radius (`rounded-card`) on `surface`.
 - Pills are fully rounded (`rounded-full`).
-- Touch targets are at least 48 dp (`TOUCH_TARGET`).
-- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`.
+- Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (logging a set, the Rest Timer's controls) at least 56 dp (`LARGE_TOUCH_TARGET`, `Button size="large"`).
+- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the Rest Timer's countdown, the Exercise the next set is logged on, the Rest Timer's controls and the log-set button. The controls are one row of equal shares that never wraps, with nothing but the log-set button below it, so both stay in the bottom third of a short screen.
 
 ## Feedback
 
-A light haptic impact (`expo-haptics`) on primary actions, such as logging a set. `Button variant="primary"` does it; don't call haptics from screens. No decorative animation.
+A light haptic impact (`expo-haptics`) on primary actions and on whatever logs sets, such as inserting warm-ups. `Button variant="primary"` does it, and `haptic` asks it of another Button; don't call haptics from screens. No decorative animation.
 
 ## Icons
 
@@ -113,7 +113,7 @@ Groups what belongs together on `surface`, with the 12 radius.
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A".
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 56 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 56 dp holds. `haptic` is for a secondary action that logs sets (see Feedback).
 
 ```tsx
 // Do
@@ -126,11 +126,12 @@ An action with a visible label. `variant="primary"` (the default is `secondary`)
 
 ### NumberDisplay
 
-A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for load and reps in a live Session, `size="title"` for summaries; `highlight` paints it `accent` for a Personal Record or progress.
+A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for load and reps in a live Session, `size="title"` for summaries; `highlight` paints it `accent` for a Personal Record or progress. With `onChangeText` the number is typed straight into, as a set's load and reps are; `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
 
 ```tsx
 // Do
 <NumberDisplay label="Load" value="100" unit="kg" />
+<NumberDisplay label="Reps" name={exercise.name} value={reps} onChangeText={setReps} />
 
 // Don't: highlight an ordinary number, or set a number in body text.
 <NumberDisplay label="Load" value="100" highlight />
@@ -156,13 +157,13 @@ A number with − and + steppers, for load, reps and other bounded values. Value
 // Do: the step the Gym Profile can actually load.
 <NumberField label="Load (kg)" value={loadKg} onChange={setLoadKg} min={0} max={500} step={2.5} />
 
-// Don't: a TextField with a numeric keyboard for a stepped value.
+// Don't: a TextField with a numeric keyboard for a number.
 <TextField label="Reps" keyboardType="number-pad" value={reps} onChangeText={setReps} />
 ```
 
 ### ListRow
 
-One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button.
+One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat".
 
 ```tsx
 // Do
@@ -188,14 +189,27 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 ### SectionHeader
 
-The heading of a section of a screen or card, with an optional action beside it.
+The heading of a section of a screen or card, with an optional action beside it; `testID` marks the title. `variant="title"` (`text-title`) is for the title of a screen or sheet; the default is `text-heading`.
 
 ```tsx
 // Do
+<SectionHeader variant="title" title={session.title} />
 <SectionHeader title="Workout Templates" action={<Button label="Add" onPress={add} />} />
 
 // Don't: a bold body Text as a heading.
 <Text className="font-strong text-body">Workout Templates</Text>
+```
+
+### SwitchRow
+
+A setting that is on or off: its label and a switch, on in `text-muted`, never `accent`. The whole row is the switch, at least 48 dp high. `accessibilityLabel` names it when the label says more.
+
+```tsx
+// Do
+<SwitchRow label="Show Excluded Exercises" value={excluded} onValueChange={setExcluded} />
+
+// Don't: a bare Switch beside a hand-styled Text.
+<Switch value={excluded} onValueChange={setExcluded} />
 ```
 
 ### EmptyState

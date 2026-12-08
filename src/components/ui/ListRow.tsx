@@ -1,13 +1,19 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, type GestureResponderEvent } from "react-native";
 import { colors, TOUCH_TARGET } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
-/** One item of a list; with `onPress` the whole row is the button. `name` completes its accessible name. */
+/**
+ * One item of a list; with `onPress` the whole row is the button. `name` completes its accessible name and
+ * `accessibilityLabel` replaces it. `role="link"` is for navigation, where a `Link asChild` around the row gives it its press.
+ */
 export function ListRow({
   title,
   subtitle,
   name,
+  accessibilityLabel,
+  role = "button",
+  testID,
   icon,
   trailing,
   disabled = false,
@@ -16,10 +22,13 @@ export function ListRow({
   title: string;
   subtitle?: string;
   name?: string;
+  accessibilityLabel?: string;
+  role?: "button" | "link";
+  testID?: string;
   icon?: IconName;
   trailing?: ReactNode;
   disabled?: boolean;
-  onPress?: () => void;
+  onPress?: (event: GestureResponderEvent) => void;
 }) {
   const row = "flex-row items-center gap-3 py-2";
   const content = (
@@ -32,18 +41,19 @@ export function ListRow({
       {trailing}
     </>
   );
-  if (!onPress) {
+  if (!onPress && role !== "link") {
     return (
-      <View style={{ minHeight: TOUCH_TARGET }} className={row}>
+      <View testID={testID} style={{ minHeight: TOUCH_TARGET }} className={row}>
         {content}
       </View>
     );
   }
   return (
     <Pressable
-      accessibilityRole="button"
+      testID={testID}
+      accessibilityRole={role}
       // Set, so that the icons' glyphs never become part of the name.
-      accessibilityLabel={name ? `${title} ${name}` : title}
+      accessibilityLabel={accessibilityLabel ?? (name ? `${title} ${name}` : title)}
       accessibilityHint={subtitle}
       accessibilityState={{ disabled }}
       disabled={disabled}

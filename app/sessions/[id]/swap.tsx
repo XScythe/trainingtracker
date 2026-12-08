@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text } from "react-native";
 import { useAppData } from "../../../src/components/AppDataProvider";
 import { SwapExerciseScreen } from "../../../src/components/SwapExerciseScreen";
+import { EmptyState } from "../../../src/components/ui/EmptyState";
+import { Screen } from "../../../src/components/ui/Screen";
 
 /** @public Consumed by expo-router. Picks an Alternative to swap a Session Exercise for. */
 export default function SwapSessionExerciseRoute() {
@@ -9,7 +10,12 @@ export default function SwapSessionExerciseRoute() {
   const api = useAppData();
   const router = useRouter();
   const exercise = api.getSession(id)?.exercises.find((e) => e.id === sessionExerciseId);
-  if (!exercise || exercise.status !== "active") return <Text className="p-6">Exercise not found.</Text>;
+  if (!exercise || exercise.status !== "active")
+    return (
+      <Screen>
+        <EmptyState title="Exercise not found." />
+      </Screen>
+    );
   return (
     <SwapExerciseScreen
       exercise={exercise}

@@ -11,6 +11,7 @@ import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { NumberField } from "../src/components/ui/NumberField";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
 import { renderedText, textProblems } from "./support/rendered-text";
 
@@ -49,13 +50,27 @@ const STATES: Record<string, [string, ReactElement][]> = {
     `value ${value} of 0 to 10`,
     <NumberField key="n" value={value} min={0} max={10} label="Reps" onChange={none} />,
   ]),
-  NumberDisplay: (["display", "title"] as const).flatMap((size) =>
-    BOTH.map((highlight): [string, ReactElement] => [
-      `${size}, highlight ${highlight}`,
-      <NumberDisplay key="d" size={size} highlight={highlight} label="Load" value="100" unit="kg" />,
-    ]),
-  ),
-  SectionHeader: [["heading", <SectionHeader key="s" title="Next Up" />]],
+  NumberDisplay: (["display", "title"] as const)
+    .flatMap((size) =>
+      BOTH.map((highlight): [string, ReactElement] => [
+        `${size}, highlight ${highlight}`,
+        <NumberDisplay key="d" size={size} highlight={highlight} label="Load" value="100" unit="kg" />,
+      ]),
+    )
+    .concat(
+      (["display", "title"] as const).map((size): [string, ReactElement] => [
+        `${size}, typed into`,
+        <NumberDisplay key="d" size={size} label="Load (kg)" value="100" onChangeText={none} />,
+      ]),
+    ),
+  SwitchRow: BOTH.map((value): [string, ReactElement] => [
+    `on ${value}`,
+    <SwitchRow key="w" value={value} label="Also update the Workout Template" onValueChange={none} />,
+  ]),
+  SectionHeader: [
+    ["heading", <SectionHeader key="s" title="Next Up" />],
+    ["title", <SectionHeader key="s" variant="title" title="Upper A" />],
+  ],
   EmptyState: [["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />]],
 };
 

@@ -34,6 +34,16 @@ describe("Button", () => {
     expect(screen.getByRole("button", { name: "Save" })).toHaveStyle({ minHeight: 48 });
   });
 
+  it("is at least 56 dp when large", async () => {
+    await render(<Button size="large" label="Skip rest" onPress={() => {}} />);
+    expect(screen.getByRole("button", { name: "Skip rest" })).toHaveStyle({ minHeight: 56 });
+  });
+
+  it("can be named by more than it shows", async () => {
+    await render(<Button label="+15 s" accessibilityLabel="Add 15 seconds" onPress={() => {}} />);
+    expect(screen.getByRole("button", { name: "Add 15 seconds" })).toHaveTextContent("+15 s");
+  });
+
   it("gives a light haptic impact on a primary action", async () => {
     await render(<Button variant="primary" label="Record set" onPress={() => {}} />);
     await fireEvent.press(screen.getByRole("button", { name: "Record set" }));
@@ -43,6 +53,18 @@ describe("Button", () => {
   it.each(["secondary", "danger"] as const)("gives no haptic as a %s button", async (variant) => {
     await render(<Button variant={variant} label="Keep" onPress={() => {}} />);
     await fireEvent.press(screen.getByRole("button", { name: "Keep" }));
+    expect(Haptics.impactAsync).not.toHaveBeenCalled();
+  });
+
+  it.each(["primary", "secondary", "danger"] as const)("gives one light impact as a %s button asked for a haptic", async (variant) => {
+    await render(<Button haptic variant={variant} label="Insert warm-ups" onPress={() => {}} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Insert warm-ups" }));
+    expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([["light"]]);
+  });
+
+  it("gives no haptic while disabled, though asked for one", async () => {
+    await render(<Button haptic label="Insert warm-ups" disabled onPress={() => {}} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Insert warm-ups" }));
     expect(Haptics.impactAsync).not.toHaveBeenCalled();
   });
 
