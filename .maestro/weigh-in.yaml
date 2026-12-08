@@ -2,6 +2,8 @@ appId: app.trainingtracker
 ---
 # Record a Weigh-in from Home in two taps (open, then save), and see it on the chart.
 - runFlow: subflows/start.yaml
+- scrollUntilVisible:
+    element: "Record Weigh-in"
 - tapOn: "Record Weigh-in"
 - extendedWaitUntil:
     visible: "Weight \\(kg\\)"
