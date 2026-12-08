@@ -27,6 +27,30 @@ describe("raw table or schema read, as in #83, #86, #89 and #91", () => {
     ["sqlite_schema", "const tables = names(sqlite_schema);"],
     ["sqlite_master as an identifier", "const rows = await db.select().from(sqlite_master);"],
   ];
+  // The shapes the first version of this guard left to review: the value is followed to where it came from.
+  const indirect: [string, string][] = [
+    ["a select whose from is on another statement", "const q = db.select();\nconst rows = await q.from(t);"],
+    ["a select held through two locals", "const q = db.selectDistinct();\nconst again = q;\nawait again.from(t);"],
+    ["a relational findMany", "expect(await db.query.sessions.findMany()).toEqual([]);"],
+    ["a relational findFirst", "const row = await tx.query.sessions.findFirst({ where });"],
+    ["a relational table held in a local", "const table = db.query.sessions;\nawait table.findMany();"],
+    ["a row count", "expect(await db.$count(sessions)).toBe(0);"],
+    ["a prepared SELECT", "const rows = db.$client.prepare('SELECT * FROM cardio_logs').all();"],
+    [
+      "a prepared statement read later",
+      "const statement = sqlite.prepareSync(`SELECT id FROM t WHERE id = ${id}`);\nstatement.executeSync();",
+    ],
+    ["a driver query", "const rows = sqlite.query('select id from t').all();"],
+    ["a driver exec of a WITH query", "sqlite.exec('WITH s AS (SELECT 1) SELECT * FROM s');"],
+    ["a read PRAGMA", "const columns = sqlite.prepare('PRAGMA table_info(sessions)').all();"],
+    ["SQL held in a local", "const q = sql`SELECT * FROM t`;\nexpect(db.all(q)).toEqual([]);"],
+    ["a driver string held in a local", "const q = 'SELECT id FROM t';\nsqlite.getAllSync(q);"],
+  ];
+  test.each(indirect)("flags %s", (_, source) => {
+    expect(problemsIn(dataTest, source)).toHaveLength(1);
+    expect(problemsIn(screenTest, source)).toHaveLength(1);
+  });
+
   test.each(reads)("flags %s in a data test and in a screen test", (_, source) => {
     expect(problemsIn(dataTest, source).length).toBeGreaterThan(0);
     expect(problemsIn(screenTest, source).length).toBeGreaterThan(0);
@@ -67,6 +91,14 @@ describe("raw table or schema read, as in #83, #86, #89 and #91", () => {
     ["Map get with a string key", "const v = cache.get('SELECT id FROM t');"],
     ["values on an object", "const v = Object.values(sql);"],
     ["query on a search helper", "const hit = index.query(text);"],
+    ["a write PRAGMA", "sqlite.exec('PRAGMA foreign_keys = ON');"],
+    ["a seeding exec", "sqlite.exec(\"INSERT INTO t (a) VALUES ('x')\");"],
+    ["a prepared insert", "sqlite.prepare('INSERT INTO t (a) VALUES (?)').run('x');"],
+    ["a regex exec", "const m = /with (\\d+)/.exec('with 2 plates');"],
+    ["prepare on something that is not a database", "await first.prepare(context);"],
+    ["findFirst on something that is not a relational query", "const hit = list.findFirst(predicate);"],
+    ["from on something that is not a select", "const q = Array.from(ids);\nconst r = Buffer.from(q);"],
+    ["a parameter that shadows a query's name", "const q = db.select();\nconst f = (q: Dates) => q.from(today);"],
   ];
   test.each(notDatabases)("does not flag %s", (_, source) => {
     expect(problemsIn(dataTest, source)).toEqual([]);
@@ -174,6 +206,71 @@ describe("workflow step trail, as in #90", () => {
   });
   test("a trail that is only passed around, not asserted on, is fine", () => {
     expect(problemsIn(factoryTest, "const steps: string[] = [];", "run({ steps });", "steps.push('a');")).toEqual([]);
+  });
+});
+
+describe("workflow step trail read through the fake runner, as in #90 and #97", () => {
+  // A hand-written stand-in for T3 like the ones in this folder: it records the name of everything the workflow asks for.
+  const fake = [
+    "const registry: unknown[] = [];",
+    "class World {",
+    "  events: Event[] = [];",
+    "  find(name: string) { return this.events.find((e) => e.name === name); }",
+    "  brief(name: string) { const event = this.find(name); return event!.brief; }",
+    "  has = (name: string) => this.events.some((e) => e.name === name);",
+    "  get checks() { return this.events.filter((e) => e.name.startsWith('inventory-check-')); }",
+    "  get mergeQuestion() { return this.events.find((e) => e.kind === 'ask')!.title!; }",
+    "}",
+    "let seen: string[] = [];",
+    "const asked = (w: World) => w.events.filter((e) => e.kind === 'ask');",
+    "const T3Fake = {",
+    "  workflow: (name: string, body: unknown) => { registry.push({ name, body }); },",
+    "  step: (name: string) => { seen.push(name); world.events.push({ kind: 'step', name }); },",
+    "  agent: (name: string, o: { brief: string }) => { world.events.push({ kind: 'agent', name, brief: o.brief }); },",
+    "};",
+    "globalThis.T3 = T3Fake;",
+  ];
+  const inFake = (source: string) => problemsIn("factory/scripts/rework.test.ts", ...fake, source);
+
+  const asserted: [string, string][] = [
+    ["a presence helper", 'expect(w.has("review-2")).toBe(false);'],
+    ["a negated presence helper", 'expect(!w.has("review-2")).toBe(true);'],
+    ["a helper that finds an entry", 'expect(w.find("review-2")).toBeUndefined();'],
+    ["a getter that filters the record", "expect(w.checks).toHaveLength(2);"],
+    ["the record under another name", 'expect(seen).toContain("ready");'],
+    ["a search of the record", 'expect(w.events.some((e) => e.name === "sync-and-deploy")).toBe(true);'],
+    ["the names in order", 'expect(w.events.map((e) => e.name)).toEqual(["a", "b"]);'],
+    ["the names in order, destructured", 'expect(w.events.map(({ name }) => name)).toEqual(["a"]);'],
+    ["the kinds in order", 'expect(w.events.map((e) => e.kind).join()).toBe("agent");'],
+    ["a local", "const checked = seen.some((n) => n.startsWith('x'));\nexpect({ checked }).toEqual({ checked: true });"],
+    ["a local two steps away", "const asks = w.events.filter((e) => e.kind === 'ask');\nconst n = asks.length;\nexpect(n).toBe(1);"],
+    ["an entry's position", "expect(w.events.indexOf(a) < w.events.indexOf(b)).toBe(true);"],
+    ["a function over the record", "expect(asked(w)).toHaveLength(1);"],
+    ["a set of the names", 'expect(new Set(seen).has("ready")).toBe(true);'],
+    ["each entry of a loop", "for (const e of w.events) expect(e.name).not.toBe('merge');"],
+    ["a copy of the record", "expect([...seen]).toEqual([]);"],
+  ];
+  test.each(asserted)("flags %s", (_, source) => {
+    expect(inFake(source)).toHaveLength(1);
+  });
+
+  const outputs: [string, string][] = [
+    ["the brief an agent got", 'expect(w.brief("review-2")).toContain("verify");'],
+    ["a question's title", 'expect(w.mergeQuestion).not.toContain("inventory");'],
+    ["an entry's data", "const asks = asked(w);\nexpect(asks[0].title).toContain('risk unrated');"],
+    ["what each entry carried", "expect(w.events.map((e) => e.brief)).toContain('b');"],
+    ["what a filtered entry carried", "expect(w.checks[0].echoed).toContain('--round 1');"],
+    ["the run's result", "expect(result).toEqual({ merged: 'human' });"],
+    ["the registry of workflows", "expect(registry.some((r) => r.name === 'tt-review')).toBe(true);"],
+    ["a collection method with a callback", "expect(registry.find((r) => r.version === 9)).toBeDefined();"],
+  ];
+  test.each(outputs)("lets %s through", (_, source) => {
+    expect(inFake(source)).toEqual([]);
+  });
+
+  test("a list of names in a test that does not stand in for T3 is not a trail", () => {
+    const files = ["const found: string[] = [];", "const add = (name: string) => found.push(name);", "expect(found).toEqual(['a']);"];
+    expect(problemsIn("factory/scripts/rework.test.ts", ...files)).toEqual([]);
   });
 });
 

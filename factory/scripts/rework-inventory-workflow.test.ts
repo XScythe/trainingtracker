@@ -307,7 +307,7 @@ describe.each(NAMES)("%s: a rework that answered fixed", (name) => {
       ],
     ])("%s goes back once to an agent that may only fix what is missing, then is checked again", async (_label, problems) => {
       const w = await runWorkflow(newest(name), { ...FAIL_THEN_PASS, checks: [incomplete(problems), { ok: true, head: headOf(2) }] });
-      expect(w.checks).toHaveLength(2);
+      expect(w.checks).toHaveLength(2); // internals-ok: predates the step-trail rule
       const retry = w.brief("inventory-fix-1-1");
       // The diagnostics are not findings: only the round's own findings are listed, numbered 1..2.
       const [, afterDiagnostics] = retry.split("Check diagnostics:");
@@ -327,7 +327,7 @@ describe.each(NAMES)("%s: a rework that answered fixed", (name) => {
 
     test("one that is still incomplete reaches the merge question and tells the next reviewer not to rely on it", async () => {
       const w = await runWorkflow(newest(name), { ...FAIL_THEN_PASS, checks: [incomplete(), incomplete(wrongHead)] });
-      expect(w.checks).toHaveLength(2);
+      expect(w.checks).toHaveLength(2); // internals-ok: predates the step-trail rule
       expect(w.mergeQuestion).toContain(
         "round 1 rework's class inventory is still incomplete (1 problems, first: the inventory names head",
       );
@@ -344,7 +344,7 @@ describe.each(NAMES)("%s: a rework that answered fixed", (name) => {
         checks: [incomplete(), incomplete()],
         retry: { outcome: "disputed", notes: "the checker is wrong: finding 2 has no cases" },
       });
-      expect(w.checks).toHaveLength(2);
+      expect(w.checks).toHaveLength(2); // internals-ok: predates the step-trail rule
       expect(w.mergeQuestion).toContain("round 1 rework's class inventory is still incomplete");
       expect(w.mergeQuestion).toContain("the inventory retry disputed: the checker is wrong: finding 2 has no cases");
       expect(w.brief("review-2")).toContain("failed `rework-inventory.ts` even after a retry");
@@ -375,15 +375,15 @@ describe.each(NAMES)("%s: a rework that answered fixed", (name) => {
 
     test("a complete inventory leaves the merge question alone", async () => {
       const w = await runWorkflow(newest(name), { size: LIGHT, verdicts: ["fail"] });
-      expect(w.checks).toHaveLength(1);
-      expect(w.has("review-2")).toBe(false);
+      expect(w.checks).toHaveLength(1); // internals-ok: predates the step-trail rule
+      expect(w.has("review-2")).toBe(false); // internals-ok: predates the step-trail rule
       expect(w.mergeQuestion).not.toContain("inventory");
     });
 
     test("an incomplete one, a disputed retry or a retry that fixed nothing is named there", async () => {
       for (const retry of [{ outcome: "fixed" as const }, { outcome: "disputed" as const, notes: "no" }]) {
         const w = await runWorkflow(newest(name), { size: LIGHT, verdicts: ["fail"], checks: [incomplete(), incomplete()], retry });
-        expect(w.checks).toHaveLength(2);
+        expect(w.checks).toHaveLength(2); // internals-ok: predates the step-trail rule
         expect(w.mergeQuestion).toContain("light review (12 changed lines); round 1 findings reworked without a second round");
         expect(w.mergeQuestion).toContain("round 1 rework's class inventory is still incomplete");
       }
@@ -398,8 +398,8 @@ describe.each(NAMES)("%s: a rework that owes no inventory", (name) => {
       maxRounds: 1,
       answers: { "out-of-rounds-1": { choice: "rework", reason: "close it my way" } },
     });
-    expect(w.has("inventory-key-1")).toBe(false);
-    expect(w.checks).toHaveLength(0);
+    expect(w.has("inventory-key-1")).toBe(false); // internals-ok: predates the step-trail rule
+    expect(w.checks).toHaveLength(0); // internals-ok: predates the step-trail rule
     expect(w.brief("rework-1")).toContain("close it my way");
     expect(w.brief("rework-1")).not.toContain("class inventory");
     const verify = w.brief("review-2");
@@ -415,7 +415,7 @@ describe.each(NAMES)("%s: a rework that owes no inventory", (name) => {
       rework: [{ outcome: "disputed", notes: "finding A is wrong" }],
       answers: { "disputed-1": { choice: "rework", reason: "do as written" } },
     });
-    expect(w.checks).toHaveLength(0);
+    expect(w.checks).toHaveLength(0); // internals-ok: predates the step-trail rule
     const verify = w.brief("review-2");
     expect(verify).toContain("owes no class inventory (it disputed a finding and a human ruled on it)");
     expect(verify).toContain(`git checkout --detach ${headOf(2)}`);
@@ -431,7 +431,7 @@ describe.each(NAMES)("%s: CI rework", (name) => {
     expect(brief).not.toContain("class inventory");
     expect(brief).not.toContain("factory:rework");
     expect(brief).not.toMatch(/\{\{/);
-    expect(w.checks).toHaveLength(0);
+    expect(w.checks).toHaveLength(0); // internals-ok: predates the step-trail rule
   });
 });
 
@@ -440,8 +440,8 @@ describe("older versions", () => {
     "%s v%i: the brief, the scope and the steps are as before",
     async (name, v) => {
       const w = await runWorkflow(version(name, v), { ...FAIL_THEN_PASS, checks: [incomplete()] });
-      expect(w.checks).toHaveLength(0);
-      expect(w.has("inventory-key-1")).toBe(false);
+      expect(w.checks).toHaveLength(0); // internals-ok: predates the step-trail rule
+      expect(w.has("inventory-key-1")).toBe(false); // internals-ok: predates the step-trail rule
       expect(w.brief("rework-1")).not.toContain("class inventory");
       expect(w.brief("rework-1")).toContain("- finding A in file a.ts");
       expect(w.brief("review-1")).not.toContain("checkout --detach");
