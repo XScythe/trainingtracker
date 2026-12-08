@@ -1,0 +1,40 @@
+appId: app.trainingtracker
+---
+# Import the synthetic Lyfta export through the system file picker and see its Sessions in History.
+# The file must be in the phone's Downloads first (CI does this; see README.md):
+#   adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/
+- runFlow: subflows/start.yaml
+- tapOn: "Settings"
+- tapOn: "Import from Lyfta"
+- tapOn: "Choose Lyfta export"
+- extendedWaitUntil:
+    visible: "synthetic-lyfta-export.xlsx|Show roots"
+    timeout: 30000
+# The picker may open on recent files, which need not list one that was pushed: go to Downloads.
+- runFlow:
+    when:
+      notVisible: "synthetic-lyfta-export.xlsx"
+    commands:
+      - tapOn: "Show roots"
+      - tapOn: "Downloads"
+      - extendedWaitUntil:
+          visible: "synthetic-lyfta-export.xlsx"
+          timeout: 15000
+- tapOn: "synthetic-lyfta-export.xlsx"
+- extendedWaitUntil:
+    visible: "Import summary"
+    timeout: 30000
+- assertVisible: "Imported 2"
+- assertVisible: "Skipped as duplicates 0"
+- assertVisible: "Waiting for review 1"
+- takeScreenshot: lyfta-import-summary
+- scrollUntilVisible:
+    element: "View history"
+- tapOn: "View history"
+- extendedWaitUntil:
+    visible:
+      id: "history-session"
+    timeout: 15000
+- assertVisible: "Upper Day.*"
+- assertVisible: "Legs and Cardio.*"
+- takeScreenshot: lyfta-import-history

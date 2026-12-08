@@ -1,4 +1,4 @@
-import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { PlatePair } from "../domain/gym-profile";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
@@ -6,6 +6,7 @@ import type { GoalProfile } from "../domain/program";
 import type { Measure, SetPrescription } from "../domain/set-prescription";
 import type { Intensity } from "../domain/cardio-log";
 import type { Side, SetType } from "../domain/set-log";
+import type { ImportSource } from "../domain/import-source";
 import { sql } from "drizzle-orm";
 
 /** A Session Exercise is still to be performed, was skipped, or was swapped for another Exercise. */
@@ -143,6 +144,11 @@ export const sessions = sqliteTable(
     title: text("title").notNull().default(""),
     /** Epoch milliseconds. */
     startedAt: integer("started_at").notNull(),
+    /**
+     * An imported Session's start time as its Import Source wrote it, without a time zone: with the title, what
+     * recognises it when it is imported again. Null for a Session recorded in the app.
+     */
+    sourceStartedAt: text("source_started_at"),
     /** Epoch milliseconds; null while the Session is unfinished. */
     endedAt: integer("ended_at"),
     /** Epoch milliseconds when the running Rest Timer's rest ends (or ended); null when it is idle. */
@@ -216,6 +222,12 @@ export const setLogs = sqliteTable(
     rir: integer("rir"),
     /** The side of a unilateral Exercise's set, with its own amount and load; null for any other. */
     side: text("side").$type<Side>(),
+    /**
+     * An imported log's row among its Session's rows in the export, from 0, and the export's Superset id: the order and
+     * grouping as written, which `position` and the Session Exercises do not hold. Both null for a log recorded in the app.
+     */
+    sourceOrdinal: integer("source_ordinal"),
+    sourceSupersetId: text("source_superset_id"),
     /** Epoch milliseconds. */
     recordedAt: integer("recorded_at").notNull(),
   },
@@ -238,8 +250,24 @@ export const cardioLogs = sqliteTable(
     /** In km; null when no distance was recorded. */
     distanceKm: real("distance_km"),
     intensity: text("intensity").$type<Intensity>().notNull(),
+    /** As on `setLogs`. */
+    sourceOrdinal: integer("source_ordinal"),
+    sourceSupersetId: text("source_superset_id"),
     /** Epoch milliseconds. */
     recordedAt: integer("recorded_at").notNull(),
   },
   (t) => [index("cardio_logs_session").on(t.sessionId, t.position)],
+);
+
+/** An Exercise Mapping: what an Import Source's exercise name means, so later imports match it automatically. */
+export const exerciseMappings = sqliteTable(
+  "exercise_mappings",
+  {
+    source: text("source").$type<ImportSource>().notNull(),
+    /** The exercise name as the Import Source writes it. */
+    name: text("name").notNull(),
+    /** A bundled or Custom Exercise; bundled Exercises are not rows, so there is no foreign key. */
+    exerciseId: text("exercise_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.source, t.name] })],
 );

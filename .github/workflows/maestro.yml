@@ -21,6 +21,7 @@ on:
       - "src/**"
       - "assets/**"
       - ".maestro/**"
+      - "tests/fixtures/**"
       - "drizzle/**"
       - "app.json"
       - "app.config.*"
@@ -158,6 +159,7 @@ jobs:
           target: google_apis
           script: |
             adb install app.apk
+            adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/synthetic-lyfta-export.xlsx
             bash -c 'set -o pipefail; maestro test .maestro --test-output-dir maestro-out 2>&1 | tee maestro.log'
       - name: Failure summary
         if: failure()
