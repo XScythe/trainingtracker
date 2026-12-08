@@ -6,6 +6,7 @@ import { requiredEquipmentOf } from "./exercise-metadata";
 import { presetSettings } from "./gym-profile";
 import { suggestProgression, type PerformedSet, type ProgressionInput } from "./progression";
 import type { SetPrescription } from "./set-prescription";
+import { displayToKg } from "./units";
 
 const prescription = (over: Partial<SetPrescription> = {}): SetPrescription => ({
   sets: 3,
@@ -304,6 +305,28 @@ describe("Double Progression", () => {
     it("does not count a recorded warm-up at a lighter load as RIR evidence either", () => {
       const previous = [set(10, 20, { rir: 5, setType: "warm-up" }), set(8, 60, { rir: 2 })];
       expect(suggest({ prescription: targeted, previous })).toEqual({ amount: 9, loadKg: 60 });
+    });
+  });
+
+  describe("a load typed to the tenth the user reads is the Gym Profile load that reads so", () => {
+    it("does not raise 4.5 kg to the 10 lb dumbbell that also reads 4.5 kg (shrunk from a property)", () => {
+      const profile = { ...commercial, dumbbellIncrementKg: displayToKg(10, "lb"), dumbbellMaxKg: displayToKg(40, "lb") };
+      expect(suggest({ requiredEquipment: ["dumbbell"], profile, prescription: prescription({ min: 1, max: 1 }), previous: [set(1, 4.5)] }))
+        // 20 lb, the dumbbell after the one just lifted.
+        .toEqual({ amount: 1, loadKg: 9.071847 });
+    });
+
+    it("raises 49.6 lb typed for 22.5 kg of plates to 25 kg, not to 22.5 kg again", () => {
+      expect(suggest({ previous: [set(10, displayToKg(49.6, "lb"))] })).toEqual({ amount: 6, loadKg: 25 });
+    });
+
+    it("keeps adding reps when the heaviest load there is reads as the one typed", () => {
+      const home = presetSettings("home-dumbbells"); // dumbbells up to 24 kg, which reads 52.9 lb
+      const typed = displayToKg(52.9, "lb");
+      expect(suggest({ requiredEquipment: ["dumbbell"], profile: home, previous: [set(10, typed)] })).toEqual({
+        amount: 11,
+        loadKg: typed,
+      });
     });
   });
 

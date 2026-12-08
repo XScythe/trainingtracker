@@ -165,6 +165,20 @@ describe("warmUpSets, loads compared as the same kg", () => {
   });
 });
 
+describe("warmUpSets, a working load typed to the tenth the user reads", () => {
+  const dumbbell: WarmUpExercise = { loadType: "external", equipment: "dumbbell", equipmentCategories: ["dumbbell"] };
+
+  it("leaves out the 12 kg dumbbells before a working load typed as 26.5 lb, which they read (shrunk from a property)", () => {
+    const profile: GymProfileSettings = { ...commercial, dumbbellIncrementKg: 4, dumbbellMaxKg: 12 };
+    // 26.5 lb is 12.02 kg: 50% = 6.01 → 8, 70% = 8.4 → 8 again, 85% = 10.2 → 12 kg, the working load itself.
+    expect(warmUpSets(profile, dumbbell, lb(26.5))).toEqual([set(8, 5)]);
+  });
+
+  it("has no warm-up before 44.1 lb typed for the empty 20 kg bar", () => {
+    expect(warmUpSets(commercial, barbell, lb(44.1))).toEqual([]);
+  });
+});
+
 /** The catalog rows that load on a bar, with their enrichment, to run the generator over every one. */
 function catalogRows() {
   const exercises = JSON.parse(readFileSync("assets/free-exercise-db/exercises.json", "utf8")) as {

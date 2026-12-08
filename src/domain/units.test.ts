@@ -10,6 +10,7 @@ import {
   isWeightUnit,
   kgToDisplay,
   kmToDisplay,
+  readsAsTyped,
 } from "./units";
 
 describe("weight unit conversion", () => {
@@ -65,6 +66,21 @@ describe("the load a load field stands for", () => {
     expect(enteredLoadKg("", "kg", 20)).toBeNull();
     expect(enteredLoadKg("  ", "lb", null)).toBeNull();
     expect(enteredLoadKg("heavy", "kg", 20)).toBeNaN();
+  });
+});
+
+describe("a load read as it was typed", () => {
+  it("is any load showing the typed number in the unit it was typed in", () => {
+    expect(readsAsTyped(displayToKg(49.6, "lb"), 22.5)).toBe(true);
+    expect(readsAsTyped(4.5, displayToKg(10, "lb"))).toBe(true);
+    expect(readsAsTyped(22.5, 22.5)).toBe(true);
+  });
+
+  it("is not a load showing another number, nor any load when more than one decimal place was meant", () => {
+    expect(readsAsTyped(22.5, 25)).toBe(false);
+    expect(readsAsTyped(displayToKg(49.6, "lb"), 25)).toBe(false);
+    // 20.51 kg is a number of neither unit to one decimal place: only 20.51 kg itself would be it.
+    expect(readsAsTyped(20.51, 20.5)).toBe(false);
   });
 });
 
