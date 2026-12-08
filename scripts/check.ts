@@ -120,11 +120,57 @@ const affectedJest: Check = {
   command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
 };
 
+// The unit tests' coverage gates are on src/domain and src/data (vitest.config.mts): a change there runs them all with
+// coverage, so a gate a change breaks fails before the push and not in CI.
+const VITEST_GATED = /^src\/(domain|data)\//;
+const vitestGraphCovers = (file: string) =>
+  OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && !VITEST_GATED.test(file) && fs.existsSync(file));
+const affectedVitest: Check = {
+  name: "vitest",
+  command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
+};
+
+// What the factory tests never read: app code, docs and Maestro flows. They do read the migrations and the schema (the
+// migration checks), root config and node_modules (the tooling tests); any of those, or anything else, runs them all.
+const FACTORY_NEVER_READS = /^(app|tests|assets|docs|\.maestro)\/|^src\/(?!data\/schema\.ts$)|\.md$/;
+const SCRIPT = /^(factory\/scripts|scripts)\/[^/]+\.ts$/;
+
+/** The factory check a local full check runs: all of it, the tests the changed scripts reach, or none. */
+const factoryCheck = (files: string[]): Check | null => {
+  const reached = factoryTests(files);
+  if (reached === "all" || !files.every((f) => FACTORY_NEVER_READS.test(f) || SCRIPT.test(f)))
+    return { name: "factory", command: ["bun", "run", "factory:check"] };
+  return reached.length > 0 ? { name: "factory", command: ["bun", "test", ...reached] } : null;
+};
+
+// The inputs of the checks that look at one corner of the repo: a local full check whose changes miss them skips them.
+const MIGRATION_INPUTS =
+  /^drizzle\/|^src\/data\/schema\.ts$|^drizzle\.config\.ts$|^scripts\/(check-migrations|migration-[\w-]+)\.ts$|^(package\.json|bun\.lock)$/;
+const EXPO_DEP_INPUTS = /^(package\.json|bun\.lock|app\.json|app\.config\.\w+)$/;
+const KNIP_INPUTS = /\.(js|jsx|ts|tsx|mjs|cjs|mts)$|^(package\.json|knip\.jsonc)$/;
+
+/**
+ * A full check runs every check in CI. Locally (the pre-push hook on this shared host) each check runs only as far as
+ * the branch's changes reach it: CI still runs all of it, with coverage, before anything merges. An unknown or empty
+ * change set runs everything.
+ */
 export const fullChecksFor = (files: string[] | null, env: Record<string, string | undefined> = process.env): Check[] => {
   const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
   if (env.CI === "true") return checks;
-  const jest = files?.every(jestGraphCovers) ? affectedJest : allJest;
-  return checks.map((c) => (c.name === "jest" ? jest : c));
+  // No change set, or none Git can name (a branch at main's tip): run everything, as `bundleNeeded` does.
+  if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c));
+  const jest = files.every(jestGraphCovers) ? affectedJest : allJest;
+  const vitest = files.every(vitestGraphCovers) ? affectedVitest : null;
+  const factory = factoryCheck(files);
+  return checks.flatMap((c): Check[] => {
+    if (c.name === "jest") return [jest];
+    if (c.name === "vitest") return [vitest ?? c];
+    if (c.name === "factory") return factory ? [factory] : [];
+    if (c.name === "migrations") return files.some((f) => MIGRATION_INPUTS.test(f)) ? [c] : [];
+    if (c.name === "expo-deps") return files.some((f) => EXPO_DEP_INPUTS.test(f)) ? [c] : [];
+    if (c.name === "knip") return files.some((f) => KNIP_INPUTS.test(f)) ? [c] : [];
+    return [c];
+  });
 };
 
 export const quickChecks = (files: string[]): Check[] => {
@@ -154,29 +200,50 @@ export const quickChecks = (files: string[]): Check[] => {
 
 const FACTORY_TESTS = "factory/scripts";
 
+type Source = { file: string; source: string };
+const readSources = (dirs: string[], keep: (name: string) => boolean): Source[] =>
+  dirs.flatMap((dir) =>
+    (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+      .filter(keep)
+      .map((f) => ({ file: `${dir}/${f}`, source: fs.readFileSync(path.join(dir, f), "utf8") })),
+  );
+
+/** Whether `source` imports the script `name` (any relative path) or runs it by file name. */
+const reaches = (source: string, name: string) => {
+  const escaped = name.replaceAll("-", "\\-");
+  return new RegExp(`from ["'][./]*(?:[\\w-]+/)*${escaped}["']`).test(source) || new RegExp(`[/"'\`]${escaped}\\.ts`).test(source);
+};
+
 /**
- * The factory tests a quick check runs: "all" when the workflow file, an agent or factory.json changed (the scripted
- * runtime tests read them all); otherwise each changed test, and every test that imports a changed script. All 422
- * took about 110 s of every quick check before.
+ * The factory tests a check runs: "all" when the workflow file, an agent or factory.json changed (the scripted runtime
+ * tests read them all); otherwise each changed test, and every test that imports or runs a changed script, directly or
+ * through other scripts (`lib.ts` changed: so did every script that imports it). All 422 took about 110 s before.
  */
 export const factoryTests = (
   files: string[],
-  tests: () => { file: string; source: string }[] = () =>
-    (fs.existsSync(FACTORY_TESTS) ? fs.readdirSync(FACTORY_TESTS) : [])
-      .filter((f) => f.endsWith(".test.ts"))
-      .map((f) => ({ file: `${FACTORY_TESTS}/${f}`, source: fs.readFileSync(path.join(FACTORY_TESTS, f), "utf8") })),
+  tests: () => Source[] = () => readSources([FACTORY_TESTS], (f) => f.endsWith(".test.ts")),
+  scripts: () => Source[] = () => readSources([FACTORY_TESTS, "scripts"], (f) => f.endsWith(".ts") && !f.endsWith(".test.ts")),
 ): string[] | "all" => {
   if (files.some((f) => /^factory\/(workflows|agents)\//.test(f) || f === "factory/factory.json")) return "all";
-  const scripts = files.filter((f) => /^(factory\/scripts|scripts)\/[^/]+\.ts$/.test(f));
-  if (scripts.length === 0) return [];
+  const changed = files.filter((f) => SCRIPT.test(f));
+  if (changed.length === 0) return [];
   const all = tests();
-  const picked = new Set(scripts.filter((f) => f.endsWith(".test.ts") && all.some((t) => t.file === f)));
-  for (const script of scripts.filter((f) => !f.endsWith(".test.ts"))) {
-    const name = path.basename(script, ".ts");
-    const imports = new RegExp(`from ["'][./]*(?:[\\w-]+/)*${name.replaceAll("-", "\\-")}["']`);
-    const runs = new RegExp(`[/"'\`]${name.replaceAll("-", "\\-")}\\.ts`);
-    for (const t of all) if (imports.test(t.source) || runs.test(t.source)) picked.add(t.file);
+  const picked = new Set(changed.filter((f) => f.endsWith(".test.ts") && all.some((t) => t.file === f)));
+  // Grow the changed scripts by every script that imports or runs one of them, until nothing new joins.
+  const names = new Set(changed.filter((f) => !f.endsWith(".test.ts")).map((f) => path.basename(f, ".ts")));
+  if (names.size === 0) return [...picked].sort();
+  const others = scripts();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const s of others) {
+      const name = path.basename(s.file, ".ts");
+      if (!names.has(name) && [...names].some((n) => reaches(s.source, n))) {
+        names.add(name);
+        grew = true;
+      }
+    }
   }
+  for (const t of all) if ([...names].some((n) => reaches(t.source, n))) picked.add(t.file);
   return [...picked].sort();
 };
 
