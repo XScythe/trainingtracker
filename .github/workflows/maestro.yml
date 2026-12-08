@@ -31,6 +31,10 @@ on:
       - "bun.lock"
       - "scripts/ci/**"
       - ".github/workflows/maestro.yml"
+      # Unit and screen tests and docs never reach the APK: a PR changing only those skips the journey.
+      - "!**/*.test.ts"
+      - "!**/*.test.tsx"
+      - "!**/*.md"
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
