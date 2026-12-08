@@ -1,0 +1,66 @@
+[
+  {
+    "path": "src/components/Action.tsx",
+    "reason": "Shared by screens not yet restyled: goes with the last of #99 and #100"
+  },
+  {
+    "path": "src/components/AddCardioLogScreen.tsx",
+    "reason": "Not yet restyled: #100"
+  },
+  {
+    "path": "src/components/Choice.tsx",
+    "reason": "Shared by screens not yet restyled: goes with the last of #99 and #100"
+  },
+  {
+    "path": "src/components/ExerciseDetailScreen.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/ExerciseEditor.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/ExerciseLibraryScreen.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/ExercisePicker.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/GymProfileEditor.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/GymProfilePresetPicker.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/HistoryScreen.tsx",
+    "reason": "Not yet restyled: #100"
+  },
+  {
+    "path": "src/components/ProgramEditor.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/ProgramForm.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/SetLogForm.tsx",
+    "reason": "Not yet restyled: #100"
+  },
+  {
+    "path": "src/components/SetPrescriptionForm.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/UnitsGate.tsx",
+    "reason": "Not yet restyled: #99"
+  },
+  {
+    "path": "src/components/WorkoutTemplateEditor.tsx",
+    "reason": "Not yet restyled: #99"
+  }
+]
