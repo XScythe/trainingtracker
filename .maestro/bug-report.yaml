@@ -1,0 +1,31 @@
+appId: app.trainingtracker
+---
+- runFlow: subflows/start.yaml
+- tapOn: "Exercises"
+- extendedWaitUntil:
+    visible: "Search exercises"
+    timeout: 15000
+- tapOn: "More options"
+- tapOn: "Report a bug"
+- extendedWaitUntil:
+    visible: "What went wrong\\?"
+    timeout: 15000
+# By id: the label above the field shows the same words and would not take the focus.
+- tapOn:
+    id: "bug-description"
+- inputText: "The search field loses focus"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Screenshot of the screen being reported"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: bug-report-screenshot
+# The preview is one block of text holding the whole issue body. The flow stops here, before leaving the app.
+- scrollUntilVisible:
+    element: "(?s).*The search field loses focus.*## App state.*Route: /exercises.*"
+    direction: DOWN
+    # The block can be taller than the screen.
+    visibilityPercentage: 20
+    timeout: 20000
+- takeScreenshot: bug-report-preview
+- assertVisible: "Open GitHub issue"
