@@ -19,11 +19,12 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
+  // Which other Sessions exist cannot change from here, so history is read once.
+  const [comparable] = useState(() => comparableSessions(session, api.listSessions()).length > 0);
   const [editing, setEditing] = useState<string | null>(null);
   // Deleting a Session removes its logs for good, so it asks first.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const refresh = () => setSession(api.getSession(sessionId)!);
-  const comparable = comparableSessions(session, api.listSessions()).length > 0;
   const setCount = session.exercises.reduce((n, e) => n + e.setLogs.length, 0);
   const cardioCount = session.cardioLogs.length;
   const logCounts = [counted(setCount, "Set Log"), ...(cardioCount > 0 ? [counted(cardioCount, "Cardio Log")] : [])].join(" and ");

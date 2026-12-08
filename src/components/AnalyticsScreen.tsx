@@ -102,7 +102,7 @@ export function AnalyticsScreen() {
       {view === "Volume" && (
         <Card>
           <SectionHeader title="Total volume per week" />
-          <Note>Load × reps of Hard Sets. Bodyweight Exercises count their added load only.</Note>
+          <Note>Load × reps of Hard Sets. Bodyweight Exercises count their added load only, assisted ones nothing.</Note>
           {weeks.map((w, i) => (
             <Figure key={w.weekStart} testID="week-volume" label={weekName(w, i)} value={kg(w.volumeKg)} />
           ))}
