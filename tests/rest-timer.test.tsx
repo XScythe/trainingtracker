@@ -15,7 +15,7 @@ import { alertRestOver, cancelRestEnd, scheduleRestEnd } from "../src/notificati
 jest.mock("expo-router", () => ({
   Link: () => null,
   useFocusEffect: () => undefined,
-  useRouter: () => ({ push: jest.fn(), dismissTo: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), dismissTo: jest.fn(), replace: jest.fn() }),
 }));
 jest.mock("expo-notifications", () => ({
   AndroidImportance: { MAX: 5 },

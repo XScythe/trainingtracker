@@ -7,7 +7,7 @@ import { gymProfileEquipmentOptions } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
 import { pickExercisePhoto } from "./exercisePhoto";
 
-const LOAD_TYPE_LABELS: Record<LoadType, string> = {
+export const LOAD_TYPE_LABELS: Record<LoadType, string> = {
   external: "External weight",
   bodyweight: "Bodyweight with added load",
   assisted: "Assisted bodyweight",
