@@ -177,7 +177,7 @@ function holds(kind: ColumnKind, value: unknown): boolean {
   }
 }
 
-/** A table's rows with exactly the format's columns, each holding what it should; a list column must be a list. */
+/** A table's rows with exactly the format's columns, each holding its kind of value; anything else in a row is left out. */
 function rowsOf(table: BackupTable, rows: unknown): BackupRow[] {
   if (!Array.isArray(rows)) throw damaged(`${table} is missing`);
   const columns = Object.entries<ColumnKind>(BACKUP_FORMAT[table]);

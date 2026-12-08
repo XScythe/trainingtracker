@@ -1,6 +1,7 @@
-import { Directory, File, FileMode, Paths } from "expo-file-system";
+import { File, FileMode } from "expo-file-system";
 import { ResultCode, startActivityAsync } from "expo-intent-launcher";
 import type { PhotoFiles } from "../data/backup";
+import { exercisePhotoFolder } from "./exercisePhoto";
 
 /**
  * Writes `text` to a file the user places and names, through Android's "save as" (the Storage Access Framework), so it
@@ -29,16 +30,13 @@ export async function readChosenFile(): Promise<string | null> {
   return picked.canceled ? null : picked.result.text();
 }
 
-/** Where `pickExercisePhoto` keeps the photos of Custom Exercises. */
-const photoFolder = () => new Directory(Paths.document, "exercise-photos");
-
 export const devicePhotoFiles: PhotoFiles = {
   async read(uri) {
     const file = new File(uri);
     return file.exists ? { fileName: file.name, base64: await file.base64() } : null;
   },
   async write(fileName, base64) {
-    const folder = photoFolder();
+    const folder = exercisePhotoFolder();
     folder.create({ intermediates: true, idempotent: true });
     const file = new File(folder, fileName);
     await file.write(base64, { encoding: "base64" });
