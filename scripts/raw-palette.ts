@@ -3,22 +3,51 @@
 // found in strings and template literals and never in comments. A file listed in src/theme/raw-palette-allowlist.json,
 // with a reason, is one not yet restyled.
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import ts from "typescript";
 
+const require = createRequire(import.meta.url);
 const SCANNED = ["app", "src/components"];
 const EXEMPT = "src/components/ui/";
 const ALLOWLIST = "src/theme/raw-palette-allowlist.json";
 
 const HUES =
   "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
-const UTILITIES =
-  "bg|text|border(?:-[trblxyse])?|ring(?:-offset)?|fill|stroke|shadow|outline|decoration|divide|from|via|to|accent|caret|placeholder|tint";
+
+/**
+ * The color utilities (`bg`, `border-x`, `ripple`, `thumb`…), as Tailwind itself lists them: every class of its default
+ * palette that ends in `-white`, under NativeWind's preset for the phone and for the web. `tint` is not one of them.
+ */
+const colorUtilities = (): string[] => {
+  const config = require("../tailwind.config.js");
+  const { colors: _tokens, ...theme } = config.theme;
+  const resolveConfig = require("tailwindcss/resolveConfig");
+  const { createContext } = require("tailwindcss/lib/lib/setupContextUtils");
+  const utilities = new Set(["tint"]);
+  const before = process.env.NATIVEWIND_OS;
+  try {
+    // The preset picks its utilities by this variable.
+    for (const platform of ["android", "web"]) {
+      process.env.NATIVEWIND_OS = platform;
+      for (const name of createContext(resolveConfig({ ...config, theme })).getClassList() as string[]) {
+        if (name.endsWith("-white")) utilities.add(name.slice(0, -"-white".length));
+      }
+    }
+  } finally {
+    if (before === undefined) delete process.env.NATIVEWIND_OS;
+    else process.env.NATIVEWIND_OS = before;
+  }
+  return [...utilities];
+};
+
 // A palette color (`gray-600`, `white`) or a color written out (`[#fff]`, `[rgb(…)]`), with an optional opacity.
-const RAW_COLOR = new RegExp(`^!?(?:${UTILITIES})-(?:white|black|(?:${HUES})-\\d{2,3}|\\[(?:#|rgb|hsl)[^\\]]*\\])(?:/[\\w.\\[\\]%]+)?$`);
+const rawColor = (): RegExp =>
+  new RegExp(`^!?(?:${colorUtilities().join("|")})-(?:white|black|(?:${HUES})-\\d{2,3}|\\[(?:#|rgb|hsl)[^\\]]*\\])(?:/[\\w.\\[\\]%]+)?$`);
+let pattern: RegExp | undefined;
 
 /** Whether one class, with any variants (`active:`, `dark:`), names a raw color. */
-const isRawColorClass = (name: string): boolean => RAW_COLOR.test(name.slice(name.lastIndexOf(":") + 1));
+const isRawColorClass = (name: string): boolean => (pattern ??= rawColor()).test(name.slice(name.lastIndexOf(":") + 1));
 
 /** The raw color classes a source file writes, with their 1-based lines. */
 export const rawColorClasses = (file: string, source: string): { name: string; line: number }[] => {

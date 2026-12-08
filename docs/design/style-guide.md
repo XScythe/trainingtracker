@@ -20,7 +20,7 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 | `border`         | `#2A2F37` | Dividers and outlines                                         |
 | `text`           | `#F4F6F8` | Primary text; fill of a selected Chip                         |
 | `text-muted`     | `#9AA3AE` | Labels, secondary text, previous performance                  |
-| `text-subtle`    | `#6B7480` | Large or disabled text only                                   |
+| `text-subtle`    | `#6B7480` | Large text only (a disabled Button's label); disabled icons   |
 | `accent`         | `#C6F432` | The one primary action per screen, Personal Records, progress |
 | `on-accent`      | `#0B0D10` | Text and icons on `accent`                                    |
 | `danger`         | `#FF5A5F` | Destructive actions and errors                                |
@@ -33,6 +33,10 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 
 Every pair meets WCAG AA: 4.5:1 for body text, 3:1 for large text. `src/theme/theme.test.ts` reads this table and computes each ratio, so a new pair goes here first. "large" means `heading` size and up in the display font.
 
+A disabled control gets no exception: its body text and its read-only values are `text-muted`, never `text-subtle`. `bg` on `text-muted` is a disabled, selected Chip; `bg` on `info` is the selected choice of a screen not yet restyled.
+
+`tests/ui-contrast.test.tsx` renders each state of each primitive against this table, and `src/theme/screen-contrast.test.ts` reads the classes of each state of the screens and other components, taking a background from the same file only. Neither measures the momentary dimming of a pressed control, the platform's own color for text that names none, or what a color prop draws (icons, a placeholder outside the primitives).
+
 | Text          | Background                        | Sizes |
 | ------------- | --------------------------------- | ----- |
 | `text`        | `bg`, `surface`, `surface-raised` | any   |
@@ -43,7 +47,7 @@ Every pair meets WCAG AA: 4.5:1 for body text, 3:1 for large text. `src/theme/th
 | `warning`     | `bg`, `surface`, `surface-raised` | any   |
 | `info`        | `bg`, `surface`, `surface-raised` | any   |
 | `on-accent`   | `accent`                          | any   |
-| `bg`          | `text`                            | any   |
+| `bg`          | `text`, `text-muted`, `info`      | any   |
 
 ## Type
 
@@ -89,7 +93,7 @@ The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps wo
 
 ```tsx
 // Do: the primary action in the footer.
-<Screen footer={<Button label="Start Session" onPress={start} />}>…</Screen>
+<Screen footer={<Button variant="primary" label="Start Session" onPress={start} />}>…</Screen>
 
 // Don't: a hand-made page, with the action somewhere in the middle.
 <ScrollView className="flex-1 bg-bg">…<Button label="Start Session" onPress={start} />…</ScrollView>
@@ -170,7 +174,7 @@ One item of a list: title, optional subtitle, icon and trailing content. With `o
 
 ### Chip
 
-A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`.
+A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`; disabled, the selected fill and the unselected label are `text-muted`.
 
 ```tsx
 // Do

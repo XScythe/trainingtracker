@@ -26,10 +26,10 @@ export function Chip({
       onPress={onPress}
       style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
       className={`items-center justify-center rounded-full border px-4 active:opacity-80 ${
-        selected ? "border-text bg-text" : "border-border bg-surface-raised"
+        selected ? (disabled ? "border-text-muted bg-text-muted" : "border-text bg-text") : "border-border bg-surface-raised"
       }`}
     >
-      <Text className={`font-strong text-body ${disabled ? "text-text-subtle" : selected ? "text-bg" : "text-text"}`}>{label}</Text>
+      <Text className={`font-strong text-body ${selected ? "text-bg" : disabled ? "text-text-muted" : "text-text"}`}>{label}</Text>
     </Pressable>
   );
 }

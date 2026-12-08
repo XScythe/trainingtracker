@@ -1,10 +1,13 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { guardCommands } from "../../scripts/guards";
+import { checkEnv } from "../../scripts/check";
+import { rawColorClasses } from "../../scripts/raw-palette";
 
+const require = createRequire(import.meta.url);
 const root = path.resolve(__dirname, "../..");
 const scratch: string[] = [];
 afterEach(() => {
@@ -13,27 +16,90 @@ afterEach(() => {
 
 const ALLOWLIST = "src/theme/raw-palette-allowlist.json";
 
-/** Runs the guard as `bun run guards` does, over a scratch checkout holding `files`. */
-const guard = (files: Record<string, string>, allow: { path: string; reason: string }[] = []) => {
+const checkout = (files: Record<string, string>) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raw-palette-"));
   scratch.push(dir);
-  for (const [file, text] of Object.entries({ [ALLOWLIST]: JSON.stringify(allow), ...files })) {
+  for (const [file, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), text);
   }
-  const r = spawnSync("bun", [path.join(root, "scripts/raw-palette.ts")], { cwd: dir, encoding: "utf8" });
+  return dir;
+};
+
+const run = (cwd: string, args: string[]) => {
+  const r = spawnSync("bun", args, { cwd, encoding: "utf8", env: checkEnv() as NodeJS.ProcessEnv });
   return { status: r.status, output: `${r.stdout}${r.stderr}` };
+};
+
+/** Runs the raw palette guard alone over a scratch checkout holding `files`. */
+const guard = (files: Record<string, string>, allow: { path: string; reason: string }[] = []) =>
+  run(checkout({ [ALLOWLIST]: JSON.stringify(allow), ...files }), [path.join(root, "scripts/raw-palette.ts")]);
+
+/**
+ * Runs `bun run guards` itself in a scratch checkout holding `files`, with this repository's package.json and scripts.
+ * The three downloaded tools are stand-ins that pass, so the result is that of the guards written here.
+ */
+const guards = (files: Record<string, string>, args: string[] = []) => {
+  const dir = checkout(files);
+  for (const shared of ["package.json", "scripts", "node_modules", "factory/scripts"]) {
+    fs.mkdirSync(path.dirname(path.join(dir, shared)), { recursive: true });
+    fs.symlinkSync(path.join(root, shared), path.join(dir, shared));
+  }
+  expect(spawnSync("git", ["init", "-q"], { cwd: dir, env: checkEnv() as NodeJS.ProcessEnv }).status).toBe(0);
+  const bin = path.join(dir, ".git/tools/bin");
+  fs.mkdirSync(bin, { recursive: true });
+  for (const tool of ["gitleaks", "actionlint", "zizmor"]) fs.writeFileSync(path.join(bin, tool), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  return run(dir, ["run", "guards", ...args]);
 };
 
 const screen = (classes: string) => `export const A = () => <View className="${classes}" />;\n`;
 
-describe("the raw palette guard", () => {
-  it("is one of the guards, before a commit and before a push", () => {
-    for (const quick of [true, false]) {
-      expect(guardCommands(quick).map((g) => g.command.join(" "))).toContain("bun scripts/raw-palette.ts");
-    }
+describe("bun run guards", () => {
+  const modes = [
+    { when: "before a push", args: [] },
+    { when: "before a commit", args: ["--quick"] },
+  ];
+
+  it.each(modes)("fails $when on a raw palette class, naming the file, line and class", ({ args }) => {
+    const { status, output } = guards({ "app/index.tsx": screen("p-4 bg-gray-100") }, args);
+    expect(status).toBe(1);
+    expect(output).toContain("✗ raw-palette failed");
+    expect(output).toContain("✗ app/index.tsx:1 raw color class `bg-gray-100`");
   });
 
+  it.each(modes)("passes $when the same class in a file on the allowlist", ({ args }) => {
+    const { status, output } = guards(
+      {
+        "app/index.tsx": screen("p-4 bg-gray-100"),
+        [ALLOWLIST]: JSON.stringify([{ path: "app/index.tsx", reason: "not yet restyled" }]),
+      },
+      args,
+    );
+    expect(output).not.toContain("✗");
+    expect(status).toBe(0);
+  });
+
+  it("fails on an allowlist entry without a reason", () => {
+    const { status, output } = guards({
+      "app/index.tsx": screen("bg-white"),
+      [ALLOWLIST]: JSON.stringify([{ path: "app/index.tsx", reason: " " }]),
+    });
+    expect(status).toBe(1);
+    expect(output).toContain("the entry app/index.tsx needs a reason");
+  });
+
+  it("fails on a NativeWind color utility, in a component", () => {
+    const { status, output } = guards({ "src/components/Toggle.tsx": screen("thumb-blue-700") }, ["--quick"]);
+    expect(status).toBe(1);
+    expect(output).toContain("✗ src/components/Toggle.tsx:1 raw color class `thumb-blue-700`");
+  });
+
+  it("passes the primitives in src/components/ui/", () => {
+    expect(guards({ "src/components/ui/Button.tsx": screen("bg-white") }).status).toBe(0);
+  });
+});
+
+describe("the raw palette guard", () => {
   it.each(["app/index.tsx", "app/programs/[id].tsx", "src/components/Card.tsx"])("fails on a raw palette class in %s", (file) => {
     const { status, output } = guard({ [file]: screen("p-4 bg-gray-100") });
     expect(status).toBe(1);
@@ -90,5 +156,70 @@ describe("the raw palette guard", () => {
       'export const label = "White rice, black beans";',
     ].join("\n");
     expect(guard({ "app/a.tsx": source }).status).toBe(0);
+  });
+});
+
+// Every color utility family of Tailwind with NativeWind's presets, written out so that one the guard misses fails here.
+const FAMILIES = `bg text decoration accent caret placeholder fill stroke shadow outline divide
+  border border-x border-y border-s border-e border-t border-r border-b border-l
+  ring ring-offset from via to color ripple thumb`.split(/\s+/);
+const HUES = `slate gray zinc neutral stone red orange amber yellow lime green
+  emerald teal cyan sky blue indigo violet purple fuchsia pink rose`.split(/\s+/);
+const SHADES = ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900", "950"];
+const PALETTE = ["white", "black", ...HUES.flatMap((hue) => SHADES.map((shade) => `${hue}-${shade}`))];
+
+const FORMS: [string, (name: string) => string][] = [
+  ["plain", (name) => name],
+  ["important", (name) => `!${name}`],
+  ["with a variant", (name) => `active:${name}`],
+  ["with an opacity", (name) => `${name}/50`],
+  ["with all three", (name) => `dark:active:!${name}/[0.5]`],
+];
+
+/** The classes of `names` the guard lets through. */
+const missed = (names: string[]) => {
+  const found = new Set(rawColorClasses("a.ts", `const c = ${JSON.stringify(names.join(" "))};`).map((c) => c.name));
+  return names.filter((name) => !found.has(name));
+};
+
+describe("every color utility family", () => {
+  it("is on the list here, for both of NativeWind's presets", () => {
+    const { colors: _tokens, ...theme } = require(path.join(root, "tailwind.config.js")).theme;
+    const config = { ...require(path.join(root, "tailwind.config.js")), theme };
+    const resolveConfig = require("tailwindcss/resolveConfig");
+    const { createContext } = require("tailwindcss/lib/lib/setupContextUtils");
+    const before = process.env.NATIVEWIND_OS;
+    const families = new Set<string>();
+    try {
+      for (const platform of ["android", "web"]) {
+        process.env.NATIVEWIND_OS = platform;
+        const generated = new Set<string>(createContext(resolveConfig(config)).getClassList());
+        for (const name of generated) {
+          const color = PALETTE.find((c) => name.endsWith(`-${c}`));
+          // `font-black` is a weight, not a color.
+          if (color && name !== "font-black") families.add(name.slice(0, -color.length - 1));
+        }
+      }
+    } finally {
+      if (before === undefined) delete process.env.NATIVEWIND_OS;
+      else process.env.NATIVEWIND_OS = before;
+    }
+    expect([...families].sort()).toEqual([...FAMILIES].sort());
+  });
+
+  // `tint-` is no Tailwind utility; the guard has always refused it.
+  const families = [...FAMILIES, "tint"];
+
+  it.each(FORMS)("is refused with every palette color, %s", (_, form) => {
+    expect(missed(families.flatMap((family) => PALETTE.map((color) => form(`${family}-${color}`))))).toEqual([]);
+  });
+
+  it.each(["[#fff]", "[rgb(1,2,3)]", "[hsl(1,2%,3%)]"])("is refused with the written-out color %s", (color) => {
+    expect(missed(families.map((family) => `${family}-${color}`))).toEqual([]);
+  });
+
+  it("passes what only looks like one", () => {
+    const names = ["font-black", "elevation-sm", "ripple-borderless", "ripple-border", "thumb-accent", "color-text", "stroke-2"];
+    expect(missed(names)).toEqual(names);
   });
 });

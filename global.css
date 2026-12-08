@@ -33,7 +33,7 @@
     color: theme("colors.text-muted");
   }
   .text-gray-400 {
-    color: theme("colors.text-subtle");
+    color: theme("colors.text-muted");
   }
   .text-blue-700 {
     color: theme("colors.info");

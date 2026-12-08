@@ -26,7 +26,7 @@ export function ListRow({
     <>
       {icon && <Icon name={icon} color={colors["text-muted"]} />}
       <View className="flex-1">
-        <Text className={`font-strong text-body ${disabled ? "text-text-subtle" : "text-text"}`}>{title}</Text>
+        <Text className={`font-strong text-body ${disabled ? "text-text-muted" : "text-text"}`}>{title}</Text>
         {subtitle && <Text className="font-body text-caption text-text-muted">{subtitle}</Text>}
       </View>
       {trailing}

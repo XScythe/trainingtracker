@@ -18,7 +18,7 @@ export function TextField({
         placeholderTextColor={colors["text-muted"]}
         style={{ minHeight: TOUCH_TARGET }}
         className={`rounded-card border bg-surface-raised px-3 py-2 font-body text-body ${error ? "border-danger" : "border-border"} ${
-          editable ? "text-text" : "text-text-subtle"
+          editable ? "text-text" : "text-text-muted"
         }`}
         {...input}
       />

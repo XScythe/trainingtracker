@@ -18,7 +18,7 @@ export const gitleaksScope = (quick: boolean, env: Record<string, string | undef
   return !env.CI && onMain() ? ["--log-opts=origin/main..HEAD"] : [];
 };
 
-export const guardCommands = (quick = false): { name: string; command: string[] }[] => [
+const guardCommands = (quick = false): { name: string; command: string[] }[] => [
   { name: "repo-guards", command: ["bun", "factory/scripts/repo-guards.ts", ...(quick ? ["--staged"] : [])] },
   { name: "raw-palette", command: ["bun", "scripts/raw-palette.ts"] },
   { name: "gitleaks", command: [tool("gitleaks"), "git", "--no-banner", "--redact", ...gitleaksScope(quick)] },

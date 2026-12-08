@@ -3,6 +3,7 @@ import HomeScreen from "../app/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import { textProblems } from "./support/rendered-text";
 
 const mockPush = jest.fn();
 
@@ -77,5 +78,28 @@ describe("HomeScreen", () => {
     expect(screen.queryByTestId("screen-footer")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Keep Freestyle" }));
     expect(screen.getByTestId("screen-footer")).toBeTruthy();
+  });
+
+  it("writes everything in an allowed color pair, a family and a size, in each of its states", async () => {
+    const empty = createAppDataApi(openTestDatabase(), []);
+    await renderHome(empty);
+    expect(textProblems()).toEqual([]);
+
+    const bare = createAppDataApi(openTestDatabase(), []);
+    bare.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
+    await renderHome(bare);
+    expect(textProblems()).toEqual([]);
+
+    const planned = createAppDataApi(openTestDatabase(), []);
+    planned.addWorkoutTemplate(planned.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" }).id, "Upper A");
+    await renderHome(planned);
+    expect(textProblems()).toEqual([]);
+
+    const unfinished = createAppDataApi(openTestDatabase(), []);
+    unfinished.startSession({ workoutTemplateId: null });
+    await renderHome(unfinished);
+    expect(textProblems()).toEqual([]);
+    await fireEvent.press(screen.getByRole("button", { name: "Discard Freestyle" }));
+    expect(textProblems()).toEqual([]);
   });
 });
