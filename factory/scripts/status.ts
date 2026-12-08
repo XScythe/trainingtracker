@@ -147,7 +147,13 @@ if (import.meta.main) {
     main: mainBlob.ok ? mainBlob.out : null,
   });
 
-  const list = json<Run[]>("t3 workflow list", sh(["t3", "workflow", "list", "--json"]));
+  // `t3 workflow list` returns at most 500 rows, newest first: list each open status on its own so a long-open run
+  // is not pushed off the page by frequent ticks.
+  const pages = ["running", "waiting", "paused"].map((status) =>
+    json<Run[]>("t3 workflow list", sh(["t3", "workflow", "list", "--status", status, "--json"])),
+  );
+  const listFailure = pages.find((page): page is string => typeof page === "string");
+  const list = listFailure ?? pages.flatMap((page) => (typeof page === "string" ? [] : page));
   // Every thread an open run used, so a live factory thread that none of them owns shows as an orphan.
   const owner = new Map<string, string>();
   let ownersKnown = typeof list !== "string";
