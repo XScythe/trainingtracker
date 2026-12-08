@@ -2,6 +2,7 @@ import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "dri
 import type { PlatePair } from "../domain/gym-profile";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
+import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
 import type { Measure, SetPrescription } from "../domain/set-prescription";
 import type { Intensity } from "../domain/cardio-log";
@@ -18,6 +19,10 @@ export const settings = sqliteTable(
     weightUnit: text("weight_unit", { enum: ["kg", "lb"] }),
     /** The Rest Timer's rest for an Exercise without a Set Prescription, in seconds; null until changed. */
     defaultRestSeconds: integer("default_rest_seconds"),
+    /** The user's Goal Profile; null until chosen at onboarding. A Program keeps its own. */
+    goalProfile: text("goal_profile").$type<GoalProfile>(),
+    /** The user's Training Experience; null until chosen at onboarding. */
+    trainingExperience: text("training_experience").$type<TrainingExperience>(),
   },
   (t) => [check("settings_singleton", sql`${t.id} = 1`)],
 );

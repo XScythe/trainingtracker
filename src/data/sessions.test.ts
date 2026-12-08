@@ -10,7 +10,7 @@ import { SET_TYPES } from "../domain/set-log";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { createAppDataApi, type BundledExercise, type Exercise } from "./api";
 import * as schema from "./schema";
-import { migrateToLatest, openTestDatabase } from "./testing";
+import { migrateToLatest, openTestDatabase, seedAtOldVersion } from "./testing";
 
 const exercise = (name: string, loadType: LoadType = "external"): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
@@ -289,7 +289,7 @@ describe("migrating to the Session schema", () => {
   it("keeps earlier Sessions as finished, so Next Up still follows them and a new Session can start", () => {
     const db = openTestDatabase({ version: 6 });
     const before = createAppDataApi(db, library);
-    const { upper, lower } = seed(before);
+    const { upper, lower } = seedAtOldVersion(db, () => seed(before));
     db.run(sql`INSERT INTO sessions (id, workout_template_id, started_at) VALUES ('old1', ${upper.id}, 1000), ('old2', ${upper.id}, 2000)`);
     migrateToLatest(db);
     const api = createAppDataApi(db, library);
@@ -737,7 +737,7 @@ describe("previous performance and Progression Suggestions", () => {
 describe("migrating to the Rest Timer schema", () => {
   it("keeps an unfinished Session with its Set Logs, now without a running rest", () => {
     const db = openTestDatabase({ version: 7 });
-    const { upper } = seed(createAppDataApi(db, library));
+    const { upper } = seedAtOldVersion(db, () => seed(createAppDataApi(db, library)));
     db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('live', ${upper.id}, 'Upper A', 1000)`);
     db.run(
       sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type) VALUES ('se1', 'live', 0, 'Bench_Press', 'external')`,

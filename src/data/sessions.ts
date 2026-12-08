@@ -196,8 +196,8 @@ export interface SessionDependencies {
   replaceSlotExercise(slotId: string, exerciseId: string): boolean;
   /** The Goal Profile behind a Workout Template's Set Prescriptions; null for no template, or when it or its Program is gone. */
   goalProfileOf(workoutTemplateId: string | null): GoalProfile | null;
-  /** The Training Experience the Goal Profile's targets are read for. */
-  trainingExperience: TrainingExperience;
+  /** The Training Experience the Goal Profile's targets are read for, as it is now. */
+  trainingExperience(): TrainingExperience;
 }
 
 const prescriptionOf = ({ sets, measure, min, max: top, rir, restSeconds, loadKg }: SetPrescription): SetPrescription => ({
@@ -472,7 +472,9 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       }
       const goal = deps.goalProfileOf(findUnfinished(old.sessionId).workoutTemplateId);
       const prescription =
-        old.prescription === null ? null : followLoadType(old.prescription, old.loadType, exercise.loadType, goal, deps.trainingExperience);
+        old.prescription === null
+          ? null
+          : followLoadType(old.prescription, old.loadType, exercise.loadType, goal, deps.trainingExperience());
       const id = randomUuid();
       db.transaction((tx) => {
         if (updateWorkoutTemplate && !deps.replaceSlotExercise(slotId!, exerciseId)) {
