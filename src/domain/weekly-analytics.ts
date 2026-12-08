@@ -34,7 +34,7 @@ export interface TrainedMuscles {
   secondaryMuscles: readonly string[];
 }
 
-export interface MuscleHardSets {
+interface MuscleHardSets {
   muscle: string;
   /** Weighted Hard Sets, so not always a whole number. */
   sets: number;

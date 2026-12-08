@@ -2,9 +2,11 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import type { SessionExercise } from "../data/sessions";
+import { comparableSessions } from "../domain/session-report";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { SetLogForm, setLogText } from "./SetLogForm";
+import { Button } from "./ui/Button";
 import { cardioLogText, formatDuration, formatSessionDate } from "./sessionFormat";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
@@ -21,6 +23,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   // Deleting a Session removes its logs for good, so it asks first.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const refresh = () => setSession(api.getSession(sessionId)!);
+  const comparable = comparableSessions(session, api.listSessions()).length > 0;
   const setCount = session.exercises.reduce((n, e) => n + e.setLogs.length, 0);
   const cardioCount = session.cardioLogs.length;
   const logCounts = [counted(setCount, "Set Log"), ...(cardioCount > 0 ? [counted(cardioCount, "Cardio Log")] : [])].join(" and ");
@@ -35,6 +38,14 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
       <View className="flex-row py-2">
         <Action label="Session Report" onPress={() => router.push({ pathname: "/sessions/[id]/report", params: { id: sessionId } })} />
       </View>
+      {comparable && (
+        <Button
+          label="Compare"
+          name={session.title}
+          icon="compare-horizontal"
+          onPress={() => router.push({ pathname: "/history/compare/[id]", params: { id: sessionId } })}
+        />
+      )}
       {session.exercises.map((exercise) => {
         const name = nameOf(exercise);
         return (

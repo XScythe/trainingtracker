@@ -24,7 +24,12 @@ const exercise = (exerciseId: string, sets: ReturnType<typeof set>[], loadType: 
   setLogs: sets.map((s) => ({ ...s, measure: measureFor(loadType) })),
 });
 
-const session = (startedAt: number, exercises: AnalyticsExercise[] = [], cardioSeconds: number[] = []): AnalyticsSession => ({
+/** An hour long. */
+const session = (
+  startedAt: number,
+  exercises: AnalyticsExercise[] = [],
+  cardioSeconds: number[] = [],
+): AnalyticsSession & { endedAt: number } => ({
   startedAt,
   endedAt: startedAt + 3_600_000,
   exercises,

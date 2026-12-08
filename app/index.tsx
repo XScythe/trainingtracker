@@ -103,6 +103,7 @@ export default function HomeScreen() {
         <ListRow icon="dumbbell" title="Exercises" onPress={() => router.push("/exercises")} />
         <ListRow icon="map-marker-outline" title="Gym Profiles" onPress={() => router.push("/gym-profiles")} />
         <ListRow icon="history" title="History" onPress={() => router.push("/history")} />
+        <ListRow icon="chart-bar" title="Analytics" onPress={() => router.push("/analytics")} />
         <ListRow icon="cog-outline" title="Settings" onPress={() => router.push("/settings")} />
       </Card>
     </Screen>

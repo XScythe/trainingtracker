@@ -211,7 +211,7 @@ export interface ComparedPerformance {
 }
 
 /** The later Session against the earlier; a measure is null where the two have nothing of it to compare. */
-export interface ComparisonVerdicts {
+interface ComparisonVerdicts {
   hardSets: Verdict;
   load: Verdict | null;
   amount: Verdict | null;
