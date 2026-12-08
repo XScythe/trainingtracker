@@ -45,7 +45,7 @@ export function ProgramsScreen() {
       <View className="py-4">
         {adding ? (
           <ProgramForm
-            initial={{ name: "", goalProfile: "Hypertrophy" }}
+            initial={{ name: "", goalProfile: api.getGoalProfile() ?? "Hypertrophy" }}
             submitLabel="Create Program"
             onSubmit={(settings) => {
               const created = api.createProgram(settings);

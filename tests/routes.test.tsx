@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import ExerciseDetailRoute from "../app/exercises/[id]";
 import ExerciseLibraryRoute from "../app/exercises/index";
 import RootLayout from "../app/_layout";
@@ -90,14 +90,28 @@ describe("routes", () => {
   });
 
   it("root layout sets screen titles in the display font at the title size", async () => {
-    // Past the gates, which ask for the units and a first Gym Profile.
+    // Past the gates, which ask for the units, Goal Profile, Training Experience and a first Gym Profile.
     const ready = openTestDatabase();
     const api = createAppDataApi(ready, []);
     api.setWeightUnit("kg");
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("beginner");
     api.createGymProfile(presetSettings(GYM_PROFILE_PRESETS[0].id));
     mockDatabase.current = ready;
     await render(<RootLayout />);
     expect(mockNavigation.screenOptions?.headerTitleStyle).toEqual({ fontFamily: fonts.display, fontSize: 28 });
+  });
+
+  it("root layout asks for the Goal Profile and Training Experience after the units, before the Gym Profile", async () => {
+    await render(<RootLayout />);
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("What is your Goal Profile?")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Strength" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("What is your Training Experience?")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Intermediate" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Set up your first Gym Profile")).toBeTruthy();
   });
 
   it.each([

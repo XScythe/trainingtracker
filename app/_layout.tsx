@@ -8,6 +8,7 @@ import { useEffect, useMemo } from "react";
 import { Text, View } from "react-native";
 import migrations from "../drizzle/migrations";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { GoalProfileGate } from "../src/components/GoalProfileGate";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi } from "../src/data/api";
@@ -65,9 +66,11 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <AppDataProvider api={api}>
         <UnitsGate>
-          <GymProfileGate>
-            <Stack screenOptions={{ headerTitleStyle: { fontFamily: fonts.display, fontSize: TITLE_SIZE } }} />
-          </GymProfileGate>
+          <GoalProfileGate>
+            <GymProfileGate>
+              <Stack screenOptions={{ headerTitleStyle: { fontFamily: fonts.display, fontSize: TITLE_SIZE } }} />
+            </GymProfileGate>
+          </GoalProfileGate>
         </UnitsGate>
       </AppDataProvider>
     </ThemeProvider>

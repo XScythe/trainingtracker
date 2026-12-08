@@ -10,12 +10,28 @@ appId: app.trainingtracker
       - launchApp:
           clearState: true
       - extendedWaitUntil:
-          visible: "Which units do you use\\?|Set up your first Gym Profile|Next Up"
+          visible: "Which units do you use\\?|What is your Goal Profile\\?|Set up your first Gym Profile|Next Up"
           timeout: 30000
 - runFlow:
     when:
       visible: "Which units do you use\\?"
     commands:
+      - tapOn: "Continue"
+      - extendedWaitUntil:
+          visible: "What is your Goal Profile\\?|Set up your first Gym Profile|Next Up"
+          timeout: 15000
+- runFlow:
+    when:
+      visible: "What is your Goal Profile\\?"
+    commands:
+      - takeScreenshot: onboarding-goal-profile
+      - tapOn: "Hypertrophy"
+      - tapOn: "Continue"
+      - extendedWaitUntil:
+          visible: "What is your Training Experience\\?"
+          timeout: 15000
+      - takeScreenshot: onboarding-training-experience
+      - tapOn: "Intermediate"
       - tapOn: "Continue"
       - extendedWaitUntil:
           visible: "Set up your first Gym Profile|Next Up"
