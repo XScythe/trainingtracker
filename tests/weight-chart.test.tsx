@@ -1,5 +1,5 @@
 /**
- * @jest-environment @shopify/react-native-skia/jestEnv.js
+ * @jest-environment <rootDir>/tests/support/skia-environment.js
  */
 import { render } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -114,5 +114,38 @@ describe("Trend Weight on a chart of several days", () => {
     }
     // No ring: 8 pixels above a day's point there is no Trend Weight color.
     expect(trend.filter((p) => isColor(p.x, p.y - 8, colors.info))).toEqual([]);
+  });
+});
+
+// This suite swaps Jest's environment for one with CanvasKit, and must keep jest-expo's guard when it does. Expo's lazy globals
+// require() their code on first read; unguarded, Jest reads every global as it resets modules, and on CI's Node 24 that failed the
+// whole suite before its first test. Last in the file, because these empty Jest's module registry.
+describe("the Jest environment of this suite", () => {
+  const lazyGlobals = () => Object.keys(globalThis).filter((key) => "get" in (Object.getOwnPropertyDescriptor(globalThis, key) ?? {}));
+
+  it("leaves Expo's lazy globals unread when modules reset", () => {
+    const before = lazyGlobals();
+    expect(before).toContain("fetch");
+    jest.resetModules();
+    expect(lazyGlobals()).toEqual(before);
+  });
+
+  it("runs no getter of a global when modules reset, not even one that throws", () => {
+    const get = jest.fn(() => {
+      throw new ReferenceError("read outside of the test code");
+    });
+    Object.defineProperty(globalThis, "lazyProbe", { configurable: true, enumerable: true, get });
+    expect(() => jest.resetModules()).not.toThrow();
+    expect(get).not.toHaveBeenCalled();
+    Reflect.deleteProperty(globalThis, "lazyProbe");
+  });
+
+  it("still clears a mocked function on the global scope when modules reset", () => {
+    const mocked = jest.fn();
+    Object.assign(globalThis, { mockedProbe: mocked });
+    mocked();
+    jest.resetModules();
+    expect(mocked).not.toHaveBeenCalled();
+    Reflect.deleteProperty(globalThis, "mockedProbe");
   });
 });

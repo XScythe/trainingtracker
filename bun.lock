@@ -45,6 +45,7 @@
         "@vitest/coverage-v8": "^5.1.2",
         "babel-plugin-inline-import": "^3.0.0",
         "better-sqlite3": "^13.2.0",
+        "canvaskit-wasm": "0.41.0",
         "d3-path": "^3.1.0",
         "d3-shape": "^3.2.0",
         "drizzle-kit": "^0.31.11",
