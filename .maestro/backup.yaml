@@ -2,7 +2,9 @@ appId: app.trainingtracker
 ---
 # Export a Backup, as far as Android's "save as" picker with the suggested file name.
 - runFlow: subflows/start.yaml
-- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Settings.*"
+- tapOn: "Settings.*"
 - extendedWaitUntil:
     visible:
       id: "default-rest"
