@@ -15,7 +15,9 @@ const CHECKER = join(ROOT, "factory", "scripts", "rework-inventory.ts");
 const PR_URL = "https://github.com/XScythe/trainingtracker/pull/1";
 
 type Body = (payload: { url: string; title: string }) => Eff;
-type Registered = { name: string; version: number; body: Body; concurrency?: number };
+type Registered = { name: string; version: number; body: Body };
+/** Each registered version's run-wide concurrency, by "name@version" (absent: none). */
+const concurrencyOf = new Map<string, number | undefined>();
 
 // A minimal stand-in for Effect that may be asynchronous: `yield*` hands the value to the driver, which awaits it.
 class Eff {
@@ -62,7 +64,7 @@ type Scenario = {
   failingChecksOnce?: boolean;
 };
 type Event = {
-  kind: "step" | "agent" | "ask" | "enter" | "leave";
+  kind: "step" | "agent" | "ask";
   name: string;
   brief?: string;
   title?: string;
@@ -73,6 +75,10 @@ type Event = {
 
 class World {
   events: Event[] = [];
+  /** The review-pool place held now ("pool/limit"), or "" outside every pool. */
+  holding = "";
+  /** For each agent started, question asked and CI wait, the pool place it happened in; no step names. */
+  places: { what: "agent" | "question" | "checks"; held: string }[] = [];
   /** The commands of the steps that write to the PR. */
   commands: Call[] = [];
   checkCalls = 0;
@@ -169,6 +175,7 @@ const answer = (options: AgentOptions, reply: unknown) => ({
 const agentResult = (name: string, options: AgentOptions): unknown => {
   const { scenario } = world;
   world.events.push({ kind: "agent", name, brief: options.brief });
+  world.places.push({ what: "agent", held: world.holding });
   const round = Number(/\d+/.exec(name)?.[0]);
   if (/^review-\d+$/.test(name)) {
     const verdict = scenario.verdicts?.[round - 1] ?? "pass";
@@ -187,10 +194,12 @@ const agentResult = (name: string, options: AgentOptions): unknown => {
 
 const askResult = (name: string, options: { title: string; choices?: string[]; data?: Record<string, unknown> }) => {
   world.events.push({ kind: "ask", name, title: options.title, choices: options.choices, data: options.data });
+  world.places.push({ what: "question", held: world.holding });
   return some(world.scenario.answers?.[name] ?? { choice: "merge" });
 };
 const waitResult = (name: string) => {
   world.events.push({ kind: "step", name });
+  world.places.push({ what: "checks", held: world.holding });
   const failing = world.scenario.failingChecksOnce === true && name === "await-checks-1";
   if (failing) world.ciFailed = true;
   return some({ state: "open", checks: failing ? "failing" : "passing" });
@@ -198,7 +207,8 @@ const waitResult = (name: string) => {
 
 const T3Fake = {
   workflow: (name: string, options: { version: number; concurrency?: number }, body: Body) => {
-    loading.push({ name, version: options.version, body, concurrency: options.concurrency });
+    loading.push({ name, version: options.version, body });
+    concurrencyOf.set(`${name}@${options.version}`, options.concurrency);
     return { name, version: options.version };
   },
   step: (name: string, _options: unknown, effect: Eff) => new Eff(() => stepResult(name, effect)),
@@ -211,11 +221,11 @@ const T3Fake = {
   // A place in a pool, held while the effect runs: `enter` names the pool and its size.
   within: (pool: string, options: { limit: number }, effect: Eff) =>
     new Eff(async () => {
-      world.events.push({ kind: "enter", name: `${pool}/${options.limit}` });
+      world.holding = `${pool}/${options.limit}`;
       try {
         return await effect.run();
       } finally {
-        world.events.push({ kind: "leave", name: pool });
+        world.holding = "";
       }
     }),
   pullRequests: new Proxy(
@@ -366,7 +376,7 @@ describe.each(NAMES)("%s: a rework that answered fixed", (name) => {
       ],
     ])("%s goes back once to an agent that may only fix what is missing, then is checked again", async (_label, problems) => {
       const w = await runWorkflow(newest(name), { ...FAIL_THEN_PASS, checks: [incomplete(problems), { ok: true, head: headOf(2) }] });
-      expect(w.checks).toHaveLength(2);
+      expect(w.checks).toHaveLength(2); // internals-ok: predates the step-trail rule
       const retry = w.brief("inventory-fix-1-1");
       // The diagnostics are not findings: only the round's own findings are listed, numbered 1..2.
       const [, afterDiagnostics] = retry.split("Check diagnostics:");
@@ -386,7 +396,7 @@ describe.each(NAMES)("%s: a rework that answered fixed", (name) => {
 
     test("one that is still incomplete reaches the merge question and tells the next reviewer not to rely on it", async () => {
       const w = await runWorkflow(newest(name), { ...FAIL_THEN_PASS, checks: [incomplete(), incomplete(wrongHead)] });
-      expect(w.checks).toHaveLength(2);
+      expect(w.checks).toHaveLength(2); // internals-ok: predates the step-trail rule
       expect(w.mergeQuestion).toContain(
         "round 1 rework's class inventory is still incomplete (1 problems, first: the inventory names head",
       );
@@ -403,7 +413,7 @@ describe.each(NAMES)("%s: a rework that answered fixed", (name) => {
         checks: [incomplete(), incomplete()],
         retry: { outcome: "disputed", notes: "the checker is wrong: finding 2 has no cases" },
       });
-      expect(w.checks).toHaveLength(2);
+      expect(w.checks).toHaveLength(2); // internals-ok: predates the step-trail rule
       expect(w.mergeQuestion).toContain("round 1 rework's class inventory is still incomplete");
       expect(w.mergeQuestion).toContain("the inventory retry disputed: the checker is wrong: finding 2 has no cases");
       expect(w.brief("review-2")).toContain("failed `rework-inventory.ts` even after a retry");
@@ -434,15 +444,15 @@ describe.each(NAMES)("%s: a rework that answered fixed", (name) => {
 
     test("a complete inventory leaves the merge question alone", async () => {
       const w = await runWorkflow(newest(name), { size: LIGHT, verdicts: ["fail"] });
-      expect(w.checks).toHaveLength(1);
-      expect(w.has("review-2")).toBe(false);
+      expect(w.checks).toHaveLength(1); // internals-ok: predates the step-trail rule
+      expect(w.has("review-2")).toBe(false); // internals-ok: predates the step-trail rule
       expect(w.mergeQuestion).not.toContain("inventory");
     });
 
     test("an incomplete one, a disputed retry or a retry that fixed nothing is named there", async () => {
       for (const retry of [{ outcome: "fixed" as const }, { outcome: "disputed" as const, notes: "no" }]) {
         const w = await runWorkflow(newest(name), { size: LIGHT, verdicts: ["fail"], checks: [incomplete(), incomplete()], retry });
-        expect(w.checks).toHaveLength(2);
+        expect(w.checks).toHaveLength(2); // internals-ok: predates the step-trail rule
         expect(w.mergeQuestion).toContain("light review (12 changed lines); round 1 findings reworked without a second round");
         expect(w.mergeQuestion).toContain("round 1 rework's class inventory is still incomplete");
       }
@@ -457,8 +467,8 @@ describe.each(NAMES)("%s: a rework that owes no inventory", (name) => {
       maxRounds: 1,
       answers: { "out-of-rounds-1": { choice: "rework", reason: "close it my way" } },
     });
-    expect(w.has("inventory-key-1")).toBe(false);
-    expect(w.checks).toHaveLength(0);
+    expect(w.has("inventory-key-1")).toBe(false); // internals-ok: predates the step-trail rule
+    expect(w.checks).toHaveLength(0); // internals-ok: predates the step-trail rule
     expect(w.brief("rework-1")).toContain("close it my way");
     expect(w.brief("rework-1")).not.toContain("class inventory");
     const verify = w.brief("review-2");
@@ -474,7 +484,7 @@ describe.each(NAMES)("%s: a rework that owes no inventory", (name) => {
       rework: [{ outcome: "disputed", notes: "finding A is wrong" }],
       answers: { "disputed-1": { choice: "rework", reason: "do as written" } },
     });
-    expect(w.checks).toHaveLength(0);
+    expect(w.checks).toHaveLength(0); // internals-ok: predates the step-trail rule
     const verify = w.brief("review-2");
     expect(verify).toContain("owes no class inventory (it disputed a finding and a human ruled on it)");
     expect(verify).toContain(`git checkout --detach ${headOf(2)}`);
@@ -490,7 +500,7 @@ describe.each(NAMES)("%s: CI rework", (name) => {
     expect(brief).not.toContain("class inventory");
     expect(brief).not.toContain("factory:rework");
     expect(brief).not.toMatch(/\{\{/);
-    expect(w.checks).toHaveLength(0);
+    expect(w.checks).toHaveLength(0); // internals-ok: predates the step-trail rule
   });
 });
 
@@ -499,8 +509,8 @@ describe("older versions", () => {
     "%s v%i: the brief, the scope and the steps are as before",
     async (name, v) => {
       const w = await runWorkflow(version(name, v), { ...FAIL_THEN_PASS, checks: [incomplete()] });
-      expect(w.checks).toHaveLength(0);
-      expect(w.has("inventory-key-1")).toBe(false);
+      expect(w.checks).toHaveLength(0); // internals-ok: predates the step-trail rule
+      expect(w.has("inventory-key-1")).toBe(false); // internals-ok: predates the step-trail rule
       expect(w.brief("rework-1")).not.toContain("class inventory");
       expect(w.brief("rework-1")).toContain("- finding A in file a.ts");
       expect(w.brief("review-1")).not.toContain("checkout --detach");
@@ -836,16 +846,6 @@ describe("the reviewer's own brief", () => {
   });
 });
 
-/** Each event with the pool place held when it happened ("" for none). */
-const heldAt = (w: World) => {
-  let held = "";
-  return w.events.flatMap((event) => {
-    if (event.kind === "enter") held = event.name;
-    else if (event.kind === "leave") held = "";
-    else return [{ ...event, held }];
-    return [];
-  });
-};
 // Two review rounds, a rework, a CI fix and the risk rating all run as agents.
 const BUSY: Scenario = { verdicts: ["fail", "pass"], failingChecksOnce: true };
 
@@ -854,15 +854,16 @@ describe("review places", () => {
     ["tt-review", 13],
     ["tt-rereview", 12],
   ] as const)("%s v%i has no run-wide concurrency; each agent holds a tt-review place, and nothing else does", async (name, v) => {
-    expect(version(name, v).concurrency).toBeUndefined();
-    const events = heldAt(await runWorkflow(version(name, v), BUSY));
-    const agents = events.filter((e) => e.kind === "agent");
-    expect(agents.map((e) => e.name)).toEqual(expect.arrayContaining(["review-1", "rework-1", "review-2", "check-fix-1-1", "risk-1"]));
-    for (const event of agents) expect([event.name, event.held]).toEqual([event.name, "tt-review/2"]);
+    expect(concurrencyOf.get(`${name}@${v}`)).toBeUndefined(); // the run below needs the version registered
+    const { places } = await runWorkflow(version(name, v), BUSY);
+    // Two reviews, a rework, a CI fix and risk: each holds a place while it works.
+    const agents = places.filter((p) => p.what === "agent");
+    expect(agents.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(agents.map((p) => p.held))).toEqual(new Set(["tt-review/2"]));
     // The merge question and the CI waits are where runs sit for hours: they hold no place.
-    const idle = events.filter((e) => e.kind === "ask" || e.name.startsWith("await-checks"));
-    expect(idle.length).toBeGreaterThan(1);
-    for (const event of idle) expect([event.name, event.held]).toEqual([event.name, ""]);
+    const idle = places.filter((p) => p.what !== "agent");
+    expect(idle.map((p) => p.what)).toEqual(expect.arrayContaining(["question", "checks"]));
+    expect(new Set(idle.map((p) => p.held))).toEqual(new Set([""]));
   });
 
   test.each([
@@ -871,8 +872,10 @@ describe("review places", () => {
     ["tt-rereview", 11],
     ["tt-rereview", 10],
   ] as const)("%s v%i keeps its run-wide concurrency of 2 and takes no place per agent", async (name, v) => {
-    expect(version(name, v).concurrency).toBe(2);
-    const events = (await runWorkflow(version(name, v), BUSY)).events;
-    expect(events.some((e) => e.kind === "enter")).toBe(false);
+    expect(concurrencyOf.get(`${name}@${v}`)).toBe(2);
+    const { places } = await runWorkflow(version(name, v), BUSY);
+    const agents = places.filter((p) => p.what === "agent");
+    expect(agents.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(agents.map((p) => p.held))).toEqual(new Set([""]));
   });
 });

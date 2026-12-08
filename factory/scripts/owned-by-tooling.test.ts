@@ -777,20 +777,38 @@ const guardsClaims = (): Claims => {
     ],
     ["src/data/o.test.ts", "// internals-ok: probe\nexpect(db.select().from(t));", "`// internals-ok: <reason>`"],
     ["src/data/p.test.ts", "const m = '// internals-ok: probe';\nexpect(db.select().from(t));", "`//` comment"],
+    ["src/data/q.test.ts", "const rows = db.select();\nexpect(await rows.from(t));", "chained or held in a local"],
+    ["src/data/r.test.ts", "expect(await db.query.sessions.findMany());", "relational `findMany`"],
+    ["src/data/v.test.ts", "expect(await db.$count(t));", "`$count`"],
+    ["src/data/w.test.ts", "expect(sqlite.prepare('SELECT id FROM t').all());", "`prepare`"],
     [
-      "src/data/q.test.ts",
-      "const rows = db.select();\nexpect(await rows.from(t));",
-      "a Drizzle `select(…)` whose `.from(…)` is on another statement",
+      "factory/scripts/x.test.ts",
+      "globalThis.T3 = { step: (name) => seen.push(name) };\nexpect(seen.includes('a'));",
+      "records a step's `name`",
     ],
-    ["src/data/r.test.ts", "expect(await db.query.sessions.findMany());", "relational `db.query` reads"],
-    ["src/data/s.test.ts", "const q = build();\nexpect(db.all(q));", "SQL built by a helper before the call"],
+    [
+      "factory/scripts/y.test.ts",
+      "globalThis.T3 = { step: (name) => seen.push({ name, brief }) };\nexpect(seen[0].brief).toBe('b');",
+      "what an entry carried",
+    ],
+    [
+      "factory/scripts/z.test.ts",
+      "globalThis.T3 = { step: (label) => seen.push(label) };\nexpect(seen);",
+      "under another name than `name`",
+    ],
+    ["src/data/s.test.ts", "const q = build();\nexpect(db.all(q));", "SQL or a query built by a helper function"],
     ["src/data/t.test.ts", "expect(db.get('SELECT id FROM t'));", "a `db.get(…)` with a plain string"],
     ["tests/u.test.tsx", "const p = e.props;\nuse(p.children);", "`.props.children` read through a renamed variable"],
   ];
   const internalsProblems = guardsOver(internals.map(([file, source]) => ({ path: file, text: source, as: "staged" as const })));
   const internalsFlagged = (file: string) => internalsProblems.some((p) => p.startsWith(`${file}:`));
   // Phrases whose claim is that the probe is let through (an exemption in the Owns cell), as against the ones the tool does not read.
-  const letThrough = ["`INSERT`, `UPDATE`", "a comment, a test title or a string is never code", "`// internals-ok: <reason>`"];
+  const letThrough = [
+    "`INSERT`, `UPDATE`",
+    "a comment, a test title or a string is never code",
+    "`// internals-ok: <reason>`",
+    "what an entry carried",
+  ];
   const MB = 1_000_000;
   const allowed = ["assets/a.bin", "assets/b.bin"];
   const caught = (files: Placed[], allow: string[] = [], ignore: string[] = []) => guardsOver(files, allow, ignore).length > 0;

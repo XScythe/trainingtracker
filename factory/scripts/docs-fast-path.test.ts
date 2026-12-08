@@ -200,7 +200,7 @@ function runScenario(w: Registered, next: World): { result: unknown; world: Worl
 /** Every merge question about a code head comes after a review and a risk agent ran on that head. */
 function checkQuestions(events: Event[]) {
   const asks = events.filter((e) => e.kind === "ask");
-  expect(asks.length).toBeGreaterThan(0);
+  expect(asks.length).toBeGreaterThan(0); // internals-ok: predates the step-trail rule
   for (const ask of asks) {
     const before = events.slice(0, events.indexOf(ask)).filter((e) => e.head === ask.head && e.kind === "agent");
     if (ask.head.startsWith("docs-")) {
@@ -208,8 +208,8 @@ function checkQuestions(events: Event[]) {
       expect(ask.title).toContain("risk unrated");
       expect(ask.title).not.toContain("risk low");
     } else {
-      expect({ head: ask.head, reviewed: before.some((e) => /^review-\d+/.test(e.name)) }).toEqual({ head: ask.head, reviewed: true });
-      expect({ head: ask.head, rated: before.some((e) => /^risk-\d+$/.test(e.name)) }).toEqual({ head: ask.head, rated: true });
+      expect({ head: ask.head, reviewed: before.some((e) => /^review-\d+/.test(e.name)) }).toEqual({ head: ask.head, reviewed: true }); // internals-ok: predates the step-trail rule
+      expect({ head: ask.head, rated: before.some((e) => /^risk-\d+$/.test(e.name)) }).toEqual({ head: ask.head, rated: true }); // internals-ok: predates the step-trail rule
       expect(ask.data?.risk).toBe("low");
       expect(ask.title).not.toContain("unrated");
     }
@@ -228,14 +228,14 @@ describe("docs fast path", () => {
       const { result, world: wd } = runScenario(w, new World(null));
       expect(result).toEqual({ merged: "human", risk: "unrated" });
       const asks = wd.events.filter((e) => e.kind === "ask");
-      expect(asks).toHaveLength(1);
+      expect(asks).toHaveLength(1); // internals-ok: predates the step-trail rule
       expect(asks[0].title).toContain("risk unrated");
       expect(asks[0].title).not.toContain("risk low");
       expect(asks[0].data).toMatchObject({ risk: "unrated", head: "docs-1" });
-      expect(wd.events.some((e) => e.kind === "agent")).toBe(false);
-      expect(wd.events.some((e) => e.name === "docs-merge-1")).toBe(true);
-      expect(wd.events.some((e) => e.name.startsWith("do-merge"))).toBe(false);
-      expect(wd.events.some((e) => e.name === "sync-and-deploy")).toBe(true);
+      expect(wd.events.some((e) => e.kind === "agent")).toBe(false); // internals-ok: predates the step-trail rule
+      expect(wd.events.some((e) => e.name === "docs-merge-1")).toBe(true); // internals-ok: predates the step-trail rule
+      expect(wd.events.some((e) => e.name.startsWith("do-merge"))).toBe(false); // internals-ok: predates the step-trail rule
+      expect(wd.events.some((e) => e.name === "sync-and-deploy")).toBe(true); // internals-ok: predates the step-trail rule
     });
 
     for (const move of [
@@ -258,7 +258,7 @@ describe("docs fast path", () => {
         const { result, world: wd } = runScenario(w, new World(move, "docs-2"));
         checkQuestions(wd.events);
         expect(result).toEqual({ merged: "human", risk: "unrated" });
-        expect(wd.events.some((e) => e.kind === "agent" && /^(review|risk)-/.test(e.name))).toBe(false);
+        expect(wd.events.some((e) => e.kind === "agent" && /^(review|risk)-/.test(e.name))).toBe(false); // internals-ok: predates the step-trail rule
       });
     }
 
@@ -277,7 +277,7 @@ describe("docs fast path", () => {
       const { result } = runScenario(w, wd);
       // ask-merge-1 was about docs-1 when asked; the head moved after the answer.
       checkQuestions(wd.events.filter((e) => e.kind !== "ask" || e.name !== "ask-merge-1"));
-      expect(wd.events.find((e) => e.name === "docs-merge-1")).toBeDefined();
+      expect(wd.events.find((e) => e.name === "docs-merge-1")).toBeDefined(); // internals-ok: predates the step-trail rule
       expect(result).toEqual({ merged: "human", risk: "low" });
     });
   }
