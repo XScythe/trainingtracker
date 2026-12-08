@@ -16,7 +16,7 @@ const TREND_DAYS = 7;
 const MS_PER_DAY = 86_400_000;
 
 /** The local calendar day of a time, as a count of days, so that days around a clock change are still one apart. */
-function dayNumber(time: number): number {
+export function dayNumber(time: number): number {
   const date = new Date(time);
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / MS_PER_DAY;
 }

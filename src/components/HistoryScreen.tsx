@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text } from "react-native";
 import { hardSetCount } from "../domain/session-report";
 import { useAppData } from "./AppDataProvider";
-import { formatSessionDate } from "./sessionFormat";
+import { formatDate } from "./sessionFormat";
 
 /** Every finished Session, newest first. */
 export function HistoryScreen() {
@@ -16,7 +16,7 @@ export function HistoryScreen() {
     <ScrollView className="flex-1 bg-bg px-4 pt-2">
       {sessions.length === 0 && <Text className="py-3 text-text-muted">No Sessions yet.</Text>}
       {sessions.map((session) => {
-        const date = formatSessionDate(session.startedAt);
+        const date = formatDate(session.startedAt);
         const hardSets = session.exercises.reduce((n, e) => n + hardSetCount(e.setLogs), 0);
         return (
           <Pressable

@@ -1,0 +1,20 @@
+appId: app.trainingtracker
+---
+# Record a Weigh-in from Home in two taps (open, then save), and see it on the chart.
+- runFlow: subflows/start.yaml
+- tapOn: "Record Weigh-in"
+- extendedWaitUntil:
+    visible: "Weight \\(kg\\)"
+    timeout: 15000
+# The keyboard is open on the weight field already.
+- inputText: "80.4"
+- hideKeyboard
+- tapOn: "Save Weigh-in"
+- extendedWaitUntil:
+    visible: "Weekly change"
+    timeout: 15000
+# The canvas has no text of its own: the chart's box says what it draws.
+- assertVisible: "Body weight chart: 1 Weigh-in on .*, with Trend Weight"
+- assertVisible: "Trend Weight 80.4 kg"
+- assertVisible: "Shown once your Weigh-ins span 7 days."
+- takeScreenshot: body-weight

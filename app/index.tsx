@@ -10,6 +10,8 @@ import { ListRow } from "../src/components/ui/ListRow";
 import { Screen } from "../src/components/ui/Screen";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
 import { cancelRestEnd } from "../src/notifications/rest-notification";
+import { trendWeight } from "../src/domain/trend-weight";
+import { formatWeight } from "../src/domain/units";
 import { colors } from "../src/theme";
 
 /** @public Consumed by expo-router. */
@@ -18,11 +20,15 @@ export default function HomeScreen() {
   const router = useRouter();
   const [next, setNext] = useState(() => api.getNextUp());
   const [unfinished, setUnfinished] = useState(() => api.getUnfinishedSession());
+  const [weighIns, setWeighIns] = useState(() => api.listWeighIns());
+  const unit = api.getWeightUnit() ?? "kg";
+  const trend = trendWeight(weighIns).at(-1);
   // Discarding deletes the Session and its Set Logs for good, so it asks first.
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const refresh = useCallback(() => {
     setNext(api.getNextUp());
     setUnfinished(api.getUnfinishedSession());
+    setWeighIns(api.listWeighIns());
     setConfirmingDiscard(false);
   }, [api]);
   useFocusEffect(refresh);
@@ -97,6 +103,15 @@ export default function HomeScreen() {
             <Text className="font-body text-body text-text-muted">{`${next.program.name} · ${next.program.goalProfile}`}</Text>
           </>
         )}
+      </Card>
+      <Card>
+        <ListRow
+          icon="scale-bathroom"
+          title="Body weight"
+          subtitle={trend ? `Trend Weight ${formatWeight(trend.trendKg, unit)} ${unit}` : "No Weigh-ins yet"}
+          onPress={() => router.push("/body-weight")}
+        />
+        <Button label="Record Weigh-in" icon="plus" onPress={() => router.push("/weigh-ins/new")} />
       </Card>
       <Card>
         <ListRow icon="clipboard-list-outline" title="Programs" onPress={() => router.push("/programs")} />

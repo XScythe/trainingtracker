@@ -9,9 +9,14 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
 }
 
-/** An epoch-millisecond start time as a date the user reads, e.g. "Mon, 2 Mar 2026". */
-export function formatSessionDate(startedAt: number): string {
-  return new Date(startedAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+/** An epoch-millisecond time, such as a Session's start, as a date the user reads, e.g. "Mon, 2 Mar 2026". */
+export function formatDate(time: number): string {
+  return new Date(time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+/** A domain day number as a short date, e.g. "2 Mar 2026". */
+export function formatDayNumber(day: number): string {
+  return new Date(day * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 /** One Cardio Log as the user reads it, e.g. "Rowing · 25 min · 4.2 km · moderate"; the distance is left out when none was recorded. */

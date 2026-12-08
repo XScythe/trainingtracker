@@ -1,0 +1,292 @@
+import { Stack } from "expo-router";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import type { ReactNode } from "react";
+import { Text } from "react-native";
+import BodyWeightRoute from "../app/body-weight";
+import HomeScreen from "../app/index";
+import EditWeighInRoute from "../app/weigh-ins/[id]";
+import NewWeighInRoute from "../app/weigh-ins/new";
+import { AppDataProvider } from "../src/components/AppDataProvider";
+import { GymProfileGate } from "../src/components/GymProfileGate";
+import { createAppDataApi, type AppDataApi } from "../src/data/api";
+import { openTestDatabase } from "../src/data/testing";
+import { displayToKg } from "../src/domain/units";
+import { textProblems } from "./support/rendered-text";
+
+jest.setTimeout(60000);
+jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
+
+// Skia draws on a native canvas, so the chart library is stood in for: what the chart is given reads as text.
+jest.mock("@shopify/react-native-skia", () => ({ useFont: () => null }));
+jest.mock("victory-native", () => {
+  const { Text: T } = jest.requireActual("react-native");
+  return {
+    CartesianChart: ({ data }: { data: { day: number; weighIn: number; trend: number | null }[] }) => (
+      <>
+        {data.map((row, i) => (
+          <T key={i} testID="chart-row" className="font-body text-body text-text">
+            {`${new Date(row.day * 86_400_000).toISOString().slice(0, 10)}: Weigh-in ${row.weighIn}, trend ${row.trend === null ? "none" : Math.round(row.trend * 100) / 100}`}
+          </T>
+        ))}
+      </>
+    ),
+    Line: () => null,
+    Scatter: () => null,
+  };
+});
+
+/** Local time on a day of March 2026. */
+const at = (day: number, hour = 8) => new Date(2026, 2, day, hour).getTime();
+const NOW = at(20, 18);
+
+beforeEach(() => {
+  jest.spyOn(Date, "now").mockImplementation(() => NOW);
+});
+afterEach(() => jest.restoreAllMocks());
+
+const setup = (unit: "kg" | "lb" = "kg") => {
+  const api = createAppDataApi(openTestDatabase(), []);
+  api.setWeightUnit(unit);
+  return api;
+};
+
+const openAt = async (api: AppDataApi, url = "/") => {
+  const Layout = () => (
+    <AppDataProvider api={api}>
+      <Stack />
+    </AppDataProvider>
+  );
+  return renderRouter(
+    {
+      _layout: Layout,
+      index: HomeScreen,
+      "body-weight": BodyWeightRoute,
+      "weigh-ins/new": NewWeighInRoute,
+      "weigh-ins/[id]": EditWeighInRoute,
+    },
+    { initialUrl: url },
+  );
+};
+
+const press = (name: string | RegExp) => act(() => fireEvent.press(screen.getByRole("button", { name })));
+const type = (label: string, text: string) => act(() => fireEvent.changeText(screen.getByLabelText(label), text));
+const chartRows = () => screen.queryAllByTestId("chart-row").map((row) => within(row));
+const expectChart = (rows: string[]) => {
+  expect(chartRows()).toHaveLength(rows.length);
+  for (const [i, text] of rows.entries()) expect(screen.getAllByTestId("chart-row")[i]).toHaveTextContent(text, { exact: true });
+};
+
+describe("recording a Weigh-in from home", () => {
+  it("takes two taps: open it, then save the typed weight, which is on the chart", async () => {
+    const api = setup();
+    await openAt(api);
+    await press("Record Weigh-in");
+    expect(screen.getByLabelText("Date (year-month-day)")).toHaveDisplayValue("2026-03-20");
+    expect(screen.getByLabelText("Weight (kg)").props.autoFocus).toBe(true);
+    await type("Weight (kg)", "80.4");
+    await press("Save Weigh-in");
+    expect(api.listWeighIns()).toMatchObject([{ weightKg: 80.4, recordedAt: NOW }]);
+    expect(screen).toHavePathname("/body-weight");
+    expectChart(["2026-03-20: Weigh-in 80.4, trend 80.4"]);
+  });
+
+  it("saves from the keyboard's done key too", async () => {
+    const api = setup();
+    await openAt(api, "/weigh-ins/new");
+    await type("Weight (kg)", "80");
+    await act(() => fireEvent(screen.getByLabelText("Weight (kg)"), "submitEditing"));
+    expect(api.listWeighIns()).toMatchObject([{ weightKg: 80 }]);
+  });
+
+  it("takes the weight in the user's unit and stores it in kg", async () => {
+    const api = setup("lb");
+    await openAt(api, "/weigh-ins/new");
+    await type("Weight (lb)", "180");
+    await press("Save Weigh-in");
+    expect(api.listWeighIns()[0].weightKg).toBeCloseTo(81.65, 2);
+    expectChart(["2026-03-20: Weigh-in 180, trend 180"]);
+  });
+
+  it("dates it on an earlier day when asked", async () => {
+    const api = setup();
+    await openAt(api, "/weigh-ins/new");
+    await type("Weight (kg)", "80");
+    await type("Date (year-month-day)", "2026-03-18");
+    await press("Save Weigh-in");
+    expect(api.listWeighIns()).toMatchObject([{ recordedAt: at(18, 12) }]);
+  });
+
+  it("cannot be saved without a weight, or with a date after today", async () => {
+    const api = setup();
+    await openAt(api, "/weigh-ins/new");
+    const save = () => screen.getByRole("button", { name: "Save Weigh-in" });
+    expect(save()).toBeDisabled();
+    await type("Weight (kg)", "0");
+    expect(save()).toBeDisabled();
+    await type("Weight (kg)", "80");
+    expect(save()).toBeEnabled();
+    await type("Date (year-month-day)", "2026-03-21");
+    expect(save()).toBeDisabled();
+    expect(screen.getByText("Enter a date up to today as year-month-day, e.g. 2026-03-20.")).toBeTruthy();
+    await act(() => fireEvent(screen.getByLabelText("Weight (kg)"), "submitEditing"));
+    expect(api.listWeighIns()).toEqual([]);
+  });
+
+  it("shows the Weigh-in before it, to type against", async () => {
+    const api = setup();
+    api.addWeighIn({ weightKg: 79.5, recordedAt: at(18) });
+    await openAt(api, "/weigh-ins/new");
+    expect(screen.getByText("Last Weigh-in: 79.5 kg on Wed, 18 Mar 2026")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+});
+
+describe("Home", () => {
+  it("shows the latest Trend Weight and opens the body weight screen", async () => {
+    const api = setup();
+    api.addWeighIn({ weightKg: 80, recordedAt: at(18) });
+    api.addWeighIn({ weightKg: 81, recordedAt: at(19) });
+    await openAt(api);
+    expect(screen.getByText("Trend Weight 80.5 kg")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+    await press("Body weight");
+    expect(screen).toHavePathname("/body-weight");
+  });
+});
+
+describe("body weight screen", () => {
+  it("says there is nothing yet and offers to record the first Weigh-in", async () => {
+    await openAt(setup(), "/body-weight");
+    expect(screen.getByText("No Weigh-ins yet")).toBeTruthy();
+    expect(screen.queryByTestId("weight-chart")).toBeNull();
+    expect(textProblems()).toEqual([]);
+    await press("Record Weigh-in");
+    expect(screen).toHavePathname("/weigh-ins/new");
+  });
+
+  it("charts every Weigh-in with the Trend Weight on the latest of each day", async () => {
+    const api = setup();
+    api.addWeighIn({ weightKg: 80, recordedAt: at(10) });
+    api.addWeighIn({ weightKg: 83, recordedAt: at(12, 7) });
+    api.addWeighIn({ weightKg: 82, recordedAt: at(12, 21) });
+    await openAt(api, "/body-weight");
+    expectChart(["2026-03-10: Weigh-in 80, trend 80", "2026-03-12: Weigh-in 83, trend none", "2026-03-12: Weigh-in 82, trend 81"]);
+    expect(screen.getByLabelText("Body weight chart: 3 Weigh-ins from 10 Mar 2026 to 12 Mar 2026, with Trend Weight")).toBeTruthy();
+  });
+
+  it("shows the Trend Weight and its weekly change in the user's unit", async () => {
+    const api = setup("lb");
+    api.addWeighIn({ weightKg: displayToKg(180, "lb"), recordedAt: at(1) });
+    api.addWeighIn({ weightKg: displayToKg(178.5, "lb"), recordedAt: at(8) });
+    await openAt(api, "/body-weight");
+    expect(screen.getByLabelText("Trend Weight 178.5 lb")).toBeTruthy();
+    expect(screen.getByTestId("weekly-change")).toHaveTextContent("-1.5 lb per week");
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("says the weekly change needs more days while the Weigh-ins span less than 7", async () => {
+    const api = setup();
+    api.addWeighIn({ weightKg: 80, recordedAt: at(14) });
+    api.addWeighIn({ weightKg: 81, recordedAt: at(20) });
+    await openAt(api, "/body-weight");
+    expect(screen.getByTestId("weekly-change")).toHaveTextContent("Shown once your Weigh-ins span 7 days.");
+  });
+
+  it("lists the Weigh-ins newest first, each opening to be changed", async () => {
+    const api = setup();
+    api.addWeighIn({ weightKg: 80, recordedAt: at(10) });
+    api.addWeighIn({ weightKg: 81, recordedAt: at(11) });
+    await openAt(api, "/body-weight");
+    const rows = screen.getAllByRole("button", { name: /kg Weigh-in/ }).map((row) => row.props.accessibilityLabel);
+    expect(rows).toEqual(["81 kg Weigh-in of Wed, 11 Mar 2026", "80 kg Weigh-in of Tue, 10 Mar 2026"]);
+    await press("80 kg Weigh-in of Tue, 10 Mar 2026");
+    expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("80");
+    await type("Weight (kg)", "80.6");
+    await press("Save Weigh-in");
+    expect(screen).toHavePathname("/body-weight");
+    expect(screen.getByRole("button", { name: "80.6 kg Weigh-in of Tue, 10 Mar 2026" })).toBeTruthy();
+    expect(api.listWeighIns().map((w) => [w.weightKg, w.recordedAt])).toEqual([
+      [80.6, at(10)],
+      [81, at(11)],
+    ]);
+  });
+
+  it("keeps a Weigh-in saved unchanged exactly, even one that does not survive the trip through lb", async () => {
+    const api = setup("lb");
+    const added = api.addWeighIn({ weightKg: 80, recordedAt: at(10, 7) });
+    await openAt(api, `/weigh-ins/${added.id}`);
+    await press("Save Weigh-in");
+    expect(api.getWeighIn(added.id)).toEqual(added);
+  });
+
+  it("deletes a Weigh-in only after asking", async () => {
+    const api = setup();
+    const added = api.addWeighIn({ weightKg: 80, recordedAt: at(10) });
+    await openAt(api, "/body-weight");
+    await press("80 kg Weigh-in of Tue, 10 Mar 2026");
+    await press("Delete Weigh-in");
+    expect(screen.getByText("Delete the Weigh-in of 80 kg? This cannot be undone.")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+    await press("Keep Weigh-in");
+    expect(api.listWeighIns()).toEqual([added]);
+    await press("Delete Weigh-in");
+    await press("Delete Weigh-in");
+    expect(api.listWeighIns()).toEqual([]);
+    expect(screen.getByText("No Weigh-ins yet")).toBeTruthy();
+  });
+
+  it("reports a Weigh-in that is not there", async () => {
+    await openAt(setup(), "/weigh-ins/nope");
+    expect(screen.getByText("Weigh-in not found")).toBeTruthy();
+  });
+});
+
+describe("onboarding's first Weigh-in", () => {
+  const onboard = async (api: AppDataApi, children: ReactNode = <Text>Home</Text>) => {
+    await renderRouter({
+      index: () => (
+        <AppDataProvider api={api}>
+          <GymProfileGate>{children}</GymProfileGate>
+        </AppDataProvider>
+      ),
+    });
+    await press("Commercial gym");
+    await press("Save and continue");
+  };
+
+  it("is offered after the Gym Profile and can be skipped", async () => {
+    const api = setup();
+    await onboard(api);
+    expect(screen.getByText("Your first Weigh-in")).toBeTruthy();
+    expect(screen.queryByText("Home")).toBeNull();
+    expect(textProblems()).toEqual([]);
+    await press("Skip");
+    expect(screen.getByText("Home")).toBeTruthy();
+    expect(api.listWeighIns()).toEqual([]);
+  });
+
+  it("records the Weigh-in entered, in the user's unit, and goes on", async () => {
+    const api = setup("lb");
+    await onboard(api);
+    await type("Weight (lb)", "180");
+    await press("Save Weigh-in");
+    expect(screen.getByText("Home")).toBeTruthy();
+    expect(api.listWeighIns()[0].weightKg).toBeCloseTo(81.65, 2);
+  });
+
+  it("is not asked again once there is a Gym Profile", async () => {
+    const api = setup();
+    await onboard(api);
+    await renderRouter({
+      index: () => (
+        <AppDataProvider api={api}>
+          <GymProfileGate>
+            <Text>Home again</Text>
+          </GymProfileGate>
+        </AppDataProvider>
+      ),
+    });
+    expect(screen.getByText("Home again")).toBeTruthy();
+    expect(screen.queryByText("Your first Weigh-in")).toBeNull();
+  });
+});

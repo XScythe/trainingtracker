@@ -34,6 +34,8 @@ export function NumberField({
   max,
   step = 1,
   integer = false,
+  autoFocus = false,
+  onSubmit,
 }: {
   label: string;
   name?: string;
@@ -44,6 +46,10 @@ export function NumberField({
   step?: number;
   /** Whole numbers only, e.g. reps. */
   integer?: boolean;
+  /** Opens the keyboard on arrival, for a screen whose one job is this number. */
+  autoFocus?: boolean;
+  /** The keyboard's done key. */
+  onSubmit?: () => void;
 }) {
   // The typed text and the value it stood for: stale once the value changes any other way.
   const [draft, setDraft] = useState<{ text: string; value: number | null }>();
@@ -74,6 +80,9 @@ export function NumberField({
           onBlur={() => setDraft(undefined)}
           keyboardType={integer ? "number-pad" : "decimal-pad"}
           selectTextOnFocus
+          autoFocus={autoFocus}
+          returnKeyType="done"
+          onSubmitEditing={onSubmit}
           style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
           className="flex-1 rounded-card border border-border bg-surface-raised px-3 text-center font-display text-title text-text"
         />
