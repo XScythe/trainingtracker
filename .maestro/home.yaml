@@ -2,4 +2,6 @@ appId: app.trainingtracker
 ---
 - runFlow: subflows/start.yaml
 - assertVisible: "Next Up"
-- takeScreenshot: home
+- assertVisible: "Start freestyle"
+# The dark home screen, for review: CI uploads it with the maestro-screenshots artifact.
+- takeScreenshot: home-dark

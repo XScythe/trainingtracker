@@ -13,8 +13,8 @@ export function HistoryScreen() {
   useFocusEffect(useCallback(() => setSessions(api.listSessions()), [api]));
 
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2">
-      {sessions.length === 0 && <Text className="py-3 text-gray-600">No Sessions yet.</Text>}
+    <ScrollView className="flex-1 bg-bg px-4 pt-2">
+      {sessions.length === 0 && <Text className="py-3 text-text-muted">No Sessions yet.</Text>}
       {sessions.map((session) => {
         const date = formatSessionDate(session.startedAt);
         const hardSets = session.exercises.reduce((n, e) => n + hardSetCount(e.setLogs), 0);
@@ -25,10 +25,10 @@ export function HistoryScreen() {
             accessibilityRole="button"
             accessibilityLabel={`Open ${session.title} ${date}`}
             onPress={() => router.push({ pathname: "/history/[id]", params: { id: session.id } })}
-            className="border-b border-gray-200 py-3"
+            className="border-b border-border py-3"
           >
-            <Text className="text-base">{session.title}</Text>
-            <Text className="text-sm text-gray-600">{`${date} · ${hardSets} Hard ${hardSets === 1 ? "Set" : "Sets"}`}</Text>
+            <Text className="text-base text-text">{session.title}</Text>
+            <Text className="text-sm text-text-muted">{`${date} · ${hardSets} Hard ${hardSets === 1 ? "Set" : "Sets"}`}</Text>
           </Pressable>
         );
       })}

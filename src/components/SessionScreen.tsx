@@ -273,8 +273,8 @@ function RestTimerPanel({
 }) {
   if (timer.status === "idle") return null;
   return (
-    <View className="border-b border-gray-300 bg-gray-50 px-4 py-2">
-      <Text testID="rest-timer" className="text-xl font-bold">
+    <View className="border-b border-gray-300 bg-surface px-4 py-2">
+      <Text testID="rest-timer" className="text-xl font-bold text-text">
         {timer.status === "running" ? `Rest ${restText(restRemainingSeconds(timer, now))}` : "Rest over"}
       </Text>
       <View testID="rest-timer-controls" className="flex-row flex-wrap">

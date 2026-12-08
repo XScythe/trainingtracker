@@ -41,24 +41,26 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
   const report = sessionReport(session, api.getPreviousSession(sessionId), null);
 
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2">
-      <Text className="text-xl font-bold">{session.title}</Text>
-      <Text className="text-gray-600">{formatSessionDate(session.startedAt)}</Text>
+    <ScrollView className="flex-1 bg-bg px-4 pt-2">
+      <Text className="text-xl font-bold text-text">{session.title}</Text>
+      <Text className="text-text-muted">{formatSessionDate(session.startedAt)}</Text>
       <View className="mt-3">
-        {report.durationMs !== null && <Text testID="report-duration">{`Duration: ${formatDuration(report.durationMs)}`}</Text>}
-        <Text testID="report-hard-sets">{`Hard Sets: ${report.hardSets}`}</Text>
-        <Text testID="report-volume">{`Total volume: ${kg(report.volumeKg, unit)}`}</Text>
+        {report.durationMs !== null && (
+          <Text testID="report-duration" className="text-text">{`Duration: ${formatDuration(report.durationMs)}`}</Text>
+        )}
+        <Text testID="report-hard-sets" className="text-text">{`Hard Sets: ${report.hardSets}`}</Text>
+        <Text testID="report-volume" className="text-text">{`Total volume: ${kg(report.volumeKg, unit)}`}</Text>
       </View>
       {!report.comparesWithPrevious && (
-        <Text className="mt-3 text-gray-600">First {session.title} Session: nothing to compare with yet.</Text>
+        <Text className="mt-3 text-text-muted">First {session.title} Session: nothing to compare with yet.</Text>
       )}
       {report.exercises.map((exercise) => (
-        <View key={`${exercise.exerciseId}:${exercise.loadType}`} testID="report-exercise" className="border-b border-gray-200 py-3">
-          <Text className="text-base font-bold">{rowTitle(exercise, report.exercises)}</Text>
-          <Text>{`${exercise.hardSets} Hard ${exercise.hardSets === 1 ? "Set" : "Sets"} · ${kg(exercise.volumeKg, unit)}`}</Text>
+        <View key={`${exercise.exerciseId}:${exercise.loadType}`} testID="report-exercise" className="border-b border-border py-3">
+          <Text className="text-base font-bold text-text">{rowTitle(exercise, report.exercises)}</Text>
+          <Text className="text-text">{`${exercise.hardSets} Hard ${exercise.hardSets === 1 ? "Set" : "Sets"} · ${kg(exercise.volumeKg, unit)}`}</Text>
           {exercise.comparison &&
             comparisonLines(exercise, exercise.comparison, unit).map((line) => (
-              <Text key={line} testID="report-comparison" className="text-gray-700">
+              <Text key={line} testID="report-comparison" className="text-text-muted">
                 {line}
               </Text>
             ))}

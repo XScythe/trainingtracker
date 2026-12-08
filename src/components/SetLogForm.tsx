@@ -72,13 +72,13 @@ export function setLogEntryOf(
 function Field({ label, name, value, onChange }: { label: string; name: string; value: string; onChange: (text: string) => void }) {
   return (
     <View className="mr-4 mt-2 w-28">
-      <Text className="text-sm text-gray-600">{label}</Text>
+      <Text className="text-sm text-text-muted">{label}</Text>
       <TextInput
         accessibilityLabel={`${label} ${name}`}
         value={value}
         onChangeText={onChange}
         keyboardType="decimal-pad"
-        className="border-b border-gray-300 py-1 text-base"
+        className="border-b border-border py-1 text-base text-text"
       />
     </View>
   );
@@ -132,7 +132,7 @@ export function SetFields({
       </View>
       {amount.trim() !== "" &&
         problems.map((problem) => (
-          <Text key={problem} className="mt-1 text-red-700">
+          <Text key={problem} className="mt-1 text-danger">
             {problem}
           </Text>
         ))}

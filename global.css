@@ -1,3 +1,62 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * TEMPORARY, for the screens in src/theme/raw-palette-allowlist.json: they still write Tailwind palette classes, which the
+ * theme no longer has, so these draw them in token colors on the dark theme. Add nothing here; the ticket that empties the
+ * allowlist deletes this block (docs/design/style-guide.md).
+ */
+@layer utilities {
+  .bg-white {
+    background-color: theme("colors.bg");
+  }
+  .bg-black {
+    background-color: theme("colors.text");
+  }
+  .bg-blue-700 {
+    background-color: theme("colors.info");
+  }
+  .text-white {
+    color: theme("colors.bg");
+  }
+  .text-black {
+    color: theme("colors.text");
+  }
+  .text-gray-800 {
+    color: theme("colors.text");
+  }
+  .text-gray-700 {
+    color: theme("colors.text-muted");
+  }
+  .text-gray-600 {
+    color: theme("colors.text-muted");
+  }
+  .text-gray-400 {
+    color: theme("colors.text-muted");
+  }
+  .text-blue-700 {
+    color: theme("colors.info");
+  }
+  .text-red-700 {
+    color: theme("colors.danger");
+  }
+  .text-amber-700 {
+    color: theme("colors.warning");
+  }
+  .border-black {
+    border-color: theme("colors.text");
+  }
+  .border-blue-700 {
+    border-color: theme("colors.info");
+  }
+  .border-gray-400 {
+    border-color: theme("colors.text-subtle");
+  }
+  .border-gray-300 {
+    border-color: theme("colors.border");
+  }
+  .border-gray-200 {
+    border-color: theme("colors.border");
+  }
+}

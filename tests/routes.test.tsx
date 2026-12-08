@@ -5,29 +5,114 @@ import RootLayout from "../app/_layout";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import { GYM_PROFILE_PRESETS, presetSettings } from "../src/domain/gym-profile";
+import { colors, fonts } from "../src/theme";
+import { renderedText, textProblems } from "./support/rendered-text";
 
 jest.setTimeout(60000);
 
 const mockMigrations = { current: { success: true, error: undefined as Error | undefined } };
+const mockFonts = { current: [true, null] as [boolean, Error | null], requested: [] as string[] };
+const mockNavigation = {
+  theme: undefined as { dark: boolean; colors: Record<string, string> } | undefined,
+  screenOptions: undefined as { headerTitleStyle?: object } | undefined,
+};
+const mockHideSplash = jest.fn(() => Promise.resolve());
+
+jest.mock("expo-font", () => ({
+  ...jest.requireActual("expo-font"),
+  useFonts: (requested: Record<string, unknown>) => {
+    mockFonts.requested = Object.keys(requested);
+    return mockFonts.current;
+  },
+}));
+jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: () => Promise.resolve(), hideAsync: () => mockHideSplash() }));
 
 jest.mock("../global.css", () => ({}), { virtual: true });
 jest.mock("expo-router", () => {
   const { Text: T, Pressable } = jest.requireActual("react-native");
   return {
     Link: ({ children }: { children: unknown }) => <Pressable>{children as never}</Pressable>,
-    Stack: () => <T>Stack</T>,
+    Stack: ({ screenOptions }: { screenOptions: typeof mockNavigation.screenOptions }) => {
+      mockNavigation.screenOptions = screenOptions;
+      return <T>Stack</T>;
+    },
     useLocalSearchParams: () => ({ id: "squat" }),
     useFocusEffect: () => undefined,
+    DarkTheme: { dark: true, colors: {} },
+    ThemeProvider: ({ value, children }: { value: typeof mockNavigation.theme; children: unknown }) => {
+      mockNavigation.theme = value;
+      return children;
+    },
   };
 });
 jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => mockMigrations.current }));
-jest.mock("../src/data/client", () => ({ openAppDatabase: () => jest.requireActual("../src/data/testing").openTestDatabase() }));
+const mockDatabase = { current: undefined as unknown };
+jest.mock("../src/data/client", () => ({
+  openAppDatabase: () => mockDatabase.current ?? jest.requireActual("../src/data/testing").openTestDatabase(),
+}));
 jest.mock("../src/components/ExerciseDetailScreen", () => {
   const { Text: T } = jest.requireActual("react-native");
   return { ExerciseDetailScreen: ({ exerciseId }: { exerciseId: string }) => <T>detail {exerciseId}</T> };
 });
 
 describe("routes", () => {
+  beforeEach(() => {
+    mockMigrations.current = { success: true, error: undefined };
+    mockFonts.current = [true, null];
+    mockHideSplash.mockClear();
+    mockDatabase.current = undefined;
+  });
+
+  it("root layout renders nothing, behind the splash screen, until the fonts load", async () => {
+    mockFonts.current = [false, null];
+    await render(<RootLayout />);
+    expect(screen.queryByText("Which units do you use?")).toBeNull();
+    expect(mockHideSplash).not.toHaveBeenCalled();
+  });
+
+  it("root layout loads the families the theme names, and the icons, then drops the splash screen", async () => {
+    await render(<RootLayout />);
+    expect(screen.getByText("Which units do you use?")).toBeTruthy();
+    expect(mockFonts.requested).toEqual(expect.arrayContaining([...Object.values(fonts), "material-community"]));
+    expect(mockHideSplash).toHaveBeenCalled();
+  });
+
+  it("root layout opens with system fonts when a font cannot load", async () => {
+    mockFonts.current = [false, new Error("bad font")];
+    await render(<RootLayout />);
+    expect(screen.getByText("Which units do you use?")).toBeTruthy();
+  });
+
+  it("root layout gives navigation chrome the dark tokens", async () => {
+    await render(<RootLayout />);
+    expect(mockNavigation.theme).toMatchObject({ dark: true, colors: { background: colors.bg, card: colors.surface, text: colors.text } });
+  });
+
+  it("root layout sets screen titles in the display font at the title size", async () => {
+    // Past the gates, which ask for the units and a first Gym Profile.
+    const ready = openTestDatabase();
+    const api = createAppDataApi(ready, []);
+    api.setWeightUnit("kg");
+    api.createGymProfile(presetSettings(GYM_PROFILE_PRESETS[0].id));
+    mockDatabase.current = ready;
+    await render(<RootLayout />);
+    expect(mockNavigation.screenOptions?.headerTitleStyle).toEqual({ fontFamily: fonts.display, fontSize: 28 });
+  });
+
+  it.each([
+    ["once the fonts load", [true, null]],
+    ["before the fonts load", [false, null]],
+    ["when a font cannot load", [false, new Error("bad font")]],
+  ] as const)("root layout writes a migration error in body type, %s", async (_, state) => {
+    mockFonts.current = [...state];
+    mockMigrations.current = { success: false, error: new Error("boom") };
+    await render(<RootLayout />);
+    expect(renderedText()).toHaveLength(1);
+    expect(textProblems()).toEqual([]);
+    expect(screen.getByText("Could not update the database: boom")).toBeTruthy();
+  });
+
   it("exercises index route lists the exercises", async () => {
     const exercise = {
       id: "squat",

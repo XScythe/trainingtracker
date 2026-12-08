@@ -5,6 +5,7 @@ TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript 
 ## Read first
 
 - `GLOSSARY.md`: the domain language. Name code, tickets and tests with its terms.
+- `docs/design/style-guide.md`: the tokens, type, layout rules and UI primitives every screen is built from. Binding for any UI change.
 - `docs/adr/`: decisions that look surprising without their reasons.
 - `factory/README.md`: how tickets become merged PRs here, and which agent you are.
 - `CODING_STANDARDS.md`: the rules review enforces.
@@ -17,7 +18,7 @@ TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript 
 
 ## Navigation
 
-- Pure domain layer: `src/domain/`; app data API (database, persistence): `src/data/`; screens: `app/`.
+- Pure domain layer: `src/domain/`; app data API (database, persistence): `src/data/`; screens: `app/` and `src/components/`; UI primitives: `src/components/ui/`; design tokens: `src/theme/`.
 - Shell tools: `rg` (never `grep`; enforced), `fd`, `ast-grep`, `dust`, `hyperfine`: see `docs/agents/tools.md`.
 
 ## Checks

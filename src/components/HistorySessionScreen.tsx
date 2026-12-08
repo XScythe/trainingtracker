@@ -26,9 +26,9 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const logCounts = [counted(setCount, "Set Log"), ...(cardioCount > 0 ? [counted(cardioCount, "Cardio Log")] : [])].join(" and ");
 
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
-      <Text className="text-xl font-bold">{session.title}</Text>
-      <Text className="text-gray-600">
+    <ScrollView className="flex-1 bg-bg px-4 pt-2" keyboardShouldPersistTaps="handled">
+      <Text className="text-xl font-bold text-text">{session.title}</Text>
+      <Text className="text-text-muted">
         {formatSessionDate(session.startedAt)}
         {session.endedAt !== null && ` · ${formatDuration(session.endedAt - session.startedAt)}`}
       </Text>
@@ -38,11 +38,11 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
       {session.exercises.map((exercise) => {
         const name = nameOf(exercise);
         return (
-          <View key={exercise.id} className="border-b border-gray-200 py-3">
-            <Text testID="history-exercise-name" className="text-base font-bold">
+          <View key={exercise.id} className="border-b border-border py-3">
+            <Text testID="history-exercise-name" className="text-base font-bold text-text">
               {name}
             </Text>
-            {exercise.setLogs.length === 0 && <Text className="text-gray-600">No Set Logs.</Text>}
+            {exercise.setLogs.length === 0 && <Text className="text-text-muted">No Set Logs.</Text>}
             {exercise.setLogs.map((log, i) =>
               editing === log.id ? (
                 <SetLogForm
@@ -62,7 +62,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                 />
               ) : (
                 <View key={log.id} className="flex-row flex-wrap items-center">
-                  <Text testID="set-log" className="mr-4 text-base">
+                  <Text testID="set-log" className="mr-4 text-base text-text">
                     {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
                   </Text>
                   <Action label="Edit" name={`set ${i + 1} ${name}`} onPress={() => setEditing(log.id)} />
@@ -81,10 +81,10 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
         );
       })}
       {session.cardioLogs.length > 0 && (
-        <View className="border-b border-gray-200 py-3">
-          <Text className="text-base font-bold">Cardio Logs</Text>
+        <View className="border-b border-border py-3">
+          <Text className="text-base font-bold text-text">Cardio Logs</Text>
           {session.cardioLogs.map((log) => (
-            <Text key={log.id} testID="cardio-log" className="text-base">
+            <Text key={log.id} testID="cardio-log" className="text-base text-text">
               {cardioLogText(log, unit)}
             </Text>
           ))}
@@ -93,7 +93,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
       <View className="py-4">
         {confirmingDelete ? (
           <>
-            <Text className="text-red-700">{`Delete ${session.title} and its ${logCounts}? This cannot be undone.`}</Text>
+            <Text className="text-danger">{`Delete ${session.title} and its ${logCounts}? This cannot be undone.`}</Text>
             <View className="mt-2 flex-row">
               <Action
                 label="Delete Session"
