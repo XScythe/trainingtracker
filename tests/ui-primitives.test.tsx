@@ -214,8 +214,18 @@ describe("SwitchRow", () => {
   it("turns on and off under its label", async () => {
     const onValueChange = jest.fn();
     await render(<SwitchRow label="Also update the Workout Template" value={false} onValueChange={onValueChange} />);
-    await fireEvent(screen.getByRole("switch", { name: "Also update the Workout Template" }), "valueChange", true);
+    await fireEvent.press(screen.getByRole("switch", { name: "Also update the Workout Template" }));
     expect(onValueChange).toHaveBeenCalledWith(true);
+  });
+
+  it("is switched by pressing anywhere on its row, a full touch target", async () => {
+    const onValueChange = jest.fn();
+    await render(<SwitchRow label="Show Excluded Exercises" value onValueChange={onValueChange} />);
+    const row = screen.getByRole("switch", { name: "Show Excluded Exercises" });
+    expect(row).toBeChecked();
+    expect(row).toHaveStyle({ minHeight: 48 });
+    await fireEvent.press(screen.getByText("Show Excluded Exercises"));
+    expect(onValueChange).toHaveBeenCalledWith(false);
   });
 });
 

@@ -1,7 +1,10 @@
-import { Switch, Text, View } from "react-native";
+import { Pressable, Switch, Text, View } from "react-native";
 import { colors, TOUCH_TARGET } from "../../theme";
 
-/** A setting that is on or off, with its label; `accessibilityLabel` names the switch when the label says more. */
+/**
+ * A setting that is on or off, with its label. The whole row is the switch, so that it is a full touch target;
+ * `accessibilityLabel` names it when the label says more.
+ */
 export function SwitchRow({
   label,
   accessibilityLabel,
@@ -14,17 +17,26 @@ export function SwitchRow({
   onValueChange: (value: boolean) => void;
 }) {
   return (
-    <View style={{ minHeight: TOUCH_TARGET }} className="flex-row items-center justify-between gap-3">
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ checked: value }}
+      onPress={() => onValueChange(!value)}
+      style={{ minHeight: TOUCH_TARGET }}
+      className="flex-row items-center justify-between gap-3 active:opacity-80"
+    >
       <Text className="flex-1 font-body text-body text-text">{label}</Text>
-      <Switch
-        accessibilityRole="switch"
-        accessibilityLabel={accessibilityLabel ?? label}
-        value={value}
-        onValueChange={onValueChange}
-        // On is filled like a selected Chip, never accent.
-        trackColor={{ false: colors.border, true: colors["text-muted"] }}
-        thumbColor={colors.text}
-      />
-    </View>
+      {/* Only drawn: touches and screen readers go to the row. */}
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+        <Switch
+          accessible={false}
+          focusable={false}
+          value={value}
+          // On is filled like a selected Chip, never accent.
+          trackColor={{ false: colors.border, true: colors["text-muted"] }}
+          thumbColor={colors.text}
+        />
+      </View>
+    </Pressable>
   );
 }

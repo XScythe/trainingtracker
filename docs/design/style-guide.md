@@ -201,7 +201,7 @@ The heading of a section of a screen or card, with an optional action beside it;
 
 ### SwitchRow
 
-A setting that is on or off: its label and a switch, on in `text-muted`, never `accent`. `accessibilityLabel` names the switch when the label says more.
+A setting that is on or off: its label and a switch, on in `text-muted`, never `accent`. The whole row is the switch, at least 48 dp high. `accessibilityLabel` names it when the label says more.
 
 ```tsx
 // Do
