@@ -57,7 +57,6 @@ export function ProgramsScreen() {
     <ProgramForm
       initial={{ name: "", goalProfile: "Hypertrophy" }}
       submitLabel="Create Program"
-      submitVariant="primary"
       onSubmit={(settings) => {
         const created = api.createProgram(settings);
         setAdding(false);

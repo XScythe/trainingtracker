@@ -22,20 +22,26 @@ export function ExercisePicker({ onPick, onCancel }: { onPick: (exerciseId: stri
 
   return (
     <Screen scroll={false}>
-      <View className="gap-2">
-        <SectionHeader title="Add Exercise" action={<Button label="Cancel" onPress={onCancel} />} />
-        <TextField label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
-        {activeProfile && (
-          <SwitchRow
-            label={`Show all exercises (not just ${activeProfile.name})`}
-            accessibilityLabel="Show all exercises"
-            value={showAll}
-            onValueChange={setShowAll}
-          />
-        )}
-      </View>
+      <SectionHeader title="Add Exercise" action={<Button label="Cancel" onPress={onCancel} />} />
+      {/* The search field and switch scroll with the results, which fixed above them would leave no room over a keyboard. */}
       <FlatList
+        testID="exercise-list"
         keyboardShouldPersistTaps="handled"
+        // Android would otherwise detach the search field once scrolled past, while it is being typed into.
+        removeClippedSubviews={false}
+        ListHeaderComponent={
+          <View className="gap-2 pb-2">
+            <TextField label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
+            {activeProfile && (
+              <SwitchRow
+                label={`Show all exercises (not just ${activeProfile.name})`}
+                accessibilityLabel="Show all exercises"
+                value={showAll}
+                onValueChange={setShowAll}
+              />
+            )}
+          </View>
+        }
         data={exercises}
         keyExtractor={(e) => e.id}
         initialNumToRender={20}

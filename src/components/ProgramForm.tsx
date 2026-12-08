@@ -7,19 +7,17 @@ import { Chip } from "./ui/Chip";
 import { TextField } from "./ui/TextField";
 
 /**
- * A Program's name and Goal Profile, chosen from the five. The screen places the fields and the submit button, so that
- * where creating a Program is its primary action the button can sit in the footer.
+ * A Program's name and Goal Profile, chosen from the five. The screen places the fields and the submit button, its
+ * primary action, which goes in the footer.
  */
 export function ProgramForm({
   initial,
   submitLabel,
-  submitVariant,
   onSubmit,
   children,
 }: {
   initial: ProgramSettings;
   submitLabel: string;
-  submitVariant?: "primary";
   onSubmit: (settings: ProgramSettings) => void;
   children: (fields: ReactNode, submit: ReactNode) => ReactNode;
 }) {
@@ -35,6 +33,6 @@ export function ProgramForm({
         ))}
       </View>
     </View>,
-    <Button variant={submitVariant} label={submitLabel} disabled={name.trim() === ""} onPress={() => onSubmit({ name, goalProfile })} />,
+    <Button variant="primary" label={submitLabel} disabled={name.trim() === ""} onPress={() => onSubmit({ name, goalProfile })} />,
   );
 }

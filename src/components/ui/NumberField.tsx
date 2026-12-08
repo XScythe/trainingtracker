@@ -1,9 +1,7 @@
-import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { typedNumber } from "../../domain/units";
 import { colors, TOUCH_TARGET } from "../../theme";
 import { Icon, type IconName } from "./Icon";
-
-const format = (value: number | null) => (value === null ? "" : String(value));
 
 function Stepper({ label, icon, disabled, onPress }: { label: string; icon: IconName; disabled: boolean; onPress: () => void }) {
   return (
@@ -22,8 +20,9 @@ function Stepper({ label, icon, disabled, onPress }: { label: string; icon: Icon
 }
 
 /**
- * A bounded number with steppers; `null` when empty. The value given to `onChange` is always within `min`…`max`; what is
- * being typed stays on screen until the field is left.
+ * A number with steppers, held as the field's text: `""` when empty. Typing reaches `onChange` as typed, never clamped
+ * or rounded, so the screen judges what is shown (`typedNumber` reads it). `min`, `max` and `integer` bound what the
+ * steppers write; they are off while the text is not a number.
  */
 export function NumberField({
   label,
@@ -37,47 +36,38 @@ export function NumberField({
 }: {
   label: string;
   name?: string;
-  value: number | null;
-  onChange: (value: number | null) => void;
+  value: string;
+  onChange: (text: string) => void;
   min: number;
   max: number;
   step?: number;
   /** Whole numbers only, e.g. reps. */
   integer?: boolean;
 }) {
-  // The typed text and the value it stood for: stale once the value changes any other way.
-  const [draft, setDraft] = useState<{ text: string; value: number | null }>();
-  const precision = integer ? 1 : 1000;
+  const blank = value.trim() === "";
+  const number = typedNumber(value);
+  const unreadable = !blank && Number.isNaN(number);
+  // Fine enough to keep every decimal typed, coarse enough to drop floating point residue.
+  const precision = integer ? 1 : 1_000_000;
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n * precision) / precision));
   const accessibleName = name ? `${label} ${name}` : label;
-
-  const move = (by: number) => {
-    setDraft(undefined);
-    onChange(value === null ? min : clamp(value + by));
-  };
-  const type = (text: string) => {
-    const typed = Number(text.replace(",", "."));
-    const next = text.trim() === "" ? null : Number.isFinite(typed) ? clamp(typed) : value;
-    setDraft({ text, value: next });
-    if (next !== value) onChange(next);
-  };
+  const move = (by: number) => onChange(String(blank ? min : clamp(number + by)));
 
   return (
     <View className="gap-1">
       <Text className="font-body text-caption text-text-muted">{label}</Text>
       <View className="flex-row items-center gap-2">
-        <Stepper label={`Decrease ${accessibleName}`} icon="minus" disabled={value !== null && value <= min} onPress={() => move(-step)} />
+        <Stepper label={`Decrease ${accessibleName}`} icon="minus" disabled={unreadable || number <= min} onPress={() => move(-step)} />
         <TextInput
           accessibilityLabel={accessibleName}
-          value={draft && draft.value === value ? draft.text : format(value)}
-          onChangeText={type}
-          onBlur={() => setDraft(undefined)}
+          value={value}
+          onChangeText={onChange}
           keyboardType={integer ? "number-pad" : "decimal-pad"}
           selectTextOnFocus
           style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
           className="flex-1 rounded-card border border-border bg-surface-raised px-3 text-center font-display text-title text-text"
         />
-        <Stepper label={`Increase ${accessibleName}`} icon="plus" disabled={value !== null && value >= max} onPress={() => move(step)} />
+        <Stepper label={`Increase ${accessibleName}`} icon="plus" disabled={unreadable || number >= max} onPress={() => move(step)} />
       </View>
     </View>
   );

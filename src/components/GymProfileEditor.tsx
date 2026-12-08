@@ -30,21 +30,12 @@ function parsePlates(text: string, unit: WeightUnit): PlatePair[] {
     .filter((p) => p.weightKg > 0);
 }
 
-/** Far above any real plate, dumbbell or stack, so a typed number is never changed. */
+/** Far above any real plate, dumbbell or stack: only the steppers stop here. */
 const MAX_WEIGHT = 100_000;
 
 /** One weight of a Gym Profile, held as the text of its field so that an untouched one keeps its exact kg. */
 function WeightField({ label, value, step, onChange }: { label: string; value: string; step: number; onChange: (v: string) => void }) {
-  return (
-    <NumberField
-      label={label}
-      value={value === "" ? null : Number(value)}
-      onChange={(next) => onChange(next === null ? "" : String(next))}
-      min={0}
-      max={MAX_WEIGHT}
-      step={step}
-    />
-  );
+  return <NumberField label={label} value={value} onChange={onChange} min={0} max={MAX_WEIGHT} step={step} />;
 }
 
 export function GymProfileEditor({

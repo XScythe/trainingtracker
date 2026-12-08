@@ -150,11 +150,11 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty. Pass `integer` for whole numbers such as reps.
+A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.
-<NumberField label="Load (kg)" value={loadKg} onChange={setLoadKg} min={0} max={500} step={2.5} />
+<NumberField label="Load (kg)" value={load} onChange={setLoad} min={0} max={500} step={2.5} />
 
 // Don't: a TextField with a numeric keyboard for a stepped value.
 <TextField label="Reps" keyboardType="number-pad" value={reps} onChangeText={setReps} />
@@ -200,7 +200,7 @@ The heading of a section of a screen or card, with an optional action beside it;
 
 ### SwitchRow
 
-A setting that is on or off: its label and a switch, on in `text-muted`, never `accent`. `accessibilityLabel` names the switch when the label says more.
+A setting that is on or off: its label and a switch, on in `text-muted`, never `accent`. The whole row is the switch, at least 48 dp high. `accessibilityLabel` names it when the label says more.
 
 ```tsx
 // Do

@@ -9,7 +9,18 @@ appId: app.trainingtracker
 - takeScreenshot: exercise-library
 - tapOn: "Search exercises"
 - inputText: "Barbell Squat"
-- hideKeyboard
+# A result is reached and tapped while still typing: the filters scroll away with the list, above the keyboard.
+- repeat:
+    times: 6
+    while:
+      notVisible:
+        id: "exercise-row"
+    commands:
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 20%
+          duration: 1000
+- takeScreenshot: exercise-library-keyboard
 # The search field also shows the typed text, so tap the first result row by id, not by text.
 - tapOn:
     id: "exercise-row"

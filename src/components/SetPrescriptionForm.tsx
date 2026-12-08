@@ -2,7 +2,7 @@ import { Text, View } from "react-native";
 import type { ExerciseSlot, SetPrescriptionInput } from "../data/api";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
-import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, type WeightUnit } from "../domain/units";
+import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, typedNumber, type WeightUnit } from "../domain/units";
 import { Button } from "./ui/Button";
 import { NumberField } from "./ui/NumberField";
 
@@ -45,10 +45,10 @@ export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest
   return parts.join(" · ");
 }
 
-const required = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
-const optional = (text: string) => (text.trim() === "" ? null : Number(text));
+/** A blank optional field sets none; anything else is read as typed, for `setPrescriptionProblems` to judge. */
+const optional = (text: string) => (text.trim() === "" ? null : typedNumber(text));
 
-/** Far above any Set Prescription, so a typed number is never changed: `setPrescriptionProblems` judges the values. */
+/** Far above any Set Prescription: only the steppers stop here. */
 const MAX_TARGET = 100_000;
 
 /** What a stepper of the range adds or takes away, by what a set counts. */
@@ -68,17 +68,7 @@ function Field({
   integer?: boolean;
   onChange: (text: string) => void;
 }) {
-  return (
-    <NumberField
-      label={label}
-      value={value === "" ? null : Number(value)}
-      onChange={(next) => onChange(next === null ? "" : String(next))}
-      min={0}
-      max={MAX_TARGET}
-      step={step}
-      integer={integer}
-    />
-  );
+  return <NumberField label={label} value={value} onChange={onChange} min={0} max={MAX_TARGET} step={step} integer={integer} />;
 }
 
 /** What the user has typed into a Set Prescription form, field by field. */
@@ -124,11 +114,11 @@ export function SetPrescriptionForm({
   const loadLabel = LOAD_LABEL[loadTypeOf(slot)];
   const enteredLoad = optional(draft.load);
   const prescription: SetPrescriptionInput = {
-    sets: required(draft.sets),
-    min: required(draft.min),
-    max: required(draft.max),
+    sets: typedNumber(draft.sets),
+    min: typedNumber(draft.min),
+    max: typedNumber(draft.max),
     rir: optional(draft.rir),
-    restSeconds: showRest ? required(draft.rest) : slot.restSeconds,
+    restSeconds: showRest ? typedNumber(draft.rest) : slot.restSeconds,
     // An untouched load keeps its exact kg, so opening and saving never drifts it by display rounding.
     loadKg: draft.load === initialLoad ? slot.loadKg : enteredLoad === null ? null : displayToKg(enteredLoad, unit),
   };

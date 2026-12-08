@@ -156,8 +156,26 @@ describe("SwitchRow", () => {
     expect(screen.getByText("Unilateral (logged per side)")).toBeTruthy();
     const toggle = screen.getByRole("switch", { name: "Unilateral" });
     expect(toggle).not.toBeChecked();
-    await fireEvent(toggle, "valueChange", true);
+    await fireEvent.press(toggle);
     expect(screen.getByRole("switch", { name: "Unilateral" })).toBeChecked();
+  });
+
+  it("is one switch, the whole 48 dp row: its label toggles it, there and back", async () => {
+    await render(<Held />);
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(screen.getByRole("switch")).toHaveStyle({ minHeight: 48 });
+    await fireEvent.press(screen.getByText("Unilateral (logged per side)"));
+    expect(screen.getByRole("switch")).toBeChecked();
+    await fireEvent.press(screen.getByRole("switch"));
+    expect(screen.getByRole("switch")).not.toBeChecked();
+  });
+
+  it("only draws the native switch, so that a touch on it reaches the row", async () => {
+    await render(<SwitchRow label="Show Excluded Exercises" value onValueChange={() => {}} />);
+    const row = screen.getByRole("switch");
+    const [native] = row.queryAll((node) => node.type === "RCTSwitch");
+    expect(native.parent?.props).toMatchObject({ pointerEvents: "none", importantForAccessibility: "no-hide-descendants" });
+    expect(native.props).toMatchObject({ accessible: false, focusable: false });
   });
 
   it("is named by its label unless told otherwise", async () => {

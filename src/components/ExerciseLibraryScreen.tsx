@@ -79,23 +79,29 @@ export function ExerciseLibraryScreen() {
         </Link>
       }
     >
-      <View className="gap-2">
-        <TextField label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
-        <FilterRow label="Muscle" options={options.muscles} selected={muscle} onSelect={setMuscle} />
-        <FilterRow label="Equipment" options={options.equipment} selected={equipment} onSelect={setEquipment} />
-        {activeProfile && (
-          <SwitchRow
-            label={`Show all exercises (not just ${activeProfile.name})`}
-            accessibilityLabel="Show all exercises"
-            value={showAll}
-            onValueChange={setShowAll}
-          />
-        )}
-        <SwitchRow label="Show Excluded Exercises" value={excluded} onValueChange={setExcluded} />
-        <Text className="font-body text-caption text-text-muted">{`${exercises.length} ${excluded ? "excluded " : ""}exercises`}</Text>
-      </View>
+      {/* The controls scroll with the results: fixed above them, they leave no room for results over an open keyboard. */}
       <FlatList
+        testID="exercise-list"
         keyboardShouldPersistTaps="handled"
+        // Android would otherwise detach the search field once scrolled past, while it is being typed into.
+        removeClippedSubviews={false}
+        ListHeaderComponent={
+          <View className="gap-2 pb-2">
+            <TextField label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
+            <FilterRow label="Muscle" options={options.muscles} selected={muscle} onSelect={setMuscle} />
+            <FilterRow label="Equipment" options={options.equipment} selected={equipment} onSelect={setEquipment} />
+            {activeProfile && (
+              <SwitchRow
+                label={`Show all exercises (not just ${activeProfile.name})`}
+                accessibilityLabel="Show all exercises"
+                value={showAll}
+                onValueChange={setShowAll}
+              />
+            )}
+            <SwitchRow label="Show Excluded Exercises" value={excluded} onValueChange={setExcluded} />
+            <Text className="font-body text-caption text-text-muted">{`${exercises.length} ${excluded ? "excluded " : ""}exercises`}</Text>
+          </View>
+        }
         data={exercises}
         keyExtractor={(e) => e.id}
         initialNumToRender={20}

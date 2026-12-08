@@ -15,6 +15,7 @@ import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
+import { GOAL_PROFILES } from "../src/domain/program";
 import { renderedText, textProblems } from "./support/rendered-text";
 
 // Every screen restyled to the style guide, in the states that draw something different: all its text is in an allowed
@@ -74,6 +75,9 @@ const press = (name: string, role: "button" | "radio" | "checkbox" = "button") =
 const styleProblems = () => (renderedText().length > 0 ? textProblems() : ["no text on screen"]);
 const expectPrimary = (name: string, role: "button" | "link" = "button") =>
   expect(within(screen.getByTestId("screen-footer")).getByRole(role, { name })).toBeTruthy();
+/** In the footer, and drawn as the screen's one accent action. */
+const expectAccent = (name: string) =>
+  expect(within(screen.getByTestId("screen-footer")).getByRole("button", { name }).props.className).toContain("bg-accent");
 
 describe("onboarding", () => {
   it("asks for units", async () => {
@@ -125,7 +129,7 @@ describe("Exercise library", () => {
     await press("Muscle quadriceps", "checkbox");
     expect(styleProblems()).toEqual([]);
     expectPrimary("New Custom Exercise", "link");
-    await fireEvent(screen.getByLabelText("Show Excluded Exercises"), "valueChange", true);
+    await fireEvent.press(screen.getByLabelText("Show Excluded Exercises"));
     expect(styleProblems()).toEqual([]);
     await fireEvent.changeText(screen.getByLabelText("Search exercises"), "nothing like this");
     expect(styleProblems()).toEqual([]);
@@ -175,13 +179,27 @@ describe("Program Builder", () => {
     expect(styleProblems()).toEqual([]);
   });
 
-  it("edits a Program and renames a Workout Template", async () => {
+  it("edits a Program and renames a Workout Template, with Save Program the accent action in the footer", async () => {
     const { api, program } = planned();
     mockRoute.id = program.id;
     await show(api, <EditProgramRoute />);
     expect(styleProblems()).toEqual([]);
+    expectAccent("Save Program");
     await press("Rename Lower A");
     expect(styleProblems()).toEqual([]);
+    expectAccent("Save Program");
+    expect(screen.getByRole("button", { name: "Save name" }).props.className).not.toContain("bg-accent");
+  });
+
+  it.each(GOAL_PROFILES)("keeps Save Program in the footer of an empty %s Program, and while its name is blank", async (goalProfile) => {
+    const api = newApi();
+    mockRoute.id = api.createProgram({ name: "P", goalProfile }).id;
+    await show(api, <EditProgramRoute />);
+    expectAccent("Save Program");
+    expect(within(screen.getByTestId("screen-body")).queryByRole("button", { name: "Save Program" })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Program name"), "  ");
+    expect(styleProblems()).toEqual([]);
+    expect(within(screen.getByTestId("screen-footer")).getByRole("button", { name: "Save Program", disabled: true })).toBeTruthy();
   });
 
   it.each(["program", "workout template"])("reports an unknown %s", async (kind) => {

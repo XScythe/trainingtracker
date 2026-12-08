@@ -88,7 +88,7 @@ export function ProgramEditor({ program }: { program: Program }) {
   return (
     <ProgramForm initial={program} submitLabel="Save Program" onSubmit={(settings) => api.updateProgram(program.id, settings)}>
       {(fields, submit) => (
-        <Screen>
+        <Screen footer={submit}>
           <SectionHeader title="Workout Templates" />
           <View className="gap-2">
             <TextField label="New Workout Template name" value={newName} onChangeText={setNewName} placeholder="e.g. Upper A" />
@@ -106,7 +106,6 @@ export function ProgramEditor({ program }: { program: Program }) {
           {templates.map(row)}
           <SectionHeader title="Program" />
           {fields}
-          {submit}
         </Screen>
       )}
     </ProgramForm>
