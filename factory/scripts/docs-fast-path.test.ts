@@ -120,6 +120,8 @@ const T3Fake = {
   },
   step: (name: string) => new Eff(() => stepResult(name)),
   agent: Object.assign((name: string) => new Eff(() => agentResult(name)), { try: (name: string) => new Eff(() => agentResult(name)) }),
+  // v13+ runs each review agent holding a pool place; the place itself is not what this file checks.
+  within: (_pool: string, _options: unknown, effect: Eff) => effect,
   ask: (name: string, options: { title: string; data: Record<string, unknown> }) => new Eff(() => askResult(name, options)),
   sleep: (name: string) => new Eff(() => world.log("sleep", name)),
   pullRequests: new Proxy(
