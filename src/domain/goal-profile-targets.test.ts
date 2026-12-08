@@ -95,12 +95,12 @@ describe("activeTargets", () => {
   it("adds the 150-minute health guideline where a Goal Profile's cardio target is below it", () => {
     for (const experience of TRAINING_EXPERIENCES) {
       for (const goal of ["Strength", "Hypertrophy"] as const) {
-        const { healthGuideline } = activeTargets(goal, experience).cardioMinutesPerWeek;
-        expect(healthGuideline?.minutes).toBe(150);
-        expect(healthGuideline?.citations.map((c) => c.source)).toEqual(["WHO 2020", "Garber 2011"]);
+        const { healthMinimum } = activeTargets(goal, experience).cardioMinutesPerWeek;
+        expect(healthMinimum?.minutes).toBe(150);
+        expect(healthMinimum?.citations.map((c) => c.source)).toEqual(["WHO 2020", "Garber 2011"]);
       }
       for (const goal of ["Muscular Endurance", "Fat Loss", "General Fitness"] as const) {
-        expect(activeTargets(goal, experience).cardioMinutesPerWeek.healthGuideline).toBeNull();
+        expect(activeTargets(goal, experience).cardioMinutesPerWeek.healthMinimum).toBeNull();
       }
     }
   });

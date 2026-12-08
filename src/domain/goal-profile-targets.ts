@@ -179,7 +179,7 @@ export const GOAL_PROFILE_TARGETS: Record<GoalProfile, GoalProfileTargets> = {
 };
 
 /** The health guideline, shown beside any cardio target below it (the document's cross-goal finding 5). */
-const CARDIO_HEALTH_GUIDELINE = { minutes: 150, sources: ["WHO 2020", "Garber 2011"] as const };
+const CARDIO_HEALTH_MINIMUM = { minutes: 150, sources: ["WHO 2020", "Garber 2011"] as const };
 
 interface Citation {
   /** The short form, e.g. "Schoenfeld 2017a". */
@@ -205,7 +205,7 @@ export interface ActiveTargets {
   rir: ActiveTarget;
   cardioMinutesPerWeek: ActiveTarget & {
     /** Null when the target already reaches the guideline's minimum. */
-    healthGuideline: { minutes: number; citations: Citation[] } | null;
+    healthMinimum: { minutes: number; citations: Citation[] } | null;
   };
   /** % of body weight per week; negative is loss. `exclusive`: a change of exactly `min` or `max` is outside. */
   trendWeightChangePercentPerWeek: ActiveTarget & { exclusive: boolean };
@@ -221,7 +221,7 @@ export function activeTargets(goalProfile: GoalProfile, trainingExperience: Trai
     return { min, max, citations: citationsOf(sources), note: note ?? null };
   };
   const cardio = scaled(targets.cardioMinutesPerWeek);
-  const { minutes, sources } = CARDIO_HEALTH_GUIDELINE;
+  const { minutes, sources } = CARDIO_HEALTH_MINIMUM;
   return {
     goalProfile,
     trainingExperience,
@@ -231,7 +231,7 @@ export function activeTargets(goalProfile: GoalProfile, trainingExperience: Trai
     rir: scaled(targets.rir),
     cardioMinutesPerWeek: {
       ...cardio,
-      healthGuideline: cardio.min < minutes ? { minutes, citations: citationsOf(sources) } : null,
+      healthMinimum: cardio.min < minutes ? { minutes, citations: citationsOf(sources) } : null,
     },
     trendWeightChangePercentPerWeek: {
       ...scaled(targets.trendWeightChangePercentPerWeek),
