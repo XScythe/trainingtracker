@@ -81,6 +81,7 @@ type Stub = {
   workflowList: { runId: string; workflow: string; status: string }[] | "fail" | "garbage" | "object";
   shows: Record<string, string>;
   details: Record<string, Detail>;
+  listCap?: number;
 };
 
 const STUB = `#!${process.execPath}
@@ -94,7 +95,13 @@ const answer = (value) => {
   console.log(typeof value === "string" ? value : JSON.stringify(value));
 };
 if (group === "thread" && verb === "list") answer(state.threadList);
-else if (group === "workflow" && verb === "list") answer(state.workflowList);
+else if (group === "workflow" && verb === "list") {
+  // Like T3: newest first, capped at a page (500 rows) unless filtered by --status.
+  const rows = state.workflowList;
+  const at = process.argv.indexOf("--status");
+  if (!Array.isArray(rows)) answer(rows);
+  else answer(at < 0 ? rows.slice(0, state.listCap ?? 500) : rows.filter((r) => r.status === process.argv[at + 1]));
+}
 else if (group === "workflow" && verb === "show") answer(state.shows[arg] ?? "fail");
 else if (group === "thread" && verb === "show") {
   const d = state.details[arg] ?? "fail";
@@ -179,6 +186,21 @@ const real = (n: number, over: Partial<ThreadRow> = {}) =>
 const ids = (rows: { threadId: string }[]) => rows.map((r) => r.threadId);
 
 describe("the command stops an orphan's T3 turn before it leaves the count", () => {
+  test("a waiting run older than a page of `t3 workflow list` still owns its thread", async () => {
+    const dir = worktree("t3-a");
+    const pid = agentIn(dir);
+    const ticks = [1, 2, 3].map((n) => ({ runId: `tick${n}`, workflow: "tt-reap", status: "completed" }));
+    const out = await command({
+      threadList: [real(1)],
+      workflowList: [...ticks, { runId: "review", workflow: "tt-review", status: "waiting" }],
+      listCap: 3,
+      shows: { review: `{"threadId":"${id(1)}"}` },
+      details: { [id(1)]: { status: "running", worktreePath: dir, watch: pid } },
+    });
+    expect(out.reaped).toEqual([]);
+    expect(alive(pid)).toBe(true);
+  });
+
   test("a worktree agent is stopped and T3 then reports the thread stopped: gone from the count", async () => {
     const dir = worktree("t3-a");
     const pid = agentIn(dir);
