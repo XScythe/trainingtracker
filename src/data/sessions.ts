@@ -100,7 +100,7 @@ export interface SessionApi {
    * Starts a Session from a Workout Template (copying its Exercise Slots) or freestyle without one,
    * optionally making `gymProfileId` the active Gym Profile first. Only one Session can be unfinished.
    */
-  startSession(options?: { workoutTemplateId?: string | null; gymProfileId?: number }): Session;
+  startSession(options?: { workoutTemplateId?: string | null; gymProfileId?: number | undefined }): Session;
   getSession(id: string): Session | null;
   /** The Session started but not yet finished, to resume; null when there is none. */
   getUnfinishedSession(): Session | null;
