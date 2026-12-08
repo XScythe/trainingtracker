@@ -148,8 +148,10 @@ export interface SessionApi {
    */
   getProgressionSuggestion(sessionExerciseId: string): ProgressionSuggestion | null;
   /**
-   * Every finished Session's Set Logs of an Exercise, oldest first: what Personal Records and the Estimated 1RM over time are
-   * derived from. One entry per Session Exercise with any, under the Load Type its sets were logged with.
+   * Every finished Session's Set Logs and Cardio Log distances of an Exercise, oldest first: what Personal Records and the
+   * Estimated 1RM over time are derived from. One entry per Session Exercise with any Set Log, under the Load Type its sets were
+   * logged with, and one per Session with a Cardio Log distance. A Cardio Log keeps no Load Type, so its distance is there only
+   * while the Exercise is a distance one.
    */
   getExerciseHistory(exerciseId: string): ExercisePerformance[];
   /** Stamps the Session's end time; Next Up then follows its Workout Template. */
@@ -593,34 +595,60 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     },
     getPreviousPerformance: (id) => previousPerformance(id),
     getExerciseHistory(exerciseId) {
+      const sessionOrder = sql<number>`${schema.sessions}.rowid`;
       const rows = db
-        .select({ exercise: schema.sessionExercises, session: schema.sessions, log: schema.setLogs })
+        .select({ exercise: schema.sessionExercises, session: schema.sessions, log: schema.setLogs, order: sessionOrder })
         .from(schema.setLogs)
         .innerJoin(schema.sessionExercises, eq(schema.sessionExercises.id, schema.setLogs.sessionExerciseId))
         .innerJoin(schema.sessions, eq(schema.sessions.id, schema.sessionExercises.sessionId))
         .where(and(eq(schema.sessionExercises.exerciseId, exerciseId), isNotNull(schema.sessions.endedAt)))
         // The order of `finishedRows`, reversed.
-        .orderBy(
-          asc(schema.sessions.startedAt),
-          asc(sql`${schema.sessions}.rowid`),
-          asc(schema.sessionExercises.position),
-          asc(schema.setLogs.position),
-        )
+        .orderBy(asc(schema.sessions.startedAt), asc(sessionOrder), asc(schema.sessionExercises.position), asc(schema.setLogs.position))
         .all();
-      const performances = new Map<string, ExercisePerformance & { setLogs: SetLog[] }>();
-      for (const { exercise, session, log } of rows) {
-        const performance = performances.get(exercise.id) ?? {
-          sessionId: session.id,
-          startedAt: session.startedAt,
-          // Body weight is unknown until Weigh-ins exist.
-          bodyWeightKg: null,
-          loadType: exercise.loadType,
-          setLogs: [],
+      // A Cardio Log keeps no Load Type of its own, so its distance counts while the Exercise is a distance one.
+      const cardioRows =
+        deps.exercises().find((e) => e.id === exerciseId)?.loadType === "distance"
+          ? db
+              .select({ session: schema.sessions, distanceKm: schema.cardioLogs.distanceKm, order: sessionOrder })
+              .from(schema.cardioLogs)
+              .innerJoin(schema.sessions, eq(schema.sessions.id, schema.cardioLogs.sessionId))
+              .where(
+                and(
+                  eq(schema.cardioLogs.exerciseId, exerciseId),
+                  isNotNull(schema.cardioLogs.distanceKm),
+                  isNotNull(schema.sessions.endedAt),
+                ),
+              )
+              .orderBy(asc(schema.cardioLogs.position))
+              .all()
+          : [];
+      type Performance = ExercisePerformance & { setLogs: SetLog[]; cardioDistancesKm?: number[] };
+      const performances = new Map<string, { order: number; performance: Performance }>();
+      const performanceOf = (key: string, session: typeof schema.sessions.$inferSelect, order: number, loadType: LoadType) => {
+        const found = performances.get(key) ?? {
+          order,
+          performance: {
+            sessionId: session.id,
+            startedAt: session.startedAt,
+            // Body weight is unknown until Weigh-ins exist.
+            bodyWeightKg: null,
+            loadType,
+            setLogs: [],
+          },
         };
-        performance.setLogs.push(toSetLog(log));
-        performances.set(exercise.id, performance);
+        performances.set(key, found);
+        return found.performance;
+      };
+      for (const { exercise, session, log, order } of rows) {
+        performanceOf(exercise.id, session, order, exercise.loadType).setLogs.push(toSetLog(log));
       }
-      return [...performances.values()];
+      for (const { session, distanceKm, order } of cardioRows) {
+        const performance = performanceOf(`cardio:${session.id}`, session, order, "distance");
+        (performance.cardioDistancesKm ??= []).push(distanceKm!);
+      }
+      return [...performances.values()]
+        .sort((a, b) => a.performance.startedAt - b.performance.startedAt || a.order - b.order)
+        .map((p) => p.performance);
     },
     getProgressionSuggestion(sessionExerciseId) {
       const own = findSessionExercise(sessionExerciseId);

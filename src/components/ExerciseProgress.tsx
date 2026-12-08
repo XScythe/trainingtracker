@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import type { Exercise } from "../data/api";
-import { estimatedOneRepMaxSeries, personalRecords, type PersonalRecords } from "../domain/personal-records";
+import { estimatedOneRepMaxSeries, noEstimateReason, personalRecords, type PersonalRecords } from "../domain/personal-records";
 import { isHardSet } from "../domain/progression";
 import { measureFor } from "../domain/set-prescription";
 import { formatDistanceAmount, distanceUnitFor, formatWeight, type WeightUnit } from "../domain/units";
@@ -9,11 +9,19 @@ import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { OneRepMaxChart } from "./OneRepMaxChart";
 import { LOAD_RECORD_LABEL, loadText, repsText } from "./recordFormat";
 import { Card } from "./ui/Card";
+import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { SectionHeader } from "./ui/SectionHeader";
 
+/** Explains the records beside it; a section with nothing to show is an `EmptyState`. */
 const Note = ({ children }: { children: string }) => <Text className="font-body text-body text-text-muted">{children}</Text>;
+
+const NO_ESTIMATE = {
+  "body-weight": "It needs your body weight, which is not known.",
+  reps: "It needs a Hard Set of 12 reps or fewer.",
+  load: "It needs a Hard Set of 12 reps or fewer with a load above 0.",
+};
 
 /** The records that are one number, each with its label and unit. */
 function numbersOf(records: PersonalRecords, exercise: Exercise, unit: WeightUnit) {
@@ -41,6 +49,7 @@ export function ExerciseProgress({ exercise }: { exercise: Exercise }) {
   const records = personalRecords(history, loadType);
   const numbers = numbersOf(records, exercise, unit);
   const series = estimatedOneRepMaxSeries(history, loadType);
+  const noEstimate = noEstimateReason(history, loadType);
   const otherLoadTypes = [
     ...new Set(history.filter((p) => p.loadType !== loadType && p.setLogs.some(isHardSet)).map((p) => LOAD_TYPE_LABELS[p.loadType])),
   ];
@@ -54,18 +63,21 @@ export function ExerciseProgress({ exercise }: { exercise: Exercise }) {
       {measureFor(loadType) === "reps" && records.repsAtLoad.length > 0 && (
         <Card testID="estimated-one-rep-max">
           <SectionHeader title="Estimated 1RM" />
-          {series.length > 0 ? (
+          {noEstimate === null ? (
             <OneRepMaxChart points={series} unit={unit} />
           ) : (
-            <Note>
-              {needsBodyWeight ? "Needs your body weight, which is not known." : "None yet: it needs a Hard Set of 12 reps or fewer."}
-            </Note>
+            <EmptyState title="No Estimated 1RM yet" message={NO_ESTIMATE[noEstimate]} />
           )}
         </Card>
       )}
       <Card testID="personal-records">
         <SectionHeader title="Personal Records" />
-        {numbers.length === 0 && <Note>None yet: they come from the Hard Sets of finished Sessions.</Note>}
+        {numbers.length === 0 && (
+          <EmptyState
+            title="No Personal Records yet"
+            message={`They come from the Hard Sets ${loadType === "distance" ? "and Cardio Log distances " : ""}of finished Sessions.`}
+          />
+        )}
         <View className="flex-row flex-wrap justify-between gap-3">
           {numbers.map((n) => (
             <NumberDisplay key={n.label} label={n.label} value={n.value} unit={n.unit} size="title" highlight />

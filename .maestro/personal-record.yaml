@@ -72,7 +72,7 @@ appId: app.trainingtracker
     id: "exercise-row"
     index: 0
 - scrollUntilVisible:
-    element: "Estimated 1RM \\(kg\\) of each Session.*"
+    element: "Each dot is one Session's highest Estimated 1RM \\(kg\\).*"
     direction: DOWN
     timeout: 20000
 - takeScreenshot: exercise-estimated-1rm-chart

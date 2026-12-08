@@ -67,7 +67,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
             ))}
         </View>
       ))}
-      <SessionPersonalRecords sessionId={sessionId} exercises={session.exercises} />
+      <SessionPersonalRecords sessionId={sessionId} exercises={session.exercises} cardioLogs={session.cardioLogs} />
       {/* Insights get their own section here, below the totals, comparison and Personal Records. */}
       <View className="flex-row py-4">
         <Action label="Done" onPress={() => (router.canGoBack() ? router.back() : router.dismissTo("/"))} />

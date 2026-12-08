@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import type { SessionExercise } from "../data/sessions";
+import type { CardioLog, SessionExercise } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { personalRecordsSet, type NewPersonalRecord } from "../domain/personal-records";
 import { formatDistance, type WeightUnit } from "../domain/units";
@@ -28,46 +28,53 @@ function recordText(record: NewPersonalRecord, loadType: LoadType, unit: WeightU
 }
 
 /** The Session Report's new Personal Records, Exercise by Exercise; nothing when the Session set none. */
-export function SessionPersonalRecords({ sessionId, exercises }: { sessionId: string; exercises: readonly SessionExercise[] }) {
+export function SessionPersonalRecords({
+  sessionId,
+  exercises,
+  cardioLogs,
+}: {
+  sessionId: string;
+  exercises: readonly SessionExercise[];
+  cardioLogs: readonly CardioLog[];
+}) {
   const api = useAppData();
   const unit = api.getWeightUnit() ?? "kg";
-  // An Exercise performed twice is one entry; performed under two Load Types, one for each.
-  const performed = [...new Map(exercises.map((e) => [JSON.stringify([e.exerciseId, e.loadType]), e])).values()];
-  const set = performed
-    .map((exercise) => ({
-      exercise,
-      records: personalRecordsSet(api.getExerciseHistory(exercise.exerciseId), sessionId, exercise.loadType),
-    }))
-    .filter(({ records }) => records.length > 0);
+  // An Exercise performed twice, or also in a Cardio Log, is one entry; under two Load Types, one for each. Which Load Types the
+  // Session performed it under is what its history says.
+  const performed = [...new Map([...exercises, ...cardioLogs].map((e) => [e.exerciseId, e.exerciseName])).entries()].flatMap(
+    ([exerciseId, exerciseName]) => {
+      const history = api.getExerciseHistory(exerciseId);
+      const loadTypes = [...new Set(history.filter((p) => p.sessionId === sessionId).map((p) => p.loadType))];
+      return loadTypes.map((loadType) => ({
+        exerciseId,
+        name: exerciseName ?? exerciseId,
+        loadType,
+        underTwo: loadTypes.length > 1,
+        records: personalRecordsSet(history, sessionId, loadType),
+      }));
+    },
+  );
+  const set = performed.filter(({ records }) => records.length > 0);
   if (set.length === 0) return null;
-  const underTwo = (id: string) => performed.filter((e) => e.exerciseId === id).length > 1;
 
   return (
     <View className="mt-4">
       <Card testID="report-personal-records">
         <SectionHeader title="Personal Records" />
-        {set.map(({ exercise, records }) => {
-          const name = exercise.exerciseName ?? exercise.exerciseId;
-          return (
-            <View key={`${exercise.exerciseId}:${exercise.loadType}`}>
-              <Text className="font-strong text-body text-text">
-                {underTwo(exercise.exerciseId) ? `${name} · ${LOAD_TYPE_LABELS[exercise.loadType]}` : name}
+        {set.map(({ exerciseId, name, loadType, underTwo, records }) => (
+          <View key={`${exerciseId}:${loadType}`}>
+            <Text className="font-strong text-body text-text">{underTwo ? `${name} · ${LOAD_TYPE_LABELS[loadType]}` : name}</Text>
+            {records.map((record) => (
+              <Text
+                key={`${record.kind}:${"loadKg" in record ? record.loadKg : ""}`}
+                testID="personal-record"
+                className="font-body text-body text-accent"
+              >
+                {recordText(record, loadType, unit)}
               </Text>
-              {records.map((record) => {
-                const text = recordText(record, exercise.loadType, unit);
-                return (
-                  <Text
-                    key={`${record.kind}:${"loadKg" in record ? record.loadKg : ""}`}
-                    testID="personal-record"
-                    className="font-body text-body text-accent"
-                  >
-                    {text}
-                  </Text>
-                );
-              })}
-            </View>
-          );
-        })}
+            ))}
+          </View>
+        ))}
       </Card>
     </View>
   );

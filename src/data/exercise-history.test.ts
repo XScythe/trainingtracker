@@ -114,3 +114,92 @@ describe("an Exercise's history", () => {
     expect(records(api).loadKg).toBe(first.exercises[0].setLogs[0].loadKg);
   });
 });
+
+describe("an Exercise's Cardio Logs", () => {
+  const bundled = createAppDataApi(openTestDatabase())
+    .listExercises({})
+    .filter((e) => e.loadType === "distance")
+    .map((e) => e.id);
+
+  const withBundled = () => {
+    const api = createAppDataApi(openTestDatabase());
+    api.createGymProfile(presetSettings("commercial"));
+    return api;
+  };
+  /** A finished freestyle Session on its own day with one Cardio Log for each distance. */
+  const cardio = (api: AppDataApi, exerciseId: string, distances: (number | null)[], { finish = true } = {}) => {
+    vi.setSystemTime(START + day++ * DAY);
+    const session = api.startSession();
+    for (const distanceKm of distances) {
+      api.addCardioLog(session.id, { exerciseId, durationSeconds: 600, distanceKm, intensity: "moderate" });
+    }
+    if (finish) api.finishSession(session.id);
+    return session.id;
+  };
+
+  it("covers the bundled distance Exercises", () => {
+    expect(bundled.length).toBeGreaterThanOrEqual(11);
+  });
+
+  it.each(bundled)("give the longest distance Personal Record of %s", (id) => {
+    const api = withBundled();
+    const first = cardio(api, id, [1]);
+    const second = cardio(api, id, [2, 1.5]);
+    const history = api.getExerciseHistory(id);
+    expect(history).toMatchObject([
+      { sessionId: first, startedAt: START, loadType: "distance", cardioDistancesKm: [1], setLogs: [] },
+      { sessionId: second, cardioDistancesKm: [2, 1.5] },
+    ]);
+    expect(personalRecords(history, "distance").distanceKm).toBe(2);
+    expect(personalRecordsSet(history, second, "distance")).toEqual([{ kind: "distance", km: 2, previousKm: 1 }]);
+  });
+
+  it("are read in the order of their Sessions among the distance Set Logs", () => {
+    const api = withBundled();
+    const sets = (km: number) => {
+      vi.setSystemTime(START + day++ * DAY);
+      const session = api.startSession();
+      api.recordSetLog(api.addSessionExercise(session.id, "Rowing_Stationary").id, {
+        setType: "working",
+        amount: km,
+        loadKg: null,
+        rir: null,
+      });
+      api.finishSession(session.id);
+      return session.id;
+    };
+    const ids = [cardio(api, "Rowing_Stationary", [1]), sets(2), cardio(api, "Rowing_Stationary", [3]), sets(4)];
+    const history = api.getExerciseHistory("Rowing_Stationary");
+    expect(history.map((p) => p.sessionId)).toEqual(ids);
+    expect(ids.slice(1).map((id) => personalRecordsSet(history, id, "distance"))).toEqual([
+      [{ kind: "distance", km: 2, previousKm: 1 }],
+      [{ kind: "distance", km: 3, previousKm: 2 }],
+      [{ kind: "distance", km: 4, previousKm: 3 }],
+    ]);
+  });
+
+  it("without a distance, of another Exercise or of an unfinished Session are left out", () => {
+    const api = withBundled();
+    cardio(api, "Rowing_Stationary", [null]);
+    cardio(api, "Bicycling", [9]);
+    cardio(api, "Rowing_Stationary", [5], { finish: false });
+    expect(api.getExerciseHistory("Rowing_Stationary")).toEqual([]);
+  });
+
+  it("are recomputed when their Session is deleted", () => {
+    const api = withBundled();
+    cardio(api, "Bicycling", [1]);
+    const long = cardio(api, "Bicycling", [5]);
+    api.deleteSession(long);
+    expect(personalRecords(api.getExerciseHistory("Bicycling"), "distance").distanceKm).toBe(1);
+  });
+
+  it("are left out while the Exercise's Load Type is not distance, since a Cardio Log keeps none of its own", () => {
+    const api = withBundled();
+    cardio(api, "Bicycling", [5]);
+    api.updateExercise("Bicycling", { ...api.getExercise("Bicycling")!, loadType: "time" });
+    expect(api.getExerciseHistory("Bicycling")).toEqual([]);
+    api.resetExercise("Bicycling");
+    expect(api.getExerciseHistory("Bicycling")).toHaveLength(1);
+  });
+});

@@ -28,6 +28,11 @@ export function OneRepMaxChart({ points, unit }: { points: readonly EstimatedOne
       ? `on ${formatSessionDate(first.at)}`
       : `from ${formatSessionDate(first.at)} to ${formatSessionDate(last.at)}, first ${first.estimate} ${unit}`;
 
+  const measure = `one Session's highest Estimated 1RM (${unit}) from its Hard Sets of 12 reps or fewer`;
+  // One Session draws a dot and no line.
+  const caption =
+    rows.length === 1 ? `The dot is ${measure}.` : `Each dot is ${measure}. The line joins them from the oldest Session to the latest.`;
+
   return (
     <View className="gap-2">
       {/* The canvas says nothing to a screen reader, so the box around it describes it. */}
@@ -58,7 +63,7 @@ export function OneRepMaxChart({ points, unit }: { points: readonly EstimatedOne
           )}
         </CartesianChart>
       </View>
-      <Text className="font-body text-caption text-text-muted">Estimated 1RM ({unit}) of each Session, from its Hard Sets.</Text>
+      <Text className="font-body text-caption text-text-muted">{caption}</Text>
     </View>
   );
 }

@@ -1,4 +1,5 @@
-import { setEstimatedOneRepMaxKg } from "./estimated-one-rep-max";
+import { effectiveLoadKg } from "./effective-load";
+import { estimatedOneRepMaxKg, setEstimatedOneRepMaxKg } from "./estimated-one-rep-max";
 import type { LoadType } from "./exercise-enrichment";
 import { isHardSet } from "./progression";
 import { volumeKg, type ReportSetLog } from "./session-report";
@@ -13,6 +14,11 @@ export interface ExercisePerformance {
   /** The Load Type the sets were logged under, which says what their loads and amounts mean. */
   loadType: LoadType;
   setLogs: readonly ReportSetLog[];
+  /**
+   * The distances of the Session's Cardio Logs of the Exercise, in km. A Cardio Log has no Load Type of its own, so these come
+   * in a performance of the distance Load Type, and no other Load Type's records read them.
+   */
+  cardioDistancesKm?: readonly number[];
 }
 
 /**
@@ -30,7 +36,7 @@ export interface PersonalRecords {
   sessionVolumeKg: number | null;
   /** The longest hold of a time-held Exercise. */
   holdSeconds: number | null;
-  /** The longest distance of a distance Exercise, in one set. */
+  /** The longest distance of a distance Exercise, in one set or one Cardio Log. */
   distanceKm: number | null;
 }
 
@@ -44,22 +50,59 @@ export type NewPersonalRecord =
   | { kind: "distance"; km: number; previousKm: number };
 
 /**
- * Loads closer than this are the same load: a weight typed in lb and the same weight filled from a kg increment differ by a few
- * grams and read the same. Far below any increment that can be loaded.
+ * Loads no further apart than this are the same load: a weight typed in lb and the same weight typed or filled in kg differ by
+ * a few grams and read the same. Far below any increment that can be loaded.
  */
 const SAME_LOAD_KG = 0.05;
-/** Ten metres, the finest distance shown in km: distances closer than this are a tie. */
-const SAME_DISTANCE_KM = 0.01;
+/** Ten metres, the finest distance shown in km: a distance record is longer by at least this much. */
+const DISTANCE_STEP_KM = 0.01;
 
-const sameLoad = (a: number, b: number) => Math.abs(a - b) <= SAME_LOAD_KG;
+/** Binary floating point puts 10.05 − 10 above 0.05 and 0.47 − 0.46 below 0.01; nine decimals is far below anything logged. */
+const exact = (value: number) => Math.round(value * 1e9) / 1e9;
+
+const sameLoad = (a: number, b: number) => exact(Math.abs(a - b)) <= SAME_LOAD_KG;
+
+/** Load moved: `weight` reps of it in a volume, or Epley's factor of it in an Estimated 1RM. */
+interface Moved {
+  loadKg: number;
+  weight: number;
+}
+
+/**
+ * Whether `now` moved more than `before` by more than the sameness of loads can explain. This one rule decides both derived
+ * records, so they tie where the loads tie. A load of `now` that is the same load as one of `before` counts as exactly that
+ * load, so more reps of it are always more. What then moved from one load to another is uncertain by 50 g for each rep (or each
+ * unit of Epley's factor) moved, and a gain must be larger than that.
+ */
+function beats(now: readonly Moved[], before: readonly Moved[]): boolean {
+  const known = before.map((m) => m.loadKg).sort((a, b) => a - b);
+  const asBefore = (loadKg: number) =>
+    known.filter((k) => sameLoad(k, loadKg)).sort((a, b) => Math.abs(a - loadKg) - Math.abs(b - loadKg))[0] ?? loadKg;
+  const net = new Map<number, number>();
+  for (const { loadKg, weight } of now) net.set(asBefore(loadKg), (net.get(asBefore(loadKg)) ?? 0) + weight);
+  for (const { loadKg, weight } of before) net.set(loadKg, (net.get(loadKg) ?? 0) - weight);
+  let gain = 0;
+  let added = 0;
+  let removed = 0;
+  for (const [loadKg, weight] of net) {
+    gain += loadKg * weight;
+    if (weight > 0) added += weight;
+    else removed -= weight;
+  }
+  return exact(gain - SAME_LOAD_KG * Math.max(added, removed)) > 0;
+}
 
 /** The Session's rows of one Exercise together, in the order Sessions first appear. Rows of another Load Type are left out. */
 function sessionsOf(history: readonly ExercisePerformance[], loadType: LoadType) {
   const sessions = new Map<string, ExercisePerformance>();
   for (const performance of history) {
     if (performance.loadType !== loadType) continue;
-    const earlier = sessions.get(performance.sessionId)?.setLogs ?? [];
-    sessions.set(performance.sessionId, { ...performance, setLogs: [...earlier, ...performance.setLogs.filter(isHardSet)] });
+    const earlier = sessions.get(performance.sessionId);
+    sessions.set(performance.sessionId, {
+      ...performance,
+      setLogs: [...(earlier?.setLogs ?? []), ...performance.setLogs.filter(isHardSet)],
+      cardioDistancesKm: [...(earlier?.cardioDistancesKm ?? []), ...(performance.cardioDistancesKm ?? [])],
+    });
   }
   return [...sessions.values()];
 }
@@ -68,25 +111,37 @@ const highest = (values: readonly number[]) => (values.length === 0 ? null : Mat
 
 const countsReps = (loadType: LoadType) => loadType === "external" || loadType === "bodyweight" || loadType === "assisted";
 
-/** A Session's volume in kg, with the reps it was done in; null without any, or without the body weight it needs. */
+/**
+ * A Session's volume in kg, 0 included (external weight at 0 kg, or assistance of the whole body weight); null without a Hard
+ * Set, or without the body weight it needs.
+ */
 function volumeOf({ setLogs, loadType, bodyWeightKg }: ExercisePerformance) {
-  if (loadType !== "external" && bodyWeightKg === null) return null;
-  const kg = volumeKg(setLogs, loadType, bodyWeightKg);
-  return kg > 0 ? { kg, reps: setLogs.reduce((n, l) => n + l.amount, 0) } : null;
+  if (setLogs.length === 0 || (loadType !== "external" && bodyWeightKg === null)) return null;
+  return volumeKg(setLogs, loadType, bodyWeightKg);
 }
 
-/** The most volume any one of these Sessions did. */
-function mostVolume(sessions: readonly ExercisePerformance[]) {
-  let most: { kg: number; reps: number } | null = null;
-  for (const session of sessions) {
-    const volume = volumeOf(session);
-    if (volume && (most === null || volume.kg > most.kg)) most = volume;
-  }
-  return most;
+/** What a Session's volume moved; empty when it has none to compare. */
+function volumeMoved(session: ExercisePerformance): Moved[] {
+  if (volumeOf(session) === null) return [];
+  const { setLogs, loadType, bodyWeightKg } = session;
+  return setLogs.map((l) => ({ loadKg: effectiveLoadKg(loadType, l.loadKg, bodyWeightKg) ?? 0, weight: l.amount }));
 }
+
+/** What each of a Session's sets with an Estimated 1RM moved: its load, by Epley's factor for its reps. */
+const estimatesMoved = ({ setLogs, loadType, bodyWeightKg }: ExercisePerformance): Moved[] =>
+  setLogs
+    .filter((l) => setEstimatedOneRepMaxKg(l, loadType, bodyWeightKg) !== null)
+    .map((l) => ({ loadKg: effectiveLoadKg(loadType, l.loadKg, bodyWeightKg)!, weight: estimatedOneRepMaxKg(1, l.amount)! }));
 
 const estimateOf = ({ setLogs, loadType, bodyWeightKg }: ExercisePerformance) =>
   highest(setLogs.map((l) => setEstimatedOneRepMaxKg(l, loadType, bodyWeightKg)).filter((kg) => kg !== null));
+
+/** The heaviest logged load of these sets, or the least assistance; null without sets. */
+function bestLoad(setLogs: readonly ReportSetLog[], loadType: LoadType) {
+  const loads = setLogs.map((l) => l.loadKg ?? 0);
+  if (loads.length === 0) return null;
+  return loadType === "assisted" ? Math.min(...loads) : Math.max(...loads);
+}
 
 /**
  * The Personal Records over these performances of one Exercise, for the Load Type `loadType`: sets logged under another Load
@@ -103,7 +158,7 @@ export function personalRecords(history: readonly ExercisePerformance[], loadTyp
     estimatedOneRepMaxKg: null,
     sessionVolumeKg: null,
     holdSeconds: loadType === "time" ? amounts : null,
-    distanceKm: loadType === "distance" ? amounts : null,
+    distanceKm: loadType === "distance" ? highest([...sets.map((s) => s.amount), ...sessions.flatMap((s) => s.cardioDistancesKm!)]) : null,
   };
   if (!countsReps(loadType)) return records;
 
@@ -117,7 +172,7 @@ export function personalRecords(history: readonly ExercisePerformance[], loadTyp
   records.repsAtLoad.sort((a, b) => direction * (a.loadKg - b.loadKg));
   records.loadKg = records.repsAtLoad[0]?.loadKg ?? null;
   records.estimatedOneRepMaxKg = highest(sessions.map(estimateOf).filter((kg) => kg !== null));
-  records.sessionVolumeKg = mostVolume(sessions)?.kg ?? null;
+  records.sessionVolumeKg = highest(sessions.map(volumeOf).filter((kg) => kg !== null));
   return records;
 }
 
@@ -135,29 +190,42 @@ export function personalRecordsSet(history: readonly ExercisePerformance[], sess
   const now = personalRecords([sessions[at]], loadType);
   const set: NewPersonalRecord[] = [];
 
-  if (now.loadKg !== null && before.loadKg !== null) {
-    const gain = loadType === "assisted" ? before.loadKg - now.loadKg : now.loadKg - before.loadKg;
-    if (gain > SAME_LOAD_KG) set.push({ kind: "load", loadKg: now.loadKg, previousKg: before.loadKg });
+  const current = sessions[at];
+  const earlierSets = earlier.flatMap((s) => s.setLogs);
+
+  if (countsReps(loadType)) {
+    const load = bestLoad(current.setLogs, loadType);
+    const previousLoad = bestLoad(earlierSets, loadType);
+    if (load !== null && previousLoad !== null) {
+      const gain = loadType === "assisted" ? previousLoad - load : load - previousLoad;
+      if (exact(gain) > SAME_LOAD_KG) set.push({ kind: "load", loadKg: load, previousKg: previousLoad });
+    }
   }
   for (const { loadKg, reps } of now.repsAtLoad) {
-    const previous = before.repsAtLoad.find((r) => sameLoad(r.loadKg, loadKg));
-    if (previous && reps > previous.reps) set.push({ kind: "reps", loadKg, reps, previousReps: previous.reps });
+    // Every earlier set of the same load counts, whichever of them was logged first.
+    const previousReps = highest(earlierSets.filter((s) => sameLoad(s.loadKg ?? 0, loadKg)).map((s) => s.amount));
+    if (previousReps !== null && reps > previousReps) set.push({ kind: "reps", loadKg, reps, previousReps });
   }
   const estimate = now.estimatedOneRepMaxKg;
   const previousEstimate = before.estimatedOneRepMaxKg;
-  if (estimate !== null && previousEstimate !== null && estimate - previousEstimate > SAME_LOAD_KG) {
+  const earlierEstimates = earlier.flatMap(estimatesMoved);
+  if (
+    estimate !== null &&
+    previousEstimate !== null &&
+    estimatesMoved(current).some((n) => earlierEstimates.every((b) => beats([n], [b])))
+  ) {
     set.push({ kind: "estimated-1rm", kg: estimate, previousKg: previousEstimate });
   }
-  const volume = mostVolume([sessions[at]]);
-  const previousVolume = mostVolume(earlier);
-  // Every rep may carry a load that differs by the few grams of one load, so a volume tie has that much room per rep.
-  if (volume && previousVolume && volume.kg - previousVolume.kg > SAME_LOAD_KG * volume.reps) {
-    set.push({ kind: "volume", kg: volume.kg, previousKg: previousVolume.kg });
+  const volume = now.sessionVolumeKg;
+  const previousVolume = before.sessionVolumeKg;
+  const moved = volumeMoved(current);
+  if (volume !== null && previousVolume !== null && earlier.map(volumeMoved).every((b) => b.length === 0 || beats(moved, b))) {
+    set.push({ kind: "volume", kg: volume, previousKg: previousVolume });
   }
   if (now.holdSeconds !== null && before.holdSeconds !== null && now.holdSeconds > before.holdSeconds) {
     set.push({ kind: "hold", seconds: now.holdSeconds, previousSeconds: before.holdSeconds });
   }
-  if (now.distanceKm !== null && before.distanceKm !== null && now.distanceKm - before.distanceKm > SAME_DISTANCE_KM) {
+  if (now.distanceKm !== null && before.distanceKm !== null && exact(now.distanceKm - before.distanceKm) >= DISTANCE_STEP_KM) {
     set.push({ kind: "distance", km: now.distanceKm, previousKm: before.distanceKm });
   }
   return set;
@@ -180,4 +248,16 @@ export function estimatedOneRepMaxSeries(history: readonly ExercisePerformance[]
     const kg = estimateOf(session);
     return kg === null ? [] : [{ sessionId: session.sessionId, startedAt: session.startedAt, kg }];
   });
+}
+
+/**
+ * Why the Hard Sets under `loadType` give no Estimated 1RM: the body weight it needs is unknown, every set is above the rep
+ * cutoff, or no set within it moved a load above 0. Null when there is an estimate, or nothing that could have one.
+ */
+export function noEstimateReason(history: readonly ExercisePerformance[], loadType: LoadType): "body-weight" | "reps" | "load" | null {
+  const sessions = sessionsOf(history, loadType).filter((s) => s.setLogs.length > 0);
+  if (!countsReps(loadType) || sessions.length === 0 || sessions.some((s) => estimateOf(s) !== null)) return null;
+  if (loadType !== "external" && sessions.some((s) => s.bodyWeightKg === null)) return "body-weight";
+  const withinCutoff = sessions.some((s) => s.setLogs.some((l) => estimatedOneRepMaxKg(1, l.amount) !== null));
+  return withinCutoff ? "load" : "reps";
 }
