@@ -33,7 +33,7 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 
 Every pair meets WCAG AA: 4.5:1 for body text, 3:1 for large text. `src/theme/theme.test.ts` reads this table and computes each ratio, so a new pair goes here first. "large" means `heading` size and up in the display font.
 
-A disabled control gets no exception: its body text and its read-only values are `text-muted`, never `text-subtle`. `bg` on `text-muted` is a disabled, selected Chip; `bg` on `info` is the selected choice of a screen not yet restyled.
+A disabled control gets no exception: its body text and its read-only values are `text-muted`, never `text-subtle`. `bg` on `text-muted` is a disabled, selected Chip.
 
 `tests/ui-contrast.test.tsx` renders each state of each primitive against this table, and `src/theme/screen-contrast.test.ts` reads the classes of each state of the screens and other components, taking a background from the same file only. Neither measures the momentary dimming of a pressed control, the platform's own color for text that names none, or what a color prop draws (icons, a placeholder outside the primitives).
 
@@ -47,7 +47,7 @@ A disabled control gets no exception: its body text and its read-only values are
 | `warning`     | `bg`, `surface`, `surface-raised` | any   |
 | `info`        | `bg`, `surface`, `surface-raised` | any   |
 | `on-accent`   | `accent`                          | any   |
-| `bg`          | `text`, `text-muted`, `info`      | any   |
+| `bg`          | `text`, `text-muted`              | any   |
 
 ## Type
 
@@ -163,7 +163,7 @@ A number with − and + steppers, for load, reps and other bounded values. Value
 
 ### ListRow
 
-One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Alternative Hack Squat".
+One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat".
 
 ```tsx
 // Do

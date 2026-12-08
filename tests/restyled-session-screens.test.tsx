@@ -47,7 +47,7 @@ const setup = () => {
   api.addExerciseSlot(upper.id, "Bench_Press");
   const train = (loadKg: number) => {
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0]!.id, { setType: "working", amount: 8, loadKg, rir: 1 });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg, rir: 1 });
     api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 600, distanceKm: 2, intensity: "easy" });
     return session;
   };
@@ -94,7 +94,7 @@ describe("the screens around a Session, in the style guide", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     mockRoute.id = session.id;
-    mockRoute.sessionExerciseId = session.exercises[0]!.id;
+    mockRoute.sessionExerciseId = session.exercises[0].id;
     await show(api, <SwapRoute />);
     expect(screen.getByRole("button", { name: "Swap to Fly" })).toHaveTextContent(/Fly/);
     expect(screen.getByRole("switch", { name: "Also update the Workout Template" })).toBeTruthy();

@@ -18,7 +18,7 @@ const steps = (node: Node, ...prefixes: string[]) => {
 const minHeightOf = (node: Node) => StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>)?.minHeight;
 const lineHeightOf = (node: Node) => {
   const size = Object.entries(tokens.fontSize).find(([name]) => classesOf(node).includes(`text-${name}`));
-  return size ? Number.parseInt(size[1][1]!, 10) : 0;
+  return size ? Number.parseInt(size[1][1], 10) : 0;
 };
 
 const childrenOf = (node: Node) => (node.children ?? []).filter((child): child is Node => typeof child !== "string");
@@ -56,9 +56,9 @@ export const footerLayout = (name: string): { minHeight: number; topAboveBottom:
     const children = childrenOf(node);
     let below = steps(node, "pb", "py", "p");
     for (let i = children.length - 1; i >= 0; i -= 1) {
-      const inside = reach(children[i]!);
+      const inside = reach(children[i]);
       if (inside !== undefined) return below + inside;
-      if (!classesOf(node).includes("flex-row")) below += heightOf(children[i]!) + steps(node, "gap");
+      if (!classesOf(node).includes("flex-row")) below += heightOf(children[i]) + steps(node, "gap");
     }
     return undefined;
   };

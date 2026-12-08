@@ -4,10 +4,6 @@
     "reason": "Used only by screens out of #100's scope: goes with #99"
   },
   {
-    "path": "src/components/Choice.tsx",
-    "reason": "Used only by screens out of #100's scope: goes with #99"
-  },
-  {
     "path": "src/components/ExerciseDetailScreen.tsx",
     "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
   },

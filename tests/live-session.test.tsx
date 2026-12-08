@@ -60,7 +60,7 @@ const setup = () => {
 /** A finished Upper A in which Bench Press did 60 kg × 8 twice. */
 const trainOnce = (api: AppDataApi, workoutTemplateId: string) => {
   const session = api.startSession({ workoutTemplateId });
-  for (const rir of [2, 1]) api.recordSetLog(session.exercises[0]!.id, { setType: "working", amount: 8, loadKg: 60, rir });
+  for (const rir of [2, 1]) api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir });
   api.finishSession(session.id);
 };
 
@@ -135,7 +135,7 @@ describe("the Exercise the log-set button records on", () => {
   it("is the first with sets still to do, so a resumed Session carries on where it stopped", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    for (let i = 0; i < 3; i++) api.recordSetLog(session.exercises[0]!.id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    for (let i = 0; i < 3; i++) api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: null });
     await open(api, session.id);
     expect(footer().getByText("Fly · set 1")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Log next Fly" })).toBeChecked();
@@ -227,6 +227,6 @@ describe("haptic feedback", () => {
     await press("Add 15 seconds");
     await press("Skip rest");
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
-    expect(api.getSession(session.id)!.exercises[0]!.setLogs).toHaveLength(1);
+    expect(api.getSession(session.id)!.exercises[0].setLogs).toHaveLength(1);
   });
 });
