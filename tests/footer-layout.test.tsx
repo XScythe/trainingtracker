@@ -53,6 +53,15 @@ describe("the reader of footer bounds", () => {
       "can wrap",
     ],
     ["a control whose label may wrap", <Button key="f" label="Skip rest" onPress={none} />, "cut off"],
+    [
+      "a label that may not shrink to its share of the control's row",
+      <View key="f" accessibilityLabel="Skip rest" className="flex-row">
+        <Text numberOfLines={1} adjustsFontSizeToFit className="text-heading">
+          Skip rest
+        </Text>
+      </View>,
+      "cut off",
+    ],
   ])("rejects %s", async (_what, footer, why) => {
     expect(await read(footer)).toThrow(why);
   });
