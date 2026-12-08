@@ -67,7 +67,10 @@ const STATES: Record<string, [string, ReactElement][]> = {
     `on ${value}`,
     <SwitchRow key="w" value={value} label="Also update the Workout Template" onValueChange={none} />,
   ]),
-  SectionHeader: [["heading", <SectionHeader key="s" title="Next Up" />]],
+  SectionHeader: [
+    ["heading", <SectionHeader key="s" title="Next Up" />],
+    ["title", <SectionHeader key="s" variant="title" title="Upper A" />],
+  ],
   EmptyState: [["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />]],
 };
 

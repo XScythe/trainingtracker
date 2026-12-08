@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { SetLogForm } from "../src/components/SetLogForm";
+import { useState } from "react";
+import { SaveSetLogButton, SetLogForm, type SetDraft, type SetLogEdit } from "../src/components/SetLogForm";
 import type { SetLog, SetLogEntry } from "../src/data/sessions";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { measureFor } from "../src/domain/set-prescription";
@@ -21,11 +22,21 @@ const logOf = (loadKg: number | null, overrides: Partial<SetLog> = {}, loadType:
   ...overrides,
 });
 
+/** The edit of one Set Log as the screen holds it: the fields and, apart from them, Save. */
+function Editor({ onSave, ...edit }: Omit<SetLogEdit, "name" | "unilateral" | "typed"> & { onSave: (entry: SetLogEntry) => void }) {
+  const [typed, setTyped] = useState<Partial<SetDraft>>({});
+  const held = { ...edit, name: "x", unilateral: false, typed };
+  return (
+    <>
+      <SetLogForm {...held} onType={(changes) => setTyped((before) => ({ ...before, ...changes }))} />
+      <SaveSetLogButton {...held} onSave={onSave} />
+    </>
+  );
+}
+
 const editing = async (loadType: LoadType, unit: WeightUnit, log: SetLog) => {
   const onSubmit = jest.fn<void, [SetLogEntry]>();
-  await render(
-    <SetLogForm name="x" loadType={loadType} measure={log.measure} unit={unit} unilateral={false} initial={log} onSave={onSubmit} />,
-  );
+  await render(<Editor loadType={loadType} measure={log.measure} unit={unit} initial={log} onSave={onSubmit} />);
   return onSubmit;
 };
 
@@ -90,9 +101,7 @@ describe("saving an edited Set Log", () => {
 
   it("follows a unit switch while it is open: an untouched load is still the saved one", async () => {
     const onSubmit = jest.fn<void, [SetLogEntry]>();
-    const form = (unit: WeightUnit) => (
-      <SetLogForm name="x" loadType="external" measure="reps" unit={unit} unilateral={false} initial={logOf(62.55)} onSave={onSubmit} />
-    );
+    const form = (unit: WeightUnit) => <Editor loadType="external" measure="reps" unit={unit} initial={logOf(62.55)} onSave={onSubmit} />;
     const { rerender } = await render(form("kg"));
     await rerender(form("lb"));
     expect(screen.getByLabelText("Load (lb) x").props.value).toBe("137.9");

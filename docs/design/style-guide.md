@@ -73,11 +73,11 @@ Barlow Condensed (bold, tabular figures) for numbers and titles; Inter for body 
 - Cards: 12 radius (`rounded-card`) on `surface`.
 - Pills are fully rounded (`rounded-full`).
 - Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (logging a set, the Rest Timer's controls) at least 56 dp (`LARGE_TOUCH_TARGET`, `Button size="large"`).
-- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds the Rest Timer and, below it, the log-set button.
+- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the Rest Timer's countdown, the Exercise the next set is logged on, the Rest Timer's controls and the log-set button. The controls are one row of equal shares that never wraps, with nothing but the log-set button below it, so both stay in the bottom third of a short screen.
 
 ## Feedback
 
-A light haptic impact (`expo-haptics`) on primary actions, such as logging a set. `Button variant="primary"` does it; don't call haptics from screens. No decorative animation.
+A light haptic impact (`expo-haptics`) on primary actions and on whatever logs sets, such as inserting warm-ups. `Button variant="primary"` does it, and `haptic` asks it of another Button; don't call haptics from screens. No decorative animation.
 
 ## Icons
 
@@ -113,7 +113,7 @@ Groups what belongs together on `surface`, with the 12 radius.
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 56 dp, for what is pressed mid-set.
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 56 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 56 dp holds. `haptic` is for a secondary action that logs sets (see Feedback).
 
 ```tsx
 // Do
@@ -189,10 +189,11 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 ### SectionHeader
 
-The heading of a section of a screen or card, with an optional action beside it; `testID` marks the title.
+The heading of a section of a screen or card, with an optional action beside it; `testID` marks the title. `variant="title"` (`text-title`) is for the title of a screen or sheet; the default is `text-heading`.
 
 ```tsx
 // Do
+<SectionHeader variant="title" title={session.title} />
 <SectionHeader title="Workout Templates" action={<Button label="Add" onPress={add} />} />
 
 // Don't: a bold body Text as a heading.

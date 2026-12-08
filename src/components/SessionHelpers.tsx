@@ -8,6 +8,7 @@ import type { WarmUpSet } from "../domain/warm-up";
 import { ExerciseImageLoop } from "./ExerciseImageLoop";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { EmptyState } from "./ui/EmptyState";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -54,9 +55,9 @@ export function WarmUpPanel({
   name: string;
   onInsert: () => void;
 }) {
-  if (target.kind === "none") return <Text className="font-body text-body text-text-muted">Enter the working load to see warm-ups.</Text>;
-  if (target.kind === "invalid") return <Text className="font-body text-body text-text-muted">{BAD_LOAD}</Text>;
-  if (sets.length === 0) return <Text className="font-body text-body text-text-muted">No warm-up sets suggested for this load.</Text>;
+  if (target.kind === "none") return <EmptyState title="Enter the working load to see warm-ups." />;
+  if (target.kind === "invalid") return <EmptyState title={BAD_LOAD} />;
+  if (sets.length === 0) return <EmptyState title="No warm-up sets suggested for this load." />;
   return (
     <View className="gap-1">
       {sets.map((s) => (
@@ -64,7 +65,7 @@ export function WarmUpPanel({
           {`${weightText(s.loadKg, unit)} × ${s.reps} ${s.reps === 1 ? "rep" : "reps"}`}
         </Text>
       ))}
-      <Button label="Insert warm-ups" name={name} onPress={onInsert} />
+      <Button haptic label="Insert warm-ups" name={name} onPress={onInsert} />
     </View>
   );
 }
@@ -74,7 +75,7 @@ export function DemoSheet({ exercise, visible, onClose }: { exercise: Exercise; 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <Screen topInset footer={<Button size="large" label="Close demo" name={exercise.name} onPress={onClose} />}>
-        <SectionHeader title={exercise.name} />
+        <SectionHeader variant="title" title={exercise.name} />
         <ExerciseImageLoop exerciseId={exercise.id} />
         {exercise.notes ? (
           <Card>

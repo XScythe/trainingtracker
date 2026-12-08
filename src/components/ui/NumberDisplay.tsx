@@ -14,7 +14,6 @@ export function NumberDisplay({
   testID,
   name,
   onChangeText,
-  onFocus,
 }: {
   label: string;
   value: string;
@@ -24,7 +23,6 @@ export function NumberDisplay({
   testID?: string;
   name?: string;
   onChangeText?: (text: string) => void;
-  onFocus?: () => void;
 }) {
   const number = `font-display ${size === "display" ? "text-display" : "text-title"} ${highlight ? "text-accent" : "text-text"}`;
   if (onChangeText) {
@@ -35,7 +33,6 @@ export function NumberDisplay({
           accessibilityLabel={name ? `${label} ${name}` : label}
           value={value}
           onChangeText={onChangeText}
-          onFocus={onFocus}
           keyboardType="decimal-pad"
           style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
           className={`self-stretch rounded-card border border-border bg-surface-raised px-2 py-0 text-center ${number}`}

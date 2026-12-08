@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Text, View } from "react-native";
 import type { SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
@@ -88,7 +87,6 @@ export function SetFields({
   draft,
   problems,
   onChange,
-  onFocus,
   size = "display",
 }: {
   name: string;
@@ -99,14 +97,12 @@ export function SetFields({
   draft: SetDraft;
   problems: readonly string[];
   onChange: (changes: Partial<SetDraft>) => void;
-  /** A number of the set was focused. */
-  onFocus?: () => void;
   /** `display` mid-Session, `title` when correcting a past set. */
   size?: "display" | "title";
 }) {
   const loadLabel = LOAD_LABEL[loadType];
   const { load, amount, setType, rir, side } = draft;
-  const number = { name, size, onFocus };
+  const number = { name, size };
   return (
     <>
       <View className="flex-row gap-2">
@@ -143,17 +139,8 @@ export function SetFields({
   );
 }
 
-/** Editing a recorded Set Log: its fields filled with what was saved, valid before it can be saved. */
-export function SetLogForm({
-  name,
-  loadType,
-  measure,
-  unit,
-  unilateral,
-  initial,
-  onSave,
-  onCancel,
-}: {
+/** A recorded Set Log being edited: what it holds, and what has been typed over that so far. */
+export interface SetLogEdit {
   name: string;
   loadType: LoadType;
   measure: Measure;
@@ -161,11 +148,12 @@ export function SetLogForm({
   /** Whether the Exercise is unilateral, so its set needs a side. */
   unilateral: boolean;
   initial: SetLog;
-  onSave: (entry: SetLogEntry) => void;
-  onCancel?: () => void;
-}) {
-  // Only what was typed is held: an untouched load field shows the saved load in whatever the unit is now.
-  const [typed, setTyped] = useState<Partial<SetDraft>>({});
+  /** Only what was typed: an untouched load field shows the saved load in whatever the unit is now. */
+  typed: Partial<SetDraft>;
+}
+
+/** The fields as they read now, the Set Log they stand for, and why it cannot be saved. */
+function editedSetLog({ loadType, measure, unit, unilateral, initial, typed }: SetLogEdit) {
   const draft: SetDraft = {
     load: initial.loadKg === null ? "" : formatWeight(initial.loadKg, unit),
     amount: String(measure === "km" ? kmToDisplay(initial.amount, unit) : initial.amount),
@@ -178,7 +166,20 @@ export function SetLogForm({
   const typedEntry = setLogEntryOf(draft, loadType, measure, unit, initial.loadKg, unilateral);
   const entry = LOAD_LABEL[loadType] ? typedEntry : { ...typedEntry, loadKg: initial.loadKg };
   const problems = setLogProblems({ ...entry, side: entry.side ?? null, measure }, loadType, unilateral, distanceUnitFor(unit));
+  return { draft, entry, problems };
+}
 
+/** Editing a recorded Set Log: its fields filled with what was saved. `SaveSetLogButton` saves them, from the screen's footer. */
+export function SetLogForm({
+  onType,
+  onCancel,
+  ...edit
+}: SetLogEdit & {
+  onType: (changes: Partial<SetDraft>) => void;
+  onCancel?: () => void;
+}) {
+  const { name, loadType, measure, unit, unilateral } = edit;
+  const { draft, problems } = editedSetLog(edit);
   return (
     <View className="gap-2">
       <SetFields
@@ -190,12 +191,17 @@ export function SetLogForm({
         unilateral={unilateral}
         draft={draft}
         problems={problems}
-        onChange={(changes) => setTyped((before) => ({ ...before, ...changes }))}
+        onChange={onType}
       />
-      <View className="flex-row flex-wrap gap-2">
-        <Button variant="primary" label="Save" name={name} disabled={problems.length > 0} onPress={() => onSave(entry)} />
-        {onCancel && <Button label="Cancel" name={name} onPress={onCancel} />}
-      </View>
+      {onCancel && <Button label="Cancel" name={name} onPress={onCancel} />}
     </View>
+  );
+}
+
+/** Saves an edited Set Log, once it is valid. */
+export function SaveSetLogButton({ onSave, ...edit }: SetLogEdit & { onSave: (entry: SetLogEntry) => void }) {
+  const { entry, problems } = editedSetLog(edit);
+  return (
+    <Button variant="primary" size="large" label="Save" name={edit.name} disabled={problems.length > 0} onPress={() => onSave(entry)} />
   );
 }

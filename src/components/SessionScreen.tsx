@@ -6,6 +6,7 @@ import type { PreviousPerformance, PreviousSet, SessionExercise, SetLogEntry } f
 import type { ProgressionSuggestion } from "../domain/progression";
 import type { GymProfile } from "../domain/gym-profile";
 import { isHardSet } from "../domain/progression";
+import { expectedExercise } from "../domain/set-sequence";
 import { SIDES, setLogProblems, type Side } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
 import {
@@ -92,8 +93,8 @@ function nextSet(exercise: SessionExercise, suggestion: ProgressionSuggestion | 
 }
 
 /**
- * Logs the next set of the current Exercise: the screen's one accent action, at the bottom in thumb reach, under the
- * name of the Exercise it records on. Keyed by Session Exercise, so the suggestion is that Exercise's.
+ * Logs the next set of the current Exercise: the screen's one accent action, at the bottom in thumb reach.
+ * Keyed by Session Exercise, so the suggestion is that Exercise's.
  */
 function LogSet({
   exercise,
@@ -111,24 +112,18 @@ function LogSet({
   const api = useAppData();
   const [suggestion] = useState(() => api.getProgressionSuggestion(exercise.id));
   const { entry, problems, following } = nextSet(exercise, suggestion, draft, unit);
-  const name = nameOf(exercise);
   return (
-    <>
-      <Text numberOfLines={1} className="text-center font-body text-caption text-text-muted">
-        {`${name} · set ${exercise.setLogs.length + 1}`}
-      </Text>
-      <Button
-        variant="primary"
-        size="large"
-        label="Record set"
-        name={name}
-        disabled={problems.length > 0}
-        onPress={() => {
-          onRecord(entry);
-          onDraft(following);
-        }}
-      />
-    </>
+    <Button
+      variant="primary"
+      size="large"
+      label="Record set"
+      name={nameOf(exercise)}
+      disabled={problems.length > 0}
+      onPress={() => {
+        onRecord(entry);
+        onDraft(following);
+      }}
+    />
   );
 }
 
@@ -188,12 +183,12 @@ function SessionExerciseCard({
   profile: GymProfile | null;
   unit: WeightUnit;
   showRest: boolean;
-  /** Whether this is the Exercise the next set is logged on; null when there is no other to choose. */
+  /** Whether this is the Exercise the next set is logged on; null when the button is on it and there is no other. */
   choice: { current: boolean } | null;
   /** The entry as typed so far; absent until the user types, when it starts from the suggestion. */
   draft?: SetDraft;
   onDraft: (changes: Partial<SetDraft>) => void;
-  /** The user chose this Exercise or started on its next set. */
+  /** The user chose this Exercise or changed the entry of its next set. */
   onUse: () => void;
   onRecord: (entry: SetLogEntry) => void;
   /** Swap, skip and move, for an unfinished Session; null when the plan can no longer change. */
@@ -213,8 +208,9 @@ function SessionExerciseCard({
   const [suggestion] = useState(() => api.getProgressionSuggestion(exercise.id));
   const { draft: shown, problems } = nextSet(exercise, suggestion, draft, unit);
   // Every change writes the whole entry, so a field the user left alone keeps the value it shows, pre-filled or not.
+  // Only a change takes the log-set button: pressing what is already chosen does not.
   const edit = (next: Partial<SetDraft>) => {
-    onUse();
+    if (Object.entries(next).some(([field, value]) => shown[field as keyof SetDraft] !== value)) onUse();
     onDraft({ ...shown, ...next });
   };
   const [helper, setHelper] = useState<"plates" | "warm-up" | null>(null);
@@ -228,10 +224,7 @@ function SessionExerciseCard({
   // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
   const hasPlates = profile !== null && details !== null && platesApply(profile, details);
   const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
-  const toggleHelper = (h: "plates" | "warm-up") => {
-    onUse();
-    setHelper(helper === h ? null : h);
-  };
+  const toggleHelper = (h: "plates" | "warm-up") => setHelper(helper === h ? null : h);
   // The load being entered is what the helpers work toward; while the field is blank, the Set Prescription's target load.
   const target = helperTarget(shown.load, unit, exercise.prescription?.loadKg ?? null);
   // Worked out only while the warm-up panel is open, so typing a load with it closed does no work.
@@ -276,7 +269,6 @@ function SessionExerciseCard({
         draft={shown}
         problems={problems}
         onChange={edit}
-        onFocus={onUse}
       />
       <View className="flex-row flex-wrap gap-2">
         {details && <Button label="Demo" name={name} onPress={() => setDemoOpen(true)} />}
@@ -333,24 +325,10 @@ function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; u
 }
 
 /**
- * The Rest Timer's large countdown with its controls: add or subtract 15 seconds, or skip. The controls wrap rather
- * than run off a narrow screen. While `alertMayBeLate`, a running rest says so, above the countdown so that the
+ * The Rest Timer's large countdown. While `alertMayBeLate`, a running rest says so, above the countdown so that the
  * controls stay where they are, and offers the system setting that fixes it.
  */
-function RestTimerPanel({
-  timer,
-  now,
-  alertMayBeLate,
-  onAdjust,
-  onSkip,
-}: {
-  timer: RestTimer;
-  now: number;
-  alertMayBeLate: boolean;
-  onAdjust: (seconds: number) => void;
-  onSkip: () => void;
-}) {
-  if (timer.status === "idle") return null;
+function RestCountdown({ timer, now, alertMayBeLate }: { timer: RestTimer; now: number; alertMayBeLate: boolean }) {
   return (
     <View className="gap-2">
       {timer.status === "running" && alertMayBeLate && (
@@ -359,41 +337,54 @@ function RestTimerPanel({
           <Button label="Allow exact alarms" onPress={() => void requestExactAlarmAccess()} />
         </View>
       )}
-      <Text testID="rest-timer" style={{ fontVariant: ["tabular-nums"] }} className="text-center font-display text-display text-text">
+      <Text
+        testID="rest-timer"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        maxFontSizeMultiplier={1.2}
+        style={{ fontVariant: ["tabular-nums"] }}
+        className="text-center font-display text-display text-text"
+      >
         {timer.status === "running" ? `Rest ${restText(restRemainingSeconds(timer, now))}` : "Rest over"}
       </Text>
-      <View testID="rest-timer-controls" className="flex-row flex-wrap gap-2">
-        {timer.status === "running" && (
-          <>
-            <View className="grow">
-              <Button
-                size="large"
-                label="−15 s"
-                accessibilityLabel="Subtract 15 seconds"
-                onPress={() => onAdjust(-REST_ADJUSTMENT_SECONDS)}
-              />
-            </View>
-            <View className="grow">
-              <Button size="large" label="+15 s" accessibilityLabel="Add 15 seconds" onPress={() => onAdjust(REST_ADJUSTMENT_SECONDS)} />
-            </View>
-          </>
-        )}
-        <View className="grow">
-          <Button size="large" label="Skip rest" onPress={onSkip} />
-        </View>
+    </View>
+  );
+}
+
+/**
+ * Add or subtract 15 seconds from a running rest, or skip it. Always one row of equal shares, never wrapping, so the
+ * controls stay in thumb reach on a narrow screen and at a large text size.
+ */
+function RestControls({ running, onAdjust, onSkip }: { running: boolean; onAdjust: (seconds: number) => void; onSkip: () => void }) {
+  return (
+    <View testID="rest-timer-controls" className="flex-row gap-2">
+      {running && (
+        <>
+          <View className="flex-1">
+            <Button
+              size="large"
+              label="−15 s"
+              accessibilityLabel="Subtract 15 seconds"
+              onPress={() => onAdjust(-REST_ADJUSTMENT_SECONDS)}
+            />
+          </View>
+          <View className="flex-1">
+            <Button size="large" label="+15 s" accessibilityLabel="Add 15 seconds" onPress={() => onAdjust(REST_ADJUSTMENT_SECONDS)} />
+          </View>
+        </>
+      )}
+      <View className="flex-1">
+        <Button size="large" label="Skip rest" onPress={onSkip} />
       </View>
     </View>
   );
 }
 
-/** Whether the Exercise has Hard Sets of its Set Prescription still to do; one without a prescription always does. */
-const hasSetsLeft = (e: SessionExercise) => e.prescription === null || e.setLogs.filter(isHardSet).length < e.prescription.sets;
-
 /**
  * The live Session: its Exercises in order, Supersets grouped, each with its Set Logs and the entry for
- * the next set. The Rest Timer and the button that logs a set sit at the bottom. The button records on the current
- * Exercise: the one last chosen, typed in or recorded on, else the first with sets still to do. Every Set Log is saved
- * the moment it is recorded; finishing stamps the end time.
+ * the next set. The Rest Timer and the button that logs a set sit at the bottom. The button records on the Exercise
+ * the next set is expected on, so each prescribed set is one tap; choosing another, or changing its entry, takes the
+ * button there for one set. Every Set Log is saved the moment it is recorded; finishing stamps the end time.
  */
 export function SessionScreen({ sessionId }: { sessionId: string }) {
   const api = useAppData();
@@ -468,12 +459,14 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     refresh();
   };
 
+  // The user's override of the expected sequence, until the next Set Log.
   const [chosenId, setChosenId] = useState<string | null>(null);
-  const current = active.find((e) => e.id === chosenId) ?? active.find(hasSetsLeft) ?? active[0];
+  const expected = expectedExercise(active);
+  const current = active.find((e) => e.id === chosenId) ?? expected;
   const draftOf = (id: string) => (changes: Partial<SetDraft>) =>
     setDrafts((all) => ({ ...all, [id]: { ...(all[id] ?? EMPTY_DRAFT), ...changes } }));
   const record = (exercise: SessionExercise) => (entry: SetLogEntry) => {
-    setChosenId(exercise.id);
+    setChosenId(null);
     api.recordSetLog(exercise.id, entry);
     refresh();
     const next = restAfterSet(
@@ -498,7 +491,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         profile={profile}
         unit={unit}
         showRest={restAppliesAfter(active, exercise.id)}
-        choice={active.length > 1 ? { current: exercise.id === current?.id } : null}
+        choice={active.length > 1 || !expected ? { current: exercise.id === current?.id } : null}
         draft={drafts[exercise.id]}
         onDraft={draftOf(exercise.id)}
         onUse={() => setChosenId(exercise.id)}
@@ -523,15 +516,14 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const resting = unfinished && timer.status !== "idle";
   const footer = (current || resting) && (
     <>
-      {resting && (
-        <RestTimerPanel
-          timer={timer}
-          now={now}
-          alertMayBeLate={alertMayBeLate}
-          onAdjust={adjustTimer}
-          onSkip={() => changeTimer(skipRest(timer))}
-        />
+      {resting && <RestCountdown timer={timer} now={now} alertMayBeLate={alertMayBeLate} />}
+      {/* Above the Rest Timer's controls: below them it would push them out of the bottom third of a short screen. */}
+      {current && (
+        <Text testID="log-set-target" numberOfLines={1} className="text-center font-body text-caption text-text-muted">
+          {`${nameOf(current)} · set ${current.setLogs.length + 1}`}
+        </Text>
       )}
+      {resting && <RestControls running={timer.status === "running"} onAdjust={adjustTimer} onSkip={() => changeTimer(skipRest(timer))} />}
       {current && (
         <LogSet
           key={current.id}
@@ -547,7 +539,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
 
   return (
     <Screen footer={footer}>
-      <SectionHeader title={session.title} />
+      <SectionHeader variant="title" title={session.title} />
       {active.length === 0 && notPerformed.length === 0 && <EmptyState icon="dumbbell" title="No Exercises yet." />}
       {slotBlocks(active).map((block) =>
         block.kind === "slot" ? (

@@ -70,15 +70,12 @@ describe("NumberDisplay", () => {
   });
 
   it("is typed straight into, named by its label and what it is for", async () => {
-    const onFocus = jest.fn();
     function Held() {
       const [value, setValue] = useState("8");
-      return <NumberDisplay label="Reps" name="Bench Press" value={value} onChangeText={setValue} onFocus={onFocus} />;
+      return <NumberDisplay label="Reps" name="Bench Press" value={value} onChangeText={setValue} />;
     }
     await render(<Held />);
     const input = screen.getByLabelText("Reps Bench Press");
-    await fireEvent(input, "focus");
-    expect(onFocus).toHaveBeenCalledTimes(1);
     await fireEvent.changeText(input, "12");
     expect(input).toHaveDisplayValue("12");
     expect(input).toHaveStyle({ minHeight: 48, fontVariant: ["tabular-nums"] });
@@ -189,6 +186,17 @@ describe("SectionHeader", () => {
     expect(screen.getByRole("header", { name: "Workout Templates" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("is title size as a screen's title, heading size for a section or card", async () => {
+    await render(
+      <>
+        <SectionHeader variant="title" title="Upper A" />
+        <SectionHeader title="Cardio Logs" />
+      </>,
+    );
+    expect(screen.getByText("Upper A").props.className).toContain("text-title");
+    expect(screen.getByText("Cardio Logs").props.className).toContain("text-heading");
   });
 });
 

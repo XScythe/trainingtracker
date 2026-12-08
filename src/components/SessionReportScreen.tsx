@@ -51,7 +51,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
       }
     >
       <View>
-        <SectionHeader title={session.title} />
+        <SectionHeader variant="title" title={session.title} />
         <Text className="font-body text-caption text-text-muted">{formatSessionDate(session.startedAt)}</Text>
       </View>
       <Card>

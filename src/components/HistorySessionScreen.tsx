@@ -1,12 +1,13 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import type { SessionExercise } from "../data/sessions";
+import type { SessionExercise, SetLog } from "../data/sessions";
 import { useAppData } from "./AppDataProvider";
-import { SetLogForm, setLogText } from "./SetLogForm";
+import { SaveSetLogButton, SetLogForm, setLogText, type SetDraft, type SetLogEdit } from "./SetLogForm";
 import { cardioLogText, formatDuration, formatSessionDate } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { EmptyState } from "./ui/EmptyState";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -20,7 +21,8 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
-  const [editing, setEditing] = useState<string | null>(null);
+  // The Set Log being edited and what has been typed into it, held here as its fields and its Save are drawn apart.
+  const [editing, setEditing] = useState<{ id: string; typed: Partial<SetDraft> } | null>(null);
   // Deleting a Session removes its logs for good, so it asks first.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const refresh = () => setSession(api.getSession(sessionId)!);
@@ -28,10 +30,34 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const cardioCount = session.cardioLogs.length;
   const logCounts = [counted(setCount, "Set Log"), ...(cardioCount > 0 ? [counted(cardioCount, "Cardio Log")] : [])].join(" and ");
 
+  const editOf = (exercise: SessionExercise, log: SetLog, i: number): SetLogEdit => ({
+    name: `set ${i + 1} ${nameOf(exercise)}`,
+    loadType: exercise.loadType,
+    measure: exercise.measure,
+    unit,
+    unilateral: exercise.unilateral,
+    initial: log,
+    typed: editing?.typed ?? {},
+  });
+  const edited = session.exercises
+    .flatMap((exercise) => exercise.setLogs.map((log, i) => ({ exercise, log, i })))
+    .find(({ log }) => log.id === editing?.id);
+  const save = edited && (
+    <SaveSetLogButton
+      key={edited.log.id}
+      {...editOf(edited.exercise, edited.log, edited.i)}
+      onSave={(entry) => {
+        api.updateSetLog(edited.log.id, entry);
+        setEditing(null);
+        refresh();
+      }}
+    />
+  );
+
   return (
-    <Screen>
+    <Screen footer={save}>
       <View>
-        <SectionHeader title={session.title} />
+        <SectionHeader variant="title" title={session.title} />
         <Text className="font-body text-caption text-text-muted">
           {formatSessionDate(session.startedAt)}
           {session.endedAt !== null && ` · ${formatDuration(session.endedAt - session.startedAt)}`}
@@ -43,22 +69,13 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
         return (
           <Card key={exercise.id}>
             <SectionHeader testID="history-exercise-name" title={name} />
-            {exercise.setLogs.length === 0 && <Text className="font-body text-body text-text-muted">No Set Logs.</Text>}
+            {exercise.setLogs.length === 0 && <EmptyState title="No Set Logs." />}
             {exercise.setLogs.map((log, i) =>
-              editing === log.id ? (
+              editing?.id === log.id ? (
                 <SetLogForm
                   key={log.id}
-                  name={`set ${i + 1} ${name}`}
-                  loadType={exercise.loadType}
-                  measure={exercise.measure}
-                  unit={unit}
-                  unilateral={exercise.unilateral}
-                  initial={log}
-                  onSave={(entry) => {
-                    api.updateSetLog(log.id, entry);
-                    setEditing(null);
-                    refresh();
-                  }}
+                  {...editOf(exercise, log, i)}
+                  onType={(changes) => setEditing((before) => ({ id: log.id, typed: { ...before?.typed, ...changes } }))}
                   onCancel={() => setEditing(null)}
                 />
               ) : (
@@ -66,7 +83,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                   <Text testID="set-log" className="grow font-strong text-body text-text">
                     {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
                   </Text>
-                  <Button label="Edit" name={`set ${i + 1} ${name}`} onPress={() => setEditing(log.id)} />
+                  <Button label="Edit" name={`set ${i + 1} ${name}`} onPress={() => setEditing({ id: log.id, typed: {} })} />
                   <Button
                     variant="danger"
                     label="Delete"

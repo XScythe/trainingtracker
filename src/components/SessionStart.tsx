@@ -41,7 +41,7 @@ export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string 
   );
   return (
     <Screen footer={action}>
-      <SectionHeader title={template?.name ?? "Freestyle"} />
+      <SectionHeader variant="title" title={template?.name ?? "Freestyle"} />
       {unfinished ? (
         <Text className="font-body text-body text-warning">Finish or discard the unfinished Session first.</Text>
       ) : (

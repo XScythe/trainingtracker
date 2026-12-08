@@ -174,6 +174,8 @@ describe("Session screen", () => {
         await fireEvent.press(screen.getByRole("radio", { name: `${label} ${name}` }));
         await press(`Record set ${name}`);
         expect(screen.getByRole("radio", { name: `Working ${name}` })).toBeChecked();
+        // A second set in a row is out of a Superset's round, so the Exercise is chosen for it.
+        await fireEvent.press(screen.getByRole("radio", { name: `Log next ${name}` }));
         await press(`Record set ${name}`);
       }
       expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Fly + Plank");

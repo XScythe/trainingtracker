@@ -6,6 +6,7 @@ import { displayToKm, distanceUnitFor } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { EmptyState } from "./ui/EmptyState";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
@@ -56,14 +57,14 @@ export function AddCardioLogScreen({ sessionId }: { sessionId: string }) {
         />
       }
     >
-      <SectionHeader title="Add cardio" action={<Button label="Cancel" onPress={() => router.back()} />} />
+      <SectionHeader variant="title" title="Add cardio" action={<Button label="Cancel" onPress={() => router.back()} />} />
       <TextField label="Search cardio exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
       <View className="flex-row flex-wrap gap-2">
         {listed.map((e) => (
           <Chip key={e.id} label={e.name} selected={exerciseId === e.id} onPress={() => setExerciseId(e.id)} />
         ))}
       </View>
-      {listed.length === 0 && <Text className="font-body text-body text-text-muted">No cardio exercises match.</Text>}
+      {listed.length === 0 && <EmptyState title="No cardio exercises match." />}
       {cardio.length > listed.length && (
         <Text className="font-body text-caption text-text-muted">Search to narrow {cardio.length} cardio exercises.</Text>
       )}

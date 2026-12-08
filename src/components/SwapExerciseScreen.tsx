@@ -47,7 +47,11 @@ export function SwapExerciseScreen({
   );
   return (
     <Screen>
-      <SectionHeader title={`Swap ${exercise.exerciseName ?? exercise.exerciseId}`} action={<Button label="Cancel" onPress={onCancel} />} />
+      <SectionHeader
+        variant="title"
+        title={`Swap ${exercise.exerciseName ?? exercise.exerciseId}`}
+        action={<Button label="Cancel" onPress={onCancel} />}
+      />
       {canUpdateWorkoutTemplate && (
         <SwitchRow label="Also update the Workout Template" value={updateWorkoutTemplate} onValueChange={setUpdateWorkoutTemplate} />
       )}
