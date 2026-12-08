@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
+import { sourceFiles } from "./source-files";
 
 const SCANNED = ["app", "src/components"];
 const EXEMPT = "src/components/ui/";
@@ -45,11 +46,8 @@ const uiPrimitiveProblems = (root: string): string[] => {
   const allowlist = (fs.existsSync(listPath) ? JSON.parse(fs.readFileSync(listPath, "utf8")) : []) as { path: string; reason: string }[];
   const problems = allowlist.filter((e) => !e.reason?.trim()).map((e) => `${ALLOWLIST}: the entry ${e.path} needs a reason`);
   const allowed = new Set(allowlist.map((e) => e.path));
-  const files = SCANNED.filter((dir) => fs.existsSync(path.join(root, dir))).flatMap((dir) =>
-    fs.readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" }).map((f) => path.posix.join(dir, f.replaceAll("\\", "/"))),
-  );
-  for (const file of files.sort()) {
-    if (!/\.[cm]?[jt]sx?$/.test(file) || /\.test\.[jt]sx?$/.test(file) || file.startsWith(EXEMPT) || allowed.has(file)) continue;
+  for (const file of sourceFiles(root, SCANNED)) {
+    if (/\.test\.[jt]sx?$/.test(file) || file.startsWith(EXEMPT) || allowed.has(file)) continue;
     for (const { name, line } of replacedControls(file, fs.readFileSync(path.join(root, file), "utf8"))) {
       problems.push(`${file}:${line} react-native \`${name}\`: use ${REPLACED[name]} from src/components/ui/ (docs/design/style-guide.md)`);
     }
