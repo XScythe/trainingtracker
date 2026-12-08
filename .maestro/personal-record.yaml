@@ -1,0 +1,83 @@
+appId: app.trainingtracker
+---
+# Finish a Session, then one with a heavier set: its Session Report lists the Personal Records, and the Exercise shows
+# its Estimated 1RM chart and records.
+- runFlow: subflows/start.yaml
+- runFlow: subflows/perform-session.yaml
+- scrollUntilVisible:
+    element: "Finish Session"
+- tapOn: "Finish Session"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+# The first Session of an Exercise has nothing to beat.
+- assertNotVisible: "Personal Records"
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+# Next Up is now Pull A, so the second Session is freestyle: one heavier set of the same Exercise.
+- tapOn: "Start freestyle"
+- tapOn: "Start Session"
+- scrollUntilVisible:
+    element: "Add Exercise"
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Barbell Bench Press - Medium"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "session-exercise-name"
+    timeout: 15000
+# The fields are pre-filled from the last Session, so each is cleared before typing.
+- tapOn: "Load \\(kg\\) Barbell Bench Press - Medium Grip"
+- eraseText
+- inputText: "65"
+- tapOn: "Reps Barbell Bench Press - Medium Grip"
+- eraseText
+- inputText: "8"
+- hideKeyboard
+- tapOn: "Record set Barbell Bench Press - Medium Grip"
+- assertVisible: "1. 65 kg × 8 reps · working"
+- scrollUntilVisible:
+    element: "Finish Session"
+- tapOn: "Finish Session"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Estimated 1RM: .*"
+- assertVisible: "Heaviest load: 65 kg, was 60 kg"
+- assertVisible: "Estimated 1RM: 82.3 kg, was 76 kg"
+- takeScreenshot: session-report-personal-records
+- scrollUntilVisible:
+    element: "Done"
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+# The Exercise's detail: the Estimated 1RM over both Sessions and the records.
+- tapOn: "Exercises"
+- tapOn: "Search exercises"
+- inputText: "Barbell Bench Press - Medium"
+- hideKeyboard
+- tapOn:
+    id: "exercise-row"
+    index: 0
+- scrollUntilVisible:
+    element: "Each dot is one Session's highest Estimated 1RM \\(kg\\).*"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: exercise-estimated-1rm-chart
+- scrollUntilVisible:
+    element: "Most reps at each load"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: exercise-personal-records
