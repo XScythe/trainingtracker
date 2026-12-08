@@ -38,14 +38,14 @@ export function NumberField({
   onSubmit,
 }: {
   label: string;
-  name?: string;
+  name?: string | undefined;
   value: number | null;
   onChange: (value: number | null) => void;
   min: number;
   max: number;
   step?: number;
   /** Whole numbers only, e.g. reps. */
-  integer?: boolean;
+  integer?: boolean | undefined;
   /** Opens the keyboard on arrival, for a screen whose one job is this number. */
   autoFocus?: boolean;
   /** The keyboard's done key. */

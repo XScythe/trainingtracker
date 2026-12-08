@@ -1,6 +1,6 @@
 # Style guide
 
-The look of TrainingTracker: dark, bold, athletic. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors.
+The look of TrainingTracker: dark, bold, athletic. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors and react-native controls a primitive replaces.
 
 ## Theme
 
@@ -216,4 +216,4 @@ What a list or screen shows when it has nothing: what is missing and, when there
 
 ## Screens not yet restyled
 
-Screens built before this guide still use raw palette classes. They are listed in `src/theme/raw-palette-allowlist.json`, and the temporary block at the end of `global.css` draws their classes in token colors so they work on the dark theme. A restyle removes its files from the allowlist; the ticket that empties it deletes the `global.css` block. Never add a file to the allowlist or a class to that block.
+Screens built before this guide still use raw palette classes or their own controls. They are listed in `src/theme/raw-palette-allowlist.json` and `src/theme/ui-primitives-allowlist.json`, and the temporary block at the end of `global.css` draws their classes in token colors so they work on the dark theme. A restyle removes its files from both allowlists; the ticket that empties it deletes the `global.css` block. Never add a file to the allowlist or a class to that block.

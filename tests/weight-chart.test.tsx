@@ -60,7 +60,7 @@ async function draw(weighIns: { recordedAt: number; weightKg: number }[]) {
     }));
   const { makeOffscreenSurface, drawOffscreen } = require("@shopify/react-native-skia/lib/commonjs/headless");
   // Skia's offscreen renderer is a React root of its own, outside the testing library: it must not wait for an act().
-  const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined };
   const inAct = scope.IS_REACT_ACT_ENVIRONMENT;
   scope.IS_REACT_ACT_ENVIRONMENT = false;
   const image = await drawOffscreen(

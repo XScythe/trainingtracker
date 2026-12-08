@@ -12,7 +12,7 @@ export interface TrendWeightPoint extends WeighInInput {
 }
 
 /** One Weigh-in on the way to a chart: its local day, and that day's Trend Weight if this is the Weigh-in that counts for it. */
-export interface TrendWeightEntry {
+export interface ChartWeighIn {
   /** As `dayNumber` counts it. */
   day: number;
   weightKg: number;
@@ -56,7 +56,7 @@ export function trendWeight(weighIns: readonly WeighInInput[]): TrendWeightPoint
  * Every Weigh-in, oldest first, with the Trend Weight on the one that counts for its day and null on that day's others, so a
  * chart of all Weigh-ins draws the Trend Weight without choosing among them.
  */
-export function trendWeightSeries(weighIns: readonly WeighInInput[]): TrendWeightEntry[] {
+export function trendWeightSeries(weighIns: readonly WeighInInput[]): ChartWeighIn[] {
   const latest = latestOfEachDay(weighIns);
   const trend = new Map(trendWeight(weighIns).map((point) => [dayNumber(point.recordedAt), point.trendKg]));
   return byTime(weighIns).map((weighIn) => {
