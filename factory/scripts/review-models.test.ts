@@ -104,6 +104,8 @@ const T3Fake = {
   agent: Object.assign((name: string, options: { model?: Model }) => new Eff(() => agentResult(name, options)), {
     try: (name: string, options: { model?: Model }) => new Eff(() => agentResult(name, options)),
   }),
+  // v13+ runs each review agent holding a pool place; the place itself is not what this file checks.
+  within: (_pool: string, _options: unknown, effect: Eff) => effect,
   stop: (reason: string) =>
     new Eff(() => {
       throw new Error(`stopped: ${reason}`);

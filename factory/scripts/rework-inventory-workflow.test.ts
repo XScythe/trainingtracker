@@ -15,7 +15,7 @@ const CHECKER = join(ROOT, "factory", "scripts", "rework-inventory.ts");
 const PR_URL = "https://github.com/XScythe/trainingtracker/pull/1";
 
 type Body = (payload: { url: string; title: string }) => Eff;
-type Registered = { name: string; version: number; body: Body };
+type Registered = { name: string; version: number; body: Body; concurrency?: number };
 
 // A minimal stand-in for Effect that may be asynchronous: `yield*` hands the value to the driver, which awaits it.
 class Eff {
@@ -62,7 +62,7 @@ type Scenario = {
   failingChecksOnce?: boolean;
 };
 type Event = {
-  kind: "step" | "agent" | "ask";
+  kind: "step" | "agent" | "ask" | "enter" | "leave";
   name: string;
   brief?: string;
   title?: string;
@@ -197,8 +197,8 @@ const waitResult = (name: string) => {
 };
 
 const T3Fake = {
-  workflow: (name: string, options: { version: number }, body: Body) => {
-    loading.push({ name, version: options.version, body });
+  workflow: (name: string, options: { version: number; concurrency?: number }, body: Body) => {
+    loading.push({ name, version: options.version, body, concurrency: options.concurrency });
     return { name, version: options.version };
   },
   step: (name: string, _options: unknown, effect: Eff) => new Eff(() => stepResult(name, effect)),
@@ -208,6 +208,16 @@ const T3Fake = {
   ask: (name: string, options: { title: string; choices?: string[]; data?: Record<string, unknown> }) =>
     new Eff(() => askResult(name, options)),
   sleep: () => new Eff(() => undefined),
+  // A place in a pool, held while the effect runs: `enter` names the pool and its size.
+  within: (pool: string, options: { limit: number }, effect: Eff) =>
+    new Eff(async () => {
+      world.events.push({ kind: "enter", name: `${pool}/${options.limit}` });
+      try {
+        return await effect.run();
+      } finally {
+        world.events.push({ kind: "leave", name: pool });
+      }
+    }),
   pullRequests: new Proxy(
     { wait: (name: string) => new Eff(() => waitResult(name)) },
     { get: (target, key) => (key in target ? target[key as "wait"] : anything) },
@@ -823,5 +833,46 @@ describe("the reviewer's own brief", () => {
   test("never demands an earlier finding without excluding the settled ones", async () => {
     const brief = await Bun.file(join(ROOT, "factory", "agents", "reviewer", "agent.md")).text();
     expect(brief).not.toMatch(REACHES_SETTLED);
+  });
+});
+
+/** Each event with the pool place held when it happened ("" for none). */
+const heldAt = (w: World) => {
+  let held = "";
+  return w.events.flatMap((event) => {
+    if (event.kind === "enter") held = event.name;
+    else if (event.kind === "leave") held = "";
+    else return [{ ...event, held }];
+    return [];
+  });
+};
+// Two review rounds, a rework, a CI fix and the risk rating all run as agents.
+const BUSY: Scenario = { verdicts: ["fail", "pass"], failingChecksOnce: true };
+
+describe("review places", () => {
+  test.each([
+    ["tt-review", 13],
+    ["tt-rereview", 12],
+  ] as const)("%s v%i has no run-wide concurrency; each agent holds a tt-review place, and nothing else does", async (name, v) => {
+    expect(version(name, v).concurrency).toBeUndefined();
+    const events = heldAt(await runWorkflow(version(name, v), BUSY));
+    const agents = events.filter((e) => e.kind === "agent");
+    expect(agents.map((e) => e.name)).toEqual(expect.arrayContaining(["review-1", "rework-1", "review-2", "check-fix-1-1", "risk-1"]));
+    for (const event of agents) expect([event.name, event.held]).toEqual([event.name, "tt-review/2"]);
+    // The merge question and the CI waits are where runs sit for hours: they hold no place.
+    const idle = events.filter((e) => e.kind === "ask" || e.name.startsWith("await-checks"));
+    expect(idle.length).toBeGreaterThan(1);
+    for (const event of idle) expect([event.name, event.held]).toEqual([event.name, ""]);
+  });
+
+  test.each([
+    ["tt-review", 12],
+    ["tt-review", 11],
+    ["tt-rereview", 11],
+    ["tt-rereview", 10],
+  ] as const)("%s v%i keeps its run-wide concurrency of 2 and takes no place per agent", async (name, v) => {
+    expect(version(name, v).concurrency).toBe(2);
+    const events = (await runWorkflow(version(name, v), BUSY)).events;
+    expect(events.some((e) => e.kind === "enter")).toBe(false);
   });
 });
