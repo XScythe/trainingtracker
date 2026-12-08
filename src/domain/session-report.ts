@@ -147,6 +147,12 @@ const loadOf = (logs: readonly ReportSetLog[], loadType: LoadType) => {
 
 const amountOf = (logs: readonly ReportSetLog[]) => clean(hardSetsOf(logs).reduce((total, l) => total + l.amount, 0));
 
+const recordsLoad = (logs: readonly ReportSetLog[]) => hardSetsOf(logs).some((l) => l.loadKg !== null);
+
+/** Whether a load means something for these Sets of one Load Type: not a distance, and a hold only when one was recorded. */
+const hasLoadToCompare = (loadType: LoadType, ...sessions: (readonly ReportSetLog[])[]) =>
+  loadType !== "distance" && (loadType !== "time" || sessions.some(recordsLoad));
+
 /** `current` and `previous` are every row of the two Sessions; `now` is one of `current`. */
 function comparisonOf(now: Occurrences, current: readonly Occurrences[], previous: readonly Occurrences[]): ExerciseComparison | null {
   const performed = (rows: readonly Occurrences[]) => rows.filter((r) => r.exerciseId === now.exerciseId && hardSetCount(r.setLogs) > 0);
@@ -156,14 +162,10 @@ function comparisonOf(now: Occurrences, current: readonly Occurrences[], previou
   const sameLoadType = past.find((p) => p.loadType === now.loadType);
   const onlyRowOfItsMeasure = performed(current).filter(sameMeasure).length === 1;
   const amountPast = sameLoadType ? [sameLoadType] : onlyRowOfItsMeasure ? past.filter(sameMeasure) : [];
-  const recordsLoad = (logs: readonly ReportSetLog[]) => hardSetsOf(logs).some((l) => l.loadKg !== null);
-  const hasLoad =
-    sameLoadType !== undefined &&
-    now.loadType !== "distance" &&
-    (now.loadType !== "time" || recordsLoad(now.setLogs) || recordsLoad(sameLoadType.setLogs));
-  const load = hasLoad
-    ? compared(loadOf(now.setLogs, now.loadType), loadOf(sameLoadType.setLogs, now.loadType), now.loadType === "assisted")
-    : null;
+  const load =
+    sameLoadType && hasLoadToCompare(now.loadType, now.setLogs, sameLoadType.setLogs)
+      ? compared(loadOf(now.setLogs, now.loadType), loadOf(sameLoadType.setLogs, now.loadType), now.loadType === "assisted")
+      : null;
   const amount = amountPast.length > 0 ? compared(amountOf(now.setLogs), amountOf(amountPast.flatMap((p) => p.setLogs))) : null;
   return load || amount
     ? {
@@ -195,4 +197,95 @@ export function sessionReport(session: ReportSession, previous: ReportSession | 
     comparesWithPrevious: previous !== null,
     exercises,
   };
+}
+
+/** One Session's Hard Sets of an Exercise, as one side of a comparison. */
+export interface ComparedPerformance {
+  hardSets: number;
+  /** The heaviest load in kg, or the least assistance; null where the Session Report compares no load. */
+  loadKg: number | null;
+  /** Reps, seconds or km totalled, by the row's Load Type. */
+  amount: number;
+  /** Null where there is no load × reps to total: holds, distances, and assisted sets while body weight is unknown. */
+  volumeKg: number | null;
+}
+
+/** The later Session against the earlier; a measure is null where the two have nothing of it to compare. */
+export interface ComparisonVerdicts {
+  hardSets: Verdict;
+  load: Verdict | null;
+  amount: Verdict | null;
+  volumeKg: Verdict | null;
+}
+
+export interface ComparisonRow {
+  exerciseId: string;
+  exerciseName: string | null;
+  loadType: LoadType;
+  /** Null when that Session had no Hard Set of the Exercise under this Load Type; never both. */
+  earlier: ComparedPerformance | null;
+  later: ComparedPerformance | null;
+  /** Null unless both Sessions performed it. */
+  verdicts: ComparisonVerdicts | null;
+}
+
+function performanceOf(now: Occurrences, load: number | null, bodyWeightKg: number | null): ComparedPerformance {
+  const hasVolume = measureFor(now.loadType) === "reps" && !(now.loadType === "assisted" && bodyWeightKg === null);
+  return {
+    hardSets: hardSetCount(now.setLogs),
+    loadKg: load,
+    amount: amountOf(now.setLogs),
+    volumeKg: hasVolume ? clean(volumeKg(now.setLogs, now.loadType, bodyWeightKg)) : null,
+  };
+}
+
+/**
+ * Two Sessions side by side, ordered by when they started: a row per Exercise and Load Type with a Hard Set in
+ * either, the later Session's first. Rows of different Load Types are never compared, so Set Logs from before an
+ * Exercise's Load Type changed are shown as logged, with no verdict against those after it.
+ */
+export function compareSessions<T extends ReportSession>(
+  one: T,
+  other: T,
+  bodyWeightKg: number | null,
+): { earlier: T; later: T; rows: ComparisonRow[] } {
+  const [earlier, later] = one.startedAt <= other.startedAt ? [one, other] : [other, one];
+  const keyOf = (o: Occurrences) => JSON.stringify([o.exerciseId, o.loadType]);
+  const performed = (s: ReportSession) => new Map(occurrencesOf(s).flatMap((o) => (hardSetCount(o.setLogs) ? [[keyOf(o), o]] : [])));
+  const before = performed(earlier);
+  const after = performed(later);
+  const rows = [...new Set([...after.keys(), ...before.keys()])].map((key): ComparisonRow => {
+    const then = before.get(key);
+    const now = after.get(key);
+    const { exerciseId, exerciseName, loadType } = (now ?? then)!;
+    // The Session Report's rules, given only this Load Type's rows.
+    const both = then && now ? comparisonOf(now, [now], [then]) : null;
+    const loadShown = hasLoadToCompare(loadType, then?.setLogs ?? [], now?.setLogs ?? []);
+    const side = (o: Occurrences | undefined) =>
+      o ? performanceOf(o, loadShown ? loadOf(o.setLogs, loadType) : null, bodyWeightKg) : null;
+    const [a, b] = [side(then), side(now)];
+    return {
+      exerciseId,
+      exerciseName,
+      loadType,
+      earlier: a,
+      later: b,
+      verdicts:
+        a && b
+          ? {
+              hardSets: verdict(b.hardSets, a.hardSets),
+              load: both?.load?.verdict ?? null,
+              amount: both?.amount?.verdict ?? null,
+              volumeKg: a.volumeKg === null || b.volumeKg === null ? null : verdict(b.volumeKg, a.volumeKg),
+            }
+          : null,
+    };
+  });
+  return { earlier, later, rows };
+}
+
+/** The finished Sessions `session` can be compared with: the others of its Workout Template; none for a freestyle Session. */
+export function comparableSessions<T extends { id: string; workoutTemplateId: string | null }>(session: T, finished: readonly T[]): T[] {
+  if (session.workoutTemplateId === null) return [];
+  return finished.filter((s) => s.workoutTemplateId === session.workoutTemplateId && s.id !== session.id);
 }
