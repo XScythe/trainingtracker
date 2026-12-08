@@ -32,6 +32,12 @@ export function enteredLoadKg(text: string, unit: WeightUnit, filledFromKg: numb
   return displayToKg(Number(text), unit);
 }
 
+/** The number a typed field stands for, with a decimal point or comma; NaN when it is blank or not a finite number. */
+export function typedNumber(text: string): number {
+  const value = text.trim() === "" ? Number.NaN : Number(text.replace(",", "."));
+  return Number.isFinite(value) ? value : Number.NaN;
+}
+
 export type DistanceUnit = "km" | "mi";
 
 const KM_PER_MILE = 1.609344;

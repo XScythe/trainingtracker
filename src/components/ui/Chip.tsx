@@ -1,10 +1,14 @@
 import { Pressable, Text } from "react-native";
 import { TOUCH_TARGET } from "../../theme";
 
-/** A pill for choosing: one of several (`radio`) or a filter (`checkbox`). `name` completes its accessible name. */
+/**
+ * A pill for choosing: one of several (`radio`) or a filter (`checkbox`). `name` completes its accessible name;
+ * `accessibilityLabel` replaces it, e.g. "Equipment barbell" for the chip "barbell".
+ */
 export function Chip({
   label,
   name,
+  accessibilityLabel,
   role = "radio",
   selected,
   disabled = false,
@@ -12,6 +16,7 @@ export function Chip({
 }: {
   label: string;
   name?: string;
+  accessibilityLabel?: string;
   role?: "radio" | "checkbox";
   selected: boolean;
   disabled?: boolean;
@@ -20,9 +25,10 @@ export function Chip({
   return (
     <Pressable
       accessibilityRole={role}
-      accessibilityLabel={name ? `${label} ${name}` : label}
-      accessibilityState={{ checked: selected, disabled }}
-      disabled={disabled}
+      accessibilityLabel={accessibilityLabel ?? (name ? `${label} ${name}` : label)}
+      accessibilityState={{ checked: selected }}
+      // Only when it is: an enabled chip's state is whether it is checked, and Pressable adds `disabled` to it.
+      disabled={disabled || undefined}
       onPress={onPress}
       style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
       className={`items-center justify-center rounded-full border px-4 active:opacity-80 ${

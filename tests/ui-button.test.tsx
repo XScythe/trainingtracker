@@ -58,4 +58,11 @@ describe("Button", () => {
     await render(<Button label="Add" icon="plus" onPress={() => {}} />);
     expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
   });
+
+  it("is a link that hands the press event on, for a navigation link to wrap", async () => {
+    const onPress = jest.fn();
+    await render(<Button role="link" label="Edit" onPress={onPress} />);
+    await fireEvent.press(screen.getByRole("link", { name: "Edit" }), { nativeEvent: { locationX: 7 } });
+    expect(onPress).toHaveBeenCalledWith(expect.objectContaining({ nativeEvent: expect.objectContaining({ locationX: 7 }) }));
+  });
 });

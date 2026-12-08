@@ -18,6 +18,7 @@ export function ExerciseImageLoop({ exerciseId }: { exerciseId: string }) {
       accessibilityLabel="Exercise demonstration"
       source={sources[frame]}
       resizeMode="contain"
+      className="rounded-card"
       style={{ width: "100%", aspectRatio: 1.4 }}
     />
   );

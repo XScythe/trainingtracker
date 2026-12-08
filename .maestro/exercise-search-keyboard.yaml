@@ -1,0 +1,28 @@
+# A search with a single result, which the list is too short to scroll unless it ends in room for the keyboard: the
+# result is reached and tapped while still typing.
+appId: app.trainingtracker
+---
+- runFlow: subflows/start.yaml
+- tapOn: "Exercises"
+- extendedWaitUntil:
+    visible:
+      id: "exercise-row"
+    timeout: 15000
+- tapOn: "Search exercises"
+- inputText: "Front Barbell Squat To A Bench"
+- repeat:
+    times: 6
+    while:
+      notVisible:
+        id: "exercise-row"
+    commands:
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 20%
+          duration: 1000
+- takeScreenshot: exercise-search-one-result
+- tapOn:
+    id: "exercise-row"
+- extendedWaitUntil:
+    visible: "Bundled Exercise"
+    timeout: 15000

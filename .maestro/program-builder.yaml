@@ -20,8 +20,13 @@ appId: app.trainingtracker
 - inputText: "Lower A"
 - hideKeyboard
 - tapOn: "Add Workout Template"
-- assertVisible: "Lower A"
+# The second Workout Template starts below Save Program's footer on a small screen.
+- scrollUntilVisible:
+    element: "Lower A"
 - takeScreenshot: program-builder
+- scrollUntilVisible:
+    element: "Exercises Upper A"
+    direction: UP
 # Two Exercise Slots in Upper A, picked from the library the active Gym Profile supports.
 - tapOn: "Exercises Upper A"
 - extendedWaitUntil:

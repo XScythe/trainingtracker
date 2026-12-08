@@ -11,6 +11,7 @@ import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { NumberField } from "../src/components/ui/NumberField";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
 import { renderedText, textProblems } from "./support/rendered-text";
 
@@ -45,7 +46,7 @@ const STATES: Record<string, [string, ReactElement][]> = {
       ]),
     ),
   ),
-  NumberField: [null, 0, 5, 10].map((value): [string, ReactElement] => [
+  NumberField: ["", "0", "5", "10", "8x"].map((value): [string, ReactElement] => [
     `value ${value} of 0 to 10`,
     <NumberField key="n" value={value} min={0} max={10} label="Reps" onChange={none} />,
   ]),
@@ -55,6 +56,10 @@ const STATES: Record<string, [string, ReactElement][]> = {
       <NumberDisplay key="d" size={size} highlight={highlight} label="Load" value="100" unit="kg" />,
     ]),
   ),
+  SwitchRow: BOTH.map((value): [string, ReactElement] => [
+    `value ${value}`,
+    <SwitchRow key="w" value={value} label="Unilateral" onValueChange={none} />,
+  ]),
   SectionHeader: [["heading", <SectionHeader key="s" title="Next Up" />]],
   EmptyState: [["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />]],
 };

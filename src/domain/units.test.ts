@@ -10,6 +10,7 @@ import {
   isWeightUnit,
   kgToDisplay,
   kmToDisplay,
+  typedNumber,
 } from "./units";
 
 describe("weight unit conversion", () => {
@@ -114,5 +115,22 @@ describe("distance unit conversion", () => {
     expect(formatDistanceAmount(1.609344, "lb")).toBe("1");
     expect(formatDistanceAmount(2, "kg")).toBe("2");
     expect(formatDistanceAmount(0.004, "lb")).toBe("<0.01");
+  });
+});
+
+describe("typedNumber", () => {
+  it.each([
+    ["22.5", 22.5],
+    ["22,5", 22.5],
+    [" 7 ", 7],
+    ["-1", -1],
+    ["0.0225", 0.0225],
+    ["7.", 7],
+  ])("reads %j as %d, as typed", (text, value) => {
+    expect(typedNumber(text)).toBe(value);
+  });
+
+  it.each(["", "  ", "8x", "-", ".", "1.2.3", "1,234.5", "Infinity", "NaN"])("reads %j as no number", (text) => {
+    expect(typedNumber(text)).toBeNaN();
   });
 });

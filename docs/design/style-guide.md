@@ -113,7 +113,7 @@ Groups what belongs together on `surface`, with the 12 radius.
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A".
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A". For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
 
 ```tsx
 // Do
@@ -150,11 +150,11 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty. Pass `integer` for whole numbers such as reps.
+A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.
-<NumberField label="Load (kg)" value={loadKg} onChange={setLoadKg} min={0} max={500} step={2.5} />
+<NumberField label="Load (kg)" value={load} onChange={setLoad} min={0} max={500} step={2.5} />
 
 // Don't: a TextField with a numeric keyboard for a stepped value.
 <TextField label="Reps" keyboardType="number-pad" value={reps} onChangeText={setReps} />
@@ -162,7 +162,7 @@ A number with − and + steppers, for load, reps and other bounded values. Value
 
 ### ListRow
 
-One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button.
+One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Alternative Hack Squat".
 
 ```tsx
 // Do
@@ -174,7 +174,7 @@ One item of a list: title, optional subtitle, icon and trailing content. With `o
 
 ### Chip
 
-A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`; disabled, the selected fill and the unselected label are `text-muted`.
+A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`; disabled, the selected fill and the unselected label are `text-muted`. `accessibilityLabel` replaces the accessible name when the group gives it its meaning, e.g. "Equipment barbell".
 
 ```tsx
 // Do
@@ -188,7 +188,7 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 ### SectionHeader
 
-The heading of a section of a screen or card, with an optional action beside it.
+The heading of a section of a screen or card, with an optional action beside it; `testID` marks the title.
 
 ```tsx
 // Do
@@ -196,6 +196,18 @@ The heading of a section of a screen or card, with an optional action beside it.
 
 // Don't: a bold body Text as a heading.
 <Text className="font-strong text-body">Workout Templates</Text>
+```
+
+### SwitchRow
+
+A setting that is on or off: its label and a switch, on in `text-muted`, never `accent`. The whole row is the switch, at least 48 dp high. `accessibilityLabel` names it when the label says more.
+
+```tsx
+// Do
+<SwitchRow label="Show Excluded Exercises" value={excluded} onValueChange={setExcluded} />
+
+// Don't: a bare Switch beside a hand-styled Text.
+<Switch value={excluded} onValueChange={setExcluded} />
 ```
 
 ### EmptyState
