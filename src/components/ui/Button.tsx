@@ -1,5 +1,5 @@
 import * as Haptics from "expo-haptics";
-import { Pressable, Text } from "react-native";
+import { Pressable, Text, type GestureResponderEvent } from "react-native";
 import { colors, TOUCH_TARGET } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
@@ -10,9 +10,12 @@ const LOOKS = {
 };
 const DISABLED = { box: "bg-surface-raised", label: "text-text-subtle", color: colors["text-subtle"] };
 
+type Press = (event: GestureResponderEvent) => void;
+
 /**
  * An action. `primary` is a screen's one accent action and gives a light haptic impact; `danger` destroys data.
- * `name` completes the accessible name with what it acts on, e.g. "Discard Upper A".
+ * `name` completes the accessible name with what it acts on, e.g. "Discard Upper A". `role="link"` is for navigation,
+ * where a `Link asChild` around the button gives it its press.
  */
 export function Button({
   label,
@@ -20,6 +23,7 @@ export function Button({
   variant = "secondary",
   icon,
   disabled = false,
+  role = "button",
   onPress,
 }: {
   label: string;
@@ -27,19 +31,18 @@ export function Button({
   variant?: keyof typeof LOOKS;
   icon?: IconName;
   disabled?: boolean;
-  onPress: () => void;
-}) {
+} & ({ role?: "button"; onPress: Press } | { role: "link"; onPress?: Press })) {
   const look = disabled ? DISABLED : LOOKS[variant];
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={role}
       accessibilityLabel={name ? `${label} ${name}` : label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={() => {
+      onPress={(event) => {
         // Best effort: a phone without a vibrator still acts.
         if (variant === "primary") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-        onPress();
+        onPress?.(event);
       }}
       style={{ minHeight: TOUCH_TARGET }}
       className={`flex-row items-center justify-center gap-2 rounded-full px-5 py-2 active:opacity-80 ${look.box}`}

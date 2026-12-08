@@ -9,6 +9,7 @@ import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { Screen } from "../src/components/ui/Screen";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
 import { typeWithKeyboardOpen } from "./support/keyboard";
 
@@ -127,6 +128,44 @@ describe("ListRow", () => {
   });
 });
 
+describe("ListRow as a link", () => {
+  it("is a link named by the screen, found by its test id, that presses", async () => {
+    const onPress = jest.fn();
+    await render(<ListRow role="link" accessibilityLabel="Alternative Hack Squat" testID="row" title="Hack Squat" onPress={onPress} />);
+    const row = screen.getByRole("link", { name: "Alternative Hack Squat" });
+    expect(screen.getByTestId("row")).toBe(row);
+    expect(row).toHaveTextContent(/Hack Squat/);
+    await fireEvent.press(row);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a link before whatever wraps it gives it a press", async () => {
+    await render(<ListRow role="link" title="Hack Squat" />);
+    expect(screen.getByRole("link", { name: "Hack Squat" })).toBeTruthy();
+  });
+});
+
+describe("SwitchRow", () => {
+  function Held() {
+    const [on, setOn] = useState(false);
+    return <SwitchRow label="Unilateral (logged per side)" accessibilityLabel="Unilateral" value={on} onValueChange={setOn} />;
+  }
+
+  it("shows its label and turns on", async () => {
+    await render(<Held />);
+    expect(screen.getByText("Unilateral (logged per side)")).toBeTruthy();
+    const toggle = screen.getByRole("switch", { name: "Unilateral" });
+    expect(toggle).not.toBeChecked();
+    await fireEvent(toggle, "valueChange", true);
+    expect(screen.getByRole("switch", { name: "Unilateral" })).toBeChecked();
+  });
+
+  it("is named by its label unless told otherwise", async () => {
+    await render(<SwitchRow label="Show Excluded Exercises" value onValueChange={() => {}} />);
+    expect(screen.getByRole("switch", { name: "Show Excluded Exercises" })).toBeChecked();
+  });
+});
+
 describe("Chip", () => {
   function Held() {
     const [type, setType] = useState("working");
@@ -156,6 +195,11 @@ describe("Chip", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it("takes a whole accessible name from the screen", async () => {
+    await render(<Chip role="checkbox" label="barbell" accessibilityLabel="Equipment barbell" selected onPress={() => {}} />);
+    expect(screen.getByRole("checkbox", { name: "Equipment barbell" })).toHaveTextContent("barbell");
+  });
+
   it("does nothing while disabled", async () => {
     const onPress = jest.fn();
     await render(<Chip label="Barbell" selected={false} disabled onPress={onPress} />);
@@ -173,6 +217,13 @@ describe("SectionHeader", () => {
     expect(screen.getByRole("header", { name: "Workout Templates" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SectionHeader's title", () => {
+  it("can be found by a test id, apart from its action", async () => {
+    await render(<SectionHeader testID="name" title="Upper A" action={<Button label="Exercises" onPress={() => {}} />} />);
+    expect(screen.getByTestId("name")).toHaveTextContent("Upper A", { exact: true });
   });
 });
 
