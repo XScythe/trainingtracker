@@ -28,6 +28,8 @@ if (mode === "on") {
       t3(["signal", "null", "--workflow", run.workflow, "--channel", "tt-resume"]);
     }
   }
+  // Dispatch is started by events now, with only an hourly backstop: resuming is one, so tickets start right away.
+  t3(["start", "tt-dispatch", "--key", `resume/${Date.now()}`, "--input", JSON.stringify({ scheduledAt: new Date().toISOString() })]);
   console.log("factory resumed");
 } else if (mode === "status") {
   console.log(t3(["store", "list", KEY]) || `${KEY} not set (running)`);

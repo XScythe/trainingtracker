@@ -57,6 +57,7 @@ const T3Fake = {
       }
       if (name === "active") return scenario.active;
       if (name === "live") return JSON.stringify(scenario.census);
+      if (name === "ask-sweep") return undefined; // reap-sweeps.test.ts covers what asking does
       if (name === "ready")
         return JSON.stringify(Array.from({ length: scenario.ready ?? 5 }, (_, i) => ({ number: i + 1, url: `u${i + 1}`, title: "t" })));
       if (name.startsWith("start-")) return "run";

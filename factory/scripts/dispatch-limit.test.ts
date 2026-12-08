@@ -23,14 +23,14 @@ const journal = {
 const dispatch = (version: number, store: World["store"]) => runWorkflow("tt-dispatch", version, {}, { store, respond: idle, journal });
 const scripts = (calls: readonly Call[]) => lines(calls).filter((l) => /\.ts( |$)/.test(l.split(" ")[0] ?? ""));
 
-describe("tt-dispatch v5 at a usage limit", () => {
-  test("is the newest version", async () => {
-    expect((await versionsOf("tt-dispatch"))[0]).toBe(5);
+describe.each([5, 6])("tt-dispatch v%i at a usage limit", (v) => {
+  test("is v6 or the version before it (v6 changes the trigger and asks for a sweep, not the limit gate)", async () => {
+    expect((await versionsOf("tt-dispatch")).slice(0, 2)).toEqual([6, 5]);
   });
 
   test("a limit still in force skips dispatch and does no census or ticket I/O at all", async () => {
     const until = hours(2);
-    const run = await dispatch(5, { [LIMITED]: until });
+    const run = await dispatch(v, { [LIMITED]: until });
     expect(run.skipped).toBe(`Claude usage limit until ${new Date(until).toISOString()}`);
     expect(run.started).toEqual([]);
     expect(run.calls).toEqual([]);
@@ -43,7 +43,7 @@ describe("tt-dispatch v5 at a usage limit", () => {
     ["a zero left by an earlier clear", 0],
   ])("%s lets dispatch run: the census is read and the tickets started", async (_label, value) => {
     const store = value === undefined ? {} : { [LIMITED]: value };
-    const run = await dispatch(5, store);
+    const run = await dispatch(v, store);
     expect(run.skipped).toBeUndefined();
     expect(scripts(run.calls)).toEqual(["live-implementers.ts", "ready-tickets.ts"]);
     expect(run.started).toHaveLength(2);
@@ -51,13 +51,13 @@ describe("tt-dispatch v5 at a usage limit", () => {
 
   test("the recorded limit is read each tick, so a reset resumes dispatch without anyone clearing it", async () => {
     const store = { [LIMITED]: hours(1) };
-    expect((await dispatch(5, store)).skipped).toContain("Claude usage limit until");
+    expect((await dispatch(v, store)).skipped).toContain("Claude usage limit until");
     store[LIMITED] = Date.now() - 1;
-    expect((await dispatch(5, store)).started).toHaveLength(2);
+    expect((await dispatch(v, store)).started).toHaveLength(2);
   });
 
   test("a paused factory says so before it says anything about a limit", async () => {
-    const run = await dispatch(5, { "tt/paused": true, [LIMITED]: hours(2) });
+    const run = await dispatch(v, { "tt/paused": true, [LIMITED]: hours(2) });
     expect(run.skipped).toBe("factory paused");
   });
 

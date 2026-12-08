@@ -39,6 +39,7 @@ const PROJECT = process.env.TT_PROJECT ?? "/home/alexk/.t3/projects/trainingtrac
 const FACTORY = join(PROJECT, "factory");
 const BUN = process.env.BUN_BIN ?? "/home/alexk/.bun/bin/bun";
 const ENDED = ["completed", "stopped", "skipped", "cancelled"];
+const MINUTE = 60_000;
 
 // ---------- helpers (pure or Effect-returning; call only inside step) ----------
 
@@ -128,6 +129,12 @@ const readLimited = LIMITED_UNTIL.get.pipe(
     return until > Date.now() ? `Claude usage limit until ${new Date(until).toISOString()}` : "";
   }),
 );
+// A run that saw reason for another sweep asks tt-reap for one: when it last asked. Askers only write this key and
+// tt-reap only remembers the value it answered, so a request made during a sweep, or answered by one that crashed, stays.
+const SWEEP_ASKED = store.entry("tt/reap-asked", Schema.Number);
+const askForSweep = Effect.gen(function* () {
+  yield* SWEEP_ASKED.set(Date.now());
+});
 const prNumber = (url: string) => Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? NaN);
 const labelsOf = (url: string, kind: "issue" | "pr") => run("gh", [kind, "view", url, "--json", "labels", "--jq", "[.labels[].name]"]);
 
@@ -226,8 +233,26 @@ const Handoff = Schema.Struct({
   summary: Schema.String,
 });
 
-const implementBody = (features: { limitAware: boolean }) =>
+const implementBody = (features: { limitAware: boolean; wakes?: boolean }) =>
   Effect.fn(function* (ticket: typeof Ticket.Type) {
+    // v4: the implementer slot frees when this run ends, so it asks for a dispatch a minute later (once this run has
+    // ended and no longer counts as active). A spent usage limit instead wakes the factory at the reset.
+    const dispatchSoon = (why: string) =>
+      features.wakes
+        ? step(
+            "dispatch-soon",
+            { returns: Schema.String },
+            Effect.gen(function* () {
+              const now = Date.now();
+              const started = yield* start(
+                wake,
+                { until: now + MINUTE, reason: `implement #${ticket.number} ${why}`, sweep: false },
+                { key: `after-implement/${ticket.number}/${now}` },
+              );
+              return started.runId;
+            }),
+          )
+        : Effect.succeed("");
     yield* title(`Implement #${ticket.number} ${ticket.title}`);
     yield* subject(ticket.url);
     yield* tags(["factory", "implement"]);
@@ -257,12 +282,17 @@ const implementBody = (features: { limitAware: boolean }) =>
           const limit = JSON.parse(
             yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record", "--thread", attempt])),
           );
-          if (typeof limit.until === "number") return yield* stop(`usage limit until ${new Date(limit.until).toISOString()}`);
+          if (typeof limit.until === "number") {
+            if (features.wakes) yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
+            return yield* stop(`usage limit until ${new Date(limit.until).toISOString()}`);
+          }
         }
+        yield* dispatchSoon("failed");
         return yield* stop(`implementer failed: ${built.reason}`);
       }
       // An escalation is the agent's own `ready-for-human` label; `branch: null` without it is unfinished work.
       const labels: string[] = JSON.parse(yield* step("ticket-labels", { returns: Schema.String }, labelsOf(ticket.url, "issue")));
+      yield* dispatchSoon("ended without a PR");
       return yield* stop(labels.includes("ready-for-human") ? "escalated to a human" : "implementer failed: unfinished handoff");
     }
     const handoff = built.value;
@@ -309,6 +339,7 @@ const implementBody = (features: { limitAware: boolean }) =>
       }),
     );
     // The PR's own `tt-review` run starts from the pullRequests.opened trigger.
+    yield* dispatchSoon("opened a PR");
     return { prUrl };
   });
 
@@ -316,11 +347,13 @@ const implementBody = (features: { limitAware: boolean }) =>
 // `branch: null` as an escalation only when the ticket carries `ready-for-human`. The agent continues an earlier
 // attempt's pushed branch itself (`wip-branch.ts`).
 workflow("tt-implement", { version: 2, payload: Ticket }, implementBody({ limitAware: false }));
-const implement = workflow("tt-implement", { version: 3, payload: Ticket }, implementBody({ limitAware: true }));
+workflow("tt-implement", { version: 3, payload: Ticket }, implementBody({ limitAware: true }));
+// v4 asks for a dispatch when it ends, and a usage limit wakes the factory at its reset (tt-wake).
+const implement = workflow("tt-implement", { version: 4, payload: Ticket }, implementBody({ limitAware: true, wakes: true }));
 
 // ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
 
-const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean; limitGate?: boolean }) =>
+const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean; limitGate?: boolean; asksForSweep?: boolean }) =>
   Effect.fn(function* () {
     if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* skip("factory paused");
     if (features.limitGate) {
@@ -341,6 +374,8 @@ const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean; limitGat
     let unrepresented = 0;
     if (features.liveCap) {
       const census = JSON.parse(yield* step("live", { returns: Schema.String }, script("live-implementers.ts")));
+      // v6: tt-reap no longer sweeps every tick, so what this census could not settle is handed to it.
+      if (features.asksForSweep && census.settled !== true) yield* step("ask-sweep", { returns: Schema.Void }, askForSweep);
       if (typeof census.unrepresented !== "number")
         return yield* skip(`live implementer census unavailable: ${census.error ?? "no count"}`);
       unrepresented = census.unrepresented;
@@ -380,10 +415,14 @@ workflow("tt-dispatch", { version: 2, payload: Tick, concurrency: 1 }, dispatchB
 workflow("tt-dispatch", { version: 3, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: true, liveCap: false }));
 // v5 skips while a Claude usage limit is in force (`tt/limited-until`, recorded by usage-limit.ts).
 workflow("tt-dispatch", { version: 4, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: true, liveCap: true }));
+workflow("tt-dispatch", { version: 5, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: true, liveCap: true, limitGate: true }));
+// v6 is started by events (a merge, an implement run ending, a usage-limit reset, `pause.ts off`); its hourly tick only
+// backs them up, for a ticket a human labels `ready-for-agent` (GitHub cannot notify this host). A census that settled
+// less than everything asks tt-reap for a sweep.
 const dispatch = workflow(
   "tt-dispatch",
-  { version: 5, payload: Tick, triggers: [every("10 minutes")], concurrency: 1 },
-  dispatchBody({ pauseGate: true, liveCap: true, limitGate: true }),
+  { version: 6, payload: Tick, triggers: [every("1 hour")], concurrency: 1 },
+  dispatchBody({ pauseGate: true, liveCap: true, limitGate: true, asksForSweep: true }),
 );
 
 // ---------- Reap: orphaned agent threads and spent usage limits, between dispatch ticks ----------
@@ -392,11 +431,141 @@ const dispatch = workflow(
 // left duplicates running for up to 10 minutes and drove the host to load 77 on 2026-12-06. Runs while paused too.
 workflow(
   "tt-reap",
-  { version: 1, payload: Tick, triggers: [every("2 minutes")], concurrency: 1 },
+  { version: 1, payload: Tick, concurrency: 1 },
   Effect.fn(function* () {
     const census = JSON.parse(yield* step("reap", { returns: Schema.String }, script("live-implementers.ts")));
     const limit = JSON.parse(yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record"])));
     return { reaped: (census.reaped ?? []).length, limitedUntil: limit.until ?? null };
+  }),
+);
+
+// v2 sweeps (about 17 CPU-seconds) only when it has a reason: the T3 server restarted (on that tick and the next, as
+// T3 may resume threads a little after it starts), 30 minutes passed since the last sweep, another run asked for one
+// (SWEEP_ASKED), or the last one was not settled: its census or its usage-limit scan did not say `settled: true`, so it
+// runs again at every tick until both do. Any other tick costs a clock read and ends as skipped, so it stays off the
+// workflows page; so does a sweep that stopped nothing.
+// The usage-limit scan reads back to the last settled one (`scannedAt`), so no failure falls between two sweeps.
+// The server's start is this process's: T3 updates replace `t3 serve` without systemd seeing a restart.
+type ReapState = { serverStart: number; sweptAt: number; pending: number; scannedAt: number; answered: number };
+const REAP_STATE = store.entry(
+  "tt/reap",
+  Schema.Struct({
+    serverStart: Schema.Number,
+    sweptAt: Schema.Number,
+    pending: Schema.Number,
+    scannedAt: Schema.Number,
+    answered: Schema.Number,
+  }),
+);
+const REAP_BACKSTOP = 30 * MINUTE;
+/** A start this far from the recorded one is a new server; clock and uptime jitter stay well under it. */
+const RESTART_TOLERANCE = 10_000;
+workflow(
+  "tt-reap",
+  { version: 2, payload: Tick, triggers: [every("2 minutes")], concurrency: 1 },
+  Effect.fn(function* () {
+    const clock = JSON.parse(
+      yield* step(
+        "clock",
+        { returns: Schema.String },
+        Effect.try({
+          try: () => JSON.stringify({ now: Date.now(), serverStart: Math.round(Date.now() - process.uptime() * 1000) }),
+          catch: (error) => new Error(String(error)),
+        }),
+      ),
+    ) as { now: number; serverStart: number };
+    const prior = yield* step(
+      "state",
+      { returns: Schema.String },
+      Effect.gen(function* () {
+        const state = Option.getOrElse(yield* REAP_STATE.get, () => null);
+        const asked = Option.getOrElse(yield* SWEEP_ASKED.get, () => 0);
+        return JSON.stringify({ state, asked });
+      }),
+    );
+    const { state, asked } = JSON.parse(prior) as { state: ReapState | null; asked: number };
+    const restarted = state === null || Math.abs(clock.serverStart - state.serverStart) > RESTART_TOLERANCE;
+    const pending = restarted ? 2 : state.pending;
+    const due = state === null || clock.now - state.sweptAt >= REAP_BACKSTOP;
+    const called = asked !== (state?.answered ?? 0);
+    if (pending <= 0 && !due && !called) return yield* skip("nothing to reap");
+    const why = restarted ? "T3 restarted" : pending > 0 ? "follow-up" : called ? "asked" : "backstop";
+
+    const census = JSON.parse(yield* step("reap", { returns: Schema.String }, script("live-implementers.ts")));
+    const since = state?.scannedAt ?? clock.now - REAP_BACKSTOP;
+    const limit = JSON.parse(
+      yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record", "--since", String(since)])),
+    );
+    if (typeof limit.until === "number" && limit.until > clock.now)
+      yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
+    const unfinished = [census.settled === true ? "" : "census", limit.settled === true ? "" : "usage-limit scan"].filter(Boolean);
+    // Saved last: a run that fails before this leaves the sweep, its interval and the request as they were.
+    yield* step(
+      "save-state",
+      { returns: Schema.Void },
+      REAP_STATE.set({
+        serverStart: clock.serverStart,
+        sweptAt: clock.now,
+        pending: unfinished.length > 0 ? Math.max(1, pending) : Math.max(0, pending - 1),
+        scannedAt: limit.settled === true ? clock.now : since,
+        answered: asked,
+      }),
+    );
+    const reaped = (census.reaped ?? []).length;
+    const left = unfinished.length > 0 ? `${unfinished.join(" and ")} not finished, again next tick` : "";
+    if (reaped === 0) return yield* skip(`swept (${why}): ${left || "nothing to stop"}`);
+    return { why, reaped, limitedUntil: limit.until ?? null, ...(left ? { left } : {}) };
+  }),
+);
+
+// ---------- Wake: one dispatch at a known time (a usage-limit reset, or just after an implement run ends) ----------
+
+const Wake = Schema.Struct({ until: Schema.Number, reason: Schema.String, sweep: Schema.Boolean });
+/** Starts the wake for a usage-limit reset: one per reset, whoever records it first (the key is the reset). */
+const wakeAtReset = (until: number) =>
+  Effect.gen(function* () {
+    const started = yield* start(
+      wake,
+      { until: until + MINUTE, reason: "usage limit reset", sweep: true },
+      { key: `limit-reset/${until}` },
+    );
+    return started.runId;
+  });
+// A reset resumes every thread the limit cut short at once, so the wake sweeps orphans before it dispatches. T3 may
+// resume some a little later, or one may be too young to judge, so it also asks tt-reap to sweep after it.
+// It waits on a channel nothing signals, so only the timeout ends the wait; T3 keeps the wait across restarts.
+const wake = workflow(
+  "tt-wake",
+  { version: 1, payload: Wake },
+  Effect.fn(function* (payload) {
+    yield* title(`Wake at ${new Date(payload.until).toISOString().slice(0, 16)}Z: ${payload.reason}`);
+    yield* tags(["factory", "wake"]);
+    const now = yield* step(
+      "now",
+      { returns: Schema.Number },
+      Effect.try({ try: () => Date.now(), catch: (error) => new Error(String(error)) }),
+    );
+    const minutes = Math.ceil((payload.until - now) / MINUTE);
+    if (minutes > 0) yield* wait("until", { channel: "tt-wake-never", timeout: `${minutes} minutes`, returns: Schema.Null });
+    if (payload.sweep) {
+      yield* step("ask-sweep", { returns: Schema.Void }, askForSweep);
+      yield* step("reap", { returns: Schema.String }, script("live-implementers.ts"));
+    }
+    const runId = yield* step(
+      "dispatch",
+      { returns: Schema.String },
+      Effect.gen(function* () {
+        const started = yield* start(
+          dispatch,
+          { scheduledAt: new Date().toISOString() },
+          { key: `wake/${payload.until}/${payload.reason}` },
+        );
+        return started.runId;
+      }),
+    );
+    // A wake after an implement run is routine: skipped keeps it off the page (dispatch's own run shows what it did).
+    if (!payload.sweep) return yield* skip(`dispatch ${runId} started`);
+    return { dispatch: runId };
   }),
 );
 
