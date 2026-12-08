@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max, sql } from "dr
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { cardioLogProblems, type CardioLogInput } from "../domain/cardio-log";
+import type { ExercisePerformance } from "../domain/personal-records";
 import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
 import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
@@ -146,6 +147,11 @@ export interface SessionApi {
    * so editing a past Session changes it.
    */
   getProgressionSuggestion(sessionExerciseId: string): ProgressionSuggestion | null;
+  /**
+   * Every finished Session's Set Logs of an Exercise, oldest first: what Personal Records and the Estimated 1RM over time are
+   * derived from. One entry per Session Exercise with any, under the Load Type its sets were logged with.
+   */
+  getExerciseHistory(exerciseId: string): ExercisePerformance[];
   /** Stamps the Session's end time; Next Up then follows its Workout Template. */
   finishSession(id: string): void;
   /** Deletes an unfinished Session with its Set Logs and Cardio Logs. */
@@ -586,6 +592,36 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       return { ...input, id: row.id, exerciseId, exerciseName: exercise.name, recordedAt: row.recordedAt };
     },
     getPreviousPerformance: (id) => previousPerformance(id),
+    getExerciseHistory(exerciseId) {
+      const rows = db
+        .select({ exercise: schema.sessionExercises, session: schema.sessions, log: schema.setLogs })
+        .from(schema.setLogs)
+        .innerJoin(schema.sessionExercises, eq(schema.sessionExercises.id, schema.setLogs.sessionExerciseId))
+        .innerJoin(schema.sessions, eq(schema.sessions.id, schema.sessionExercises.sessionId))
+        .where(and(eq(schema.sessionExercises.exerciseId, exerciseId), isNotNull(schema.sessions.endedAt)))
+        // The order of `finishedRows`, reversed.
+        .orderBy(
+          asc(schema.sessions.startedAt),
+          asc(sql`${schema.sessions}.rowid`),
+          asc(schema.sessionExercises.position),
+          asc(schema.setLogs.position),
+        )
+        .all();
+      const performances = new Map<string, ExercisePerformance & { setLogs: SetLog[] }>();
+      for (const { exercise, session, log } of rows) {
+        const performance = performances.get(exercise.id) ?? {
+          sessionId: session.id,
+          startedAt: session.startedAt,
+          // Body weight is unknown until Weigh-ins exist.
+          bodyWeightKg: null,
+          loadType: exercise.loadType,
+          setLogs: [],
+        };
+        performance.setLogs.push(toSetLog(log));
+        performances.set(exercise.id, performance);
+      }
+      return [...performances.values()];
+    },
     getProgressionSuggestion(sessionExerciseId) {
       const own = findSessionExercise(sessionExerciseId);
       const previous = previousPerformance(sessionExerciseId, own.loadType);
