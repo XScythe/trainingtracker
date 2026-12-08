@@ -7,6 +7,7 @@ import { formatWeight, type WeightUnit } from "../domain/units";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
+import { SessionPersonalRecords } from "./SessionPersonalRecords";
 import { formatDuration, formatSessionDate } from "./sessionFormat";
 
 const kg = (value: number, unit: WeightUnit) => `${formatWeight(value, unit)} ${unit}`;
@@ -66,7 +67,8 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
             ))}
         </View>
       ))}
-      {/* Personal Records and Insights get their own sections here, below the totals and comparison. */}
+      <SessionPersonalRecords sessionId={sessionId} exercises={session.exercises} />
+      {/* Insights get their own section here, below the totals, comparison and Personal Records. */}
       <View className="flex-row py-4">
         <Action label="Done" onPress={() => (router.canGoBack() ? router.back() : router.dismissTo("/"))} />
       </View>

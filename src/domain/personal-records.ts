@@ -48,8 +48,8 @@ export type NewPersonalRecord =
  * grams and read the same. Far below any increment that can be loaded.
  */
 const SAME_LOAD_KG = 0.05;
-/** A metre: distances closer than this are a tie. */
-const SAME_DISTANCE_KM = 0.001;
+/** Ten metres, the finest distance shown in km: distances closer than this are a tie. */
+const SAME_DISTANCE_KM = 0.01;
 
 const sameLoad = (a: number, b: number) => Math.abs(a - b) <= SAME_LOAD_KG;
 

@@ -169,7 +169,8 @@ describe("the Session Report across history", () => {
     run(8);
     const second = run(9);
     await openAt(api, `/sessions/${second}/report`);
-    expect(screen.getAllByText("Bench Press")).toHaveLength(1);
+    // One row for Bench Press and one for Plank. The Personal Records below name Bench Press again.
+    expect(screen.getAllByTestId("report-exercise")).toHaveLength(2);
     expect(screen.getByText("2 Hard Sets · 1080 kg")).toBeTruthy();
     expectTexts("report-comparison", ["Load 60 kg, same as 60 kg", "Reps 18, better than 16"]);
     expect(errors.mock.calls.filter(([message]) => /same key/.test(String(message)))).toEqual([]);
