@@ -50,10 +50,12 @@ const STATES: Record<string, [string, ReactElement][]> = {
     <NumberField key="n" value={value} min={0} max={10} label="Reps" onChange={none} />,
   ]),
   NumberDisplay: (["display", "title"] as const).flatMap((size) =>
-    BOTH.map((highlight): [string, ReactElement] => [
-      `${size}, highlight ${highlight}`,
-      <NumberDisplay key="d" size={size} highlight={highlight} label="Load" value="100" unit="kg" />,
-    ]),
+    BOTH.flatMap((highlight) =>
+      ["Load", undefined].map((label): [string, ReactElement] => [
+        `${size}, highlight ${highlight}, label ${label}`,
+        <NumberDisplay key="d" size={size} highlight={highlight} label={label} value="100" unit="kg" />,
+      ]),
+    ),
   ),
   SectionHeader: [["heading", <SectionHeader key="s" title="Next Up" />]],
   EmptyState: [["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />]],
