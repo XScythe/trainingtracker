@@ -27,6 +27,7 @@ import {
   supportsExercise,
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
+import { readBugReportFacts, type BugReportFacts } from "./bug-report";
 import { randomUuid } from "./ids";
 import { createSessionApi, type SessionApi } from "./sessions";
 import * as schema from "./schema";
@@ -111,6 +112,8 @@ interface NextUp {
 type ExerciseImage = number | { uri: string };
 
 export interface AppDataApi extends SessionApi {
+  /** What a bug report says about the database: counts and versions, nothing the user entered. */
+  getBugReportFacts(): BugReportFacts;
   /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them; the Excluded Exercises to restore are all listed, whatever the Gym Profile. */
   listExercises(filter?: LibraryFilter & { activeGymProfileOnly?: boolean; excluded?: boolean }): Exercise[];
   getExercise(id: string): Exercise | null;
@@ -471,6 +474,7 @@ export function createAppDataApi(
   });
   return {
     ...sessions,
+    getBugReportFacts: () => readBugReportFacts(db, sessions.getUnfinishedSession() !== null),
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
     getActiveProgram,
