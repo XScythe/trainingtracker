@@ -244,6 +244,8 @@ describe("warmUpSets, bigger inventories", () => {
     const used = process.cpuUsage(before);
     return (used.user + used.system) / 1000;
   };
+  /** The longest wait a person does not notice. Stryker's instrumented code runs several times slower, so no budget there. */
+  const budgetMs = process.env.STRYKER_MUTATOR_WORKER ? Infinity : 250;
   const exercises: [string, WarmUpExercise][] = [
     ["barbell", barbell],
     ["dumbbell", { loadType: "external", equipment: "dumbbell", equipmentCategories: ["dumbbell"] }],
@@ -257,7 +259,7 @@ describe("warmUpSets, bigger inventories", () => {
         barbellKg: 20 + pairs / 100,
         plates: commercial.plates.map((p) => ({ ...p, pairs })),
       };
-      for (const working of [100, 101, 102]) expect(cpuMs(() => warmUpSets(profile, exercise, working))).toBeLessThan(250);
+      for (const working of [100, 101, 102]) expect(cpuMs(() => warmUpSets(profile, exercise, working))).toBeLessThan(budgetMs);
     },
   );
 
@@ -267,7 +269,7 @@ describe("warmUpSets, bigger inventories", () => {
       ...commercial,
       plates: Array.from({ length: 12 }, (_, i) => ({ weightKg: 1 + i * 0.37, pairs: 6 })),
     };
-    expect(cpuMs(() => warmUpSets(huge, exercises[1][1], 40))).toBeLessThan(250);
-    expect(cpuMs(() => warmUpSets(huge, exercises[2][1], 100))).toBeLessThan(250);
+    expect(cpuMs(() => warmUpSets(huge, exercises[1][1], 40))).toBeLessThan(budgetMs);
+    expect(cpuMs(() => warmUpSets(huge, exercises[2][1], 100))).toBeLessThan(budgetMs);
   });
 });
