@@ -5,6 +5,8 @@ on:
   schedule:
     - cron: "23 3 * * 1"
   workflow_dispatch:
+  push: # TEMPORARY: registers the workflow so it can be dispatched before it is on main; removed before the PR
+    branches: [factory/issue-127-mutation-testing]
 # One run at a time, so two runs never both open the issue.
 concurrency:
   group: ${{ github.workflow }}
