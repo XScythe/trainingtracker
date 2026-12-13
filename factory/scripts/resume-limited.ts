@@ -3,8 +3,10 @@
 // five reviews paused on 2026-12-09 were still waiting. Resume starts a fresh turn, and a resumed run queues for its
 // pool place again, so several at once still work within the pool.
 // A run is resumed only when all of: it is a factory run paused because its agent's turn was cut short; that agent's
-// thread ended with the provider's limit notice (usage-limit.ts decides) and its reset has passed; its pull request, if
-// it is about one, is open; and no other run on that subject is running, waiting or just resumed.
+// thread ended with the provider's limit notice (usage-limit.ts decides) and its reset has passed; its subject is a
+// pull request GitHub calls open; and no other run on that pull request is running, waiting or just resumed. A pull
+// request is its number, whatever URL a run's subject holds it under. A run with no pull request (triage, nightly)
+// stays paused.
 // Whatever T3 or GitHub cannot say leaves the run paused for the next sweep; the script itself never fails.
 // Usage: bun factory/scripts/resume-limited.ts   Prints {"resumed": [<run id>]}.
 import { factoryDir, print, runIn } from "./lib";
@@ -32,8 +34,32 @@ const limitHasReset = (run: Run, now: number): boolean => {
   return resetsAt !== null && resetsAt <= now;
 };
 
-const stillOpen = (url: string) =>
-  !/\/pull\/\d+$/.test(url) || runIn(factoryDir, ["gh", "pr", "view", url, "--json", "state", "--jq", ".state"]).out === "OPEN";
+/**
+ * The pull request a run's subject URL names, as the workflow reads it (its `prNumber`), or null. `tt-rereview` keeps
+ * whatever URL it was started with (another casing, a tab, a query), so runs are matched by this, never by URL.
+ */
+const prOf = (run: Run): number | null => {
+  const found = /\/pull\/(\d+)/.exec(run.subject?.url ?? "");
+  return found ? Number(found[1]) : null;
+};
+
+/** The number GitHub gives the pull request of this run, when it says it is open; else null. */
+const openPr = (run: Run): number | null => {
+  // Never asked about anything else: `gh pr view ""` answers for the checkout's own branch.
+  if (prOf(run) === null) return null;
+  const url = run.subject?.url ?? "";
+  const [state, number] = runIn(factoryDir, [
+    "gh",
+    "pr",
+    "view",
+    url,
+    "--json",
+    "state,number",
+    "--jq",
+    '"\\(.state) \\(.number)"',
+  ]).out.split(" ");
+  return state === "OPEN" ? Number(number) : null;
+};
 
 if (import.meta.main) {
   const now = Date.now();
@@ -42,18 +68,18 @@ if (import.meta.main) {
   const running = factoryRuns("running");
   const waiting = factoryRuns("waiting");
   if (running && waiting) {
-    const taken = new Set([...running, ...waiting].map((run) => run.subject?.url));
+    const taken = new Set([...running, ...waiting].map(prOf));
     // Newest first, so of two paused runs on one pull request the later one goes on.
     for (const run of paused) {
-      const url = run.subject?.url ?? "";
-      if (!run.detail?.includes(CUT_SHORT) || (url !== "" && taken.has(url))) continue;
-      if (!limitHasReset(run, now) || !stillOpen(url)) continue;
+      if (!run.detail?.includes(CUT_SHORT) || !limitHasReset(run, now)) continue;
+      const pr = openPr(run);
+      if (pr === null || taken.has(pr)) continue;
       const result = runIn(factoryDir, ["t3", "workflow", "resume", run.runId]);
       if (!result.ok) {
         console.error(`resume-limited: could not resume ${run.runId}: ${result.err}`);
         continue;
       }
-      if (url !== "") taken.add(url);
+      taken.add(pr);
       resumed.push(run.runId);
     }
   }

@@ -46,7 +46,8 @@ export type FakeRun = {
   subject?: { url: string };
 };
 /** The `t3` commands a test can break. */
-export type T3Command = "thread list" | "thread show" | "workflow list" | "workflow show" | "workflow store set" | "workflow resume";
+export type T3Command =
+  "thread list" | "thread show" | "workflow list" | "workflow show" | "workflow store list" | "workflow store set" | "workflow resume";
 
 export const threadId = (id: string) => `workflow:${id.repeat(64)}`;
 const runId = (id: string, ordinal: number) => `run:${id}:${ordinal}`;
@@ -75,8 +76,20 @@ esac
 `,
     { mode: 0o755 },
   );
-  // `gh pr view <url> --json state --jq .state`: open unless the test says otherwise.
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncat '${dir}'/pr-"\${3##*/}" 2>/dev/null || echo OPEN\n`, { mode: 0o755 });
+  // `gh pr view <url> --json state,number --jq …` prints "<state> <number>", open unless the test says otherwise. As the
+  // real `gh` does, it reads the number from any `http(s)://<host>/<owner>/<repo>/pull/<n>` URL with any suffix, and
+  // takes anything else for a branch name no pull request has.
+  writeFileSync(
+    join(dir, "gh"),
+    `#!/bin/sh
+d='${dir}'
+if [ -e "$d/broken-gh $1 $2" ]; then echo "gh $1 $2: broken" >&2; exit 1; fi
+n=$(printf '%s' "$3" | sed -nE 's#^https?://[^/?#]+/[^/?#]+/[^/?#]+/pull/0*([0-9]+)([^0-9].*)?$#\\1#p')
+if [ -z "$n" ]; then echo "no pull requests found for branch $3" >&2; exit 1; fi
+echo "$(cat "$d/pr-$n" 2>/dev/null || echo OPEN) $n"
+`,
+    { mode: 0o755 },
+  );
   writeFileSync(join(dir, "resumed"), "");
   writeFileSync(join(dir, "list.json"), "[]");
   writeFileSync(join(dir, "runs.json"), "[]");
@@ -170,10 +183,10 @@ esac
       }
     },
     /** Makes a `t3` command fail until it is mended. `what` may name one thread or run: "thread show <id>". */
-    breaks(what: T3Command | `${T3Command} ${string}`): void {
+    breaks(what: T3Command | `${T3Command} ${string}` | "gh pr view"): void {
       writeFileSync(join(dir, `broken-${what}`), "");
     },
-    mends(what: T3Command | `${T3Command} ${string}`): void {
+    mends(what: T3Command | `${T3Command} ${string}` | "gh pr view"): void {
       rmSync(join(dir, `broken-${what}`), { force: true });
     },
     /** Takes T3's database away, as a version that moved or renamed it would. */

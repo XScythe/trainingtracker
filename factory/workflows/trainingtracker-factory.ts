@@ -494,13 +494,15 @@ const reapBody = (features: { resumesLimited: boolean }) =>
     const limit = JSON.parse(
       yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record", "--since", String(since)])),
     );
-    if (typeof limit.until === "number" && limit.until > clock.now)
-      yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
+    const found = typeof limit.until === "number" && limit.until > clock.now;
+    if (found) yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
     // v3: resume the runs a limit paused. Not while the factory is paused or a limit is still in force (a weekly one
-    // outlasts a 5-hour one): the resumed agent would only spend its two attempts again.
+    // outlasts a 5-hour one): the resumed agent would only spend its two attempts again. In force is what this sweep's
+    // scan found, saved or not, as much as what the store holds.
     let resumed: string[] = [];
     if (
       features.resumesLimited &&
+      !found &&
       !(yield* step("paused", { returns: Schema.Boolean }, readPaused)) &&
       (yield* step("limited", { returns: Schema.String }, readLimited)) === ""
     ) {
