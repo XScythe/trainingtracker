@@ -55,11 +55,11 @@ export const ORDINARY: ReadonlySet<string> = new Set(
 
 /** The glossary's terms and the phrases it says to avoid, each as words. */
 export const glossaryWords = (markdown: string): { terms: string[][]; avoided: { phrase: string; words: string[] }[] } => ({
-  terms: [...markdown.matchAll(/^\*\*(.+?)\*\*:/gm)].map((m) => words(m[1])),
+  terms: [...markdown.matchAll(/^\*\*(.+?)\*\*:/gm)].map((m) => words(m[1] ?? "")),
   avoided: [...markdown.matchAll(/^_Avoid_:(.+)$/gm)]
-    .flatMap((m) => m[1].split(","))
+    .flatMap((m) => (m[1] ?? "").split(","))
     .map((phrase) => ({ phrase: phrase.trim(), words: words(phrase) }))
-    .filter((a) => a.words.length > 1 || (a.words.length === 1 && !ORDINARY.has(a.words[0]))),
+    .filter((a) => a.words.length > 1 || (a.words.length === 1 && !ORDINARY.has(a.words[0] ?? ""))),
 });
 
 const at = (haystack: string[], needle: string[]): number[] =>

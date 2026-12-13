@@ -12,9 +12,9 @@ export function NumberDisplay({
   highlight = false,
   align = "center",
 }: {
-  label?: string;
+  label?: string | undefined;
   value: string;
-  unit?: string;
+  unit?: string | undefined;
   size?: "display" | "title";
   highlight?: boolean;
   align?: "center" | "end";

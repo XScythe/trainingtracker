@@ -14,7 +14,7 @@ const tables = Object.values(schema)
 
 export function readBugReportFacts(db: Database, sessionInProgress: boolean): BugReportFacts {
   // The migrator's own table, one row per migration applied.
-  const [[schemaVersion]] = db.values<[number]>(sql`SELECT count(*) FROM __drizzle_migrations`);
+  const schemaVersion = db.values<[number]>(sql`SELECT count(*) FROM __drizzle_migrations`)[0]?.[0] ?? 0;
   return {
     schemaVersion,
     rowCounts: Object.fromEntries(tables.map((table) => [getTableName(table), db.select({ rows: count() }).from(table).get()?.rows ?? 0])),

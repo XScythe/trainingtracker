@@ -104,8 +104,8 @@ export function weeklyAnalytics(
 
   for (const session of sessions) {
     const index = starts.indexOf(weekStart(session.startedAt));
-    if (index < 0) continue;
     const week = weeks[index];
+    if (week === undefined) continue;
     week.cardioSeconds += session.cardioLogs.reduce((total, log) => total + log.durationSeconds, 0);
     for (const performed of session.exercises) {
       const { exerciseId, exerciseName, loadType } = performed;
@@ -120,7 +120,7 @@ export function weeklyAnalytics(
       week.volumeKg += kg;
       const key = JSON.stringify([exerciseId, loadType]);
       const series = exercises.get(key) ?? { exerciseId, exerciseName, loadType, weeklyKg: starts.map(() => 0), totalKg: 0 };
-      series.weeklyKg[index] += kg;
+      series.weeklyKg[index] = (series.weeklyKg[index] ?? 0) + kg;
       series.totalKg += kg;
       exercises.set(key, series);
     }
