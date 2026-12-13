@@ -8,7 +8,7 @@ import { restText } from "./SetPrescriptionForm";
 import { Card } from "./ui/Card";
 import { ListRow } from "./ui/ListRow";
 
-/** The app's settings: the default rest, used by the Rest Timer for an Exercise without a Set Prescription, and importing. */
+/** The app's settings: the default rest, used by the Rest Timer for an Exercise without a Set Prescription, importing and Exercise Mappings. */
 export function SettingsScreen() {
   const api = useAppData();
   const router = useRouter();
@@ -34,6 +34,7 @@ export function SettingsScreen() {
       <View className="mt-6">
         <Card>
           <ListRow icon="file-upload-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />
+          <ListRow icon="swap-horizontal" title="Exercise Mappings" onPress={() => router.push("/exercise-mappings")} />
         </Card>
       </View>
     </View>

@@ -123,8 +123,8 @@ export interface AppDataApi extends SessionApi, ImportApi, WeighInApi {
   getExerciseImages(id: string): ExerciseImage[];
   /** Same Pattern and Same Muscles Alternatives supported by the active Gym Profile (all when none is active), never Excluded Exercises. */
   getAlternatives(id: string): Alternatives<Exercise>;
-  /** The Exercises an Import Source's exercise name may mean, most likely first, never Excluded Exercises. */
-  suggestExercisesFor(name: string): ExerciseSuggestion<Exercise>[];
+  /** For each of an Import Source's exercise names, the Exercises it may mean, most likely first, never Excluded Exercises. */
+  suggestExercisesFor(names: readonly string[]): Map<string, ExerciseSuggestion<Exercise>[]>;
   excludeExercise(id: string): void;
   restoreExercise(id: string): void;
   createCustomExercise(input: CustomExerciseInput): Exercise;
@@ -741,7 +741,10 @@ export function createAppDataApi(
         },
       );
     },
-    suggestExercisesFor: (name) => suggestExercises(name, allExercises()),
+    suggestExercisesFor(names) {
+      const exercises = allExercises();
+      return new Map(names.map((name) => [name, suggestExercises(name, exercises)]));
+    },
     excludeExercise(id) {
       findExercise(id);
       db.insert(schema.excludedExercises).values({ exerciseId: id }).onConflictDoNothing().run();

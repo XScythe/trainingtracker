@@ -49,6 +49,12 @@ jest.mock("expo-file-system", () => ({
   Paths: { document: "file:///documents" },
   Directory: { pickDirectoryAsync: () => mockPickFolder() },
   File: class {
+    /** The system file picker hands over the synthetic Lyfta export. */
+    static async pickFileAsync() {
+      const fixture = jest.requireActual("node:path").join(__dirname, "fixtures", "synthetic-lyfta-export.xlsx");
+      const bytes = new Uint8Array(jest.requireActual("node:fs").readFileSync(fixture));
+      return { canceled: false, result: { bytes: async () => bytes } };
+    }
     uri: string;
     constructor(...parts: string[]) {
       this.uri = parts.join("/");
@@ -381,6 +387,27 @@ describe("Report a bug where there is no navigation header", () => {
       shows: () => expect(screen.getByRole("button", { name: "Close demo Barbell Squat" })).toBeTruthy(),
       route: "/sessions/<id>/demo",
     },
+    "the review of an import's names": {
+      reach: async () => {
+        await renderRouter(app, { initialUrl: "/import" });
+        await settle();
+        await press("Choose Lyfta export");
+        await press("Review exercise names");
+      },
+      shows: () => expect(screen.getByRole("header", { name: "Imaginary Sled Contraption" })).toBeTruthy(),
+      route: "/import/review",
+    },
+    "the search for another Exercise of an Exercise Mapping": {
+      reach: async () => {
+        const api = createAppDataApi(mockDatabase.current as ReturnType<typeof openTestDatabase>);
+        api.rememberExerciseMapping("lyfta", "Imaginary Sled Contraption", "Barbell_Squat");
+        await renderRouter(app, { initialUrl: "/exercise-mappings" });
+        await settle();
+        await press("Change Imaginary Sled Contraption");
+      },
+      shows: () => expect(screen.getByRole("header", { name: "Exercise for Imaginary Sled Contraption" })).toBeTruthy(),
+      route: "/exercise-mappings/search",
+    },
     "a database that would not update": {
       reach: async () => {
         mockMigrations.current = { success: false, error: new Error("no such column: Zebra") };
@@ -459,6 +486,9 @@ describe("Report a bug where there is no navigation header", () => {
       [
         // The header menu itself.
         "src/components/ui/HeaderMenu.tsx",
+        // The sheets of an import's review and of an Exercise Mapping, which hold a ReportableView.
+        "src/components/ImportReview.tsx",
+        "src/components/ExerciseMappingsScreen.tsx",
         // The report, over what it reports.
         "src/components/ReportableView.tsx",
         // The demo sheet, which holds a ReportableView.
@@ -467,7 +497,9 @@ describe("Report a bug where there is no navigation header", () => {
     );
     expect(using(/<ReportableView\b/)).toEqual([
       "app/_layout.tsx",
+      "src/components/ExerciseMappingsScreen.tsx",
       "src/components/GymProfileGate.tsx",
+      "src/components/ImportReview.tsx",
       "src/components/SessionHelpers.tsx",
       "src/components/UnitsGate.tsx",
     ]);

@@ -168,10 +168,11 @@ describe("importing a Lyfta export", () => {
 
   it("suggests Exercises for a name, never an Excluded Exercise", () => {
     const api = createTestAppDataApi();
-    expect(api.suggestExercisesFor("Hammer Curl")[0]).toMatchObject({ exercise: { name: "Hammer Curls" }, confidence: 0.99 });
+    const suggested = () => api.suggestExercisesFor(["Hammer Curl"]).get("Hammer Curl")!;
+    expect(suggested()[0]).toMatchObject({ exercise: { name: "Hammer Curls" }, confidence: 0.99 });
 
     api.excludeExercise(idOf(api, "Hammer Curls"));
-    expect(api.suggestExercisesFor("Hammer Curl").map((s) => s.exercise.name)).not.toContain("Hammer Curls");
+    expect(suggested().map((s) => s.exercise.name)).not.toContain("Hammer Curls");
   });
 
   it("refuses to remember a mapping to an Exercise that does not exist", () => {

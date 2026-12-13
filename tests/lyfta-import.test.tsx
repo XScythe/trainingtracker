@@ -3,10 +3,12 @@ import { renderRouter } from "expo-router/testing-library";
 import { Stack } from "expo-router";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import ExerciseMappingsRoute from "../app/exercise-mappings";
 import HistoryRoute from "../app/history/index";
 import ImportRoute from "../app/import";
 import SettingsRoute from "../app/settings";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { lyftaDuration, lyftaSession, lyftaWorkbook, serialIn2024 } from "../src/domain/fixtures/synthetic-lyfta";
 import { createTestAppDataApi } from "../src/data/testing";
 import { textProblems } from "./support/rendered-text";
 
@@ -32,7 +34,14 @@ const open = async (api = createTestAppDataApi(), initialUrl = "/import") => {
       <Stack />
     </AppDataProvider>
   );
-  await renderRouter({ _layout: Layout, settings: SettingsRoute, import: ImportRoute, "history/index": HistoryRoute }, { initialUrl });
+  const routes = {
+    _layout: Layout,
+    settings: SettingsRoute,
+    import: ImportRoute,
+    "exercise-mappings": ExerciseMappingsRoute,
+    "history/index": HistoryRoute,
+  };
+  await renderRouter(routes, { initialUrl });
   return api;
 };
 
@@ -99,5 +108,130 @@ describe("importing from Lyfta", () => {
     expect(screen.queryByTestId("import-summary")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(api.listSessions()).toEqual([]);
+  });
+});
+
+/** One Session naming two Exercises the library only nearly has. */
+const nearNames = lyftaWorkbook(
+  lyftaSession("Arms", serialIn2024(5, 3, 9), lyftaDuration(0, 30, 0), [
+    { Exercise: "Hammer Curl", Weight: 12, Reps: 10 },
+    { Exercise: "Bench Press (Barbell)", Weight: 60, Reps: 5 },
+  ]),
+);
+
+const idOf = (api: ReturnType<typeof createTestAppDataApi>, name: string) => api.listExercises().find((e) => e.name === name)!.id;
+const sets = (api: ReturnType<typeof createTestAppDataApi>) =>
+  api.listSessions().flatMap((s) => s.exercises.map((e) => `${e.exerciseName} ${e.setLogs.length}`));
+
+const review = async (bytes: Uint8Array) => {
+  const api = await open();
+  await importFile(bytes);
+  await press("Review exercise names");
+  return api;
+};
+const choose = (exercise: string, name: string) => fireEvent.press(screen.getByRole("radio", { name: `${exercise} for ${name}` }));
+
+describe("reviewing the names an import did not know", () => {
+  it("suggests Exercises with their confidence, and imports the waiting Sessions once each name is confirmed", async () => {
+    const api = await review(nearNames);
+
+    expect(screen.getByRole("header", { name: "Hammer Curl" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Hammer Curls for Hammer Curl" })).toHaveTextContent(/99% match/);
+    // However sure, nothing is chosen for the user.
+    expect(screen.queryAllByRole("radio", { checked: true })).toEqual([]);
+    expect(screen.getByRole("button", { name: "Save and import" })).toBeDisabled();
+    expect(textProblems()).toEqual([]);
+
+    await choose("Hammer Curls", "Hammer Curl");
+    await choose("Barbell Bench Press - Medium Grip", "Bench Press (Barbell)");
+    expect(screen.getByRole("radio", { name: "Hammer Curls for Hammer Curl" })).toBeChecked();
+    expect(api.listSessions()).toEqual([]);
+    await press("Save and import");
+
+    expect(await screen.findByLabelText("Imported 1")).toBeTruthy();
+    expect(screen.getByLabelText("Waiting for review 0")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review exercise names" })).toBeNull();
+    expect(sets(api)).toEqual(["Hammer Curls 1", "Barbell Bench Press - Medium Grip 1"]);
+    expect(api.listExerciseMappings().map((m) => m.name)).toEqual(["Bench Press (Barbell)", "Hammer Curl"]);
+  });
+
+  it("keeps the names still to be reviewed when only some are confirmed", async () => {
+    await review(nearNames);
+    await choose("Hammer Curls", "Hammer Curl");
+    await press("Save and import");
+
+    expect(screen.queryByRole("header", { name: "Hammer Curl" })).toBeNull();
+    expect(screen.getByRole("header", { name: "Bench Press (Barbell)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save and import" })).toBeDisabled();
+
+    await press("Close");
+    expect(screen.getByLabelText("Imported 0")).toBeTruthy();
+    expect(screen.getByLabelText("Waiting for review 1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Review exercise names" })).toBeTruthy();
+  });
+
+  it("maps a name with no suggestion to an Exercise found in the library", async () => {
+    const api = await review(fixture);
+    expect(screen.getByText("No similar Exercise found.")).toBeTruthy();
+
+    await press("Search library Imaginary Sled Contraption");
+    await fireEvent.changeText(screen.getByLabelText("Search exercises"), "barbell squat");
+    await press("Barbell Squat");
+    expect(screen.getByRole("radio", { name: "Barbell Squat for Imaginary Sled Contraption" })).toBeChecked();
+    await press("Save and import");
+
+    expect(await screen.findByLabelText("Imported 3")).toBeTruthy();
+    expect(api.listSessions().map((s) => s.title)).toContain("Odd Machines");
+  });
+
+  it("creates a Custom Exercise from a name", async () => {
+    const api = await review(fixture);
+
+    await press("Create Custom Exercise Imaginary Sled Contraption");
+    expect(screen.getByDisplayValue("Imaginary Sled Contraption")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Primary muscles quadriceps" }));
+    await press("Create Custom Exercise");
+
+    expect(screen.getByRole("radio", { name: "Imaginary Sled Contraption for Imaginary Sled Contraption" })).toBeChecked();
+    await press("Save and import");
+
+    expect(await screen.findByLabelText("Imported 3")).toBeTruthy();
+    expect(api.listExercises({ search: "Imaginary Sled" })).toMatchObject([{ custom: true, primaryMuscles: ["quadriceps"] }]);
+    expect(sets(api)).toContain("Imaginary Sled Contraption 1");
+  });
+
+  it("can leave the library search and the Custom Exercise form without choosing", async () => {
+    const api = await review(fixture);
+    await press("Search library Imaginary Sled Contraption");
+    await press("Cancel");
+    await press("Create Custom Exercise Imaginary Sled Contraption");
+    await press("Cancel");
+
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(api.listExercises({ search: "Imaginary Sled" })).toEqual([]);
+  });
+});
+
+describe("Exercise Mappings in Settings", () => {
+  it("says there are none yet", async () => {
+    await open(createTestAppDataApi(), "/settings");
+    await press("Exercise Mappings");
+    expect(await screen.findByText("No Exercise Mappings yet")).toBeTruthy();
+  });
+
+  it("shows what each name means and changes it", async () => {
+    const api = createTestAppDataApi();
+    api.rememberExerciseMapping("lyfta", "Imaginary Sled Contraption", idOf(api, "Barbell Squat"));
+    await open(api, "/exercise-mappings");
+
+    expect(textProblems()).toEqual([]);
+    const row = screen.getByRole("button", { name: "Change Imaginary Sled Contraption" });
+    expect(row).toHaveTextContent(/Imaginary Sled Contraption.*Lyfta · Barbell Squat/);
+    await fireEvent.press(row);
+    await fireEvent.changeText(screen.getByLabelText("Search exercises"), "leg press");
+    await press("Leg Press");
+
+    expect(screen.getByRole("button", { name: "Change Imaginary Sled Contraption" })).toHaveTextContent(/Lyfta · Leg Press/);
+    expect(api.listExerciseMappings()).toMatchObject([{ exerciseName: "Leg Press" }]);
   });
 });

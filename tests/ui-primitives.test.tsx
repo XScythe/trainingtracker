@@ -140,6 +140,17 @@ describe("ListRow", () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
+  it("is a radio button, checked or not, when it is one of several to choose", async () => {
+    await render(
+      <>
+        <ListRow title="Hammer Curls" selected onPress={() => {}} />
+        <ListRow title="Cable Curl" selected={false} onPress={() => {}} />
+      </>,
+    );
+    expect(screen.getByRole("radio", { name: "Hammer Curls" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Cable Curl" })).not.toBeChecked();
+  });
+
   it("is not a button without an action, and shows its trailing content", async () => {
     await render(<ListRow title="Set 1" trailing={<Text>100 kg</Text>} />);
     expect(screen.queryByRole("button")).toBeNull();
