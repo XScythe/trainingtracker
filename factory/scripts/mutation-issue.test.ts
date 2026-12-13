@@ -36,13 +36,18 @@ const fakeRepo = (issues: Issue[] = []) => {
 
 type Status = MutationReport["files"][string]["mutants"][number]["status"];
 
-/** A mutant of `line` (1-based), replacing the columns `from` to `to` (1-based, `to` excluded). */
+let ids = 0;
+/** A mutant of `line` (1-based), replacing the columns `from` to `to` (1-based, `to` excluded). Stryker's ids are unique per report. */
 const mutant = (status: Status, line = 1, from = 1, to = 2, replacement = "false", mutatorName = "ConditionalExpression") => ({
+  id: String(ids++),
   status,
   mutatorName,
   replacement,
   location: { start: { line, column: from }, end: { line, column: to } },
 });
+
+/** `mutant` with the id the assertion names. */
+const numbered = (id: number, ...args: Parameters<typeof mutant>) => ({ ...mutant(...args), id: String(id) });
 
 const report: MutationReport = {
   files: {
@@ -52,8 +57,8 @@ const report: MutationReport = {
         mutant("Killed"),
         mutant("Killed"),
         mutant("Timeout"),
-        mutant("Survived", 1, 15, 26, "weight >= 20", "EqualityOperator"),
-        mutant("NoCoverage", 2, 15, 27, "bar - plates", "ArithmeticOperator"),
+        numbered(41, "Survived", 1, 15, 26, "weight >= 20", "EqualityOperator"),
+        numbered(42, "NoCoverage", 2, 15, 27, "bar - plates", "ArithmeticOperator"),
         mutant("CompileError"),
         mutant("Ignored"),
       ],
@@ -75,8 +80,8 @@ describe("publishIssue", () => {
     expect(body).toContain("Mutation score: **66.67%** (4 of 6 mutants detected)");
     expect(body).toContain("First score: **66.67%** on 2026-12-09, commit abc1234, [run](https://github.com/o/r/actions/runs/1)");
     expect(body).toContain("<summary>src/domain/plates.ts: 2 surviving, score 60.00%</summary>");
-    expect(body).toContain("- line 1: `weight > 20` → `weight >= 20` (EqualityOperator)");
-    expect(body).toContain("- line 2: `bar + plates` → `bar - plates` (ArithmeticOperator, no test runs it)");
+    expect(body).toContain("- line 1, column 15: `weight > 20` → `weight >= 20` (EqualityOperator, mutant 41)");
+    expect(body).toContain("- line 2, column 15: `bar + plates` → `bar - plates` (ArithmeticOperator, mutant 42, no test runs it)");
     expect(body).not.toContain("src/domain/units.ts");
   });
 
@@ -114,20 +119,69 @@ describe("publishIssue", () => {
   test("a mutant of several lines, backticks or long code stays one readable list item", () => {
     const source = ["const label = `kg ${n}`;", "if (heavy) {", "  add(plate);", "}", `const long = "${"a".repeat(200)}";`].join("\n");
     const mutants = [
-      mutant("Survived", 1, 15, 24, "``", "StringLiteral"),
+      numbered(1, "Survived", 1, 15, 24, "``", "StringLiteral"),
       {
-        ...mutant("Survived", 2, 12, 2, "{}", "BlockStatement"),
+        ...numbered(2, "Survived", 2, 12, 2, "{}", "BlockStatement"),
         location: { start: { line: 2, column: 12 }, end: { line: 4, column: 2 } },
       },
-      mutant("Survived", 5, 14, 216, '""', "StringLiteral"),
+      numbered(3, "Survived", 5, 14, 216, '""', "StringLiteral"),
     ];
     const repo = fakeRepo();
     publishIssue({ files: { "src/domain/units.ts": { source, mutants } } }, run, repo.gh);
 
     const body = repo.issues[0]?.body ?? "";
-    expect(body).toContain("- line 1: `` `kg ${n}` `` → ``` `` ``` (StringLiteral)");
-    expect(body).toContain("- line 2: `{ add(plate); }` → `{}` (BlockStatement)");
-    expect(body).toContain(`- line 5: \`"${"a".repeat(78)}…\` → \`""\` (StringLiteral)`);
+    expect(body).toContain("- line 1, column 15: `` `kg ${n}` `` → ``` `` ``` (StringLiteral, mutant 1)");
+    expect(body).toContain("- line 2, column 12: `{ add(plate); }` → `{}` (BlockStatement, mutant 2)");
+    expect(body).toContain(`- line 5, column 14: \`"${"a".repeat(78)}…\` → \`""\` (StringLiteral, mutant 3)`);
+  });
+
+  test("mutants that read the same are told apart by their column and Stryker id", () => {
+    // `src/domain/gym-profile.ts:117`, with the columns and ids of its surviving string literals in the first report.
+    const units =
+      '  return atTwoDecimals(load, "kg") === atTwoDecimals(max, "kg") || atTwoDecimals(load, "lb") === atTwoDecimals(max, "lb");';
+    // Two calls that differ only after the snippet is cut short.
+    const long = `${"a".repeat(90)}1; ${"a".repeat(90)}2;`;
+    const files = {
+      "src/domain/gym-profile.ts": {
+        source: units,
+        mutants: [549, 550, 553, 554].map((id, n) =>
+          numbered(id, "Survived", 1, [30, 59, 88, 117][n], [34, 63, 92, 121][n], '""', "StringLiteral"),
+        ),
+      },
+      "src/domain/plates.ts": {
+        // Line 2 differs from itself only in spacing once flattened; line 3 holds one expression nested in another.
+        source: [long, "f(a  + b); f(a + b);", "x && y && z;"].join("\n"),
+        mutants: [
+          numbered(1, "Survived", 1, 1, 92),
+          numbered(2, "Survived", 1, 94, 185),
+          numbered(3, "NoCoverage", 2, 3, 9),
+          numbered(4, "NoCoverage", 2, 14, 19),
+          // Same start, replacement and mutator: only the end differs, then nothing at all.
+          numbered(5, "Survived", 3, 1, 7),
+          numbered(6, "Survived", 3, 1, 12),
+          numbered(7, "Survived", 3, 1, 12),
+        ],
+      },
+    };
+    const repo = fakeRepo();
+    publishIssue({ files }, run, repo.gh);
+
+    const rows = (repo.issues[0]?.body ?? "").split("\n").filter((line) => line.startsWith("- line "));
+    const cut = `\`${"a".repeat(79)}…\``;
+    const plus = "`a + b` → `false` (ConditionalExpression";
+    expect(rows).toEqual([
+      '- line 1, column 30: `"kg"` → `""` (StringLiteral, mutant 549)',
+      '- line 1, column 59: `"kg"` → `""` (StringLiteral, mutant 550)',
+      '- line 1, column 88: `"lb"` → `""` (StringLiteral, mutant 553)',
+      '- line 1, column 117: `"lb"` → `""` (StringLiteral, mutant 554)',
+      `- line 1, column 1: ${cut} → \`false\` (ConditionalExpression, mutant 1)`,
+      `- line 1, column 94: ${cut} → \`false\` (ConditionalExpression, mutant 2)`,
+      `- line 2, column 3: ${plus}, mutant 3, no test runs it)`,
+      `- line 2, column 14: ${plus}, mutant 4, no test runs it)`,
+      "- line 3, column 1: `x && y` → `false` (ConditionalExpression, mutant 5)",
+      "- line 3, column 1: `x && y && z` → `false` (ConditionalExpression, mutant 6)",
+      "- line 3, column 1: `x && y && z` → `false` (ConditionalExpression, mutant 7)",
+    ]);
   });
 
   test("more survivors than an issue body holds are counted and left to the report artifact", () => {

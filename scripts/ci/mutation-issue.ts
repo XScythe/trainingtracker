@@ -11,6 +11,8 @@ const BOT = "github-actions[bot]";
 
 type Position = { line: number; column: number };
 type Mutant = {
+  /** Unique within one report. */
+  id: string;
   status: "Killed" | "Survived" | "NoCoverage" | "Timeout" | "CompileError" | "RuntimeError" | "Ignored" | "Pending";
   mutatorName: string;
   replacement?: string;
@@ -53,9 +55,11 @@ const code = (text: string) => {
   return `${fence}${pad}${short}${pad}${fence}`;
 };
 
+/** Snippets can read the same twice, so each row names its column and its id in the report. */
 const mutantLine = (lines: readonly string[], m: Mutant) => {
+  const { line, column } = m.location.start;
   const note = m.status === "NoCoverage" ? ", no test runs it" : "";
-  return `- line ${m.location.start.line}: ${code(original(lines, m.location))} → ${code(m.replacement ?? "")} (${m.mutatorName}${note})`;
+  return `- line ${line}, column ${column}: ${code(original(lines, m.location))} → ${code(m.replacement ?? "")} (${m.mutatorName}, mutant ${m.id}${note})`;
 };
 
 const section = (head: string, listed: readonly string[], left: number) =>
