@@ -257,7 +257,8 @@ const runCheck = (check: Check): Promise<CheckResult> =>
   new Promise((resolve) => {
     const start = Date.now();
     let output = "";
-    const child = spawn(check.command[0], check.command.slice(1), {
+    const [program = "", ...args] = check.command;
+    const child = spawn(program, args, {
       env: checkEnv() as NodeJS.ProcessEnv,
     });
     child.stdout.on("data", (d) => (output += d));

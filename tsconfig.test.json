@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": false
+  },
+  "include": [
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "src/data/testing.ts",
+    "nativewind-env.d.ts",
+    "expo-env.d.ts"
+  ],
+  "exclude": ["node_modules", "factory", ".agents"]
+}

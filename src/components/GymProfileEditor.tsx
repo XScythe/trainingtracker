@@ -20,8 +20,7 @@ function parsePlates(text: string, unit: WeightUnit): PlatePair[] {
   return text
     .split(",")
     .map((part) => part.trim().split(/x/i))
-    .filter(([weight]) => weight)
-    .map(([weight, pairs]) => ({ weightKg: parse(weight, unit), pairs: Math.max(1, Math.floor(Number(pairs) || 1)) }))
+    .flatMap(([weight, pairs]) => (weight ? [{ weightKg: parse(weight, unit), pairs: Math.max(1, Math.floor(Number(pairs) || 1)) }] : []))
     .filter((p) => p.weightKg > 0);
 }
 

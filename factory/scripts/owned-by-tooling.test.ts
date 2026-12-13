@@ -107,18 +107,34 @@ const lintClaims = (): Claims => {
 };
 
 const typecheckClaims = (): Claims => {
-  type Tsconfig = { compilerOptions: { strict?: boolean }; exclude?: string[] };
+  type Options = { strict?: boolean; noUncheckedIndexedAccess?: boolean };
+  type Tsconfig = { compilerOptions?: Options; include?: string[]; exclude?: string[]; extends?: string };
+  /** A project's compiler options, with those of the project it extends by relative path. */
+  const options = (file: string): Options => {
+    const config = json<Tsconfig>(file);
+    const parent = config.extends?.startsWith(".") ? options(path.posix.join(path.posix.dirname(file), config.extends)) : {};
+    return { ...parent, ...config.compilerOptions };
+  };
   const projects = [...read("package.json").matchAll(/bun check --no-script(?: -p ([^\s"]+))?/g)].map((m) => m[1] ?? "tsconfig.json");
-  expect(projects).toEqual(["tsconfig.json", "factory/tsconfig.json"]);
+  expect(projects).toEqual(["tsconfig.json", "tsconfig.test.json", "factory/tsconfig.json"]);
   const configs = projects.map((p) => ({ dir: path.posix.dirname(p), config: json<Tsconfig>(p) }));
+  const [app, tests] = projects.map(options);
   const projectDirs = configs.map((c) => c.dir).filter((d) => d !== ".");
+  // A file one project excludes is still checked when another project includes it.
+  const included = configs.flatMap(({ config }) => config.include ?? []);
+  const covered = (e: string) => included.some((i) => i === e || i.startsWith(`${e}/`));
   const excluded = configs.flatMap(({ dir, config }) =>
     (config.exclude ?? [])
+      .filter((e) => !covered(e))
       .map((e) => path.posix.join(dir, e))
       .filter((e) => e !== "node_modules" && !projectDirs.includes(e))
       .map((e) => `\`${e}/\``),
   );
-  return { owns: configs.every((c) => c.config.compilerOptions.strict) ? ["`strict`"] : [], notOwned: excluded };
+  return merge(
+    { owns: projects.every((p) => options(p).strict === true) ? ["`strict`"] : [], notOwned: excluded },
+    claim(app?.noUncheckedIndexedAccess === true, "`noUncheckedIndexedAccess` for source"),
+    claim(tests?.noUncheckedIndexedAccess === true, "`noUncheckedIndexedAccess` for tests"),
+  );
 };
 
 const knipClaims = async (): Promise<Claims> => {
