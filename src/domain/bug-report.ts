@@ -62,7 +62,7 @@ function redactRoute({ segments, paramNames }: AppStateFacts["route"]): string {
     .filter((segment) => segment !== "index" && !segment.startsWith("("))
     .map((segment) => {
       const dynamic = /^\[(?:\.\.\.)?(.+)\]$/.exec(segment);
-      if (dynamic) inPath.add(dynamic[1]);
+      if (dynamic?.[1] !== undefined) inPath.add(dynamic[1]);
       // The app's own route files are lower-case words; anything else may be a value.
       return !dynamic && /^[a-z+-]+$/.test(segment) ? segment : "<id>";
     });
@@ -167,7 +167,7 @@ const wellFormed = (text: string) => text.replace(/[\uD800-\uDBFF](?![\uDC00-\uD
 function compose(report: BugReport, keepErrors: number, shortened: boolean): Issue {
   const description = report.description.trim();
   const expected = report.expected.trim();
-  const title = cut(description.split("\n")[0].trim(), MAX_TITLE_LENGTH);
+  const title = cut((description.split("\n")[0] ?? "").trim(), MAX_TITLE_LENGTH);
   const body = [
     `## Description\n\n${description}`,
     ...(expected ? [`## Expected\n\n${expected}`] : []),

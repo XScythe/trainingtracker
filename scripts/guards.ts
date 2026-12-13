@@ -34,7 +34,8 @@ if (import.meta.main) {
   }
   let code = 0;
   for (const g of guardCommands(process.argv.includes("--quick"))) {
-    const r = spawnSync(g.command[0], g.command.slice(1), { encoding: "utf8" });
+    const [program = "", ...args] = g.command;
+    const r = spawnSync(program, args, { encoding: "utf8" });
     if (r.error) {
       console.error(`✗ ${g.name}: ${r.error.message}. Run scripts/setup-tools.sh`);
       code = 1;

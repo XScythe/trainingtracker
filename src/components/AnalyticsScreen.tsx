@@ -24,7 +24,7 @@ const dayOf = (week: TrainingWeek) => new Date(week.weekStart).toLocaleDateStrin
 const weekName = (week: TrainingWeek, index: number) => (index === 0 ? "This week" : `Week of ${dayOf(week)}`);
 
 /** A label with its number. A Goal Profile's range or target for it goes in the row's `subtitle`, once Goal Profiles are chosen. */
-function Figure({ testID, label, value, unit }: { testID: string; label: string; value: string; unit?: string }) {
+function Figure({ testID, label, value, unit }: { testID: string; label: string; value: string; unit?: string | undefined }) {
   return (
     <View testID={testID} accessible accessibilityLabel={`${label}: ${unit ? `${value} ${unit}` : value}`}>
       <ListRow title={label} trailing={<NumberDisplay value={value} unit={unit} size="title" />} />
@@ -57,6 +57,7 @@ export function AnalyticsScreen() {
   const { weeks, exercises, muscles } = data;
 
   const week = weeks[weekIndex];
+  if (week === undefined) return <Screen>{null}</Screen>;
   const trained = new Set(week.hardSets.map((m) => m.muscle));
   // Every muscle is listed, so one that got nothing shows as 0 rather than going unnoticed.
   const hardSets = [...week.hardSets, ...muscles.filter((m) => !trained.has(m)).map((muscle) => ({ muscle, sets: 0 }))];
@@ -134,7 +135,7 @@ export function AnalyticsScreen() {
                       key={w.weekStart}
                       testID="exercise-week-volume"
                       label={weekName(w, i)}
-                      value={formatWeight(series.weeklyKg[i], unit)}
+                      value={formatWeight(series.weeklyKg[i] ?? 0, unit)}
                       unit={unit}
                     />
                   ))}
@@ -147,7 +148,7 @@ export function AnalyticsScreen() {
         <Card>
           <SectionHeader title="Cardio minutes per week" />
           {weeks.map((w, i) => {
-            const [minutes, min] = formatDuration(Math.round(w.cardioMinutes * 60)).split(" ");
+            const [minutes = "", min] = formatDuration(Math.round(w.cardioMinutes * 60)).split(" ");
             return <Figure key={w.weekStart} testID="week-cardio" label={weekName(w, i)} value={minutes} unit={min} />;
           })}
         </Card>

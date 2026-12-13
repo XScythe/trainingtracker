@@ -47,9 +47,11 @@ function measuredLines(row: ComparisonRow, unit: WeightUnit): Measured[] {
     show: (value: number) => Shown,
     verdict: Verdict | null,
   ): Measured[] => {
-    const [a, b] = [row.earlier, row.later].map((p) => (p ? value(p) : null));
+    const read = (p: ComparedPerformance | null) => (p ? value(p) : null);
+    const showSide = (side: number | null): Shown => (side === null ? { value: NONE } : show(side));
+    const [a, b] = [read(row.earlier), read(row.later)];
     if (a === null && b === null) return [];
-    const [earlier, later] = [a, b].map((side) => (side === null ? { value: NONE } : show(side)));
+    const [earlier, later] = [showSide(a), showSide(b)];
     return [{ label, earlier, later, verdict: verdict && spoken(earlier) === spoken(later) ? "same" : verdict }];
   };
   return [

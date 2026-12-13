@@ -59,7 +59,11 @@ interface Stack {
 /** Fewer plates; on a tie the heavier plates first, which is the larger count of the first size where the stacks differ. */
 function better(a: Stack, b: Stack): boolean {
   if (a.plates !== b.plates) return a.plates < b.plates;
-  for (let i = 0; i < a.counts.length; i++) if (a.counts[i] !== b.counts[i]) return a.counts[i] > b.counts[i];
+  for (let i = 0; i < a.counts.length; i++) {
+    const mine = a.counts[i] ?? 0;
+    const other = b.counts[i] ?? 0;
+    if (mine !== other) return mine > other;
+  }
   return false;
 }
 
@@ -107,7 +111,10 @@ function enumerateLoads({ barbellKg, plates }: Pick<GymProfileSettings, "barbell
   }
   return distinct.map((stack) => ({
     totalKg: barbellKg + 2 * stack.perSideKg,
-    perSide: stack.counts.flatMap((count, i) => (count > 0 ? [{ weightKg: sizes[i].weightKg, count }] : [])),
+    perSide: stack.counts.flatMap((count, i) => {
+      const size = sizes[i];
+      return count > 0 && size !== undefined ? [{ weightKg: size.weightKg, count }] : [];
+    }),
   }));
 }
 

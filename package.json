@@ -8,7 +8,7 @@
     "start": "expo start",
     "android": "expo start --android",
     "lint": "oxlint --type-aware",
-    "typecheck": "bun check --no-script && bun check --no-script -p factory/tsconfig.json",
+    "typecheck": "bun check --no-script && bun check --no-script -p tsconfig.test.json && bun check --no-script -p factory/tsconfig.json",
     "knip": "knip",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
