@@ -8,8 +8,11 @@ import { useEffect, useMemo } from "react";
 import { Text, View } from "react-native";
 import migrations from "../drizzle/migrations";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { installErrorCapture } from "../src/components/errorLog";
 import { GoalProfileGate } from "../src/components/GoalProfileGate";
 import { GymProfileGate } from "../src/components/GymProfileGate";
+import { ReportableView } from "../src/components/ReportableView";
+import { ReportBugMenu } from "../src/components/ReportBugMenu";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi } from "../src/data/api";
 import { exerciseImages } from "../src/data/exerciseImages";
@@ -17,6 +20,9 @@ import { openAppDatabase } from "../src/data/client";
 import { configureRestNotifications } from "../src/notifications/rest-notification";
 import { colors, fonts, TITLE_SIZE } from "../src/theme";
 import { appFonts } from "../src/theme/fonts";
+
+// Before anything else can fail, so that a bug report can list what did.
+installErrorCapture();
 
 // The splash screen stays up until the first screen can be drawn in its fonts.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -33,6 +39,10 @@ const navigationTheme = {
     notification: colors.danger,
   },
 };
+
+const reportBugMenu = () => <ReportBugMenu />;
+// The report is not reported from itself.
+const reportBugOptions = { title: "Report a bug", headerRight: () => null };
 
 /** @public Consumed by expo-router. */
 export default function RootLayout() {
@@ -53,9 +63,13 @@ export default function RootLayout() {
   if (!ready) return null;
   if (error) {
     return (
-      <View className="flex-1 items-center justify-center bg-bg p-6">
-        <Text className="font-body text-body text-text">Could not update the database: {error.message}</Text>
-      </View>
+      <AppDataProvider api={api}>
+        <ReportableView source={["database-update-failed"]}>
+          <View className="flex-1 items-center justify-center bg-bg p-6">
+            <Text className="font-body text-body text-text">Could not update the database: {error.message}</Text>
+          </View>
+        </ReportableView>
+      </AppDataProvider>
     );
   }
 
@@ -68,7 +82,14 @@ export default function RootLayout() {
         <UnitsGate>
           <GoalProfileGate>
             <GymProfileGate>
-              <Stack screenOptions={{ headerTitleStyle: { fontFamily: fonts.display, fontSize: TITLE_SIZE } }} />
+              <Stack
+                screenOptions={{
+                  headerTitleStyle: { fontFamily: fonts.display, fontSize: TITLE_SIZE },
+                  headerRight: reportBugMenu,
+                }}
+              >
+                <Stack.Screen name="report-bug" options={reportBugOptions} />
+              </Stack>
             </GymProfileGate>
           </GoalProfileGate>
         </UnitsGate>

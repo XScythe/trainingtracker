@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { REST_ADJUSTMENT_SECONDS } from "../domain/rest-timer";
@@ -8,12 +9,17 @@ import { restText } from "./SetPrescriptionForm";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
+import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
-/** The app's settings: units, Goal Profile, Training Experience and the default rest. Each is saved as it is changed. */
+/**
+ * The app's settings: units, Goal Profile, Training Experience, the default rest and importing.
+ * Each setting is saved as it is changed.
+ */
 export function SettingsScreen() {
   const api = useAppData();
+  const router = useRouter();
   const [unit, setUnit] = useState(() => api.getWeightUnit() ?? "kg");
   const [goal, setGoal] = useState(() => api.getGoalProfile());
   const [experience, setExperience] = useState(() => api.getTrainingExperience());
@@ -73,6 +79,9 @@ export function SettingsScreen() {
           <Button label="Subtract 15 seconds" name="from the default rest" onPress={() => change(-REST_ADJUSTMENT_SECONDS)} />
           <Button label="Add 15 seconds" name="to the default rest" onPress={() => change(REST_ADJUSTMENT_SECONDS)} />
         </View>
+      </Card>
+      <Card>
+        <ListRow icon="file-upload-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />
       </Card>
     </Screen>
   );

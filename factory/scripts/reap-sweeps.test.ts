@@ -1,7 +1,7 @@
-// tt-reap v2 sweeps rarely, so no sweep may be taken as done unless it was: the usage-limit scan reaches back to the last
+// tt-reap (v2 on) sweeps rarely, so no sweep may be taken as done unless it was: the usage-limit scan reaches back to the last
 // scan that read everything, and a census that was unavailable, incomplete or left an orphan (too young to judge, or not
 // confirmed stopped) is run again at the next tick, whoever ran it. The real workflows and the real usage-limit.ts and
-// live-implementers.ts run on a synthetic T3 (limit-world.ts); the workflow store is carried between runs as it is.
+// live-implementers.ts and resume-limited.ts run on a synthetic T3 (limit-world.ts); the workflow store is carried between runs as it is.
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readConfig } from "./lib";
 import { type FakeRun, type FakeThread, limitWorld, type LimitWorld, type T3Command } from "./limit-world";
@@ -40,6 +40,7 @@ const respond =
     if (ran.name === crash) return new Error(`${crash} crashed`);
     if (ran.name === "usage-limit.ts") return t3.record(now + delay, ...ran.args).out;
     if (ran.name === "live-implementers.ts") return t3.census(now).out;
+    if (ran.name === "resume-limited.ts") return t3.resume(now).out;
     if (ran.name === "ready-tickets.ts") return "[]";
     return undefined;
   };
@@ -50,7 +51,7 @@ const go = async (name: string, version: number, payload: unknown, world: Parame
   return run;
 };
 const reap = (now: number, tick: Tick = {}) =>
-  go("tt-reap", 2, {}, { journal: { clock: JSON.stringify({ now, serverStart: tick.server ?? SERVER }) }, respond: respond(now, tick) });
+  go("tt-reap", 3, {}, { journal: { clock: JSON.stringify({ now, serverStart: tick.server ?? SERVER }) }, respond: respond(now, tick) });
 const wake = (now: number) =>
   go("tt-wake", 1, { until: now, reason: "usage limit reset", sweep: true }, { journal: { now }, respond: respond(now) });
 const dispatch = (now: number) => {

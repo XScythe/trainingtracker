@@ -2,10 +2,12 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max, sql } from "dr
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { cardioLogProblems, type CardioLogInput } from "../domain/cardio-log";
+import type { SourceRow } from "../domain/import-source";
 import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
 import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { supersetsStayTogether } from "../domain/superset";
+import type { WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
 import { followLoadType, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
@@ -20,6 +22,8 @@ export interface SetLog extends SetLogInput {
   id: string;
   /** Epoch milliseconds. */
   recordedAt: number;
+  /** Where an imported one stood in its export; absent for one recorded in the app. */
+  source?: SourceRow;
 }
 
 /** A cardio Exercise performed in a Session: duration, optional distance in km and intensity. */
@@ -30,6 +34,8 @@ export interface CardioLog extends CardioLogInput {
   exerciseName: string | null;
   /** Epoch milliseconds. */
   recordedAt: number;
+  /** Where an imported one stood in its export; absent for one recorded in the app. */
+  source?: SourceRow;
 }
 
 /** One Exercise performed in a Session, with its Set Logs in the order they were recorded. */
@@ -175,6 +181,8 @@ export interface SessionDependencies {
   }[];
   /** The active Gym Profile's settings; null when there is none. */
   activeGymProfile(): GymProfileSettings | null;
+  /** The unit loads are shown in. */
+  weightUnit(): WeightUnit;
   /** A Workout Template's name and its Exercise Slots in order, with their current Set Prescriptions; throws for an unknown template. */
   workoutTemplate(id: string): {
     name: string;
@@ -210,17 +218,15 @@ const prescriptionOf = ({ sets, measure, min, max: top, rir, restSeconds, loadKg
   loadKg,
 });
 
+/** A stored log's place in the export it was imported from; nothing for one recorded in the app. */
+const sourceOf = ({ sourceOrdinal, sourceSupersetId }: { sourceOrdinal: number | null; sourceSupersetId: string | null }) =>
+  sourceOrdinal === null ? {} : { source: { ordinal: sourceOrdinal, supersetId: sourceSupersetId } };
+
 export function createSessionApi(db: Database, deps: SessionDependencies, now: () => number = () => Date.now()): SessionApi {
-  const toSetLog = ({ id, setType, measure, amount, loadKg, rir, side, recordedAt }: typeof schema.setLogs.$inferSelect): SetLog => ({
-    id,
-    setType,
-    measure,
-    amount,
-    loadKg,
-    rir,
-    side,
-    recordedAt,
-  });
+  const toSetLog = (row: typeof schema.setLogs.$inferSelect): SetLog => {
+    const { id, setType, measure, amount, loadKg, rir, side, recordedAt } = row;
+    return { id, setType, measure, amount, loadKg, rir, side, recordedAt, ...sourceOf(row) };
+  };
   /**
    * The Exercise Slot a Session Exercise can still update, or null: the one place that decides it, for what the swap
    * screen offers and for what a swap writes. The recorded link counts while its slot exists (deleting the slot, its
@@ -285,15 +291,11 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         prescription: e.prescription,
         setLogs: logs.filter((l) => l.sessionExerciseId === e.id).map(toSetLog),
       })),
-      cardioLogs: cardioLogs.map(({ id, exerciseId, durationSeconds, distanceKm, intensity, recordedAt }) => ({
-        id,
-        exerciseId,
-        exerciseName: names.get(exerciseId) ?? null,
-        durationSeconds,
-        distanceKm,
-        intensity,
-        recordedAt,
-      })),
+      cardioLogs: cardioLogs.map((log) => {
+        const { id, exerciseId, durationSeconds, distanceKm, intensity, recordedAt } = log;
+        const exerciseName = names.get(exerciseId) ?? null;
+        return { id, exerciseId, exerciseName, durationSeconds, distanceKm, intensity, recordedAt, ...sourceOf(log) };
+      }),
     };
   };
   const sessionRow = (id: string) => db.select().from(schema.sessions).where(eq(schema.sessions.id, id)).get();
@@ -358,7 +360,8 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
           .filter(isHardSet)
           .map((log) => ({ ...toSetLog(log), loadType: row.loadType })),
       );
-      if (sets.length > 0) return { sessionId, startedAt: sessionRows[0].startedAt, sets };
+      const first = sessionRows[0];
+      if (first !== undefined && sets.length > 0) return { sessionId, startedAt: first.startedAt, sets };
     }
     return null;
   };
@@ -532,12 +535,12 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         throw new RangeError("the Session's active Exercises must each be named exactly once");
       }
       const byId = new Map(active.map((r) => [r.id, r]));
-      if (!supersetsStayTogether(orderedIds.map((id) => byId.get(id)!))) {
+      if (!supersetsStayTogether(orderedIds.flatMap((id) => byId.get(id) ?? []))) {
         throw new RangeError("a Superset's Exercises must stay adjacent");
       }
       // The active Exercises take the active places in the new order; the others stay put.
       let next = 0;
-      const order = rows.map((r) => (r.status === "active" ? orderedIds[next++] : r.id));
+      const order = rows.map((r) => (r.status === "active" ? (orderedIds[next++] ?? r.id) : r.id));
       db.transaction((tx) => {
         for (const [position, id] of order.entries()) {
           tx.update(schema.sessionExercises).set({ position }).where(eq(schema.sessionExercises.id, id)).run();
@@ -598,6 +601,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         prescription: own.prescription,
         previous: previous.sets,
         profile: deps.activeGymProfile() ?? presetSettings("blank"),
+        unit: deps.weightUnit(),
       });
     },
     setRestEndsAt(sessionId, endsAt) {

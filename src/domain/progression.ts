@@ -2,6 +2,7 @@ import type { LoadType } from "./exercise-enrichment";
 import { nextLoadAbove, type AchievableLoads, type GymProfileSettings } from "./gym-profile";
 import type { SetLogInput } from "./set-log";
 import type { SetPrescription } from "./set-prescription";
+import type { WeightUnit } from "./units";
 
 /** The part of a Set Log Double Progression reads. Loads are in kg, amounts in reps, seconds or km. */
 export type PerformedSet = Pick<SetLogInput, "setType" | "amount" | "loadKg" | "rir">;
@@ -22,6 +23,8 @@ export interface ProgressionInput {
   /** The Set Logs of the most recent Session the Exercise was performed in, in any Set Type. */
   previous: readonly PerformedSet[];
   profile: GymProfileSettings;
+  /** The unit the Session shows loads in, which decides whether a heavier load reads as one. */
+  unit: WeightUnit;
 }
 
 /** Seconds a time-held Exercise adds when it progresses. */
@@ -42,7 +45,7 @@ export const isHardSet = (s: Pick<SetLogInput, "setType">) => s.setType !== "war
 function loadKindFor(requiredEquipment: readonly string[]): keyof AchievableLoads | null {
   if (requiredEquipment.includes("cable") || requiredEquipment.includes("kettlebells")) return null;
   const kinds = (["barbell", "dumbbell", "machine"] as const).filter((kind) => requiredEquipment.includes(kind));
-  return kinds.length === 1 ? kinds[0] : null;
+  return (kinds.length === 1 ? kinds[0] : null) ?? null;
 }
 
 /**
@@ -52,8 +55,8 @@ function loadKindFor(requiredEquipment: readonly string[]): keyof AchievableLoad
  * Gym Profile allows and the reps restart at the bottom; otherwise the load stays and the reps aim one
  * above the fewest managed. With RIR recorded, a Hard Set at the top with RIR at or above the target plus 2
  * skips that rep step and takes the load increase, and missing the bottom of the range with RIR 0 aims for
- * the bottom of the range rather than one rep above a miss. When the profile has no heavier load, the load
- * stays and reps continue past the top. Time-held Exercises progress by seconds; bodyweight Exercises by
+ * the bottom of the range rather than one rep above a miss. When the profile has no load that is heavier and
+ * reads heavier, the load stays and reps continue past the top. Time-held Exercises progress by seconds; bodyweight Exercises by
  * reps, then added load; assisted Exercises by reps. Distance Exercises get none. Null when there is no history.
  */
 export function suggestProgression({
@@ -62,6 +65,7 @@ export function suggestProgression({
   prescription,
   previous,
   profile,
+  unit,
 }: ProgressionInput): ProgressionSuggestion | null {
   const hard = previous.filter(isHardSet);
   if (hard.length === 0 || loadType === "distance") return null;
@@ -83,7 +87,7 @@ export function suggestProgression({
   const easyAtTop = targetRir !== null && atLoad.some((s) => s.amount >= max && s.rir !== null && s.rir >= targetRir + EASY_RIR_MARGIN);
   if (allAtTop || easyAtTop) {
     const kind = loadType === "bodyweight" ? "dumbbell" : loadKindFor(requiredEquipment);
-    const heavier = kind === null ? null : nextLoadAbove(profile, loadKg ?? 0, kind);
+    const heavier = kind === null ? null : nextLoadAbove(profile, loadKg ?? 0, kind, unit);
     return heavier === null ? oneMoreRep : { amount: min, loadKg: heavier };
   }
   if (fewest < min && atLoad.some((s) => s.amount < min && s.rir === 0)) return { amount: min, loadKg };

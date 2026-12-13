@@ -45,6 +45,8 @@ describe("GymProfileGate", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Home dumbbells" }));
     expect(screen.getByRole("checkbox", { name: "dumbbell", checked: true })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Save and continue" }));
+    // The optional first Weigh-in comes next (tests/body-weight.test.tsx).
+    await fireEvent.press(screen.getByRole("button", { name: "Skip" }));
     expect(screen.getByText("Home")).toBeTruthy();
     expect(api.getActiveGymProfile()?.name).toBe("Home dumbbells");
   });

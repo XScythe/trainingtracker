@@ -19,5 +19,6 @@ export function nextUp<T extends { id: string }>(templates: readonly T[], perfor
   if (templates.length === 0) return null;
   const positions = new Map(templates.map((t, i) => [t.id, i]));
   const last = performedTemplateIds.find((id) => positions.has(id));
-  return last === undefined ? templates[0] : templates[(positions.get(last)! + 1) % templates.length];
+  const lastPosition = last === undefined ? undefined : positions.get(last);
+  return templates[lastPosition === undefined ? 0 : (lastPosition + 1) % templates.length] ?? null;
 }

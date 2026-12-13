@@ -54,49 +54,72 @@ const guards = (files: Record<string, string>, args: string[] = []) => {
 
 const screen = (classes: string) => `export const A = () => <View className="${classes}" />;\n`;
 
+// Each test here spawns the whole guards suite (several TypeScript scans), which can pass 30 s on a busy host.
+const SUITE_TIMEOUT = 120_000;
+
 describe("bun run guards", () => {
   const modes = [
     { when: "before a push", args: [] },
     { when: "before a commit", args: ["--quick"] },
   ];
 
-  it.each(modes)("fails $when on a raw palette class, naming the file, line and class", ({ args }) => {
-    const { status, output } = guards({ "app/index.tsx": screen("p-4 bg-gray-100") }, args);
-    expect(status).toBe(1);
-    expect(output).toContain("✗ raw-palette failed");
-    expect(output).toContain("✗ app/index.tsx:1 raw color class `bg-gray-100`");
-  });
+  it.each(modes)(
+    "fails $when on a raw palette class, naming the file, line and class",
+    ({ args }) => {
+      const { status, output } = guards({ "app/index.tsx": screen("p-4 bg-gray-100") }, args);
+      expect(status).toBe(1);
+      expect(output).toContain("✗ raw-palette failed");
+      expect(output).toContain("✗ app/index.tsx:1 raw color class `bg-gray-100`");
+    },
+    SUITE_TIMEOUT,
+  );
 
-  it.each(modes)("passes $when the same class in a file on the allowlist", ({ args }) => {
-    const { status, output } = guards(
-      {
-        "app/index.tsx": screen("p-4 bg-gray-100"),
-        [ALLOWLIST]: JSON.stringify([{ path: "app/index.tsx", reason: "not yet restyled" }]),
-      },
-      args,
-    );
-    expect(output).not.toContain("✗");
-    expect(status).toBe(0);
-  });
+  it.each(modes)(
+    "passes $when the same class in a file on the allowlist",
+    ({ args }) => {
+      const { status, output } = guards(
+        {
+          "app/index.tsx": screen("p-4 bg-gray-100"),
+          [ALLOWLIST]: JSON.stringify([{ path: "app/index.tsx", reason: "not yet restyled" }]),
+        },
+        args,
+      );
+      expect(output).not.toContain("✗");
+      expect(status).toBe(0);
+    },
+    SUITE_TIMEOUT,
+  );
 
-  it("fails on an allowlist entry without a reason", () => {
-    const { status, output } = guards({
-      "app/index.tsx": screen("bg-white"),
-      [ALLOWLIST]: JSON.stringify([{ path: "app/index.tsx", reason: " " }]),
-    });
-    expect(status).toBe(1);
-    expect(output).toContain("the entry app/index.tsx needs a reason");
-  });
+  it(
+    "fails on an allowlist entry without a reason",
+    () => {
+      const { status, output } = guards({
+        "app/index.tsx": screen("bg-white"),
+        [ALLOWLIST]: JSON.stringify([{ path: "app/index.tsx", reason: " " }]),
+      });
+      expect(status).toBe(1);
+      expect(output).toContain("the entry app/index.tsx needs a reason");
+    },
+    SUITE_TIMEOUT,
+  );
 
-  it("fails on a NativeWind color utility, in a component", () => {
-    const { status, output } = guards({ "src/components/Toggle.tsx": screen("thumb-blue-700") }, ["--quick"]);
-    expect(status).toBe(1);
-    expect(output).toContain("✗ src/components/Toggle.tsx:1 raw color class `thumb-blue-700`");
-  });
+  it(
+    "fails on a NativeWind color utility, in a component",
+    () => {
+      const { status, output } = guards({ "src/components/Toggle.tsx": screen("thumb-blue-700") }, ["--quick"]);
+      expect(status).toBe(1);
+      expect(output).toContain("✗ src/components/Toggle.tsx:1 raw color class `thumb-blue-700`");
+    },
+    SUITE_TIMEOUT,
+  );
 
-  it("passes the primitives in src/components/ui/", () => {
-    expect(guards({ "src/components/ui/Button.tsx": screen("bg-white") }).status).toBe(0);
-  });
+  it(
+    "passes the primitives in src/components/ui/",
+    () => {
+      expect(guards({ "src/components/ui/Button.tsx": screen("bg-white") }).status).toBe(0);
+    },
+    SUITE_TIMEOUT,
+  );
 });
 
 describe("the raw palette guard", () => {

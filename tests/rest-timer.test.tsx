@@ -573,6 +573,7 @@ describe("subtracting a rest to its end", () => {
     await openSession(api, session.id);
     await recordSet("Curl");
     await recordSet("Bench Press");
+    await fireEvent.press(screen.getByRole("radio", { name: "Log next Curl" }));
     await press("Record set Curl");
     await settle();
     expect(screen.queryByTestId("rest-timer")).toBeNull();
@@ -740,40 +741,44 @@ describe("the notification updates after something goes wrong", () => {
 });
 
 describe("Rest Timer controls on a narrow screen", () => {
-  /** The controls' row: whether its layout classes let a control move to the next line, and what is in it. */
+  /**
+   * The controls' row: whether it is one line of shares of the screen's width, which keeps every control on a narrow
+   * screen without wrapping (live-session.test.tsx reads their bounds), and what is in it.
+   */
   const controls = () => {
     const row = screen.getByTestId("rest-timer-controls");
+    const classes: string[] = row.props.className.split(" ");
+    const buttons = within(row).getAllByRole("button");
     return {
-      wraps: ["flex-row", "flex-wrap"].every((c) => row.props.className.split(" ").includes(c)),
+      oneLine: classes.includes("flex-row") && !classes.includes("flex-wrap"),
+      shares: row.children.length === buttons.length,
       countdownInside: within(row).queryByTestId("rest-timer") !== null,
-      buttons: within(row)
-        .getAllByRole("button")
-        .map((b) => b.props.accessibilityLabel),
+      buttons: buttons.map((b) => b.props.accessibilityLabel),
     };
   };
-  const wrapped = (...buttons: string[]) => ({ wraps: true, countdownInside: false, buttons });
+  const shared = (...buttons: string[]) => ({ oneLine: true, shares: true, countdownInside: false, buttons });
   const running = ["Subtract 15 seconds", "Add 15 seconds", "Skip rest"];
 
-  it("wrap during a prescribed rest, a resumed one and once it is over", async () => {
+  it("share one line during a prescribed rest, a resumed one and once it is over", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     const first = await openSession(api, session.id);
     await recordSet("Bench Press");
-    expect(controls()).toEqual(wrapped(...running));
+    expect(controls()).toEqual(shared(...running));
     await first.unmount();
     await openSession(api, session.id);
-    expect(controls()).toEqual(wrapped(...running));
+    expect(controls()).toEqual(shared(...running));
     await advance(150);
-    expect(controls()).toEqual(wrapped("Skip rest"));
+    expect(controls()).toEqual(shared("Skip rest"));
   });
 
-  it("wrap during a freestyle rest", async () => {
+  it("share one line during a freestyle rest", async () => {
     const { api } = setup();
     const session = api.startSession();
     api.addSessionExercise(session.id, "Curl");
     await openSession(api, session.id);
     await recordSet("Curl");
-    expect(controls()).toEqual(wrapped(...running));
+    expect(controls()).toEqual(shared(...running));
   });
 
   it("wrap for the default rest setting, at large font sizes", async () => {

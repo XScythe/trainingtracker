@@ -59,13 +59,13 @@ const columnSemantics = (sql: string | null): string[] => {
   for (const definition of splitDefinitions(sql)) {
     const match = /^("[^"]+"|`[^`]+`|\[[^\]]+\]|\w+)\s*(.*)$/s.exec(definition);
     if (!match || /^(constraint|primary|unique|check|foreign)\b/i.test(definition)) continue;
-    const rest = match[2].replace(/\([^)]*\)/g, "()").replace(/'[^']*'/g, "''");
+    const rest = (match[2] ?? "").replace(/\([^)]*\)/g, "()").replace(/'[^']*'/g, "''");
     const flags = [
-      ...[...rest.matchAll(/\bcollate\s+("[^"]+"|`[^`]+`|\w+)/gi)].map((m) => `collate=${unquote(m[1])}`),
+      ...[...rest.matchAll(/\bcollate\s+("[^"]+"|`[^`]+`|\w+)/gi)].map((m) => `collate=${unquote(m[1] ?? "")}`),
       ...(/\bunique\b/i.test(rest) ? ["unique"] : []),
       ...(/\bautoincrement\b/i.test(rest) ? ["autoincrement"] : []),
     ];
-    lines.push(`${unquote(match[1])}: ${flags.sort().join(" ")}`);
+    lines.push(`${unquote(match[1] ?? "")}: ${flags.sort().join(" ")}`);
   }
   return lines;
 };
@@ -125,7 +125,7 @@ const runtimeMappingProblems = (drizzleDir: string, entries: { idx: number; tag:
   if (!fs.existsSync(file)) return ["migrations.js is missing"];
   const source = fs.readFileSync(file, "utf8");
   const imports = new Map<string, string>();
-  for (const m of source.matchAll(/import\s+(\w+)\s+from\s+['"]([^'"]+)['"]/g)) imports.set(m[1], m[2]);
+  for (const m of source.matchAll(/import\s+(\w+)\s+from\s+['"]([^'"]+)['"]/g)) imports.set(m[1] ?? "", m[2] ?? "");
   const body = /migrations:\s*\{([^}]*)\}/.exec(source)?.[1] ?? "";
   const mapped = new Map<string, string>();
   for (const part of body.split(",")) {

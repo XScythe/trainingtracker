@@ -4,6 +4,7 @@ import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
 import { useAppData } from "./AppDataProvider";
 import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
+import { ReportableView } from "./ReportableView";
 import { Button } from "./ui/Button";
 import { Screen } from "./ui/Screen";
 
@@ -20,7 +21,7 @@ function Step({
   children: ReactNode;
 }) {
   return (
-    <Screen topInset footer={<Button variant="primary" label="Continue" disabled={onContinue === null} onPress={() => onContinue?.()} />}>
+    <Screen footer={<Button variant="primary" label="Continue" disabled={onContinue === null} onPress={() => onContinue?.()} />}>
       <Text className="text-center font-display text-title text-text">{question}</Text>
       <Text className="text-center font-body text-body text-text-muted">{explanation}</Text>
       {children}
@@ -62,22 +63,26 @@ export function GoalProfileGate({ children }: { children: ReactNode }) {
 
   if (goal === null) {
     return (
-      <GoalProfileStep
-        onDone={(chosen) => {
-          api.setGoalProfile(chosen);
-          setGoal(chosen);
-        }}
-      />
+      <ReportableView source={["first-run", "goal-profile"]}>
+        <GoalProfileStep
+          onDone={(chosen) => {
+            api.setGoalProfile(chosen);
+            setGoal(chosen);
+          }}
+        />
+      </ReportableView>
     );
   }
   if (experience === null) {
     return (
-      <TrainingExperienceStep
-        onDone={(chosen) => {
-          api.setTrainingExperience(chosen);
-          setExperience(chosen);
-        }}
-      />
+      <ReportableView source={["first-run", "training-experience"]}>
+        <TrainingExperienceStep
+          onDone={(chosen) => {
+            api.setTrainingExperience(chosen);
+            setExperience(chosen);
+          }}
+        />
+      </ReportableView>
     );
   }
   return <>{children}</>;

@@ -3,6 +3,8 @@ import type { LoadType } from "./exercise-enrichment";
 import { isHardSet } from "./progression";
 import { measureFor } from "./set-prescription";
 import {
+  comparableSessions,
+  compareSessions,
   hardSetCount,
   sessionReport,
   setVolumeKg,
@@ -397,5 +399,101 @@ describe("Session Report of an Exercise repeated on one side only, or split into
       expect(sessionReport(a, b, null).exercises[0].comparison?.amount?.verdict).toBe("same");
       expect(sessionReport(b, a, null).exercises[0].comparison?.amount?.verdict).toBe("same");
     }
+  });
+});
+
+describe("comparing two Sessions side by side", () => {
+  const monday = (exercises: ReportExercise[]) => session(exercises, { startedAt: 1_000_000 });
+  const friday = (exercises: ReportExercise[]) => session(exercises, { startedAt: 9_000_000 });
+
+  it("puts the earlier Session first whichever is asked for, and calls the later one better, worse or same per measure", () => {
+    const before = monday([exercise("bench", [set({ loadKg: 60, amount: 8 }), set({ loadKg: 60, amount: 8 })])]);
+    const after = friday([
+      exercise("bench", [set({ setType: "warm-up", loadKg: 100 }), set({ loadKg: 62.5, amount: 6 }), set({ loadKg: 62.5, amount: 6 })]),
+    ]);
+    for (const comparison of [compareSessions(before, after, null), compareSessions(after, before, null)]) {
+      expect(comparison.earlier).toBe(before);
+      expect(comparison.later).toBe(after);
+      expect(comparison.rows).toEqual([
+        {
+          exerciseId: "bench",
+          exerciseName: "bench",
+          loadType: "external",
+          earlier: { hardSets: 2, loadKg: 60, amount: 16, volumeKg: 960 },
+          later: { hardSets: 2, loadKg: 62.5, amount: 12, volumeKg: 750 },
+          verdicts: { hardSets: "same", load: "better", amount: "worse", volumeKg: "worse" },
+        },
+      ]);
+    }
+  });
+
+  it("shows an Exercise only one Session performed with no verdict, the later Session's Exercises first", () => {
+    const { rows } = compareSessions(
+      monday([exercise("row", [set()]), exercise("curl", [set({ setType: "warm-up" })])]),
+      friday([exercise("bench", [set()]), exercise("curl", [])]),
+      null,
+    );
+    expect(rows.map((r) => [r.exerciseId, r.earlier?.hardSets ?? null, r.later?.hardSets ?? null, r.verdicts])).toEqual([
+      ["bench", null, 1, null],
+      ["row", 1, null, null],
+    ]);
+  });
+
+  it("sums both sides of a unilateral Exercise and every occurrence of an Exercise", () => {
+    const { rows } = compareSessions(
+      monday([exercise("curl", [set({ loadKg: 12, amount: 10 })])]),
+      friday([exercise("curl", [set({ loadKg: 12, amount: 10 })]), exercise("curl", [set({ loadKg: 12, amount: 9 })])]),
+      null,
+    );
+    expect(rows[0].later).toEqual({ hardSets: 2, loadKg: 12, amount: 19, volumeKg: 228 });
+    expect(rows[0].verdicts?.amount).toBe("better");
+  });
+
+  it("never compares Set Logs from before a Load Type change with those after it: each is a row of its own, as logged", () => {
+    const { rows } = compareSessions(
+      monday([exercise("dips", [set({ loadKg: 50, amount: 10 })])]),
+      friday([exercise("dips", [set({ loadKg: 5, amount: 8 })], { loadType: "bodyweight" })]),
+      null,
+    );
+    expect(rows.map((r) => [r.loadType, r.earlier?.loadKg ?? null, r.later?.loadKg ?? null, r.verdicts])).toEqual([
+      ["bodyweight", null, 5, null],
+      ["external", 50, null, null],
+    ]);
+  });
+
+  it("calls less assistance better, and gives an assisted Exercise volume only when body weight is known", () => {
+    const sessions = [
+      monday([exercise("pull-up", [set({ loadKg: 30, amount: 5 })], { loadType: "assisted" })]),
+      friday([exercise("pull-up", [set({ loadKg: 20, amount: 5 })], { loadType: "assisted" })]),
+    ] as const;
+    expect(compareSessions(...sessions, null).rows[0]).toMatchObject({
+      later: { loadKg: 20, volumeKg: null },
+      verdicts: { load: "better", amount: "same", volumeKg: null },
+    });
+    expect(compareSessions(...sessions, 80).rows[0]).toMatchObject({
+      earlier: { volumeKg: 250 },
+      later: { volumeKg: 300 },
+      verdicts: { volumeKg: "better" },
+    });
+  });
+
+  it("has no load or volume for a distance, and a load for a hold only when one was recorded", () => {
+    const hold = (loadKg: number | null) => exercise("plank", [set({ measure: "seconds", amount: 45, loadKg })], { loadType: "time" });
+    const carry = exercise("carry", [set({ measure: "km", amount: 0.3, loadKg: 40 })], { loadType: "distance" });
+    const { rows } = compareSessions(monday([hold(null), carry]), friday([hold(null), carry]), null);
+    expect(rows.map((r) => r.later)).toEqual([
+      { hardSets: 1, loadKg: null, amount: 45, volumeKg: null },
+      { hardSets: 1, loadKg: null, amount: 0.3, volumeKg: null },
+    ]);
+    expect(rows[0].verdicts).toEqual({ hardSets: "same", load: null, amount: "same", volumeKg: null });
+    const loaded = compareSessions(monday([hold(null)]), friday([hold(10)]), null).rows[0];
+    expect([loaded.earlier?.loadKg, loaded.later?.loadKg, loaded.verdicts?.load]).toEqual([0, 10, "better"]);
+  });
+
+  it("offers the other Sessions of the same Workout Template, and none for a freestyle Session", () => {
+    const of = (id: string, workoutTemplateId: string | null) => ({ id, workoutTemplateId });
+    const all = [of("a", "upper"), of("b", "lower"), of("c", "upper"), of("d", null), of("e", null)];
+    expect(comparableSessions(all[0], all)).toEqual([all[2]]);
+    expect(comparableSessions(all[3], all)).toEqual([]);
   });
 });
