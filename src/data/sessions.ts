@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max, sql } from "dr
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { cardioLogProblems, type CardioLogInput } from "../domain/cardio-log";
+import type { SourceRow } from "../domain/import-source";
 import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
 import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
@@ -20,6 +21,8 @@ export interface SetLog extends SetLogInput {
   id: string;
   /** Epoch milliseconds. */
   recordedAt: number;
+  /** Where an imported one stood in its export; absent for one recorded in the app. */
+  source?: SourceRow;
 }
 
 /** A cardio Exercise performed in a Session: duration, optional distance in km and intensity. */
@@ -30,6 +33,8 @@ export interface CardioLog extends CardioLogInput {
   exerciseName: string | null;
   /** Epoch milliseconds. */
   recordedAt: number;
+  /** Where an imported one stood in its export; absent for one recorded in the app. */
+  source?: SourceRow;
 }
 
 /** One Exercise performed in a Session, with its Set Logs in the order they were recorded. */
@@ -210,17 +215,15 @@ const prescriptionOf = ({ sets, measure, min, max: top, rir, restSeconds, loadKg
   loadKg,
 });
 
+/** A stored log's place in the export it was imported from; nothing for one recorded in the app. */
+const sourceOf = ({ sourceOrdinal, sourceSupersetId }: { sourceOrdinal: number | null; sourceSupersetId: string | null }) =>
+  sourceOrdinal === null ? {} : { source: { ordinal: sourceOrdinal, supersetId: sourceSupersetId } };
+
 export function createSessionApi(db: Database, deps: SessionDependencies, now: () => number = () => Date.now()): SessionApi {
-  const toSetLog = ({ id, setType, measure, amount, loadKg, rir, side, recordedAt }: typeof schema.setLogs.$inferSelect): SetLog => ({
-    id,
-    setType,
-    measure,
-    amount,
-    loadKg,
-    rir,
-    side,
-    recordedAt,
-  });
+  const toSetLog = (row: typeof schema.setLogs.$inferSelect): SetLog => {
+    const { id, setType, measure, amount, loadKg, rir, side, recordedAt } = row;
+    return { id, setType, measure, amount, loadKg, rir, side, recordedAt, ...sourceOf(row) };
+  };
   /**
    * The Exercise Slot a Session Exercise can still update, or null: the one place that decides it, for what the swap
    * screen offers and for what a swap writes. The recorded link counts while its slot exists (deleting the slot, its
@@ -285,15 +288,11 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         prescription: e.prescription,
         setLogs: logs.filter((l) => l.sessionExerciseId === e.id).map(toSetLog),
       })),
-      cardioLogs: cardioLogs.map(({ id, exerciseId, durationSeconds, distanceKm, intensity, recordedAt }) => ({
-        id,
-        exerciseId,
-        exerciseName: names.get(exerciseId) ?? null,
-        durationSeconds,
-        distanceKm,
-        intensity,
-        recordedAt,
-      })),
+      cardioLogs: cardioLogs.map((log) => {
+        const { id, exerciseId, durationSeconds, distanceKm, intensity, recordedAt } = log;
+        const exerciseName = names.get(exerciseId) ?? null;
+        return { id, exerciseId, exerciseName, durationSeconds, distanceKm, intensity, recordedAt, ...sourceOf(log) };
+      }),
     };
   };
   const sessionRow = (id: string) => db.select().from(schema.sessions).where(eq(schema.sessions.id, id)).get();

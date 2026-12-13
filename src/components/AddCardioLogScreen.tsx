@@ -1,31 +1,21 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { cardioLogProblems, INTENSITIES, type Intensity } from "../domain/cardio-log";
 import { displayToKm, distanceUnitFor } from "../domain/units";
-import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
-import { Choice } from "./Choice";
+import { Button } from "./ui/Button";
+import { Chip } from "./ui/Chip";
+import { EmptyState } from "./ui/EmptyState";
+import { NumberDisplay } from "./ui/NumberDisplay";
+import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
+import { TextField } from "./ui/TextField";
 
 /** How many matching cardio Exercises are listed at once; searching narrows them. */
 const MAX_LISTED = 12;
 
 const INTENSITY_LABEL: Record<Intensity, string> = { easy: "Easy", moderate: "Moderate", vigorous: "Vigorous" };
-
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
-  return (
-    <View className="mr-4 mt-2 w-36">
-      <Text className="text-sm text-gray-600">{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        className="border-b border-gray-300 py-1 text-base"
-      />
-    </View>
-  );
-}
 
 /**
  * Adds a Cardio Log to a Session, a Workout Template's or freestyle: a cardio Exercise, a duration in minutes,
@@ -53,48 +43,45 @@ export function AddCardioLogScreen({ sessionId }: { sessionId: string }) {
   const shownProblems = minutes.trim() === "" ? problems.filter((p) => !p.startsWith("duration")) : problems;
 
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-lg font-bold">Add cardio</Text>
-        <Action label="Cancel" onPress={() => router.back()} />
-      </View>
-      <TextInput
-        accessibilityLabel="Search cardio exercises"
-        placeholder="Search cardio exercises"
-        value={search}
-        onChangeText={setSearch}
-        autoCorrect={false}
-        className="mt-2 rounded-lg border border-gray-400 px-3 py-2"
-      />
-      <View className="mt-2 flex-row flex-wrap">
+    <Screen
+      footer={
+        <Button
+          variant="primary"
+          size="large"
+          label="Add Cardio Log"
+          disabled={exerciseId === null || problems.length > 0}
+          onPress={() => {
+            api.addCardioLog(sessionId, { ...entry, exerciseId: exerciseId! });
+            router.back();
+          }}
+        />
+      }
+    >
+      <SectionHeader variant="title" title="Add cardio" action={<Button label="Cancel" onPress={() => router.back()} />} />
+      <TextField label="Search cardio exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
+      <View className="flex-row flex-wrap gap-2">
         {listed.map((e) => (
-          <Choice key={e.id} label={e.name} checked={exerciseId === e.id} onPress={() => setExerciseId(e.id)} />
+          <Chip key={e.id} label={e.name} selected={exerciseId === e.id} onPress={() => setExerciseId(e.id)} />
         ))}
       </View>
-      {listed.length === 0 && <Text className="py-2 text-gray-600">No cardio exercises match.</Text>}
-      {cardio.length > listed.length && <Text className="text-sm text-gray-600">Search to narrow {cardio.length} cardio exercises.</Text>}
-      <View className="flex-row flex-wrap">
-        <Field label="Duration (min)" value={minutes} onChange={setMinutes} />
-        <Field label={`Distance (${distanceUnit})`} value={distance} onChange={setDistance} />
+      {listed.length === 0 && <EmptyState title="No cardio exercises match." />}
+      {cardio.length > listed.length && (
+        <Text className="font-body text-caption text-text-muted">Search to narrow {cardio.length} cardio exercises.</Text>
+      )}
+      <View className="flex-row gap-2">
+        <NumberDisplay size="title" label="Duration (min)" value={minutes} onChangeText={setMinutes} />
+        <NumberDisplay size="title" label={`Distance (${distanceUnit})`} value={distance} onChangeText={setDistance} />
       </View>
-      <View className="mt-2 flex-row flex-wrap">
+      <View className="flex-row flex-wrap gap-2">
         {INTENSITIES.map((i) => (
-          <Choice key={i} label={INTENSITY_LABEL[i]} checked={intensity === i} onPress={() => setIntensity(i)} />
+          <Chip key={i} label={INTENSITY_LABEL[i]} selected={intensity === i} onPress={() => setIntensity(i)} />
         ))}
       </View>
       {shownProblems.map((problem) => (
-        <Text key={problem} className="mt-1 text-red-700">
+        <Text key={problem} className="font-body text-caption text-danger">
           {problem.replace(/ km$/, ` ${distanceUnit}`)}
         </Text>
       ))}
-      <Action
-        label="Add Cardio Log"
-        disabled={exerciseId === null || problems.length > 0}
-        onPress={() => {
-          api.addCardioLog(sessionId, { ...entry, exerciseId: exerciseId! });
-          router.back();
-        }}
-      />
-    </ScrollView>
+    </Screen>
   );
 }
