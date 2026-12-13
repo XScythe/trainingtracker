@@ -1,7 +1,7 @@
 // A synthetic T3 for tests of the factory's sweeps: a `t3` on PATH that lists and shows threads and workflow runs and
 // keeps the workflow store, and a state database holding each message's stored time (the columns usage-limit.ts reads).
-// The real usage-limit.ts and live-implementers.ts run against it, each as its own process, at whatever clock the test
-// gives it. No thread has a worktree, so a census here never signals a process.
+// The real usage-limit.ts, live-implementers.ts and resume-limited.ts run against it, each as its own process, at
+// whatever clock the test gives it. A `gh` on PATH answers a pull request's state. No thread has a worktree, so a census here never signals a process.
 import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 const SCRIPT = join(import.meta.dir, "usage-limit.ts");
 const CENSUS = join(import.meta.dir, "live-implementers.ts");
+const RESUME = join(import.meta.dir, "resume-limited.ts");
 export const NOTICE = "You've hit your 5-hour limit · resets 1:50pm (Europe/Berlin)";
 const RATE_LIMIT = "Claude API rate limit reached. Try again later.";
 
@@ -40,9 +41,13 @@ export type FakeRun = {
   status: string;
   /** What `workflow show` prints; "fail" makes it fail. Defaults to a run that names no thread. */
   show?: string;
+  /** Why the run stands where it does, as `workflow list` prints it. */
+  detail?: string;
+  subject?: { url: string };
 };
 /** The `t3` commands a test can break. */
-export type T3Command = "thread list" | "thread show" | "workflow list" | "workflow show" | "workflow store set";
+export type T3Command =
+  "thread list" | "thread show" | "workflow list" | "workflow show" | "workflow store list" | "workflow store set" | "workflow resume";
 
 export const threadId = (id: string) => `workflow:${id.repeat(64)}`;
 const runId = (id: string, ordinal: number) => `run:${id}:${ordinal}`;
@@ -63,6 +68,7 @@ case "$1 $2 $3" in
   "thread show "*) cat "$d/show-$3.json" ;;
   "workflow list "*) cat "$d/runs.json" ;;
   "workflow show "*) cat "$d/run-$3.json" ;;
+  "workflow resume "*) echo "$3" >> "$d/resumed" ;;
   "workflow store list") cat "$d/store.json" ;;
   "workflow store set") echo "$5" >> "$d/sets"; printf '[{"key":"%s","value":%s}]' "$4" "$5" > "$d/store.json" ;;
   *) echo "unexpected t3 $*" >&2; exit 2 ;;
@@ -70,6 +76,21 @@ esac
 `,
     { mode: 0o755 },
   );
+  // `gh pr view <url> --json state,number --jq …` prints "<state> <number>", open unless the test says otherwise. As the
+  // real `gh` does, it reads the number from any `http(s)://<host>/<owner>/<repo>/pull/<n>` URL with any suffix, and
+  // takes anything else for a branch name no pull request has.
+  writeFileSync(
+    join(dir, "gh"),
+    `#!/bin/sh
+d='${dir}'
+if [ -e "$d/broken-gh $1 $2" ]; then echo "gh $1 $2: broken" >&2; exit 1; fi
+n=$(printf '%s' "$3" | sed -nE 's#^https?://[^/?#]+/[^/?#]+/[^/?#]+/pull/0*([0-9]+)([^0-9].*)?$#\\1#p')
+if [ -z "$n" ]; then echo "no pull requests found for branch $3" >&2; exit 1; fi
+echo "$(cat "$d/pr-$n" 2>/dev/null || echo OPEN) $n"
+`,
+    { mode: 0o755 },
+  );
+  writeFileSync(join(dir, "resumed"), "");
   writeFileSync(join(dir, "list.json"), "[]");
   writeFileSync(join(dir, "runs.json"), "[]");
   writeFileSync(join(dir, "store.json"), "[]");
@@ -162,10 +183,10 @@ esac
       }
     },
     /** Makes a `t3` command fail until it is mended. `what` may name one thread or run: "thread show <id>". */
-    breaks(what: T3Command | `${T3Command} ${string}`): void {
+    breaks(what: T3Command | `${T3Command} ${string}` | "gh pr view"): void {
       writeFileSync(join(dir, `broken-${what}`), "");
     },
-    mends(what: T3Command | `${T3Command} ${string}`): void {
+    mends(what: T3Command | `${T3Command} ${string}` | "gh pr view"): void {
       rmSync(join(dir, `broken-${what}`), { force: true });
     },
     /** Takes T3's database away, as a version that moved or renamed it would. */
@@ -174,6 +195,18 @@ esac
     },
     findDatabase(): void {
       renameSync(`${database}.gone`, database);
+    },
+    /** What `gh pr view` says about pull request `number`. */
+    pullRequest(number: number, state: "OPEN" | "MERGED" | "CLOSED"): void {
+      writeFileSync(join(dir, `pr-${number}`), `${state}\n`);
+    },
+    /** Every run `t3 workflow resume` was asked for, in order. */
+    resumed(): string[] {
+      return readFileSync(join(dir, "resumed"), "utf8").split("\n").filter(Boolean);
+    },
+    /** Runs resume-limited.ts while the clock reads `now`. */
+    resume(now: number): { out: string; err: string } {
+      return run(now, RESUME, []);
     },
     /** Runs live-implementers.ts while the clock reads `now`. */
     census(now: number): { out: string; err: string } {
