@@ -18,3 +18,13 @@ export function effectiveLoadKg(loadType: LoadType, loadKg: number | null, bodyW
       return loadKg;
   }
 }
+
+/**
+ * The effective load to show beside a set of an Exercise that moves the body weight, with the load as entered: null for
+ * another Load Type, without a body weight, or for a load that cannot be recorded.
+ */
+export function bodyWeightLoadKg(loadType: LoadType, loadKg: number | null, bodyWeightKg: number | null): number | null {
+  if (loadType !== "bodyweight" && loadType !== "assisted") return null;
+  if (loadKg !== null && !(loadKg >= 0 && Number.isFinite(loadKg))) return null;
+  return effectiveLoadKg(loadType, loadKg, bodyWeightKg);
+}

@@ -1,0 +1,96 @@
+import { useState, type ReactNode } from "react";
+import type { WeighIn } from "../data/weigh-ins";
+import { dateText, timeOnDate, weighInProblems, type WeighInInput } from "../domain/trend-weight";
+import { enteredLoadKg, formatWeight, kgToDisplay } from "../domain/units";
+import { useAppData } from "./AppDataProvider";
+import { Button } from "./ui/Button";
+import { NumberField } from "./ui/NumberField";
+import { Screen } from "./ui/Screen";
+import { TextField } from "./ui/TextField";
+
+/** No body weighs more; the field's upper bound. */
+const MAX_BODY_WEIGHT_KG = 1000;
+
+// Outside the component: the clock is read when the user acts, which render purity rules cannot tell from render.
+const currentTime = () => Date.now();
+
+/** The Weigh-in as entered, judged at the time `now`; null while it cannot be saved. `kept` is the stored time of a date left as it was. */
+function weighInFrom(weightKg: number | null, date: string, kept: number | null, now: number): WeighInInput | null {
+  const recordedAt = kept ?? timeOnDate(date, now);
+  if (weightKg === null || recordedAt === null) return null;
+  const input = { weightKg, recordedAt };
+  return weighInProblems(input, now).length === 0 ? input : null;
+}
+
+/**
+ * A screen to enter one Weigh-in: its weight in the user's unit and its date, today unless changed. `initial` is the Weigh-in
+ * being edited, or null for a new one. `intro` goes above the fields, `children` below them and `actions` above saving.
+ */
+export function WeighInForm({
+  initial,
+  onSave,
+  autoFocus = false,
+  topInset = false,
+  intro,
+  actions,
+  children,
+}: {
+  initial: WeighIn | null;
+  onSave: (input: WeighInInput) => void;
+  autoFocus?: boolean;
+  topInset?: boolean;
+  intro?: ReactNode;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
+  const unit = useAppData().getWeightUnit() ?? "kg";
+  const [weight, setWeight] = useState(() => (initial ? Number(formatWeight(initial.weightKg, unit)) : null));
+  // The time the date is judged against while rendering: when the screen opened, or when the date was last typed.
+  const [now, setNow] = useState(() => currentTime());
+  const [startDate] = useState(() => dateText(initial?.recordedAt ?? now));
+  const [date, setDate] = useState(startDate);
+
+  // A weight or a date left as it was keeps what is stored: neither the display unit nor the day alone would say it exactly.
+  const weightKg = weight === null ? null : enteredLoadKg(String(weight), unit, initial?.weightKg ?? null);
+  const kept = initial && date === startDate ? initial.recordedAt : null;
+  const dateReadable = kept !== null || timeOnDate(date, now) !== null;
+  const save = () => {
+    // Judged again now: a new Weigh-in dated today is recorded at the time it is saved.
+    const input = weighInFrom(weightKg, date, kept, currentTime());
+    if (input) onSave(input);
+  };
+
+  return (
+    <Screen
+      topInset={topInset}
+      footer={
+        <>
+          {actions}
+          <Button variant="primary" label="Save Weigh-in" disabled={weighInFrom(weightKg, date, kept, now) === null} onPress={save} />
+        </>
+      }
+    >
+      {intro}
+      <NumberField
+        label={`Weight (${unit})`}
+        value={weight}
+        onChange={setWeight}
+        min={0}
+        max={Math.floor(kgToDisplay(MAX_BODY_WEIGHT_KG, unit))}
+        step={0.1}
+        autoFocus={autoFocus}
+        onSubmit={save}
+      />
+      <TextField
+        label="Date (year-month-day)"
+        value={date}
+        onChangeText={(text) => {
+          setDate(text);
+          setNow(currentTime());
+        }}
+        error={dateReadable ? undefined : `Enter a date up to today as year-month-day, e.g. ${dateText(now)}.`}
+      />
+      {children}
+    </Screen>
+  );
+}

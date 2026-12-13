@@ -22,6 +22,8 @@ import {
 } from "../domain/rest-timer";
 import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
 import { distanceUnitFor, formatWeight, type WeightUnit } from "../domain/units";
+import { bodyWeightLoadKg } from "../domain/effective-load";
+import type { LoadType } from "../domain/exercise-enrichment";
 import { helperTarget } from "../domain/helper-target";
 import { platesApply } from "../domain/plates";
 import { warmUpSets } from "../domain/warm-up";
@@ -67,6 +69,32 @@ function suggestedDraft(suggestion: { amount: number; loadKg: number | null } | 
     load: suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit),
     amount: suggestedAmountText(suggestion, measure, unit),
   };
+}
+
+/**
+ * What a bodyweight or assisted set effectively moves, under the load as entered; nothing for another Load Type or without a
+ * Weigh-in. Shown only: a Set Log keeps what was entered.
+ */
+function EffectiveLoad({
+  testID,
+  loadType,
+  loadKg,
+  bodyWeightKg,
+  unit,
+}: {
+  testID: "effective-load" | "entry-effective-load";
+  loadType: LoadType;
+  loadKg: number | null;
+  bodyWeightKg: number | null;
+  unit: WeightUnit;
+}) {
+  const effectiveKg = bodyWeightLoadKg(loadType, loadKg, bodyWeightKg);
+  if (effectiveKg === null) return null;
+  return (
+    <Text testID={testID} className="font-body text-caption text-text-muted">
+      {`Effective load: ${formatWeight(effectiveKg, unit)} ${unit}`}
+    </Text>
+  );
 }
 
 /**
@@ -168,6 +196,7 @@ function SessionExerciseCard({
   details,
   profile,
   unit,
+  bodyWeightKg,
   showRest,
   choice,
   draft,
@@ -182,6 +211,8 @@ function SessionExerciseCard({
   /** The active Gym Profile; null when none is active. */
   profile: GymProfile | null;
   unit: WeightUnit;
+  /** The body weight on the Session's day; null before the first Weigh-in. */
+  bodyWeightKg: number | null;
   showRest: boolean;
   /** Whether this is the Exercise the next set is logged on; null when the button is on it and there is no other. */
   choice: { current: boolean } | null;
@@ -206,7 +237,7 @@ function SessionExerciseCard({
   // beneath, so it appears again, and derives again, after any such edit.
   const [previous] = useState<PreviousPerformance | null>(() => api.getPreviousPerformance(exercise.id));
   const [suggestion] = useState(() => api.getProgressionSuggestion(exercise.id));
-  const { draft: shown, problems } = nextSet(exercise, suggestion, draft, unit);
+  const { draft: shown, entry, problems } = nextSet(exercise, suggestion, draft, unit);
   // Every change writes the whole entry, so a field the user left alone keeps the value it shows, pre-filled or not.
   // Only a change takes the log-set button: pressing what is already chosen does not.
   const edit = (next: Partial<SetDraft>) => {
@@ -252,6 +283,7 @@ function SessionExerciseCard({
           <Text testID="set-log" className="font-strong text-body text-text">
             {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
           </Text>
+          <EffectiveLoad testID="effective-load" loadType={exercise.loadType} loadKg={log.loadKg} bodyWeightKg={bodyWeightKg} unit={unit} />
           {isHardSet(log) && <Targets previous={previousAt(hardIndex(i))} suggested={suggested} unit={unit} />}
         </View>
       ))}
@@ -269,6 +301,13 @@ function SessionExerciseCard({
         draft={shown}
         problems={problems}
         onChange={edit}
+      />
+      <EffectiveLoad
+        testID="entry-effective-load"
+        loadType={exercise.loadType}
+        loadKg={entry.loadKg}
+        bodyWeightKg={bodyWeightKg}
+        unit={unit}
       />
       <View className="flex-row flex-wrap gap-2">
         {details && <Button label="Demo" name={name} onPress={() => setDemoOpen(true)} />}
@@ -306,7 +345,15 @@ function SessionExerciseCard({
 }
 
 /** An Exercise skipped or swapped away: kept in the Session with the sets already recorded on it. */
-function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
+function NotPerformedExercise({
+  exercise,
+  unit,
+  bodyWeightKg,
+}: {
+  exercise: SessionExercise;
+  unit: WeightUnit;
+  bodyWeightKg: number | null;
+}) {
   return (
     <Card>
       <Text className="font-body text-caption text-text-muted">
@@ -316,9 +363,12 @@ function NotPerformedExercise({ exercise, unit }: { exercise: SessionExercise; u
         {nameOf(exercise)}
       </Text>
       {exercise.setLogs.map((log, i) => (
-        <Text key={log.id} testID="not-performed-set-log" className="font-body text-body text-text">
-          {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
-        </Text>
+        <View key={log.id} className="flex-row flex-wrap items-baseline gap-x-3">
+          <Text testID="not-performed-set-log" className="font-body text-body text-text">
+            {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+          </Text>
+          <EffectiveLoad testID="effective-load" loadType={exercise.loadType} loadKg={log.loadKg} bodyWeightKg={bodyWeightKg} unit={unit} />
+        </View>
       ))}
     </Card>
   );
@@ -446,8 +496,16 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   }, [timer.status, api, sessionId]);
   // Each Exercise's next-set entry, by Session Exercise, so it outlives the card being drawn somewhere else.
   const [drafts, setDrafts] = useState<Record<string, SetDraft>>({});
-  // The Exercise picker is its own screen; coming back from it shows the Exercise it added.
-  useFocusEffect(useCallback(() => setSession(api.getSession(sessionId)!), [api, sessionId]));
+  // Bodyweight and assisted sets are measured with the body weight of the Session's day, as in its Session Report.
+  const [bodyWeightKg, setBodyWeightKg] = useState(() => api.getBodyWeightKg(session.startedAt));
+  // The Exercise picker is its own screen; coming back from it shows the Exercise it added. A Weigh-in recorded meanwhile counts.
+  useFocusEffect(
+    useCallback(() => {
+      const current = api.getSession(sessionId)!;
+      setSession(current);
+      setBodyWeightKg(api.getBodyWeightKg(current.startedAt));
+    }, [api, sessionId]),
+  );
 
   const profile = api.getActiveGymProfile();
   const unfinished = session.endedAt === null;
@@ -495,6 +553,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         details={api.getExercise(exercise.exerciseId)}
         profile={profile}
         unit={unit}
+        bodyWeightKg={bodyWeightKg}
         showRest={restAppliesAfter(active, exercise.id)}
         choice={active.length > 1 || !expected ? { current: exercise.id === current?.id } : null}
         draft={drafts[exercise.id]}
@@ -578,7 +637,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         ),
       )}
       {notPerformed.map((e) => (
-        <NotPerformedExercise key={e.id} exercise={e} unit={unit} />
+        <NotPerformedExercise key={e.id} exercise={e} unit={unit} bodyWeightKg={bodyWeightKg} />
       ))}
       {session.cardioLogs.map((log) => (
         <Card key={log.id}>

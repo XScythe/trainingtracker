@@ -5,7 +5,7 @@ import type { SessionExercise, SetLog } from "../data/sessions";
 import { comparableSessions } from "../domain/session-report";
 import { useAppData } from "./AppDataProvider";
 import { SaveSetLogButton, SetLogForm, setLogText, type SetDraft, type SetLogEdit } from "./SetLogForm";
-import { cardioLogText, formatDuration, formatSessionDate } from "./sessionFormat";
+import { cardioLogText, formatDuration, formatDate } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
@@ -62,7 +62,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
       <View>
         <SectionHeader variant="title" title={session.title} />
         <Text className="font-body text-caption text-text-muted">
-          {formatSessionDate(session.startedAt)}
+          {formatDate(session.startedAt)}
           {session.endedAt !== null && ` · ${formatDuration(session.endedAt - session.startedAt)}`}
         </Text>
       </View>

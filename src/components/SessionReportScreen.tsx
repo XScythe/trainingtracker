@@ -6,7 +6,7 @@ import { measureFor } from "../domain/set-prescription";
 import { formatWeight, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
-import { formatDuration, formatSessionDate } from "./sessionFormat";
+import { formatDuration, formatDate } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { NumberDisplay } from "./ui/NumberDisplay";
@@ -46,8 +46,8 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const session = api.getSession(sessionId)!;
-  // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
-  const report = sessionReport(session, api.getPreviousSession(sessionId), null);
+  // Bodyweight and assisted volume use the body weight of the Session's day; before the first Weigh-in it is unknown.
+  const report = sessionReport(session, api.getPreviousSession(sessionId), api.getBodyWeightKg(session.startedAt));
 
   return (
     <Screen
@@ -57,7 +57,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
     >
       <View>
         <SectionHeader variant="title" title={session.title} />
-        <Text className="font-body text-caption text-text-muted">{formatSessionDate(session.startedAt)}</Text>
+        <Text className="font-body text-caption text-text-muted">{formatDate(session.startedAt)}</Text>
       </View>
       <Card>
         <View className="flex-row flex-wrap justify-around gap-4">

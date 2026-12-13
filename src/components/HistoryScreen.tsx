@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { hardSetCount } from "../domain/session-report";
 import { useAppData } from "./AppDataProvider";
-import { formatSessionDate } from "./sessionFormat";
+import { formatDate } from "./sessionFormat";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
@@ -19,7 +19,7 @@ export function HistoryScreen() {
     <Screen>
       {sessions.length === 0 && <EmptyState icon="history" title="No Sessions yet." />}
       {sessions.map((session) => {
-        const date = formatSessionDate(session.startedAt);
+        const date = formatDate(session.startedAt);
         const hardSets = session.exercises.reduce((n, e) => n + hardSetCount(e.setLogs), 0);
         return (
           <Card key={session.id}>

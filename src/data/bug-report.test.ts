@@ -196,6 +196,7 @@ const TEXT_COLUMNS: Record<string, "the user's" | "the app's"> = {
   "set_logs.set_type": "the app's",
   "set_logs.side": "the app's",
   "settings.weight_unit": "the app's",
+  "weigh_ins.id": "the app's",
   "workout_templates.id": "the app's",
   "workout_templates.name": "the user's",
   "workout_templates.program_id": "the app's",
