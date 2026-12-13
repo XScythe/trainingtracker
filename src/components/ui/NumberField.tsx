@@ -36,14 +36,14 @@ export function NumberField({
   integer = false,
 }: {
   label: string;
-  name?: string;
+  name?: string | undefined;
   value: number | null;
   onChange: (value: number | null) => void;
   min: number;
   max: number;
   step?: number;
   /** Whole numbers only, e.g. reps. */
-  integer?: boolean;
+  integer?: boolean | undefined;
 }) {
   // The typed text and the value it stood for: stale once the value changes any other way.
   const [draft, setDraft] = useState<{ text: string; value: number | null }>();

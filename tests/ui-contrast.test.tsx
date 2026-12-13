@@ -52,10 +52,12 @@ const STATES: Record<string, [string, ReactElement][]> = {
   ]),
   NumberDisplay: (["display", "title"] as const)
     .flatMap((size) =>
-      BOTH.map((highlight): [string, ReactElement] => [
-        `${size}, highlight ${highlight}`,
-        <NumberDisplay key="d" size={size} highlight={highlight} label="Load" value="100" unit="kg" />,
-      ]),
+      BOTH.flatMap((highlight) =>
+        ["Load", undefined].map((label): [string, ReactElement] => [
+          `${size}, highlight ${highlight}, label ${label}`,
+          <NumberDisplay key="d" size={size} highlight={highlight} label={label} value="100" unit="kg" />,
+        ]),
+      ),
     )
     .concat(
       (["display", "title"] as const).map((size): [string, ReactElement] => [
@@ -89,8 +91,8 @@ describe.each(Object.entries(STATES))("text of %s", (_, states) => {
 
 it("has the states of every primitive that draws text", () => {
   const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(".tsx", ""));
-  // Screen and Card hold what they are given and Icon is not text.
-  expect(files.sort()).toEqual([...Object.keys(STATES), "Screen", "Card", "Icon"].sort());
+  // Screen and Card hold what they are given, Icon is not text, and HeaderMenu's only text is its Buttons'.
+  expect(files.sort()).toEqual([...Object.keys(STATES), "Screen", "Card", "Icon", "HeaderMenu"].sort());
 });
 
 describe("the check on rendered text", () => {

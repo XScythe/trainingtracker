@@ -6,6 +6,7 @@ import { describePlateLoad, plateCalculator, type PlateLoad } from "../domain/pl
 import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
 import type { WarmUpSet } from "../domain/warm-up";
 import { ExerciseImageLoop } from "./ExerciseImageLoop";
+import { ReportableView } from "./ReportableView";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
@@ -74,32 +75,34 @@ export function WarmUpPanel({
 export function DemoSheet({ exercise, visible, onClose }: { exercise: Exercise; visible: boolean; onClose: () => void }) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <Screen topInset footer={<Button size="large" label="Close demo" name={exercise.name} onPress={onClose} />}>
-        <SectionHeader variant="title" title={exercise.name} />
-        <ExerciseImageLoop exerciseId={exercise.id} />
-        {exercise.notes ? (
+      <ReportableView source={["sessions", "[id]", "demo"]}>
+        <Screen topInset footer={<Button size="large" label="Close demo" name={exercise.name} onPress={onClose} />}>
+          <SectionHeader variant="title" title={exercise.name} />
+          <ExerciseImageLoop exerciseId={exercise.id} />
+          {exercise.notes ? (
+            <Card>
+              <SectionHeader title="Notes" />
+              <Text className="font-body text-body text-text">{exercise.notes}</Text>
+            </Card>
+          ) : null}
           <Card>
-            <SectionHeader title="Notes" />
-            <Text className="font-body text-body text-text">{exercise.notes}</Text>
+            <SectionHeader title="Cues" />
+            {exercise.cues.map((cue, i) => (
+              <Text key={i} className="font-body text-body text-text">
+                • {cue}
+              </Text>
+            ))}
           </Card>
-        ) : null}
-        <Card>
-          <SectionHeader title="Cues" />
-          {exercise.cues.map((cue, i) => (
-            <Text key={i} className="font-body text-body text-text">
-              • {cue}
-            </Text>
-          ))}
-        </Card>
-        <Card>
-          <SectionHeader title="Instructions" />
-          {exercise.instructions.map((step, i) => (
-            <Text key={i} className="font-body text-body text-text">
-              {i + 1}. {step}
-            </Text>
-          ))}
-        </Card>
-      </Screen>
+          <Card>
+            <SectionHeader title="Instructions" />
+            {exercise.instructions.map((step, i) => (
+              <Text key={i} className="font-body text-body text-text">
+                {i + 1}. {step}
+              </Text>
+            ))}
+          </Card>
+        </Screen>
+      </ReportableView>
     </Modal>
   );
 }

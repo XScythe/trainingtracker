@@ -1,6 +1,6 @@
 # Style guide
 
-The look of TrainingTracker: dark, bold, athletic. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors.
+The look of TrainingTracker: dark, bold, athletic. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors and react-native controls a primitive replaces.
 
 ## Theme
 
@@ -81,7 +81,7 @@ A light haptic impact (`expo-haptics`) on primary actions and on whatever logs s
 
 ## Icons
 
-One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it.
+One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it. The one exception is `HeaderMenu`'s ⋮, Android's own sign for more actions.
 
 ## Primitives
 
@@ -126,12 +126,13 @@ An action with a visible label. `variant="primary"` (the default is `secondary`)
 
 ### NumberDisplay
 
-A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for load and reps in a live Session, `size="title"` for summaries; `highlight` paints it `accent` for a Personal Record or progress. With `onChangeText` the number is typed straight into, as a set's load and reps are; `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
+A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for load and reps in a live Session, `size="title"` for summaries; `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it. With `onChangeText` the number is typed straight into, as a set's load and reps are; `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
 
 ```tsx
 // Do
 <NumberDisplay label="Load" value="100" unit="kg" />
 <NumberDisplay label="Reps" name={exercise.name} value={reps} onChangeText={setReps} />
+<ListRow title="This week" trailing={<NumberDisplay value="750" unit="kg" size="title" />} />
 
 // Don't: highlight an ordinary number, or set a number in body text.
 <NumberDisplay label="Load" value="100" highlight />
@@ -224,6 +225,18 @@ What a list or screen shows when it has nothing: what is missing and, when there
 <Text className="font-body text-text-muted">Nothing here.</Text>
 ```
 
+### HeaderMenu
+
+The navigation header's ⋮ menu, for actions that belong to no one screen's content, such as reporting a bug. The root layout gives it to every screen as `headerRight`; each item is a secondary Button.
+
+```tsx
+// Do: one menu, from the root layout.
+<HeaderMenu items={[{ label: "Report a bug", onPress: report }]} />
+
+// Don't: a screen's own actions in the header; they belong on the screen.
+<HeaderMenu items={[{ label: "Record set", onPress: record }]} />
+```
+
 ## Screens not yet restyled
 
-Screens built before this guide still use raw palette classes. They are listed in `src/theme/raw-palette-allowlist.json`, and the temporary block at the end of `global.css` draws their classes in token colors so they work on the dark theme. A restyle removes its files from the allowlist; the ticket that empties it deletes the `global.css` block. Never add a file to the allowlist or a class to that block.
+Screens built before this guide still use raw palette classes or their own controls. They are listed in `src/theme/raw-palette-allowlist.json` and `src/theme/ui-primitives-allowlist.json`, and the temporary block at the end of `global.css` draws their classes in token colors so they work on the dark theme. A restyle removes its files from both allowlists; the ticket that empties it deletes the `global.css` block. Never add a file to the allowlist or a class to that block.

@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { SessionExercise, SetLog } from "../data/sessions";
+import { comparableSessions } from "../domain/session-report";
 import { useAppData } from "./AppDataProvider";
 import { SaveSetLogButton, SetLogForm, setLogText, type SetDraft, type SetLogEdit } from "./SetLogForm";
 import { cardioLogText, formatDuration, formatSessionDate } from "./sessionFormat";
@@ -21,6 +22,8 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
+  // Which other Sessions exist cannot change from here, so history is read once.
+  const [comparable] = useState(() => comparableSessions(session, api.listSessions()).length > 0);
   // The Set Log being edited and what has been typed into it, held here as its fields and its Save are drawn apart.
   const [editing, setEditing] = useState<{ id: string; typed: Partial<SetDraft> } | null>(null);
   // Deleting a Session removes its logs for good, so it asks first.
@@ -64,6 +67,14 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
         </Text>
       </View>
       <Button label="Session Report" onPress={() => router.push({ pathname: "/sessions/[id]/report", params: { id: sessionId } })} />
+      {comparable && (
+        <Button
+          label="Compare"
+          name={session.title}
+          icon="compare-horizontal"
+          onPress={() => router.push({ pathname: "/history/compare/[id]", params: { id: sessionId } })}
+        />
+      )}
       {session.exercises.map((exercise) => {
         const name = nameOf(exercise);
         return (

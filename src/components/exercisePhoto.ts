@@ -5,7 +5,9 @@ import { launchImageLibraryAsync } from "expo-image-picker";
 export async function pickExercisePhoto(): Promise<string | null> {
   const result = await launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, quality: 0.7 });
   if (result.canceled) return null;
-  const source = new File(result.assets[0].uri);
+  const [asset] = result.assets;
+  if (asset === undefined) return null;
+  const source = new File(asset.uri);
   const folder = new Directory(Paths.document, "exercise-photos");
   folder.create({ intermediates: true, idempotent: true });
   const copy = new File(folder, `${Date.now()}-${source.name}`);

@@ -100,7 +100,7 @@ export interface SessionApi {
    * Starts a Session from a Workout Template (copying its Exercise Slots) or freestyle without one,
    * optionally making `gymProfileId` the active Gym Profile first. Only one Session can be unfinished.
    */
-  startSession(options?: { workoutTemplateId?: string | null; gymProfileId?: number }): Session;
+  startSession(options?: { workoutTemplateId?: string | null; gymProfileId?: number | undefined }): Session;
   getSession(id: string): Session | null;
   /** The Session started but not yet finished, to resume; null when there is none. */
   getUnfinishedSession(): Session | null;
@@ -358,7 +358,8 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
           .filter(isHardSet)
           .map((log) => ({ ...toSetLog(log), loadType: row.loadType })),
       );
-      if (sets.length > 0) return { sessionId, startedAt: sessionRows[0].startedAt, sets };
+      const first = sessionRows[0];
+      if (first !== undefined && sets.length > 0) return { sessionId, startedAt: first.startedAt, sets };
     }
     return null;
   };
@@ -530,12 +531,12 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         throw new RangeError("the Session's active Exercises must each be named exactly once");
       }
       const byId = new Map(active.map((r) => [r.id, r]));
-      if (!supersetsStayTogether(orderedIds.map((id) => byId.get(id)!))) {
+      if (!supersetsStayTogether(orderedIds.flatMap((id) => byId.get(id) ?? []))) {
         throw new RangeError("a Superset's Exercises must stay adjacent");
       }
       // The active Exercises take the active places in the new order; the others stay put.
       let next = 0;
-      const order = rows.map((r) => (r.status === "active" ? orderedIds[next++] : r.id));
+      const order = rows.map((r) => (r.status === "active" ? (orderedIds[next++] ?? r.id) : r.id));
       db.transaction((tx) => {
         for (const [position, id] of order.entries()) {
           tx.update(schema.sessionExercises).set({ position }).where(eq(schema.sessionExercises.id, id)).run();

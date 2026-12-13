@@ -105,7 +105,7 @@ function LogSet({
 }: {
   exercise: SessionExercise;
   unit: WeightUnit;
-  draft?: SetDraft;
+  draft?: SetDraft | undefined;
   onDraft: (changes: Partial<SetDraft>) => void;
   onRecord: (entry: SetLogEntry) => void;
 }) {
@@ -186,7 +186,7 @@ function SessionExerciseCard({
   /** Whether this is the Exercise the next set is logged on; null when the button is on it and there is no other. */
   choice: { current: boolean } | null;
   /** The entry as typed so far; absent until the user types, when it starts from the suggestion. */
-  draft?: SetDraft;
+  draft?: SetDraft | undefined;
   onDraft: (changes: Partial<SetDraft>) => void;
   /** The user chose this Exercise or changed the entry of its next set. */
   onUse: () => void;
@@ -480,6 +480,11 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     if (next !== timer) changeTimer(next);
   };
 
+  const moveSuperset = (slotId: string, by: -1 | 1) => {
+    const order = moveBlock(active, slotId, by);
+    if (order !== null) reorder(order);
+  };
+
   const card = (exercise: SessionExercise) => {
     // In a Superset, Move up and Move down reorder within it; a single Exercise moves past whole blocks.
     const inSuperset = slotBlocks(active).some((b) => b.kind === "superset" && b.slots.some((e) => e.id === exercise.id));
@@ -559,13 +564,13 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
                   label="Move Superset up"
                   name={block.slots.map(nameOf).join(" + ")}
                   disabled={moveBlock(active, block.slots[0].id, -1) === null}
-                  onPress={() => reorder(moveBlock(active, block.slots[0].id, -1)!)}
+                  onPress={() => moveSuperset(block.slots[0].id, -1)}
                 />
                 <Button
                   label="Move Superset down"
                   name={block.slots.map(nameOf).join(" + ")}
                   disabled={moveBlock(active, block.slots[0].id, 1) === null}
-                  onPress={() => reorder(moveBlock(active, block.slots[0].id, 1)!)}
+                  onPress={() => moveSuperset(block.slots[0].id, 1)}
                 />
               </View>
             )}
