@@ -35,14 +35,14 @@ export function NumberField({
   integer = false,
 }: {
   label: string;
-  name?: string;
+  name?: string | undefined;
   value: string;
   onChange: (text: string) => void;
   min: number;
   max: number;
   step?: number;
   /** Whole numbers only, e.g. reps. */
-  integer?: boolean;
+  integer?: boolean | undefined;
 }) {
   const blank = value.trim() === "";
   const number = typedNumber(value);

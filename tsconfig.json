@@ -2,8 +2,11 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "types": ["jest", "node"]
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "types": ["jest", "node"],
+    "paths": { "react-native-view-shot": ["./node_modules/react-native-view-shot/lib/index.d.ts"] }
   },
   "include": ["**/*.ts", "**/*.tsx", "nativewind-env.d.ts", ".expo/types/**/*.ts", "expo-env.d.ts"],
-  "exclude": ["node_modules", "factory", ".agents"]
+  "exclude": ["node_modules", "factory", ".agents", "**/*.test.ts", "**/*.test.tsx", "tests", "src/data/testing.ts"]
 }

@@ -21,7 +21,10 @@ export function ProgramEditor({ program }: { program: Program }) {
   const refresh = () => setTemplates(api.listWorkoutTemplates(program.id));
   const move = (index: number, by: -1 | 1) => {
     const ids = templates.map((t) => t.id);
-    [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
+    const [moved, neighbour] = [ids[index], ids[index + by]];
+    if (moved === undefined || neighbour === undefined) return;
+    ids[index] = neighbour;
+    ids[index + by] = moved;
     api.reorderWorkoutTemplates(program.id, ids);
     refresh();
   };

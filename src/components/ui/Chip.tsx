@@ -15,8 +15,8 @@ export function Chip({
   onPress,
 }: {
   label: string;
-  name?: string;
-  accessibilityLabel?: string;
+  name?: string | undefined;
+  accessibilityLabel?: string | undefined;
   role?: "radio" | "checkbox";
   selected: boolean;
   disabled?: boolean;

@@ -8,9 +8,9 @@ export interface LibraryExercise {
 }
 
 export interface LibraryFilter {
-  search?: string;
-  muscle?: string;
-  equipment?: string;
+  search?: string | undefined;
+  muscle?: string | undefined;
+  equipment?: string | undefined;
 }
 
 export function filterExercises<T extends LibraryExercise>(exercises: readonly T[], filter: LibraryFilter): T[] {

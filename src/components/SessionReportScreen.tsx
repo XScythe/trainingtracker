@@ -12,7 +12,12 @@ import { formatDuration, formatSessionDate } from "./sessionFormat";
 const kg = (value: number, unit: WeightUnit) => `${formatWeight(value, unit)} ${unit}`;
 
 const AMOUNT_NAME = { reps: "Reps", seconds: "Seconds", km: "km" } as const;
-const LOAD_NAME: Partial<Record<LoadType, string>> = { external: "Load", bodyweight: "Added load", assisted: "Assistance", time: "Load" };
+export const LOAD_NAME: Partial<Record<LoadType, string>> = {
+  external: "Load",
+  bodyweight: "Added load",
+  assisted: "Assistance",
+  time: "Load",
+};
 /** The row's Exercise, with its Load Type when the same Exercise has another row to tell it from. */
 function rowTitle(row: ExerciseReport, rows: readonly ExerciseReport[]): string {
   const name = row.exerciseName ?? row.exerciseId;

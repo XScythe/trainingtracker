@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { WEIGHT_UNITS, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
+import { ReportableView } from "./ReportableView";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { Screen } from "./ui/Screen";
@@ -26,11 +27,13 @@ export function UnitsGate({ children }: { children: ReactNode }) {
 
   if (unit) return <>{children}</>;
   return (
-    <UnitsStep
-      onChoose={(chosen) => {
-        api.setWeightUnit(chosen);
-        setUnit(chosen);
-      }}
-    />
+    <ReportableView source={["first-run", "units"]}>
+      <UnitsStep
+        onChoose={(chosen) => {
+          api.setWeightUnit(chosen);
+          setUnit(chosen);
+        }}
+      />
+    </ReportableView>
   );
 }
