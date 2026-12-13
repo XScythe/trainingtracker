@@ -174,7 +174,7 @@ One item of a list: title, optional subtitle, icon and trailing content. With `o
 // Do
 <ListRow icon="dumbbell" title="Back Squat" subtitle="Barbell · Quadriceps" onPress={open} />
 
-// Do: one of several, confirmed by the screen's primary action.
+// Do: one of several to choose between.
 <ListRow title="Hammer Curls" subtitle="99% match · Biceps" selected={chosen === id} onPress={() => choose(id)} />
 
 // Don't: a small "Open" link inside a row that does nothing itself.
