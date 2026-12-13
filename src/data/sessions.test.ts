@@ -376,6 +376,18 @@ describe("previous performance and Progression Suggestions", () => {
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toEqual([]);
   });
 
+  it("reads the loads in the user's weight unit: 22.46 kg reads 49.5 lb, short of 22.5 kg, and 22.5 kg, which is no increase", () => {
+    for (const [unit, loadKg] of [
+      ["lb", 22.5],
+      ["kg", 25],
+    ] as const) {
+      const { api, upper } = setup();
+      api.setWeightUnit(unit);
+      perform(api, upper.id, 1, [{ amount: 15, loadKg: 22.46 }]);
+      expect(api.getProgressionSuggestion(startAt(api, upper.id, 3).id)).toEqual({ amount: 6, loadKg });
+    }
+  });
+
   it("changes when a past Session is edited", () => {
     const { api, upper, db } = setup();
     perform(api, upper.id, 1, [{ amount: 10, loadKg: 60 }]);

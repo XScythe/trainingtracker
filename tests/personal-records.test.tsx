@@ -145,7 +145,7 @@ describe("the Session Report's new Personal Records", () => {
     const tie = perform(api, "Bench_Press", [[60, 8]]);
     for (const id of [first, tie]) {
       const view = await openAt(api, `/sessions/${id}/report`);
-      expect(screen.getByTestId("report-hard-sets")).toHaveTextContent("Hard Sets: 1");
+      expect(screen.getByTestId("report-hard-sets")).toHaveAccessibleName("Hard Sets 1");
       expect(screen.queryByText("Personal Records")).toBeNull();
       await view.unmount();
     }

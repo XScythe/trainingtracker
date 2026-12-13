@@ -1,0 +1,311 @@
+// A spent Claude usage limit pauses a run (its agent's two attempts both refused) until someone resumes it; tt-reap v3
+// does, once the limit has reset. On 2026-12-13 five reviews paused on 2026-12-09 were still waiting. The real workflow
+// and the real resume-limited.ts and usage-limit.ts run on a synthetic T3 (limit-world.ts).
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { type FakeRun, type FakeThread, limitWorld, type LimitWorld, type T3Command, threadId } from "./limit-world";
+import { type Call, runWorkflow, script, scriptCalls, triggeredVersions, type World } from "./workflow-harness";
+
+setDefaultTimeout(120_000); // the scripts run as their own processes
+
+const MINUTE = 60_000;
+const STRUCK = Date.parse("2026-12-09T01:46:00Z");
+const RESET = Date.parse("2026-12-13T03:00:00Z"); // 4am in Berlin
+const AFTER = RESET + MINUTE;
+const WEEKLY = "You've hit your weekly limit · resets Dec 13, 4am (Europe/Berlin)";
+const CUT_SHORT = "rework-1: the agent's turn was cut short: failed";
+const pr = (number: number) => `https://github.com/XScythe/trainingtracker/pull/${number}`;
+
+let t3: LimitWorld;
+beforeEach(() => {
+  t3 = limitWorld();
+});
+afterEach(() => t3.dispose());
+
+/** What `workflow show` prints of a run whose last agent step ran on thread `id`. */
+const steps = (id: string, status = "failed") =>
+  JSON.stringify({
+    steps: [
+      { name: "review-1", kind: "agent", status: "completed", threadId: threadId("z") },
+      { name: "rework-1", kind: "agent", status, threadId: threadId(id) },
+    ],
+  });
+/** A review of pull request `number`, paused when its rework on thread `id` was refused. */
+const paused = (id: string, number: number, over: Partial<FakeRun> = {}): FakeRun => ({
+  runId: `run-${id}`,
+  workflow: "tt-review",
+  status: "paused",
+  detail: CUT_SHORT,
+  subject: { url: pr(number) },
+  show: steps(id),
+  ...over,
+});
+const refused = (id: string, over: Partial<FakeThread> = {}) =>
+  t3.thread({ id, at: STRUCK, title: "tt-review: rework-1", text: WEEKLY, ...over });
+const resumedAt = (now: number) => {
+  const { out } = t3.resume(now);
+  return (JSON.parse(out) as { resumed: string[] }).resumed;
+};
+
+describe("resume-limited", () => {
+  test("resumes every run the limit paused, once it has reset", () => {
+    refused("a");
+    refused("b", { title: "tt-rereview: rework-1" });
+    t3.runs([paused("a", 135), paused("b", 132, { workflow: "tt-rereview" })]);
+    expect(resumedAt(AFTER)).toEqual(["run-a", "run-b"]);
+    expect(t3.resumed()).toEqual(["run-a", "run-b"]);
+  });
+
+  test("waits for the reset", () => {
+    refused("a");
+    t3.runs([paused("a", 135)]);
+    expect(resumedAt(RESET - MINUTE)).toEqual([]);
+    expect(t3.resumed()).toEqual([]);
+  });
+
+  const left: [string, () => FakeRun[]][] = [
+    ["whose agent failed for another reason", () => (refused("a", { error: "boom", text: "tests red" }), [paused("a", 135)])],
+    ["whose agent only quoted the notice", () => (refused("a", { text: `The log said: ${WEEKLY}` }), [paused("a", 135)])],
+    [
+      "paused on a step that is not an agent's turn",
+      () => (refused("a"), [paused("a", 135, { detail: "do-merge-2: Could not merge the pull request" })]),
+    ],
+    [
+      "whose agent could not be started, its step still naming the earlier thread",
+      () => (refused("a"), [paused("a", 135, { detail: "rework-1: the agent could not be started: no space" })]),
+    ],
+    ["with no failed agent step", () => (refused("a"), [paused("a", 135, { show: steps("a", "completed") })])],
+    ["that is not the factory's", () => (refused("a"), [paused("a", 135, { workflow: "my-review" })])],
+    ["of a merged pull request", () => (refused("a"), t3.pullRequest(135, "MERGED"), [paused("a", 135)])],
+    ["of a closed pull request", () => (refused("a"), t3.pullRequest(135, "CLOSED"), [paused("a", 135)])],
+    [
+      "whose pull request another run is already working on",
+      () => (refused("a"), [paused("a", 135), { runId: "r2", workflow: "tt-rereview", status: "waiting", subject: { url: pr(135) } }]),
+    ],
+  ];
+  test.each(left)("leaves a run %s", (_what, runs) => {
+    t3.runs(runs());
+    expect(resumedAt(AFTER)).toEqual([]);
+  });
+
+  test("resumes one of two paused runs on the same pull request, the newest", () => {
+    refused("a");
+    refused("b");
+    t3.runs([paused("b", 135), paused("a", 135)]); // `workflow list` is newest first
+    expect(resumedAt(AFTER)).toEqual(["run-b"]);
+  });
+
+  test.each(["workflow list", "workflow show", "thread show", "workflow resume", "gh pr view"] as const)(
+    "a failing `%s` resumes nothing and does not fail the sweep",
+    (command) => {
+      refused("a");
+      t3.runs([paused("a", 135)]);
+      t3.breaks(command);
+      expect(resumedAt(AFTER)).toEqual([]);
+      t3.mends(command);
+      expect(resumedAt(AFTER)).toEqual(["run-a"]);
+    },
+  );
+});
+
+/**
+ * The spellings of one pull request's URL a run's subject can hold: `tt-rereview` keeps whatever URL it was started
+ * with. Each names the pull request for `gh` (checked against GitHub on 2026-12-13).
+ */
+const ALIASES: [string, (number: number) => string][] = [
+  ["as GitHub prints it", (n) => pr(n)],
+  ["in lower case", (n) => pr(n).toLowerCase()],
+  ["with the owner and repository in upper case", (n) => `https://github.com/XSCYTHE/TRAININGTRACKER/pull/${n}`],
+  ["with a trailing slash", (n) => `${pr(n)}/`],
+  ["with a query", (n) => `${pr(n)}?notification_referrer_id=1`],
+  ["with a fragment", (n) => `${pr(n)}#issuecomment-1`],
+  ["of its files tab", (n) => `${pr(n)}/files`],
+  ["of its commits tab", (n) => `${pr(n)}/commits`],
+  ["of its checks tab", (n) => `${pr(n)}/checks`],
+  ["of one commit, with a query", (n) => `${pr(n)}/commits/241d42d?diff=split`],
+  ["over http", (n) => pr(n).replace("https:", "http:")],
+  ["on www", (n) => pr(n).replace("github.com", "www.github.com")],
+  ["with a leading zero", (n) => `https://github.com/XScythe/trainingtracker/pull/0${n}`],
+  ["with the port", (n) => pr(n).replace("github.com", "github.com:443")],
+  ["with a percent-encoded owner", (n) => pr(n).replace("XScythe", "XScyth%65")],
+  ["with a user", (n) => pr(n).replace("//", "//bot@")],
+  ["with another pull request in its query", (n) => `${pr(n)}?back=/pull/1`],
+  ["of its diff", (n) => `${pr(n)}.diff`],
+];
+/** Every alias at once, each on a pull request of its own, so one call of the script judges them all. */
+const perAlias = <T>(make: (alias: (number: number) => string, number: number) => T) =>
+  ALIASES.map(([, alias], at) => make(alias, 200 + at));
+const onPr = (number: number, url: string, over: Partial<FakeRun> = {}) =>
+  paused("a", number, { runId: `run-${number}`, subject: { url }, ...over });
+const peer = (status: string, number: number, url: string): FakeRun => ({
+  runId: `peer-${number}`,
+  workflow: "tt-rereview",
+  status,
+  subject: { url },
+});
+
+describe("resume-limited, one pull request under any URL", () => {
+  beforeEach(() => void refused("a"));
+
+  test("resumes a run under every alias of an open pull request", () => {
+    t3.runs(perAlias((alias, n) => onPr(n, alias(n))));
+    expect(resumedAt(AFTER)).toEqual(perAlias((_alias, n) => `run-${n}`));
+  });
+
+  test.each(["MERGED", "CLOSED"] as const)("leaves a run under every alias of a %s pull request", (state) => {
+    perAlias((_alias, n) => t3.pullRequest(n, state));
+    t3.runs(perAlias((alias, n) => onPr(n, alias(n))));
+    expect(resumedAt(AFTER)).toEqual([]);
+  });
+
+  test.each(["running", "waiting"])("leaves a run while a %s run holds its pull request under another alias", (status) => {
+    t3.runs(perAlias((alias, n) => [onPr(n, pr(n)), peer(status, n, alias(n))]).flat());
+    expect(resumedAt(AFTER)).toEqual([]);
+    t3.runs(perAlias((alias, n) => [onPr(n, alias(n)), peer(status, n, pr(n))]).flat());
+    expect(resumedAt(AFTER)).toEqual([]);
+  });
+
+  test("resumes one of two paused runs on one pull request, whichever of them carries the alias", () => {
+    const newest = perAlias((_alias, n) => `run-${n}`);
+    const older = (n: number, url: string) => onPr(n, url, { runId: `older-${n}` });
+    t3.runs(perAlias((alias, n) => [onPr(n, pr(n)), older(n, alias(n))]).flat());
+    expect(resumedAt(AFTER)).toEqual(newest);
+    t3.runs(perAlias((alias, n) => [onPr(n, alias(n)), older(n, pr(n))]).flat());
+    expect(resumedAt(AFTER)).toEqual(newest);
+  });
+
+  // `gh` takes these for branch names, but the workflow reads the number from them, so a run under one may be at work.
+  test.each([
+    ["a doubled slash", "https://github.com/XScythe/trainingtracker//pull/135"],
+    ["no scheme", "github.com/XScythe/trainingtracker/pull/135"],
+  ])("leaves a run while another holds its pull request under a URL with %s", (_what, url) => {
+    t3.runs([paused("a", 135), peer("running", 135, url)]);
+    expect(resumedAt(AFTER)).toEqual([]);
+  });
+
+  test("does not take a longer pull request number for this one", () => {
+    t3.runs([paused("a", 135), peer("running", 1350, pr(1350)), peer("waiting", 13, `${pr(13)}/files`)]);
+    expect(resumedAt(AFTER)).toEqual(["run-a"]);
+  });
+
+  const unverified: [string, Partial<FakeRun>][] = [
+    ["a triage run, on its issue", { workflow: "tt-triage", subject: { url: "https://github.com/XScythe/trainingtracker/issues/135" } }],
+    ["a nightly run, on no subject", { workflow: "tt-nightly", subject: undefined }],
+    ["an empty subject", { subject: { url: "" } }],
+    ["the repository", { subject: { url: "https://github.com/XScythe/trainingtracker" } }],
+    ["a bare number", { subject: { url: "135" } }],
+    [
+      "an issue link that only mentions a pull request",
+      { subject: { url: "https://github.com/XScythe/trainingtracker/issues/5#/pull/135" } },
+    ],
+    ["a URL without its scheme", { subject: { url: "github.com/XScythe/trainingtracker/pull/135" } }],
+  ];
+  test.each(unverified)("leaves %s paused: no verified pull request", (_what, over) => {
+    t3.runs([paused("a", 135, over)]);
+    expect(resumedAt(AFTER)).toEqual([]);
+  });
+});
+
+describe("tt-reap v3", () => {
+  const answers = (call: Call) => {
+    const ran = script(call);
+    if (ran?.name === "live-implementers.ts") return JSON.stringify({ reaped: [], settled: true });
+    if (ran?.name === "usage-limit.ts") return JSON.stringify({ until: null, settled: true });
+    if (ran?.name === "resume-limited.ts") return t3.resume(AFTER).out;
+    return undefined;
+  };
+  const sweep = (store: World["store"] = {}) => {
+    refused("a");
+    t3.runs([paused("a", 135)]);
+    const clock = JSON.stringify({ now: AFTER, serverStart: AFTER - 60 * MINUTE });
+    return runWorkflow("tt-reap", 3, {}, { journal: { clock }, store, respond: answers });
+  };
+
+  test("is the reap that ticks", async () => {
+    expect(await triggeredVersions("tt-reap")).toEqual([3]);
+  });
+
+  test("a sweep resumes the run and stays on the page", async () => {
+    const run = await sweep();
+    expect(t3.resumed()).toEqual(["run-a"]);
+    expect(run.skipped).toBeUndefined();
+    expect(run.result).toMatchObject({ reaped: 0, resumed: ["run-a"] });
+  });
+
+  test.each([
+    ["the factory is paused", { "tt/paused": true }],
+    // A weekly limit still in force would refuse a run whose 5-hour limit has reset.
+    ["a later limit is in force", { "tt/limited-until": Date.now() + 60 * MINUTE }],
+  ])("resumes nothing while %s", async (_why, store) => {
+    const run = await sweep(store);
+    expect(scriptCalls(run.calls, "resume-limited.ts")).toEqual([]);
+    expect(run.skipped).toContain("nothing to stop");
+  });
+
+  // The stored limit is what an earlier sweep managed to save; the scan is what this one read. Either one holds.
+  const unsaved: [string, T3Command[], World["store"]][] = [
+    ["could not be saved", ["workflow store set"], {}],
+    ["could not be saved over an expired one", ["workflow store set"], { "tt/limited-until": AFTER - MINUTE }],
+    ["could neither be compared nor saved", ["workflow store list", "workflow store set"], {}],
+    ["was saved where this run does not see it", [], {}],
+  ];
+  test.each(unsaved)("resumes nothing when the limit this sweep found %s", async (_why, broken, store) => {
+    refused("a");
+    t3.runs([paused("a", 135)]);
+    // A second agent has just been refused: a new limit, in force until 1:50pm.
+    t3.thread({ id: "c", at: AFTER - MINUTE, title: "tt-review: review-1" });
+    for (const command of broken) t3.breaks(command);
+    const clock = JSON.stringify({ now: AFTER, serverStart: AFTER - 60 * MINUTE });
+    const run = await runWorkflow(
+      "tt-reap",
+      3,
+      {},
+      {
+        journal: { clock },
+        store,
+        respond: (call) => {
+          const ran = script(call);
+          return ran?.name === "usage-limit.ts" ? t3.record(AFTER, ...ran.args).out : answers(call);
+        },
+      },
+    );
+    // It did find one: it asked to be woken at the reset.
+    expect(run.starts.filter((start) => start.key?.startsWith("limit-reset/"))).toHaveLength(1);
+    expect(scriptCalls(run.calls, "resume-limited.ts")).toEqual([]);
+    expect(t3.resumed()).toEqual([]);
+  });
+
+  test("holds an unsaved weekly limit at every tick until it resets, then resumes", async () => {
+    refused("a");
+    refused("c", {
+      at: AFTER - MINUTE,
+      title: "tt-review: review-1",
+      text: "You've hit your weekly limit · resets Dec 20, 4am (Europe/Berlin)",
+    });
+    t3.runs([paused("a", 135)]);
+    t3.breaks("workflow store set");
+    let store: World["store"] = {};
+    const tick = async (now: number) => {
+      const run = await runWorkflow(
+        "tt-reap",
+        3,
+        {},
+        {
+          journal: { clock: JSON.stringify({ now, serverStart: AFTER - 60 * MINUTE }) },
+          store,
+          respond: (call) => {
+            const ran = script(call);
+            if (ran?.name === "usage-limit.ts") return t3.record(now, ...ran.args).out;
+            return ran?.name === "resume-limited.ts" ? t3.resume(now).out : answers(call);
+          },
+        },
+      );
+      store = { ...store, ...run.stored };
+      return run;
+    };
+    // The scan stays unsettled while it cannot save, so each tick sweeps again and finds the same limit.
+    for (const later of [0, 2, 60]) await tick(AFTER + later * MINUTE);
+    expect(t3.resumed()).toEqual([]);
+    await tick(Date.parse("2026-12-20T03:01:00Z"));
+    expect(t3.resumed()).toEqual(["run-a"]);
+  });
+});
