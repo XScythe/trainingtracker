@@ -1,0 +1,32 @@
+appId: app.trainingtracker
+---
+# Finish a Session, then open Analytics from Home: this week's Hard Sets per muscle count it, a primary muscle
+# in full and a secondary muscle by half.
+- runFlow: subflows/start.yaml
+- runFlow: subflows/perform-session.yaml
+- scrollUntilVisible:
+    element: "Finish Session"
+- tapOn: "Finish Session"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Analytics"
+- tapOn: "Analytics"
+- extendedWaitUntil:
+    visible: "Hard Sets · This week"
+    timeout: 15000
+# Two working sets of the bench press: chest is its primary muscle, shoulders and triceps are secondary.
+- scrollUntilVisible:
+    element: "chest: 2"
+- assertVisible: "chest: 2"
+- scrollUntilVisible:
+    element: "triceps: 1"
+- assertVisible: "triceps: 1"
+- takeScreenshot: analytics-hard-sets

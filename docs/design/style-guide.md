@@ -81,7 +81,7 @@ A light haptic impact (`expo-haptics`) on primary actions, such as logging a set
 
 ## Icons
 
-One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it.
+One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it. The one exception is `HeaderMenu`'s ⋮, Android's own sign for more actions.
 
 ## Primitives
 
@@ -126,11 +126,12 @@ An action with a visible label. `variant="primary"` (the default is `secondary`)
 
 ### NumberDisplay
 
-A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for load and reps in a live Session, `size="title"` for summaries; `highlight` paints it `accent` for a Personal Record or progress.
+A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for load and reps in a live Session, `size="title"` for summaries; `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it.
 
 ```tsx
 // Do
 <NumberDisplay label="Load" value="100" unit="kg" />
+<ListRow title="This week" trailing={<NumberDisplay value="750" unit="kg" size="title" />} />
 
 // Don't: highlight an ordinary number, or set a number in body text.
 <NumberDisplay label="Load" value="100" highlight />
@@ -208,6 +209,18 @@ What a list or screen shows when it has nothing: what is missing and, when there
 
 // Don't: a blank screen, or a lone grey sentence.
 <Text className="font-body text-text-muted">Nothing here.</Text>
+```
+
+### HeaderMenu
+
+The navigation header's ⋮ menu, for actions that belong to no one screen's content, such as reporting a bug. The root layout gives it to every screen as `headerRight`; each item is a secondary Button.
+
+```tsx
+// Do: one menu, from the root layout.
+<HeaderMenu items={[{ label: "Report a bug", onPress: report }]} />
+
+// Don't: a screen's own actions in the header; they belong on the screen.
+<HeaderMenu items={[{ label: "Record set", onPress: record }]} />
 ```
 
 ## Screens not yet restyled

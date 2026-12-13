@@ -27,6 +27,7 @@ import {
   supportsExercise,
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
+import { readBugReportFacts, type BugReportFacts } from "./bug-report";
 import { randomUuid } from "./ids";
 import { createSessionApi, type SessionApi } from "./sessions";
 import * as schema from "./schema";
@@ -111,6 +112,8 @@ interface NextUp {
 type ExerciseImage = number | { uri: string };
 
 export interface AppDataApi extends SessionApi {
+  /** What a bug report says about the database: counts and versions, nothing the user entered. */
+  getBugReportFacts(): BugReportFacts;
   /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them; the Excluded Exercises to restore are all listed, whatever the Gym Profile. */
   listExercises(filter?: LibraryFilter & { activeGymProfileOnly?: boolean; excluded?: boolean }): Exercise[];
   getExercise(id: string): Exercise | null;
@@ -290,9 +293,16 @@ function fromCustomRow(row: typeof schema.customExercises.$inferSelect): Exercis
   };
 }
 
+/** A bundled Exercise with its enrichment; the bundled data holds one entry per Exercise, so a missing one is a build fault. */
+function withEnrichment(e: (typeof bundledExercises)[number]): BundledExercise {
+  const enrichment = (enrichments as Record<string, ExerciseEnrichment | undefined>)[e.id];
+  if (enrichment === undefined) throw new RangeError(`no enrichment for the bundled Exercise ${e.id}`);
+  return { ...e, ...enrichment };
+}
+
 export function createAppDataApi(
   db: AppDatabase,
-  bundled: BundledExercise[] = bundledExercises.map((e) => ({ ...e, ...(enrichments as Record<string, ExerciseEnrichment>)[e.id] })),
+  bundled: BundledExercise[] = bundledExercises.map((e) => withEnrichment(e)),
   images: Record<string, number[]> = {},
 ): AppDataApi {
   const allExercises = (): Exercise[] => {
@@ -415,6 +425,11 @@ export function createAppDataApi(
       },
     );
   };
+  const toExerciseSlot = (row: ExerciseSlotRow): ExerciseSlot => {
+    const [slot] = toExerciseSlots([row]);
+    if (slot === undefined) throw new Error(`Exercise Slot ${row.id} was not converted`);
+    return slot;
+  };
   const exerciseSlotRows = (workoutTemplateId: string, from: Pick<AppDatabase, "select"> = db) =>
     from
       .select()
@@ -477,6 +492,7 @@ export function createAppDataApi(
   });
   return {
     ...sessions,
+    getBugReportFacts: () => readBugReportFacts(db, sessions.getUnfinishedSession() !== null),
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
     getActiveProgram,
@@ -595,7 +611,7 @@ export function createAppDataApi(
         position: (last?.position ?? -1) + 1,
         ...slotValues(prescription, exercise.loadType),
       });
-      return toExerciseSlots([row])[0];
+      return toExerciseSlot(row);
     },
     updateSetPrescription(id, prescription) {
       const { exerciseId, prescribedFor } = findExerciseSlot(id);
@@ -633,7 +649,7 @@ export function createAppDataApi(
         }
         return insertExerciseSlot({ ...content, position: at }, tx);
       });
-      return toExerciseSlots([row])[0];
+      return toExerciseSlot(row);
     },
     deleteExerciseSlot(id) {
       const { workoutTemplateId } = findExerciseSlot(id);
@@ -646,12 +662,15 @@ export function createAppDataApi(
       findWorkoutTemplate(workoutTemplateId);
       const ids: string[] = [];
       const newId = () => {
-        ids.push(randomUuid());
-        return ids.at(-1)!;
+        const id = randomUuid();
+        ids.push(id);
+        return id;
       };
       const assignment = groupSuperset(exerciseSlotRows(workoutTemplateId), slotIds, newId);
       db.transaction((tx) => assignSupersets(assignment, tx));
-      return ids[0];
+      const [supersetId] = ids;
+      if (supersetId === undefined) throw new Error("grouping a Superset made no Superset id");
+      return supersetId;
     },
     ungroupSuperset(workoutTemplateId, supersetId) {
       const members = exerciseSlotRows(workoutTemplateId).filter((s) => s.supersetId === supersetId);

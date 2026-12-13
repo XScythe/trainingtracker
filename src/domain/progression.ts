@@ -45,7 +45,7 @@ export const isHardSet = (s: Pick<SetLogInput, "setType">) => s.setType !== "war
 function loadKindFor(requiredEquipment: readonly string[]): keyof AchievableLoads | null {
   if (requiredEquipment.includes("cable") || requiredEquipment.includes("kettlebells")) return null;
   const kinds = (["barbell", "dumbbell", "machine"] as const).filter((kind) => requiredEquipment.includes(kind));
-  return kinds.length === 1 ? kinds[0] : null;
+  return (kinds.length === 1 ? kinds[0] : null) ?? null;
 }
 
 /**
