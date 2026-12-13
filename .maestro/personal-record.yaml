@@ -34,12 +34,10 @@ appId: app.trainingtracker
     visible:
       id: "session-exercise-name"
     timeout: 15000
-# The fields are pre-filled from the last Session, so each is cleared before typing.
+# The fields are pre-filled from the last Session; focusing one selects its text, so typing replaces it.
 - tapOn: "Load \\(kg\\) Barbell Bench Press - Medium Grip"
-- eraseText
 - inputText: "65"
 - tapOn: "Reps Barbell Bench Press - Medium Grip"
-- eraseText
 - inputText: "8"
 - hideKeyboard
 - tapOn: "Record set Barbell Bench Press - Medium Grip"
