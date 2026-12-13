@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 
 type Options = { config: { rootDir: string; cwd: string }; configString: string; instrument: boolean };
 type Transformer = {
@@ -10,6 +10,13 @@ type Transformer = {
 };
 
 const repo = path.resolve(__dirname, "../..");
+// Babel, loaded below, rewrites stack traces by installing its own `Error.prepareStackTrace` and raising
+// `Error.stackTraceLimit`. `bun test` runs every file in one process, so put them back for the files after this one:
+// with Babel's in place, `Error.captureStackTrace` throws on any object that is not an Error, which breaks vite.
+const errorBefore = (["prepareStackTrace", "stackTraceLimit"] as const).map((key) => [key, Reflect.get(Error, key)] as const);
+afterAll(() => {
+  for (const [key, value] of errorBefore) Reflect.set(Error, key, value);
+});
 const jestConfig = require(path.join(repo, "jest.config.js")) as { transform: Record<string, [string, object]> };
 const [transformerPath, transformerOptions] = Object.values(jestConfig.transform)[0];
 const transformer = (require(transformerPath) as { createTransformer(options: object): Transformer }).createTransformer(transformerOptions);

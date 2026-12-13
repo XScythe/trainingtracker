@@ -243,3 +243,15 @@ export const cardioLogs = sqliteTable(
   },
   (t) => [index("cardio_logs_session").on(t.sessionId, t.position)],
 );
+
+/** One recorded body weight measurement. */
+export const weighIns = sqliteTable(
+  "weigh_ins",
+  {
+    id: text("id").primaryKey(),
+    weightKg: real("weight_kg").notNull(),
+    /** Epoch milliseconds: the date and time of the measurement. */
+    recordedAt: integer("recorded_at").notNull(),
+  },
+  (t) => [index("weigh_ins_recorded_at").on(t.recordedAt)],
+);

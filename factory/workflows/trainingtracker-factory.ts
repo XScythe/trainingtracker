@@ -460,9 +460,7 @@ const REAP_STATE = store.entry(
 const REAP_BACKSTOP = 30 * MINUTE;
 /** A start this far from the recorded one is a new server; clock and uptime jitter stay well under it. */
 const RESTART_TOLERANCE = 10_000;
-workflow(
-  "tt-reap",
-  { version: 2, payload: Tick, triggers: [every("2 minutes")], concurrency: 1 },
+const reapBody = (features: { resumesLimited: boolean }) =>
   Effect.fn(function* () {
     const clock = JSON.parse(
       yield* step(
@@ -496,8 +494,20 @@ workflow(
     const limit = JSON.parse(
       yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record", "--since", String(since)])),
     );
-    if (typeof limit.until === "number" && limit.until > clock.now)
-      yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
+    const found = typeof limit.until === "number" && limit.until > clock.now;
+    if (found) yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
+    // v3: resume the runs a limit paused. Not while the factory is paused or a limit is still in force (a weekly one
+    // outlasts a 5-hour one): the resumed agent would only spend its two attempts again. In force is what this sweep's
+    // scan found, saved or not, as much as what the store holds.
+    let resumed: string[] = [];
+    if (
+      features.resumesLimited &&
+      !found &&
+      !(yield* step("paused", { returns: Schema.Boolean }, readPaused)) &&
+      (yield* step("limited", { returns: Schema.String }, readLimited)) === ""
+    ) {
+      resumed = JSON.parse(yield* step("resume-limited", { returns: Schema.String }, script("resume-limited.ts"))).resumed;
+    }
     const unfinished = [census.settled === true ? "" : "census", limit.settled === true ? "" : "usage-limit scan"].filter(Boolean);
     // Saved last: a run that fails before this leaves the sweep, its interval and the request as they were.
     yield* step(
@@ -513,10 +523,11 @@ workflow(
     );
     const reaped = (census.reaped ?? []).length;
     const left = unfinished.length > 0 ? `${unfinished.join(" and ")} not finished, again next tick` : "";
-    if (reaped === 0) return yield* skip(`swept (${why}): ${left || "nothing to stop"}`);
-    return { why, reaped, limitedUntil: limit.until ?? null, ...(left ? { left } : {}) };
-  }),
-);
+    if (reaped === 0 && resumed.length === 0) return yield* skip(`swept (${why}): ${left || "nothing to stop"}`);
+    return { why, reaped, limitedUntil: limit.until ?? null, ...(left ? { left } : {}), ...(resumed.length > 0 ? { resumed } : {}) };
+  });
+workflow("tt-reap", { version: 2, payload: Tick, concurrency: 1 }, reapBody({ resumesLimited: false }));
+workflow("tt-reap", { version: 3, payload: Tick, triggers: [every("2 minutes")], concurrency: 1 }, reapBody({ resumesLimited: true }));
 
 // ---------- Wake: one dispatch at a known time (a usage-limit reset, or just after an implement run ends) ----------
 

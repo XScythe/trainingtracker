@@ -455,3 +455,39 @@ describe("editing past Sessions", () => {
     expect(screen.getByText("Session not found.")).toBeTruthy();
   });
 });
+
+describe("the Session Report's body weight", () => {
+  const DAY = 24 * 60 * MINUTE;
+  const toBodyweight = (api: AppDataApi) =>
+    api.updateExercise("Bench_Press", { ...api.getExercise("Bench_Press")!, loadType: "bodyweight" });
+
+  it("measures a bodyweight Exercise with the latest Weigh-in on or before the Session's day", async () => {
+    const { api, upper } = setup();
+    toBodyweight(api);
+    api.addWeighIn({ weightKg: 80, recordedAt: clock - DAY });
+    const id = perform(api, upper.id, [[10, 5]]);
+    // Recorded the day after the Session, so it says nothing about it.
+    api.addWeighIn({ weightKg: 100, recordedAt: clock });
+    await openAt(api, `/sessions/${id}/report`);
+    // (80 kg body weight + 10 kg added) × 5 reps.
+    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 450 kg");
+  });
+
+  it("counts only the added load before the first Weigh-in", async () => {
+    const { api, upper } = setup();
+    toBodyweight(api);
+    const id = perform(api, upper.id, [[10, 5]]);
+    api.addWeighIn({ weightKg: 80, recordedAt: clock });
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 50 kg");
+  });
+
+  it("adds no body weight to sets logged before the Exercise became a bodyweight one", async () => {
+    const { api, upper } = setup();
+    api.addWeighIn({ weightKg: 80, recordedAt: clock });
+    const id = perform(api, upper.id, [[60, 8]]);
+    toBodyweight(api);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 480 kg");
+  });
+});
