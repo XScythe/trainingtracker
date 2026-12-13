@@ -33,7 +33,7 @@ function barbellTotals({ barbellKg, plates }: Pick<GymProfileSettings, "barbellK
   let sides = [0];
   for (const { weightKg, pairs } of plates) sides = sides.flatMap((s) => Array.from({ length: pairs + 1 }, (_, n) => s + n * weightKg));
   const totals = sides.map((s) => barbellKg + 2 * s).sort((a, b) => a - b);
-  return totals.filter((t, i) => i === 0 || t - totals[i - 1] > 1e-9);
+  return totals.filter((t, i) => i === 0 || t - (totals[i - 1] ?? t) > 1e-9);
 }
 
 const multiples = (step: number, count: number) => Array.from({ length: count }, (_, i) => (i + 1) * step);
