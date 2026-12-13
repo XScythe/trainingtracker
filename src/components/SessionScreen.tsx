@@ -142,7 +142,7 @@ function SessionExerciseCard({
   // The load being entered is what the helpers work toward; while the field is blank, the Set Prescription's target load.
   const target = helperTarget(load, unit, exercise.prescription?.loadKg ?? null);
   // Worked out only while the warm-up panel is open, so typing a load with it closed does no work.
-  const warmUps = helper === "warm-up" && profile && details && target.kind === "load" ? warmUpSets(profile, details, target.kg) : [];
+  const warmUps = helper === "warm-up" && profile && details && target.kind === "load" ? warmUpSets(profile, details, target, unit) : [];
 
   return (
     <View className="border-b border-gray-200 py-3">

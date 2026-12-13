@@ -10,7 +10,7 @@ import {
   isWeightUnit,
   kgToDisplay,
   kmToDisplay,
-  readsAsTyped,
+  shownWeight,
 } from "./units";
 
 describe("weight unit conversion", () => {
@@ -69,18 +69,15 @@ describe("the load a load field stands for", () => {
   });
 });
 
-describe("a load read as it was typed", () => {
-  it("is any load showing the typed number in the unit it was typed in", () => {
-    expect(readsAsTyped(displayToKg(49.6, "lb"), 22.5)).toBe(true);
-    expect(readsAsTyped(4.5, displayToKg(10, "lb"))).toBe(true);
-    expect(readsAsTyped(22.5, 22.5)).toBe(true);
-  });
-
-  it("is not a load showing another number, nor any load when more than one decimal place was meant", () => {
-    expect(readsAsTyped(22.5, 25)).toBe(false);
-    expect(readsAsTyped(displayToKg(49.6, "lb"), 25)).toBe(false);
-    // 20.51 kg is a number of neither unit to one decimal place: only 20.51 kg itself would be it.
-    expect(readsAsTyped(20.51, 20.5)).toBe(false);
+describe("the number a load is shown as", () => {
+  it("is the same for loads the user cannot tell apart in that unit, and follows the unit", () => {
+    expect(shownWeight(displayToKg(49.6, "lb"), "lb")).toBe(shownWeight(22.5, "lb"));
+    expect(shownWeight(displayToKg(33.06, "lb"), "lb")).toBe(shownWeight(15, "lb"));
+    expect(shownWeight(4.5, "kg")).toBe(shownWeight(displayToKg(10, "lb"), "kg"));
+    // The same two loads read apart in the other unit.
+    expect(shownWeight(4.5, "lb")).toBeLessThan(shownWeight(displayToKg(10, "lb"), "lb"));
+    expect(shownWeight(22.46, "lb")).toBeLessThan(shownWeight(22.5, "lb"));
+    expect(shownWeight(22.46, "kg")).toBe(shownWeight(22.5, "kg"));
   });
 });
 

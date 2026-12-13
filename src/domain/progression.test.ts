@@ -32,6 +32,7 @@ const bench: ProgressionInput = {
   prescription: prescription(),
   previous: [],
   profile: commercial,
+  unit: "kg",
 };
 const suggest = (over: Partial<ProgressionInput>) => suggestProgression({ ...bench, ...over });
 
@@ -317,13 +318,13 @@ describe("Double Progression", () => {
     });
 
     it("raises 49.6 lb typed for 22.5 kg of plates to 25 kg, not to 22.5 kg again", () => {
-      expect(suggest({ previous: [set(10, displayToKg(49.6, "lb"))] })).toEqual({ amount: 6, loadKg: 25 });
+      expect(suggest({ unit: "lb", previous: [set(10, displayToKg(49.6, "lb"))] })).toEqual({ amount: 6, loadKg: 25 });
     });
 
     it("keeps adding reps when the heaviest load there is reads as the one typed", () => {
       const home = presetSettings("home-dumbbells"); // dumbbells up to 24 kg, which reads 52.9 lb
       const typed = displayToKg(52.9, "lb");
-      expect(suggest({ requiredEquipment: ["dumbbell"], profile: home, previous: [set(10, typed)] })).toEqual({
+      expect(suggest({ unit: "lb", requiredEquipment: ["dumbbell"], profile: home, previous: [set(10, typed)] })).toEqual({
         amount: 11,
         loadKg: typed,
       });
@@ -337,6 +338,7 @@ describe("Double Progression", () => {
       prescription: prescription({ measure: "seconds", min: 30, max: 60 }),
       previous: [],
       profile: commercial,
+      unit: "kg",
     };
 
     it("progress by seconds from the fewest held, past the top of the range too", () => {
@@ -356,6 +358,7 @@ describe("Double Progression", () => {
       prescription: prescription(),
       previous: [],
       profile: commercial,
+      unit: "kg",
     };
 
     it("progress by reps first", () => {

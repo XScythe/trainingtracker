@@ -16,23 +16,14 @@ export function displayToKg(value: number, unit: WeightUnit): number {
   return unit === "kg" ? value : value / LB_PER_KG;
 }
 
-/** Stored kg as the user reads it: in their unit, to one decimal place, without trailing zeros. */
-export function formatWeight(kg: number, unit: WeightUnit): string {
-  return String(Math.round(kgToDisplay(kg, unit) * 10) / 10);
+/** The number the user reads for stored kg: in their unit, to one decimal place. Loads are compared with this, as shown. */
+export function shownWeight(kg: number, unit: WeightUnit): number {
+  return Math.round(kgToDisplay(kg, unit) * 10) / 10;
 }
 
-/** Slack for float noise in a number typed to a tenth and converted to kg and back. */
-const TENTH_SLACK = 1e-6;
-
-/**
- * Whether the user cannot tell `loadKg` from `typedKg`: `typedKg` is a number of kg or lb to one decimal place, as a load is
- * typed, and `loadKg` reads as that number in that unit.
- */
-export function readsAsTyped(typedKg: number, loadKg: number): boolean {
-  return WEIGHT_UNITS.some((unit) => {
-    const tenths = kgToDisplay(typedKg, unit) * 10;
-    return Math.abs(tenths - Math.round(tenths)) <= TENTH_SLACK && Math.round(kgToDisplay(loadKg, unit) * 10) === Math.round(tenths);
-  });
+/** Stored kg as the user reads it: in their unit, to one decimal place, without trailing zeros. */
+export function formatWeight(kg: number, unit: WeightUnit): string {
+  return String(shownWeight(kg, unit));
 }
 
 /**

@@ -6,6 +6,7 @@ import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
 import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { supersetsStayTogether } from "../domain/superset";
+import type { WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
 import { followLoadType, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
@@ -175,6 +176,8 @@ export interface SessionDependencies {
   }[];
   /** The active Gym Profile's settings; null when there is none. */
   activeGymProfile(): GymProfileSettings | null;
+  /** The unit loads are shown in. */
+  weightUnit(): WeightUnit;
   /** A Workout Template's name and its Exercise Slots in order, with their current Set Prescriptions; throws for an unknown template. */
   workoutTemplate(id: string): {
     name: string;
@@ -596,6 +599,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         prescription: own.prescription,
         previous: previous.sets,
         profile: deps.activeGymProfile() ?? presetSettings("blank"),
+        unit: deps.weightUnit(),
       });
     },
     setRestEndsAt(sessionId, endsAt) {

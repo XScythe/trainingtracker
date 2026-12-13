@@ -19,13 +19,17 @@ function fewestPlates({ barbellKg, plates }: GymProfileSettings): (totalKg: numb
   return (totalKg) => Math.min(...stacks.filter((s) => Math.abs(barbellKg + 2 * s.side - totalKg) < 1e-9).map((s) => s.plates));
 }
 
-const profileAndTarget = gymProfile.chain((gym) => fc.tuple(fc.constant(gym), loadAround(gym.loads.barbell)));
+const profileAndTarget = gymProfile.chain((generatedGymProfile) =>
+  fc.tuple(fc.constant(generatedGymProfile), loadAround(generatedGymProfile.loads.barbell)),
+);
 
 /** A load typed in the user's unit, to the tenth it shows, at or around the loads the bar and plates make. */
-const profileAndTyped = fc.tuple(profileAndTarget, weightUnit, fc.integer({ min: -1, max: 1 })).map(([[gym, target], unit, off]) => {
-  const tenths = Math.max(0, Math.round(Number(formatWeight(target, unit)) * 10) + off);
-  return { gym, unit, tenths };
-});
+const profileAndTyped = fc
+  .tuple(profileAndTarget, weightUnit, fc.integer({ min: -1, max: 1 }))
+  .map(([[generatedGymProfile, target], unit, off]) => {
+    const tenths = Math.max(0, Math.round(Number(formatWeight(target, unit)) * 10) + off);
+    return { generatedGymProfile, unit, tenths };
+  });
 
 /** What a calculation says, each load it names read through `as`: the exact one, or the neighbours (null when there is none). */
 const said = (result: PlateCalculation, as: (totalKg: number) => number) =>
@@ -81,7 +85,7 @@ describe("the plate calculator, for every Gym Profile and load", () => {
 
   it("answers a typed load by what the loads read in that unit: that number, or the closest numbers around it", () => {
     fc.assert(
-      fc.property(profileAndTyped, ({ gym: { profile, loads }, unit, tenths }) => {
+      fc.property(profileAndTyped, ({ generatedGymProfile: { profile, loads }, unit, tenths }) => {
         const reads = (totalKg: number) => Math.round(Number(formatWeight(totalKg, unit)) * 10);
         const result = plateCalculator(profile, displayToKg(tenths / 10, unit), unit);
         expect(said(result, reads)).toEqual(wanted(loads.barbell.map(reads), tenths, 0));

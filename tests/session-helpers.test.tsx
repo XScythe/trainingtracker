@@ -162,6 +162,29 @@ describe("warm-up generator in a Session", () => {
   });
 });
 
+describe("warm-ups against the number the Session shows", () => {
+  it("offers no empty bar reading 44.1 lb under 44.097 lb typed", async () => {
+    const { api, session } = setup("lb");
+    await openSession(api, session.id);
+    await press("Warm-up Back Squat");
+    await fireEvent.changeText(screen.getByLabelText("Load (lb) Back Squat"), "44.097");
+    expect(screen.getByText("No warm-up sets suggested for this load.")).toBeTruthy();
+  });
+
+  it("offers no 20 kg empty bar for a prescription that reads 20 kg", async () => {
+    const { api } = setup();
+    const program = api.createProgram({ name: "P", goalProfile: "Strength" });
+    const template = api.addWorkoutTemplate(program.id, "Legs");
+    const slot = api.addExerciseSlot(template.id, "Back_Squat");
+    api.updateSetPrescription(slot.id, { ...slot, loadKg: 44.2 / 2.2046226218 });
+    api.discardSession(api.getUnfinishedSession()!.id);
+    const session = api.startSession({ workoutTemplateId: template.id });
+    await openSession(api, session.id);
+    await press("Warm-up Back Squat");
+    expect(screen.getByText("No warm-up sets suggested for this load.")).toBeTruthy();
+  });
+});
+
 describe("demo sheet in a Session", () => {
   it("opens mid-Session over the Exercise's cues and instructions, and closing returns to the same set", async () => {
     const { api, session } = setup();

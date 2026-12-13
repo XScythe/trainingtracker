@@ -9,7 +9,7 @@ import {
   formatWeight,
   kgToDisplay,
   kmToDisplay,
-  readsAsTyped,
+  shownWeight,
   type WeightUnit,
 } from "./units";
 
@@ -50,10 +50,10 @@ describe("weight unit conversion, for every load", () => {
     );
   });
 
-  it("cannot tell a typed load from any load that reads as the number typed", () => {
+  it("shows a load typed to the tenth it read as with that same number", () => {
     fc.assert(
       fc.property(kg, weightUnit, (load, unit) => {
-        expect(readsAsTyped(enteredLoadKg(formatWeight(load, unit), unit, null)!, load)).toBe(true);
+        expect(shownWeight(enteredLoadKg(formatWeight(load, unit), unit, null)!, unit)).toBe(shownWeight(load, unit));
       }),
     );
   });

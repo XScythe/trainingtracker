@@ -1,11 +1,13 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { achievableLoadsOf, nextLoadAbove } from "./gym-profile";
-import { firstHeavier, gymProfile, loadAround, loadKind, SAME_KG, typedAs, weightUnit } from "./property-arbitraries";
+import { entered, firstHeavier, gymProfile, loadAround, loadKind, SAME_KG, weightUnit } from "./property-arbitraries";
 
 const profileAndLoad = fc
   .tuple(gymProfile, loadKind)
-  .chain(([gym, kind]) => fc.tuple(fc.constant(gym), fc.constant(kind), loadAround(gym.loads[kind])));
+  .chain(([generatedGymProfile, kind]) =>
+    fc.tuple(fc.constant(generatedGymProfile), fc.constant(kind), loadAround(generatedGymProfile.loads[kind])),
+  );
 
 describe("a Gym Profile's achievable loads, for every Gym Profile", () => {
   it("are every load its bar and plates, dumbbells or machine stack make, each once, ascending", () => {
@@ -18,16 +20,18 @@ describe("a Gym Profile's achievable loads, for every Gym Profile", () => {
     );
   });
 
-  it("make the next load above any load the smallest heavier one the user can tell from it, or none", () => {
+  it("make the next load above any load the smallest heavier one that reads heavier in the Session's unit, or none", () => {
+    const fromAndUnit = fc
+      .tuple(profileAndLoad, weightUnit)
+      .chain(([[generatedGymProfile, kind, load], unit]) =>
+        fc.tuple(fc.constant(generatedGymProfile), fc.constant(kind), entered(load, unit), fc.constant(unit)),
+      );
     fc.assert(
-      fc.property(profileAndLoad, fc.option(weightUnit), ([{ profile, loads }, kind, load], typedIn) => {
-        const from = typedIn === null ? load : typedAs(load, typedIn);
-        const next = nextLoadAbove(profile, from, kind);
-        const heavier = firstHeavier(loads[kind], from);
-        // A load within the kept precision of `from` is either the same load or a hair above it.
-        expect(next ?? Infinity).toBeGreaterThan(from);
-        expect(next !== null && next - from >= SAME_KG).toBe(heavier !== undefined);
-        expect(heavier === undefined || next! <= heavier + SAME_KG).toBe(true);
+      fc.property(fromAndUnit, ([{ profile, loads }, kind, from, unit]) => {
+        const next = nextLoadAbove(profile, from, kind, unit);
+        const heavier = firstHeavier(loads[kind], from, unit);
+        // Infinity stands for no load, on both sides.
+        expect(next ?? Infinity).toBeCloseTo(heavier ?? Infinity, 4);
       }),
     );
   });
