@@ -62,6 +62,8 @@ export interface LyftaImportPlan {
   waiting: LyftaSession[];
   /** The names they wait for, the one most Sessions wait for first. */
   unmatched: UnmatchedName[];
+  /** What exact names meant (name to Exercise id), to plan `waiting` again with. */
+  exactNames: ReadonlyMap<string, string>;
 }
 
 export interface LyftaImportInput {
@@ -71,6 +73,11 @@ export interface LyftaImportInput {
   mappings: ReadonlyMap<string, string>;
   /** The Sessions already recorded; `sourceStartedAt` is null for one that was not imported. */
   existing: readonly { title: string; startedAt: number; sourceStartedAt: string | null }[];
+  /**
+   * The `exactNames` of the export's first plan, when its waiting Sessions are planned again. They then replace the
+   * names of `exercises`, so that an Exercise created or renamed during the review settles no name by itself.
+   */
+  exactNames?: ReadonlyMap<string, string> | undefined;
   newId: () => string;
 }
 
@@ -242,14 +249,17 @@ const unmatchedNames = (sessionsOfName: ReadonlyMap<string, number>): UnmatchedN
 
 /**
  * The Sessions to record, oldest first, with the summary to show. A Session is imported only when every Exercise name
- * in it is known, by a remembered Exercise Mapping or else the exact name of an Exercise (a Custom Exercise first).
+ * in it is known, by a remembered Exercise Mapping or else the exact name of an Exercise (a Custom Exercise first),
+ * as the library had it when the export was first planned.
  * A name merely close to an Exercise's is never enough: its Sessions wait until it is confirmed.
  */
-export function planLyftaImport({ parsed, exercises, mappings, existing, newId }: LyftaImportInput): LyftaImportPlan {
+export function planLyftaImport(input: LyftaImportInput): LyftaImportPlan {
+  const { parsed, exercises, mappings, existing, newId } = input;
   const byId = new Map(exercises.map((e) => [e.id, e]));
   // Custom Exercises last, so each takes the name over a bundled Exercise of the same name.
-  const byName = new Map([...exercises].sort((a, b) => Number(a.custom) - Number(b.custom)).map((e) => [e.name.trim(), e]));
-  const match = (name: string) => byId.get(mappings.get(name) ?? "") ?? byName.get(name);
+  const exactNames =
+    input.exactNames ?? new Map([...exercises].sort((a, b) => Number(a.custom) - Number(b.custom)).map((e) => [e.name.trim(), e.id]));
+  const match = (name: string) => byId.get(mappings.get(name) ?? "") ?? byId.get(exactNames.get(name) ?? "");
   const recorded = new Set(
     existing.map(({ title, startedAt, sourceStartedAt }) =>
       recordedKey(title, sourceStartedAt === null ? { startedAt } : { sourceStartedAt }),
@@ -299,5 +309,6 @@ export function planLyftaImport({ parsed, exercises, mappings, existing, newId }
     },
     waiting,
     unmatched: unmatchedNames(unmatched),
+    exactNames,
   };
 }

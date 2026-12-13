@@ -397,6 +397,42 @@ describe("Report a bug where there is no navigation header", () => {
       shows: () => expect(screen.getByRole("header", { name: "Imaginary Sled Contraption" })).toBeTruthy(),
       route: "/import/review",
     },
+    "the review's library search": {
+      reach: async () => {
+        await renderRouter(app, { initialUrl: "/import" });
+        await settle();
+        await press("Choose Lyfta export");
+        await press("Review exercise names");
+        await press("Search library Imaginary Sled Contraption");
+        await fireEvent.changeText(screen.getByLabelText("Search exercises"), "half typed");
+      },
+      shows: () => expect(screen.getByLabelText("Search exercises").props.value).toBe("half typed"),
+      route: "/import/search",
+    },
+    "the review's new Custom Exercise form": {
+      reach: async () => {
+        await renderRouter(app, { initialUrl: "/import" });
+        await settle();
+        await press("Choose Lyfta export");
+        await press("Review exercise names");
+        await press("Create Custom Exercise Imaginary Sled Contraption");
+        await fireEvent.changeText(screen.getByLabelText("Name"), "Half typed");
+      },
+      shows: () => expect(screen.getByLabelText("Name").props.value).toBe("Half typed"),
+      route: "/import/new-exercise",
+    },
+    "the review's Custom Exercise form that refused to submit": {
+      reach: async () => {
+        await renderRouter(app, { initialUrl: "/import" });
+        await settle();
+        await press("Choose Lyfta export");
+        await press("Review exercise names");
+        await press("Create Custom Exercise Imaginary Sled Contraption");
+        await press("Create Custom Exercise");
+      },
+      shows: () => expect(screen.getByText("Needs a primary muscle.")).toBeTruthy(),
+      route: "/import/new-exercise",
+    },
     "the search for another Exercise of an Exercise Mapping": {
       reach: async () => {
         const api = createAppDataApi(mockDatabase.current as ReturnType<typeof openTestDatabase>);

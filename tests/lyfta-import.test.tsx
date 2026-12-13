@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { fireEvent, screen, within } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { Stack } from "expo-router";
 import { readFileSync } from "node:fs";
@@ -25,6 +25,8 @@ jest.mock("expo-file-system", () => ({
     },
   },
 }));
+
+jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: async () => "file:///documents/exercise-photos/sled.jpg" }));
 
 const fixture = new Uint8Array(readFileSync(path.join(__dirname, "fixtures", "synthetic-lyfta-export.xlsx")));
 
@@ -209,6 +211,136 @@ describe("reviewing the names an import did not know", () => {
 
     expect(screen.queryAllByRole("radio")).toEqual([]);
     expect(api.listExercises({ search: "Imaginary Sled" })).toEqual([]);
+  });
+});
+
+const UNKNOWN = "Imaginary Sled Contraption";
+
+/** Creates a Custom Exercise from the review's button for a name, as the form stands but for its one missing muscle. */
+const createFromReview = async (name: string) => {
+  await press(`Create Custom Exercise ${name}`);
+  await fireEvent.press(screen.getByRole("checkbox", { name: "Primary muscles quadriceps" }));
+  await press("Create Custom Exercise");
+};
+
+/** The two ways out of the review's list. Android's Back reaches the sheet as its close request. */
+const exits = {
+  Close: () => press("Close"),
+  "Android Back": () => fireEvent(screen.container.queryAll((node) => node.type === "Modal")[0], "requestClose"),
+};
+const leave = async (exit: keyof typeof exits) => {
+  await exits[exit]();
+  expect(screen.queryByRole("header", { name: "Review exercise names" })).toBeNull();
+};
+const checked = () => screen.queryAllByRole("radio", { checked: true }).map((radio) => radio.props.accessibilityLabel);
+
+describe.each<keyof typeof exits>(["Close", "Android Back"])("leaving the review by %s after creating a Custom Exercise", (exit) => {
+  it("keeps the only unknown name answered, ready to import", async () => {
+    const api = await review(fixture);
+    await createFromReview(UNKNOWN);
+    await leave(exit);
+    await press("Review exercise names");
+
+    expect(checked()).toEqual([`${UNKNOWN} for ${UNKNOWN}`]);
+    await press("Save and import");
+    expect(await screen.findByLabelText("Imported 3")).toBeTruthy();
+    expect(api.listExercises({ search: "Imaginary Sled" })).toHaveLength(1);
+  });
+
+  it("keeps it answered among other unknown names, which stay unanswered", async () => {
+    await review(nearNames);
+    await createFromReview("Hammer Curl");
+    await leave(exit);
+    await press("Review exercise names");
+
+    expect(checked()).toEqual(["Hammer Curl for Hammer Curl"]);
+    expect(screen.getByRole("button", { name: "Save and import" })).toBeEnabled();
+  });
+
+  it("keeps every name created before leaving, even one then answered differently", async () => {
+    const api = await review(nearNames);
+    await createFromReview("Hammer Curl");
+    await createFromReview("Bench Press (Barbell)");
+    // Not saved, so leaving drops this choice and the created Exercise stands.
+    await choose("Hammer Curls", "Hammer Curl");
+    await leave(exit);
+    await press("Review exercise names");
+
+    expect(checked()).toEqual(["Bench Press (Barbell) for Bench Press (Barbell)", "Hammer Curl for Hammer Curl"]);
+    await press("Save and import");
+    expect(await screen.findByLabelText("Imported 1")).toBeTruthy();
+    expect(sets(api)).toEqual(["Hammer Curl 1", "Bench Press (Barbell) 1"]);
+  });
+
+  it("keeps a name created after some were already saved", async () => {
+    await review(nearNames);
+    await choose("Hammer Curls", "Hammer Curl");
+    await press("Save and import");
+    await createFromReview("Bench Press (Barbell)");
+    await leave(exit);
+    await press("Review exercise names");
+
+    expect(checked()).toEqual(["Bench Press (Barbell) for Bench Press (Barbell)"]);
+  });
+
+  it("does not answer a name with a choice that was never saved", async () => {
+    await review(nearNames);
+    await choose("Hammer Curls", "Hammer Curl");
+    await leave(exit);
+    await press("Review exercise names");
+
+    expect(checked()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Save and import" })).toBeDisabled();
+  });
+});
+
+describe("the review's Custom Exercise form", () => {
+  it("is drawn by the style guide, with its submit as the footer's primary action", async () => {
+    await review(fixture);
+    await press(`Create Custom Exercise ${UNKNOWN}`);
+
+    expect(screen.getByRole("header", { name: "New Custom Exercise" })).toBeTruthy();
+    // Within the sheet: the Import screen under it has its own body and footer.
+    const sheet = within(screen.getByTestId("reportable-view"));
+    const footer = within(sheet.getByTestId("screen-footer"));
+    expect(footer.getByRole("button", { name: "Create Custom Exercise" })).toBeTruthy();
+    expect(footer.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(sheet.getAllByTestId("screen-body")).toHaveLength(1);
+    expect(textProblems()).toEqual([]);
+
+    // One of several is a radio, any of several a checkbox, and on or off a switch.
+    expect(screen.getByRole("radio", { name: "Movement pattern isolation" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Equipment none" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Load type External weight" })).toBeChecked();
+    for (const name of ["Primary muscles quadriceps", "Secondary muscles quadriceps", "Equipment needed machine"]) {
+      expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
+    }
+    await fireEvent.press(screen.getByRole("switch", { name: "Unilateral" }));
+    expect(screen.getByRole("switch", { name: "Unilateral" })).toBeChecked();
+  });
+
+  it("says in the footer what is missing", async () => {
+    await review(fixture);
+    await press(`Create Custom Exercise ${UNKNOWN}`);
+    await fireEvent.changeText(screen.getByLabelText("Name"), "");
+    await press("Create Custom Exercise");
+
+    const footer = within(within(screen.getByTestId("reportable-view")).getByTestId("screen-footer"));
+    expect(footer.getByText(/^Needs a name and a primary muscle/)).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("adds, changes and removes a photo with Buttons drawn by the style guide", async () => {
+    await review(fixture);
+    await press(`Create Custom Exercise ${UNKNOWN}`);
+    await press("Add photo");
+
+    expect(await screen.findByLabelText("Exercise photo")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Change photo" })).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+    await press("Remove photo");
+    expect(screen.queryByLabelText("Exercise photo")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add photo" })).toBeTruthy();
   });
 });
 

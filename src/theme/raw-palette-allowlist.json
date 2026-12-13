@@ -8,10 +8,6 @@
     "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
   },
   {
-    "path": "src/components/ExerciseEditor.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
     "path": "src/components/ExerciseLibraryScreen.tsx",
     "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
   },

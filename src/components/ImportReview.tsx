@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Modal, Text } from "react-native";
-import type { CustomExerciseInput, Exercise } from "../data/api";
+import type { AppDataApi, CustomExerciseInput, Exercise } from "../data/api";
 import type { ImportResult } from "../data/imports";
 import { useAppData } from "./AppDataProvider";
 import { blankExercise, ExerciseEditor } from "./ExerciseEditor";
@@ -14,6 +14,26 @@ import { SectionHeader } from "./ui/SectionHeader";
 
 /** What the screen is doing: listing the names, or finding or creating the Exercise for one of them. */
 type View = { name: string; to: "search" | "create" } | null;
+
+/**
+ * The names already confirmed by an Exercise Mapping while still waiting: creating a Custom Exercise saves its mapping at
+ * once, and the review may be left before the import.
+ */
+function confirmed(api: AppDataApi, { unmatched }: ImportResult): ReadonlyMap<string, Exercise> {
+  const mapped = new Map(
+    api
+      .listExerciseMappings()
+      .filter((m) => m.source === "lyfta")
+      .map((m) => [m.name, m.exerciseId]),
+  );
+  return new Map(
+    unmatched.flatMap(({ name }) => {
+      const id = mapped.get(name);
+      const exercise = id === undefined ? null : api.getExercise(id);
+      return exercise ? [[name, exercise] as const] : [];
+    }),
+  );
+}
 
 /**
  * Asks what each name the import did not know means. Nothing is taken for granted: each name is chosen once, saved as
@@ -30,7 +50,7 @@ export function ImportReview({
 }) {
   const api = useAppData();
   const [view, setView] = useState<View>(null);
-  const [chosen, setChosen] = useState<ReadonlyMap<string, Exercise>>(new Map());
+  const [chosen, setChosen] = useState(() => confirmed(api, result));
   const suggestions = useMemo(() => api.suggestExercisesFor(result.unmatched.map((u) => u.name)), [api, result]);
 
   const choose = (name: string, exercise: Exercise) => {
@@ -109,15 +129,14 @@ export function ImportReview({
           <ExerciseSearch title={`Exercise for ${view.name}`} onPick={(exercise) => choose(view.name, exercise)} onCancel={back} />
         )}
         {view?.to === "create" && (
-          <Screen scroll={false} footer={<Button label="Cancel" onPress={back} />}>
-            <SectionHeader variant="title" title="New Custom Exercise" />
-            <ExerciseEditor
-              initial={{ ...blankExercise, name: view.name }}
-              withPhoto
-              submitLabel="Create Custom Exercise"
-              onSubmit={(input) => create(view.name, input)}
-            />
-          </Screen>
+          <ExerciseEditor
+            title="New Custom Exercise"
+            initial={{ ...blankExercise, name: view.name }}
+            withPhoto
+            submitLabel="Create Custom Exercise"
+            onSubmit={(input) => create(view.name, input)}
+            onCancel={back}
+          />
         )}
       </ReportableView>
     </Modal>

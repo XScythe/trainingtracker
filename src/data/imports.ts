@@ -15,6 +15,8 @@ export interface ImportResult extends ImportSummary {
   unmatched: UnmatchedName[];
   /** The Sessions waiting for them, for `resumeLyftaImport`. */
   waiting: LyftaSession[];
+  /** What exact names meant when the file was picked, for `resumeLyftaImport`. */
+  exactNames: ReadonlyMap<string, string>;
 }
 
 export interface ExerciseMapping {
@@ -35,7 +37,8 @@ export interface ImportApi {
   importLyftaExport(bytes: Uint8Array): ImportResult;
   /**
    * Records the Sessions `previous` left waiting whose names are all known by now, the same way, and returns what has
-   * become of the whole export so far.
+   * become of the whole export so far. A name that matched no Exercise when the file was picked is known only by an
+   * Exercise Mapping, and one that matched keeps its Exercise: creating or renaming an Exercise meanwhile settles nothing.
    */
   resumeLyftaImport(previous: ImportResult): ImportResult;
   /** Remembers which Exercise an Import Source's exercise name means, replacing what it meant before. */
@@ -87,9 +90,10 @@ export function createImportApi(db: Database, deps: ImportDependencies): ImportA
       .all()
       .map((m) => ({ ...m, exerciseName: names.get(m.exerciseId) ?? null }));
   };
-  const record = (parsed: LyftaExport): ImportResult => {
-    const { sessions, summary, waiting, unmatched } = planLyftaImport({
+  const record = (parsed: LyftaExport, firstExactNames?: ReadonlyMap<string, string>): ImportResult => {
+    const { sessions, summary, waiting, unmatched, exactNames } = planLyftaImport({
       parsed,
+      exactNames: firstExactNames,
       exercises: deps.exercises().map(({ movementPattern, ...e }) => ({ ...e, cardio: movementPattern === "cardio" })),
       mappings: new Map(
         listExerciseMappings()
@@ -109,13 +113,13 @@ export function createImportApi(db: Database, deps: ImportDependencies): ImportA
     db.transaction((tx) => {
       for (const session of sessions) insertSession(tx, session);
     });
-    return { ...summary, waiting, unmatched };
+    return { ...summary, waiting, unmatched, exactNames };
   };
   return {
     importLyftaExport: (bytes) => record(parseLyftaExport(bytes)),
     resumeLyftaImport(previous) {
       // Only the waiting Sessions, so what the first pass said of the export is not said again.
-      const now = record({ sessions: previous.waiting, skippedRows: 0 });
+      const now = record({ sessions: previous.waiting, skippedRows: 0 }, previous.exactNames);
       return {
         ...now,
         imported: previous.imported + now.imported,

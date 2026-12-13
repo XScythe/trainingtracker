@@ -183,7 +183,7 @@ One item of a list: title, optional subtitle, icon and trailing content. With `o
 
 ### Chip
 
-A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`; disabled, the selected fill and the unselected label are `text-muted`.
+A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`; disabled, the selected fill and the unselected label are `text-muted`. `accessibilityLabel` replaces the accessible name when the group gives it its meaning, e.g. "Equipment barbell".
 
 ```tsx
 // Do

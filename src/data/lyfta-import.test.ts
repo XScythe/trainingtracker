@@ -478,3 +478,170 @@ describe("warning about unknown Set Types", () => {
     expect(warningsAbout(rows)).toEqual([]);
   });
 });
+
+const customNamed = (api: AppDataApi, name: string) =>
+  api.createCustomExercise({
+    name,
+    movementPattern: "squat",
+    primaryMuscles: ["quadriceps"],
+    secondaryMuscles: [],
+    equipment: "machine",
+    requiredEquipment: ["machine"],
+    loadType: "external",
+    unilateral: false,
+    notes: "",
+    photoUri: null,
+  });
+
+/** What the review does when it creates a Custom Exercise for a name: the creation confirms that name. */
+const createFor = (api: AppDataApi, name: string, displayName: string) =>
+  api.rememberExerciseMapping("lyfta", name, customNamed(api, displayName).id);
+
+/** One Session for each list of Exercise names, titled "A", "B", … in the order they were performed. */
+const sessionsOf = (...sessions: string[][]) =>
+  lyftaWorkbook(
+    sessions.flatMap((names, day) =>
+      lyftaSession(
+        String.fromCharCode(65 + day),
+        serialIn2024(5, day + 1, 9),
+        lyftaDuration(0, 30, 0),
+        names.map((name) => ({ Exercise: name, Weight: 20, Reps: 5 })),
+      ),
+    ),
+  );
+
+/** Each recorded Session as its title and, per set, the name of the Exercise it is recorded on and which kind it is. */
+const recordedOn = (api: AppDataApi) =>
+  api
+    .listSessions()
+    .map((s) => {
+      const sets = s.exercises.flatMap((e) =>
+        e.setLogs.map(() => `${e.exerciseName}${api.getExercise(e.exerciseId)!.custom ? " (custom)" : ""}`),
+      );
+      return `${s.title}: ${sets.join(", ")}`;
+    })
+    .sort();
+
+interface Meanwhile {
+  name: string;
+  file: Uint8Array;
+  /** What the library and the mappings hold before the file is first imported. */
+  before?: (api: AppDataApi) => void;
+  /** What happens during the review, before the waiting Sessions are imported. */
+  review: (api: AppDataApi) => void;
+  recorded: string[];
+  unmatched: string[];
+}
+
+const PROWLER = "Prowler Push (Gym)";
+const SLED = "Sled Push (Gym)";
+
+describe("resuming an import after the library changed during its review", () => {
+  it.each<Meanwhile>([
+    {
+      name: "keeps a Session waiting when the new Custom Exercise takes another unmatched name of it",
+      file: sessionsOf([PROWLER, SLED]),
+      review: (api) => createFor(api, PROWLER, SLED),
+      recorded: [],
+      unmatched: [SLED],
+    },
+    {
+      name: "keeps another Session waiting when the new Custom Exercise takes its unmatched name",
+      file: sessionsOf([PROWLER], [SLED]),
+      review: (api) => createFor(api, PROWLER, SLED),
+      recorded: [`A: ${SLED} (custom)`],
+      unmatched: [SLED],
+    },
+    {
+      name: "keeps it waiting when the display name only differs by the spaces around it",
+      file: sessionsOf([PROWLER], [SLED]),
+      review: (api) => createFor(api, PROWLER, `  ${SLED} `),
+      recorded: [`A: ${SLED} (custom)`],
+      unmatched: [SLED],
+    },
+    {
+      name: "keeps an exact-matched name of the same Session on its bundled Exercise",
+      file: sessionsOf([PROWLER, "Barbell Squat"]),
+      review: (api) => createFor(api, PROWLER, "Barbell Squat"),
+      recorded: ["A: Barbell Squat (custom), Barbell Squat"],
+      unmatched: [],
+    },
+    {
+      name: "keeps an exact-matched name of another waiting Session on its bundled Exercise",
+      file: sessionsOf([PROWLER], ["Barbell Squat", SLED]),
+      review: (api) => {
+        createFor(api, PROWLER, "Barbell Squat");
+        api.rememberExerciseMapping("lyfta", SLED, idOf(api, "Hammer Curls"));
+      },
+      recorded: ["A: Barbell Squat (custom)", "B: Barbell Squat, Hammer Curls"],
+      unmatched: [],
+    },
+    {
+      name: "lets an Exercise Mapping decide, whatever the new Custom Exercise is called",
+      file: sessionsOf([PROWLER, SLED]),
+      before: (api) => api.rememberExerciseMapping("lyfta", SLED, idOf(api, "Hammer Curls")),
+      review: (api) => createFor(api, PROWLER, SLED),
+      recorded: [`A: ${SLED} (custom), Hammer Curls`],
+      unmatched: [],
+    },
+    {
+      name: "keeps a name waiting when an Exercise is renamed to it",
+      file: sessionsOf([SLED]),
+      review: (api) => {
+        const bundled = api.getExercise(idOf(api, "Barbell Squat"))!;
+        api.updateExercise(bundled.id, { ...bundled, name: SLED });
+      },
+      recorded: [],
+      unmatched: [SLED],
+    },
+    {
+      name: "keeps an exact-matched name on its Exercise when that is renamed",
+      file: sessionsOf([PROWLER, "Barbell Squat"]),
+      review: (api) => {
+        const bundled = api.getExercise(idOf(api, "Barbell Squat"))!;
+        api.updateExercise(bundled.id, { ...bundled, name: "Back Squat" });
+        api.rememberExerciseMapping("lyfta", PROWLER, idOf(api, "Hammer Curls"));
+      },
+      recorded: ["A: Hammer Curls, Back Squat"],
+      unmatched: [],
+    },
+  ])("$name", ({ file, before, review, recorded, unmatched }) => {
+    const api = createTestAppDataApi();
+    before?.(api);
+    const first = api.importLyftaExport(file);
+
+    review(api);
+    const resumed = api.resumeLyftaImport(first);
+
+    expect(recordedOn(api)).toEqual(recorded);
+    expect(resumed.unmatched.map((u) => u.name)).toEqual(unmatched);
+    // Resuming again changes nothing: what the names meant is not forgotten in between.
+    expect(api.resumeLyftaImport(resumed)).toEqual(resumed);
+    expect(recordedOn(api)).toEqual(recorded);
+  });
+
+  it("imports the other name once it is confirmed too, on a later resume", () => {
+    const api = createTestAppDataApi();
+    const first = api.importLyftaExport(sessionsOf([PROWLER], [SLED]));
+    createFor(api, PROWLER, SLED);
+    const second = api.resumeLyftaImport(first);
+
+    api.rememberExerciseMapping("lyfta", SLED, idOf(api, "Hammer Curls"));
+
+    expect(api.resumeLyftaImport(second)).toMatchObject({ imported: 2, waitingForReview: 0, unmatched: [] });
+    expect(recordedOn(api)).toEqual([`A: ${SLED} (custom)`, "B: Hammer Curls"]);
+  });
+
+  it("keeps the older of two same-named Custom Exercises for an exact-matched name", () => {
+    const api = createTestAppDataApi();
+    const older = customNamed(api, "Tyre Flip");
+    const first = api.importLyftaExport(sessionsOf([PROWLER, "Tyre Flip"]));
+    createFor(api, PROWLER, "Tyre Flip");
+    api.resumeLyftaImport(first);
+
+    // The sets stay two Exercises: the Prowler's on the new one, the flip's on the one it named at first.
+    const [pushed, flip] = api.listSessions()[0].exercises;
+    expect(flip.exerciseId).toBe(older.id);
+    expect(pushed.exerciseId).not.toBe(older.id);
+  });
+});
