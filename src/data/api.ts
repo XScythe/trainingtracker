@@ -29,7 +29,9 @@ import {
 } from "../domain/exercise-metadata";
 import { readBugReportFacts, type BugReportFacts } from "./bug-report";
 import { randomUuid } from "./ids";
+import { createImportApi, type ImportApi } from "./imports";
 import { createSessionApi, type SessionApi } from "./sessions";
+import { createWeighInApi, type WeighInApi } from "./weigh-ins";
 import * as schema from "./schema";
 
 export type AppDatabase = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
@@ -111,7 +113,7 @@ interface NextUp {
 /** A bundled image (from `require`) or a photo on the device. */
 type ExerciseImage = number | { uri: string };
 
-export interface AppDataApi extends SessionApi {
+export interface AppDataApi extends SessionApi, ImportApi, WeighInApi {
   /** What a bug report says about the database: counts and versions, nothing the user entered. */
   getBugReportFacts(): BugReportFacts;
   /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them; the Excluded Exercises to restore are all listed, whatever the Gym Profile. */
@@ -461,9 +463,15 @@ export function createAppDataApi(
       tx.update(schema.exerciseSlots).set({ supersetId }).where(eq(schema.exerciseSlots.id, id)).run();
     }
   };
+  const storedWeightUnit = (): WeightUnit | null => {
+    const row = db.select().from(schema.settings).get();
+    return isWeightUnit(row?.weightUnit) ? row.weightUnit : null;
+  };
   const sessions = createSessionApi(db, {
     exercises: allExercises,
     activeGymProfile: getActiveGymProfile,
+    // kg until one is chosen, as the screens read it.
+    weightUnit: () => storedWeightUnit() ?? "kg",
     workoutTemplate: (id) => ({ name: findWorkoutTemplate(id).name, slots: toExerciseSlots(exerciseSlotRows(id)) }),
     setActiveGymProfile,
     exerciseSlotExists: (slotId) =>
@@ -486,6 +494,8 @@ export function createAppDataApi(
   });
   return {
     ...sessions,
+    ...createImportApi(db, { exercises: allExercises }),
+    ...createWeighInApi(db),
     getBugReportFacts: () => readBugReportFacts(db, sessions.getUnfinishedSession() !== null),
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
@@ -774,10 +784,7 @@ export function createAppDataApi(
       return photo ? [{ uri: photo }] : (images[id] ?? []);
     },
     getExerciseFilterOptions: () => libraryFilterOptions(allExercises()),
-    getWeightUnit() {
-      const row = db.select().from(schema.settings).get();
-      return isWeightUnit(row?.weightUnit) ? row.weightUnit : null;
-    },
+    getWeightUnit: storedWeightUnit,
     setWeightUnit(unit) {
       db.insert(schema.settings)
         .values({ id: 1, weightUnit: unit })

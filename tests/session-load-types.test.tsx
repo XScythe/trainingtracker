@@ -1,5 +1,5 @@
-import { Stack } from "expo-router";
-import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { router, Stack } from "expo-router";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import AddCardioLogRoute from "../app/sessions/[id]/add-cardio";
 import SessionRoute from "../app/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -8,6 +8,7 @@ import { migrateToLatest, openTestDatabase } from "../src/data/testing";
 import { sql } from "drizzle-orm";
 import type { EquipmentCategory, LoadType, MovementPattern } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
+import { displayToKg } from "../src/domain/units";
 
 jest.setTimeout(60000);
 
@@ -97,6 +98,134 @@ describe("Load Types in the Session screen", () => {
       expect(api.getSession(session.id)?.exercises[0].setLogs[0]).toMatchObject({ measure: "km" });
       expect(api.getSession(session.id)?.exercises[0].setLogs[0].amount).toBeCloseTo(storedKm, 3);
     }
+  });
+});
+
+describe("effective load in the Session screen", () => {
+  const typeIn = (label: string, text: string) => fireEvent.changeText(screen.getByLabelText(label), text);
+  const weigh = (api: AppDataApi, weightKg: number) => api.addWeighIn({ weightKg, recordedAt: Date.now() });
+  /** The effective load of the sets being entered, then of the sets recorded, in screen order. */
+  const expectEffective = (entries: string[], recorded: string[]) => {
+    expectTexts(
+      "entry-effective-load",
+      entries.map((load) => `Effective load: ${load}`),
+    );
+    expectTexts(
+      "effective-load",
+      recorded.map((load) => `Effective load: ${load}`),
+    );
+  };
+  const open = async (exercises: string[], weightKg: number | null = 80, unit: "kg" | "lb" = "kg") => {
+    const { api, session } = setup(unit);
+    if (weightKg !== null) weigh(api, weightKg);
+    const added = exercises.map((id) => api.addSessionExercise(session.id, id));
+    await openAt(api, `/sessions/${session.id}`);
+    return { api, session, added };
+  };
+  const storedLoads = (api: AppDataApi, sessionId: string) =>
+    api.getSession(sessionId)!.exercises.flatMap((e) => e.setLogs.map((l) => l.loadKg));
+
+  it("is the body weight plus added load, or less assistance, as typed and once recorded; the Set Log keeps what was entered", async () => {
+    const { api, session } = await open(["Dip", "Assisted_Pull-up"]);
+    expectEffective(["80 kg", "80 kg"], []);
+    await typeIn("Added load (kg) Dip", "20");
+    await typeIn("Assistance (kg) Assisted Pull-up", "20");
+    expectEffective(["100 kg", "60 kg"], []);
+    await typeIn("Reps Dip", "10");
+    await press("Record set Dip");
+    await typeIn("Reps Assisted Pull-up", "6");
+    await press("Record set Assisted Pull-up");
+    expectEffective(["100 kg", "60 kg"], ["100 kg", "60 kg"]);
+    expectTexts("set-log", ["1. +20 kg × 10 reps · working", "1. −20 kg × 6 reps · working"]);
+    expect(storedLoads(api, session.id)).toEqual([20, 20]);
+  });
+
+  it("is the body weight itself for an unweighted or unassisted set, which stores no load", async () => {
+    const { api, session } = await open(["Dip", "Assisted_Pull-up"]);
+    for (const name of ["Dip", "Assisted Pull-up"]) {
+      await typeIn(`Reps ${name}`, "8");
+      await press(`Record set ${name}`);
+    }
+    expectEffective(["80 kg", "80 kg"], ["80 kg", "80 kg"]);
+    expect(storedLoads(api, session.id)).toEqual([null, null]);
+  });
+
+  it("is not shown without a Weigh-in", async () => {
+    await open(["Dip", "Assisted_Pull-up"], null);
+    await typeIn("Added load (kg) Dip", "20");
+    await typeIn("Reps Dip", "10");
+    await press("Record set Dip");
+    expectEffective([], []);
+    expect(screen.queryByText(/Effective load/)).toBeNull();
+  });
+
+  it("is not shown for external weight, time held or distance", async () => {
+    await open(["Bench_Press", "Plank", "Rowing_Piece"]);
+    await typeIn("Load (kg) Bench Press", "60");
+    await typeIn("Reps Bench Press", "5");
+    await press("Record set Bench Press");
+    expect(screen.queryByText(/Effective load/)).toBeNull();
+  });
+
+  it("reads in lb, for a load typed in lb", async () => {
+    await open(["Dip"], displayToKg(180, "lb"), "lb");
+    await typeIn("Added load (lb) Dip", "25");
+    await typeIn("Reps Dip", "5");
+    await press("Record set Dip");
+    expectEffective(["205 lb"], ["205 lb"]);
+    expect(screen.queryByText(/ kg/)).toBeNull();
+  });
+
+  it("never falls below 0 for assistance above the body weight, and is not shown for a load that cannot be recorded", async () => {
+    await open(["Assisted_Pull-up"]);
+    await typeIn("Assistance (kg) Assisted Pull-up", "90");
+    expectEffective(["0 kg"], []);
+    for (const typed of ["-5", "."]) {
+      await typeIn("Assistance (kg) Assisted Pull-up", typed);
+      expect(screen.queryByText(/Effective load/)).toBeNull();
+    }
+  });
+
+  it("stays shown on the sets of an Exercise skipped or swapped away", async () => {
+    const { api, session, added } = await open([]);
+    for (const id of ["Dip", "Assisted_Pull-up"]) {
+      added.push(api.addSessionExercise(session.id, id));
+      api.recordSetLog(added.at(-1)!.id, { setType: "warm-up", amount: 5, loadKg: 10, rir: null });
+    }
+    api.skipSessionExercise(added[0].id);
+    api.swapSessionExercise(added[1].id, "Bench_Press");
+    await act(() => router.push(`/sessions/${session.id}/add-cardio`));
+    await act(() => router.back());
+    expectEffective([], ["90 kg", "70 kg"]);
+    expect(screen.getAllByTestId("not-performed-set-log")).toHaveLength(2);
+  });
+
+  it("takes up a Weigh-in recorded while the Session is under way", async () => {
+    const { api, session } = await open(["Dip"], null);
+    expectEffective([], []);
+    await press("Add cardio");
+    weigh(api, 81);
+    await act(() => router.back());
+    expect(screen).toHavePathname(`/sessions/${session.id}`);
+    expectEffective(["81 kg"], []);
+  });
+
+  it("uses the latest Weigh-in up to the Session's day, as its Session Report will", async () => {
+    const day = 86_400_000;
+    const now = Date.now();
+    const { api } = setup();
+    api.discardSession(api.getUnfinishedSession()!.id);
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => now - 3 * day);
+    api.addWeighIn({ weightKg: 70, recordedAt: now - 9 * day });
+    api.addWeighIn({ weightKg: 75, recordedAt: now - 5 * day });
+    const session = api.startSession();
+    clock.mockRestore();
+    weigh(api, 90);
+    api.addSessionExercise(session.id, "Dip");
+    await openAt(api, `/sessions/${session.id}`);
+    expectEffective(["75 kg"], []);
+    // The newer Weigh-in is there, just not this Session's.
+    expect(api.getBodyWeightKg(now)).toBe(90);
   });
 });
 

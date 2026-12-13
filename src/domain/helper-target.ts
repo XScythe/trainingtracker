@@ -1,4 +1,4 @@
-import { displayToKg, kgToDisplay, type WeightUnit } from "./units";
+import { displayToKg, shownWeight, type WeightUnit } from "./units";
 
 /**
  * The load a Session helper works toward: none given, one that isn't a load, or a load: `kg` as stored and `shown`, the number
@@ -14,7 +14,7 @@ export type HelperTarget = { kind: "none" } | { kind: "invalid" } | { kind: "loa
 export function helperTarget(typed: string, unit: WeightUnit, prescriptionKg: number | null): HelperTarget {
   if (typed.trim() === "") {
     if (prescriptionKg === null || !Number.isFinite(prescriptionKg) || prescriptionKg < 0) return { kind: "none" };
-    return { kind: "load", kg: prescriptionKg, shown: Math.round(kgToDisplay(prescriptionKg, unit) * 10) / 10 };
+    return { kind: "load", kg: prescriptionKg, shown: shownWeight(prescriptionKg, unit) };
   }
   const value = Number(typed);
   return Number.isFinite(value) && value >= 0 ? { kind: "load", kg: displayToKg(value, unit), shown: value } : { kind: "invalid" };

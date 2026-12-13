@@ -42,6 +42,9 @@ jest.mock("react-native-view-shot", () => ({
 }));
 jest.mock("expo-sharing", () => ({ shareAsync: (url: string) => mockShare(url) }));
 jest.mock("expo-application", () => ({ nativeApplicationVersion: "9.8.7", nativeBuildVersion: "42" }));
+// /body-weight draws its chart with Skia on a native canvas; the report only needs the screen around it.
+jest.mock("@shopify/react-native-skia", () => ({ useFont: () => null }));
+jest.mock("victory-native", () => ({ CartesianChart: () => null, Line: () => null, Scatter: () => null }));
 jest.mock("expo-file-system", () => ({
   Paths: { document: "file:///documents" },
   Directory: { pickDirectoryAsync: () => mockPickFolder() },

@@ -120,3 +120,94 @@ describe("NumberField", () => {
     for (const stepper of [plus(), minus()]) expect(stepper).toHaveStyle({ minHeight: 48, minWidth: 48 });
   });
 });
+
+/**
+ * The field as Android's ReactEditText takes keys (React Native 0.88). Focusing with `selectTextOnFocus` set selects the
+ * text, and the first layout while focused after the prop is set selects it again (ReactEditText.onLayout). A key typed
+ * over a selection replaces it. Jest has no native view, so the journey on the emulator is what runs the real one.
+ */
+async function onAndroid() {
+  let prop = Boolean(input().props.selectTextOnFocus);
+  let armed = prop;
+  let focused = false;
+  let selected = false;
+  const readProp = () => {
+    const next = Boolean(input().props.selectTextOnFocus);
+    if (next !== prop) armed = next;
+    prop = next;
+  };
+  return {
+    async focus() {
+      focused = true;
+      selected = prop;
+      await fireEvent(input(), "focus");
+      readProp();
+    },
+    async leave() {
+      focused = false;
+      selected = false;
+      await fireEvent(input(), "blur");
+      readProp();
+    },
+    layOut() {
+      if (!armed || !focused) return;
+      selected = true;
+      armed = false;
+    },
+    /** Types key by key; the field is laid out again after each key numbered in `layOutAfter`. */
+    async type(keys: string, layOutAfter: number[] = []) {
+      for (const [i, key] of keys.split("").entries()) {
+        const before = selected ? "" : String(input().props.value);
+        selected = false;
+        await fireEvent.changeText(input(), before + key);
+        readProp();
+        if (layOutAfter.includes(i)) this.layOut();
+      }
+    },
+  };
+}
+
+describe("NumberField typed into on Android", () => {
+  // The field's height changes with its first character, which lays it out again.
+  it.each([
+    ["80.4", [0]],
+    ["62,5", [0]],
+    ["102.5", [2]],
+    ["80.4", [0, 1, 2, 3]],
+  ])("keeps every key of %s when laid out again after keys %j", async (keys, layOutAfter) => {
+    await render(<Held start="" max={1000} />);
+    const field = await onAndroid();
+    await field.focus();
+    await field.type(keys, layOutAfter);
+    expect(input()).toHaveDisplayValue(keys);
+    expect(held()).toHaveTextContent(keys, { exact: true });
+  });
+
+  it("keeps every digit of a whole number", async () => {
+    await render(<Held start="" integer />);
+    const field = await onAndroid();
+    await field.focus();
+    await field.type("12", [0]);
+    expect(held()).toHaveTextContent("12", { exact: true });
+  });
+
+  it("replaces the value there on focus, and keeps what is typed after it", async () => {
+    await render(<Held start="60" />);
+    const field = await onAndroid();
+    await field.focus();
+    await field.type("72", [0]);
+    expect(held()).toHaveTextContent("72", { exact: true });
+  });
+
+  it("does so again each time the field is returned to", async () => {
+    await render(<Held start="" />);
+    const field = await onAndroid();
+    await field.focus();
+    await field.type("60", [0]);
+    await field.leave();
+    field.layOut();
+    await field.focus();
+    await field.type("85", [0, 1]);
+    expect(held()).toHaveTextContent("85", { exact: true });
+  });
+});

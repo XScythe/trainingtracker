@@ -1,30 +1,6 @@
 [
   {
     "path": "src/components/Action.tsx",
-    "reason": "Shared by screens not yet restyled: goes with #100"
-  },
-  {
-    "path": "src/components/AddCardioLogScreen.tsx",
-    "reason": "Not yet restyled: #100"
-  },
-  {
-    "path": "src/components/Choice.tsx",
-    "reason": "Shared by screens not yet restyled: goes with #100"
-  },
-  {
-    "path": "src/components/SessionHelpers.tsx",
-    "reason": "Not yet restyled: #100"
-  },
-  {
-    "path": "src/components/SessionScreen.tsx",
-    "reason": "Not yet restyled: #100"
-  },
-  {
-    "path": "src/components/SessionStart.tsx",
-    "reason": "Not yet restyled: #100"
-  },
-  {
-    "path": "src/components/SwapExerciseScreen.tsx",
-    "reason": "Not yet restyled: #100"
+    "reason": "Still used by screens neither restyle covered; goes when they move to Button"
   }
 ]

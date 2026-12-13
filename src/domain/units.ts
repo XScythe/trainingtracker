@@ -16,9 +16,14 @@ export function displayToKg(value: number, unit: WeightUnit): number {
   return unit === "kg" ? value : value / LB_PER_KG;
 }
 
+/** The number the user reads for stored kg: in their unit, to one decimal place. Loads are compared with this, as shown. */
+export function shownWeight(kg: number, unit: WeightUnit): number {
+  return Math.round(kgToDisplay(kg, unit) * 10) / 10;
+}
+
 /** Stored kg as the user reads it: in their unit, to one decimal place, without trailing zeros. */
 export function formatWeight(kg: number, unit: WeightUnit): string {
-  return String(Math.round(kgToDisplay(kg, unit) * 10) / 10);
+  return String(shownWeight(kg, unit));
 }
 
 /**

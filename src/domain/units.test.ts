@@ -10,6 +10,7 @@ import {
   isWeightUnit,
   kgToDisplay,
   kmToDisplay,
+  shownWeight,
   typedNumber,
 } from "./units";
 
@@ -66,6 +67,18 @@ describe("the load a load field stands for", () => {
     expect(enteredLoadKg("", "kg", 20)).toBeNull();
     expect(enteredLoadKg("  ", "lb", null)).toBeNull();
     expect(enteredLoadKg("heavy", "kg", 20)).toBeNaN();
+  });
+});
+
+describe("the number a load is shown as", () => {
+  it("is the same for loads the user cannot tell apart in that unit, and follows the unit", () => {
+    expect(shownWeight(displayToKg(49.6, "lb"), "lb")).toBe(shownWeight(22.5, "lb"));
+    expect(shownWeight(displayToKg(33.06, "lb"), "lb")).toBe(shownWeight(15, "lb"));
+    expect(shownWeight(4.5, "kg")).toBe(shownWeight(displayToKg(10, "lb"), "kg"));
+    // The same two loads read apart in the other unit.
+    expect(shownWeight(4.5, "lb")).toBeLessThan(shownWeight(displayToKg(10, "lb"), "lb"));
+    expect(shownWeight(22.46, "lb")).toBeLessThan(shownWeight(22.5, "lb"));
+    expect(shownWeight(22.46, "kg")).toBe(shownWeight(22.5, "kg"));
   });
 });
 

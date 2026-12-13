@@ -115,7 +115,11 @@ type ThreadFields = {
   latestRunId?: string | null;
 };
 /** What `t3 thread show <id> --json` prints that this reads: `error` is T3's own reason the thread failed. */
-type ThreadDetail = { thread?: ThreadFields; error?: string | null; messages?: { role: string; runId?: string | null; text?: string }[] };
+export type ThreadDetail = {
+  thread?: ThreadFields;
+  error?: string | null;
+  messages?: { role: string; runId?: string | null; text?: string }[];
+};
 /** The only provider a Claude usage limit can end a thread of. */
 const PROVIDER = "claudeAgent";
 const RATE_LIMIT_ERROR = /\b(rate|usage) limit\b/i;
@@ -182,7 +186,7 @@ function writtenAt(notice: Notice): number | null {
  * When the limit that ended this thread resets (`resetsAt`, null when none did). `read` is false when that cannot be
  * told: T3 did not show the thread, or its notice cannot be dated.
  */
-function resetOf(shown: ThreadDetail | null): { read: boolean; resetsAt: number | null } {
+export function resetOf(shown: ThreadDetail | null): { read: boolean; resetsAt: number | null } {
   if (!shown?.thread) return { read: false, resetsAt: null };
   const notice = endingNotice(shown);
   if (!notice) return { read: true, resetsAt: null };
@@ -190,7 +194,7 @@ function resetOf(shown: ThreadDetail | null): { read: boolean; resetsAt: number 
   return observedAt === null ? { read: false, resetsAt: null } : { read: true, resetsAt: limitResetsAt(notice.text, observedAt) };
 }
 
-const t3Json = <T>(args: string[]): T | null => {
+export const t3Json = <T>(args: string[]): T | null => {
   const r = runIn(factoryDir, ["t3", ...args]);
   if (!r.ok) return null;
   try {

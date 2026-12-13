@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { typedNumber } from "../../domain/units";
 import { colors, TOUCH_TARGET } from "../../theme";
@@ -33,6 +34,8 @@ export function NumberField({
   max,
   step = 1,
   integer = false,
+  autoFocus = false,
+  onSubmit,
 }: {
   label: string;
   name?: string | undefined;
@@ -43,7 +46,14 @@ export function NumberField({
   step?: number;
   /** Whole numbers only, e.g. reps. */
   integer?: boolean | undefined;
+  /** Opens the keyboard on arrival, for a screen whose one job is this number. */
+  autoFocus?: boolean;
+  /** The keyboard's done key. */
+  onSubmit?: () => void;
 }) {
+  // Android selects all again at the first layout while focused, so the next key would replace what is typed (the field's
+  // height changes with its first character). It has selected the old value by the time focus is reported here.
+  const [focused, setFocused] = useState(false);
   const blank = value.trim() === "";
   const number = typedNumber(value);
   const unreadable = !blank && Number.isNaN(number);
@@ -62,8 +72,13 @@ export function NumberField({
           accessibilityLabel={accessibleName}
           value={value}
           onChangeText={onChange}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           keyboardType={integer ? "number-pad" : "decimal-pad"}
-          selectTextOnFocus
+          selectTextOnFocus={!focused}
+          autoFocus={autoFocus}
+          returnKeyType={onSubmit ? "done" : undefined}
+          onSubmitEditing={onSubmit}
           style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
           className="flex-1 rounded-card border border-border bg-surface-raised px-3 text-center font-display text-title text-text"
         />
