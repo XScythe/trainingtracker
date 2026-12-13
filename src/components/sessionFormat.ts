@@ -9,9 +9,14 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
 }
 
-/** An epoch-millisecond start time as a date the user reads, e.g. "Mon, 2 Mar 2026". */
-export function formatSessionDate(startedAt: number): string {
-  return new Date(startedAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+/** An epoch-millisecond time, such as a Session's start, as a date the user reads, e.g. "Mon, 2 Mar 2026". */
+export function formatDate(time: number): string {
+  return new Date(time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+/** A domain day number as a short date, e.g. "2 Mar 2026". */
+export function formatDayNumber(day: number): string {
+  return new Date(day * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 /** How many of the `names` are each name. */
@@ -23,9 +28,9 @@ const tally = (names: readonly string[]) => names.reduce((n, name) => n.set(name
  */
 export function sessionNames(sessions: readonly { id: string; startedAt: number }[]): Map<string, string> {
   const ordered = [...sessions].sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id));
-  const days = tally(ordered.map((s) => formatSessionDate(s.startedAt)));
+  const days = tally(ordered.map((s) => formatDate(s.startedAt)));
   const timed = ordered.map(({ id, startedAt }) => {
-    const date = formatSessionDate(startedAt);
+    const date = formatDate(startedAt);
     const time = new Date(startedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
     return { id, name: days.get(date)! > 1 ? `${date} ${time}` : date };
   });

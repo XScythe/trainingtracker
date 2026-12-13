@@ -4,7 +4,7 @@ import { CartesianChart, Line, Scatter } from "victory-native";
 import type { EstimatedOneRepMaxPoint } from "../domain/personal-records";
 import { formatWeight, type WeightUnit } from "../domain/units";
 import { colors } from "../theme";
-import { formatSessionDate } from "./sessionFormat";
+import { formatDate } from "./sessionFormat";
 
 const CHART_HEIGHT = 200;
 /** The chart's labels are drawn by Skia, which takes the font file itself rather than a class. */
@@ -26,8 +26,8 @@ export function OneRepMaxChart({ points, unit }: { points: readonly EstimatedOne
   const count = `${rows.length} ${rows.length === 1 ? "Session" : "Sessions"}`;
   const span =
     rows.length === 1
-      ? `on ${formatSessionDate(first.at)}`
-      : `from ${formatSessionDate(first.at)} to ${formatSessionDate(last.at)}, first ${first.estimate} ${unit}`;
+      ? `on ${formatDate(first.at)}`
+      : `from ${formatDate(first.at)} to ${formatDate(last.at)}, first ${first.estimate} ${unit}`;
 
   const measure = `one Session's highest Estimated 1RM (${unit}) from its Hard Sets of 12 reps or fewer`;
   // One Session draws a dot and no line.

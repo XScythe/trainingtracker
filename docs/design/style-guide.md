@@ -85,7 +85,7 @@ One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primiti
 
 ## Charts
 
-victory-native charts, in token colors from `colors`: the smoothed or derived series is a line in `info`, the raw measurements beside it are dots in `text-muted` (a series charted alone marks its own points with dots in `info`), grid lines are `border` and axis labels `text-muted` in Inter at caption size. Sit a chart in a `Card` with a caption saying what the dots and the line are. The canvas says nothing to a screen reader, so the box around it is `accessible` and describes what is charted. `src/components/OneRepMaxChart.tsx` is the example.
+victory-native charts, in token colors from `colors`: the smoothed or derived series is a line in `info` (while it has a single point, a ring in `info` around that day's dot), the raw measurements are dots in `text-muted` (a series charted alone marks its own points with dots in `info`), grid lines are `border` and axis labels `text-muted` in Inter at caption size. Sit a chart in a `Card` with a caption saying what the dots and the line (or ring) are. The canvas says nothing to a screen reader, so the box around it is `accessible` and describes what is charted. `src/components/WeightChart.tsx` and `src/components/OneRepMaxChart.tsx` are the examples.
 
 ## Primitives
 
@@ -155,7 +155,7 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty. Pass `integer` for whole numbers such as reps.
+A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty. Pass `integer` for whole numbers such as reps, `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.
