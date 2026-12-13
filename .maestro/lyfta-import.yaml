@@ -4,6 +4,8 @@ appId: app.trainingtracker
 # The file must be in the phone's Downloads first (CI does this; see README.md):
 #   adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/
 - runFlow: subflows/start.yaml
+- scrollUntilVisible:
+    element: "Settings"
 - tapOn: "Settings"
 - tapOn: "Import from Lyfta"
 - tapOn: "Choose Lyfta export"
