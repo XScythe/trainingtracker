@@ -42,12 +42,19 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  journey:
+  # Builds the APK once and splits the flows into shards, each run by a `journey` job on its own emulator.
+  build:
     # Draft PRs are still in factory review; the emulator journey runs once they are ready.
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    # A native change rebuilds the APK, and eight flows already take most of 20 minutes on a cached APK.
+    # A native change rebuilds the APK from scratch.
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # Reads earlier runs' flow timings.
+      actions: read
+    outputs:
+      matrix: ${{ steps.shards.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -115,6 +122,46 @@ jobs:
         with:
           path: journey-apk/app-release.apk
           key: ${{ steps.native.outputs.key }}
+      # Each flow costs what it took in the last runs that timed it (their `maestro-log-*` artifacts), so the shards finish
+      # together; a new flow is estimated from its command count. See scripts/ci/maestro-shards.ts.
+      - name: Earlier flow timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p timings
+          for id in $(gh run list --workflow maestro.yml --status completed --limit 6 --json databaseId --jq ".[].databaseId"); do
+            gh run download "$id" --pattern "maestro-log-*" --dir "timings/$id" 2>/dev/null || true
+          done
+          # Oldest first, so the newest timing of a flow wins.
+          find timings -name maestro.log | sort | while read -r log; do bun scripts/ci/maestro-shards.ts timings "$log" > "$log.json"; done
+      - name: Plan shards
+        id: shards
+        run: |
+          bun scripts/ci/maestro-shards.ts plan $(find timings -name "maestro.log.json" | sort) >> "$GITHUB_OUTPUT" 2> plan.txt
+          { echo "### Maestro shards"; echo; sed "s/^/- /" plan.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: app-apk
+          path: app.apk
+          retention-days: 1
+
+  journey:
+    needs: build
+    name: journey ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    # A shard is planned at about four minutes of flows, plus the emulator's boot.
+    timeout-minutes: 20
+    strategy:
+      # Every shard runs to the end, so one run reports every failing flow.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: app-apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -144,7 +191,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
-      - if: github.ref == 'refs/heads/main' && steps.avd-cache.outputs.cache-hit != 'true'
+      # One shard saves it; the others would race for the same key.
+      - if: github.ref == 'refs/heads/main' && steps.avd-cache.outputs.cache-hit != 'true' && matrix.shard == 1
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -152,6 +200,8 @@ jobs:
             ~/.android/adb*
           key: avd-api34-x86_64
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          FLOWS: ${{ matrix.flows }}
         with:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
@@ -161,7 +211,7 @@ jobs:
           script: |
             adb install app.apk
             adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/synthetic-lyfta-export.xlsx
-            bash -c 'set -o pipefail; maestro test .maestro --test-output-dir maestro-out 2>&1 | tee maestro.log'
+            bash -c 'set -o pipefail; maestro test $FLOWS --test-output-dir maestro-out 2>&1 | tee maestro.log'
       - name: Failure summary
         if: failure()
         run: |
@@ -174,9 +224,16 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: maestro-screenshots
+          name: maestro-screenshots-${{ matrix.shard }}
           path: |
             maestro-out
             maestro.log
             ~/.maestro/tests
           retention-days: 3
+      # The next runs plan their shards from these timings; small, so kept longer than the screenshots.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: maestro-log-${{ matrix.shard }}
+          path: maestro.log
+          retention-days: 30

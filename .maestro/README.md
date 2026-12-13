@@ -6,6 +6,8 @@ Every flow begins with `- runFlow: subflows/start.yaml`, which clears app data, 
 
 CI (`.github/workflows/maestro.yml`) reuses the last APK built for the same native fingerprint and image/font set, and only rebuilds and swaps in the JS bundle (`scripts/ci/swap-js-bundle.sh`); a change to native dependencies, `app.json` or bundled images builds the full APK.
 
+CI splits the flows across emulator jobs that run at once (`scripts/ci/maestro-shards.ts`). Each flow costs what it took in the last runs, and a new flow is estimated from its command count, so a flow needs no list or setting: add the file and the next run places it. The shard count follows the total, about four minutes of flows each, up to six. Flows must not depend on one another: each starts from cleared app data, and which flows share an emulator changes from run to run.
+
 ## Run against a connected phone
 
 1. Install Maestro: `curl -fsSL "https://get.maestro.mobile.dev" | bash`
@@ -14,4 +16,4 @@ CI (`.github/workflows/maestro.yml`) reuses the last APK built for the same nati
 4. `lyfta-import.yaml` picks a file from the phone's Downloads, so put the synthetic export there: `adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/`.
 5. From the repo root: `maestro test .maestro` (one flow: `maestro test .maestro/home.yaml`).
 
-Screenshots land in the working directory; CI uploads them as an artifact.
+Screenshots land in the working directory; CI uploads them as one `maestro-screenshots-<shard>` artifact per shard.
