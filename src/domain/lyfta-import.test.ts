@@ -73,7 +73,7 @@ describe("planLyftaImport", () => {
     'holds "%s" for one confirmation, however sure the suggestion, then imports it by the Exercise Mapping',
     (name) => {
       const suggestible = library.map((e) => ({ ...e, equipment: null, excluded: false }));
-      const [best] = suggestExercises(name, suggestible);
+      const [best] = suggestExercises([name], suggestible).get(name)!;
       expect(best).toMatchObject({ exercise: { name: "Hammer Curls" }, confidence: expect.closeTo(1, 0) });
       const rows = [{ Exercise: name, Weight: 10, Reps: 8 }];
 

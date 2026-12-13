@@ -132,37 +132,56 @@ function equipmentAgreement(asked: readonly string[], named: readonly string[], 
   return agreement * unasked;
 }
 
-function confidenceOf(name: string, asked: Said, exercise: SuggestibleExercise): number {
-  if (exercise.name.trim().toLowerCase() === name.trim().toLowerCase()) return 1;
-  const named = saidIn(exercise.name);
+/** An Exercise as names are compared with it, read once however many names there are. */
+interface Candidate<T> {
+  exercise: T;
+  written: string;
+  named: Said;
+  listed: string[];
+}
+
+function candidateOf<T extends SuggestibleExercise>(exercise: T): Candidate<T> {
+  return {
+    exercise,
+    written: exercise.name.trim().toLowerCase(),
+    named: saidIn(exercise.name),
+    listed: saidIn(exercise.equipment ?? "").equipment,
+  };
+}
+
+function confidenceOf(name: string, asked: Said, { written, named, listed }: Candidate<unknown>): number {
+  if (written === name.trim().toLowerCase()) return 1;
   // A name that is nothing but Equipment is compared whole.
   const words = asked.core.length > 0 ? overlap(asked.core, named.core) : overlap(asked.equipment, named.equipment);
-  const listed = saidIn(exercise.equipment ?? "").equipment;
   return Math.min(words * equipmentAgreement(asked.equipment, named.equipment, listed), 0.99);
 }
 
+const wordCount = ({ named }: Candidate<unknown>) => named.core.length + named.equipment.length;
+
 /**
- * The Exercises `name` may mean, most likely first: at most three, none that shares too little with it, and never an
- * Excluded Exercise. Word order, plurals, abbreviations and Equipment words are read past.
+ * For each of `names`, the Exercises it may mean, most likely first: at most three, none that shares too little with it,
+ * and never an Excluded Exercise. Word order, plurals, abbreviations and Equipment words are read past.
  */
 export function suggestExercises<T extends SuggestibleExercise>(
-  name: string,
+  names: readonly string[],
   exercises: readonly T[],
-  limit = MOST_SUGGESTIONS,
-): ExerciseSuggestion<T>[] {
-  const asked = saidIn(name);
-  const length = (exercise: T) => wordsOf(exercise.name).length;
-  return exercises
-    .filter((exercise) => !exercise.excluded)
-    .map((exercise) => ({ exercise, confidence: confidenceOf(name, asked, exercise) }))
-    .filter((suggestion) => suggestion.confidence >= LEAST_CONFIDENCE)
-    .sort(
-      (a, b) =>
-        b.confidence - a.confidence ||
-        // Of two that fit alike, the user's own, then the plainer.
-        Number(b.exercise.custom) - Number(a.exercise.custom) ||
-        length(a.exercise) - length(b.exercise) ||
-        a.exercise.name.localeCompare(b.exercise.name),
-    )
-    .slice(0, limit);
+): Map<string, ExerciseSuggestion<T>[]> {
+  const candidates = exercises.filter((exercise) => !exercise.excluded).map(candidateOf);
+  const suggested = (name: string) => {
+    const asked = saidIn(name);
+    return candidates
+      .map((candidate) => ({ candidate, confidence: confidenceOf(name, asked, candidate) }))
+      .filter(({ confidence }) => confidence >= LEAST_CONFIDENCE)
+      .sort(
+        (a, b) =>
+          b.confidence - a.confidence ||
+          // Of two that fit alike, the user's own, then the plainer.
+          Number(b.candidate.exercise.custom) - Number(a.candidate.exercise.custom) ||
+          wordCount(a.candidate) - wordCount(b.candidate) ||
+          a.candidate.exercise.name.localeCompare(b.candidate.exercise.name),
+      )
+      .slice(0, MOST_SUGGESTIONS)
+      .map(({ candidate, confidence }) => ({ exercise: candidate.exercise, confidence }));
+  };
+  return new Map(names.map((name) => [name, suggested(name)]));
 }

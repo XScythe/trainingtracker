@@ -13,10 +13,11 @@ const exercise = (name: string, equipment: string | null = null, more: Partial<S
 
 const library = bundled.map(({ id, name, equipment }) => exercise(name, equipment, { id }));
 
-const ranked = (name: string, exercises: readonly SuggestibleExercise[], limit?: number) =>
-  suggestExercises(name, exercises, limit).map((s) => s.exercise.name);
+const suggestionsFor = (name: string, exercises: readonly SuggestibleExercise[]) => suggestExercises([name], exercises).get(name)!;
 
-const confidenceOf = (name: string, candidate: SuggestibleExercise) => suggestExercises(name, [candidate])[0]?.confidence ?? 0;
+const ranked = (name: string, exercises: readonly SuggestibleExercise[]) => suggestionsFor(name, exercises).map((s) => s.exercise.name);
+
+const confidenceOf = (name: string, candidate: SuggestibleExercise) => suggestionsFor(name, [candidate])[0]?.confidence ?? 0;
 
 describe("suggesting Exercises for an Import Source's name", () => {
   it("is certain only of the same name, whatever its case", () => {
@@ -61,15 +62,15 @@ describe("suggesting Exercises for an Import Source's name", () => {
 
   it("puts a Custom Exercise before a bundled one it ties with", () => {
     const exercises = [exercise("Sled Push", null, { id: "a" }), exercise("Sled Push", null, { id: "b", custom: true })];
-    expect(suggestExercises("Sled Pushes", exercises).map((s) => s.exercise.id)).toEqual(["b", "a"]);
+    expect(suggestionsFor("Sled Pushes", exercises).map((s) => s.exercise.id)).toEqual(["b", "a"]);
   });
 
   it("offers at most three, best first, and none that shares too little", () => {
-    const suggestions = suggestExercises("Curl", library);
+    const suggestions = suggestionsFor("Curl", library);
     expect(suggestions).toHaveLength(3);
     expect(suggestions.map((s) => s.confidence)).toEqual(suggestions.map((s) => s.confidence).sort((a, b) => b - a));
-    expect(suggestExercises("Imaginary Sled Contraption", library)).toEqual([]);
-    expect(suggestExercises("  ", library)).toEqual([]);
+    expect(suggestionsFor("Imaginary Sled Contraption", library)).toEqual([]);
+    expect(suggestionsFor("  ", library)).toEqual([]);
   });
 });
 

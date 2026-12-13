@@ -741,10 +741,7 @@ export function createAppDataApi(
         },
       );
     },
-    suggestExercisesFor(names) {
-      const exercises = allExercises();
-      return new Map(names.map((name) => [name, suggestExercises(name, exercises)]));
-    },
+    suggestExercisesFor: (names) => suggestExercises(names, allExercises()),
     excludeExercise(id) {
       findExercise(id);
       db.insert(schema.excludedExercises).values({ exerciseId: id }).onConflictDoNothing().run();
