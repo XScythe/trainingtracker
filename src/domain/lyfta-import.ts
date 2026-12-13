@@ -48,6 +48,22 @@ export interface ImportSummary {
   warnings: string[];
 }
 
+/** An exercise name no Exercise Mapping or Exercise carries, to be reviewed. */
+export interface UnmatchedName {
+  name: string;
+  /** How many Sessions wait for it. */
+  waitingSessions: number;
+}
+
+export interface LyftaImportPlan {
+  sessions: ImportedSession[];
+  summary: ImportSummary;
+  /** The Sessions left out for review, as parsed, oldest first: what to plan again once names are confirmed. */
+  waiting: LyftaSession[];
+  /** The names they wait for, the one most Sessions wait for first. */
+  unmatched: UnmatchedName[];
+}
+
 export interface LyftaImportInput {
   parsed: LyftaExport;
   exercises: readonly ImportableExercise[];
@@ -219,14 +235,17 @@ function sessionOf(
 const recordedKey = (title: string, start: { sourceStartedAt: string } | { startedAt: number }) =>
   "sourceStartedAt" in start ? `source ${start.sourceStartedAt}\n${title}` : `instant ${start.startedAt}\n${title}`;
 
+const unmatchedNames = (sessionsOfName: ReadonlyMap<string, number>): UnmatchedName[] =>
+  [...sessionsOfName]
+    .map(([name, waitingSessions]) => ({ name, waitingSessions }))
+    .sort((a, b) => b.waitingSessions - a.waitingSessions || a.name.localeCompare(b.name));
+
 /**
  * The Sessions to record, oldest first, with the summary to show. A Session is imported only when every Exercise name
  * in it is known, by a remembered Exercise Mapping or else the exact name of an Exercise (a Custom Exercise first).
+ * A name merely close to an Exercise's is never enough: its Sessions wait until it is confirmed.
  */
-export function planLyftaImport({ parsed, exercises, mappings, existing, newId }: LyftaImportInput): {
-  sessions: ImportedSession[];
-  summary: ImportSummary;
-} {
+export function planLyftaImport({ parsed, exercises, mappings, existing, newId }: LyftaImportInput): LyftaImportPlan {
   const byId = new Map(exercises.map((e) => [e.id, e]));
   // Custom Exercises last, so each takes the name over a bundled Exercise of the same name.
   const byName = new Map([...exercises].sort((a, b) => Number(a.custom) - Number(b.custom)).map((e) => [e.name.trim(), e]));
@@ -244,7 +263,8 @@ export function planLyftaImport({ parsed, exercises, mappings, existing, newId }
 
   const sessions: ImportedSession[] = [];
   let duplicates = 0;
-  let waitingForReview = 0;
+  const waiting: LyftaSession[] = [];
+  const unmatched = new Map<string, number>();
   let empty = 0;
   for (const exported of parsed.sessions) {
     const source = { ...exported, title: exported.title || "Freestyle" };
@@ -258,7 +278,10 @@ export function planLyftaImport({ parsed, exercises, mappings, existing, newId }
       return exercise ? [{ row, exercise }] : [];
     });
     if (rows.length < source.rows.length) {
-      waitingForReview++;
+      waiting.push(exported);
+      for (const name of new Set(source.rows.filter((row) => !match(row.exerciseName)).map((row) => row.exerciseName))) {
+        unmatched.set(name, (unmatched.get(name) ?? 0) + 1);
+      }
       continue;
     }
     const session = sessionOf(source, rows, warnings, newId);
@@ -268,6 +291,13 @@ export function planLyftaImport({ parsed, exercises, mappings, existing, newId }
   const emptyWarning = empty > 0 ? [`${counted(empty, "Session")} had nothing to import.`] : [];
   return {
     sessions,
-    summary: { imported: sessions.length, duplicates, waitingForReview, warnings: [...warnings.warnings(), ...emptyWarning] },
+    summary: {
+      imported: sessions.length,
+      duplicates,
+      waitingForReview: waiting.length,
+      warnings: [...warnings.warnings(), ...emptyWarning],
+    },
+    waiting,
+    unmatched: unmatchedNames(unmatched),
   };
 }

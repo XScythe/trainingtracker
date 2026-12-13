@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { LoadType } from "./exercise-enrichment";
+import { suggestExercises } from "./exercise-suggestions";
 import { lyftaSession, lyftaTime, lyftaWorkbook, serialIn2024, type LyftaFixtureRow } from "./fixtures/synthetic-lyfta";
 import { parseLyftaExport } from "./lyfta";
 import { planLyftaImport, type ImportableExercise } from "./lyfta-import";
@@ -66,6 +67,44 @@ describe("planLyftaImport", () => {
       "my-squat",
     );
     expect(planSets([{ Exercise: "barbell squat", Weight: 50, Reps: 5 }]).summary).toMatchObject({ imported: 0, waitingForReview: 1 });
+  });
+
+  it.each(["Hammer Curl", "Curls Hammer", "hammer curls"])(
+    'holds "%s" for one confirmation, however sure the suggestion, then imports it by the Exercise Mapping',
+    (name) => {
+      const suggestible = library.map((e) => ({ ...e, equipment: null, excluded: false }));
+      const [best] = suggestExercises(name, suggestible);
+      expect(best).toMatchObject({ exercise: { name: "Hammer Curls" }, confidence: expect.closeTo(1, 0) });
+      const rows = [{ Exercise: name, Weight: 10, Reps: 8 }];
+
+      const first = planSets(rows);
+      expect(first.summary).toMatchObject({ imported: 0, waitingForReview: 1 });
+      expect(first.unmatched).toEqual([{ name, waitingSessions: 1 }]);
+
+      const confirmed = plan({ sessions: first.waiting, skippedRows: 0 }, { mappings: new Map([[name, "Hammer Curls"]]) });
+      expect(confirmed.summary).toMatchObject({ imported: 1, waitingForReview: 0 });
+      expect(confirmed.unmatched).toEqual([]);
+    },
+  );
+
+  it("lists each unknown name once, the one most Sessions wait for first, and keeps those Sessions", () => {
+    const day = (date: number, ...names: string[]) =>
+      lyftaSession(
+        `Day ${date}`,
+        serialIn2024(5, date, 9),
+        0,
+        names.map((Exercise) => ({ Exercise, Weight: 10, Reps: 8 })),
+      );
+    const rows = [...day(3, "Sled", "Zed", "Sled"), ...day(2, "Zed", "Pullups"), ...day(1, "Abc"), ...day(4, "Pullups")];
+    const result = plan(parseLyftaExport(lyftaWorkbook(rows)));
+
+    expect(result.unmatched).toEqual([
+      { name: "Zed", waitingSessions: 2 },
+      { name: "Abc", waitingSessions: 1 },
+      { name: "Sled", waitingSessions: 1 },
+    ]);
+    expect(result.waiting.map((s) => s.title)).toEqual(["Day 1", "Day 2", "Day 3"]);
+    expect(result.summary).toMatchObject({ imported: 1, waitingForReview: 3 });
   });
 
   it("uses a remembered Exercise Mapping, ahead of an exact name", () => {

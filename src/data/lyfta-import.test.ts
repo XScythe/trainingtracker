@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
@@ -45,10 +46,11 @@ describe("importing a Lyfta export", () => {
 
     const summary = api.importLyftaExport(fixture);
 
-    expect(summary).toEqual({
+    expect(summary).toMatchObject({
       imported: 2,
       duplicates: 0,
       waitingForReview: 1,
+      unmatched: [{ name: "Imaginary Sled Contraption", waitingSessions: 1 }],
       warnings: [
         "Barbell Squat: 1 set had no weight and was imported as 0 kg.",
         "Lyfta records no intensity: 1 Cardio Log was imported as moderate.",
@@ -101,7 +103,7 @@ describe("importing a Lyfta export", () => {
     const api = createTestAppDataApi();
     api.importLyftaExport(fixture);
 
-    expect(api.importLyftaExport(fixture)).toEqual({ imported: 0, duplicates: 2, waitingForReview: 1, warnings: [] });
+    expect(api.importLyftaExport(fixture)).toMatchObject({ imported: 0, duplicates: 2, waitingForReview: 1, warnings: [] });
     expect(api.listSessions()).toHaveLength(2);
 
     expect(api.importLyftaExport(overlapping)).toMatchObject({ imported: 1, duplicates: 2, waitingForReview: 1 });
@@ -125,6 +127,51 @@ describe("importing a Lyfta export", () => {
       title: "Odd Machines",
       sets: ["Barbell Squat 10 reps 60", "Barbell Squat 12 reps 25"],
     });
+  });
+
+  it("imports the waiting Sessions once their names are confirmed, and says what became of the whole export", () => {
+    const api = createTestAppDataApi();
+    const skipped = lyftaWorkbook([...SYNTHETIC_LYFTA_ROWS, { Reps: 4 }]);
+    const first = api.importLyftaExport(skipped);
+
+    // Nothing confirmed yet: nothing more to import.
+    expect(api.resumeLyftaImport(first)).toEqual(first);
+
+    api.rememberExerciseMapping("lyfta", "Imaginary Sled Contraption", idOf(api, "Barbell Squat"));
+    const resumed = api.resumeLyftaImport(first);
+
+    expect(resumed).toMatchObject({ imported: 3, duplicates: 0, waitingForReview: 0, unmatched: [], waiting: [] });
+    // What the export left out is said once.
+    expect(resumed.warnings).toEqual(first.warnings);
+    expect(api.listSessions().map((s) => s.title)).toEqual(["Upper Day", "Legs and Cardio", "Odd Machines"]);
+  });
+
+  it("keeps Exercise Mappings, lists them by name, and applies them to the next import", () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "mappings-")), "app.db");
+    const before = createAppDataApi(openTestDatabase({ file }));
+    before.rememberExerciseMapping("lyfta", "Sled Thing", idOf(before, "Hammer Curls"));
+    before.rememberExerciseMapping("lyfta", "Imaginary Sled Contraption", idOf(before, "Barbell Squat"));
+
+    // The app is closed and opened again.
+    const api = createAppDataApi(openTestDatabase({ file }));
+
+    expect(api.listExerciseMappings()).toEqual([
+      { source: "lyfta", name: "Imaginary Sled Contraption", exerciseId: idOf(api, "Barbell Squat"), exerciseName: "Barbell Squat" },
+      { source: "lyfta", name: "Sled Thing", exerciseId: idOf(api, "Hammer Curls"), exerciseName: "Hammer Curls" },
+    ]);
+    expect(api.importLyftaExport(fixture)).toMatchObject({ imported: 3, waitingForReview: 0, unmatched: [] });
+
+    api.rememberExerciseMapping("lyfta", "Sled Thing", idOf(api, "Barbell Squat"));
+    expect(api.listExerciseMappings()[1]).toMatchObject({ name: "Sled Thing", exerciseName: "Barbell Squat" });
+    rmSync(path.dirname(file), { recursive: true, force: true });
+  });
+
+  it("suggests Exercises for a name, never an Excluded Exercise", () => {
+    const api = createTestAppDataApi();
+    expect(api.suggestExercisesFor("Hammer Curl")[0]).toMatchObject({ exercise: { name: "Hammer Curls" }, confidence: 0.99 });
+
+    api.excludeExercise(idOf(api, "Hammer Curls"));
+    expect(api.suggestExercisesFor("Hammer Curl").map((s) => s.exercise.name)).not.toContain("Hammer Curls");
   });
 
   it("refuses to remember a mapping to an Exercise that does not exist", () => {
