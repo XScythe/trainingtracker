@@ -184,13 +184,13 @@ export function personalRecords(history: readonly ExercisePerformance[], loadTyp
 export function personalRecordsSet(history: readonly ExercisePerformance[], sessionId: string, loadType: LoadType): NewPersonalRecord[] {
   const sessions = sessionsOf(history, loadType);
   const at = sessions.findIndex((s) => s.sessionId === sessionId);
-  if (at < 0) return [];
+  const current = sessions[at];
+  if (at < 0 || current === undefined) return [];
   const earlier = sessions.slice(0, at);
   const before = personalRecords(earlier, loadType);
-  const now = personalRecords([sessions[at]], loadType);
+  const now = personalRecords([current], loadType);
   const set: NewPersonalRecord[] = [];
 
-  const current = sessions[at];
   const earlierSets = earlier.flatMap((s) => s.setLogs);
 
   if (countsReps(loadType)) {

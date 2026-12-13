@@ -20,6 +20,7 @@ export function OneRepMaxChart({ points, unit }: { points: readonly EstimatedOne
   const rows = points.map((point) => ({ at: point.startedAt, estimate: Number(formatWeight(point.kg, unit)) }));
   const first = rows[0];
   const last = rows[rows.length - 1];
+  if (!first || !last) return null;
   const estimates = rows.map((row) => row.estimate);
   const axis = { font, labelColor: colors["text-muted"], lineColor: colors.border };
   const count = `${rows.length} ${rows.length === 1 ? "Session" : "Sessions"}`;
