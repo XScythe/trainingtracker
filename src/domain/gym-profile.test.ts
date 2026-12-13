@@ -33,7 +33,7 @@ describe("achievableLoads", () => {
   it("never offers a load above the maximum entered in lb", () => {
     const profile = { ...base, equipment: ["machine"], machineStackStepKg: 5, machineStackMaxKg: 49.990415 };
     expect(achievableLoads(profile).machine).toEqual([5, 10, 15, 20, 25, 30, 35, 40, 45]);
-    expect(nextLoadAbove(profile, 45, "machine")).toBeNull();
+    expect(nextLoadAbove(profile, 45, "machine", "kg")).toBeNull();
   });
 
   it("returns nothing for Equipment the profile lacks", () => {
@@ -48,8 +48,8 @@ describe("achievableLoads", () => {
 
   it("finds the smallest increase above a load", () => {
     const profile = { ...base, plates: [{ weightKg: 2.5, pairs: 2 }] };
-    expect(nextLoadAbove(profile, 25, "barbell")).toBe(30);
-    expect(nextLoadAbove(profile, 30, "barbell")).toBeNull();
+    expect(nextLoadAbove(profile, 25, "barbell", "kg")).toBe(30);
+    expect(nextLoadAbove(profile, 30, "barbell", "kg")).toBeNull();
   });
 });
 

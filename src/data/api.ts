@@ -463,9 +463,15 @@ export function createAppDataApi(
       tx.update(schema.exerciseSlots).set({ supersetId }).where(eq(schema.exerciseSlots.id, id)).run();
     }
   };
+  const storedWeightUnit = (): WeightUnit | null => {
+    const row = db.select().from(schema.settings).get();
+    return isWeightUnit(row?.weightUnit) ? row.weightUnit : null;
+  };
   const sessions = createSessionApi(db, {
     exercises: allExercises,
     activeGymProfile: getActiveGymProfile,
+    // kg until one is chosen, as the screens read it.
+    weightUnit: () => storedWeightUnit() ?? "kg",
     workoutTemplate: (id) => ({ name: findWorkoutTemplate(id).name, slots: toExerciseSlots(exerciseSlotRows(id)) }),
     setActiveGymProfile,
     exerciseSlotExists: (slotId) =>
@@ -778,10 +784,7 @@ export function createAppDataApi(
       return photo ? [{ uri: photo }] : (images[id] ?? []);
     },
     getExerciseFilterOptions: () => libraryFilterOptions(allExercises()),
-    getWeightUnit() {
-      const row = db.select().from(schema.settings).get();
-      return isWeightUnit(row?.weightUnit) ? row.weightUnit : null;
-    },
+    getWeightUnit: storedWeightUnit,
     setWeightUnit(unit) {
       db.insert(schema.settings)
         .values({ id: 1, weightUnit: unit })
