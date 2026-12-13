@@ -11,6 +11,8 @@ ios/
 
 # Personal data never enters this public repo
 *.xlsx
+# The one xlsx that may be committed: invented data, written by scripts/generate-lyfta-fixture.ts
+!tests/fixtures/synthetic-*.xlsx
 backups/
 exports/
 coverage/

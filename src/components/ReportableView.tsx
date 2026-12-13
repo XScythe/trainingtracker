@@ -1,0 +1,53 @@
+import { useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Modal, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { captureRef } from "react-native-view-shot";
+import { colors } from "../theme";
+import { BugReportScreen } from "./BugReportScreen";
+import { setReportSubject } from "./reportSubject";
+import { Button } from "./ui/Button";
+import { HeaderMenu } from "./ui/HeaderMenu";
+
+/**
+ * For what the navigation header and its menu do not cover (a first-run step, a full-screen sheet, a database that would
+ * not update): a bar with the same menu over `children`. The report opens over them, so closing it returns to them as
+ * they were. `source` names the state in the report, as a route's segments do.
+ */
+export function ReportableView({ source, children }: { source: readonly string[]; children: ReactNode }) {
+  const view = useRef<ComponentRef<typeof View>>(null);
+  const [reporting, setReporting] = useState(false);
+  const close = () => setReporting(false);
+
+  const report = async () => {
+    // This view, not the screen: a sheet is a window of its own, which a capture of the screen misses.
+    const screenshot = await captureRef(view, { format: "png", result: "tmpfile" }).catch(() => null);
+    setReportSubject({ route: { segments: source, paramNames: [] }, screenshot });
+    setReporting(true);
+  };
+
+  return (
+    <>
+      <View ref={view} testID="reportable-view" collapsable={false} className="flex-1 bg-surface">
+        <SafeAreaView edges={["top", "right", "left"]}>
+          <View className="flex-row justify-end">
+            <HeaderMenu items={[{ label: "Report a bug", onPress: () => void report() }]} />
+          </View>
+        </SafeAreaView>
+        {children}
+      </View>
+      {reporting && (
+        <Modal visible animationType="slide" onRequestClose={close}>
+          <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colors.surface }}>
+            <View className="flex-row items-center justify-between gap-2 bg-surface px-4 py-2">
+              <Text accessibilityRole="header" className="font-display text-title text-text">
+                Report a bug
+              </Text>
+              <Button label="Close" name="report" onPress={close} />
+            </View>
+            <BugReportScreen />
+          </SafeAreaView>
+        </Modal>
+      )}
+    </>
+  );
+}

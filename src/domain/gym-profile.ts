@@ -1,4 +1,4 @@
-import { kgToDisplay, type WeightUnit } from "./units";
+import { kgToDisplay, shownWeight, type WeightUnit } from "./units";
 
 export interface PlatePair {
   weightKg: number;
@@ -108,7 +108,7 @@ const SAME_LOAD_KG = 1e-9;
 
 function sortedUnique(values: number[]): number[] {
   const sorted = values.map((v) => Math.round(v / EPSILON) * EPSILON).sort((a, b) => a - b);
-  return sorted.filter((v, i) => i === 0 || v - sorted[i - 1] > EPSILON).map((v) => Number(v.toFixed(6)));
+  return sorted.filter((v, i) => i === 0 || v - (sorted[i - 1] ?? v) > EPSILON).map((v) => Number(v.toFixed(6)));
 }
 
 /** Maxima are entered to two decimals in kg or lb, so a load may round back to the entered maximum in either unit. */
@@ -163,7 +163,11 @@ export function achievableLoads(profile: GymProfileSettings): AchievableLoads {
   };
 }
 
-/** The smallest load increase the profile allows above `loadKg`, or null when none. */
-export function nextLoadAbove(profile: GymProfileSettings, loadKg: number, kind: keyof AchievableLoads): number | null {
-  return achievableLoadsOf(profile, kind).find((l) => l > loadKg + EPSILON) ?? null;
+/**
+ * The smallest load increase the profile allows above `loadKg`, or null when none. An increase is heavier and reads as a bigger
+ * number in the Session's `unit`: 33.06 lb reads 33.1 lb, as 15 kg does, so 15 kg is no increase on it in lb.
+ */
+export function nextLoadAbove(profile: GymProfileSettings, loadKg: number, kind: keyof AchievableLoads, unit: WeightUnit): number | null {
+  const shown = shownWeight(loadKg, unit);
+  return achievableLoadsOf(profile, kind).find((l) => l > loadKg + EPSILON && shownWeight(l, unit) > shown) ?? null;
 }

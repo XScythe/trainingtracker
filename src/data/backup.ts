@@ -28,6 +28,8 @@ const TABLES: Record<BackupTable, SQLiteTable> = {
   sessionExercises: schema.sessionExercises,
   setLogs: schema.setLogs,
   cardioLogs: schema.cardioLogs,
+  exerciseMappings: schema.exerciseMappings,
+  weighIns: schema.weighIns,
 };
 
 /** Referring tables first, so clearing never leaves a row pointing at nothing. */

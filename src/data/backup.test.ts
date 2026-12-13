@@ -3,6 +3,7 @@ import { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKUP_FORMAT, BACKUP_TABLES, parseBackup, serializeBackup, type Backup, type BackupTable } from "../domain/backup";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
+import { lyftaDuration, lyftaSession, lyftaTime, lyftaWorkbook, serialIn2024 } from "../domain/fixtures/synthetic-lyfta";
 import { presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "./api";
 import type { PhotoFiles } from "./backup";
@@ -103,6 +104,18 @@ function populated() {
   api.finishSession(first.id);
   // Logged as bodyweight reps; the Exercise is a time hold from here on.
   api.updateExercise("Dip", { ...api.getExercise("Dip")!, loadType: "time" });
+
+  api.addWeighIn({ weightKg: 81.4, recordedAt: 1_771_900_000_000 });
+  api.rememberExerciseMapping("lyfta", "Bench Press (Barbell)", "Bench_Press");
+  const imported = api.importLyftaExport(
+    lyftaWorkbook(
+      lyftaSession("Imported Push", serialIn2024(5, 1, 9), lyftaDuration(0, 30, 0), [
+        { Exercise: "Bench Press (Barbell)", Weight: 60, Reps: 8, "Superset id": "invented-superset" },
+        { Exercise: "Treadmill", Distance: 1.5, Time: lyftaTime(10, 0) },
+      ]),
+    ),
+  );
+  if (imported.imported !== 1) throw new Error(`the synthetic import recorded ${JSON.stringify(imported)}`);
 
   const second = api.startSession({ workoutTemplateId: upper.id });
   api.swapSessionExercise(second.exercises[0].id, sled.id);

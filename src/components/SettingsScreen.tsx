@@ -9,7 +9,7 @@ import { Card } from "./ui/Card";
 import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 
-/** The app's settings: the default rest, used by the Rest Timer for an Exercise without a Set Prescription, and the way to Backups. */
+/** The app's settings: the default rest, used by the Rest Timer for an Exercise without a Set Prescription, the way to Backups, and importing. */
 export function SettingsScreen() {
   const api = useAppData();
   const router = useRouter();
@@ -43,6 +43,7 @@ export function SettingsScreen() {
           subtitle="Save or restore a Backup, export CSV"
           onPress={() => router.push("/backup")}
         />
+        <ListRow icon="file-upload-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />
       </Card>
     </Screen>
   );

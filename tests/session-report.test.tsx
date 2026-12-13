@@ -104,9 +104,9 @@ describe("the Session Report", () => {
 
     expect(screen).toHavePathname(`/sessions/${session.id}/report`);
     expect(screen.getByText("Upper A")).toBeTruthy();
-    expect(screen.getByTestId("report-duration")).toHaveTextContent("Duration: 52 min");
-    expect(screen.getByTestId("report-hard-sets")).toHaveTextContent("Hard Sets: 2");
-    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 840 kg");
+    expect(screen.getByTestId("report-duration")).toHaveAccessibleName("Duration 52 min");
+    expect(screen.getByTestId("report-hard-sets")).toHaveAccessibleName("Hard Sets 2");
+    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 840 kg");
     expect(screen.getByText("First Upper A Session: nothing to compare with yet.")).toBeTruthy();
     expect(screen.getByText("2 Hard Sets · 840 kg")).toBeTruthy();
     expect(screen.queryAllByTestId("report-comparison")).toHaveLength(0);
@@ -135,7 +135,7 @@ describe("the Session Report", () => {
     const { api, upper } = setup("lb");
     const id = perform(api, upper.id, [[45, 10]]);
     await openAt(api, `/sessions/${id}/report`);
-    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 992.1 lb");
+    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 992.1 lb");
   });
 });
 
@@ -292,14 +292,14 @@ describe("History", () => {
     await fireEvent.press(screen.getAllByTestId("history-session")[1]);
     await press("Session Report");
     expect(screen).toHavePathname(`/sessions/${older}/report`);
-    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 960 kg");
+    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 960 kg");
     expect(screen.getByText("First Upper A Session: nothing to compare with yet.")).toBeTruthy();
 
     await press("Done");
     await press("Delete set 2 Bench Press");
     await press("Session Report");
-    expect(screen.getByTestId("report-hard-sets")).toHaveTextContent("Hard Sets: 1");
-    expect(screen.getByTestId("report-volume")).toHaveTextContent("Total volume: 480 kg");
+    expect(screen.getByTestId("report-hard-sets")).toHaveAccessibleName("Hard Sets 1");
+    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 480 kg");
   });
 
   it("reopens a freestyle Session's report, with a repeated Exercise on one row", async () => {
@@ -453,5 +453,41 @@ describe("editing past Sessions", () => {
     const { api } = setup();
     await openAt(api, "/history/missing");
     expect(screen.getByText("Session not found.")).toBeTruthy();
+  });
+});
+
+describe("the Session Report's body weight", () => {
+  const DAY = 24 * 60 * MINUTE;
+  const toBodyweight = (api: AppDataApi) =>
+    api.updateExercise("Bench_Press", { ...api.getExercise("Bench_Press")!, loadType: "bodyweight" });
+
+  it("measures a bodyweight Exercise with the latest Weigh-in on or before the Session's day", async () => {
+    const { api, upper } = setup();
+    toBodyweight(api);
+    api.addWeighIn({ weightKg: 80, recordedAt: clock - DAY });
+    const id = perform(api, upper.id, [[10, 5]]);
+    // Recorded the day after the Session, so it says nothing about it.
+    api.addWeighIn({ weightKg: 100, recordedAt: clock });
+    await openAt(api, `/sessions/${id}/report`);
+    // (80 kg body weight + 10 kg added) × 5 reps.
+    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 450 kg");
+  });
+
+  it("counts only the added load before the first Weigh-in", async () => {
+    const { api, upper } = setup();
+    toBodyweight(api);
+    const id = perform(api, upper.id, [[10, 5]]);
+    api.addWeighIn({ weightKg: 80, recordedAt: clock });
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 50 kg");
+  });
+
+  it("adds no body weight to sets logged before the Exercise became a bodyweight one", async () => {
+    const { api, upper } = setup();
+    api.addWeighIn({ weightKg: 80, recordedAt: clock });
+    const id = perform(api, upper.id, [[60, 8]]);
+    toBodyweight(api);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 480 kg");
   });
 });

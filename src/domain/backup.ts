@@ -2,7 +2,7 @@
  * The Backup: one JSON document holding all the user's data, with a format version. Any change to what it holds bumps
  * `BACKUP_VERSION`, adds a migration from the version before and keeps a frozen fixture of that version in the tests.
  */
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 
 /** What a column holds; a trailing `?` allows null. `json` is an object or a list. */
 type ColumnKind = `${"text" | "integer" | "real" | "boolean" | "json"}${"" | "?"}`;
@@ -63,6 +63,7 @@ export const BACKUP_FORMAT = {
     startedAt: "integer",
     endedAt: "integer?",
     restEndsAt: "integer?",
+    sourceStartedAt: "text?",
   },
   sessionExercises: {
     id: "text",
@@ -86,6 +87,8 @@ export const BACKUP_FORMAT = {
     loadKg: "real?",
     rir: "integer?",
     side: "text?",
+    sourceOrdinal: "integer?",
+    sourceSupersetId: "text?",
     recordedAt: "integer",
   },
   cardioLogs: {
@@ -96,8 +99,12 @@ export const BACKUP_FORMAT = {
     durationSeconds: "integer",
     distanceKm: "real?",
     intensity: "text",
+    sourceOrdinal: "integer?",
+    sourceSupersetId: "text?",
     recordedAt: "integer",
   },
+  exerciseMappings: { source: "text", name: "text", exerciseId: "text" },
+  weighIns: { id: "text", weightKg: "real", recordedAt: "integer" },
 } as const satisfies Record<string, Record<string, ColumnKind>>;
 
 export type BackupTable = keyof typeof BACKUP_FORMAT;
@@ -157,6 +164,23 @@ const MIGRATIONS: Record<number, (document: Document) => Document> = {
         cardioLogs: [],
       },
       photos: [],
+    };
+  },
+  // Version 1 came before Weigh-ins, Exercise Mappings and the Lyfta import's source columns.
+  1: (document) => {
+    const tables = isRecord(document.tables) ? document.tables : {};
+    const fromSource = { sourceOrdinal: null, sourceSupersetId: null };
+    return {
+      ...document,
+      backupVersion: 2,
+      tables: {
+        ...tables,
+        sessions: withColumns(tables.sessions, { sourceStartedAt: null }),
+        setLogs: withColumns(tables.setLogs, fromSource),
+        cardioLogs: withColumns(tables.cardioLogs, fromSource),
+        exerciseMappings: [],
+        weighIns: [],
+      },
     };
   },
 };
@@ -224,7 +248,11 @@ export function parseBackup(text: string): Backup {
     );
   }
   let current = document;
-  for (let from = version; from < BACKUP_VERSION; from++) current = MIGRATIONS[from](current);
+  for (let from = version; from < BACKUP_VERSION; from++) {
+    const migrate = MIGRATIONS[from];
+    if (migrate === undefined) throw new Error(`no Backup migration from format version ${from}`);
+    current = migrate(current);
+  }
   const { exportedAt, tables, photos } = current;
   if (typeof exportedAt !== "number") throw damaged("it has no export time");
   if (!isRecord(tables)) throw damaged("it has no tables");

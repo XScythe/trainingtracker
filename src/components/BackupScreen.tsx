@@ -5,7 +5,7 @@ import { setLogsCsv } from "../domain/set-log-csv";
 import { cancelRestEnd } from "../notifications/rest-notification";
 import { useAppData } from "./AppDataProvider";
 import { devicePhotoFiles, readChosenFile, saveToChosenFile } from "./backupFiles";
-import { formatSessionDate } from "./sessionFormat";
+import { formatDate } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Screen } from "./ui/Screen";
@@ -95,7 +95,7 @@ export function BackupScreen() {
         {picked ? (
           <>
             <Text testID="restore-warning" className="font-body text-body text-danger">
-              {`Replace all data with the Backup made on ${formatSessionDate(picked.exportedAt)}? It holds ${sessionCount} ${
+              {`Replace all data with the Backup made on ${formatDate(picked.exportedAt)}? It holds ${sessionCount} ${
                 sessionCount === 1 ? "Session" : "Sessions"
               }. Everything now in TrainingTracker is deleted. This cannot be undone.`}
             </Text>
