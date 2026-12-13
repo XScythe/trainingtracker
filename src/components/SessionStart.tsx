@@ -1,9 +1,13 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ScrollView, Text, View } from "react-native";
-import { Action } from "./Action";
+import { Text, View } from "react-native";
 import { useAppData } from "./AppDataProvider";
-import { Choice } from "./Choice";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { Chip } from "./ui/Chip";
+import { EmptyState } from "./ui/EmptyState";
+import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
 
 /**
  * Starts a Session from a Workout Template, or freestyle without one, at the Gym Profile chosen here
@@ -18,28 +22,38 @@ export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string 
   const unfinished = api.getUnfinishedSession();
   const openSession = (id: string) => router.replace({ pathname: "/sessions/[id]", params: { id } });
 
-  if (workoutTemplateId !== null && !template) return <Text className="p-6">Workout Template not found.</Text>;
+  if (workoutTemplateId !== null && !template) {
+    return (
+      <Screen>
+        <EmptyState title="Workout Template not found." />
+      </Screen>
+    );
+  }
+  const action = unfinished ? (
+    <Button variant="primary" size="large" label="Resume" name={unfinished.title} onPress={() => openSession(unfinished.id)} />
+  ) : (
+    <Button
+      variant="primary"
+      size="large"
+      label="Start Session"
+      onPress={() => openSession(api.startSession({ workoutTemplateId, gymProfileId }).id)}
+    />
+  );
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2">
-      <Text className="text-lg font-bold">{template?.name ?? "Freestyle"}</Text>
+    <Screen footer={action}>
+      <SectionHeader variant="title" title={template?.name ?? "Freestyle"} />
       {unfinished ? (
-        <View className="py-3">
-          <Text className="text-gray-600">Finish or discard the unfinished Session first.</Text>
-          <Action label="Resume" name={unfinished.title} onPress={() => openSession(unfinished.id)} />
-        </View>
+        <Text className="font-body text-body text-warning">Finish or discard the unfinished Session first.</Text>
       ) : (
-        <>
-          <Text className="mt-4 text-base">Gym Profile</Text>
-          <View className="mt-2 flex-row flex-wrap">
+        <Card>
+          <Text className="font-body text-caption text-text-muted">Gym Profile</Text>
+          <View className="flex-row flex-wrap gap-2">
             {profiles.map((p) => (
-              <Choice key={p.id} label={p.name} checked={p.id === gymProfileId} onPress={() => setGymProfileId(p.id)} />
+              <Chip key={p.id} label={p.name} selected={p.id === gymProfileId} onPress={() => setGymProfileId(p.id)} />
             ))}
           </View>
-          <View className="py-4">
-            <Action label="Start Session" onPress={() => openSession(api.startSession({ workoutTemplateId, gymProfileId }).id)} />
-          </View>
-        </>
+        </Card>
       )}
-    </ScrollView>
+    </Screen>
   );
 }

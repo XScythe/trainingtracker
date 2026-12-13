@@ -107,9 +107,8 @@ describe("text outside the primitives", () => {
     expect(files.flatMap((file) => problems(file, read(file)))).toEqual([]);
   });
 
-  it("is read in both states of a choice, a disabled action and a disabled submit", () => {
+  it("is read in both states of a disabled action and a disabled submit", () => {
     const drawn = (file: string) => [...new Set(drawnText(file, read(file)).map((t) => `${t.color} on ${t.background}`))].sort();
-    expect(drawn("src/components/Choice.tsx")).toEqual(["bg on info", "text on bg"]);
     expect(drawn("src/components/Action.tsx")).toHaveLength(2);
     expect(drawn("src/components/ProgramForm.tsx").length).toBeGreaterThan(1);
   });

@@ -174,6 +174,8 @@ describe("Session screen", () => {
         await fireEvent.press(screen.getByRole("radio", { name: `${label} ${name}` }));
         await press(`Record set ${name}`);
         expect(screen.getByRole("radio", { name: `Working ${name}` })).toBeChecked();
+        // A second set in a row is out of a Superset's round, so the Exercise is chosen for it.
+        await fireEvent.press(screen.getByRole("radio", { name: `Log next ${name}` }));
         await press(`Record set ${name}`);
       }
       expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Fly + Plank");
@@ -237,7 +239,9 @@ describe("Session screen", () => {
     await fireEvent.changeText(screen.getByLabelText("Reps Pull-up"), "6");
     await fireEvent.changeText(screen.getByLabelText("Reps Assisted Dip"), "9");
     expect(screen.queryByText("load is required")).toBeNull();
+    await fireEvent.press(screen.getByRole("radio", { name: "Log next Pull-up" }));
     await press("Record set Pull-up");
+    await fireEvent.press(screen.getByRole("radio", { name: "Log next Assisted Dip" }));
     await press("Record set Assisted Dip");
     expectSetLogs(["1. 6 reps · working", "1. 9 reps · working"]);
     expect(api.getSession(session.id)?.exercises.map((e) => e.setLogs[0].loadKg)).toEqual([null, null]);
