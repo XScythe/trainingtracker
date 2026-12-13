@@ -7,6 +7,7 @@ import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
 import type { WarmUpSet } from "../domain/warm-up";
 import { Action } from "./Action";
 import { ExerciseImageLoop } from "./ExerciseImageLoop";
+import { ReportableView } from "./ReportableView";
 
 const weightText = (kg: number, unit: WeightUnit) => `${formatWeight(kg, unit)} ${unit}`;
 const plateLoadText = (load: PlateLoad, unit: WeightUnit) => `${weightText(load.totalKg, unit)}: ${describePlateLoad(load, unit)}`;
@@ -66,31 +67,33 @@ export function WarmUpPanel({
 export function DemoSheet({ exercise, visible, onClose }: { exercise: Exercise; visible: boolean; onClose: () => void }) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <ScrollView className="flex-1 bg-white" contentContainerClassName="p-4">
-        <Text accessibilityRole="header" className="text-2xl font-bold">
-          {exercise.name}
-        </Text>
-        <Action label="Close demo" name={exercise.name} onPress={onClose} />
-        <ExerciseImageLoop exerciseId={exercise.id} />
-        {exercise.notes ? (
-          <>
-            <Text className="mt-4 font-semibold">Notes</Text>
-            <Text>{exercise.notes}</Text>
-          </>
-        ) : null}
-        <Text className="mt-4 font-semibold">Cues</Text>
-        {exercise.cues.map((cue, i) => (
-          <Text key={i} className="mt-1">
-            • {cue}
+      <ReportableView source={["sessions", "[id]", "demo"]}>
+        <ScrollView className="flex-1 bg-white" contentContainerClassName="p-4">
+          <Text accessibilityRole="header" className="text-2xl font-bold">
+            {exercise.name}
           </Text>
-        ))}
-        <Text className="mt-4 font-semibold">Instructions</Text>
-        {exercise.instructions.map((step, i) => (
-          <Text key={i} className="mt-1">
-            {i + 1}. {step}
-          </Text>
-        ))}
-      </ScrollView>
+          <Action label="Close demo" name={exercise.name} onPress={onClose} />
+          <ExerciseImageLoop exerciseId={exercise.id} />
+          {exercise.notes ? (
+            <>
+              <Text className="mt-4 font-semibold">Notes</Text>
+              <Text>{exercise.notes}</Text>
+            </>
+          ) : null}
+          <Text className="mt-4 font-semibold">Cues</Text>
+          {exercise.cues.map((cue, i) => (
+            <Text key={i} className="mt-1">
+              • {cue}
+            </Text>
+          ))}
+          <Text className="mt-4 font-semibold">Instructions</Text>
+          {exercise.instructions.map((step, i) => (
+            <Text key={i} className="mt-1">
+              {i + 1}. {step}
+            </Text>
+          ))}
+        </ScrollView>
+      </ReportableView>
     </Modal>
   );
 }

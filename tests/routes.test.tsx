@@ -33,10 +33,13 @@ jest.mock("expo-router", () => {
   const { Text: T, Pressable } = jest.requireActual("react-native");
   return {
     Link: ({ children }: { children: unknown }) => <Pressable>{children as never}</Pressable>,
-    Stack: ({ screenOptions }: { screenOptions: typeof mockNavigation.screenOptions }) => {
-      mockNavigation.screenOptions = screenOptions;
-      return <T>Stack</T>;
-    },
+    Stack: Object.assign(
+      ({ screenOptions }: { screenOptions: typeof mockNavigation.screenOptions }) => {
+        mockNavigation.screenOptions = screenOptions;
+        return <T>Stack</T>;
+      },
+      { Screen: () => null },
+    ),
     useLocalSearchParams: () => ({ id: "squat" }),
     useFocusEffect: () => undefined,
     DarkTheme: { dark: true, colors: {} },

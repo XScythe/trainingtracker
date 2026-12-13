@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7872c51e-4501-4c20-8d3c-518bcf5694a5",
-  "prevId": "c10526f2-e6ce-4eb2-b6b7-855cefebbc61",
+  "id": "a826288e-7b53-4808-9faf-0d534843a5dc",
+  "prevId": "57fec438-9fb5-48c0-a310-a607219ccad6",
   "tables": {
     "cardio_logs": {
       "name": "cardio_logs",
@@ -862,6 +862,45 @@
           "value": "\"settings\".\"id\" = 1"
         }
       }
+    },
+    "weigh_ins": {
+      "name": "weigh_ins",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weight_kg": {
+          "name": "weight_kg",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "weigh_ins_recorded_at": {
+          "name": "weigh_ins_recorded_at",
+          "columns": [
+            "recorded_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "workout_templates": {
       "name": "workout_templates",

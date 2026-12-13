@@ -183,7 +183,8 @@ describe("importing a Lyfta export", () => {
   });
 
   it("works on a database migrated with history already in it", () => {
-    const db = openTestDatabase({ version: 10 });
+    // Main's last migration: the history is the one a user already has when this change lands.
+    const db = openTestDatabase({ version: 11 });
     const startedAt = localTime(3, 6, 18, 0);
     db.run(
       sql`INSERT INTO sessions (id, title, started_at, ended_at) VALUES ('old', 'Legs and Cardio', ${startedAt}, ${startedAt + 1000})`,

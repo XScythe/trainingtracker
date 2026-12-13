@@ -7,12 +7,17 @@ import { formatWeight, type WeightUnit } from "../domain/units";
 import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
-import { formatDuration, formatSessionDate } from "./sessionFormat";
+import { formatDuration, formatDate } from "./sessionFormat";
 
 const kg = (value: number, unit: WeightUnit) => `${formatWeight(value, unit)} ${unit}`;
 
 const AMOUNT_NAME = { reps: "Reps", seconds: "Seconds", km: "km" } as const;
-const LOAD_NAME: Partial<Record<LoadType, string>> = { external: "Load", bodyweight: "Added load", assisted: "Assistance", time: "Load" };
+export const LOAD_NAME: Partial<Record<LoadType, string>> = {
+  external: "Load",
+  bodyweight: "Added load",
+  assisted: "Assistance",
+  time: "Load",
+};
 /** The row's Exercise, with its Load Type when the same Exercise has another row to tell it from. */
 function rowTitle(row: ExerciseReport, rows: readonly ExerciseReport[]): string {
   const name = row.exerciseName ?? row.exerciseId;
@@ -37,13 +42,13 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const session = api.getSession(sessionId)!;
-  // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
-  const report = sessionReport(session, api.getPreviousSession(sessionId), null);
+  // Bodyweight and assisted volume use the body weight of the Session's day; before the first Weigh-in it is unknown.
+  const report = sessionReport(session, api.getPreviousSession(sessionId), api.getBodyWeightKg(session.startedAt));
 
   return (
     <ScrollView className="flex-1 bg-bg px-4 pt-2">
       <Text className="text-xl font-bold text-text">{session.title}</Text>
-      <Text className="text-text-muted">{formatSessionDate(session.startedAt)}</Text>
+      <Text className="text-text-muted">{formatDate(session.startedAt)}</Text>
       <View className="mt-3">
         {report.durationMs !== null && (
           <Text testID="report-duration" className="text-text">{`Duration: ${formatDuration(report.durationMs)}`}</Text>

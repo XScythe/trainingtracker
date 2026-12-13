@@ -97,9 +97,10 @@ export function readFirstSheet(bytes: Uint8Array): Cell[][] {
   const [first] = Object.keys(parts)
     .filter((name) => SHEET.test(name))
     .sort((a, b) => Number(SHEET.exec(a)![1]) - Number(SHEET.exec(b)![1]));
-  if (first === undefined) throw notXlsx();
+  const sheet = first === undefined ? undefined : parts[first];
+  if (sheet === undefined) throw notXlsx();
   try {
-    return sheetRows(parts[first], parts[SHARED_STRINGS] ? sharedStrings(parts[SHARED_STRINGS]) : []);
+    return sheetRows(sheet, parts[SHARED_STRINGS] ? sharedStrings(parts[SHARED_STRINGS]) : []);
   } catch {
     throw notXlsx();
   }

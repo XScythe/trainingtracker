@@ -34,7 +34,9 @@ export const lyftaDuration = (hours: number, minutes: number, seconds: number) =
 /** The Excel serial (1900 date system) of a wall-clock time in 2024; 45292 is 1 January 2024. */
 export function serialIn2024(month: number, day: number, hour = 0, minute = 0, second = 0): number {
   const monthStarts = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
-  return 45292 + monthStarts[month - 1] + (day - 1) + (hour * 3600 + minute * 60 + second) / 86400;
+  const monthStart = monthStarts[month - 1];
+  if (monthStart === undefined) throw new RangeError(`No month ${month}.`);
+  return 45292 + monthStart + (day - 1) + (hour * 3600 + minute * 60 + second) / 86400;
 }
 
 /** The rows of one Session: its title, date and duration repeated on each set, as the export does. */

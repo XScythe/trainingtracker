@@ -1,6 +1,8 @@
 appId: app.trainingtracker
 ---
 - runFlow: subflows/start.yaml
+- scrollUntilVisible:
+    element: "Exercises"
 - tapOn: "Exercises"
 - tapOn: "Search exercises"
 - inputText: "Barbell Squat"
