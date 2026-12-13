@@ -1,4 +1,4 @@
-// The factory reacts to events instead of polling: tt-reap v2 sweeps only after a T3 restart or at its 30-minute
+// The factory reacts to events instead of polling: tt-reap (v2 on) sweeps only after a T3 restart or at its 30-minute
 // backstop and stays off the workflows page otherwise, a usage limit wakes the factory at its reset, and an ending
 // implement run asks for the next dispatch. Driven on the scripted runtime with the real workflow file.
 import { describe, expect, test } from "bun:test";
@@ -15,13 +15,14 @@ const respond =
     if (name === "live-implementers.ts")
       return JSON.stringify({ live: 0, unrepresented: 0, reaped: census.reaped ?? [], unstopped: [], deferred: [], settled: true });
     if (name === "usage-limit.ts") return JSON.stringify({ until, settled: true });
+    if (name === "resume-limited.ts") return JSON.stringify({ resumed: [] });
     return undefined;
   };
 /** One reaper over successive ticks. Its store is carried from tick to tick as it is, and no test reads it. */
 const reaper = () => {
   let store: Record<string, unknown> = {};
   return async (now: number, serverStart = SERVER, answers = respond()) => {
-    const run = await runWorkflow("tt-reap", 2, {}, { journal: { clock: clock(serverStart, now) }, store, respond: answers });
+    const run = await runWorkflow("tt-reap", 3, {}, { journal: { clock: clock(serverStart, now) }, store, respond: answers });
     store = { ...store, ...run.stored };
     return run;
   };
@@ -35,7 +36,7 @@ const sweptAtNow = async () => {
 };
 const sweeps = (run: Awaited<ReturnType<typeof runWorkflow>>) => scriptCalls(run.calls, "live-implementers.ts").length;
 
-describe("tt-reap v2", () => {
+describe("tt-reap", () => {
   test("a tick with the same server and a recent sweep runs nothing and ends skipped", async () => {
     const tick = await sweptAtNow();
     const run = await tick(NOW + 2 * MINUTE);
@@ -170,7 +171,7 @@ describe("tt-implement v4", () => {
 describe("triggers", () => {
   test("only the newest dispatch and reap have timers", async () => {
     expect(await triggeredVersions("tt-dispatch")).toEqual([6]);
-    expect(await triggeredVersions("tt-reap")).toEqual([2]);
+    expect(await triggeredVersions("tt-reap")).toEqual([3]);
     expect(await triggeredVersions("tt-wake")).toEqual([]);
   });
 });
