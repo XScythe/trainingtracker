@@ -29,8 +29,12 @@ function chartRows(weighIns: readonly WeighInInput[], unit: WeightUnit) {
 export function WeightChart({ weighIns, unit }: { weighIns: readonly WeighInInput[]; unit: WeightUnit }) {
   const font = useFont(LABEL_FONT, LABEL_SIZE);
   const rows = chartRows(weighIns, unit);
-  const first = rows[0].day;
-  const last = rows[rows.length - 1].day;
+  const [firstRow] = rows;
+  const lastRow = rows.at(-1);
+  // Callers pass at least one Weigh-in; with none there is nothing to draw.
+  if (!firstRow || !lastRow) return null;
+  const first = firstRow.day;
+  const last = lastRow.day;
   const oneDay = first === last;
   const weights = rows.map((row) => row.weighIn);
   const axis = { font, labelColor: colors["text-muted"], lineColor: colors.border };

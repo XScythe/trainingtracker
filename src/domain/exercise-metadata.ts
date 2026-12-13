@@ -64,7 +64,7 @@ export function requiredEquipmentOf(e: EnrichedEquipment): string[] {
       const tags = EQUIPMENT_CATEGORY_TAGS[c as EquipmentCategory];
       if (!tags) return [];
       const own = e.equipment && tags.includes(e.equipment) ? e.equipment : tags[0];
-      return c === "barbell" && e.barTags ? e.barTags : [own];
+      return c === "barbell" && e.barTags ? e.barTags : own === undefined ? [] : [own];
     }),
   );
 }
