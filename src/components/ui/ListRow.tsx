@@ -19,7 +19,7 @@ export function ListRow({
   icon?: IconName;
   trailing?: ReactNode;
   disabled?: boolean;
-  onPress?: () => void;
+  onPress?: (() => void) | undefined;
 }) {
   const row = "flex-row items-center gap-3 py-2";
   const content = (

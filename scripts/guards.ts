@@ -21,6 +21,8 @@ export const gitleaksScope = (quick: boolean, env: Record<string, string | undef
 const guardCommands = (quick = false): { name: string; command: string[] }[] => [
   { name: "repo-guards", command: ["bun", "factory/scripts/repo-guards.ts", ...(quick ? ["--staged"] : [])] },
   { name: "raw-palette", command: ["bun", "scripts/raw-palette.ts"] },
+  { name: "ui-primitives", command: ["bun", "scripts/ui-primitives.ts"] },
+  { name: "glossary-words", command: ["bun", "scripts/glossary-words.ts"] },
   { name: "gitleaks", command: [tool("gitleaks"), "git", "--no-banner", "--redact", ...gitleaksScope(quick)] },
   { name: "actionlint", command: [tool("actionlint")] },
   { name: "zizmor", command: [tool("zizmor"), "--offline", "--format", "plain", ".github/workflows"] },
@@ -32,7 +34,8 @@ if (import.meta.main) {
   }
   let code = 0;
   for (const g of guardCommands(process.argv.includes("--quick"))) {
-    const r = spawnSync(g.command[0], g.command.slice(1), { encoding: "utf8" });
+    const [program = "", ...args] = g.command;
+    const r = spawnSync(program, args, { encoding: "utf8" });
     if (r.error) {
       console.error(`✗ ${g.name}: ${r.error.message}. Run scripts/setup-tools.sh`);
       code = 1;

@@ -7,7 +7,7 @@ export function TextField({
   error,
   editable = true,
   ...input
-}: Omit<TextInputProps, "style" | "className"> & { label: string; error?: string }) {
+}: Omit<TextInputProps, "style" | "className"> & { label: string; error?: string | undefined }) {
   return (
     <View className="gap-1">
       <Text className="font-body text-caption text-text-muted">{label}</Text>
