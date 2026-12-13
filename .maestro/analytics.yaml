@@ -22,11 +22,12 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Hard Sets · This week"
     timeout: 15000
-# Two working sets of the bench press: chest is its primary muscle, shoulders and triceps are secondary.
+# Two working sets of the bench press: chest is its primary muscle, shoulders and triceps are secondary. Beside each,
+# its prime-mover sets against the range of the Goal Profile chosen in onboarding.
 - scrollUntilVisible:
-    element: "chest: 2"
-- assertVisible: "chest: 2"
+    element: "chest: 2\\. Prime-mover sets: 2 · target 10–20"
+- assertVisible: "chest: 2\\. Prime-mover sets: 2 · target 10–20"
 - scrollUntilVisible:
-    element: "triceps: 1"
-- assertVisible: "triceps: 1"
+    element: "triceps: 1\\. Prime-mover sets: 0 · target 10–20"
+- assertVisible: "triceps: 1\\. Prime-mover sets: 0 · target 10–20"
 - takeScreenshot: analytics-hard-sets

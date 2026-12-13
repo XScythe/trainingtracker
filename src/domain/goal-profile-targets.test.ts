@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { activeTargets, isTrainingExperience, TRAINING_EXPERIENCES, type ActiveTargets } from "./goal-profile-targets";
+import { activeTargets, isTrainingExperience, TRAINING_EXPERIENCES, trendWeightRate, type ActiveTargets } from "./goal-profile-targets";
 import { GOAL_PROFILES, type GoalProfile } from "./program";
 
 /** The approved document is the source of truth: its tables are read here, not copied. */
@@ -61,7 +61,9 @@ describe("activeTargets", () => {
     const target = activeTargets(goal, experience)[metric];
     expect([target.min, target.max]).toEqual([expected.min, expected.max]);
     expect(target.citations.map((c) => c.source)).toEqual(expected.sources);
-    expect(target.note).toBe(expected.note);
+    // "A editorial" says that only the advanced band is.
+    const onlyAdvanced = expected.note === "A editorial";
+    expect(target.note).toBe(onlyAdvanced ? (experience === "advanced" ? "editorial" : null) : expected.note);
   });
 
   it("gives every source its full citation from the approved document's Sources list", () => {
@@ -116,5 +118,35 @@ describe("isTrainingExperience", () => {
     expect(isTrainingExperience("advanced")).toBe(true);
     expect(isTrainingExperience("Advanced")).toBe(false);
     expect(isTrainingExperience(null)).toBe(false);
+  });
+});
+
+describe("trendWeightRate", () => {
+  const fatLoss = activeTargets("Fat Loss", "intermediate").trendWeightChangePercentPerWeek;
+  const maintenance = activeTargets("General Fitness", "intermediate").trendWeightChangePercentPerWeek;
+
+  it.each([
+    [-0.48, -0.6, "within"],
+    [-0.6, -0.75, "within"],
+    [-0.4, -0.5, "within"],
+    [-0.72, -0.9, "below"],
+    [-0.08, -0.1, "above"],
+    [0.4, 0.5, "above"],
+  ] as const)("places a change of %s kg a week at 80 kg in the Fat Loss range as %s%%, %s", (changeKg, percent, standing) => {
+    expect(trendWeightRate(changeKg, 80, fatLoss)).toEqual({ percent, standing });
+  });
+
+  it.each([
+    [0.19, 0.24, "within"],
+    [0.2, 0.25, "above"],
+    [-0.2, -0.25, "below"],
+    [0, 0, "within"],
+  ] as const)("leaves the ends of a maintenance band outside it: %s kg is %s%%, %s", (changeKg, percent, standing) => {
+    expect(trendWeightRate(changeKg, 80, maintenance)).toEqual({ percent, standing });
+  });
+
+  it("judges the rate to the two decimals it is shown with, so the verdict never contradicts the figure", () => {
+    // -0.7504% reads -0.75%, the range's own end.
+    expect(trendWeightRate(-0.60032, 80, fatLoss)).toEqual({ percent: -0.75, standing: "within" });
   });
 });

@@ -20,7 +20,7 @@ export function ListRow({
   onPress,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: string | undefined;
   name?: string;
   accessibilityLabel?: string;
   role?: "button" | "link";

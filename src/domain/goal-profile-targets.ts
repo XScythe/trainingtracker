@@ -218,7 +218,9 @@ export function activeTargets(goalProfile: GoalProfile, trainingExperience: Trai
   const targets = GOAL_PROFILE_TARGETS[goalProfile];
   const scaled = ({ range, sources, note }: Target): ActiveTarget => {
     const [min, max] = range[trainingExperience];
-    return { min, max, citations: citationsOf(sources), note: note ?? null };
+    // The document's "A editorial": only the advanced band is.
+    const caveat = note === "A editorial" ? (trainingExperience === "advanced" ? "editorial" : undefined) : note;
+    return { min, max, citations: citationsOf(sources), note: caveat ?? null };
   };
   const cardio = scaled(targets.cardioMinutesPerWeek);
   const { minutes, sources } = CARDIO_HEALTH_MINIMUM;
@@ -238,4 +240,20 @@ export function activeTargets(goalProfile: GoalProfile, trainingExperience: Trai
       exclusive: targets.trendWeightChangePercentPerWeek.exclusive ?? false,
     },
   };
+}
+
+/**
+ * A weekly change of Trend Weight as % of body weight (the latest Trend Weight), and where it stands in the range. Both
+ * the figure and the verdict are to two decimal places, so that the one shown never contradicts the other.
+ */
+export function trendWeightRate(
+  weeklyChangeKg: number,
+  trendKg: number,
+  { min, max, exclusive }: ActiveTargets["trendWeightChangePercentPerWeek"],
+): { percent: number; standing: "below" | "within" | "above" } {
+  // `|| 0` so that a fall too small to show does not read "-0".
+  const percent = Math.round((weeklyChangeKg / trendKg) * 10_000) / 100 || 0;
+  const below = exclusive ? percent <= min : percent < min;
+  const above = exclusive ? percent >= max : percent > max;
+  return { percent, standing: below ? "below" : above ? "above" : "within" };
 }
