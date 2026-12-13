@@ -64,6 +64,8 @@ appId: app.trainingtracker
       id: "next-up"
     timeout: 15000
 # The Exercise's detail: the Estimated 1RM over both Sessions and the records.
+- scrollUntilVisible:
+    element: "Exercises"
 - tapOn: "Exercises"
 - tapOn: "Search exercises"
 - inputText: "Barbell Bench Press - Medium"
