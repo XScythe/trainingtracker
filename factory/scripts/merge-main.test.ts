@@ -8,6 +8,15 @@ import { lockProblem, mergeJson, mergeMain, resolveText } from "./merge-main";
 
 setDefaultTimeout(60_000);
 
+/**
+ * `mergeMain` commits as whoever Git says the repository's user is. A CI runner has none configured and Git cannot guess
+ * one there, while a developer's machine often can: every scratch clone forbids the guess, so both behave the same.
+ */
+function identify(work: string) {
+  for (const [key, value] of Object.entries({ "user.useConfigOnly": "true", "user.name": "t", "user.email": "t@t" }))
+    execFileSync("git", ["config", key, value], { cwd: work });
+}
+
 /** A diff3 conflict: ours, the merge base, theirs. */
 const conflict = (ours: string[], base: string[], theirs: string[]) =>
   ["<<<<<<< HEAD", ...ours, "||||||| base", ...base, "=======", ...theirs, ">>>>>>> origin/main"].join("\n");
@@ -291,6 +300,7 @@ describe("mergeMain in a real repository", () => {
       });
     git(root, "init", "-q", "--bare", origin);
     git(root, "clone", "-q", origin, work);
+    identify(work);
     const write = (file: string, text: string) => writeFileSync(join(work, file), text);
     write("package.json", '{ "name": "x" }\n');
     write("a.ts", 'import { a } from "./lib";\n\nexport const x = a;\n');
@@ -382,6 +392,7 @@ function scratchRepo(states: { base: (at: Tree) => void; ours: (at: Tree) => voi
     });
   git(root, "init", "-q", "--bare", origin);
   git(root, "clone", "-q", origin, work);
+  identify(work);
   const tree: Tree = {
     root,
     work,
