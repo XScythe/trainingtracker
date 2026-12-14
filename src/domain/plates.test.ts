@@ -281,8 +281,13 @@ describe("plateCalculator, bigger inventories", () => {
     const used = process.cpuUsage(before);
     return (used.user + used.system) / 1000;
   };
-  /** The longest wait a person does not notice. Stryker's instrumented code runs several times slower, so no budget there. */
-  const budgetMs = process.env.STRYKER_MUTATOR_WORKER ? Infinity : 250;
+  /**
+   * The longest wait a person does not notice. CPU time still grows on a loaded host and roughly doubles under coverage
+   * instrumentation, which the pre-push check always runs: one of these took 80 to 190 ms bare and 216 to 445 ms with
+   * coverage. A real slowdown (an inventory search gone exponential) is many times this. Stryker's instrumented code runs
+   * several times slower, so no budget there.
+   */
+  const budgetMs = process.env.STRYKER_MUTATOR_WORKER ? Infinity : 600;
   it.each([2, 5, 6])("answers a Commercial Gym with %s pairs of every size without a perceptible wait", (pairs) => {
     // A bar weight no other test uses, so the first call works the inventory out.
     const profile: GymProfileSettings = {
