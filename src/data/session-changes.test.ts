@@ -5,7 +5,7 @@ import { presetSettings } from "../domain/gym-profile";
 import { LOAD_TYPES } from "../domain/exercise-enrichment";
 import { defaultSetPrescription, measureFor } from "../domain/set-prescription";
 import { createAppDataApi, type BundledExercise } from "./api";
-import { migrateToLatest, openTestDatabase } from "./testing";
+import { migrateToLatest, openTestDatabase, seedAtOldVersion } from "./testing";
 
 const exercise = (
   name: string,
@@ -435,7 +435,9 @@ describe("which Exercise Slot a Session Exercise can still update", () => {
         goalProfile: "Hypertrophy",
       });
       const template = before.addWorkoutTemplate(program.id, "Upper A");
-      for (const id of slots) before.addExerciseSlot(template.id, id);
+      seedAtOldVersion(db, () => {
+        for (const id of slots) before.addExerciseSlot(template.id, id);
+      });
       db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', ${template.id}, 'Upper A', 1000)`);
       for (const [i, copy] of copies.entries()) {
         const added = typeof copy !== "string";
@@ -445,7 +447,7 @@ describe("which Exercise Slot a Session Exercise can still update", () => {
         );
       }
       const api0 = createAppDataApi(db, library);
-      afterwards(db, api0, template.id);
+      seedAtOldVersion(db, () => afterwards(db, api0, template.id));
       migrateToLatest(db);
       const api = createAppDataApi(db, library);
       return { api, template, session: api.getUnfinishedSession()! };
@@ -522,7 +524,7 @@ describe("migrating to the Session plan changes schema", () => {
       goalProfile: "Hypertrophy",
     });
     const template = before.addWorkoutTemplate(program.id, "Upper A");
-    before.addExerciseSlot(template.id, "Bench_Press");
+    seedAtOldVersion(db, () => before.addExerciseSlot(template.id, "Bench_Press"));
     db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', ${template.id}, 'Upper A', 1000)`);
     db.run(
       sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type) VALUES ('e1', 's1', 0, 'Bench_Press', 'external')`,

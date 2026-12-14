@@ -5,9 +5,9 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Settings.*"
 - tapOn: "Settings.*"
+# Settings opens at its top, on the units.
 - extendedWaitUntil:
-    visible:
-      id: "default-rest"
+    visible: "Units"
     timeout: 15000
 # What does not fit on the phone is reached by scrolling, here and on the next screen.
 - scrollUntilVisible:

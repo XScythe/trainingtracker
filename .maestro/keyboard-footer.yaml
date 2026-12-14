@@ -9,6 +9,17 @@ appId: app.trainingtracker
       visible: "Which units do you use\\?"
     commands:
       - tapOn: "Continue"
+# The Goal Profile and Training Experience steps have no field.
+- extendedWaitUntil:
+    visible: "What is your Goal Profile\\?"
+    timeout: 15000
+- tapOn: "Hypertrophy"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "What is your Training Experience\\?"
+    timeout: 15000
+- tapOn: "Intermediate"
+- tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Set up your first Gym Profile"
     timeout: 15000

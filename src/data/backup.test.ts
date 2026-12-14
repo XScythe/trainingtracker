@@ -62,6 +62,8 @@ function populated() {
   const api = open();
   api.setWeightUnit("lb");
   api.setDefaultRestSeconds(75);
+  api.setGoalProfile("Hypertrophy");
+  api.setTrainingExperience("intermediate");
   const home = api.createGymProfile(presetSettings("home-dumbbells"));
   const gym = api.createGymProfile(presetSettings("commercial"));
   api.setActiveGymProfile(gym.id);
@@ -128,6 +130,8 @@ function populated() {
 const everything = (api: AppDataApi) => ({
   weightUnit: api.getWeightUnit(),
   defaultRestSeconds: api.getDefaultRestSeconds(),
+  goalProfile: api.getGoalProfile(),
+  trainingExperience: api.getTrainingExperience(),
   gymProfiles: api.listGymProfiles(),
   exercises: api.listExercises(),
   excluded: api.listExercises({ excluded: true }),
@@ -471,6 +475,8 @@ describe("a restore overtaken by a write", () => {
     resetExercise: () => (api) => api.resetExercise("Row"),
     setWeightUnit: () => (api) => api.setWeightUnit("kg"),
     setDefaultRestSeconds: () => (api) => api.setDefaultRestSeconds(120),
+    setGoalProfile: () => (api) => api.setGoalProfile("Strength"),
+    setTrainingExperience: () => (api) => api.setTrainingExperience("advanced"),
     createGymProfile: () => (api) => api.createGymProfile(presetSettings("blank")),
     updateGymProfile: () => (api) => api.updateGymProfile(inactiveProfile(api).id, presetSettings("blank")),
     duplicateGymProfile: () => (api) => api.duplicateGymProfile(inactiveProfile(api).id),

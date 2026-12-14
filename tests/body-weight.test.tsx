@@ -10,6 +10,7 @@ import { AppDataProvider } from "../src/components/AppDataProvider";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type AppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import type { GoalProfile } from "../src/domain/program";
 import { displayToKg } from "../src/domain/units";
 import { textProblems } from "./support/rendered-text";
 
@@ -342,5 +343,102 @@ describe("onboarding's first Weigh-in", () => {
     });
     expect(screen.getByText("Home again")).toBeTruthy();
     expect(screen.queryByText("Your first Weigh-in")).toBeNull();
+  });
+});
+
+describe("the Goal Profile's weekly change on the body weight screen", () => {
+  const withWeighIns = (weightsOnDays: [day: number, weightKg: number][], goal: GoalProfile = "Hypertrophy") => {
+    const api = setup();
+    api.setGoalProfile(goal);
+    api.setTrainingExperience("intermediate");
+    for (const [day, weightKg] of weightsOnDays) api.addWeighIn({ weightKg, recordedAt: at(day) });
+    return api;
+  };
+
+  it("shows the range with its sources, and where this week's change stands in it", async () => {
+    await openAt(
+      withWeighIns([
+        [1, 80],
+        [8, 80.4],
+      ]),
+      "/body-weight",
+    );
+    expect(screen.getByTestId("weekly-change")).toHaveTextContent("+0.4 kg per week", { exact: true });
+    // 0.4975%, just inside the upper end, so not read as the end itself.
+    expect(screen.getByTestId("weekly-rate")).toHaveTextContent("+0.498% of body weight per week: within the target range", {
+      exact: true,
+    });
+    expect(screen.getByText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
+    expect(screen.getByText("Source: Iraki 2019, Helms 2023")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("says when the change is below or above the range", async () => {
+    await openAt(
+      withWeighIns(
+        [
+          [1, 80],
+          [8, 78],
+        ],
+        "Fat Loss",
+      ),
+      "/body-weight",
+    );
+    expect(screen.getByTestId("weekly-rate")).toHaveTextContent("-2.56% of body weight per week: below the target range", {
+      exact: true,
+    });
+    expect(screen.getByText("Fat Loss target: -0.75% to -0.5% per week")).toBeTruthy();
+  });
+
+  it("says that the ends of a maintenance range are outside it", async () => {
+    await openAt(
+      withWeighIns(
+        [
+          [1, 80],
+          [8, 81],
+        ],
+        "General Fitness",
+      ),
+      "/body-weight",
+    );
+    expect(screen.getByTestId("weekly-rate")).toHaveTextContent("+1.23% of body weight per week: above the target range", {
+      exact: true,
+    });
+    expect(screen.getByText("General Fitness target: between -0.25% and +0.25% per week")).toBeTruthy();
+    expect(screen.getByText("Source: Iraki 2019, Jensen 2014 (editorial)")).toBeTruthy();
+  });
+
+  it.each([
+    [80, 80.2, "General Fitness", "+0.249% of body weight per week: within the target range"],
+    [80, 79.8, "General Fitness", "-0.251% of body weight per week: below the target range"],
+    [79.8, 80, "General Fitness", "+0.25% of body weight per week: above the target range"],
+    [80, 80.201, "Strength", "+0.251% of body weight per week: above the target range"],
+    [80, 79.999, "Strength", "-0.001% of body weight per week: below the target range"],
+  ] as const)("tells a rate beside an end from the end itself: %s kg then %s kg for %s", async (first, then, goal, text) => {
+    await openAt(
+      withWeighIns(
+        [
+          [1, first],
+          [8, then],
+        ],
+        goal,
+      ),
+      "/body-weight",
+    );
+    expect(screen.getByTestId("weekly-rate")).toHaveTextContent(text, { exact: true });
+  });
+
+  it("shows the range, with nothing to judge, before there is a weekly change or any Weigh-in", async () => {
+    for (const weighIns of [[], [[1, 80]]] as [number, number][][]) {
+      const { unmount } = await openAt(withWeighIns(weighIns), "/body-weight");
+      expect(screen.getByText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
+      expect(screen.queryByTestId("weekly-rate")).toBeNull();
+      await unmount();
+    }
+  });
+
+  it("shows no range while no Goal Profile is chosen", async () => {
+    await openAt(setup(), "/body-weight");
+    expect(screen.queryByText(/target/)).toBeNull();
   });
 });

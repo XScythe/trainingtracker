@@ -8,6 +8,8 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Settings"
 - tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Import from Lyfta"
 - tapOn: "Import from Lyfta"
 - tapOn: "Choose Lyfta export"
 - extendedWaitUntil:

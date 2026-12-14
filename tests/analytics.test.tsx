@@ -1,10 +1,11 @@
 import { Stack } from "expo-router";
-import { fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import AnalyticsRoute from "../app/analytics";
 import HistoryCompareRoute from "../app/history/compare/[id]";
 import HistorySessionRoute from "../app/history/[id]";
 import HistoryRoute from "../app/history/index";
 import HomeScreen from "../app/index";
+import SettingsRoute from "../app/settings";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -87,6 +88,7 @@ const openAt = async (api: AppDataApi, url = "/") => {
       _layout: Layout,
       index: HomeScreen,
       analytics: AnalyticsRoute,
+      settings: SettingsRoute,
       "history/index": HistoryRoute,
       "history/[id]": HistorySessionRoute,
       "history/compare/[id]": HistoryCompareRoute,
@@ -182,6 +184,84 @@ describe("analytics", () => {
     await openAt(api, "/analytics");
     await choose("Per Exercise");
     expect(screen.getByText("No volume in the last 12 weeks")).toBeTruthy();
+  });
+});
+
+describe("analytics against the Goal Profile's ranges", () => {
+  const chooses = (api: AppDataApi, goal: "Hypertrophy" | "Muscular Endurance") => {
+    api.setGoalProfile(goal);
+    api.setTrainingExperience("intermediate");
+  };
+
+  it("shows each muscle's prime-mover sets against the range, beside its unchanged Hard Sets", async () => {
+    const { api, upper } = setup();
+    chooses(api, "Hypertrophy");
+    perform(api, upper.id, THIS_WEEK, [
+      [60, 8],
+      [60, 8],
+    ]);
+    await openAt(api, "/analytics");
+
+    expectTexts("muscle-hard-sets", [
+      "chestPrime-mover sets: 2 · target 10–202",
+      "tricepsPrime-mover sets: 0 · target 10–201",
+      "bicepsPrime-mover sets: 0 · target 10–200",
+      "latsPrime-mover sets: 0 · target 10–200",
+    ]);
+    // What a screen reader hears says the same as the row.
+    expect(screen.getByLabelText("triceps: 1. Prime-mover sets: 0 · target 10–20")).toBeTruthy();
+    expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets per muscle per week/)).toBeTruthy();
+    expect(screen.getByText("Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("shows each week's moderate-equivalent cardio minutes against the range, and the health guideline above it", async () => {
+    const { api, upper } = setup();
+    chooses(api, "Hypertrophy");
+    perform(api, upper.id, THIS_WEEK, [[60, 8]]);
+    clock = THIS_WEEK + 60 * MINUTE;
+    const session = api.startSession();
+    for (const intensity of ["moderate", "vigorous"] as const) {
+      api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 20 * 60, distanceKm: null, intensity });
+    }
+    api.finishSession(session.id);
+    clock = NOW;
+    await openAt(api, "/analytics");
+    await choose("Cardio");
+
+    const [thisWeek, lastWeek] = screen.getAllByTestId("week-cardio");
+    expect(thisWeek).toHaveTextContent("This weekModerate-equivalent: 60 min · target 60–150 min40min", { exact: true });
+    expect(lastWeek).toHaveTextContent("Week of 2 MarModerate-equivalent: 0 min · target 60–150 min0min", { exact: true });
+    expect(screen.getByText(/Hypertrophy target: 60–150 min of moderate cardio per week/)).toBeTruthy();
+    expect(screen.getByText("Source: Schumann 2022, Wilson 2012 (editorial)")).toBeTruthy();
+    expect(screen.getByText("Health guideline: at least 150 min a week.")).toBeTruthy();
+    expect(screen.getByText("Source: WHO 2020, Garber 2011")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("follows a change of Goal Profile and Training Experience in settings at once", async () => {
+    const { api } = setup();
+    chooses(api, "Hypertrophy");
+    await openAt(api);
+    await press("Analytics");
+    expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets/)).toBeTruthy();
+    await act(async () => testRouter.back());
+
+    await press("Settings");
+    await choose("Muscular Endurance");
+    await choose("Beginner");
+    await act(async () => testRouter.back());
+    await press("Analytics");
+    expect(screen.getByText(/Muscular Endurance target: 4–8 prime-mover sets/)).toBeTruthy();
+  });
+
+  it("shows no separate health guideline where the range already reaches it", async () => {
+    const { api } = setup();
+    chooses(api, "Muscular Endurance");
+    await openAt(api, "/analytics");
+    await choose("Cardio");
+    expect(screen.getByText(/Muscular Endurance target: 150–300 min/)).toBeTruthy();
+    expect(screen.queryByText(/Health guideline/)).toBeNull();
   });
 });
 

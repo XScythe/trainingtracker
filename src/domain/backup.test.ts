@@ -3,37 +3,40 @@ import { BACKUP_VERSION, parseBackup, serializeBackup } from "./backup";
 import v0 from "./fixtures/synthetic-backup-v0.json";
 import v1 from "./fixtures/synthetic-backup-v1.json";
 import v2 from "./fixtures/synthetic-backup-v2.json";
+import v3 from "./fixtures/synthetic-backup-v3.json";
 
 const text = (document: unknown) => JSON.stringify(document);
-/** The version 2 fixture with one change, to damage it. */
+/** The version 3 fixture with one change, to damage it. */
 const damaged = (change: (copy: Record<string, any>) => void) => {
-  const copy = structuredClone(v2) as Record<string, any>;
+  const copy = structuredClone(v3) as Record<string, any>;
   change(copy);
   return text(copy);
 };
 
 describe("serialise and parse", () => {
-  it("reads a version 2 Backup as written", () => {
-    expect(parseBackup(text(v2))).toEqual(v2);
+  it("reads a version 3 Backup as written", () => {
+    expect(parseBackup(text(v3))).toEqual(v3);
   });
 
   it("writes a Backup that reads back the same", () => {
-    const backup = parseBackup(text(v2));
+    const backup = parseBackup(text(v3));
     expect(parseBackup(serializeBackup(backup))).toEqual(backup);
-    expect(JSON.parse(serializeBackup(backup))).toEqual(v2);
+    expect(JSON.parse(serializeBackup(backup))).toEqual(v3);
   });
 
-  it("is at version 2", () => {
-    expect(BACKUP_VERSION).toBe(2);
+  it("is at version 3", () => {
+    expect(BACKUP_VERSION).toBe(3);
   });
 });
 
 describe("older format versions", () => {
   it("migrates the version 0 fixture, filling what that version did not record", () => {
     const backup = parseBackup(text(v0));
-    expect(backup.backupVersion).toBe(2);
+    expect(backup.backupVersion).toBe(3);
     expect(backup.exportedAt).toBe(v0.exportedAt);
-    expect(backup.tables.settings).toEqual([{ id: 1, weightUnit: "lb", defaultRestSeconds: null }]);
+    expect(backup.tables.settings).toEqual([
+      { id: 1, weightUnit: "lb", defaultRestSeconds: null, goalProfile: null, trainingExperience: null },
+    ]);
     expect(backup.tables.sessions).toEqual([{ ...v0.tables.sessions[0], restEndsAt: null, sourceStartedAt: null }]);
     expect(backup.tables.sessionExercises).toEqual([{ ...v0.tables.sessionExercises[0], unilateral: null }]);
     expect(backup.tables.setLogs).toEqual([{ ...v0.tables.setLogs[0], side: null, sourceOrdinal: null, sourceSupersetId: null }]);
@@ -43,14 +46,27 @@ describe("older format versions", () => {
     expect(backup.photos).toEqual([]);
   });
 
+  it("migrates the version 2 fixture: no Goal Profile or Training Experience was recorded", () => {
+    const backup = parseBackup(text(v2));
+    expect(backup).toEqual({
+      ...v2,
+      backupVersion: 3,
+      tables: {
+        ...v2.tables,
+        settings: v2.tables.settings.map((row) => ({ ...row, goalProfile: null, trainingExperience: null })),
+      },
+    });
+  });
+
   it("migrates the version 1 fixture: no Weigh-ins or Exercise Mappings, and nothing came from an Import Source", () => {
     const backup = parseBackup(text(v1));
     const fromSource = { sourceOrdinal: null, sourceSupersetId: null };
     expect(backup).toEqual({
       ...v1,
-      backupVersion: 2,
+      backupVersion: 3,
       tables: {
         ...v1.tables,
+        settings: v1.tables.settings.map((row) => ({ ...row, goalProfile: null, trainingExperience: null })),
         sessions: v1.tables.sessions.map((row) => ({ ...row, sourceStartedAt: null })),
         setLogs: v1.tables.setLogs.map((row) => ({ ...row, ...fromSource })),
         cardioLogs: v1.tables.cardioLogs.map((row) => ({ ...row, ...fromSource })),
@@ -61,7 +77,7 @@ describe("older format versions", () => {
   });
 
   // Every version before the current one needs a frozen fixture here; a version bump adds its predecessor's.
-  const fixtures: Record<number, unknown> = { 0: v0, 1: v1, 2: v2 };
+  const fixtures: Record<number, unknown> = { 0: v0, 1: v1, 2: v2, 3: v3 };
   it.each(Array.from({ length: BACKUP_VERSION + 1 }, (_, version) => version))("reads format version %i", (version) => {
     expect(fixtures[version]).toMatchObject({ backupVersion: version });
     expect(parseBackup(text(fixtures[version])).backupVersion).toBe(BACKUP_VERSION);
@@ -70,8 +86,8 @@ describe("older format versions", () => {
 
 describe("files it will not restore", () => {
   it("rejects a Backup from a newer version of the app, saying what to do", () => {
-    expect(() => parseBackup(text({ ...v2, backupVersion: 3 }))).toThrow(
-      "This Backup is format version 3, and this app reads up to version 2. Update TrainingTracker, then restore it.",
+    expect(() => parseBackup(text({ ...v3, backupVersion: 4 }))).toThrow(
+      "This Backup is format version 4, and this app reads up to version 3. Update TrainingTracker, then restore it.",
     );
   });
 
@@ -79,8 +95,8 @@ describe("files it will not restore", () => {
     ["text that is not JSON", "Date,Set\n1,2"],
     ["JSON that is not an object", "[1, 2]"],
     ["an object without a format version", text({ tables: {} })],
-    ["a negative format version", text({ ...v2, backupVersion: -1 })],
-    ["a fractional format version", text({ ...v2, backupVersion: 0.5 })],
+    ["a negative format version", text({ ...v3, backupVersion: -1 })],
+    ["a fractional format version", text({ ...v3, backupVersion: 0.5 })],
   ])("rejects %s as not a Backup", (_what, content) => {
     expect(() => parseBackup(content)).toThrow("This file is not a TrainingTracker Backup.");
   });
