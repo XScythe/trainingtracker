@@ -85,6 +85,13 @@
       "when": 1797192233294,
       "tag": "0011_lyfta_import",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797281981669,
+      "tag": "0012_set_log_note",
+      "breakpoints": true
     }
   ]
 }

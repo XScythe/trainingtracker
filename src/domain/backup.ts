@@ -2,7 +2,7 @@
  * The Backup: one JSON document holding all the user's data, with a format version. Any change to what it holds bumps
  * `BACKUP_VERSION`, adds a migration from the version before and keeps a frozen fixture of that version in the tests.
  */
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
 
 /** What a column holds; a trailing `?` allows null. `json` is an object or a list. */
 type ColumnKind = `${"text" | "integer" | "real" | "boolean" | "json"}${"" | "?"}`;
@@ -87,6 +87,7 @@ export const BACKUP_FORMAT = {
     loadKg: "real?",
     rir: "integer?",
     side: "text?",
+    note: "text?",
     sourceOrdinal: "integer?",
     sourceSupersetId: "text?",
     recordedAt: "integer",
@@ -182,6 +183,11 @@ const MIGRATIONS: Record<number, (document: Document) => Document> = {
         weighIns: [],
       },
     };
+  },
+  // Version 2 came before notes on Set Logs.
+  2: (document) => {
+    const tables = isRecord(document.tables) ? document.tables : {};
+    return { ...document, backupVersion: 3, tables: { ...tables, setLogs: withColumns(tables.setLogs, { note: null }) } };
   },
 };
 

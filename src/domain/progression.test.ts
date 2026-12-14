@@ -4,7 +4,7 @@ import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment } from "./exercise-enrichment";
 import { requiredEquipmentOf } from "./exercise-metadata";
 import { presetSettings } from "./gym-profile";
-import { suggestProgression, type PerformedSet, type ProgressionInput } from "./progression";
+import { isSameKind, setPrefill, suggestProgression, type PerformedSet, type ProgressionInput } from "./progression";
 import type { SetPrescription } from "./set-prescription";
 import { displayToKg } from "./units";
 
@@ -407,5 +407,27 @@ describe("Double Progression", () => {
 describe("Double Progression after missing the bottom of the range", () => {
   it("aims for the bottom only when a set that missed it had RIR 0, not one that reached it", () => {
     expect(suggest({ previous: [set(4, 60, { rir: 1 }), set(6, 60, { rir: 0 })] })).toEqual({ amount: 5, loadKg: 60 });
+  });
+});
+
+describe("what a set about to be logged starts from", () => {
+  const external = { loadType: "external", measure: "reps" } as const;
+  const suggestion = { amount: 9, loadKg: 62.5 };
+  const previous = { amount: 8, loadKg: 60, ...external };
+  const justLogged = { amount: 7, loadKg: 55 };
+
+  it("is the Progression Suggestion, else the previous set, else the one just logged", () => {
+    expect(setPrefill({ suggestion, previous, justLogged, ...external })).toEqual(suggestion);
+    expect(setPrefill({ suggestion: null, previous, justLogged, ...external })).toEqual({ amount: 8, loadKg: 60 });
+    expect(setPrefill({ suggestion: null, previous: null, justLogged, ...external })).toEqual(justLogged);
+    expect(setPrefill({ suggestion: null, previous: null, justLogged: null, ...external })).toBeNull();
+  });
+
+  it.each([
+    ["another Load Type", { ...previous, loadType: "assisted" } as const],
+    ["another measure", { ...previous, measure: "seconds" } as const],
+  ])("never takes a previous set of %s", (_, other) => {
+    expect(isSameKind(other, external)).toBe(false);
+    expect(setPrefill({ suggestion: null, previous: other, justLogged: null, ...external })).toBeNull();
   });
 });

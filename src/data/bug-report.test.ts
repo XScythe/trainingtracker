@@ -53,7 +53,7 @@ function personalDatabase() {
   api.updateExercise(row.id, { ...row, name: "Okapi Pull", notes: "shoulder niggle" });
   api.excludeExercise(row.id);
   const session = api.startSession({ workoutTemplateId: template.id });
-  api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 13, loadKg: 137.5, rir: 2 });
+  api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 13, loadKg: 137.5, rir: 2, note: "schlecht geschlafen" });
   return { api, press, session };
 }
 
@@ -94,6 +94,7 @@ describe("the redacted app state of a database full of personal values", () => {
     "elbow",
     "sleep",
     "niggle",
+    "geschlafen",
     "ibex",
     "137",
     "82.35",
@@ -196,6 +197,7 @@ const TEXT_COLUMNS: Record<string, "the user's" | "the app's"> = {
   "sessions.title": "the user's",
   "sessions.workout_template_id": "the app's",
   "set_logs.id": "the app's",
+  "set_logs.note": "the user's",
   "set_logs.source_superset_id": "the app's",
   "set_logs.measure": "the app's",
   "set_logs.session_exercise_id": "the app's",

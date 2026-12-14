@@ -1,5 +1,5 @@
 import { isHardSet } from "./progression";
-import type { SetLogInput } from "./set-log";
+import type { Side, SetLogInput } from "./set-log";
 import { slotBlocks, type SupersetMember } from "./superset";
 
 /** The facts of a Session Exercise that say which set comes next; a data-layer Session Exercise fits. */
@@ -27,6 +27,40 @@ function setsDone(exercise: SequencedExercise): number {
 }
 
 const hasSetsLeft = (e: SequencedExercise) => e.prescription === null || setsDone(e) < e.prescription.sets;
+
+const otherSide = (side: Side): Side => (side === "left" ? "right" : "left");
+
+/**
+ * The sets a Session Exercise still has to log, in order, each by its side (null when it is not unilateral): what its Set
+ * Prescription leaves, or, without one, as many Hard Sets as it had `lastTime`, and never none; then those `added` to it.
+ * A unilateral Exercise's sets take turns, starting on the side after the one of its latest Set Log.
+ */
+export function openSets(exercise: SequencedExercise, lastTime: number, added: number): (Side | null)[] {
+  const { hard, left, right } = sides(exercise);
+  const planned = exercise.prescription?.sets;
+  if (!exercise.unilateral) {
+    const count = planned === undefined ? Math.max(1, lastTime - hard) : Math.max(0, planned - hard);
+    return Array.from({ length: count + added }, () => null);
+  }
+  const last = exercise.setLogs.findLast((l) => l.side !== null)?.side;
+  let side: Side = last ? otherSide(last) : "left";
+  // Without a Set Prescription `lastTime` counts single sides, as its Set Logs do.
+  const unsided = hard - left - right;
+  const remaining =
+    planned === undefined
+      ? { left: Infinity, right: Infinity }
+      : { left: Math.max(0, planned - unsided - left), right: Math.max(0, planned - unsided - right) };
+  const count = planned === undefined ? Math.max(1, lastTime - hard) : remaining.left + remaining.right;
+  const open: Side[] = [];
+  while (open.length < count + added) {
+    // Once one side is done, what is left is all on the other; the added ones take turns again.
+    const next = remaining[side] === 0 && remaining[otherSide(side)] > 0 ? otherSide(side) : side;
+    open.push(next);
+    remaining[next] -= 1;
+    side = otherSide(next);
+  }
+  return open;
+}
 
 /** One side of a set done and the other not. */
 const midSet = (e: SequencedExercise) => {

@@ -1,7 +1,7 @@
 import type { LoadType } from "./exercise-enrichment";
 import { nextLoadAbove, type AchievableLoads, type GymProfileSettings } from "./gym-profile";
 import type { SetLogInput } from "./set-log";
-import type { SetPrescription } from "./set-prescription";
+import type { Measure, SetPrescription } from "./set-prescription";
 import type { WeightUnit } from "./units";
 
 /** The part of a Set Log Double Progression reads. Loads are in kg, amounts in reps, seconds or km. */
@@ -100,4 +100,30 @@ export function suggestProgression({
   }
   if (atLoad.some((s) => s.amount < min && s.rir === 0)) return { amount: min, loadKg };
   return oneMoreRep;
+}
+
+/** The load and amount a set was done with, and what they were measured as. */
+type Measured = ProgressionSuggestion & { loadType: LoadType; measure: Measure };
+
+/** Whether a set of history means the same as the Exercise's sets do now: only then does it fill one. */
+export function isSameKind(previous: Pick<Measured, "loadType" | "measure">, now: Pick<Measured, "loadType" | "measure">): boolean {
+  return previous.loadType === now.loadType && previous.measure === now.measure;
+}
+
+/**
+ * What a set about to be logged starts from: the Progression Suggestion, else the previous set at its position when it is of
+ * the same kind, else the Hard Set just logged in this Session, so that a repeated set is one tap. Null with none of them.
+ */
+export function setPrefill({
+  suggestion,
+  previous,
+  justLogged,
+  ...now
+}: {
+  suggestion: ProgressionSuggestion | null;
+  previous: Measured | null;
+  justLogged: ProgressionSuggestion | null;
+} & Pick<Measured, "loadType" | "measure">): ProgressionSuggestion | null {
+  const source = suggestion ?? (previous && isSameKind(previous, now) ? previous : justLogged);
+  return source && { amount: source.amount, loadKg: source.loadKg };
 }

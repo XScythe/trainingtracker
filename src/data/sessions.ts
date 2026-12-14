@@ -21,11 +21,16 @@ type Database = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
 /** One performed set, as saved when it was recorded. */
 export interface SetLog extends SetLogInput {
   id: string;
+  /** What the user noted about the set; null when nothing. */
+  note: string | null;
   /** Epoch milliseconds. */
   recordedAt: number;
   /** Where an imported one stood in its export; absent for one recorded in the app. */
   source?: SourceRow;
 }
+
+/** A deleted Set Log, whole, as `restoreSetLog` takes it to put it back. */
+export type DeletedSetLog = Readonly<typeof schema.setLogs.$inferSelect>;
 
 /** A cardio Exercise performed in a Session: duration, optional distance in km and intensity. */
 export interface CardioLog extends CardioLogInput {
@@ -99,8 +104,11 @@ export interface PreviousPerformance {
   sets: PreviousSet[];
 }
 
-/** A Set Log as entered; its measure follows the Session Exercise's Load Type, and its side is for a unilateral Exercise only. */
-export type SetLogEntry = Omit<SetLogInput, "measure" | "side"> & { side?: SetLogInput["side"] };
+/**
+ * A Set Log as entered; its measure follows the Session Exercise's Load Type, and its side is for a unilateral Exercise only.
+ * An edit that names no note keeps the one saved.
+ */
+export type SetLogEntry = Omit<SetLogInput, "measure" | "side"> & { side?: SetLogInput["side"]; note?: string | null };
 
 export interface SessionApi {
   /**
@@ -170,8 +178,10 @@ export interface SessionApi {
   getPreviousSession(id: string): Session | null;
   /** Replaces a Set Log's values, in a finished Session too; its measure, place and time stay, and its side may change. */
   updateSetLog(id: string, entry: SetLogEntry): SetLog;
-  /** Deletes one Set Log, in a finished Session too. */
-  deleteSetLog(id: string): void;
+  /** Deletes one Set Log, in a finished Session too, and returns it for `restoreSetLog`. */
+  deleteSetLog(id: string): DeletedSetLog;
+  /** Puts a deleted Set Log back as it was, before any recorded since; its Session Exercise must still exist. */
+  restoreSetLog(deleted: DeletedSetLog): void;
   /** Deletes a Session, finished or not, with its Exercises, Set Logs and Cardio Logs. */
   deleteSession(id: string): void;
 }
@@ -216,6 +226,9 @@ export interface SessionDependencies {
   trainingExperience: TrainingExperience;
 }
 
+/** A note as saved: trimmed, and null when nothing is left. */
+const noteOf = (note: string | null) => note?.trim() || null;
+
 const prescriptionOf = ({ sets, measure, min, max: top, rir, restSeconds, loadKg }: SetPrescription): SetPrescription => ({
   sets,
   measure,
@@ -232,8 +245,8 @@ const sourceOf = ({ sourceOrdinal, sourceSupersetId }: { sourceOrdinal: number |
 
 export function createSessionApi(db: Database, deps: SessionDependencies, now: () => number = () => Date.now()): SessionApi {
   const toSetLog = (row: typeof schema.setLogs.$inferSelect): SetLog => {
-    const { id, setType, measure, amount, loadKg, rir, side, recordedAt } = row;
-    return { id, setType, measure, amount, loadKg, rir, side, recordedAt, ...sourceOf(row) };
+    const { id, setType, measure, amount, loadKg, rir, side, note, recordedAt } = row;
+    return { id, setType, measure, amount, loadKg, rir, side, note, recordedAt, ...sourceOf(row) };
   };
   /**
    * The Exercise Slot a Session Exercise can still update, or null: the one place that decides it, for what the swap
@@ -553,7 +566,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         }
       });
     },
-    recordSetLog(sessionExerciseId, { setType, amount, loadKg, rir, side = null }) {
+    recordSetLog(sessionExerciseId, { setType, amount, loadKg, rir, side = null, note = null }) {
       const exercise = findActive(sessionExerciseId);
       const input: SetLogInput = { setType, measure: measureFor(exercise.loadType), amount, loadKg, rir, side };
       const unilateral = isUnilateral(exercise);
@@ -569,7 +582,14 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         tx.update(schema.sessionExercises).set({ unilateral }).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();
         return tx
           .insert(schema.setLogs)
-          .values({ ...input, id: randomUuid(), sessionExerciseId, position: (last?.position ?? -1) + 1, recordedAt: now() })
+          .values({
+            ...input,
+            note: noteOf(note),
+            id: randomUuid(),
+            sessionExerciseId,
+            position: (last?.position ?? -1) + 1,
+            recordedAt: now(),
+          })
           .returning()
           .get();
       });
@@ -691,16 +711,39 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       const previous = at >= 0 ? sameTemplate[at + 1] : sameTemplate.find((r) => r.startedAt <= row.startedAt);
       return previous ? toSession(previous) : null;
     },
-    updateSetLog(id, { setType, amount, loadKg, rir, side = null }) {
+    updateSetLog(id, { setType, amount, loadKg, rir, side = null, note }) {
       const { exercise, log } = findSetLog(id);
       const input: SetLogInput = { setType, measure: log.measure, amount, loadKg, rir, side };
       const problems = setLogProblems(input, exercise.loadType, isUnilateral(exercise));
       if (problems.length > 0) throw new RangeError(`invalid Set Log: ${problems.join(", ")}`);
-      return toSetLog(db.update(schema.setLogs).set(input).where(eq(schema.setLogs.id, id)).returning().get());
+      const changes = note === undefined ? input : { ...input, note: noteOf(note) };
+      return toSetLog(db.update(schema.setLogs).set(changes).where(eq(schema.setLogs.id, id)).returning().get());
     },
     deleteSetLog(id) {
-      findSetLog(id);
+      const { log } = findSetLog(id);
       db.delete(schema.setLogs).where(eq(schema.setLogs.id, id)).run();
+      return log;
+    },
+    restoreSetLog(deleted) {
+      findSessionExercise(deleted.sessionExerciseId);
+      db.transaction((tx) => {
+        const fromItsPlace = tx
+          .select({ id: schema.setLogs.id, position: schema.setLogs.position })
+          .from(schema.setLogs)
+          .where(eq(schema.setLogs.sessionExerciseId, deleted.sessionExerciseId))
+          .all()
+          .filter((l) => l.position >= deleted.position);
+        // A set recorded since may hold its place: it and any after it move along.
+        if (fromItsPlace.some((l) => l.position === deleted.position)) {
+          for (const { id, position } of fromItsPlace) {
+            tx.update(schema.setLogs)
+              .set({ position: position + 1 })
+              .where(eq(schema.setLogs.id, id))
+              .run();
+          }
+        }
+        tx.insert(schema.setLogs).values(deleted).run();
+      });
     },
     deleteSession(id) {
       if (!sessionRow(id)) throw new RangeError(`no Session ${id}`);
