@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoadType } from "./exercise-enrichment";
+import type { Intensity } from "./cardio-log";
 import type { SetType, Side } from "./set-log";
 import { measureFor, measured } from "./set-prescription";
 import { weeklyAnalytics, type AnalyticsExercise, type AnalyticsSession, type TrainedMuscles } from "./weekly-analytics";
@@ -39,7 +40,11 @@ const session = (
   endedAt: startedAt + 3_600_000,
   exercises,
   // No distance recorded, unless a test says otherwise.
-  cardioLogs: cardioSeconds.map((durationSeconds) => ({ durationSeconds, distanceKm: null as number | null })),
+  cardioLogs: cardioSeconds.map((durationSeconds) => ({
+    durationSeconds,
+    distanceKm: null as number | null,
+    intensity: "moderate" as Intensity,
+  })),
 });
 
 const MUSCLES: Record<string, TrainedMuscles> = {
@@ -100,7 +105,7 @@ describe("the last 12 weeks", () => {
     const { weeks } = analyse([session(at(3, 8, 23, 30), [exercise("bench", [set(), set()])], [1200])]);
     expect(weeks[0]).toMatchObject({ hardSets: [], volumeKg: 0, cardioMinutes: 0 });
     expect(weeks[1]).toMatchObject({ volumeKg: 1600, cardioMinutes: 20 });
-    expect(weeks[1].hardSets[0]).toEqual({ muscle: "chest", sets: 2 });
+    expect(weeks[1].hardSets[0]).toEqual({ muscle: "chest", sets: 2, primeMoverSets: 2 });
   });
 });
 
@@ -111,9 +116,9 @@ describe("Hard Sets per muscle", () => {
       session(at(3, 10), [exercise("dips", [set(), set()], "bodyweight")]),
     ]);
     expect(weeks[0].hardSets).toEqual([
-      { muscle: "chest", sets: 4 },
-      { muscle: "triceps", sets: 3.5 },
-      { muscle: "shoulders", sets: 1.5 },
+      { muscle: "chest", sets: 4, primeMoverSets: 3 },
+      { muscle: "triceps", sets: 3.5, primeMoverSets: 2 },
+      { muscle: "shoulders", sets: 1.5, primeMoverSets: 0 },
     ]);
   });
 
@@ -121,7 +126,7 @@ describe("Hard Sets per muscle", () => {
     const { weeks } = analyse([
       session(at(3, 9), [exercise("bench", [set(10, 40, "warm-up"), set(8, 80, "drop"), set(8, 80, "failure")])]),
     ]);
-    expect(weeks[0].hardSets[0]).toEqual({ muscle: "chest", sets: 2 });
+    expect(weeks[0].hardSets[0]).toEqual({ muscle: "chest", sets: 2, primeMoverSets: 2 });
     expect(weeks[0].volumeKg).toBe(1280);
   });
 
@@ -129,8 +134,8 @@ describe("Hard Sets per muscle", () => {
     const sides = [set(10, 12, "working", "left"), set(10, 12, "working", "right"), set(8, 12, "working", "left")];
     const { weeks } = analyse([session(at(3, 9), [exercise("curl", sides)])]);
     expect(weeks[0].hardSets).toEqual([
-      { muscle: "biceps", sets: 1.5 },
-      { muscle: "forearms", sets: 0.75 },
+      { muscle: "biceps", sets: 1.5, primeMoverSets: 1.5 },
+      { muscle: "forearms", sets: 0.75, primeMoverSets: 0 },
     ]);
     expect(weeks[0].volumeKg).toBe(336);
   });
@@ -142,7 +147,7 @@ describe("Hard Sets per muscle", () => {
       NOW,
       null,
     );
-    expect(weeks[0].hardSets).toEqual([{ muscle: "lats", sets: 1 }]);
+    expect(weeks[0].hardSets).toEqual([{ muscle: "lats", sets: 1, primeMoverSets: 1 }]);
   });
 
   it("count no muscle for an Exercise that no longer exists, but keep its volume", () => {
@@ -182,7 +187,7 @@ describe("volume", () => {
       ["bodyweight", [50, 0]],
     ]);
     // Their Hard Sets still count: a set trained the muscle however it was measured.
-    expect(weeks[1].hardSets[0]).toEqual({ muscle: "triceps", sets: 1 });
+    expect(weeks[1].hardSets[0]).toEqual({ muscle: "triceps", sets: 1, primeMoverSets: 1 });
   });
 
   it("lists no series for an Exercise with no load × reps, such as a hold or a distance", () => {
@@ -191,17 +196,34 @@ describe("volume", () => {
     ]);
     expect(exercises).toEqual([]);
     expect(weeks[0].volumeKg).toBe(0);
-    expect(weeks[0].hardSets).toContainEqual({ muscle: "chest", sets: 1 });
+    expect(weeks[0].hardSets).toContainEqual({ muscle: "chest", sets: 1, primeMoverSets: 1 });
   });
 });
 
 describe("cardio minutes", () => {
   it("sum the durations of the week's Cardio Logs, distance or none", () => {
     const withoutDistance = session(at(3, 9), [], [600, 90]);
-    const withDistance = { ...session(at(3, 10)), cardioLogs: [{ durationSeconds: 1800, distanceKm: 5 }] };
+    const withDistance = {
+      ...session(at(3, 10)),
+      cardioLogs: [{ durationSeconds: 1800, distanceKm: 5, intensity: "moderate" as const }],
+    };
     const { weeks } = analyse([withoutDistance, withDistance, session(at(3, 2), [], [60])]);
     expect(weeks[0].cardioMinutes).toBe(41.5);
     expect(weeks[1].cardioMinutes).toBe(1);
     expect(weeks[2].cardioMinutes).toBe(0);
+  });
+});
+
+describe("moderate-equivalent cardio minutes", () => {
+  const cardio = (...logs: [number, Intensity][]): AnalyticsSession => ({
+    ...session(at(3, 9)),
+    cardioLogs: logs.map(([minutes, intensity]) => ({ durationSeconds: minutes * 60, intensity })),
+  });
+
+  // The unit of a Goal Profile's cardio range: moderate minutes, vigorous ones double; easy cardio is below moderate.
+  it("count a moderate minute once, a vigorous one twice and an easy one not at all", () => {
+    const { weeks } = analyse([cardio([20, "moderate"], [15, "vigorous"]), cardio([30, "easy"])]);
+    expect(weeks[0]).toMatchObject({ cardioMinutes: 65, moderateCardioMinutes: 50 });
+    expect(weeks[1]).toMatchObject({ cardioMinutes: 0, moderateCardioMinutes: 0 });
   });
 });

@@ -43,6 +43,22 @@ export function setWeightUnitAtOldVersion(db: ReturnType<typeof openTestDatabase
   db.run(sql`INSERT INTO settings (id, weight_unit) VALUES (1, ${unit}) ON CONFLICT (id) DO UPDATE SET weight_unit = ${unit}`);
 }
 
+/** The columns of `settings` newer than the oldest schema a test seeds through the app data API. */
+const NEWER_SETTINGS_COLUMNS = { default_rest_seconds: "integer", goal_profile: "text", training_experience: "text" };
+
+/**
+ * Seeds a database left at an earlier schema version through the app data API, which reads the latest settings columns
+ * (a new Exercise Slot reads the Training Experience). They exist only while seeding, so the migrations still add them.
+ */
+export function seedAtOldVersion<T>(db: ReturnType<typeof openTestDatabase>, seed: () => T): T {
+  const existing = new Set(db.all<{ name: string }>(sql`SELECT name FROM pragma_table_info('settings')`).map((c) => c.name));
+  const added = Object.entries(NEWER_SETTINGS_COLUMNS).filter(([column]) => !existing.has(column));
+  for (const [column, type] of added) db.run(sql.raw(`ALTER TABLE settings ADD ${column} ${type}`));
+  const seeded = seed();
+  for (const [column] of added) db.run(sql.raw(`ALTER TABLE settings DROP COLUMN ${column}`));
+  return seeded;
+}
+
 export function createTestAppDataApi() {
   return createAppDataApi(openTestDatabase());
 }

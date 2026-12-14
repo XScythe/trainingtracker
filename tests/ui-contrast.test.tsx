@@ -37,6 +37,11 @@ const STATES: Record<string, [string, ReactElement][]> = {
       `disabled ${disabled}, pressable ${pressable}`,
       <ListRow key="l" disabled={disabled} onPress={pressable ? none : undefined} title="Back Squat" subtitle="Barbell" />,
     ]),
+  ).concat(
+    BOTH.map((selected): [string, ReactElement] => [
+      `selected ${selected}`,
+      <ListRow key="l" selected={selected} onPress={none} title="Back Squat" subtitle="Barbell" />,
+    ]),
   ),
   TextField: BOTH.flatMap((editable) =>
     BOTH.flatMap((error) =>

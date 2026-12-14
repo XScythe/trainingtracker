@@ -64,6 +64,8 @@ function populated() {
   const api = open();
   api.setWeightUnit("lb");
   api.setDefaultRestSeconds(75);
+  api.setGoalProfile("Hypertrophy");
+  api.setTrainingExperience("intermediate");
   const home = api.createGymProfile(presetSettings("home-dumbbells"));
   const gym = api.createGymProfile(presetSettings("commercial"));
   api.setActiveGymProfile(gym.id);
@@ -130,6 +132,8 @@ function populated() {
 const everything = (api: AppDataApi) => ({
   weightUnit: api.getWeightUnit(),
   defaultRestSeconds: api.getDefaultRestSeconds(),
+  goalProfile: api.getGoalProfile(),
+  trainingExperience: api.getTrainingExperience(),
   gymProfiles: api.listGymProfiles(),
   exercises: api.listExercises(),
   excluded: api.listExercises({ excluded: true }),
@@ -473,6 +477,8 @@ describe("a restore overtaken by a write", () => {
     resetExercise: () => (api) => api.resetExercise("Row"),
     setWeightUnit: () => (api) => api.setWeightUnit("kg"),
     setDefaultRestSeconds: () => (api) => api.setDefaultRestSeconds(120),
+    setGoalProfile: () => (api) => api.setGoalProfile("Strength"),
+    setTrainingExperience: () => (api) => api.setTrainingExperience("advanced"),
     createGymProfile: () => (api) => api.createGymProfile(presetSettings("blank")),
     updateGymProfile: () => (api) => api.updateGymProfile(inactiveProfile(api).id, presetSettings("blank")),
     duplicateGymProfile: () => (api) => api.duplicateGymProfile(inactiveProfile(api).id),
@@ -560,6 +566,16 @@ describe("a restore overtaken by a write", () => {
         ),
       ),
     rememberExerciseMapping: () => (api) => api.rememberExerciseMapping("lyfta", "Invented Row", "Row"),
+    // The Session waiting for its name's mapping is imported once the mapping is there.
+    resumeLyftaImport: (before) => {
+      const waiting = before.importLyftaExport(
+        lyftaWorkbook(
+          lyftaSession("Waiting Row", serialIn2024(6, 2, 9), lyftaDuration(0, 30, 0), [{ Exercise: "Invented Row", Weight: 40, Reps: 8 }]),
+        ),
+      );
+      before.rememberExerciseMapping("lyfta", "Invented Row", "Row");
+      return (api) => api.resumeLyftaImport(waiting);
+    },
     // A second restore that finishes while the first still waits.
     restoreBackup: (before) => {
       const second = before.createBackup(phone().photos);
@@ -569,7 +585,7 @@ describe("a restore overtaken by a write", () => {
 
   // A new method fails here until it is named above, or its name says it only reads.
   it("names every method of the app data API that writes", () => {
-    const writing = Object.keys(open()).filter((name) => !/^(get|list|can)[A-Z]/.test(name) && name !== "createBackup");
+    const writing = Object.keys(open()).filter((name) => !/^(get|list|can|suggest)[A-Z]/.test(name) && name !== "createBackup");
     expect(Object.keys(writes).sort()).toEqual(writing.sort());
   });
 

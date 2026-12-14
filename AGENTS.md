@@ -5,6 +5,7 @@ TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript 
 ## Read first
 
 - `GLOSSARY.md`: the domain language. Name code, tickets and tests with its terms.
+- `DESIGN.md`: what the app should feel like, how dense it is and what every screen leaves out. Binding for any UI change.
 - `docs/design/style-guide.md`: the tokens, type, layout rules and UI primitives every screen is built from. Binding for any UI change.
 - `docs/adr/`: decisions that look surprising without their reasons.
 - `factory/README.md`: how tickets become merged PRs here, and which agent you are.
@@ -25,6 +26,12 @@ TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript 
 
 - `bun run check:quick`: the inner loop while working (lint, typecheck and tests scoped to files changed against `origin/main`).
 - `bun run check`: the full parallel suite; run it before pushing. Hooks (lefthook, installed by `bun install`) lint staged files on commit and run it on push.
+
+## UI work
+
+Any change to a screen, a primitive or text the user reads loads the `antislop` skill with `antislop-ui`, `antislop-layoutmobile` and `antislop-human` (and `antislop-copywriting` for copy), in **during** mode. This line is the mode choice, so never ask the mode question: factory agents run AFK. Direction comes from `DESIGN.md`, the build rules from `docs/design/style-guide.md`; `expo-design-system` covers tokens and reusable primitives. Where antislop's web-only rules (pages, Core Web Vitals, hover) do not apply to a native Android screen, say so in the Delivery Gate and skip them.
+
+`docs/agents/ui-evidence.md` says what evidence the Delivery Gate takes, with and without a device, and replaces the `expo-native-ui` checklist. Where the skills differ from it, it wins.
 
 ## Agent skills
 

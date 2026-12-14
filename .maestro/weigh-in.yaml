@@ -20,4 +20,6 @@ appId: app.trainingtracker
 - assertVisible: "Body weight chart: 1 Weigh-in on .*, with Trend Weight"
 - assertVisible: "Trend Weight 80.4 kg"
 - assertVisible: "Shown once your Weigh-ins span 7 days."
+# The Goal Profile and Training Experience chosen in onboarding set the range.
+- assertVisible: "Hypertrophy target: \\+0\\.25% to \\+0\\.5% per week"
 - takeScreenshot: body-weight

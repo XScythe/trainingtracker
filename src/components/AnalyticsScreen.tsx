@@ -13,6 +13,7 @@ import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { TargetSources } from "./TargetSources";
 
 const VIEWS = ["Hard Sets", "Volume", "Per Exercise", "Cardio"] as const;
 
@@ -23,20 +24,38 @@ const dayOf = (week: TrainingWeek) => new Date(week.weekStart).toLocaleDateStrin
 /** `index` 0 is this week. */
 const weekName = (week: TrainingWeek, index: number) => (index === 0 ? "This week" : `Week of ${dayOf(week)}`);
 
-/** A label with its number. A Goal Profile's range or target for it goes in the row's `subtitle`, once Goal Profiles are chosen. */
-function Figure({ testID, label, value, unit }: { testID: string; label: string; value: string; unit?: string | undefined }) {
+/** A label with its number, and under the label how it stands against the Goal Profile's range, if it has one. */
+function Figure({
+  testID,
+  label,
+  value,
+  unit,
+  against,
+}: {
+  testID: string;
+  label: string;
+  value: string;
+  unit?: string | undefined;
+  against?: string | undefined;
+}) {
+  const figure = `${label}: ${unit ? `${value} ${unit}` : value}`;
   return (
-    <View testID={testID} accessible accessibilityLabel={`${label}: ${unit ? `${value} ${unit}` : value}`}>
-      <ListRow title={label} trailing={<NumberDisplay value={value} unit={unit} size="title" />} />
+    <View testID={testID} accessible accessibilityLabel={against ? `${figure}. ${against}` : figure}>
+      <ListRow title={label} subtitle={against} trailing={<NumberDisplay value={value} unit={unit} size="title" />} />
     </View>
   );
 }
+
+const minutesText = (minutes: number) => formatDuration(Math.round(minutes * 60));
 
 function Note({ children }: { children: string }) {
   return <Text className="font-body text-caption text-text-muted">{children}</Text>;
 }
 
-/** Hard Sets per muscle, volume per week and per Exercise, and cardio minutes, over the last 12 weeks. */
+/**
+ * Hard Sets per muscle, volume per week and per Exercise, and cardio minutes, over the last 12 weeks. Hard Sets and
+ * cardio stand against the Goal Profile's ranges, each counted as its range counts them.
+ */
 export function AnalyticsScreen() {
   const api = useAppData();
   const unit = api.getWeightUnit() ?? "kg";
@@ -45,6 +64,7 @@ export function AnalyticsScreen() {
     const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
     return {
       muscles: api.getExerciseFilterOptions().muscles,
+      targets: api.getActiveTargets(),
       // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
       ...weeklyAnalytics(api.listSessions(), (id) => exercises.get(id) ?? null, Date.now(), null),
     };
@@ -54,13 +74,16 @@ export function AnalyticsScreen() {
   const [view, setView] = useState<AnalyticsView>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
   const [openSeries, setOpenSeries] = useState<string | null>(null);
-  const { weeks, exercises, muscles } = data;
+  const { weeks, exercises, muscles, targets } = data;
 
   const week = weeks[weekIndex];
   if (week === undefined) return <Screen>{null}</Screen>;
   const trained = new Set(week.hardSets.map((m) => m.muscle));
   // Every muscle is listed, so one that got nothing shows as 0 rather than going unnoticed.
-  const hardSets = [...week.hardSets, ...muscles.filter((m) => !trained.has(m)).map((muscle) => ({ muscle, sets: 0 }))];
+  const hardSets = [...week.hardSets, ...muscles.filter((m) => !trained.has(m)).map((muscle) => ({ muscle, sets: 0, primeMoverSets: 0 }))];
+  const setsRange = targets && `${targets.hardSetsPerMusclePerWeek.min}–${targets.hardSetsPerMusclePerWeek.max}`;
+  const cardioRange = targets && `${targets.cardioMinutesPerWeek.min}–${targets.cardioMinutesPerWeek.max} min`;
+  const healthMinimum = targets?.cardioMinutesPerWeek.healthMinimum;
 
   const seriesName = (series: ExerciseVolume) => {
     const name = series.exerciseName ?? series.exerciseId;
@@ -94,8 +117,22 @@ export function AnalyticsScreen() {
             <Note>
               {`Working, drop and failure sets, Monday to Sunday. A primary muscle counts ${MUSCLE_WEIGHTS.primary}, a secondary muscle ${MUSCLE_WEIGHTS.secondary}; one side of a unilateral set counts half.`}
             </Note>
-            {hardSets.map(({ muscle, sets }) => (
-              <Figure key={muscle} testID="muscle-hard-sets" label={muscle} value={String(sets)} />
+            {targets && (
+              <View className="gap-1">
+                <Note>
+                  {`${targets.goalProfile} target: ${setsRange} prime-mover sets per muscle per week. A prime-mover set counts only for the muscles it trains as primary ones.`}
+                </Note>
+                <TargetSources {...targets.hardSetsPerMusclePerWeek} />
+              </View>
+            )}
+            {hardSets.map(({ muscle, sets, primeMoverSets }) => (
+              <Figure
+                key={muscle}
+                testID="muscle-hard-sets"
+                label={muscle}
+                value={String(sets)}
+                against={targets ? `Prime-mover sets: ${primeMoverSets} · target ${setsRange}` : undefined}
+              />
             ))}
           </Card>
         </>
@@ -147,9 +184,32 @@ export function AnalyticsScreen() {
       {view === "Cardio" && (
         <Card>
           <SectionHeader title="Cardio minutes per week" />
+          {targets && (
+            <View className="gap-1">
+              <Note>
+                {`${targets.goalProfile} target: ${cardioRange} of moderate cardio per week. A moderate minute counts once, a vigorous one twice, an easy one not at all.`}
+              </Note>
+              <TargetSources {...targets.cardioMinutesPerWeek} />
+            </View>
+          )}
+          {healthMinimum && (
+            <View className="gap-1">
+              <Note>{`Health guideline: at least ${healthMinimum.minutes} min a week.`}</Note>
+              <TargetSources citations={healthMinimum.citations} note={null} />
+            </View>
+          )}
           {weeks.map((w, i) => {
-            const [minutes = "", min] = formatDuration(Math.round(w.cardioMinutes * 60)).split(" ");
-            return <Figure key={w.weekStart} testID="week-cardio" label={weekName(w, i)} value={minutes} unit={min} />;
+            const [minutes = "", min] = minutesText(w.cardioMinutes).split(" ");
+            return (
+              <Figure
+                key={w.weekStart}
+                testID="week-cardio"
+                label={weekName(w, i)}
+                value={minutes}
+                unit={min}
+                against={targets ? `Moderate-equivalent: ${minutesText(w.moderateCardioMinutes)} · target ${cardioRange}` : undefined}
+              />
+            );
           })}
         </Card>
       )}

@@ -9,6 +9,7 @@ import { Text, View } from "react-native";
 import migrations from "../drizzle/migrations";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { installErrorCapture } from "../src/components/errorLog";
+import { GoalProfileGate } from "../src/components/GoalProfileGate";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { ReportableView } from "../src/components/ReportableView";
 import { ReportBugMenu } from "../src/components/ReportBugMenu";
@@ -79,16 +80,18 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <AppDataProvider api={api}>
         <UnitsGate>
-          <GymProfileGate>
-            <Stack
-              screenOptions={{
-                headerTitleStyle: { fontFamily: fonts.display, fontSize: TITLE_SIZE },
-                headerRight: reportBugMenu,
-              }}
-            >
-              <Stack.Screen name="report-bug" options={reportBugOptions} />
-            </Stack>
-          </GymProfileGate>
+          <GoalProfileGate>
+            <GymProfileGate>
+              <Stack
+                screenOptions={{
+                  headerTitleStyle: { fontFamily: fonts.display, fontSize: TITLE_SIZE },
+                  headerRight: reportBugMenu,
+                }}
+              >
+                <Stack.Screen name="report-bug" options={reportBugOptions} />
+              </Stack>
+            </GymProfileGate>
+          </GoalProfileGate>
         </UnitsGate>
       </AppDataProvider>
     </ThemeProvider>

@@ -152,6 +152,17 @@ describe("ListRow", () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
+  it("is a radio button, checked or not, when it is one of several to choose", async () => {
+    await render(
+      <>
+        <ListRow title="Hammer Curls" selected onPress={() => {}} />
+        <ListRow title="Cable Curl" selected={false} onPress={() => {}} />
+      </>,
+    );
+    expect(screen.getByRole("radio", { name: "Hammer Curls" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Cable Curl" })).not.toBeChecked();
+  });
+
   it("is not a button without an action, and shows its trailing content", async () => {
     await render(<ListRow title="Set 1" trailing={<Text>100 kg</Text>} />);
     expect(screen.queryByRole("button")).toBeNull();
@@ -252,6 +263,16 @@ describe("Chip", () => {
 });
 
 describe("SectionHeader", () => {
+  it("is a heading also when centered, as the title of an onboarding step is", async () => {
+    await render(<SectionHeader variant="title" align="center" title="What is your Goal Profile?" />);
+    expect(screen.getByRole("header", { name: "What is your Goal Profile?" }).props.className).toMatch(/\btext-center\b/);
+  });
+
+  it("is not centered unless asked to be", async () => {
+    await render(<SectionHeader title="Units" />);
+    expect(screen.getByRole("header", { name: "Units" }).props.className).not.toMatch(/\btext-center\b/);
+  });
+
   it("is a heading with an optional action", async () => {
     const onPress = jest.fn();
     await render(<SectionHeader title="Workout Templates" action={<Button label="Add" onPress={onPress} />} />);
