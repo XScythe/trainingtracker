@@ -527,7 +527,8 @@ type ReviewFeatures = {
   /**
    * v17 (rereview v16): `merge-main.ts` merges main into a conflicting PR and resolves what needs no judgement (the
    * lockfile, dependency lists, import lists, lines both sides only added) before any agent is started. It pushes only
-   * when nothing is left and the full check passes; otherwise the conflict goes to `rework-light` as before.
+   * when nothing is left and the full check passes; otherwise the conflict goes to `rework-light` as before. A push
+   * that changed the PR's own edits is reviewed on the new head before anything else.
    */
   mechanicalMerge?: boolean;
 };
@@ -652,8 +653,13 @@ const BODY_FIX_ATTEMPTS = 2;
 const SYNC_AND_DEPLOY = () => script("sync.ts");
 const CHECK_FIX_ATTEMPTS = 2;
 
-// Resolves a conflict with main: `merge-main.ts` first (v17), else a rework agent. True when the head changed, so the
-// caller goes round again for fresh checks. Names steps `${tag}-…`.
+/**
+ * What resolving a conflict did: nothing, moved the head, or moved it with a mechanical merge that changed the PR's own
+ * edits, which are reviewed again.
+ */
+type Resolved = "no-conflict" | "moved" | "edits-changed";
+// Resolves a conflict with main: `merge-main.ts` first (v17), else a rework agent. Anything but "no-conflict" means the
+// head changed, so the caller goes round again for fresh checks. Names steps `${tag}-…`.
 const resolveConflicts = (pr: { url: string }, tag: string, features: ReviewFeatures) =>
   Effect.gen(function* () {
     // GitHub computes mergeability lazily: ask a few times until it is no longer UNKNOWN.
@@ -663,12 +669,12 @@ const resolveConflicts = (pr: { url: string }, tag: string, features: ReviewFeat
         `for i in 1 2 3 4 5 6; do m=$(gh pr view '${pr.url}' --json mergeable --jq .mergeable); [ "$m" != UNKNOWN ] && break; sleep 10; done; echo "$m"`,
       ]);
     const before = yield* step(`${tag}-mergeable`, { returns: Schema.String }, mergeable());
-    if (before !== "CONFLICTING") return false;
+    if (before !== "CONFLICTING") return "no-conflict" as Resolved;
     if (features.mechanicalMerge) {
       // v17: no agent for a conflict that needs no judgement. Anything the script leaves goes to the agent below.
       const merged = JSON.parse(
         yield* step(`${tag}-merge-main`, { returns: Schema.String }, script("merge-main.ts", [String(prNumber(pr.url))])),
-      ) as { outcome: string; resolved: string[]; left: string[]; reason?: string };
+      ) as { outcome: string; resolved: string[]; left: string[]; reason?: string; previous?: string; edited?: boolean };
       if (merged.outcome === "pushed") {
         yield* step(
           `${tag}-merge-main-comment`,
@@ -678,7 +684,18 @@ const resolveConflicts = (pr: { url: string }, tag: string, features: ReviewFeat
             `<!-- factory:merge-main ${tag} -->\nMerged \`main\` without an agent (\`merge-main.ts\`); the full check passed on the merge. Resolved: ${merged.resolved.map((f) => `\`${f}\``).join(", ") || "nothing (main merged cleanly)"}.`,
           ),
         );
-        return true;
+        // GitHub can report the old head for a while after a push, and the review reads the head from it.
+        yield* step(
+          `${tag}-await-head`,
+          { returns: Schema.String },
+          run("sh", [
+            "-c",
+            `for i in 1 2 3 4 5 6 7 8 9 10 11 12; do h=$(gh pr view '${pr.url}' --json headRefOid --jq .headRefOid); ` +
+              `[ -n "$h" ] && [ "$h" != '${merged.previous}' ] && echo "$h" && exit 0; sleep 10; done; ` +
+              `echo "GitHub still reports ${merged.previous} as the head" >&2; exit 1`,
+          ]),
+        );
+        return (merged.edited === false ? "moved" : "edits-changed") as Resolved;
       }
     }
     const spec = yield* step(
@@ -705,7 +722,7 @@ const resolveConflicts = (pr: { url: string }, tag: string, features: ReviewFeat
       );
       return yield* stop("rework could not resolve conflicts with main");
     }
-    return true;
+    return "moved" as Resolved;
   });
 
 const DOCS_ONLY_NOTE = "docs only: no agent review or risk rating";
@@ -772,7 +789,9 @@ const reviewRounds = (
   pr: { url: string; title: string },
   config: { throttle: { maxReviewRounds: number }; review: { lightModel: string; laterRounds?: { instance: string; model: string } } },
   size: ReviewSize,
-  options: { suffix: string; docsOnly: boolean },
+  // `settled`: findings whose dispute a human accepted. Every later round is told not to raise them again, so a run
+  // that reviews twice passes the same list.
+  options: { suffix: string; docsOnly: boolean; settled: string[] },
 ) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
@@ -786,8 +805,7 @@ const reviewRounds = (
     // Round by round: what became of the last rework's inventory, and the unresolved ones the merge question will name.
     let lastInventory: InventoryStatus | undefined;
     const inventoryGaps: string[] = [];
-    // Findings whose dispute a human accepted: every later round is told not to raise them again.
-    const settled: string[] = [];
+    const { settled } = options;
     if (options.docsOnly) reviewNote = DOCS_ONLY_NOTE;
 
     for (let round = 1; ; round++) {
@@ -1031,10 +1049,14 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
     // Docs can't break the app and a human merges every PR: no agent reads them. mergeWithRework re-decides this for
     // every head it is about to ask about, and sends a head that is no longer docs only through review and risk.
     const docsOnly = size.docsOnly === true;
-    const reviewed = yield* reviewRounds(pr, config, size, { suffix: "", docsOnly });
+    const settled: string[] = [];
+    const reviewAgain = (suffix: string, newSize: ReviewSize) => reviewRounds(pr, config, newSize, { suffix, docsOnly: false, settled });
+    const first = yield* reviewRounds(pr, config, size, { suffix: "", docsOnly, settled });
 
-    // Resolve conflicts while the PR is still a draft, so CI runs once on the merged result.
-    yield* resolveConflicts(pr, "pre-ready", features);
+    // Resolve conflicts while the PR is still a draft, so CI runs once on the merged result. Docs only has no reviewer;
+    // `mergeWithRework` sizes its head again.
+    const conflict = yield* resolveConflicts(pr, "pre-ready", features);
+    const reviewed = conflict === "edits-changed" && !docsOnly ? yield* reviewMerged(pr, "pre-ready", first, reviewAgain) : first;
 
     // Review is done: CI runs from here on (check.yml and maestro.yml skip draft PRs).
     yield* step("mark-ready", { returns: Schema.String }, run("sh", ["-c", `gh pr ready '${pr.url}' 2>&1 || true`]));
@@ -1045,8 +1067,24 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
       passed: reviewed.passed,
       humanAgent,
       docsOnly,
-      reviewAgain: (pass: number, newSize: ReviewSize) => reviewRounds(pr, config, newSize, { suffix: `@head-${pass}`, docsOnly: false }),
+      reviewAgain,
     });
+  });
+
+type Review = { note: string; passed: boolean };
+type ReviewAgain = (suffix: string, size: ReviewSize) => ReturnType<typeof reviewRounds>;
+/**
+ * Reviews the head `merge-main.ts` pushed when the merge changed the PR's edits (v17): sized again, as it is the head
+ * now. What the earlier review left for the merge question stays.
+ */
+const reviewMerged = (pr: { url: string }, tag: string, earlier: Review, reviewAgain: ReviewAgain) =>
+  Effect.gen(function* () {
+    const size: ReviewSize = JSON.parse(
+      yield* step(`${tag}-merged-size`, { returns: Schema.String }, script("review-size.ts", [String(prNumber(pr.url))])),
+    );
+    const reviewed = yield* reviewAgain(`@merge-${tag}`, size);
+    const note = [earlier.note, "reviewed again after merge-main.ts changed the PR's edits", reviewed.note];
+    return { note: note.filter((n) => n !== "").join("; "), passed: earlier.passed && reviewed.passed };
   });
 
 type ReviewedPr = { url: string; title: string };
@@ -1062,7 +1100,8 @@ const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "dispute
 // `pr-edits.ts` finds the PR's edits the same as the rated ones. A merge answer outlives a conflict fix that keeps the
 // edits, on green checks. Every head can change between passes (pre-ready conflicts, CI rework, conflicts, human
 // feedback), so each pass sizes the head it is about to ask about, a head that stopped being docs only is reviewed
-// (`reviewAgain`), and a docs-only merge only merges that exact head.
+// (`reviewAgain`), and a docs-only merge only merges that exact head. A mechanical merge that changed the PR's edits is
+// reviewed again too, and no earlier merge answer stands for it.
 const mergeWithRework = (
   pr: ReviewedPr,
   config: { autoMerge: { enabled: boolean } },
@@ -1073,7 +1112,7 @@ const mergeWithRework = (
     humanAgent: string;
     /** Whether the PR was docs only when it was sized. */
     docsOnly: boolean;
-    reviewAgain: (pass: number, size: ReviewSize) => ReturnType<typeof reviewRounds>;
+    reviewAgain: ReviewAgain;
   },
 ) =>
   Effect.gen(function* () {
@@ -1144,7 +1183,7 @@ const mergeWithRework = (
           docsHead = now.head;
         } else {
           docsOnly = false;
-          const reviewed = yield* review.reviewAgain(pass, now);
+          const reviewed = yield* review.reviewAgain(`@head-${pass}`, now);
           note = reviewed.note === "" ? `reviewed after the head stopped being docs only (${now.reason})` : reviewed.note;
           passed = reviewed.passed;
           // Review may have pushed: fresh checks, then the risk agent on the reviewed head.
@@ -1154,7 +1193,13 @@ const mergeWithRework = (
 
       // Main may have moved while checks ran (parallel tickets): resolve, then go round again for fresh checks, before the
       // risk agent, so a head about to change is never rated.
-      if (yield* resolveConflicts(pr, `pass-${pass}`, features)) continue;
+      const conflict = yield* resolveConflicts(pr, `pass-${pass}`, features);
+      if (conflict === "edits-changed" && !docsOnly) {
+        ({ note, passed } = yield* reviewMerged(pr, `pass-${pass}`, { note, passed }, review.reviewAgain));
+        // An answer given for the edits before this merge says nothing about these.
+        answeredMerge = false;
+      }
+      if (conflict !== "no-conflict") continue;
 
       const checklist = JSON.parse(
         yield* step(`checklist-${pass}`, { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
@@ -1221,7 +1266,12 @@ const mergeWithRework = (
         reason = decision.value.reason;
       }
       if (choice === "merge") {
-        if (yield* resolveConflicts(pr, `merge-${pass}`, features)) {
+        const late = yield* resolveConflicts(pr, `merge-${pass}`, features);
+        if (late === "edits-changed" && !docsOnly) {
+          ({ note, passed } = yield* reviewMerged(pr, `merge-${pass}`, { note, passed }, review.reviewAgain));
+          continue;
+        }
+        if (late !== "no-conflict") {
           answeredMerge = true;
           continue;
         }

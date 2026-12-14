@@ -4,6 +4,8 @@
 // question says. The agent briefs are the real files, rendered by the workflow's own loader, and every agent reply is
 // decoded with Effect's own Schema against the `returns` the workflow asked for, as T3 does.
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { factoryDir, readConfig } from "./lib";
@@ -49,7 +51,7 @@ type Check = { ok: boolean; problems?: string[]; head?: string };
 type Dispute = { finding: string; why: string; ifAccepted: string; ifFixed: string };
 type Outcome = { outcome: "fixed" | "disputed"; notes?: string; disputes?: Dispute[]; commentUrl?: string };
 type Scenario = {
-  size?: { light: boolean; reason?: string };
+  size?: { light: boolean; reason?: string; docsOnly?: boolean };
   /** Review verdicts by round; a round past the list passes. */
   verdicts?: ("fail" | "pass")[];
   findings?: string[];
@@ -70,8 +72,16 @@ type Scenario = {
   conflicting?: string[];
   /** What pr-edits.ts prints each pass; past the list, the same edits. */
   edits?: { base: string; head: string; same: boolean }[];
-  /** What merge-main.ts prints, by step (`<tag>-merge-main`, v17); unlisted, it leaves the conflict to the agent. */
-  mergeMain?: Record<string, { outcome: "pushed" | "left" | "failed"; resolved: string[]; left: string[] }>;
+  /**
+   * What merge-main.ts prints, by step (`<tag>-merge-main`, v17); unlisted, it leaves the conflict to the agent. A push
+   * moves the head GitHub reports on to `head`.
+   */
+  mergeMain?: Record<
+    string,
+    { outcome: "pushed" | "left" | "failed"; resolved: string[]; left: string[]; previous?: string; head?: string; edited?: boolean }
+  >;
+  /** What the review of a merged head answers; passes when unlisted. */
+  mergedVerdict?: "fail";
   /** A real PR in Git: the commands that tell one head's edits from another's run in it, and the next push moves it on. */
   pr?: ReturnType<typeof prRepo>;
 };
@@ -85,6 +95,9 @@ type Event = {
   data?: Record<string, unknown>;
 };
 
+/** The role an agent's brief opens with. */
+const roleOf = (brief: string) => /\*\*([a-z -]+) agent\*\*/.exec(brief)![1];
+
 class World {
   events: Event[] = [];
   /** The review-pool place held now ("pool/limit"), or "" outside every pool. */
@@ -96,6 +109,11 @@ class World {
   checkCalls = 0;
   riskCalls = 0;
   ciFailed = false;
+  /** The head merge-main.ts pushed, and the head GitHub reports: the old one until the run has waited for the new one. */
+  pushed = "";
+  reported = "";
+  /** What left the run, in order: the role of each agent handed work, each question asked and each merge. */
+  sent: string[] = [];
   constructor(readonly scenario: Scenario) {}
   find(name: string) {
     return this.events.find((e) => e.name === name);
@@ -114,7 +132,7 @@ class World {
   }
   /** Who was handed work, in order: the role each agent's brief opens with. */
   get handoffs() {
-    return this.events.filter((e) => e.kind === "agent").map((e) => /\*\*([a-z -]+) agent\*\*/.exec(e.brief!)![1]);
+    return this.events.filter((e) => e.kind === "agent").map((e) => roleOf(e.brief!));
   }
   /** The one escalation question about a dispute. */
   get disputeQuestion() {
@@ -160,13 +178,36 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
   }
   if (name === "pr-size") return JSON.stringify(scenario.size ?? { light: false });
   if (name.startsWith("inventory-key-")) return `key${name.replace(/\D/g, "")}`;
-  if (name.startsWith("reviewed-head-")) return scenario.heads?.[Number(/\d+/.exec(name)![0]) - 1] ?? headOf(Number(/\d+/.exec(name)![0]));
+  if (name.startsWith("reviewed-head-")) {
+    if (name.includes("@merge-")) return world.reported;
+    return scenario.heads?.[Number(/\d+/.exec(name)![0]) - 1] ?? headOf(Number(/\d+/.exec(name)![0]));
+  }
+  if (name.endsWith("-await-head")) {
+    return answeringCommands(
+      (call) => {
+        world.commands.push(call);
+        world.reported = world.pushed;
+        return world.pushed;
+      },
+      () => effect.run(),
+    );
+  }
+  if (name.startsWith("docs-size-")) return JSON.stringify({ ...scenario.size, head: "d".repeat(40) });
+  if (name.startsWith("docs-merge-")) {
+    world.sent.push("merged");
+    return "merged";
+  }
+  if (name.endsWith("-merged-size")) return JSON.stringify(scenario.size ?? { light: false });
   if (name.startsWith("body-check-")) return JSON.stringify({ ok: true, problems: [] });
   if (name.startsWith("paused-")) return false;
   if (name.endsWith("-mergeable")) return scenario.conflicting?.includes(name) ? "CONFLICTING" : "MERGEABLE";
   if (name.endsWith("-merge-main")) {
     const merged = scenario.mergeMain?.[name] ?? { outcome: "left", resolved: [], left: ["src/a.ts"] };
-    if (merged.outcome === "pushed") scenario.pr?.advance();
+    if (merged.outcome === "pushed") {
+      world.pushed = merged.head ?? "";
+      world.reported = merged.previous ?? "";
+      scenario.pr?.advance();
+    }
     return JSON.stringify(merged);
   }
   if (name.endsWith("-merge-main-comment")) return undefined;
@@ -178,7 +219,10 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
   }
   if (name.startsWith("checklist-")) return JSON.stringify({ eligible: false, changedLines: 2, deletedFiles: 0, guardProblems: [] });
   if (name.startsWith("list-failing-")) return "check: https://example.com";
-  if (/^(do-merge|auto-merge)-\d+$/.test(name)) return undefined;
+  if (/^(do-merge|auto-merge)-\d+$/.test(name)) {
+    world.sent.push("merged");
+    return undefined;
+  }
   if (/^(ruling|dispute-hold-label|insisted-dispute-label)-\d+$/.test(name)) {
     return answeringCommands(
       (call) => {
@@ -205,12 +249,15 @@ const agentResult = (name: string, options: AgentOptions): unknown => {
   const { scenario } = world;
   world.events.push({ kind: "agent", name, brief: options.brief });
   world.places.push({ what: "agent", held: world.holding });
+  world.sent.push(roleOf(options.brief!));
   const round = Number(/\d+/.exec(name)?.[0]);
-  if (/^review-\d+$/.test(name)) {
-    const verdict = scenario.verdicts?.[round - 1] ?? "pass";
+  if (/^review-\d+(@merge-.+)?$/.test(name)) {
+    // `verdicts` are the first review's; a review of a merged head passes.
+    const verdict = name.includes("@") ? (scenario.mergedVerdict ?? "pass") : (scenario.verdicts?.[round - 1] ?? "pass");
     return answer(options, { verdict, findings: verdict === "fail" ? (scenario.findings ?? FINDINGS) : [] });
   }
-  if (/^rework-\d+$/.test(name)) return answer(options, { notes: "", ...(scenario.rework?.[round - 1] ?? { outcome: "fixed" }) });
+  if (/^rework-\d+(@merge-.+)?$/.test(name))
+    return answer(options, { notes: "", ...(scenario.rework?.[round - 1] ?? { outcome: "fixed" }) });
   if (name.startsWith("inventory-fix-")) return answer(options, { notes: "", ...(scenario.retry ?? { outcome: "fixed" }) });
   if (/^risk-\d+$/.test(name)) return answer(options, { level: scenario.risk?.[world.riskCalls++] ?? "low" });
   if (name.endsWith("-conflict-fix") || name.startsWith("feedback-rework-")) {
@@ -228,6 +275,7 @@ const agentResult = (name: string, options: AgentOptions): unknown => {
 const askResult = (name: string, options: { title: string; choices?: string[]; data?: Record<string, unknown> }) => {
   world.events.push({ kind: "ask", name, title: options.title, choices: options.choices, data: options.data });
   world.places.push({ what: "question", held: world.holding });
+  world.sent.push("question");
   return some(world.scenario.answers?.[name] ?? { choice: "merge" });
 };
 const waitResult = (name: string) => {
@@ -989,16 +1037,134 @@ describe("risk ratings against real Git", () => {
 
 // v17 (tt-rereview v16): merge-main.ts goes first on every conflict; the agent only gets what it leaves.
 describe("a conflict merge-main.ts resolves", () => {
-  const PUSHED = { outcome: "pushed" as const, resolved: ["bun.lock", "src/a.ts"], left: [] as string[] };
+  const MERGED = "c".repeat(40);
+  const PUSHED = {
+    outcome: "pushed" as const,
+    resolved: ["bun.lock", "src/a.ts"],
+    left: [] as string[],
+    previous: headOf(1),
+    head: MERGED,
+    edited: false,
+  };
+  const EDITED = { ...PUSHED, edited: true };
   const LIGHT_REWORK = "light rework";
 
-  test.each(NAMES)("%s: pushed, it hands no agent the conflict, and the PR is asked about once", async (name) => {
+  test.each(NAMES)("%s: pushed with the PR's edits unchanged, no agent runs for it and the PR is asked about once", async (name) => {
     const w = await runWorkflow(newest(name), {
       conflicting: ["pre-ready-mergeable", "pass-1-mergeable"],
       mergeMain: { "pre-ready-merge-main": PUSHED, "pass-1-merge-main": PUSHED },
     });
-    expect(w.handoffs).not.toContain(LIGHT_REWORK);
+    expect(w.handoffs).toEqual(["review", "risk"]);
     expect(w.askedRisks).toEqual(["low"]);
+  });
+
+  /** Where a run can push a mechanical merge: the conflict check that finds it, and the pass it comes in. */
+  const SITES = ["pre-ready", "pass-1", "merge-1"];
+  const EVERY = NAMES.flatMap((name) => SITES.map((tag) => [name, tag] as const));
+  const merged = (tag: string, result = EDITED): Scenario => ({
+    conflicting: [`${tag}-mergeable`],
+    mergeMain: { [`${tag}-merge-main`]: result },
+  });
+  // What one run sends out, by where the merge that changed the edits came: a review of the merged head comes before the
+  // question about it, and after a merge answer it is asked again.
+  const REVIEWED_AGAIN: Record<string, string[]> = {
+    "pre-ready": ["review", "review", "risk", "question", "merged"],
+    "pass-1": ["review", "review", "risk", "question", "merged"],
+    "merge-1": ["review", "risk", "question", "review", "question", "merged"],
+  };
+
+  test.each(EVERY)("%s: a merge at %s that changed the PR's edits is reviewed on that head before the next question", async (name, tag) => {
+    const w = await runWorkflow(newest(name), merged(tag));
+    expect(w.sent).toEqual(REVIEWED_AGAIN[tag]);
+    // The head GitHub reports only after the run has waited for it: the one the merge pushed.
+    const brief = w.brief(`review-1@merge-${tag}`);
+    expect(brief).toContain(`git checkout --detach ${MERGED}`);
+    expect(brief).toContain("Review the whole PR against `origin/main`");
+    expect(w.mergeQuestion === undefined).toBe(false);
+    const questions = w.events.filter((e) => e.kind === "ask").map((e) => e.title);
+    expect(questions.at(-1)).toContain("reviewed again after merge-main.ts changed the PR's edits");
+  });
+
+  test.each(EVERY)("%s: a merge at %s that changed none of them is not reviewed again", async (name, tag) => {
+    const w = await runWorkflow(newest(name), merged(tag, PUSHED));
+    expect(w.sent).toEqual(["review", "risk", "question", "merged"]);
+  });
+
+  test.each(NAMES)("%s: a merge answer given before the edits changed is not carried over", async (name) => {
+    const w = await runWorkflow(newest(name), {
+      ...merged("merge-1"),
+      // The second answer holds the PR: nothing may merge on the first.
+      answers: { "ask-merge-2": { choice: "hold" } },
+    }).catch(() => world);
+    expect(w.sent).toEqual(["review", "risk", "question", "review", "question"]);
+  });
+
+  test.each(NAMES)("%s: a carried answer is dropped when a later merge changes the edits", async (name) => {
+    const w = await runWorkflow(newest(name), {
+      conflicting: ["merge-1-mergeable", "pass-2-mergeable"],
+      mergeMain: { "merge-1-merge-main": PUSHED, "pass-2-merge-main": { ...EDITED, previous: MERGED, head: "e".repeat(40) } },
+    });
+    expect(w.sent).toEqual(["review", "risk", "question", "review", "question", "merged"]);
+  });
+
+  test.each(EVERY)("%s: a failed review of the merged head at %s goes to rework before anyone is asked", async (name, tag) => {
+    const w = await runWorkflow(newest(name), { ...merged(tag), size: { light: true, reason: "12 changed lines" }, mergedVerdict: "fail" });
+    const asked = tag === "merge-1" ? ["review", "risk", "question"] : ["review"];
+    expect(w.sent.slice(0, asked.length + 2)).toEqual([...asked, "review", "rework"]);
+    expect(w.sent.at(-1)).toBe("merged");
+    const questions = w.events.filter((e) => e.kind === "ask").map((e) => e.title);
+    expect(questions.at(-1)).toContain("round 1 findings reworked without a second round");
+  });
+
+  test.each(NAMES)("%s: a finding a human settled stays settled for the review of the merged head", async (name) => {
+    const w = await runWorkflow(newest(name), {
+      verdicts: ["fail", "pass"],
+      rework: [DISPUTED],
+      answers: { "disputed-1": ACCEPT },
+      ...merged("pre-ready"),
+    });
+    expect(w.brief("review-1@merge-pre-ready")).toContain('do not raise them again: "finding B: rename the store key"');
+  });
+
+  test.each(NAMES)("%s: a merge that does not say whether the edits changed is reviewed", async (name) => {
+    const { edited: _edited, ...unknown } = PUSHED;
+    const w = await runWorkflow(newest(name), merged("pass-1", unknown as typeof PUSHED));
+    expect(w.brief("review-1@merge-pass-1")).toContain(`git checkout --detach ${MERGED}`);
+  });
+
+  test.each(NAMES)("%s: each of two merges that changed the edits is reviewed", async (name) => {
+    const w = await runWorkflow(newest(name), {
+      conflicting: ["pre-ready-mergeable", "pass-1-mergeable"],
+      mergeMain: { "pre-ready-merge-main": EDITED, "pass-1-merge-main": { ...EDITED, previous: MERGED, head: "e".repeat(40) } },
+    });
+    expect(w.brief("review-1@merge-pre-ready")).toContain(`git checkout --detach ${MERGED}`);
+    expect(w.brief("review-1@merge-pass-1")).toContain(`git checkout --detach ${"e".repeat(40)}`);
+  });
+
+  test.each(EVERY)("%s: a docs only PR has no reviewer for a merge at %s", async (name, tag) => {
+    const w = await runWorkflow(newest(name), { ...merged(tag), size: { light: true, reason: "docs only", docsOnly: true } });
+    expect(w.handoffs).toEqual([]);
+  });
+
+  test.each(NAMES)("%s: the wait for the pushed head outlasts GitHub reporting the old one", async (name) => {
+    const w = await runWorkflow(newest(name), merged("pre-ready"));
+    const call = w.commands.find((c) => c.args.join(" ").includes("GitHub still"))!;
+    const dir = mkdtempSync(join(tmpdir(), "tt-await-head-"));
+    // `gh` reports the old head twice, then the pushed one; `sleep` returns at once.
+    const fake = (file: string, body: string) => writeFileSync(join(dir, file), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    fake("sleep", "exit 0");
+    const wait = (reports: string) => {
+      rmSync(join(dir, "calls"), { force: true });
+      fake("gh", `echo x >> '${dir}/calls'; [ $(wc -l < '${dir}/calls') -gt 2 ] && echo ${reports} || echo ${headOf(1)}`);
+      return Bun.spawnSync([call.command, ...call.args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+    };
+    try {
+      expect(wait(MERGED).stdout.toString().trim()).toBe(MERGED);
+      // A head that never moves fails the step, so the run pauses instead of reviewing the old head.
+      expect(wait(headOf(1)).exitCode).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test.each(NAMES)("%s: anything it leaves goes to the conflict agent as before", async (name) => {
@@ -1015,10 +1181,7 @@ describe("a conflict merge-main.ts resolves", () => {
     ["tt-review", 16],
     ["tt-rereview", 15],
   ] as const)("%s v%i never runs it: the agent resolves every conflict", async (name, v) => {
-    const w = await runWorkflow(version(name, v), {
-      conflicting: ["pre-ready-mergeable"],
-      mergeMain: { "pre-ready-merge-main": PUSHED },
-    });
-    expect(w.handoffs).toContain(LIGHT_REWORK);
+    const w = await runWorkflow(version(name, v), { ...merged("pre-ready") });
+    expect(w.sent).toEqual(["review", LIGHT_REWORK, "risk", "question", "merged"]);
   });
 });
