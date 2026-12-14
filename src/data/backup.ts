@@ -48,7 +48,10 @@ export interface PhotoFiles {
 export interface BackupApi {
   /** All the user's data: every table, and the photos of Custom Exercises. */
   createBackup(photos: PhotoFiles): Promise<Backup>;
-  /** Replaces all data with the Backup's, or, when it cannot, throws and changes nothing. */
+  /**
+   * Replaces all data with the Backup's, or, when it cannot, throws and changes nothing. Call it as soon as the user
+   * confirms: it cannot replace data written after the call, so it throws if any is while the photos are saved.
+   */
   restoreBackup(backup: Backup, photos: PhotoFiles): Promise<void>;
 }
 
@@ -70,6 +73,8 @@ function discard(fileNames: string[], photos: PhotoFiles): void {
 }
 
 export function createBackupApi(db: Database, now: () => number = () => Date.now()): BackupApi {
+  /** SQLite's own count of the rows inserted, updated and deleted since the app opened the database. */
+  const rowsWritten = () => db.get<{ count: number }>(sql`select total_changes() as count`).count;
   /** Swaps every row for these in one transaction. */
   const replaceAll = (tables: Backup["tables"]) => {
     try {
@@ -104,6 +109,8 @@ export function createBackupApi(db: Database, now: () => number = () => Date.now
       return { backupVersion: BACKUP_VERSION, exportedAt: now(), tables, photos: found };
     },
     async restoreBackup(backup, photos) {
+      // Read before the first await: what the database holds now is what the user agreed to lose.
+      const rowsWrittenWhenConfirmed = rowsWritten();
       // Photos first, each to a new file: until the transaction commits, nothing the database points at is touched.
       const written: string[] = [];
       try {
@@ -116,6 +123,12 @@ export function createBackupApi(db: Database, now: () => number = () => Date.now
         }
         // A photo's path belongs to the phone that made the Backup, so only a photo saved here is pointed at.
         const customExercises: BackupRow[] = backup.tables.customExercises.map((row) => ({ ...row, photoUri: saved.get(row.id) ?? null }));
+        // Saving photos takes a while, and the user can leave the screen meanwhile and record more, or restore another.
+        if (rowsWritten() !== rowsWrittenWhenConfirmed) {
+          throw new BackupError(
+            "Your data changed while the Backup was being restored, so nothing was replaced. Restore it again to replace it.",
+          );
+        }
         replaceAll({ ...backup.tables, customExercises });
       } catch (error) {
         discard(written, photos);

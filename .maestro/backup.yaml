@@ -9,11 +9,18 @@ appId: app.trainingtracker
     visible:
       id: "default-rest"
     timeout: 15000
+# What does not fit on the phone is reached by scrolling, here and on the next screen.
+- scrollUntilVisible:
+    element: "Backup and export.*"
 - tapOn: "Backup and export.*"
 - extendedWaitUntil:
     visible: "Export Backup"
     timeout: 15000
 - takeScreenshot: backup-and-export
+- scrollUntilVisible:
+    element: "Restore a Backup"
+- scrollUntilVisible:
+    element: "Export CSV"
 - tapOn: "Export Backup"
 - extendedWaitUntil:
     visible: "trainingtracker-backup-.*\\.json"

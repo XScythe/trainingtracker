@@ -25,6 +25,8 @@ const mockPhone = {
   writeFails: false,
   /** The disk fills part-way through writing an app file, such as a photo. */
   fills: false,
+  /** The next app file is not written before this settles. */
+  held: null as Promise<void> | null,
 };
 
 jest.mock("expo-file-system", () => {
@@ -58,6 +60,9 @@ jest.mock("expo-file-system", () => {
       return this.text();
     }
     async write(content: string) {
+      const held = mockPhone.held;
+      mockPhone.held = null;
+      await held;
       mockPhone.files.set(this.uri, mockPhone.fills ? content.slice(0, 3) : content);
       if (mockPhone.fills) throw new Error("no space left");
     }
@@ -145,6 +150,7 @@ beforeEach(() => {
   mockPhone.asked = [];
   mockPhone.writeFails = false;
   mockPhone.fills = false;
+  mockPhone.held = null;
   mockCancelRestEnd.mockClear();
   jest.spyOn(Date, "now").mockReturnValue(new Date(2026, 2, 2, 12).getTime());
 });
@@ -406,10 +412,9 @@ describe("from Settings", () => {
   it.each([
     ["/settings", ["Subtract 15 seconds from the default rest", "Add 15 seconds to the default rest", "Backup and export"]],
     ["/backup", ["Restore a Backup", "Export CSV"]],
-  ] as const)("scrolls all of %s, so what does not fit can be reached", async (url, buttons) => {
+  ] as const)("puts all of %s's actions in the screen's body", async (url, buttons) => {
     await route(url);
     const body = routerScreen.getByTestId("screen-body");
-    expect(body.type).toBe("RCTScrollView");
     for (const name of buttons) expect(within(body).getByRole("button", { name })).toBeTruthy();
   });
 
@@ -435,5 +440,94 @@ describe("from Settings", () => {
     await act(async () => {});
     await act(async () => router.back());
     expect(routerScreen.getByTestId("default-rest")).toHaveTextContent("Default rest 2:15");
+  });
+
+  describe("leaving while a photo is still being restored", () => {
+    const CHANGED = "Your data changed while the Backup was being restored, so nothing was replaced. Restore it again to replace it.";
+
+    /** On /backup over /settings, with a restore confirmed whose photo is not written before `finish`. */
+    const restoring = async () => {
+      const source = setup();
+      source.createCustomExercise({
+        name: "Sled",
+        movementPattern: "carry",
+        primaryMuscles: ["quadriceps"],
+        secondaryMuscles: [],
+        equipment: null,
+        requiredEquipment: [],
+        loadType: "distance",
+        unilateral: false,
+        notes: "",
+        photoUri: "file:///source/sled.jpg",
+      });
+      const photos = { ...noPhotos, read: async () => ({ fileName: "sled.jpg", base64: "c3ludGhldGlj" }) };
+      mockPhone.files.set(CHOSEN, serializeBackup(await source.createBackup(photos)));
+
+      const api = empty();
+      api.setWeightUnit("kg");
+      const Layout = () => (
+        <AppDataProvider api={api}>
+          <Stack />
+        </AppDataProvider>
+      );
+      await renderRouter({ _layout: Layout, settings: SettingsRoute, backup: BackupRoute }, { initialUrl: "/settings" });
+      let release = () => {};
+      mockPhone.held = new Promise<void>((resolve) => (release = resolve));
+      await confirm();
+      return {
+        api,
+        finish: async () => {
+          await act(async () => release());
+        },
+      };
+    };
+    const tap = async (name: string) => {
+      await routerFireEvent.press(routerScreen.getByRole("button", { name }));
+      await act(async () => {});
+    };
+    const confirm = async () => {
+      await tap("Backup and export");
+      await tap("Restore a Backup");
+      await tap("Replace all data");
+    };
+    /** What system Back and the header's back arrow both do. */
+    const back = () => act(async () => router.back());
+
+    it("keeps what the user changed after going back", async () => {
+      const { api, finish } = await restoring();
+      await back();
+      expect(routerScreen).toHavePathname("/settings");
+      await tap("Add 15 seconds to the default rest");
+      await finish();
+      expect(api.getDefaultRestSeconds()).toBe(105);
+      expect(api.listPrograms()).toEqual([]);
+      expect(mockCancelRestEnd).not.toHaveBeenCalled();
+    });
+
+    it("keeps the Backup restored after going back and in again", async () => {
+      const { api, finish } = await restoring();
+      await back();
+      const later = empty();
+      later.createProgram({ name: "Later", goalProfile: "Strength" });
+      mockPhone.files.set(CHOSEN, serializeBackup(await later.createBackup(noPhotos)));
+      await confirm();
+      expect(routerScreen.getByTestId("backup-message")).toHaveTextContent("Backup restored.");
+      await finish();
+      expect(api.listPrograms().map((p) => p.name)).toEqual(["Later"]);
+    });
+
+    it("says why nothing was replaced when the screen is still there", async () => {
+      const { api, finish } = await restoring();
+      api.setDefaultRestSeconds(120);
+      await finish();
+      expect(routerScreen.getByTestId("backup-message")).toHaveTextContent(CHANGED);
+    });
+
+    it("restores after going back without changing anything", async () => {
+      const { api, finish } = await restoring();
+      await back();
+      await finish();
+      expect(api.listPrograms().map((p) => p.name)).toEqual(["Upper Lower"]);
+    });
   });
 });

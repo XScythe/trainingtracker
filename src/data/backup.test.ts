@@ -421,3 +421,223 @@ describe("a restore that fails", () => {
     expect(Object.keys(held)).toHaveLength(Object.keys(LIVE).length + 1);
   });
 });
+
+describe("a restore overtaken by a write", () => {
+  const CHANGED = "Your data changed while the Backup was being restored, so nothing was replaced. Restore it again to replace it.";
+
+  /** A restore onto the phone that is still writing its photo of this number, counting from 1, until `release`. */
+  const holding = (api: AppDataApi, backup: Backup, photos: PhotoFiles, heldAt = 1) => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let written = 0;
+    const restore = api.restoreBackup(backup, {
+      ...photos,
+      async write(fileName, base64) {
+        if (++written === heldAt) await gate;
+        return photos.write(fileName, base64);
+      },
+    });
+    const outcome = restore.then(
+      () => "restored",
+      (error: Error) => error.message,
+    );
+    return {
+      finish: () => {
+        release();
+        return outcome;
+      },
+    };
+  };
+
+  const rows = async (api: AppDataApi) => (await api.createBackup(phone().photos)).tables;
+
+  const active = (api: AppDataApi) => api.getUnfinishedSession()!.exercises.find((e) => e.status === "active")!;
+  const program = (api: AppDataApi) => api.getActiveProgram()!;
+  const template = (api: AppDataApi) => api.listWorkoutTemplates(program(api).id).find((t) => t.name === "Upper A")!;
+  const slot = (api: AppDataApi) => api.listExerciseSlots(template(api).id)[0];
+  const inactiveProfile = (api: AppDataApi) => api.listGymProfiles().find((p) => !p.active)!;
+  const sled = (api: AppDataApi) => api.listExercises().find((e) => e.custom && e.name === "Invented Sled")!;
+  const logged = (api: AppDataApi) => api.listSessions().flatMap((s) => s.exercises.flatMap((e) => e.setLogs))[0];
+  const set = { setType: "working", amount: 5, loadKg: 50, rir: null } as const;
+
+  type Write = (api: AppDataApi) => unknown;
+  /** Every method of the app data API that writes, by name, each given what it needs before the restore is confirmed. */
+  const writes: Record<string, (api: AppDataApi) => Write> = {
+    excludeExercise: () => (api) => api.excludeExercise("Row"),
+    restoreExercise: () => (api) => api.restoreExercise("Curl"),
+    createCustomExercise: () => (api) => addRope(api),
+    updateExercise: () => (api) => api.updateExercise("Row", { ...api.getExercise("Row")!, notes: "new" }),
+    setExercisePhoto: () => (api) => api.setExercisePhoto(sled(api).id, null),
+    resetExercise: () => (api) => api.resetExercise("Row"),
+    setWeightUnit: () => (api) => api.setWeightUnit("kg"),
+    setDefaultRestSeconds: () => (api) => api.setDefaultRestSeconds(120),
+    createGymProfile: () => (api) => api.createGymProfile(presetSettings("blank")),
+    updateGymProfile: () => (api) => api.updateGymProfile(inactiveProfile(api).id, presetSettings("blank")),
+    duplicateGymProfile: () => (api) => api.duplicateGymProfile(inactiveProfile(api).id),
+    deleteGymProfile: () => (api) => api.deleteGymProfile(inactiveProfile(api).id),
+    setActiveGymProfile: () => (api) => api.setActiveGymProfile(inactiveProfile(api).id),
+    createProgram: () => (api) => api.createProgram({ name: "New", goalProfile: "Strength" }),
+    updateProgram: () => (api) => api.updateProgram(program(api).id, { name: "Renamed", goalProfile: "Strength" }),
+    deleteProgram: () => (api) => api.deleteProgram(program(api).id),
+    setActiveProgram: () => (api) => api.setActiveProgram(null),
+    addWorkoutTemplate: () => (api) => api.addWorkoutTemplate(program(api).id, "Upper B"),
+    renameWorkoutTemplate: () => (api) => api.renameWorkoutTemplate(template(api).id, "Upper C"),
+    reorderWorkoutTemplates: () => (api) =>
+      api.reorderWorkoutTemplates(
+        program(api).id,
+        api
+          .listWorkoutTemplates(program(api).id)
+          .map((t) => t.id)
+          .toReversed(),
+      ),
+    duplicateWorkoutTemplate: () => (api) => api.duplicateWorkoutTemplate(template(api).id),
+    deleteWorkoutTemplate: () => (api) => api.deleteWorkoutTemplate(template(api).id),
+    addExerciseSlot: () => (api) => api.addExerciseSlot(template(api).id, "Row"),
+    updateSetPrescription: () => (api) =>
+      api.updateSetPrescription(slot(api).id, { sets: 9, min: 3, max: 4, rir: 1, restSeconds: 30, loadKg: null }),
+    reorderExerciseSlots: () => (api) =>
+      api.reorderExerciseSlots(
+        template(api).id,
+        api
+          .listExerciseSlots(template(api).id)
+          .map((s) => s.id)
+          .toReversed(),
+      ),
+    duplicateExerciseSlot: () => (api) => api.duplicateExerciseSlot(slot(api).id),
+    deleteExerciseSlot: () => (api) => api.deleteExerciseSlot(slot(api).id),
+    groupSuperset: () => (api) =>
+      api.groupSuperset(
+        template(api).id,
+        api.listExerciseSlots(template(api).id).map((s) => s.id),
+      ),
+    ungroupSuperset: () => (api) => api.ungroupSuperset(template(api).id, slot(api).supersetId!),
+    startSession: (before) => {
+      before.discardSession(before.getUnfinishedSession()!.id);
+      return (api) => api.startSession();
+    },
+    addSessionExercise: () => (api) => api.addSessionExercise(api.getUnfinishedSession()!.id, "Row"),
+    swapSessionExercise: () => (api) => api.swapSessionExercise(active(api).id, "Bench_Press"),
+    skipSessionExercise: () => (api) => api.skipSessionExercise(active(api).id),
+    reorderSessionExercises: (before) => {
+      before.addSessionExercise(before.getUnfinishedSession()!.id, "Row");
+      return (api) => {
+        const { id, exercises } = api.getUnfinishedSession()!;
+        api.reorderSessionExercises(
+          id,
+          exercises
+            .filter((e) => e.status === "active")
+            .map((e) => e.id)
+            .toReversed(),
+        );
+      };
+    },
+    recordSetLog: () => (api) => api.recordSetLog(active(api).id, { ...set, loadKg: null, amount: 30 }),
+    setRestEndsAt: () => (api) => api.setRestEndsAt(api.getUnfinishedSession()!.id, null),
+    addCardioLog: () => (api) =>
+      api.addCardioLog(api.getUnfinishedSession()!.id, {
+        exerciseId: "Treadmill",
+        durationSeconds: 60,
+        distanceKm: null,
+        intensity: "easy",
+      }),
+    finishSession: () => (api) => api.finishSession(api.getUnfinishedSession()!.id),
+    discardSession: () => (api) => api.discardSession(api.getUnfinishedSession()!.id),
+    updateSetLog: () => (api) => api.updateSetLog(logged(api).id, { ...set, loadKg: logged(api).loadKg, amount: 3 }),
+    deleteSetLog: () => (api) => api.deleteSetLog(logged(api).id),
+    deleteSession: () => (api) => api.deleteSession(api.listSessions()[0].id),
+    addWeighIn: () => (api) => api.addWeighIn({ weightKg: 80, recordedAt: 1_772_000_000_000 }),
+    updateWeighIn: () => (api) => api.updateWeighIn(api.listWeighIns()[0].id, { weightKg: 79, recordedAt: 1_772_000_000_000 }),
+    deleteWeighIn: () => (api) => api.deleteWeighIn(api.listWeighIns()[0].id),
+    importLyftaExport: () => (api) =>
+      api.importLyftaExport(
+        lyftaWorkbook(
+          lyftaSession("Imported Pull", serialIn2024(6, 1, 9), lyftaDuration(0, 30, 0), [
+            { Exercise: "Bench Press (Barbell)", Weight: 50, Reps: 5 },
+          ]),
+        ),
+      ),
+    rememberExerciseMapping: () => (api) => api.rememberExerciseMapping("lyfta", "Invented Row", "Row"),
+    // A second restore that finishes while the first still waits.
+    restoreBackup: (before) => {
+      const second = before.createBackup(phone().photos);
+      return async (api) => api.restoreBackup({ ...(await second), photos: [] }, phone().photos);
+    },
+  };
+
+  // A new method fails here until it is named above, or its name says it only reads.
+  it("names every method of the app data API that writes", () => {
+    const writing = Object.keys(open()).filter((name) => !/^(get|list|can)[A-Z]/.test(name) && name !== "createBackup");
+    expect(Object.keys(writes).sort()).toEqual(writing.sort());
+  });
+
+  it.each(Object.keys(writes))("changes nothing, keeping what %s wrote meanwhile", async (name) => {
+    const { api, backup, files: held, photos } = await samePhone();
+    const write = writes[name](api);
+    const before = await rows(api);
+    const restoring = holding(api, backup, photos);
+    await write(api);
+    const written = await rows(api);
+    // The write is one: without it there is nothing to lose.
+    expect(written).not.toEqual(before);
+    expect(await restoring.finish()).toBe(CHANGED);
+    expect(await rows(api)).toEqual(written);
+    expect(held).toEqual(LIVE);
+  });
+
+  it("sees a write made between two photos", async () => {
+    const { api, backup, files: held, photos } = await samePhone();
+    const restoring = holding(api, backup, photos, 2);
+    await Promise.resolve();
+    api.setDefaultRestSeconds(120);
+    expect(await restoring.finish()).toBe(CHANGED);
+    expect(api.getDefaultRestSeconds()).toBe(120);
+    expect(held).toEqual(LIVE);
+  });
+
+  it("counts a write that saves the value already there", async () => {
+    const { api, backup, photos } = await samePhone();
+    const restoring = holding(api, backup, photos);
+    api.setDefaultRestSeconds(api.getDefaultRestSeconds());
+    expect(await restoring.finish()).toBe(CHANGED);
+  });
+
+  it("keeps a second restore of the very data the first was to replace", async () => {
+    const { api, backup, photos } = await samePhone();
+    const current = await api.createBackup(phone().photos);
+    const restoring = holding(api, backup, photos);
+    await api.restoreBackup({ ...current, photos: [] }, phone().photos);
+    const written = await rows(api);
+    expect(await restoring.finish()).toBe(CHANGED);
+    expect(await rows(api)).toEqual(written);
+  });
+
+  it("lets the first of two restores still saving photos win, and tells the other", async () => {
+    const { api, backup, files: held, photos } = await samePhone();
+    const first = holding(api, backup, photos);
+    const second = holding(api, backup, photos);
+    expect(await first.finish()).toBe("restored");
+    const written = await rows(api);
+    const filesThen = { ...held };
+    expect(await second.finish()).toBe(CHANGED);
+    expect(await rows(api)).toEqual(written);
+    expect(held).toEqual(filesThen);
+  });
+
+  it("goes through when the app only read, or refused a write, meanwhile", async () => {
+    const { api, backup, photos } = await samePhone();
+    const restoring = holding(api, backup, photos);
+    everything(api);
+    await api.createBackup(phone({ ...LIVE }).photos);
+    expect(() => api.renameWorkoutTemplate(template(api).id, " ")).toThrow();
+    expect(await restoring.finish()).toBe("restored");
+  });
+
+  it("can be restored again once refused", async () => {
+    const { api, backup, photos } = await samePhone();
+    const restoring = holding(api, backup, photos);
+    api.setDefaultRestSeconds(120);
+    await restoring.finish();
+    await api.restoreBackup(backup, photos);
+    expect(api.getDefaultRestSeconds()).toBe(75);
+  });
+});
