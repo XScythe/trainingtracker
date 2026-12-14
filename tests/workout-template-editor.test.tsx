@@ -110,7 +110,7 @@ describe("Exercise picker", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
     expect(screen).toHavePathname(`/workout-templates/${template.id}/add-exercise`);
     expectPicker(["Add Dumbbell Bench Press", "Add Plank", "Add Weighted Dip"]);
-    await fireEvent(screen.getByLabelText("Show all exercises"), "valueChange", true);
+    await fireEvent.press(screen.getByText(/^Show all exercises \(not just/));
     expectPicker(["Add Barbell Bench Press", "Add Dumbbell Bench Press", "Add Plank", "Add Rowing Stationary", "Add Weighted Dip"]);
     await fireEvent.changeText(screen.getByLabelText("Search exercises"), "bench");
     expectPicker(["Add Barbell Bench Press", "Add Dumbbell Bench Press"]);
@@ -335,7 +335,7 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
     expectFields(/^M(in|ax) /, [`Min ${toMeasure}`, `Max ${toMeasure}`], range.split("–"));
     // Only the new Load Type's load field, if it has one, and empty: the old load meant something else.
     const loadField = LOAD_FIELD[to];
-    expectFields(/\(kg\)$/, loadField ? [`${loadField} (kg)`] : [], loadField ? [""] : []);
+    expectFields(/^(?!Decrease |Increase ).*\(kg\)$/, loadField ? [`${loadField} (kg)`] : [], loadField ? [""] : []);
     await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
     expect(screen.queryByText(/Load Type changed/)).toBeNull();
     expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ prescribedFor: to, loadKg: null });

@@ -1,62 +1,6 @@
 [
   {
     "path": "src/components/Action.tsx",
-    "reason": "Used only by screens out of #100's scope: goes with #99"
-  },
-  {
-    "path": "src/components/ExerciseDetailScreen.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/ExerciseEditor.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/ExerciseLibraryScreen.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/ExercisePicker.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/GymProfileEditor.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/GymProfileGate.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/GymProfilePresetPicker.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/GymProfilesScreen.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/ProgramEditor.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/ProgramForm.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/ProgramsScreen.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/SetPrescriptionForm.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/UnitsGate.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
-  },
-  {
-    "path": "src/components/WorkoutTemplateEditor.tsx",
-    "reason": "Out of #100's scope (library, Gym Profiles, Program Builder, onboarding): #99 restyles it"
+    "reason": "Still used by screens neither restyle covered; goes when they move to Button"
   }
 ]
