@@ -1,0 +1,168 @@
+# Android draws the keyboard over the app without resizing it, so each screen ends above it: every footer action under a
+# field is tapped here while still typing, and each step after it sees what the action did. No keyboard is hidden before
+# such a tap. The same journey taps the drawn switch of a switch row, which only the row may answer.
+appId: app.trainingtracker
+---
+- runFlow: subflows/launch.yaml
+- runFlow:
+    when:
+      visible: "Which units do you use\\?"
+    commands:
+      - tapOn: "Continue"
+# The Goal Profile and Training Experience steps have no field.
+- extendedWaitUntil:
+    visible: "What is your Goal Profile\\?"
+    timeout: 15000
+- tapOn: "Hypertrophy"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "What is your Training Experience\\?"
+    timeout: 15000
+- tapOn: "Intermediate"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Set up your first Gym Profile"
+    timeout: 15000
+# The first Gym Profile: Save and continue.
+- tapOn: "Commercial gym"
+- tapOn: "Name"
+- eraseText
+- inputText: "Home base"
+- tapOn: "Save and continue"
+- extendedWaitUntil:
+    visible: "Your first Weigh-in"
+    timeout: 15000
+- tapOn: "Skip"
+- extendedWaitUntil:
+    visible: "Next Up"
+    timeout: 15000
+
+# A new Weigh-in, whose field has the keyboard open on arrival: Save Weigh-in.
+- scrollUntilVisible:
+    element: "Record Weigh-in"
+- tapOn: "Record Weigh-in"
+- extendedWaitUntil:
+    visible: "Weight \\(kg\\)"
+    timeout: 15000
+- inputText: "80.4"
+- tapOn: "Save Weigh-in"
+- extendedWaitUntil:
+    visible: "Weekly change"
+    timeout: 15000
+- back
+
+# The Gym Profile editor: Save.
+- scrollUntilVisible:
+    element: "Gym Profiles"
+- tapOn: "Gym Profiles"
+- tapOn: "Edit Home base"
+- tapOn: "Name"
+- eraseText
+- inputText: "Garage"
+- takeScreenshot: keyboard-footer-gym-profile
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Edit Garage"
+    timeout: 15000
+- back
+
+# The new Program's form: Create Program. Then the Program editor: Save Program.
+- scrollUntilVisible:
+    element: "Programs"
+- tapOn: "Programs"
+- tapOn: "New Program"
+- tapOn: "Strength"
+- tapOn: "Program name"
+- inputText: "Legs"
+- tapOn: "Create Program"
+- extendedWaitUntil:
+    visible: "Workout Templates"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Program name"
+- tapOn: "Program name"
+- inputText: " B"
+- takeScreenshot: keyboard-footer-program
+- tapOn: "Save Program"
+- hideKeyboard
+- back
+- extendedWaitUntil:
+    visible: "Edit Legs B"
+    timeout: 15000
+
+# The Workout Template editor, a Set Prescription open: Add Exercise.
+- tapOn: "Edit Legs B"
+- tapOn: "New Workout Template name"
+- inputText: "Lower A"
+- tapOn: "Add Workout Template"
+- hideKeyboard
+- tapOn: "Exercises Lower A"
+- extendedWaitUntil:
+    visible: "No Exercise Slots yet."
+    timeout: 15000
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+# In two parts: the second lands only if the field stays focused while its results change.
+- inputText: "Barbell Bench"
+- inputText: " Press - Medium"
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "exercise-slot-name"
+    timeout: 15000
+- tapOn: "Edit Barbell Bench Press - Medium Grip"
+- tapOn: "Sets"
+- tapOn: "Add Exercise"
+- extendedWaitUntil:
+    visible: "Search exercises"
+    timeout: 15000
+# Start again at Home, keeping the data: the Back key also answers for a keyboard that may or may not have come back.
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: "Next Up"
+          timeout: 30000
+
+# The Exercise Library: New Custom Exercise. Then the new Custom Exercise: Create Custom Exercise.
+- scrollUntilVisible:
+    element: "Exercises"
+- tapOn: "Exercises"
+- extendedWaitUntil:
+    visible:
+      id: "exercise-row"
+    timeout: 15000
+# The drawn switch, at the row's right end.
+- tapOn:
+    text: "Show Excluded Exercises"
+    point: "92%, 50%"
+- extendedWaitUntil:
+    visible: "0 excluded exercises"
+    timeout: 15000
+- tapOn:
+    text: "Show Excluded Exercises"
+    point: "92%, 50%"
+- assertNotVisible: "0 excluded exercises"
+- tapOn: "Search exercises"
+- inputText: "Mine Cart Shove"
+- takeScreenshot: keyboard-footer-library
+- tapOn: "New Custom Exercise"
+- extendedWaitUntil:
+    visible: "Create Custom Exercise"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Primary muscles quadriceps"
+- tapOn: "Primary muscles quadriceps"
+- scrollUntilVisible:
+    element: "Name"
+    direction: UP
+- tapOn: "Name"
+- inputText: "Mine Cart Shove"
+- tapOn: "Create Custom Exercise"
+# Its detail screen opens.
+- extendedWaitUntil:
+    visible: "Custom Exercise"
+    timeout: 15000

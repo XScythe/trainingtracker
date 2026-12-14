@@ -3,6 +3,7 @@ import { estimatedOneRepMaxKg, setEstimatedOneRepMaxKg } from "./estimated-one-r
 import type { LoadType } from "./exercise-enrichment";
 import { isHardSet } from "./progression";
 import { volumeKg, type ReportSetLog } from "./session-report";
+import { kg, km, type Kg, type Km } from "./units";
 
 /** What one Session did with one Exercise under one Load Type. A Session with the Exercise twice may give two. */
 export interface ExercisePerformance {
@@ -10,7 +11,7 @@ export interface ExercisePerformance {
   /** Epoch milliseconds. */
   startedAt: number;
   /** The body weight at the time of the Session; null when unknown. */
-  bodyWeightKg: number | null;
+  bodyWeightKg: Kg | null;
   /** The Load Type the sets were logged under, which says what their loads and amounts mean. */
   loadType: LoadType;
   setLogs: readonly ReportSetLog[];
@@ -18,7 +19,7 @@ export interface ExercisePerformance {
    * The distances of the Session's Cardio Logs of the Exercise, in km. A Cardio Log has no Load Type of its own, so these come
    * in a performance of the distance Load Type, and no other Load Type's records read them.
    */
-  cardioDistancesKm?: readonly number[];
+  cardioDistancesKm?: readonly Km[];
 }
 
 /**
@@ -28,26 +29,26 @@ export interface ExercisePerformance {
  */
 export interface PersonalRecords {
   /** The heaviest load; the least assistance for an assisted Exercise. */
-  loadKg: number | null;
+  loadKg: Kg | null;
   /** The most reps done at each load, the heaviest (or least assisted) first. */
-  repsAtLoad: { loadKg: number; reps: number }[];
-  estimatedOneRepMaxKg: number | null;
+  repsAtLoad: { loadKg: Kg; reps: number }[];
+  estimatedOneRepMaxKg: Kg | null;
   /** The most volume one Session did. */
-  sessionVolumeKg: number | null;
+  sessionVolumeKg: Kg | null;
   /** The longest hold of a time-held Exercise. */
   holdSeconds: number | null;
   /** The longest distance of a distance Exercise, in one set or one Cardio Log. */
-  distanceKm: number | null;
+  distanceKm: Km | null;
 }
 
 /** A Personal Record a Session set: what it did, and what it beat. */
 export type NewPersonalRecord =
-  | { kind: "load"; loadKg: number; previousKg: number }
-  | { kind: "reps"; loadKg: number; reps: number; previousReps: number }
-  | { kind: "estimated-1rm"; kg: number; previousKg: number }
-  | { kind: "volume"; kg: number; previousKg: number }
+  | { kind: "load"; loadKg: Kg; previousKg: Kg }
+  | { kind: "reps"; loadKg: Kg; reps: number; previousReps: number }
+  | { kind: "estimated-1rm"; kg: Kg; previousKg: Kg }
+  | { kind: "volume"; kg: Kg; previousKg: Kg }
   | { kind: "hold"; seconds: number; previousSeconds: number }
-  | { kind: "distance"; km: number; previousKm: number };
+  | { kind: "distance"; km: Km; previousKm: Km };
 
 /**
  * Loads no further apart than this are the same load: a weight typed in lb and the same weight typed or filled in kg differ by
@@ -60,11 +61,11 @@ const DISTANCE_STEP_KM = 0.01;
 /** Binary floating point puts 10.05 − 10 above 0.05 and 0.47 − 0.46 below 0.01; nine decimals is far below anything logged. */
 const exact = (value: number) => Math.round(value * 1e9) / 1e9;
 
-const sameLoad = (a: number, b: number) => exact(Math.abs(a - b)) <= SAME_LOAD_KG;
+const sameLoad = (a: Kg, b: Kg) => exact(Math.abs(a - b)) <= SAME_LOAD_KG;
 
 /** Load moved: `weight` reps of it in a volume, or Epley's factor of it in an Estimated 1RM. */
 interface Moved {
-  loadKg: number;
+  loadKg: Kg;
   weight: number;
 }
 
@@ -76,9 +77,9 @@ interface Moved {
  */
 function beats(now: readonly Moved[], before: readonly Moved[]): boolean {
   const known = before.map((m) => m.loadKg).sort((a, b) => a - b);
-  const asBefore = (loadKg: number) =>
+  const asBefore = (loadKg: Kg) =>
     known.filter((k) => sameLoad(k, loadKg)).sort((a, b) => Math.abs(a - loadKg) - Math.abs(b - loadKg))[0] ?? loadKg;
-  const net = new Map<number, number>();
+  const net = new Map<Kg, number>();
   for (const { loadKg, weight } of now) net.set(asBefore(loadKg), (net.get(asBefore(loadKg)) ?? 0) + weight);
   for (const { loadKg, weight } of before) net.set(loadKg, (net.get(loadKg) ?? 0) - weight);
   let gain = 0;
@@ -108,6 +109,8 @@ function sessionsOf(history: readonly ExercisePerformance[], loadType: LoadType)
 }
 
 const highest = (values: readonly number[]) => (values.length === 0 ? null : Math.max(...values));
+const heaviest = (values: readonly Kg[]) => (values.length === 0 ? null : kg(Math.max(...values)));
+const longest = (values: readonly Km[]) => (values.length === 0 ? null : km(Math.max(...values)));
 
 const countsReps = (loadType: LoadType) => loadType === "external" || loadType === "bodyweight" || loadType === "assisted";
 
@@ -124,23 +127,23 @@ function volumeOf({ setLogs, loadType, bodyWeightKg }: ExercisePerformance) {
 function volumeMoved(session: ExercisePerformance): Moved[] {
   if (volumeOf(session) === null) return [];
   const { setLogs, loadType, bodyWeightKg } = session;
-  return setLogs.map((l) => ({ loadKg: effectiveLoadKg(loadType, l.loadKg, bodyWeightKg) ?? 0, weight: l.amount }));
+  return setLogs.map((l) => ({ loadKg: effectiveLoadKg(loadType, l.loadKg, bodyWeightKg) ?? kg(0), weight: l.amount }));
 }
 
 /** What each of a Session's sets with an Estimated 1RM moved: its load, by Epley's factor for its reps. */
 const estimatesMoved = ({ setLogs, loadType, bodyWeightKg }: ExercisePerformance): Moved[] =>
   setLogs
     .filter((l) => setEstimatedOneRepMaxKg(l, loadType, bodyWeightKg) !== null)
-    .map((l) => ({ loadKg: effectiveLoadKg(loadType, l.loadKg, bodyWeightKg)!, weight: estimatedOneRepMaxKg(1, l.amount)! }));
+    .map((l) => ({ loadKg: effectiveLoadKg(loadType, l.loadKg, bodyWeightKg)!, weight: estimatedOneRepMaxKg(kg(1), l.amount)! }));
 
 const estimateOf = ({ setLogs, loadType, bodyWeightKg }: ExercisePerformance) =>
-  highest(setLogs.map((l) => setEstimatedOneRepMaxKg(l, loadType, bodyWeightKg)).filter((kg) => kg !== null));
+  heaviest(setLogs.map((l) => setEstimatedOneRepMaxKg(l, loadType, bodyWeightKg)).filter((e) => e !== null));
 
 /** The heaviest logged load of these sets, or the least assistance; null without sets. */
 function bestLoad(setLogs: readonly ReportSetLog[], loadType: LoadType) {
   const loads = setLogs.map((l) => l.loadKg ?? 0);
   if (loads.length === 0) return null;
-  return loadType === "assisted" ? Math.min(...loads) : Math.max(...loads);
+  return kg(loadType === "assisted" ? Math.min(...loads) : Math.max(...loads));
 }
 
 /**
@@ -158,21 +161,24 @@ export function personalRecords(history: readonly ExercisePerformance[], loadTyp
     estimatedOneRepMaxKg: null,
     sessionVolumeKg: null,
     holdSeconds: loadType === "time" ? amounts : null,
-    distanceKm: loadType === "distance" ? highest([...sets.map((s) => s.amount), ...sessions.flatMap((s) => s.cardioDistancesKm!)]) : null,
+    distanceKm:
+      loadType === "distance"
+        ? longest([...sets.flatMap((s) => (s.measure === "km" ? [s.amount] : [])), ...sessions.flatMap((s) => s.cardioDistancesKm!)])
+        : null,
   };
   if (!countsReps(loadType)) return records;
 
   const direction = loadType === "assisted" ? 1 : -1;
   for (const set of sets) {
-    const loadKg = set.loadKg ?? 0;
+    const loadKg = set.loadKg ?? kg(0);
     const at = records.repsAtLoad.find((r) => sameLoad(r.loadKg, loadKg));
     if (at) at.reps = Math.max(at.reps, set.amount);
     else records.repsAtLoad.push({ loadKg, reps: set.amount });
   }
   records.repsAtLoad.sort((a, b) => direction * (a.loadKg - b.loadKg));
   records.loadKg = records.repsAtLoad[0]?.loadKg ?? null;
-  records.estimatedOneRepMaxKg = highest(sessions.map(estimateOf).filter((kg) => kg !== null));
-  records.sessionVolumeKg = highest(sessions.map(volumeOf).filter((kg) => kg !== null));
+  records.estimatedOneRepMaxKg = heaviest(sessions.map(estimateOf).filter((e) => e !== null));
+  records.sessionVolumeKg = heaviest(sessions.map(volumeOf).filter((v) => v !== null));
   return records;
 }
 
@@ -203,7 +209,7 @@ export function personalRecordsSet(history: readonly ExercisePerformance[], sess
   }
   for (const { loadKg, reps } of now.repsAtLoad) {
     // Every earlier set of the same load counts, whichever of them was logged first.
-    const previousReps = highest(earlierSets.filter((s) => sameLoad(s.loadKg ?? 0, loadKg)).map((s) => s.amount));
+    const previousReps = highest(earlierSets.filter((s) => sameLoad(s.loadKg ?? kg(0), loadKg)).map((s) => s.amount));
     if (previousReps !== null && reps > previousReps) set.push({ kind: "reps", loadKg, reps, previousReps });
   }
   const estimate = now.estimatedOneRepMaxKg;
@@ -236,7 +242,7 @@ export interface EstimatedOneRepMaxPoint {
   sessionId: string;
   /** Epoch milliseconds. */
   startedAt: number;
-  kg: number;
+  kg: Kg;
 }
 
 /**
@@ -245,8 +251,8 @@ export interface EstimatedOneRepMaxPoint {
  */
 export function estimatedOneRepMaxSeries(history: readonly ExercisePerformance[], loadType: LoadType): EstimatedOneRepMaxPoint[] {
   return sessionsOf(history, loadType).flatMap((session) => {
-    const kg = estimateOf(session);
-    return kg === null ? [] : [{ sessionId: session.sessionId, startedAt: session.startedAt, kg }];
+    const estimate = estimateOf(session);
+    return estimate === null ? [] : [{ sessionId: session.sessionId, startedAt: session.startedAt, kg: estimate }];
   });
 }
 
@@ -258,6 +264,6 @@ export function noEstimateReason(history: readonly ExercisePerformance[], loadTy
   const sessions = sessionsOf(history, loadType).filter((s) => s.setLogs.length > 0);
   if (!countsReps(loadType) || sessions.length === 0 || sessions.some((s) => estimateOf(s) !== null)) return null;
   if (loadType !== "external" && sessions.some((s) => s.bodyWeightKg === null)) return "body-weight";
-  const withinCutoff = sessions.some((s) => s.setLogs.some((l) => estimatedOneRepMaxKg(1, l.amount) !== null));
+  const withinCutoff = sessions.some((s) => s.setLogs.some((l) => estimatedOneRepMaxKg(kg(1), l.amount) !== null));
   return withinCutoff ? "load" : "reps";
 }

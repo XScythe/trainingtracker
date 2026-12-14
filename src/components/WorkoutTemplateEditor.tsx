@@ -1,11 +1,16 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { ExerciseSlot, WorkoutTemplate } from "../data/api";
 import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks, supersetGroupProblem } from "../domain/superset";
-import { Action } from "./Action";
 import { useAppData } from "./AppDataProvider";
 import { loadTypeChange, prescriptionDraft, prescriptionSummary, SetPrescriptionForm, type PrescriptionDraft } from "./SetPrescriptionForm";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { Chip } from "./ui/Chip";
+import { EmptyState } from "./ui/EmptyState";
+import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
 
 const nameOf = (slot: ExerciseSlot) => slot.exerciseName ?? slot.exerciseId;
 
@@ -41,20 +46,15 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
     // In a Superset, Move up and Move down reorder within it; a single slot moves past whole blocks.
     const moveTo = (by: -1 | 1) => (inSuperset ? moveWithinSuperset(slots, slot.id, by) : moveBlock(slots, slot.id, by));
     return (
-      <View key={slot.id} className="border-b border-gray-200 py-3">
-        <View className="flex-row items-center">
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityLabel={`Select ${name}`}
-            accessibilityState={{ checked }}
-            onPress={() => toggle(slot.id)}
-            className={`mr-3 h-5 w-5 rounded border ${checked ? "border-blue-700 bg-blue-700" : "border-gray-400"}`}
-          />
-          <Text testID="exercise-slot-name" className="text-base">
-            {name}
-          </Text>
-        </View>
-        {changed && <Text className="text-sm text-amber-700">{changed}</Text>}
+      <Card key={slot.id}>
+        <SectionHeader
+          testID="exercise-slot-name"
+          title={name}
+          action={
+            <Chip role="checkbox" label="Select" accessibilityLabel={`Select ${name}`} selected={checked} onPress={() => toggle(slot.id)} />
+          }
+        />
+        {changed && <Text className="font-body text-body text-warning">{changed}</Text>}
         {editing?.slotId === slot.id ? (
           <SetPrescriptionForm
             slot={slot}
@@ -71,14 +71,14 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
           />
         ) : (
           <>
-            <Text testID="exercise-slot-prescription" className="text-sm text-gray-600">
+            <Text testID="exercise-slot-prescription" className="font-body text-body text-text-muted">
               {prescriptionSummary(slot, unit, showRest)}
             </Text>
-            <View className="flex-row flex-wrap">
-              <Action label="Edit" name={name} onPress={() => setEditing({ slotId: slot.id, draft: null })} />
-              <Action label="Move up" name={name} disabled={moveTo(-1) === null} onPress={() => reorder(moveTo(-1))} />
-              <Action label="Move down" name={name} disabled={moveTo(1) === null} onPress={() => reorder(moveTo(1))} />
-              <Action
+            <View className="flex-row flex-wrap gap-2">
+              <Button label="Edit" name={name} onPress={() => setEditing({ slotId: slot.id, draft: null })} />
+              <Button label="Move up" name={name} disabled={moveTo(-1) === null} onPress={() => reorder(moveTo(-1))} />
+              <Button label="Move down" name={name} disabled={moveTo(1) === null} onPress={() => reorder(moveTo(1))} />
+              <Button
                 label="Duplicate"
                 name={name}
                 onPress={() => {
@@ -86,7 +86,8 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
                   refresh();
                 }}
               />
-              <Action
+              <Button
+                variant="danger"
                 label="Delete"
                 name={name}
                 onPress={() => {
@@ -98,14 +99,22 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
             </View>
           </>
         )}
-      </View>
+      </Card>
     );
   };
 
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2" keyboardShouldPersistTaps="handled">
-      <Text className="text-lg font-bold">{template.name}</Text>
-      {slots.length === 0 && <Text className="py-3 text-gray-600">No Exercise Slots yet.</Text>}
+    <Screen
+      footer={
+        <Button
+          variant="primary"
+          label="Add Exercise"
+          onPress={() => router.push({ pathname: "/workout-templates/[id]/add-exercise", params: { id: template.id } })}
+        />
+      }
+    >
+      <Text className="font-display text-title text-text">{template.name}</Text>
+      {slots.length === 0 && <EmptyState icon="dumbbell" title="No Exercise Slots yet." />}
       {slotBlocks(slots).map((block) => {
         if (block.kind === "slot") return row(block.slot, false);
         const names = block.slots.map(nameOf).join(" + ");
@@ -115,23 +124,23 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
             key={block.supersetId}
             testID="superset"
             accessibilityLabel={`Superset ${names}`}
-            className="my-2 border-l-4 border-blue-700 pl-3"
+            className="gap-2 border-l-4 border-info pl-3"
           >
-            <Text className="pt-2 text-sm font-bold text-blue-700">Superset</Text>
-            <View className="flex-row flex-wrap">
-              <Action
+            <SectionHeader title="Superset" />
+            <View className="flex-row flex-wrap gap-2">
+              <Button
                 label="Move Superset up"
                 name={names}
                 disabled={moveBlock(slots, first, -1) === null}
                 onPress={() => reorder(moveBlock(slots, first, -1))}
               />
-              <Action
+              <Button
                 label="Move Superset down"
                 name={names}
                 disabled={moveBlock(slots, first, 1) === null}
                 onPress={() => reorder(moveBlock(slots, first, 1))}
               />
-              <Action
+              <Button
                 label="Ungroup"
                 name={names}
                 onPress={() => {
@@ -145,10 +154,10 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
         );
       })}
       {selected.length > 0 && (
-        <View className="py-2">
-          {groupProblem && <Text className="text-sm text-gray-600">{groupProblem}</Text>}
-          <View className="flex-row">
-            <Action
+        <Card>
+          {groupProblem && <Text className="font-body text-body text-text-muted">{groupProblem}</Text>}
+          <View className="flex-row flex-wrap gap-2">
+            <Button
               label="Group into Superset"
               disabled={groupProblem !== null}
               onPress={() => {
@@ -157,16 +166,10 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
                 refresh();
               }}
             />
-            <Action label="Clear selection" onPress={() => setSelected([])} />
+            <Button label="Clear selection" onPress={() => setSelected([])} />
           </View>
-        </View>
+        </Card>
       )}
-      <View className="py-4">
-        <Action
-          label="Add Exercise"
-          onPress={() => router.push({ pathname: "/workout-templates/[id]/add-exercise", params: { id: template.id } })}
-        />
-      </View>
-    </ScrollView>
+    </Screen>
   );
 }

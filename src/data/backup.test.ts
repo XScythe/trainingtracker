@@ -1,4 +1,5 @@
 import { getTableColumns, is } from "drizzle-orm";
+import { measured } from "../domain/set-prescription";
 import { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKUP_FORMAT, BACKUP_TABLES, parseBackup, serializeBackup, type Backup, type BackupTable } from "../domain/backup";
@@ -9,6 +10,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "./api";
 import type { PhotoFiles } from "./backup";
 import * as schema from "./schema";
 import { openTestDatabase } from "./testing";
+import { kg, km } from "../domain/units";
 
 const exercise = (
   name: string,
@@ -62,6 +64,8 @@ function populated() {
   const api = open();
   api.setWeightUnit("lb");
   api.setDefaultRestSeconds(75);
+  api.setGoalProfile("Hypertrophy");
+  api.setTrainingExperience("intermediate");
   const home = api.createGymProfile(presetSettings("home-dumbbells"));
   const gym = api.createGymProfile(presetSettings("commercial"));
   api.setActiveGymProfile(gym.id);
@@ -95,17 +99,17 @@ function populated() {
 
   const first = api.startSession({ workoutTemplateId: upper.id });
   const [benched, dipped] = first.exercises;
-  api.recordSetLog(benched.id, { setType: "warm-up", amount: 10, loadKg: 20, rir: null });
-  api.recordSetLog(benched.id, { setType: "working", amount: 8, loadKg: 61.25, rir: 2 });
-  api.recordSetLog(dipped.id, { setType: "failure", amount: 12, loadKg: null, rir: 0 });
+  api.recordSetLog(benched.id, { setType: "warm-up", measure: "reps", amount: 10, loadKg: kg(20), rir: null });
+  api.recordSetLog(benched.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(61.25), rir: 2 });
+  api.recordSetLog(dipped.id, { setType: "failure", measure: "reps", amount: 12, loadKg: null, rir: 0 });
   const rowed = api.addSessionExercise(first.id, "Row");
-  api.recordSetLog(rowed.id, { setType: "working", amount: 9, loadKg: 30, rir: null, side: "left" });
-  api.addCardioLog(first.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: 1.5, intensity: "easy" });
+  api.recordSetLog(rowed.id, { setType: "working", measure: "reps", amount: 9, loadKg: kg(30), rir: null, side: "left" });
+  api.addCardioLog(first.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km(1.5), intensity: "easy" });
   api.finishSession(first.id);
   // Logged as bodyweight reps; the Exercise is a time hold from here on.
   api.updateExercise("Dip", { ...api.getExercise("Dip")!, loadType: "time" });
 
-  api.addWeighIn({ weightKg: 81.4, recordedAt: 1_771_900_000_000 });
+  api.addWeighIn({ weightKg: kg(81.4), recordedAt: 1_771_900_000_000 });
   api.rememberExerciseMapping("lyfta", "Bench Press (Barbell)", "Bench_Press");
   const imported = api.importLyftaExport(
     lyftaWorkbook(
@@ -128,6 +132,8 @@ function populated() {
 const everything = (api: AppDataApi) => ({
   weightUnit: api.getWeightUnit(),
   defaultRestSeconds: api.getDefaultRestSeconds(),
+  goalProfile: api.getGoalProfile(),
+  trainingExperience: api.getTrainingExperience(),
   gymProfiles: api.listGymProfiles(),
   exercises: api.listExercises(),
   excluded: api.listExercises({ excluded: true }),
@@ -458,7 +464,7 @@ describe("a restore overtaken by a write", () => {
   const inactiveProfile = (api: AppDataApi) => api.listGymProfiles().find((p) => !p.active)!;
   const sled = (api: AppDataApi) => api.listExercises().find((e) => e.custom && e.name === "Invented Sled")!;
   const logged = (api: AppDataApi) => api.listSessions().flatMap((s) => s.exercises.flatMap((e) => e.setLogs))[0];
-  const set = { setType: "working", amount: 5, loadKg: 50, rir: null } as const;
+  const set = { setType: "working", measure: "reps", amount: 5, loadKg: 50, rir: null } as const;
 
   type Write = (api: AppDataApi) => unknown;
   /** Every method of the app data API that writes, by name, each given what it needs before the restore is confirmed. */
@@ -471,6 +477,8 @@ describe("a restore overtaken by a write", () => {
     resetExercise: () => (api) => api.resetExercise("Row"),
     setWeightUnit: () => (api) => api.setWeightUnit("kg"),
     setDefaultRestSeconds: () => (api) => api.setDefaultRestSeconds(120),
+    setGoalProfile: () => (api) => api.setGoalProfile("Strength"),
+    setTrainingExperience: () => (api) => api.setTrainingExperience("advanced"),
     createGymProfile: () => (api) => api.createGymProfile(presetSettings("blank")),
     updateGymProfile: () => (api) => api.updateGymProfile(inactiveProfile(api).id, presetSettings("blank")),
     duplicateGymProfile: () => (api) => api.duplicateGymProfile(inactiveProfile(api).id),
@@ -494,7 +502,7 @@ describe("a restore overtaken by a write", () => {
     deleteWorkoutTemplate: () => (api) => api.deleteWorkoutTemplate(template(api).id),
     addExerciseSlot: () => (api) => api.addExerciseSlot(template(api).id, "Row"),
     updateSetPrescription: () => (api) =>
-      api.updateSetPrescription(slot(api).id, { sets: 9, min: 3, max: 4, rir: 1, restSeconds: 30, loadKg: null }),
+      api.updateSetPrescription(slot(api).id, { sets: 9, measure: "reps", min: 3, max: 4, rir: 1, restSeconds: 30, loadKg: null }),
     reorderExerciseSlots: () => (api) =>
       api.reorderExerciseSlots(
         template(api).id,
@@ -531,7 +539,8 @@ describe("a restore overtaken by a write", () => {
         );
       };
     },
-    recordSetLog: () => (api) => api.recordSetLog(active(api).id, { ...set, loadKg: null, amount: 30 }),
+    recordSetLog: () => (api) =>
+      api.recordSetLog(active(api).id, { setType: "working", ...measured(active(api).measure, { amount: 30 }), loadKg: null, rir: null }),
     setRestEndsAt: () => (api) => api.setRestEndsAt(api.getUnfinishedSession()!.id, null),
     addCardioLog: () => (api) =>
       api.addCardioLog(api.getUnfinishedSession()!.id, {
@@ -545,8 +554,8 @@ describe("a restore overtaken by a write", () => {
     updateSetLog: () => (api) => api.updateSetLog(logged(api).id, { ...set, loadKg: logged(api).loadKg, amount: 3 }),
     deleteSetLog: () => (api) => api.deleteSetLog(logged(api).id),
     deleteSession: () => (api) => api.deleteSession(api.listSessions()[0].id),
-    addWeighIn: () => (api) => api.addWeighIn({ weightKg: 80, recordedAt: 1_772_000_000_000 }),
-    updateWeighIn: () => (api) => api.updateWeighIn(api.listWeighIns()[0].id, { weightKg: 79, recordedAt: 1_772_000_000_000 }),
+    addWeighIn: () => (api) => api.addWeighIn({ weightKg: kg(80), recordedAt: 1_772_000_000_000 }),
+    updateWeighIn: () => (api) => api.updateWeighIn(api.listWeighIns()[0].id, { weightKg: kg(79), recordedAt: 1_772_000_000_000 }),
     deleteWeighIn: () => (api) => api.deleteWeighIn(api.listWeighIns()[0].id),
     importLyftaExport: () => (api) =>
       api.importLyftaExport(
@@ -557,6 +566,16 @@ describe("a restore overtaken by a write", () => {
         ),
       ),
     rememberExerciseMapping: () => (api) => api.rememberExerciseMapping("lyfta", "Invented Row", "Row"),
+    // The Session waiting for its name's mapping is imported once the mapping is there.
+    resumeLyftaImport: (before) => {
+      const waiting = before.importLyftaExport(
+        lyftaWorkbook(
+          lyftaSession("Waiting Row", serialIn2024(6, 2, 9), lyftaDuration(0, 30, 0), [{ Exercise: "Invented Row", Weight: 40, Reps: 8 }]),
+        ),
+      );
+      before.rememberExerciseMapping("lyfta", "Invented Row", "Row");
+      return (api) => api.resumeLyftaImport(waiting);
+    },
     // A second restore that finishes while the first still waits.
     restoreBackup: (before) => {
       const second = before.createBackup(phone().photos);
@@ -566,7 +585,7 @@ describe("a restore overtaken by a write", () => {
 
   // A new method fails here until it is named above, or its name says it only reads.
   it("names every method of the app data API that writes", () => {
-    const writing = Object.keys(open()).filter((name) => !/^(get|list|can)[A-Z]/.test(name) && name !== "createBackup");
+    const writing = Object.keys(open()).filter((name) => !/^(get|list|can|suggest)[A-Z]/.test(name) && name !== "createBackup");
     expect(Object.keys(writes).sort()).toEqual(writing.sort());
   });
 

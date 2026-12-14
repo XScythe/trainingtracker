@@ -6,9 +6,10 @@ import SwapSessionExerciseRoute from "../app/sessions/[id]/swap";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { sql } from "drizzle-orm";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
-import { migrateToLatest, openTestDatabase } from "../src/data/testing";
+import { migrateToLatest, openTestDatabase, seedAtOldVersion } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
 
 jest.setTimeout(60000);
 
@@ -76,7 +77,7 @@ describe("changing the plan mid-Session", () => {
   it("swaps an Exercise for an Alternative mid-Session; sets already recorded stay with the original", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 6, loadKg: 80, rir: 2 });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 6, loadKg: kg(80), rir: 2 });
     await openAt(api, `/sessions/${session.id}`);
     expect(names()).toEqual(["Bench Press", "Fly", "Pec Deck"]);
 
@@ -254,7 +255,7 @@ describe("the template option follows the Exercise Slot that can still be update
       goalProfile: "Hypertrophy",
     });
     const template = before.addWorkoutTemplate(program.id, "Upper A");
-    before.addExerciseSlot(template.id, "Bench_Press");
+    seedAtOldVersion(db, () => before.addExerciseSlot(template.id, "Bench_Press"));
     const prescription = JSON.stringify({
       sets: 3,
       measure: "reps",

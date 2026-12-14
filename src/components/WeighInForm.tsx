@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { WeighIn } from "../data/weigh-ins";
 import { dateText, timeOnDate, weighInProblems, type WeighInInput } from "../domain/trend-weight";
-import { enteredLoadKg, formatWeight, kgToDisplay } from "../domain/units";
+import { displayToKg, formatWeight, kg, kgToDisplay, typedNumber, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
 import { NumberField } from "./ui/NumberField";
@@ -9,13 +9,26 @@ import { Screen } from "./ui/Screen";
 import { TextField } from "./ui/TextField";
 
 /** No body weighs more; the field's upper bound. */
-const MAX_BODY_WEIGHT_KG = 1000;
+const MAX_BODY_WEIGHT_KG = kg(1000);
+/** What a stepper adds or takes away, and the lowest it writes: a weight is above 0. */
+const WEIGHT_STEP = 0.1;
 
 // Outside the component: the clock is read when the user acts, which render purity rules cannot tell from render.
 const currentTime = () => Date.now();
 
+/**
+ * The kg a typed weight stands for; null when blank, NaN when it is not a number or above any body weight. A weight left as
+ * it was filled from `filledFromKg` is that weight itself: neither the display unit nor its rounding would say it exactly.
+ */
+function typedWeightKg(text: string, unit: WeightUnit, filledFromKg: Kg | null): Kg | null {
+  if (text.trim() === "") return null;
+  if (filledFromKg !== null && text === formatWeight(filledFromKg, unit)) return filledFromKg;
+  const typed = typedNumber(text);
+  return typed <= kgToDisplay(MAX_BODY_WEIGHT_KG, unit) ? displayToKg(typed, unit) : kg(Number.NaN);
+}
+
 /** The Weigh-in as entered, judged at the time `now`; null while it cannot be saved. `kept` is the stored time of a date left as it was. */
-function weighInFrom(weightKg: number | null, date: string, kept: number | null, now: number): WeighInInput | null {
+function weighInFrom(weightKg: Kg | null, date: string, kept: number | null, now: number): WeighInInput | null {
   const recordedAt = kept ?? timeOnDate(date, now);
   if (weightKg === null || recordedAt === null) return null;
   const input = { weightKg, recordedAt };
@@ -44,14 +57,14 @@ export function WeighInForm({
   children?: ReactNode;
 }) {
   const unit = useAppData().getWeightUnit() ?? "kg";
-  const [weight, setWeight] = useState(() => (initial ? Number(formatWeight(initial.weightKg, unit)) : null));
+  const [weight, setWeight] = useState(() => (initial ? formatWeight(initial.weightKg, unit) : ""));
   // The time the date is judged against while rendering: when the screen opened, or when the date was last typed.
   const [now, setNow] = useState(() => currentTime());
   const [startDate] = useState(() => dateText(initial?.recordedAt ?? now));
   const [date, setDate] = useState(startDate);
 
-  // A weight or a date left as it was keeps what is stored: neither the display unit nor the day alone would say it exactly.
-  const weightKg = weight === null ? null : enteredLoadKg(String(weight), unit, initial?.weightKg ?? null);
+  // A date left as it was keeps what is stored: the day alone would not say it exactly.
+  const weightKg = typedWeightKg(weight, unit, initial?.weightKg ?? null);
   const kept = initial && date === startDate ? initial.recordedAt : null;
   const dateReadable = kept !== null || timeOnDate(date, now) !== null;
   const save = () => {
@@ -75,9 +88,9 @@ export function WeighInForm({
         label={`Weight (${unit})`}
         value={weight}
         onChange={setWeight}
-        min={0}
+        min={WEIGHT_STEP}
         max={Math.floor(kgToDisplay(MAX_BODY_WEIGHT_KG, unit))}
-        step={0.1}
+        step={WEIGHT_STEP}
         autoFocus={autoFocus}
         onSubmit={save}
       />

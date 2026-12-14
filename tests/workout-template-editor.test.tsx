@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { measured } from "../src/domain/set-prescription";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { BackHandler } from "react-native";
 import EditProgramRoute from "../app/programs/[id]";
@@ -10,6 +11,7 @@ import { openTestDatabase } from "../src/data/testing";
 import { LOAD_TYPES, type LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import type { GoalProfile } from "../src/domain/program";
+import { kg } from "../src/domain/units";
 
 jest.setTimeout(60000);
 
@@ -110,7 +112,7 @@ describe("Exercise picker", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
     expect(screen).toHavePathname(`/workout-templates/${template.id}/add-exercise`);
     expectPicker(["Add Dumbbell Bench Press", "Add Plank", "Add Weighted Dip"]);
-    await fireEvent(screen.getByLabelText("Show all exercises"), "valueChange", true);
+    await fireEvent.press(screen.getByText(/^Show all exercises \(not just/));
     expectPicker(["Add Barbell Bench Press", "Add Dumbbell Bench Press", "Add Plank", "Add Rowing Stationary", "Add Weighted Dip"]);
     await fireEvent.changeText(screen.getByLabelText("Search exercises"), "bench");
     expectPicker(["Add Barbell Bench Press", "Add Dumbbell Bench Press"]);
@@ -216,7 +218,7 @@ describe("Workout Template editor", () => {
   it("blocks saving a minimum above the maximum and clears optional fields", async () => {
     const { api, template } = setup();
     const slot = api.addExerciseSlot(template.id, "Dumbbell_Bench_Press");
-    api.updateSetPrescription(slot.id, { ...slot, rir: 1, loadKg: 20 });
+    api.updateSetPrescription(slot.id, { ...slot, rir: 1, loadKg: kg(20) });
     await openAt(api, `/workout-templates/${template.id}`);
     await fireEvent.press(screen.getByRole("button", { name: "Edit Dumbbell Bench Press" }));
     await fireEvent.changeText(screen.getByLabelText("Min reps"), "16");
@@ -276,7 +278,7 @@ describe("Workout Template editor", () => {
     const before = createAppDataApi(db, [exercise("Weighted Dip", "body only", "bodyweight")]);
     const template = before.addWorkoutTemplate(before.createProgram({ name: "P", goalProfile: "Hypertrophy" }).id, "Upper A");
     const slot = before.addExerciseSlot(template.id, "Weighted_Dip");
-    before.updateSetPrescription(slot.id, { ...slot, loadKg: 12.5 });
+    before.updateSetPrescription(slot.id, { ...slot, loadKg: kg(12.5) });
     await openAt(createAppDataApi(db, []), `/workout-templates/${template.id}`);
     expectSlots(["Weighted_Dip: 3 × 6–15 reps · rest 2:30 · +12.5 kg"]);
     expect(screen.queryByText(/Load Type changed/)).toBeNull();
@@ -321,7 +323,13 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
     const slot = api.addExerciseSlot(template.id, "Sled");
     const fromMeasure = measureOf(from);
     const toMeasure = measureOf(to);
-    api.updateSetPrescription(slot.id, { sets: 5, min: 20, max: 25, rir: 1, restSeconds: 200, loadKg: fromMeasure === "reps" ? 40 : null });
+    api.updateSetPrescription(slot.id, {
+      sets: 5,
+      ...measured(fromMeasure, { min: 20, max: 25 }),
+      rir: 1,
+      restSeconds: 200,
+      loadKg: fromMeasure === "reps" ? kg(40) : null,
+    });
     const metadata = api.getExercise("Sled")!;
     api.updateExercise("Sled", { ...metadata, loadType: to });
     await openAt(api, `/workout-templates/${template.id}`);
@@ -335,7 +343,7 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
     expectFields(/^M(in|ax) /, [`Min ${toMeasure}`, `Max ${toMeasure}`], range.split("–"));
     // Only the new Load Type's load field, if it has one, and empty: the old load meant something else.
     const loadField = LOAD_FIELD[to];
-    expectFields(/\(kg\)$/, loadField ? [`${loadField} (kg)`] : [], loadField ? [""] : []);
+    expectFields(/^(?!Decrease |Increase ).*\(kg\)$/, loadField ? [`${loadField} (kg)`] : [], loadField ? [""] : []);
     await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
     expect(screen.queryByText(/Load Type changed/)).toBeNull();
     expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ prescribedFor: to, loadKg: null });

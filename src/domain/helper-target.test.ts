@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { helperTarget } from "./helper-target";
-import { displayToKg } from "./units";
+import { displayToKg, kg } from "./units";
 
 describe("helperTarget", () => {
   const typedCases = [
@@ -22,23 +22,23 @@ describe("helperTarget", () => {
   it.each(typedCases.filter(([, typed]) => typed.trim() !== ""))(
     "%s typed beats a 60 kg prescription, in kg and lb, and never falls back to it",
     (_name, typed, expected) => {
-      expect(helperTarget(typed, "kg", 60)).toEqual(expected);
-      const inLb = helperTarget(typed, "lb", 60);
+      expect(helperTarget(typed, "kg", kg(60))).toEqual(expected);
+      const inLb = helperTarget(typed, "lb", kg(60));
       expect(inLb.kind).toBe(expected.kind);
     },
   );
 
   it("falls back to the prescription only while the field is blank, shown as the card shows it", () => {
-    expect(helperTarget("", "kg", 60)).toEqual({ kind: "load", kg: 60, shown: 60 });
-    expect(helperTarget("  ", "lb", 60)).toEqual({ kind: "load", kg: 60, shown: 132.3 });
-    expect(helperTarget("", "kg", 0)).toEqual({ kind: "load", kg: 0, shown: 0 });
+    expect(helperTarget("", "kg", kg(60))).toEqual({ kind: "load", kg: 60, shown: 60 });
+    expect(helperTarget("  ", "lb", kg(60))).toEqual({ kind: "load", kg: 60, shown: 132.3 });
+    expect(helperTarget("", "kg", kg(0))).toEqual({ kind: "load", kg: 0, shown: 0 });
   });
 
   it("has no target for a blank field when the prescription is absent or not a load", () => {
-    for (const p of [null, Number.NaN, -1, Infinity]) expect(helperTarget("", "kg", p)).toEqual({ kind: "none" });
+    for (const p of [null, kg(Number.NaN), kg(-1), kg(Infinity)]) expect(helperTarget("", "kg", p)).toEqual({ kind: "none" });
   });
 
   it("converts a typed lb load to kg", () => {
-    expect(helperTarget("225", "lb", 60)).toEqual({ kind: "load", kg: displayToKg(225, "lb"), shown: 225 });
+    expect(helperTarget("225", "lb", kg(60))).toEqual({ kind: "load", kg: displayToKg(225, "lb"), shown: 225 });
   });
 });

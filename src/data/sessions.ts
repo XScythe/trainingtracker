@@ -8,10 +8,10 @@ import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
 import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { supersetsStayTogether } from "../domain/superset";
-import type { WeightUnit } from "../domain/units";
+import type { Km, WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
-import { followLoadType, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
+import { followLoadType, measured, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { randomUuid } from "./ids";
 import * as schema from "./schema";
 import type { SessionExerciseStatus } from "./schema";
@@ -19,7 +19,10 @@ import type { SessionExerciseStatus } from "./schema";
 type Database = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
 
 /** One performed set, as saved when it was recorded. */
-export interface SetLog extends SetLogInput {
+export type SetLog = SetLogInput & SavedSetLog;
+
+/** What a Set Log holds once saved, beside what was entered. */
+interface SavedSetLog {
   id: string;
   /** Epoch milliseconds. */
   recordedAt: number;
@@ -99,8 +102,14 @@ export interface PreviousPerformance {
   sets: PreviousSet[];
 }
 
-/** A Set Log as entered; its measure follows the Session Exercise's Load Type, and its side is for a unilateral Exercise only. */
-export type SetLogEntry = Omit<SetLogInput, "measure" | "side"> & { side?: SetLogInput["side"] };
+/** `Omit` of each member of a union on its own, so each keeps what its discriminant says of its other properties. */
+type OmitEach<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+/**
+ * A Set Log as entered; its side is for a unilateral Exercise only. It says what `amount` counts, so that a distance is `Km`; that
+ * must be what the Session Exercise's Load Type counts, or, editing, what the Set Log already counts.
+ */
+export type SetLogEntry = OmitEach<SetLogInput, "side"> & { side?: SetLogInput["side"] };
 
 export interface SessionApi {
   /**
@@ -212,19 +221,22 @@ export interface SessionDependencies {
   replaceSlotExercise(slotId: string, exerciseId: string): boolean;
   /** The Goal Profile behind a Workout Template's Set Prescriptions; null for no template, or when it or its Program is gone. */
   goalProfileOf(workoutTemplateId: string | null): GoalProfile | null;
-  /** The Training Experience the Goal Profile's targets are read for. */
-  trainingExperience: TrainingExperience;
+  /** The Training Experience the Goal Profile's targets are read for, as it is now. */
+  trainingExperience(): TrainingExperience;
 }
 
 const prescriptionOf = ({ sets, measure, min, max: top, rir, restSeconds, loadKg }: SetPrescription): SetPrescription => ({
   sets,
-  measure,
-  min,
-  max: top,
+  ...measured(measure, { min, max: top }),
   rir,
   restSeconds,
   loadKg,
 });
+
+/** An entry counts what it is written as, so reps or seconds are never stored as a distance, nor the other way round. */
+function assertCounts(entry: SetLogEntry, measure: Measure) {
+  if (entry.measure !== measure) throw new RangeError(`invalid Set Log: it counts ${measure}, not ${entry.measure}`);
+}
 
 /** A stored log's place in the export it was imported from; nothing for one recorded in the app. */
 const sourceOf = ({ sourceOrdinal, sourceSupersetId }: { sourceOrdinal: number | null; sourceSupersetId: string | null }) =>
@@ -233,7 +245,7 @@ const sourceOf = ({ sourceOrdinal, sourceSupersetId }: { sourceOrdinal: number |
 export function createSessionApi(db: Database, deps: SessionDependencies, now: () => number = () => Date.now()): SessionApi {
   const toSetLog = (row: typeof schema.setLogs.$inferSelect): SetLog => {
     const { id, setType, measure, amount, loadKg, rir, side, recordedAt } = row;
-    return { id, setType, measure, amount, loadKg, rir, side, recordedAt, ...sourceOf(row) };
+    return { id, setType, ...measured(measure, { amount }), loadKg, rir, side, recordedAt, ...sourceOf(row) };
   };
   /**
    * The Exercise Slot a Session Exercise can still update, or null: the one place that decides it, for what the swap
@@ -483,7 +495,9 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       }
       const goal = deps.goalProfileOf(findUnfinished(old.sessionId).workoutTemplateId);
       const prescription =
-        old.prescription === null ? null : followLoadType(old.prescription, old.loadType, exercise.loadType, goal, deps.trainingExperience);
+        old.prescription === null
+          ? null
+          : followLoadType(old.prescription, old.loadType, exercise.loadType, goal, deps.trainingExperience());
       const id = randomUuid();
       db.transaction((tx) => {
         if (updateWorkoutTemplate && !deps.replaceSlotExercise(slotId!, exerciseId)) {
@@ -553,9 +567,11 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         }
       });
     },
-    recordSetLog(sessionExerciseId, { setType, amount, loadKg, rir, side = null }) {
+    recordSetLog(sessionExerciseId, entry) {
       const exercise = findActive(sessionExerciseId);
-      const input: SetLogInput = { setType, measure: measureFor(exercise.loadType), amount, loadKg, rir, side };
+      assertCounts(entry, measureFor(exercise.loadType));
+      const { setType, measure, amount, loadKg, rir, side = null } = entry;
+      const input: SetLogInput = { setType, ...measured(measure, { amount }), loadKg, rir, side };
       const unilateral = isUnilateral(exercise);
       const problems = setLogProblems(input, exercise.loadType, unilateral);
       if (problems.length > 0) throw new RangeError(`invalid Set Log: ${problems.join(", ")}`);
@@ -625,7 +641,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
               .orderBy(asc(schema.cardioLogs.position))
               .all()
           : [];
-      type Performance = ExercisePerformance & { setLogs: SetLog[]; cardioDistancesKm?: number[] };
+      type Performance = ExercisePerformance & { setLogs: SetLog[]; cardioDistancesKm?: Km[] };
       const performances = new Map<string, { order: number; performance: Performance }>();
       const performanceOf = (key: string, session: typeof schema.sessions.$inferSelect, order: number, loadType: LoadType) => {
         const found = performances.get(key) ?? {
@@ -691,9 +707,11 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       const previous = at >= 0 ? sameTemplate[at + 1] : sameTemplate.find((r) => r.startedAt <= row.startedAt);
       return previous ? toSession(previous) : null;
     },
-    updateSetLog(id, { setType, amount, loadKg, rir, side = null }) {
+    updateSetLog(id, entry) {
       const { exercise, log } = findSetLog(id);
-      const input: SetLogInput = { setType, measure: log.measure, amount, loadKg, rir, side };
+      assertCounts(entry, log.measure);
+      const { setType, measure, amount, loadKg, rir, side = null } = entry;
+      const input: SetLogInput = { setType, ...measured(measure, { amount }), loadKg, rir, side };
       const problems = setLogProblems(input, exercise.loadType, isUnilateral(exercise));
       if (problems.length > 0) throw new RangeError(`invalid Set Log: ${problems.join(", ")}`);
       return toSetLog(db.update(schema.setLogs).set(input).where(eq(schema.setLogs.id, id)).returning().get());

@@ -1,10 +1,13 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
-import { Action } from "./Action";
+import { Text, View } from "react-native";
 import { presetSettings } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
 import { GymProfilePresetPicker } from "./GymProfilePresetPicker";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
 
 export function GymProfilesScreen() {
   const api = useAppData();
@@ -14,18 +17,28 @@ export function GymProfilesScreen() {
   const refresh = () => setProfiles(api.listGymProfiles());
   useFocusEffect(useCallback(() => setProfiles(api.listGymProfiles()), [api]));
 
+  const footer = adding ? (
+    <GymProfilePresetPicker
+      onPick={(id) => {
+        const created = api.createGymProfile(presetSettings(id));
+        setAdding(false);
+        refresh();
+        router.push({ pathname: "/gym-profiles/[id]", params: { id: String(created.id) } });
+      }}
+    />
+  ) : (
+    <Button variant="primary" label="New Gym Profile" onPress={() => setAdding(true)} />
+  );
+
   return (
-    <ScrollView className="flex-1 bg-white px-4 pt-2">
+    <Screen footer={footer}>
       {profiles.map((profile) => (
-        <View key={profile.id} className="border-b border-gray-200 py-3">
-          <Text className="text-base">
-            {profile.name}
-            {profile.active ? " (active)" : ""}
-          </Text>
-          <Text className="text-sm text-gray-600">{profile.equipment.join(", ") || "No equipment"}</Text>
-          <View className="flex-row flex-wrap">
+        <Card key={profile.id}>
+          <SectionHeader title={profile.active ? `${profile.name} (active)` : profile.name} />
+          <Text className="font-body text-caption text-text-muted">{profile.equipment.join(", ") || "No equipment"}</Text>
+          <View className="flex-row flex-wrap gap-2">
             {!profile.active && (
-              <Action
+              <Button
                 label="Activate"
                 name={profile.name}
                 onPress={() => {
@@ -34,12 +47,12 @@ export function GymProfilesScreen() {
                 }}
               />
             )}
-            <Action
+            <Button
               label="Edit"
               name={profile.name}
               onPress={() => router.push({ pathname: "/gym-profiles/[id]", params: { id: String(profile.id) } })}
             />
-            <Action
+            <Button
               label="Duplicate"
               name={profile.name}
               onPress={() => {
@@ -48,7 +61,8 @@ export function GymProfilesScreen() {
               }}
             />
             {profiles.length > 1 && (
-              <Action
+              <Button
+                variant="danger"
                 label="Delete"
                 name={profile.name}
                 onPress={() => {
@@ -58,22 +72,8 @@ export function GymProfilesScreen() {
               />
             )}
           </View>
-        </View>
+        </Card>
       ))}
-      <View className="py-4">
-        {adding ? (
-          <GymProfilePresetPicker
-            onPick={(id) => {
-              const created = api.createGymProfile(presetSettings(id));
-              setAdding(false);
-              refresh();
-              router.push({ pathname: "/gym-profiles/[id]", params: { id: String(created.id) } });
-            }}
-          />
-        ) : (
-          <Action label="New Gym Profile" onPress={() => setAdding(true)} />
-        )}
-      </View>
-    </ScrollView>
+    </Screen>
   );
 }

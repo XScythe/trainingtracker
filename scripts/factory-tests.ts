@@ -11,6 +11,9 @@ import path from "node:path";
 import { checkEnv } from "./check";
 import { baseListing, copyState, declaredInputs, git, inputsOf, type Listing, passKey, TABLE, workingListing } from "./factory-inputs";
 
+// Tests that start processes run past bun's 5 s default on a loaded host; `factory:check` passes the same timeout.
+export const FACTORY_TEST_ARGS = ["test", "--timeout", "60000"];
+
 const FACTORY_TESTS = "factory/scripts";
 const WORKERS = Math.max(1, Number(process.env.TT_FACTORY_WORKERS || 3) || 3);
 const OUTPUT_CAP_LINES = 60;
@@ -61,7 +64,7 @@ const buildCopy = ({ root, listing, index }: Source, { isInput, names }: NonNull
 const bunTest = (file: string, cwd: string): Promise<{ code: number; output: string }> =>
   new Promise((resolve) => {
     let output = "";
-    const child = spawn(process.execPath, ["test", `./${file}`], { cwd, env: checkEnv() as NodeJS.ProcessEnv });
+    const child = spawn(process.execPath, [...FACTORY_TEST_ARGS, `./${file}`], { cwd, env: checkEnv() as NodeJS.ProcessEnv });
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
     child.on("error", (e) => resolve({ code: 127, output: String(e) }));

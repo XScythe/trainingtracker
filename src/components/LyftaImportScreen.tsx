@@ -1,8 +1,10 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text } from "react-native";
+import type { ImportResult } from "../data/imports";
 import type { ImportSummary } from "../domain/lyfta-import";
 import { useAppData } from "./AppDataProvider";
+import { ImportReview } from "./ImportReview";
 import { pickLyftaExport } from "./pickLyftaExport";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -10,7 +12,7 @@ import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
-type Outcome = { summary: ImportSummary } | { problem: string };
+type Outcome = { result: ImportResult } | { problem: string };
 
 function Summary({ summary: { imported, duplicates, waitingForReview, warnings } }: { summary: ImportSummary }) {
   const router = useRouter();
@@ -41,17 +43,23 @@ function Summary({ summary: { imported, duplicates, waitingForReview, warnings }
   );
 }
 
-/** Imports the history of a Lyfta xlsx export the user picks, and says what became of its Sessions. */
+/**
+ * Imports the history of a Lyfta xlsx export the user picks, says what became of its Sessions, and leads to the review of
+ * the names it did not know.
+ */
 export function LyftaImportScreen() {
   const api = useAppData();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const result = outcome && "result" in outcome ? outcome.result : null;
+  const toReview = result !== null && result.unmatched.length > 0;
 
   const choose = async () => {
     setBusy(true);
     try {
       const bytes = await pickLyftaExport();
-      if (bytes !== null) setOutcome({ summary: api.importLyftaExport(bytes) });
+      if (bytes !== null) setOutcome({ result: api.importLyftaExport(bytes) });
     } catch (error) {
       setOutcome({ problem: error instanceof Error ? error.message : String(error) });
     } finally {
@@ -60,7 +68,14 @@ export function LyftaImportScreen() {
   };
 
   return (
-    <Screen footer={<Button variant="primary" label="Choose Lyfta export" disabled={busy} onPress={() => void choose()} />}>
+    <Screen
+      footer={
+        <>
+          {toReview && <Button variant="primary" label="Review exercise names" onPress={() => setReviewing(true)} />}
+          <Button variant={toReview ? "secondary" : "primary"} label="Choose Lyfta export" disabled={busy} onPress={() => void choose()} />
+        </>
+      }
+    >
       <Card>
         <SectionHeader title="From Lyfta" />
         <Text className="font-body text-body text-text-muted">
@@ -74,7 +89,10 @@ export function LyftaImportScreen() {
           </Text>
         </Card>
       )}
-      {outcome && "summary" in outcome && <Summary summary={outcome.summary} />}
+      {result && <Summary summary={result} />}
+      {reviewing && result && (
+        <ImportReview result={result} onImported={(next) => setOutcome({ result: next })} onClose={() => setReviewing(false)} />
+      )}
     </Screen>
   );
 }

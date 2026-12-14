@@ -1,5 +1,5 @@
 // One notice, read tick after tick: the reset it names is resolved once, from when it was written, and expires for good.
-// Every reset form the parser reads, through both callers of the recorder (tt-reap, and tt-implement v3 on its own
+// Every reset form the parser reads, through both callers of the recorder (tt-reap, and tt-implement on its own
 // failed attempt), with the real usage-limit.ts on a synthetic T3 (limit-world.ts), and what tt-dispatch then does.
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, setSystemTime, test } from "bun:test";
 import { readConfig } from "./lib";
@@ -41,18 +41,22 @@ const respond = (now: number) => (call: Call) => {
   if (name === "usage-limit.ts") return t3.record(now, ...script(call)!.args).out;
   if (name === "live-implementers.ts") return JSON.stringify({ live: 0, unrepresented: 0, reaped: [], unstopped: [] });
   if (name === "ready-tickets.ts") return JSON.stringify([{ number: 1, url: "u1", title: "t" }]);
+  if (name === "resume-limited.ts") return JSON.stringify({ resumed: [] });
   return undefined;
 };
 
-type Caller = (thread: string, now: number) => Promise<{ calls: Call[]; stopped?: string; result?: unknown }>;
+type Caller = (
+  thread: string,
+  now: number,
+) => Promise<{ calls: Call[]; stopped?: string; result?: unknown; starts: { workflow?: string }[] }>;
 const callers: [string, Caller][] = [
-  ["tt-reap", (_thread, now) => runWorkflow("tt-reap", 1, {}, { respond: respond(now) })],
+  ["tt-reap", (_thread, now) => runWorkflow("tt-reap", 3, {}, { respond: respond(now) })],
   [
     "tt-implement",
     (thread, now) =>
       runWorkflow(
         "tt-implement",
-        3,
+        4,
         { number: 74, url: "u74", title: "t" },
         {
           attempt: { outcome: "failed", reason: "cut short", thread: { threadId: thread } },
@@ -62,7 +66,7 @@ const callers: [string, Caller][] = [
   ],
 ];
 const dispatch = (now: number) =>
-  runWorkflow("tt-dispatch", 5, {}, { store: { "tt/limited-until": t3.stored() }, respond: respond(now), journal });
+  runWorkflow("tt-dispatch", 6, {}, { store: { "tt/limited-until": t3.stored() }, respond: respond(now), journal });
 
 describe.each(callers)("%s reading one notice on successive ticks", (caller, read) => {
   test.each(forms)("%s", async (_form, text, iso) => {
@@ -76,7 +80,8 @@ describe.each(callers)("%s reading one notice on successive ticks", (caller, rea
       const next = await dispatch(now);
       expect(scriptCalls(run.calls, "usage-limit.ts")).toHaveLength(1);
       const waiting = now < deadline;
-      if (caller === "tt-reap") expect(run.result).toEqual({ reaped: 0, limitedUntil: waiting ? deadline : null });
+      // tt-reap wakes the factory at a reset it found; one that has passed wakes nothing.
+      if (caller === "tt-reap") expect(run.starts.map((w) => w.workflow)).toEqual(waiting ? ["tt-wake"] : []);
       else expect(run.stopped).toBe(waiting ? `usage limit until ${new Date(deadline).toISOString()}` : "implementer failed: cut short");
       expect(next.started).toHaveLength(waiting ? 0 : 1);
       expect(next.skipped).toBe(waiting ? `Claude usage limit until ${new Date(deadline).toISOString()}` : undefined);

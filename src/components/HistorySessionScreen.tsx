@@ -36,7 +36,6 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const editOf = (exercise: SessionExercise, log: SetLog, i: number): SetLogEdit => ({
     name: `set ${i + 1} ${nameOf(exercise)}`,
     loadType: exercise.loadType,
-    measure: exercise.measure,
     unit,
     unilateral: exercise.unilateral,
     initial: log,

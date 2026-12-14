@@ -8,6 +8,7 @@ import { presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type BundledExercise } from "./api";
 import * as schema from "./schema";
 import { openTestDatabase } from "./testing";
+import { kg } from "../domain/units";
 
 const migrations = readMigrationFiles({ migrationsFolder: path.join(__dirname, "..", "..", "drizzle") }).length;
 
@@ -53,7 +54,7 @@ function personalDatabase() {
   api.updateExercise(row.id, { ...row, name: "Okapi Pull", notes: "shoulder niggle" });
   api.excludeExercise(row.id);
   const session = api.startSession({ workoutTemplateId: template.id });
-  api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 13, loadKg: 137.5, rir: 2 });
+  api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 13, loadKg: kg(137.5), rir: 2 });
   return { api, press, session };
 }
 
@@ -201,6 +202,8 @@ const TEXT_COLUMNS: Record<string, "the user's" | "the app's"> = {
   "set_logs.session_exercise_id": "the app's",
   "set_logs.set_type": "the app's",
   "set_logs.side": "the app's",
+  "settings.goal_profile": "the app's",
+  "settings.training_experience": "the app's",
   "settings.weight_unit": "the app's",
   "weigh_ins.id": "the app's",
   "workout_templates.id": "the app's",

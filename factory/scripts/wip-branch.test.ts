@@ -235,14 +235,14 @@ describe("wip-branch push", () => {
   );
 });
 
-// The commands as the implementer receives them: taken from the brief tt-implement v3 renders, run in real worktrees
+// The commands as the implementer receives them: taken from the brief tt-implement renders, run in real worktrees
 // while the earlier attempt's worktree still holds the branch, and the handoff opened by the workflow against the same
 // origin. The temporary repository has no factory folder, like a work-in-progress branch older than the script.
 describe("the brief's own commands, replayed", () => {
   const TICKET = { number: 7, url: "https://github.com/o/r/issues/7", title: "t" };
   const handoff = (branch: string | null) => ({ outcome: "done", value: { branch, title: "t", body: "b", summary: "s" } });
   const implement = (attempt: unknown) =>
-    runWorkflow("tt-implement", 3, TICKET, {
+    runWorkflow("tt-implement", 4, TICKET, {
       attempt,
       respond: (call: Call) => {
         if (call.command === "git") return git(join(dir, "main"), ...call.args);

@@ -1,9 +1,11 @@
 import { sql } from "drizzle-orm";
+import { measured } from "../domain/set-prescription";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type BundledExercise } from "./api";
 import { migrateToLatest, openTestDatabase } from "./testing";
+import { kg, km } from "../domain/units";
 
 const exercise = (name: string, loadType: LoadType = "external"): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
@@ -52,8 +54,8 @@ const perform = (api: Api, workoutTemplateId: string | null, sets: [loadKg: numb
   for (const [loadKg, amount] of sets) {
     api.recordSetLog(first.id, {
       setType: "working",
-      amount: first.measure === "reps" ? amount : 30,
-      loadKg: first.loadType === "external" ? loadKg : null,
+      ...measured(first.measure, { amount: first.measure === "reps" ? amount : 30 }),
+      loadKg: first.loadType === "external" ? kg(loadKg) : null,
       rir: null,
     });
   }
@@ -119,7 +121,7 @@ describe("editing past Sessions", () => {
       [60, 7],
     ]);
     const [one, two] = done.exercises[0].setLogs;
-    const edited = api.updateSetLog(one.id, { setType: "failure", amount: 9, loadKg: 62.5, rir: 0 });
+    const edited = api.updateSetLog(one.id, { setType: "failure", measure: "reps", amount: 9, loadKg: kg(62.5), rir: 0 });
     expect(edited).toMatchObject({
       id: one.id,
       setType: "failure",
@@ -136,9 +138,13 @@ describe("editing past Sessions", () => {
     const { api, upper } = setup();
     const done = perform(api, upper.id);
     const [log] = done.exercises[0].setLogs;
-    expect(() => api.updateSetLog(log.id, { setType: "working", amount: 8, loadKg: null, rir: null })).toThrow(/load is required/);
-    expect(() => api.updateSetLog(log.id, { setType: "working", amount: 8, loadKg: 60, rir: 6 })).toThrow(/RIR/);
-    expect(() => api.updateSetLog("missing", { setType: "working", amount: 8, loadKg: 60, rir: null })).toThrow(/no Set Log/);
+    expect(() => api.updateSetLog(log.id, { setType: "working", measure: "reps", amount: 8, loadKg: null, rir: null })).toThrow(
+      /load is required/,
+    );
+    expect(() => api.updateSetLog(log.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: 6 })).toThrow(/RIR/);
+    expect(() => api.updateSetLog("missing", { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null })).toThrow(
+      /no Set Log/,
+    );
     expect(api.getSession(done.id)!.exercises[0].setLogs).toEqual([log]);
   });
 
@@ -175,7 +181,7 @@ describe("editing past Sessions", () => {
 
   it("leaves no Set Log of a deleted or discarded Session behind, on skipped and unfinished ones too", () => {
     const { api, upper } = setup();
-    const record = (id: string) => api.recordSetLog(id, { setType: "working", amount: 8, loadKg: 60, rir: null }).id;
+    const record = (id: string) => api.recordSetLog(id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null }).id;
     for (const remove of ["deleteSession", "discardSession"] as const) {
       const session = api.startSession({ workoutTemplateId: upper.id });
       const skipped = record(session.exercises[0].id);
@@ -204,7 +210,7 @@ describe("editing past Sessions", () => {
     ]);
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(lower.id);
     api.deleteSetLog(push.exercises[0].setLogs[0].id);
-    api.updateSetLog(push.exercises[0].setLogs[1].id, { setType: "working", amount: 5, loadKg: 70, rir: null });
+    api.updateSetLog(push.exercises[0].setLogs[1].id, { setType: "working", measure: "reps", amount: 5, loadKg: kg(70), rir: null });
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(lower.id);
     api.deleteSession(push.id);
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(upper.id);
@@ -226,7 +232,7 @@ describe("the previous Session of the same Workout Template, after editing past 
       [60, 8],
       [60, 8],
     ]);
-    api.updateSetLog(done.exercises[0].setLogs[1].id, { setType: "working", amount: 10, loadKg: 62.5, rir: 1 });
+    api.updateSetLog(done.exercises[0].setLogs[1].id, { setType: "working", measure: "reps", amount: 10, loadKg: kg(62.5), rir: 1 });
     expect(lastTime(api, next.id)).toEqual([
       [60, 8],
       [62.5, 10],
@@ -266,8 +272,8 @@ describe("the previous Session of the same Workout Template, after editing past 
     const plank = perform(api, lower.id);
     const free = perform(api, null, [[30, 12]]);
     const next = api.startSession({ workoutTemplateId: upper.id });
-    api.updateSetLog(plank.exercises[0].setLogs[0].id, { setType: "working", amount: 99, loadKg: null, rir: null });
-    api.updateSetLog(free.exercises[0].setLogs[0].id, { setType: "working", amount: 1, loadKg: 1, rir: null });
+    api.updateSetLog(plank.exercises[0].setLogs[0].id, { setType: "working", measure: "seconds", amount: 99, loadKg: null, rir: null });
+    api.updateSetLog(free.exercises[0].setLogs[0].id, { setType: "working", measure: "reps", amount: 1, loadKg: kg(1), rir: null });
     api.deleteSession(free.id);
     expect(lastTime(api, next.id)).toEqual([[60, 8]]);
   });
@@ -279,7 +285,13 @@ describe("the Progression Suggestion after editing past Sessions", () => {
     const [bench] = api.startSession({ workoutTemplateId }).exercises;
     return () => api.getProgressionSuggestion(bench.id);
   };
-  const edit = (loadKg: number, amount: number, setType: "working" | "warm-up" = "working") => ({ setType, amount, loadKg, rir: null });
+  const edit = (loadKg: number, amount: number, setType: "working" | "warm-up" = "working") => ({
+    setType,
+    measure: "reps" as const,
+    amount,
+    loadKg: kg(loadKg),
+    rir: null,
+  });
 
   it("follows an edited Set Log: its reps, its load and its Set Type", () => {
     const { api, upper } = setup();
@@ -364,7 +376,7 @@ describe("a past Session's logs", () => {
     expect(logsOf(api, perform(api, lower.id).id)).toEqual([["Plank", [["seconds", 30]]]]);
     expect(logsOf(api, perform(api, null).id)).toEqual([["Bench_Press", [["reps", 8]]]]);
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 5, loadKg: 60, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 5, loadKg: kg(60), rir: null });
     api.skipSessionExercise(session.exercises[0].id);
     api.finishSession(session.id);
     expect(logsOf(api, session.id)).toEqual([["Bench_Press", [["reps", 5]]]]);
@@ -380,7 +392,7 @@ describe("a past Session's Cardio Logs", () => {
     const library = [exercise("Bench Press"), exercise("Plank", "time"), rowing];
     return { api: createAppDataApi(db, library), upper };
   };
-  const row = { exerciseId: "Rowing", durationSeconds: 1500, distanceKm: 4.2, intensity: "moderate" } as const;
+  const row = { exerciseId: "Rowing", durationSeconds: 1500, distanceKm: km(4.2), intensity: "moderate" } as const;
   const easy = { exerciseId: "Rowing", durationSeconds: 600, distanceKm: null, intensity: "easy" } as const;
   /** A finished Session with these Cardio Logs and nothing else added. */
   const performed = (api: Api, workoutTemplateId: string | null, entries: (typeof row | typeof easy)[]) => {

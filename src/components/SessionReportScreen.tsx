@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { sessionReport, type ExerciseComparison, type ExerciseReport, type Verdict } from "../domain/session-report";
 import { measureFor } from "../domain/set-prescription";
-import { formatWeight, type WeightUnit } from "../domain/units";
+import { formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { SessionPersonalRecords } from "./SessionPersonalRecords";
@@ -14,7 +14,7 @@ import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
-const kg = (value: number, unit: WeightUnit) => `${formatWeight(value, unit)} ${unit}`;
+const kg = (value: Kg, unit: WeightUnit) => `${formatWeight(value, unit)} ${unit}`;
 
 const AMOUNT_NAME = { reps: "Reps", seconds: "Seconds", km: "km" } as const;
 export const LOAD_NAME: Partial<Record<LoadType, string>> = {

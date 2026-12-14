@@ -4,6 +4,7 @@ import { personalRecords, personalRecordsSet } from "../domain/personal-records"
 import { presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "./api";
 import { openTestDatabase } from "./testing";
+import { kg, km } from "../domain/units";
 
 const exercise = (name: string, loadType: LoadType = "external"): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
@@ -42,8 +43,15 @@ const perform = (api: AppDataApi, sets: [loadKg: number, reps: number][]) => {
   vi.setSystemTime(START + day++ * DAY);
   const session = api.startSession();
   const bench = api.addSessionExercise(session.id, "Bench_Press");
-  for (const [loadKg, amount] of sets) api.recordSetLog(bench.id, { setType: "working", amount, loadKg, rir: null });
-  api.recordSetLog(api.addSessionExercise(session.id, "Fly").id, { setType: "working", amount: 12, loadKg: 10, rir: null });
+  for (const [loadKg, amount] of sets)
+    api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount, loadKg: kg(loadKg), rir: null });
+  api.recordSetLog(api.addSessionExercise(session.id, "Fly").id, {
+    setType: "working",
+    measure: "reps",
+    amount: 12,
+    loadKg: kg(10),
+    rir: null,
+  });
   api.finishSession(session.id);
   return api.getSession(session.id)!;
 };
@@ -60,8 +68,9 @@ describe("an Exercise's history", () => {
     const unfinished = api.startSession();
     api.recordSetLog(api.addSessionExercise(unfinished.id, "Bench_Press").id, {
       setType: "working",
+      measure: "reps",
       amount: 5,
-      loadKg: 100,
+      loadKg: kg(100),
       rir: null,
     });
     expect(api.getExerciseHistory("Bench_Press")).toMatchObject([
@@ -77,7 +86,7 @@ describe("an Exercise's history", () => {
     api.finishSession(empty.id);
     const skipped = api.startSession();
     const bench = api.addSessionExercise(skipped.id, "Bench_Press");
-    api.recordSetLog(bench.id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
     api.skipSessionExercise(bench.id);
     api.finishSession(skipped.id);
     expect(api.getExerciseHistory("Bench_Press").map((p) => p.sessionId)).toEqual([skipped.id]);
@@ -103,7 +112,7 @@ describe("an Exercise's history", () => {
     expect(set(api, third.id)).toEqual([]);
 
     const [wrong] = typo.exercises[0].setLogs;
-    api.updateSetLog(wrong.id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    api.updateSetLog(wrong.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
     expect(records(api).loadKg).toBe(65);
     expect(set(api, third.id)).toContain("load");
 
@@ -131,7 +140,12 @@ describe("an Exercise's Cardio Logs", () => {
     vi.setSystemTime(START + day++ * DAY);
     const session = api.startSession();
     for (const distanceKm of distances) {
-      api.addCardioLog(session.id, { exerciseId, durationSeconds: 600, distanceKm, intensity: "moderate" });
+      api.addCardioLog(session.id, {
+        exerciseId,
+        durationSeconds: 600,
+        distanceKm: distanceKm === null ? null : km(distanceKm),
+        intensity: "moderate",
+      });
     }
     if (finish) api.finishSession(session.id);
     return session.id;
@@ -156,12 +170,13 @@ describe("an Exercise's Cardio Logs", () => {
 
   it("are read in the order of their Sessions among the distance Set Logs", () => {
     const api = withBundled();
-    const sets = (km: number) => {
+    const sets = (kilometres: number) => {
       vi.setSystemTime(START + day++ * DAY);
       const session = api.startSession();
       api.recordSetLog(api.addSessionExercise(session.id, "Rowing_Stationary").id, {
         setType: "working",
-        amount: km,
+        measure: "km",
+        amount: km(kilometres),
         loadKg: null,
         rir: null,
       });

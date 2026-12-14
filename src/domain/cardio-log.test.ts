@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { cardioLogProblems, formatDuration, INTENSITIES, type CardioLogInput } from "./cardio-log";
+import { km } from "./units";
 
 const cardioLog = (overrides: Partial<CardioLogInput> = {}): CardioLogInput => ({
   durationSeconds: 1800,
-  distanceKm: 5,
+  distanceKm: km(5),
   intensity: "moderate",
   ...overrides,
 });
@@ -27,9 +28,9 @@ describe("cardioLogProblems", () => {
 
   it("needs a distance, when given, above 0 km", () => {
     for (const distanceKm of [0, -1, Number.NaN]) {
-      expect(cardioLogProblems(cardioLog({ distanceKm }))).toEqual(["distance must be above 0 km"]);
+      expect(cardioLogProblems(cardioLog({ distanceKm: km(distanceKm) }))).toEqual(["distance must be above 0 km"]);
     }
-    expect(cardioLogProblems(cardioLog({ distanceKm: 0.1 }))).toEqual([]);
+    expect(cardioLogProblems(cardioLog({ distanceKm: km(0.1) }))).toEqual([]);
   });
 
   it("needs a known intensity", () => {
@@ -37,7 +38,7 @@ describe("cardioLogProblems", () => {
   });
 
   it("reports every problem at once", () => {
-    expect(cardioLogProblems(cardioLog({ durationSeconds: 0, distanceKm: 0, intensity: "x" as never }))).toHaveLength(3);
+    expect(cardioLogProblems(cardioLog({ durationSeconds: 0, distanceKm: km(0), intensity: "x" as never }))).toHaveLength(3);
   });
 });
 

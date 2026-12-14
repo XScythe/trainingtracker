@@ -1,10 +1,11 @@
 import type { LoadType } from "./exercise-enrichment";
 import { isHardSet } from "./progression";
 import type { SetLogInput } from "./set-log";
-import { measureFor } from "./set-prescription";
+import { measured, measureFor, type Measured } from "./set-prescription";
+import { kg, type Kg } from "./units";
 
 /** The Set Log facts a Session Report reads; a data-layer Set Log fits. */
-export type ReportSetLog = Pick<SetLogInput, "setType" | "measure" | "amount" | "loadKg">;
+export type ReportSetLog = Pick<SetLogInput, "setType" | "loadKg"> & Measured<"amount">;
 
 export interface ReportExercise {
   exerciseId: string;
@@ -36,25 +37,25 @@ export function hardSetCount(logs: readonly ReportSetLog[]): number {
  * Without a known body weight only a bodyweight set's added load counts, and an assisted set counts
  * nothing. Holds and distances are not load × reps and count nothing.
  */
-export function setVolumeKg(log: ReportSetLog, loadType: LoadType, bodyWeightKg: number | null): number {
-  if (log.measure !== "reps") return 0;
+export function setVolumeKg(log: ReportSetLog, loadType: LoadType, bodyWeightKg: Kg | null): Kg {
+  if (log.measure !== "reps") return kg(0);
   const load = log.loadKg ?? 0;
   switch (loadType) {
     case "external":
-      return load * log.amount;
+      return kg(load * log.amount);
     case "bodyweight":
-      return (bodyWeightKg === null ? load : bodyWeightKg + load) * log.amount;
+      return kg((bodyWeightKg === null ? load : bodyWeightKg + load) * log.amount);
     case "assisted":
-      return bodyWeightKg === null ? 0 : Math.max(0, bodyWeightKg - load) * log.amount;
+      return kg(bodyWeightKg === null ? 0 : Math.max(0, bodyWeightKg - load) * log.amount);
     case "time":
     case "distance":
-      return 0;
+      return kg(0);
   }
 }
 
 /** The volume of an Exercise's Hard Sets in kg; unilateral sides are separate Set Logs, so both are summed. */
-export function volumeKg(logs: readonly ReportSetLog[], loadType: LoadType, bodyWeightKg: number | null): number {
-  return hardSetsOf(logs).reduce((total, log) => total + setVolumeKg(log, loadType, bodyWeightKg), 0);
+export function volumeKg(logs: readonly ReportSetLog[], loadType: LoadType, bodyWeightKg: Kg | null): Kg {
+  return kg(hardSetsOf(logs).reduce((total, log) => total + setVolumeKg(log, loadType, bodyWeightKg), 0));
 }
 
 export type Verdict = "better" | "worse" | "same";
@@ -69,13 +70,13 @@ export interface ExerciseComparison {
    * The heaviest Hard Set's load in kg (the least assistance for an assisted Exercise). Only for the same
    * Load Type with a load: not a distance, and a hold only when either Session recorded a load for it.
    */
-  load: { kg: number; previousKg: number; verdict: Verdict } | null;
+  load: { kg: Kg; previousKg: Kg; verdict: Verdict } | null;
   /**
    * Reps, seconds or km totalled over the Hard Sets, against the previous Hard Sets of the same Load Type. When there are none,
    * against those of every Load Type counting the same measure, unless another row of this Exercise counts it too: a previous
    * set is never counted in two rows.
    */
-  amount: { total: number; previous: number; verdict: Verdict } | null;
+  amount: (Measured<"total" | "previous"> & { verdict: Verdict }) | null;
 }
 
 /** One row of the report: an Exercise with its occurrences in the Session together, split only by Load Type. */
@@ -84,7 +85,7 @@ export interface ExerciseReport {
   exerciseName: string | null;
   loadType: LoadType;
   hardSets: number;
-  volumeKg: number;
+  volumeKg: Kg;
   /** Null when there is no previous Session, it had no Hard Set of this Exercise, or it measured nothing comparable. */
   comparison: ExerciseComparison | null;
 }
@@ -97,7 +98,7 @@ export interface SessionReport {
   /** Milliseconds from start to end; null while unfinished. */
   durationMs: number | null;
   hardSets: number;
-  volumeKg: number;
+  volumeKg: Kg;
   /** False for the first Session of its Workout Template, and for a freestyle Session. */
   comparesWithPrevious: boolean;
   exercises: ExerciseReport[];
@@ -134,7 +135,7 @@ const verdict = (now: number, before: number, lowerIsBetter = false): Verdict =>
   return now > before !== lowerIsBetter ? "better" : "worse";
 };
 
-const compared = (now: number, previous: number, lowerIsBetter = false) => ({
+const compared = <T extends number>(now: T, previous: T, lowerIsBetter = false) => ({
   now,
   previous,
   verdict: verdict(now, previous, lowerIsBetter),
@@ -142,7 +143,7 @@ const compared = (now: number, previous: number, lowerIsBetter = false) => ({
 
 const loadOf = (logs: readonly ReportSetLog[], loadType: LoadType) => {
   const loads = hardSetsOf(logs).map((l) => l.loadKg ?? 0);
-  return clean(loadType === "assisted" ? Math.min(...loads) : Math.max(...loads));
+  return kg(clean(loadType === "assisted" ? Math.min(...loads) : Math.max(...loads)));
 };
 
 const amountOf = (logs: readonly ReportSetLog[]) => clean(hardSetsOf(logs).reduce((total, l) => total + l.amount, 0));
@@ -170,7 +171,10 @@ function comparisonOf(now: Occurrences, current: readonly Occurrences[], previou
   return load || amount
     ? {
         load: load && { kg: load.now, previousKg: load.previous, verdict: load.verdict },
-        amount: amount && { total: amount.now, previous: amount.previous, verdict: amount.verdict },
+        amount: amount && {
+          ...measured(measureFor(now.loadType), { total: amount.now, previous: amount.previous }),
+          verdict: amount.verdict,
+        },
       }
     : null;
 }
@@ -179,7 +183,7 @@ function comparisonOf(now: Occurrences, current: readonly Occurrences[], previou
  * `previous` is the Session before it from the same Workout Template, or null for the first.
  * `bodyWeightKg` is the body weight around the Session when known, for bodyweight and assisted volume.
  */
-export function sessionReport(session: ReportSession, previous: ReportSession | null, bodyWeightKg: number | null): SessionReport {
+export function sessionReport(session: ReportSession, previous: ReportSession | null, bodyWeightKg: Kg | null): SessionReport {
   // Stryker disable next-line ArrayDeclaration: a stray entry is a row of no Exercise
   const before = previous ? occurrencesOf(previous) : [];
   const rows = occurrencesOf(session);
@@ -194,21 +198,22 @@ export function sessionReport(session: ReportSession, previous: ReportSession | 
   return {
     durationMs: session.endedAt === null ? null : session.endedAt - session.startedAt,
     hardSets: exercises.reduce((n, e) => n + e.hardSets, 0),
-    volumeKg: exercises.reduce((n, e) => n + e.volumeKg, 0),
+    volumeKg: kg(exercises.reduce((n, e) => n + e.volumeKg, 0)),
     comparesWithPrevious: previous !== null,
     exercises,
   };
 }
 
 /** One Session's Hard Sets of an Exercise, as one side of a comparison. */
-export interface ComparedPerformance {
+export type ComparedPerformance = ComparedFigures & Measured<"amount">;
+
+/** What a side of a comparison holds beside `amount`: reps, seconds or km totalled, by the row's Load Type. */
+interface ComparedFigures {
   hardSets: number;
   /** The heaviest load in kg, or the least assistance; null where the Session Report compares no load. */
-  loadKg: number | null;
-  /** Reps, seconds or km totalled, by the row's Load Type. */
-  amount: number;
+  loadKg: Kg | null;
   /** Null where there is no load × reps to total: holds, distances, and assisted sets while body weight is unknown. */
-  volumeKg: number | null;
+  volumeKg: Kg | null;
 }
 
 /** The later Session against the earlier; a measure is null where the two have nothing of it to compare. */
@@ -230,13 +235,13 @@ export interface ComparisonRow {
   verdicts: ComparisonVerdicts | null;
 }
 
-function performanceOf(now: Occurrences, load: number | null, bodyWeightKg: number | null): ComparedPerformance {
+function performanceOf(now: Occurrences, load: Kg | null, bodyWeightKg: Kg | null): ComparedPerformance {
   const hasVolume = measureFor(now.loadType) === "reps" && !(now.loadType === "assisted" && bodyWeightKg === null);
   return {
     hardSets: hardSetCount(now.setLogs),
     loadKg: load,
-    amount: amountOf(now.setLogs),
-    volumeKg: hasVolume ? clean(volumeKg(now.setLogs, now.loadType, bodyWeightKg)) : null,
+    ...measured(measureFor(now.loadType), { amount: amountOf(now.setLogs) }),
+    volumeKg: hasVolume ? kg(clean(volumeKg(now.setLogs, now.loadType, bodyWeightKg))) : null,
   };
 }
 
@@ -248,7 +253,7 @@ function performanceOf(now: Occurrences, load: number | null, bodyWeightKg: numb
 export function compareSessions<T extends ReportSession>(
   one: T,
   other: T,
-  bodyWeightKg: number | null,
+  bodyWeightKg: Kg | null,
 ): { earlier: T; later: T; rows: ComparisonRow[] } {
   const [earlier, later] = one.startedAt <= other.startedAt ? [one, other] : [other, one];
   const keyOf = (o: Occurrences) => JSON.stringify([o.exerciseId, o.loadType]);

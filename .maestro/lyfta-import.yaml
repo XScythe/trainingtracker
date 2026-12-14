@@ -1,12 +1,15 @@
 appId: app.trainingtracker
 ---
-# Import the synthetic Lyfta export through the system file picker and see its Sessions in History.
+# Import the synthetic Lyfta export through the system file picker, map its one unknown exercise name, and see every
+# Session in History.
 # The file must be in the phone's Downloads first (CI does this; see README.md):
 #   adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/
 - runFlow: subflows/start.yaml
 - scrollUntilVisible:
     element: "Settings"
 - tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Import from Lyfta"
 - tapOn: "Import from Lyfta"
 - tapOn: "Choose Lyfta export"
 - extendedWaitUntil:
@@ -28,8 +31,28 @@ appId: app.trainingtracker
     timeout: 30000
 - assertVisible: "Imported 2"
 - assertVisible: "Skipped as duplicates 0"
-- assertVisible: "Waiting for review 1"
+- scrollUntilVisible:
+    element: "Waiting for review 1"
 - takeScreenshot: lyfta-import-summary
+- tapOn: "Review exercise names"
+- scrollUntilVisible:
+    element: "Search library Imaginary Sled Contraption"
+- takeScreenshot: lyfta-import-review
+- tapOn: "Search library Imaginary Sled Contraption"
+- tapOn:
+    id: "exercise-search"
+- inputText: "Barbell Squat"
+- hideKeyboard
+- tapOn:
+    id: "search-result"
+    index: 0
+- scrollUntilVisible:
+    element: "Barbell Squat for Imaginary Sled Contraption"
+- takeScreenshot: lyfta-import-review-chosen
+- tapOn: "Save and import"
+- extendedWaitUntil:
+    visible: "Imported 3"
+    timeout: 15000
 - scrollUntilVisible:
     element: "View history"
 - tapOn: "View history"
@@ -39,4 +62,7 @@ appId: app.trainingtracker
     timeout: 15000
 - assertVisible: "Upper Day.*"
 - assertVisible: "Legs and Cardio.*"
+# The oldest, which waited for its name to be mapped.
+- scrollUntilVisible:
+    element: "Odd Machines.*"
 - takeScreenshot: lyfta-import-history

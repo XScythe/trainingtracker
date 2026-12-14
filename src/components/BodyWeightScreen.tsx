@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { FlatList, Text, View } from "react-native";
+import { trendWeightRate, type ActiveTargets } from "../domain/goal-profile-targets";
 import { formatWeeklyChange, trendWeight, weeklyTrendChangeKg } from "../domain/trend-weight";
 import { formatWeight } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
@@ -12,7 +13,22 @@ import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { TargetSources } from "./TargetSources";
 import { WeightChart } from "./WeightChart";
+
+const signedPercent = (percent: number) => `${percent > 0 ? "+" : ""}${percent}%`;
+
+/** The Goal Profile's range for the weekly change of Trend Weight, with its sources. */
+function RateTarget({ targets }: { targets: ActiveTargets }) {
+  const { min, max, exclusive, citations, note } = targets.trendWeightChangePercentPerWeek;
+  const range = exclusive ? `between ${signedPercent(min)} and ${signedPercent(max)}` : `${signedPercent(min)} to ${signedPercent(max)}`;
+  return (
+    <View className="gap-1">
+      <Text className="font-body text-body text-text">{`${targets.goalProfile} target: ${range} per week`}</Text>
+      <TargetSources citations={citations} note={note} />
+    </View>
+  );
+}
 
 /** The Trend Weight, its weekly change, the chart of Weigh-ins and the Weigh-ins themselves, newest first. */
 export function BodyWeightScreen() {
@@ -20,7 +36,13 @@ export function BodyWeightScreen() {
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const [weighIns, setWeighIns] = useState(() => api.listWeighIns());
-  useFocusEffect(useCallback(() => setWeighIns(api.listWeighIns()), [api]));
+  const [targets, setTargets] = useState(() => api.getActiveTargets());
+  useFocusEffect(
+    useCallback(() => {
+      setWeighIns(api.listWeighIns());
+      setTargets(api.getActiveTargets());
+    }, [api]),
+  );
   const trend = trendWeight(weighIns);
   const latest = trend.at(-1);
   const weeklyChange = weeklyTrendChangeKg(trend);
@@ -32,9 +54,18 @@ export function BodyWeightScreen() {
     return (
       <Screen footer={footer}>
         <EmptyState icon="scale-bathroom" title="No Weigh-ins yet" message="Record one to start your Trend Weight." />
+        {targets && (
+          <Card>
+            <SectionHeader title="Weekly change" />
+            <RateTarget targets={targets} />
+          </Card>
+        )}
       </Screen>
     );
   }
+
+  const rate =
+    targets && weeklyChange !== null ? trendWeightRate(weeklyChange, latest.trendKg, targets.trendWeightChangePercentPerWeek) : null;
 
   const summary = (
     <View className="gap-4 pb-2">
@@ -46,7 +77,12 @@ export function BodyWeightScreen() {
         <Text testID="weekly-change" className="font-body text-body text-text">
           {weeklyChange === null ? "Shown once your Weigh-ins span 7 days." : formatWeeklyChange(weeklyChange, unit)}
         </Text>
-        {/* The Goal Profile's target rate, and how this change compares with it, go here. */}
+        {rate && (
+          <Text testID="weekly-rate" className="font-body text-body text-text">
+            {`${signedPercent(rate.percent)} of body weight per week: ${rate.standing} the target range`}
+          </Text>
+        )}
+        {targets && <RateTarget targets={targets} />}
       </Card>
       <Card>
         <WeightChart weighIns={weighIns} unit={unit} />

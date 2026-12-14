@@ -1,16 +1,19 @@
 import { Stack } from "expo-router";
-import { fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { measured } from "../src/domain/set-prescription";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import AnalyticsRoute from "../app/analytics";
 import HistoryCompareRoute from "../app/history/compare/[id]";
 import HistorySessionRoute from "../app/history/[id]";
 import HistoryRoute from "../app/history/index";
 import HomeScreen from "../app/index";
+import SettingsRoute from "../app/settings";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { textProblems } from "./support/rendered-text";
 import { placedText } from "./support/text-layout";
+import { kg } from "../src/domain/units";
 
 jest.setTimeout(60000);
 
@@ -66,7 +69,8 @@ const perform = (api: AppDataApi, workoutTemplateId: string | null, startedAt: n
   clock = startedAt;
   const session = api.startSession({ workoutTemplateId });
   const first = session.exercises[0] ?? api.addSessionExercise(session.id, "Bench_Press");
-  for (const [loadKg, amount] of sets) api.recordSetLog(first.id, { setType: "working", amount, loadKg, rir: null });
+  for (const [loadKg, amount] of sets)
+    api.recordSetLog(first.id, { setType: "working", measure: "reps", amount, loadKg: kg(loadKg), rir: null });
   if (cardioMinutes > 0) {
     api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: cardioMinutes * 60, distanceKm: null, intensity: "easy" });
   }
@@ -87,6 +91,7 @@ const openAt = async (api: AppDataApi, url = "/") => {
       _layout: Layout,
       index: HomeScreen,
       analytics: AnalyticsRoute,
+      settings: SettingsRoute,
       "history/index": HistoryRoute,
       "history/[id]": HistorySessionRoute,
       "history/compare/[id]": HistoryCompareRoute,
@@ -185,6 +190,84 @@ describe("analytics", () => {
   });
 });
 
+describe("analytics against the Goal Profile's ranges", () => {
+  const chooses = (api: AppDataApi, goal: "Hypertrophy" | "Muscular Endurance") => {
+    api.setGoalProfile(goal);
+    api.setTrainingExperience("intermediate");
+  };
+
+  it("shows each muscle's prime-mover sets against the range, beside its unchanged Hard Sets", async () => {
+    const { api, upper } = setup();
+    chooses(api, "Hypertrophy");
+    perform(api, upper.id, THIS_WEEK, [
+      [60, 8],
+      [60, 8],
+    ]);
+    await openAt(api, "/analytics");
+
+    expectTexts("muscle-hard-sets", [
+      "chestPrime-mover sets: 2 · target 10–202",
+      "tricepsPrime-mover sets: 0 · target 10–201",
+      "bicepsPrime-mover sets: 0 · target 10–200",
+      "latsPrime-mover sets: 0 · target 10–200",
+    ]);
+    // What a screen reader hears says the same as the row.
+    expect(screen.getByLabelText("triceps: 1. Prime-mover sets: 0 · target 10–20")).toBeTruthy();
+    expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets per muscle per week/)).toBeTruthy();
+    expect(screen.getByText("Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("shows each week's moderate-equivalent cardio minutes against the range, and the health guideline above it", async () => {
+    const { api, upper } = setup();
+    chooses(api, "Hypertrophy");
+    perform(api, upper.id, THIS_WEEK, [[60, 8]]);
+    clock = THIS_WEEK + 60 * MINUTE;
+    const session = api.startSession();
+    for (const intensity of ["moderate", "vigorous"] as const) {
+      api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 20 * 60, distanceKm: null, intensity });
+    }
+    api.finishSession(session.id);
+    clock = NOW;
+    await openAt(api, "/analytics");
+    await choose("Cardio");
+
+    const [thisWeek, lastWeek] = screen.getAllByTestId("week-cardio");
+    expect(thisWeek).toHaveTextContent("This weekModerate-equivalent: 60 min · target 60–150 min40min", { exact: true });
+    expect(lastWeek).toHaveTextContent("Week of 2 MarModerate-equivalent: 0 min · target 60–150 min0min", { exact: true });
+    expect(screen.getByText(/Hypertrophy target: 60–150 min of moderate cardio per week/)).toBeTruthy();
+    expect(screen.getByText("Source: Schumann 2022, Wilson 2012 (editorial)")).toBeTruthy();
+    expect(screen.getByText("Health guideline: at least 150 min a week.")).toBeTruthy();
+    expect(screen.getByText("Source: WHO 2020, Garber 2011")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("follows a change of Goal Profile and Training Experience in settings at once", async () => {
+    const { api } = setup();
+    chooses(api, "Hypertrophy");
+    await openAt(api);
+    await press("Analytics");
+    expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets/)).toBeTruthy();
+    await act(async () => testRouter.back());
+
+    await press("Settings");
+    await choose("Muscular Endurance");
+    await choose("Beginner");
+    await act(async () => testRouter.back());
+    await press("Analytics");
+    expect(screen.getByText(/Muscular Endurance target: 4–8 prime-mover sets/)).toBeTruthy();
+  });
+
+  it("shows no separate health guideline where the range already reaches it", async () => {
+    const { api } = setup();
+    chooses(api, "Muscular Endurance");
+    await openAt(api, "/analytics");
+    await choose("Cardio");
+    expect(screen.getByText(/Muscular Endurance target: 150–300 min/)).toBeTruthy();
+    expect(screen.queryByText(/Health guideline/)).toBeNull();
+  });
+});
+
 describe("comparing Sessions", () => {
   it("is reached from history and puts two Sessions of the same Workout Template side by side", async () => {
     const { api, upper } = setup();
@@ -228,7 +311,7 @@ describe("comparing Sessions", () => {
     clock = THIS_WEEK;
     const session = api.startSession({ workoutTemplateId: upper.id });
     const curl = api.addSessionExercise(session.id, "Curl");
-    api.recordSetLog(curl.id, { setType: "working", amount: 10, loadKg: 12, rir: null });
+    api.recordSetLog(curl.id, { setType: "working", measure: "reps", amount: 10, loadKg: kg(12), rir: null });
     api.finishSession(session.id);
     clock = NOW;
     await openAt(api, `/history/compare/${session.id}`);
@@ -269,7 +352,12 @@ const performEach = (api: AppDataApi, workoutTemplateId: string, startedAt: numb
   const session = api.startSession({ workoutTemplateId });
   for (const [exerciseId, loadKg, amount] of sets) {
     const performed = session.exercises.find((e) => e.exerciseId === exerciseId) ?? api.addSessionExercise(session.id, exerciseId);
-    api.recordSetLog(performed.id, { setType: "working", amount, loadKg, rir: null });
+    api.recordSetLog(performed.id, {
+      setType: "working",
+      ...measured(performed.measure, { amount }),
+      loadKg: loadKg === null ? null : kg(loadKg),
+      rir: null,
+    });
   }
   clock += 20_000;
   api.finishSession(session.id);
@@ -474,7 +562,7 @@ describe("the numbers of the analytics and comparison screens", () => {
     const { api, upper } = setup(unit);
     clock = THIS_WEEK;
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 10, loadKg: 100, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 10, loadKg: kg(100), rir: null });
     api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 20 * 60 + 30, distanceKm: null, intensity: "easy" });
     api.finishSession(session.id);
     clock = NOW;
@@ -516,7 +604,7 @@ describe("analytics on a compact screen", () => {
     clock = THIS_WEEK;
     const session = api.startSession({ workoutTemplateId: upper.id });
     for (let i = 0; i < 10; i += 1) {
-      api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 100, loadKg: 250.25, rir: null });
+      api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 100, loadKg: kg(250.25), rir: null });
     }
     api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 999 * 60 + 59, distanceKm: null, intensity: "easy" });
     api.finishSession(session.id);

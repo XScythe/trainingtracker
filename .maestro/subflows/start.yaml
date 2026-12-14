@@ -2,20 +2,27 @@
 # A ticket that adds a first-run screen updates this file only.
 appId: app.trainingtracker
 ---
-# Launch and wait for the first screen (text matches as a regex), trying again if none appears: on the emulator,
-# Android's delayed "remove task" cleanup of the previous flow can kill the new process before any app code runs.
-- retry:
-    maxRetries: 2
-    commands:
-      - launchApp:
-          clearState: true
-      - extendedWaitUntil:
-          visible: "Which units do you use\\?|Set up your first Gym Profile|Next Up"
-          timeout: 30000
+- runFlow: launch.yaml
 - runFlow:
     when:
       visible: "Which units do you use\\?"
     commands:
+      - tapOn: "Continue"
+      - extendedWaitUntil:
+          visible: "What is your Goal Profile\\?|Set up your first Gym Profile|Next Up"
+          timeout: 15000
+- runFlow:
+    when:
+      visible: "What is your Goal Profile\\?"
+    commands:
+      - takeScreenshot: onboarding-goal-profile
+      - tapOn: "Hypertrophy"
+      - tapOn: "Continue"
+      - extendedWaitUntil:
+          visible: "What is your Training Experience\\?"
+          timeout: 15000
+      - takeScreenshot: onboarding-training-experience
+      - tapOn: "Intermediate"
       - tapOn: "Continue"
       - extendedWaitUntil:
           visible: "Set up your first Gym Profile|Next Up"

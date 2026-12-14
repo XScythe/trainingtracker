@@ -1,3 +1,16 @@
+/**
+ * A stored load or body weight, in kg. Only `kg` and the conversions from the user's display unit make one, so a plain number
+ * or a number converted for display is a type error where stored kg is expected. Arithmetic on it gives a plain number again.
+ */
+export type Kg = number & { readonly __unit: "kg" };
+/** A stored distance, in km; made and guarded as `Kg` is. */
+export type Km = number & { readonly __unit: "km" };
+
+/** A number that already counts kg, such as a data file's or the result of arithmetic on stored loads; never a typed one. */
+export const kg = (value: number): Kg => value as Kg;
+/** A number that already counts km, as `kg` is for loads. */
+export const km = (value: number): Km => value as Km;
+
 export type WeightUnit = "kg" | "lb";
 
 export const WEIGHT_UNITS: readonly WeightUnit[] = ["kg", "lb"];
@@ -8,22 +21,22 @@ export function isWeightUnit(value: unknown): value is WeightUnit {
   return value === "kg" || value === "lb";
 }
 
-export function kgToDisplay(kg: number, unit: WeightUnit): number {
-  return unit === "kg" ? kg : kg * LB_PER_KG;
+export function kgToDisplay(load: Kg, unit: WeightUnit): number {
+  return unit === "kg" ? load : load * LB_PER_KG;
 }
 
-export function displayToKg(value: number, unit: WeightUnit): number {
-  return unit === "kg" ? value : value / LB_PER_KG;
+export function displayToKg(value: number, unit: WeightUnit): Kg {
+  return kg(unit === "kg" ? value : value / LB_PER_KG);
 }
 
 /** The number the user reads for stored kg: in their unit, to one decimal place. Loads are compared with this, as shown. */
-export function shownWeight(kg: number, unit: WeightUnit): number {
-  return Math.round(kgToDisplay(kg, unit) * 10) / 10;
+export function shownWeight(load: Kg, unit: WeightUnit): number {
+  return Math.round(kgToDisplay(load, unit) * 10) / 10;
 }
 
 /** Stored kg as the user reads it: in their unit, to one decimal place, without trailing zeros. */
-export function formatWeight(kg: number, unit: WeightUnit): string {
-  return String(shownWeight(kg, unit));
+export function formatWeight(load: Kg, unit: WeightUnit): string {
+  return String(shownWeight(load, unit));
 }
 
 /**
@@ -31,10 +44,16 @@ export function formatWeight(kg: number, unit: WeightUnit): string {
  * any: while the field still reads as that load is displayed, it is that load itself, since reading its one-decimal display back
  * would change it.
  */
-export function enteredLoadKg(text: string, unit: WeightUnit, filledFromKg: number | null): number | null {
+export function enteredLoadKg(text: string, unit: WeightUnit, filledFromKg: Kg | null): Kg | null {
   if (text.trim() === "") return null;
   if (filledFromKg !== null && text === formatWeight(filledFromKg, unit)) return filledFromKg;
   return displayToKg(Number(text), unit);
+}
+
+/** The number a typed field stands for, with a decimal point or comma; NaN when it is blank or not a finite number. */
+export function typedNumber(text: string): number {
+  const value = text.trim() === "" ? Number.NaN : Number(text.replace(",", "."));
+  return Number.isFinite(value) ? value : Number.NaN;
 }
 
 export type DistanceUnit = "km" | "mi";
@@ -46,24 +65,24 @@ export function distanceUnitFor(unit: WeightUnit): DistanceUnit {
   return unit === "kg" ? "km" : "mi";
 }
 
-export function kmToDisplay(km: number, unit: WeightUnit): number {
-  return unit === "kg" ? km : km / KM_PER_MILE;
+export function kmToDisplay(distance: Km, unit: WeightUnit): number {
+  return unit === "kg" ? distance : distance / KM_PER_MILE;
 }
 
-export function displayToKm(value: number, unit: WeightUnit): number {
-  return unit === "kg" ? value : value * KM_PER_MILE;
+export function displayToKm(value: number, unit: WeightUnit): Km {
+  return km(unit === "kg" ? value : value * KM_PER_MILE);
 }
 
 /**
  * Stored km as the number the user reads: in their unit, to two decimal places, without trailing zeros. A positive
  * distance that would round to 0 reads "<0.01", so it never reads as none.
  */
-export function formatDistanceAmount(km: number, unit: WeightUnit): string {
-  const rounded = Math.round(kmToDisplay(km, unit) * 100) / 100;
-  return km > 0 && rounded === 0 ? "<0.01" : String(rounded);
+export function formatDistanceAmount(distance: Km, unit: WeightUnit): string {
+  const rounded = Math.round(kmToDisplay(distance, unit) * 100) / 100;
+  return distance > 0 && rounded === 0 ? "<0.01" : String(rounded);
 }
 
 /** Stored km as the user reads it, with its unit. */
-export function formatDistance(km: number, unit: WeightUnit): string {
-  return `${formatDistanceAmount(km, unit)} ${distanceUnitFor(unit)}`;
+export function formatDistance(distance: Km, unit: WeightUnit): string {
+  return `${formatDistanceAmount(distance, unit)} ${distanceUnitFor(unit)}`;
 }

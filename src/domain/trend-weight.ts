@@ -1,22 +1,22 @@
-import { kgToDisplay, type WeightUnit } from "./units";
+import { kg, kgToDisplay, type Kg, type WeightUnit } from "./units";
 
 /** The facts of a Weigh-in that Trend Weight reads: its weight in kg and when it was recorded (epoch ms). */
 export interface WeighInInput {
-  weightKg: number;
+  weightKg: Kg;
   recordedAt: number;
 }
 
 /** The Trend Weight on one day that has a Weigh-in, beside the Weigh-in that counts for that day. */
 export interface TrendWeightPoint extends WeighInInput {
-  trendKg: number;
+  trendKg: Kg;
 }
 
 /** One Weigh-in on the way to a chart: its local day, and that day's Trend Weight if this is the Weigh-in that counts for it. */
 export interface ChartWeighIn {
   /** As `dayNumber` counts it. */
   day: number;
-  weightKg: number;
-  trendKg: number | null;
+  weightKg: Kg;
+  trendKg: Kg | null;
 }
 
 /** The days Trend Weight averages over, the day itself included. */
@@ -48,7 +48,7 @@ export function trendWeight(weighIns: readonly WeighInInput[]): TrendWeightPoint
   return days.map(([day, { recordedAt, weightKg }], i) => {
     const window = days.slice(0, i + 1).filter(([other]) => other > day - TREND_DAYS);
     const total = window.reduce((sum, [, other]) => sum + other.weightKg, 0);
-    return { recordedAt, weightKg, trendKg: total / window.length };
+    return { recordedAt, weightKg, trendKg: kg(total / window.length) };
   });
 }
 
@@ -69,20 +69,20 @@ export function trendWeightSeries(weighIns: readonly WeighInInput[]): ChartWeigh
  * How much the Trend Weight changes per week, in kg: the latest Trend Weight against the last one at least 7 days older, scaled
  * to 7 days. Null while the Weigh-ins span less than that.
  */
-export function weeklyTrendChangeKg(points: readonly TrendWeightPoint[]): number | null {
+export function weeklyTrendChangeKg(points: readonly TrendWeightPoint[]): Kg | null {
   const latest = points.at(-1);
   if (!latest) return null;
   const latestDay = dayNumber(latest.recordedAt);
   const before = points.findLast((p) => dayNumber(p.recordedAt) <= latestDay - TREND_DAYS);
   if (!before) return null;
-  return ((latest.trendKg - before.trendKg) * TREND_DAYS) / (latestDay - dayNumber(before.recordedAt));
+  return kg(((latest.trendKg - before.trendKg) * TREND_DAYS) / (latestDay - dayNumber(before.recordedAt)));
 }
 
 /**
  * The body weight on the day of `time`: that of the latest Weigh-in on or before it, in kg; null before the first. A bodyweight
  * Exercise is measured with it, so a past Session keeps the body weight of its own time.
  */
-export function bodyWeightKgOn(weighIns: readonly WeighInInput[], time: number): number | null {
+export function bodyWeightKgOn(weighIns: readonly WeighInInput[], time: number): Kg | null {
   const day = dayNumber(time);
   return byTime(weighIns).findLast((w) => dayNumber(w.recordedAt) <= day)?.weightKg ?? null;
 }
@@ -119,7 +119,7 @@ export function timeOnDate(text: string, now: number): number | null {
 }
 
 /** A weekly change of Trend Weight as the user reads it, e.g. "+0.25 kg per week": in their unit, to two decimal places. */
-export function formatWeeklyChange(kgPerWeek: number, unit: WeightUnit): string {
+export function formatWeeklyChange(kgPerWeek: Kg, unit: WeightUnit): string {
   const rounded = Math.round(kgToDisplay(kgPerWeek, unit) * 100) / 100;
   // `|| 0` so that a fall too small to show does not read "-0".
   return `${rounded > 0 ? "+" : ""}${rounded || 0} ${unit} per week`;

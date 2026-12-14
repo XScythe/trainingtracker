@@ -3,7 +3,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
-import { bundleNeeded, checkEnv, fullChecksFor, missingInstall, nameStatusPaths, queueCommand, queueLocks } from "../../scripts/check";
+import {
+  bundleNeeded,
+  checkEnv,
+  fullChecksFor,
+  missingInstall,
+  nameStatusPaths,
+  queueCommand,
+  queueLocks,
+  quickChecks,
+} from "../../scripts/check";
+import { FACTORY_TEST_ARGS } from "../../scripts/factory-tests";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -419,6 +429,24 @@ describe("a local full check runs each check as far as the changes reach it", ()
   test("a local full check leaves it to the factory runner which factory tests the branch reaches", () => {
     for (const file of ["app/index.tsx", "factory/scripts/lib.ts", "factory/workflows/trainingtracker-factory.ts", "knip.jsonc"])
       expect([file, plan([file]).factory]).toEqual([file, "bun run factory:changed"]);
+  });
+
+  // Tests that start processes took over bun's 5 s default on a loaded CI runner and failed an unrelated PR (#148).
+  test("every way a check runs factory tests gives each test more than bun's 5 s default", () => {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    const changes = [null, ["package.json"], ["factory/workflows/trainingtracker-factory.ts"], ["factory/scripts/status.test.ts"]];
+    const commands = changes.flatMap((files) => [
+      ...fullChecksFor(files, { CI: "true" }),
+      ...fullChecksFor(files, {}),
+      ...quickChecks(files ?? ["factory/factory.json"]),
+    ]);
+    const run = new Set(commands.filter((c) => c.name === "factory").map((c) => c.command.join(" ")));
+    expect([...run].sort()).toEqual(["bun run factory:changed", "bun run factory:changed --all", "bun run factory:check"]);
+    expect(pkg.scripts["factory:check"]).toStartWith("bun test --timeout 60000 factory/scripts");
+    expect(pkg.scripts["factory:changed"]).toBe("bun scripts/factory-tests.ts");
+    expect(FACTORY_TEST_ARGS).toEqual(["test", "--timeout", "60000"]);
   });
 
   test("migrations and Expo's dependency check run only when their inputs change", () => {

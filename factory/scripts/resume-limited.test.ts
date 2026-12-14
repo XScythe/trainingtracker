@@ -2,7 +2,7 @@
 // does, once the limit has reset. On 2026-12-13 five reviews paused on 2026-12-09 were still waiting. The real workflow
 // and the real resume-limited.ts and usage-limit.ts run on a synthetic T3 (limit-world.ts).
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { type FakeRun, type FakeThread, limitWorld, type LimitWorld, type T3Command, threadId } from "./limit-world";
+import { type FakeRun, type FakeThread, limitWorld, NOTICE, type LimitWorld, type T3Command, threadId } from "./limit-world";
 import { type Call, runWorkflow, script, scriptCalls, triggeredVersions, type World } from "./workflow-harness";
 
 setDefaultTimeout(120_000); // the scripts run as their own processes
@@ -307,5 +307,133 @@ describe("tt-reap v3", () => {
     expect(t3.resumed()).toEqual([]);
     await tick(Date.parse("2026-12-20T03:01:00Z"));
     expect(t3.resumed()).toEqual(["run-a"]);
+  });
+});
+
+// On 2026-12-14 Claude answered no agent from 01:24 to 02:43 UTC: #131's re-review spent both risk attempts on turns
+// that "timed out while starting up" and stayed paused until 08:40.
+describe("resume-limited, a silent stall", () => {
+  const ENDED = Date.parse("2026-12-14T01:48:39Z");
+  const ANSWERED = Date.parse("2026-12-14T02:43:51Z");
+  const SWEEP = ANSWERED + MINUTE;
+  const TIMED_OUT = "Claude timed out while starting up. Retry the turn; if it keeps failing, check Claude and the server logs.";
+  const RISK = "risk-1: the agent's turn was cut short: failed";
+  const stalled = (id: string, over: Partial<FakeThread> = {}) =>
+    t3.thread({
+      id,
+      at: ENDED,
+      title: "tt-rereview: risk-1",
+      error: TIMED_OUT,
+      messages: [{ role: "user", text: "You are the **risk agent** of the TrainingTracker factory." }],
+      ...over,
+    });
+  /** Another agent's thread, on `provider`, answered at `at`. */
+  const answer = (at: number, provider = "claudeAgent") =>
+    t3.thread({ id: "w", at, status: "completed", provider, error: null, title: "tt-review: review-1", text: "The diff reads well." });
+  const run = (id: string, over: Partial<FakeRun> = {}) => paused(id, 131, { workflow: "tt-rereview", detail: RISK, pauses: 1, ...over });
+
+  test("resumes the run once Claude has answered a turn since", () => {
+    stalled("s");
+    answer(ANSWERED);
+    t3.runs([run("s")]);
+    expect(resumedAt(SWEEP)).toEqual(["run-s"]);
+  });
+
+  test("resumes on an answer in a person's thread too", () => {
+    stalled("s");
+    t3.thread({ id: "p", at: ANSWERED, status: "completed", createdBy: "user", title: "Chat", error: null, text: "Done." });
+    t3.runs([run("s")]);
+    expect(resumedAt(SWEEP)).toEqual(["run-s"]);
+  });
+
+  const left: [string, () => FakeRun[]][] = [
+    ["while Claude has answered nothing since", () => (stalled("s"), answer(ENDED - MINUTE), [run("s")])],
+    ["while only another provider has answered since", () => (stalled("s"), answer(ANSWERED, "opencode"), [run("s")])],
+    ["that has paused three times", () => (stalled("s"), answer(ANSWERED), [run("s", { pauses: 3 })])],
+    [
+      "whose agent answered and then failed",
+      () => (stalled("s", { messages: [{ role: "assistant", text: "Reading the diff." }] }), answer(ANSWERED), [run("s")]),
+    ],
+    [
+      "whose agent T3 says a limit refused, with no notice to date",
+      () => (stalled("s", { error: "Claude API rate limit reached. Try again later." }), answer(ANSWERED), [run("s")]),
+    ],
+    ["whose stalled thread is not a factory agent's", () => (stalled("s", { createdBy: "user" }), answer(ANSWERED), [run("s")])],
+    ["whose stalled thread ran on another provider", () => (stalled("s", { provider: "opencode" }), answer(ANSWERED), [run("s")])],
+    ["of a merged pull request", () => (stalled("s"), answer(ANSWERED), t3.pullRequest(131, "MERGED"), [run("s")])],
+  ];
+  test.each(left)("leaves a run %s", (_what, runs) => {
+    t3.runs(runs());
+    expect(resumedAt(SWEEP)).toEqual([]);
+  });
+
+  // T3 stores what the CLI says in place of an answer as an assistant message too. A person's thread is not held back
+  // by the usage-limit scan, so only this rule keeps a refusal there from reading as recovery.
+  const NOTICES: [string, string][] = [
+    ["a 5-hour limit", NOTICE],
+    ["a dated weekly limit", WEEKLY],
+    ["a dated session limit", "You've hit your session limit · resets Dec 14, 7am (Europe/Berlin)"],
+    ["a limit with no reset", "You've hit your usage limit"],
+    ["a curly-apostrophe limit", "You\u2019ve hit your 5-hour limit · resets 7am (Europe/Berlin)"],
+    ["a lost-connection", "API Error: Connection lost mid-response. The response above may be incomplete."],
+    ["an overloaded-API", 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'],
+    ["a signed-out", "Not logged in · Please run /login"],
+    ["a spent-balance", "Credit balance is too low"],
+    ["an unforeseen", "Claude is taking a break."],
+  ];
+  const THREADS: [string, Partial<FakeThread>][] = [
+    ["a person's", { createdBy: "user", title: "Chat" }],
+    ["a workflow's", { title: "tt-review: review-1" }],
+  ];
+  /** A thread, other than the stalled one, that said `messages`, by default at `ANSWERED`, and then failed. */
+  const later = (over: Partial<FakeThread>, messages: NonNullable<FakeThread["messages"]>) =>
+    t3.thread({ id: "w", at: ANSWERED, error: "Claude API rate limit reached. Try again later.", messages, ...over });
+
+  test.each(NOTICES.flatMap(([what, text]) => THREADS.map(([whose, over]) => [what, whose, text, over] as const)))(
+    "leaves a run when all Claude said since is %s notice in %s thread",
+    (_what, _whose, text, over) => {
+      stalled("s");
+      later(over, [{ role: "assistant", text, byProvider: true }]);
+      t3.runs([run("s")]);
+      expect(resumedAt(SWEEP)).toEqual([]);
+    },
+  );
+
+  test("leaves a run on a person's 5-hour refusal, though the limit scan is clear", () => {
+    stalled("s");
+    t3.thread({ id: "p", at: ANSWERED, createdBy: "user", title: "Chat", text: NOTICE });
+    t3.runs([run("s")]);
+    expect(t3.record(SWEEP)).toMatchObject({ until: null, settled: true });
+    expect(resumedAt(SWEEP)).toEqual([]);
+  });
+
+  const REPLY = { role: "assistant", text: "Reading the diff.", byProvider: false } as const;
+  const REFUSAL = { role: "assistant", text: NOTICE, byProvider: true } as const;
+  const replied: [string, Partial<FakeThread>, NonNullable<FakeThread["messages"]>][] = [
+    ["after a refusal", {}, [{ ...REFUSAL, at: ANSWERED - MINUTE }, REPLY]],
+    ["before a refusal that failed the turn", {}, [REPLY, { ...REFUSAL, at: ANSWERED + 1000 }]],
+    ["in a turn that was then interrupted", { status: "interrupted", error: null }, [REPLY]],
+    ["that quotes a notice", { status: "completed", error: null }, [{ ...REPLY, text: NOTICE }]],
+  ];
+  test.each(THREADS.flatMap(([whose, over]) => replied.map(([what, how, messages]) => [what, whose, over, how, messages] as const)))(
+    "resumes on a genuine reply %s in %s thread",
+    (_what, _whose, over, how, messages) => {
+      stalled("s");
+      later({ ...over, ...how }, messages);
+      t3.runs([run("s")]);
+      expect(resumedAt(SWEEP)).toEqual(["run-s"]);
+    },
+  );
+
+  test("without T3's database it resumes nothing, and resumes once the database is back", () => {
+    stalled("s");
+    answer(ANSWERED);
+    t3.runs([run("s")]);
+    t3.loseDatabase();
+    const { out, err } = t3.resume(SWEEP);
+    expect(JSON.parse(out)).toEqual({ resumed: [] });
+    expect(err).toContain("silent-stall: cannot read");
+    t3.findDatabase();
+    expect(resumedAt(SWEEP)).toEqual(["run-s"]);
   });
 });

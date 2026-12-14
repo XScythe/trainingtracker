@@ -1,25 +1,35 @@
 import type { LoadType } from "./exercise-enrichment";
 import { GOAL_PROFILE_TARGETS, type TrainingExperience } from "./goal-profile-targets";
 import type { GoalProfile } from "./program";
+import { km, type Kg, type Km } from "./units";
 
 /** What one set of an Exercise Slot counts, following its Exercise's Load Type. Stored in seconds and km. */
 export type Measure = "reps" | "seconds" | "km";
 
 const MEASURES: readonly Measure[] = ["reps", "seconds", "km"];
 
+/** Numbers that count what `measure` says, under the names `Field`: a distance is `Km`, reps and seconds are plain numbers. */
+export type Measured<Field extends string> =
+  ({ measure: "km" } & Record<Field, Km>) | ({ measure: Exclude<Measure, "km"> } & Record<Field, number>);
+
+/**
+ * `values` as `measure` counts them, so a km one is `Km`. Only for numbers that already count the measure, as `km` is: stored
+ * ones, sums of them, and ones typed in km.
+ */
+export const measured = <Field extends string>(measure: Measure, values: Record<Field, number>) =>
+  ({ measure, ...values }) as Measured<Field>;
+
 /** The target for an Exercise Slot: number of sets, a range of reps (or seconds, or km), target RIR and rest. */
-export interface SetPrescription {
+export type SetPrescription = SetTargets & Measured<"min" | "max">;
+
+/** The parts of a Set Prescription that mean the same whatever a set counts; `min` and `max` are the range's ends. */
+interface SetTargets {
   sets: number;
-  measure: Measure;
-  /** Bottom of the range, in the measure. */
-  min: number;
-  /** Top of the range, in the measure. */
-  max: number;
-  /** Target RIR, 0-5; null when the slot sets none. */
+  /** Target RIR, from 0 to `MAX_RIR`; null when the slot sets none. */
   rir: number | null;
   restSeconds: number;
   /** Optional target load in kg (added or assisted load for bodyweight Exercises); null when the slot sets none. */
-  loadKg: number | null;
+  loadKg: Kg | null;
 }
 
 export function measureFor(loadType: LoadType): Measure {
@@ -41,7 +51,7 @@ export function measureFor(loadType: LoadType): Measure {
  */
 const NON_REP_DEFAULTS: Record<Exclude<Measure, "reps">, readonly [min: number, max: number]> = {
   seconds: [30, 60],
-  km: [1, 2],
+  km: [km(1), km(2)],
 };
 
 const DEFAULT_SETS = 3;
@@ -54,23 +64,28 @@ export function defaultSetPrescription(goal: GoalProfile, loadType: LoadType, ex
   const targets = GOAL_PROFILE_TARGETS[goal];
   const measure = measureFor(loadType);
   const [min, max] = measure === "reps" ? targets.reps.range[experience] : NON_REP_DEFAULTS[measure];
-  return { sets: DEFAULT_SETS, measure, min, max, rir: null, restSeconds: restFrom(targets.restMinutes.range[experience]), loadKg: null };
+  const range = measured(measure, { min, max });
+  return { sets: DEFAULT_SETS, ...range, rir: null, restSeconds: restFrom(targets.restMinutes.range[experience]), loadKg: null };
 }
 
+/** The highest target RIR a Set Prescription can set. */
+export const MAX_RIR = 5;
+
 const isWhole = (n: number, from: number) => Number.isInteger(n) && n >= from;
+
+/** Whether `end` can be an end of a range in the measure: a distance is above 0, reps and seconds are whole from 1. */
+export const isRangeEnd = (measure: Measure, end: number) => (measure === "km" ? end > 0 : isWhole(end, 1));
 
 /** Why a Set Prescription cannot be saved; empty when it can. */
 export function setPrescriptionProblems(p: SetPrescription): string[] {
   if (!MEASURES.includes(p.measure)) return [`unknown measure: ${p.measure}`];
   const problems: string[] = [];
   if (!isWhole(p.sets, 1)) problems.push("sets must be a whole number from 1");
-  if (p.measure === "km") {
-    if (!(p.min > 0 && p.max > 0)) problems.push("km must be above 0");
-  } else if (!isWhole(p.min, 1) || !isWhole(p.max, 1)) {
-    problems.push(`${p.measure} must be whole numbers from 1`);
+  if (!isRangeEnd(p.measure, p.min) || !isRangeEnd(p.measure, p.max)) {
+    problems.push(p.measure === "km" ? "km must be above 0" : `${p.measure} must be whole numbers from 1`);
   }
   if (p.min > p.max) problems.push(`min ${p.measure} must not exceed max ${p.measure}`);
-  if (p.rir !== null && !(isWhole(p.rir, 0) && p.rir <= 5)) problems.push("RIR must be a whole number from 0 to 5");
+  if (p.rir !== null && !(isWhole(p.rir, 0) && p.rir <= MAX_RIR)) problems.push(`RIR must be a whole number from 0 to ${MAX_RIR}`);
   if (!isWhole(p.restSeconds, 0)) problems.push("rest must be whole seconds from 0");
   if (p.loadKg !== null && !(p.loadKg >= 0)) problems.push("load must be 0 or more");
   return problems;
@@ -108,8 +123,8 @@ export function followLoadType(
 ): SetPrescription | null {
   if (writtenFor === current) return p;
   const measure = measureFor(current);
-  if (measure === measureFor(writtenFor)) return { ...p, measure, loadKg: null };
+  if (measure === measureFor(writtenFor)) return { ...p, loadKg: null };
   if (goal === null) return null;
-  const range = defaultSetPrescription(goal, current, experience);
-  return { ...p, measure, min: range.min, max: range.max, loadKg: null };
+  const { sets, rir, restSeconds } = p;
+  return { ...defaultSetPrescription(goal, current, experience), sets, rir, restSeconds, loadKg: null };
 }
