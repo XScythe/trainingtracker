@@ -1,7 +1,8 @@
-import { render, screen, within } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import RootLayout from "../app/_layout";
 import HomeScreen from "../app/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { SettingsScreen } from "../src/components/SettingsScreen";
@@ -10,7 +11,29 @@ import { openTestDatabase } from "../src/data/testing";
 import { GOAL_PROFILES } from "../src/domain/program";
 import { WEIGHT_UNITS } from "../src/domain/units";
 
-jest.mock("expo-router", () => ({ useFocusEffect: () => undefined, useRouter: () => ({ push: () => undefined }) }));
+// Past its gates the root layout shows Home, as a fresh install does.
+jest.mock("expo-router", () => ({
+  useFocusEffect: () => undefined,
+  useRouter: () => ({ push: () => undefined }),
+  DarkTheme: { colors: {} },
+  ThemeProvider: ({ children }: { children: unknown }) => children,
+  Stack: Object.assign(
+    () => {
+      const Home = jest.requireActual("../app/index").default;
+      return <Home />;
+    },
+    { Screen: () => null },
+  ),
+}));
+jest.mock("expo-font", () => ({ ...jest.requireActual("expo-font"), useFonts: () => [true, null] }));
+jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: () => Promise.resolve(), hideAsync: () => Promise.resolve() }));
+jest.mock("../global.css", () => ({}), { virtual: true });
+jest.mock("../src/notifications/rest-notification", () => ({
+  configureRestNotifications: () => Promise.resolve(),
+  cancelRestEnd: () => Promise.resolve(),
+}));
+jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => ({ success: true }) }));
+jest.mock("../src/data/client", () => ({ openAppDatabase: () => jest.requireActual("../src/data/testing").openTestDatabase() }));
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
 jest.setTimeout(60000);
 
@@ -130,6 +153,119 @@ const homeRows = async (): Promise<string[]> => {
     .getAllByRole("button")
     .map((button) => String(button.props.accessibilityLabel));
 };
+
+/** The first element a Maestro selector would match: a regex for the whole of an accessible name or a text. */
+const onScreen = (pattern: string) => {
+  const name = new RegExp(`^(?:${pattern})$`, "i");
+  return [
+    ...screen.queryAllByRole("button", { name }),
+    ...screen.queryAllByRole("radio", { name }),
+    ...screen.queryAllByLabelText(name),
+    ...screen.queryAllByText(name),
+  ][0];
+};
+
+const mustFind = (pattern: string) => {
+  const element = onScreen(pattern);
+  if (!element) throw new Error(`"${pattern}" is not on screen`);
+  return element;
+};
+
+type Command = {
+  runFlow?: string | { when: { visible: string }; commands: unknown[] };
+  extendedWaitUntil?: { visible: string };
+  scrollUntilVisible?: { element: string };
+  tapOn?: string;
+  inputText?: string;
+  takeScreenshot?: string;
+};
+
+/** A subflow by its path from any flow, e.g. `subflows/launch.yaml` or, from beside it, `launch.yaml`. */
+const isLaunch = (command: unknown): boolean => {
+  const { runFlow } = command as Command;
+  return typeof runFlow === "string" && path.basename(runFlow) === "launch.yaml";
+};
+
+/**
+ * Runs a flow's commands against the app on a fresh install until it has waited for Home's "Next Up". It knows only the
+ * commands the first-run screens have needed so far, and throws at any other.
+ */
+const passFirstRun = async (commands: unknown[]): Promise<void> => {
+  let field: ReturnType<typeof mustFind> | undefined;
+  let home = false;
+  const run = async (list: unknown[]): Promise<void> => {
+    for (const command of list) {
+      if (home) return;
+      const { runFlow, extendedWaitUntil, scrollUntilVisible, tapOn, inputText, takeScreenshot } = command as Command;
+      if (isLaunch(command)) await render(<RootLayout />);
+      else if (typeof runFlow === "object") {
+        if (onScreen(runFlow.when.visible)) await run(runFlow.commands);
+      } else if (extendedWaitUntil) {
+        mustFind(extendedWaitUntil.visible);
+        home = extendedWaitUntil.visible === "Next Up";
+      } else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
+      else if (tapOn !== undefined) {
+        field = mustFind(tapOn);
+        await fireEvent.press(field);
+      } else if (command === "eraseText" || inputText !== undefined) {
+        if (!field) throw new Error("no field to type in");
+        await fireEvent.changeText(field, inputText ?? "");
+      } else if (takeScreenshot === undefined) throw new Error(`unknown first-run command: ${JSON.stringify(command)}`);
+    }
+  };
+  await run(commands);
+  if (!home) throw new Error('the flow never waits for "Next Up"');
+};
+
+/** The commands of each flow that clears the app's data itself, and so types through the first-run screens. */
+const firstRunFlows = (): [string, unknown[]][] =>
+  readFlows().flatMap(([file, flow]): [string, unknown[]][] => {
+    const commands = (flow as unknown[])[1] as unknown[];
+    return commands.some(isLaunch) ? [[file, commands]] : [];
+  });
+
+describe("Maestro flows on a fresh install", () => {
+  it("get from each first-run screen to Home", async () => {
+    const flows = firstRunFlows();
+    expect(flows.map(([file]) => file).sort()).toEqual(["keyboard-footer.yaml", path.join("subflows", "start.yaml")]);
+    for (const [file, commands] of flows) {
+      await passFirstRun(commands).catch((error: Error) => {
+        throw new Error(`${file}: ${error.message}`);
+      });
+      await screen.unmount();
+    }
+  });
+
+  it("clear the app's data only in the launch subflow, so none reaches a first-run screen another way", () => {
+    const clearing = readFlows().filter(([, flow]) => JSON.stringify(flow).includes('"clearState"'));
+    expect(clearing.map(([file]) => file)).toEqual([path.join("subflows", "launch.yaml")]);
+  });
+
+  const units = `- tapOn: "Continue"`;
+  const goal = `- tapOn: "Hypertrophy"\n- tapOn: "Continue"`;
+  const experience = `- tapOn: "Intermediate"\n- tapOn: "Continue"`;
+  const gym = `- tapOn: "Commercial gym"\n- tapOn: "Save and continue"\n- tapOn: "Skip"`;
+  const home = `- extendedWaitUntil:\n    visible: "Next Up"`;
+  const gymWait = `- extendedWaitUntil:\n    visible: "Set up your first Gym Profile"`;
+
+  it.each([
+    ["neither new step", [units, gymWait, gym, home], '"Set up your first Gym Profile" is not on screen'],
+    ["no Training Experience step", [units, goal, gymWait, gym, home], '"Set up your first Gym Profile" is not on screen'],
+    ["no Goal Profile step", [units, experience, gym, home], '"Intermediate" is not on screen'],
+    ["Continue with no Goal Profile chosen", [units, units, experience, gym, home], '"Intermediate" is not on screen'],
+    ["Continue with no Training Experience chosen", [units, goal, units, gym, home], '"Commercial gym" is not on screen'],
+    [
+      "a guard on another screen, which skips the step",
+      [units, `- runFlow:\n    when:\n      visible: "Next Up"\n    commands:\n      - tapOn: "Hypertrophy"`, gym, home],
+      '"Commercial gym" is not on screen',
+    ],
+    ["no wait for Home", [units, goal, experience, gym], 'the flow never waits for "Next Up"'],
+    ["a command it does not know", [units, "- back"], 'unknown first-run command: "back"'],
+  ])("are caught with %s", async (_, steps, message) => {
+    const [flow] = parseYaml([`appId: a\n---\n- runFlow: subflows/launch.yaml\n${steps.join("\n")}\n`]);
+    await expect(passFirstRun((flow as unknown[])[1] as unknown[])).rejects.toThrow(message);
+  });
+});
 
 // The CI emulator is 320×640 dp, so a row of Home may be below the fold, and Maestro does not scroll to what it taps.
 describe("Maestro flows", () => {
