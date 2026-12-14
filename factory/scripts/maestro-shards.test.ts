@@ -2,15 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import {
-  flowCommandCount,
-  flowCosts,
-  flowFiles,
-  MAX_SHARDS,
-  parseTimings,
-  planShards,
-  TARGET_SECONDS,
-} from "../../scripts/ci/maestro-shards";
+import { flowCommandCount, flowCosts, flowFiles, MAX_SHARDS, parseTimings, planShards } from "../../scripts/ci/maestro-shards";
 
 const repo = path.join(import.meta.dir, "..", "..");
 const realFlows = flowFiles(path.join(repo, ".maestro"));
@@ -103,9 +95,33 @@ describe("planShards", () => {
     expect(shards.map((s) => s.seconds).reduce((a, b) => a + b)).toBe(636);
   });
 
-  test("adds shards as flows are added, about one per target's worth of seconds", () => {
-    expect(planShards(flows(2, 60))).toHaveLength(1);
-    expect(planShards(flows(9, 70))).toHaveLength(Math.ceil((9 * 70) / TARGET_SECONDS));
+  const longest = (costs: Record<string, number>) => Math.max(...planShards(costs).map((s) => s.seconds));
+
+  test("adds a shard only while it ends the run sooner", () => {
+    // What run 49249922958's flows took: 858 s, the longest 179 s. Four shards would end at 222 s, five at 182 s.
+    const costs = {
+      "personal-record": 179,
+      "session-report": 162,
+      analytics: 124,
+      session: 116,
+      "program-builder": 82,
+      "exercise-library": 51,
+      "lyfta-import": 42,
+      "bug-report": 36,
+      backup: 27,
+      "weigh-in": 24,
+      home: 15,
+    };
+    expect(planShards(costs)).toHaveLength(5);
+    expect(longest(costs)).toBe(182);
+  });
+
+  test("runs short flows together rather than on emulators of their own", () => {
+    expect(planShards(flows(2, 10))).toHaveLength(1);
+    expect(planShards(flows(3, 10))).toHaveLength(2);
+  });
+
+  test("stops at the most shards there are", () => {
     expect(planShards(flows(100, 120))).toHaveLength(MAX_SHARDS);
   });
 
@@ -197,11 +213,13 @@ function plannedMatrix(dir: string, timings: Record<string, number> = {}): Entry
   return (JSON.parse(result.stdout.toString().replace(/^matrix=/, "")) as { include: Entry[] }).include;
 }
 
-type Step = { name?: string; run?: string; with?: { name?: string; script?: string } };
-type Job = { env?: Record<string, string>; steps: Step[] };
+type Step = { name?: string; run?: string; if?: string; with?: { name?: string; script?: string } };
+type Job = { needs?: string; env?: Record<string, string>; steps: Step[] };
 
-const { build, journey } = (
-  Bun.YAML.parse(readFileSync(path.join(repo, ".github/workflows/maestro.yml"), "utf8")) as { jobs: { build: Job; journey: Job } }
+const { plan, build, journey } = (
+  Bun.YAML.parse(readFileSync(path.join(repo, ".github/workflows/maestro.yml"), "utf8")) as {
+    jobs: { plan: Job; build: Job; journey: Job };
+  }
 ).jobs;
 
 function step(found: (step: Step) => boolean, job: Job = journey): Step {
@@ -267,8 +285,8 @@ describe("the matrix", () => {
     return dir;
   };
   const expected = flows.map((f) => `.maestro/${f}`).sort();
-  // Every flow costs a shard's worth, so the flows are spread over the most shards there are.
-  const slow = Object.fromEntries(flows.map((f) => [path.parse(f).name, TARGET_SECONDS]));
+  // Long flows, so they are spread over several shards.
+  const slow = Object.fromEntries(flows.map((f) => [path.parse(f).name, 240]));
 
   test("holds every flow file exactly once under its own name, .yaml and .yml, and nothing else", () => {
     for (const timings of [{}, slow]) {
@@ -290,7 +308,7 @@ describe("the matrix", () => {
   });
 
   test("costs a .yml flow by the timing of its name", () => {
-    const planned = plannedMatrix(fixture(), { ...slow, "another-flow": 100 * TARGET_SECONDS });
+    const planned = plannedMatrix(fixture(), { ...slow, "another-flow": 100 * 240 });
     expect(planned.map((entry) => entry.flows)).toContain(".maestro/another-flow.yml");
   });
 });
@@ -305,7 +323,7 @@ describe("the plan step", () => {
       writeFileSync(path.join(dir, "timings", file), JSON.stringify(timings));
     }
     const env = { ...process.env, GITHUB_OUTPUT: path.join(dir, "output"), GITHUB_STEP_SUMMARY: path.join(dir, "summary.md") };
-    const run = step((s) => s.name === "Plan shards", build).run ?? "";
+    const run = step((s) => s.name === "Plan shards", plan).run ?? "";
     const result = Bun.spawnSync(["bash", "-e", "-c", run], { cwd: dir, env });
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     expect(readFileSync(path.join(dir, "output"), "utf8")).toStartWith("matrix=");
@@ -340,8 +358,9 @@ describe("the plan step", () => {
 describe("a shard's records", () => {
   /** Plans with `name` far slower than the rest, which gives it a shard of its own. */
   function alone(dir: string, name: string): Entry {
-    // Every flow needs a timing: an untimed one would be estimated from the slow flow's rate and be as slow.
-    const timings = Object.fromEntries(realFlows.map((f) => [path.parse(f).name, f === `${name}.yaml` ? 100 * TARGET_SECONDS : 1]));
+    // Every flow needs a timing: an untimed one would be estimated from the slow flow's rate and be as slow. The others are
+    // long enough together to be worth a second shard.
+    const timings = Object.fromEntries(realFlows.map((f) => [path.parse(f).name, f === `${name}.yaml` ? 100_000 : 1000]));
     const entry = plannedMatrix(dir, timings).find((e) => e.flows === `.maestro/${name}.yaml`);
     if (!entry) throw new Error(`${name} has no shard of its own`);
     return entry;
@@ -409,5 +428,88 @@ describe("a failed shard's download instructions", () => {
     for (const file of files.filter((f) => /\.(ya?ml|md)$/.test(f))) {
       expect(readFileSync(path.join(repo, file), "utf8"), file).not.toMatch(/maestro-screenshots(?!-)/);
     }
+  });
+});
+
+/**
+ * `gh` as the wait for the APK calls it: the artifact downloads from the FAKE_READY_AFTER-th try, and the jobs API
+ * reports the build job's conclusion, or fails like a dropped connection for "error".
+ */
+const FAKE_GH = `#!/usr/bin/env bash
+if [[ $1 == api ]]; then
+  [[ $FAKE_BUILD == error ]] && exit 1
+  echo "$FAKE_BUILD"
+  exit 0
+fi
+[[ "$1 $2 $3" == "run download 4242" ]] || exit 2
+while (($#)); do
+  [[ $1 == --dir ]] && dir=$2
+  shift
+done
+echo try >> tries
+if (($(wc -l < tries) < FAKE_READY_AFTER)); then echo partial > "$dir/app.apk"; exit 1; fi
+echo apk > "$dir/app.apk"
+`;
+
+describe("a shard waiting for the APK", () => {
+  /** The emulator step's first line, run by `sh -c`, against the fake `gh`. */
+  function waitForApk(readyAfter: number, buildConclusion: string) {
+    const dir = workspace({});
+    writeFileSync(path.join(dir, "bin", "gh"), FAKE_GH);
+    chmodSync(path.join(dir, "bin", "gh"), 0o755);
+    const script = step((s) => s.with?.script?.includes("app.apk") === true).with?.script ?? "";
+    const env = {
+      ...process.env,
+      PATH: `${dir}/bin:${process.env.PATH}`,
+      GITHUB_RUN_ID: "4242",
+      GITHUB_REPOSITORY: "owner/repo",
+      APK_POLL_SECONDS: "0",
+      FAKE_READY_AFTER: String(readyAfter),
+      FAKE_BUILD: buildConclusion,
+    };
+    const result = Bun.spawnSync(["sh", "-c", script.trim().split("\n")[0] ?? ""], { cwd: dir, env, timeout: 20_000 });
+    const apk = path.join(dir, "app.apk");
+    return { exitCode: result.exitCode, stderr: result.stderr.toString(), apk: existsSync(apk) ? readFileSync(apk, "utf8") : "" };
+  }
+
+  test("boots its emulator while the build runs", () => {
+    expect(journey.needs).toBe("plan");
+    expect(build.needs).toBeUndefined();
+  });
+
+  test("takes the APK once the build has uploaded it", () => {
+    expect(waitForApk(3, "")).toMatchObject({ exitCode: 0, apk: "apk\n" });
+  });
+
+  test("keeps waiting when the jobs API fails", () => {
+    expect(waitForApk(3, "error")).toMatchObject({ exitCode: 0, apk: "apk\n" });
+  });
+
+  test("takes an APK uploaded between its try and the build's end", () => {
+    expect(waitForApk(2, "success")).toMatchObject({ exitCode: 0, apk: "apk\n" });
+  });
+
+  test.each(["failure", "cancelled", "skipped", "success"])("gives up when the build job ended in %s without an APK", (conclusion) => {
+    const waited = waitForApk(1_000_000, conclusion);
+    expect(waited.exitCode).not.toBe(0);
+    expect(waited.stderr).toContain(conclusion);
+    expect(waited.apk).toBe("");
+  });
+});
+
+describe("the build job", () => {
+  const gradle = () => build.steps.filter((s) => s.run?.includes("gradlew assemble") || s.run?.includes("gradlew :app"));
+
+  test("starts Gradle only to build the whole APK", () => {
+    expect(gradle().length).toBeGreaterThan(0);
+    for (const s of gradle()) expect(s.if, s.name).toBe("steps.apk.outputs.cache-hit != 'true'");
+  });
+
+  test("builds a cached APK's JS without it, and checks that against Gradle's on every full build", () => {
+    const direct = step((s) => s.name === "JS bundle into the cached APK", build);
+    expect(direct.run).toContain("scripts/ci/bundle-js.sh");
+    const full = step((s) => s.name === "Full APK build", build);
+    expect(full.run).toContain("scripts/ci/bundle-js.sh");
+    expect(full.run).toContain("cmp ");
   });
 });

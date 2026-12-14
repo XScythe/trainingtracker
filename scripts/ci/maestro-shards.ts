@@ -3,13 +3,16 @@
 //   bun scripts/ci/maestro-shards.ts plan [<timings.json>...]   prints `matrix=<json>` for GITHUB_OUTPUT, a table on stderr
 //   bun scripts/ci/maestro-shards.ts timings <maestro.log>      prints the passed flows' durations as JSON
 // A flow costs what it took last time (the timings of earlier runs); a flow no run has timed yet costs its command count,
-// subflows included, at the seconds per command the timed flows average. The number of shards follows the total cost, so
-// added flows add shards rather than lengthen each one.
+// subflows included, at the seconds per command the timed flows average. Shards are added while each one ends the run
+// sooner, so added flows add shards rather than lengthen each one.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-/** Flow seconds one shard should take: an emulator job also spends about two minutes booting and installing. */
-export const TARGET_SECONDS = 240;
+/**
+ * A run ends with its longest shard, and no plan ends before its longest flow. Another emulator job is worth starting only
+ * if the plan with the most shards would end more than this much sooner without it.
+ */
+const SLACK_SECONDS = 15;
 /**
  * The most emulator jobs one run starts. The free plan runs 20 jobs at once across all workflows, and a few PRs can be
  * ready together; with all of these busy, a longer shard is still faster than waiting for a runner.
@@ -77,22 +80,30 @@ export function flowCosts(commandCounts: Record<string, number>, timings: Timing
   );
 }
 
-/**
- * Flows into shards of about equal seconds: enough shards for `TARGET_SECONDS` each, at most `MAX_SHARDS`, never more than
- * flows. Longest flow first, each to the shard with the least so far (ties to the lower shard), so the plan is the same
- * for the same costs.
- */
-export function planShards(costs: Record<string, number>): Shard[] {
-  const flows = Object.entries(costs).sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
-  const total = flows.reduce((sum, [, seconds]) => sum + seconds, 0);
-  const count = Math.max(1, Math.min(MAX_SHARDS, flows.length, Math.ceil(total / TARGET_SECONDS)));
+/** Longest flow first, each to the shard with the least so far (ties to the lower shard). */
+function fill(flows: [string, number][], count: number): Shard[] {
   const shards: Shard[] = Array.from({ length: count }, () => ({ flows: [], seconds: 0 }));
   for (const [name, seconds] of flows) {
     const lightest = shards.reduce((best, shard) => (shard.seconds < best.seconds ? shard : best));
     lightest.flows.push(name);
     lightest.seconds += seconds;
   }
-  return shards.filter((shard) => shard.flows.length > 0);
+  return shards;
+}
+
+const longest = (shards: Shard[]) => Math.max(...shards.map((shard) => shard.seconds));
+
+/**
+ * Flows into shards of about equal seconds: the fewest shards that end within `SLACK_SECONDS` of the most there can be
+ * (`MAX_SHARDS`, or one per flow). The plan is the same for the same costs.
+ */
+export function planShards(costs: Record<string, number>): Shard[] {
+  const flows = Object.entries(costs).sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
+  const most = Math.max(1, Math.min(MAX_SHARDS, flows.length));
+  const soonest = longest(fill(flows, most)) + SLACK_SECONDS;
+  let count = 1;
+  while (count < most && longest(fill(flows, count)) > soonest) count += 1;
+  return fill(flows, count).filter((shard) => shard.flows.length > 0);
 }
 
 /**
