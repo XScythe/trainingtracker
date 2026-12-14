@@ -12,6 +12,7 @@ import {
   nameStatusPaths,
   queueCommand,
   queueLocks,
+  quickChecks,
 } from "../../scripts/check";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
@@ -492,9 +493,32 @@ describe("a local full check runs each check as far as the changes reach it", ()
   });
 
   test("a factory script runs the factory tests it reaches; the workflow, config or anything unknown runs them all", () => {
-    expect(plan(["factory/scripts/check-workflows.ts"]).factory).toStartWith("bun test factory/scripts/");
+    expect(plan(["factory/scripts/check-workflows.ts"]).factory).toStartWith("bun test --timeout 60000 factory/scripts/");
     for (const file of ["factory/workflows/trainingtracker-factory.ts", "factory/repo-guards.json", "package.json", "src/data/schema.ts"])
       expect([file, plan([file]).factory]).toEqual([file, "bun run factory:check"]);
+  });
+
+  // Tests that start processes took over bun's 5 s default on a loaded CI runner and failed an unrelated PR (#148).
+  test("every way a check runs factory tests gives each test more than bun's 5 s default", () => {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    const changes = [
+      null,
+      ["package.json"],
+      ["factory/workflows/trainingtracker-factory.ts"],
+      ["factory/scripts/check-workflows.ts"],
+      ["factory/scripts/status.test.ts"],
+    ];
+    const commands = changes.flatMap((files) => [
+      ...fullChecksFor(files, { CI: "true" }),
+      ...fullChecksFor(files, {}),
+      ...quickChecks(files ?? ["factory/factory.json"]),
+    ]);
+    const run = commands.filter((c) => c.name === "factory").map((c) => c.command.join(" "));
+    expect(run.filter((c) => c !== "bun run factory:check").length).toBeGreaterThan(0);
+    for (const command of run.map((c) => (c === "bun run factory:check" ? (pkg.scripts["factory:check"] ?? "") : c)))
+      expect(command).toStartWith("bun test --timeout 60000 factory/scripts");
   });
 
   test("migrations and Expo's dependency check run only when their inputs change", () => {

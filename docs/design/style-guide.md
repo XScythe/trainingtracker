@@ -1,6 +1,6 @@
 # Style guide
 
-The look of TrainingTracker: dark, bold, athletic. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors and react-native controls a primitive replaces.
+How TrainingTracker is built: dark, compact, quiet. What to build, how dense and what to leave out is `DESIGN.md`; where this guide still describes larger controls than `DESIGN.md` asks for, `DESIGN.md` is the target and the restyle that closes the gap updates this guide. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors and react-native controls a primitive replaces.
 
 ## Theme
 
