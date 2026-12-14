@@ -29,8 +29,9 @@ function runs<T extends SupersetMember>(slots: readonly T[]): [T, ...T[]][] {
 export function slotBlocks<T extends SupersetMember>(slots: readonly T[]): SlotBlock<T>[] {
   return runs(slots).map((run) => {
     const [first] = run;
-    // Stryker disable next-line ConditionalExpression: slots run together only when they share a Superset id
-    return run.length > 1 && first.supersetId !== null
+    return run.length > 1 &&
+      // Stryker disable next-line ConditionalExpression: slots run together only when they share a Superset id
+      first.supersetId !== null
       ? { kind: "superset", supersetId: first.supersetId, slots: run }
       : { kind: "slot", slot: first };
   });
@@ -78,8 +79,12 @@ export function supersetGroupProblem(slots: readonly SupersetMember[], slotIds: 
   if (positions.length !== selected.size) return "Every Exercise Slot of a Superset must be in the Workout Template.";
   const [first] = positions;
   const last = positions.at(-1);
-  // Stryker disable next-line ConditionalExpression,LogicalOperator: two or more slots were found, so both exist
-  if (first === undefined || last === undefined || last - first !== positions.length - 1) {
+  if (
+    first === undefined ||
+    // Stryker disable next-line ConditionalExpression: two or more slots were found, so a last one exists
+    last === undefined ||
+    last - first !== positions.length - 1
+  ) {
     return "A Superset's Exercise Slots must be next to each other.";
   }
   return null;
@@ -120,7 +125,6 @@ export function moveWithinSuperset(slots: readonly SupersetMember[], slotId: str
   const index = block.slots.findIndex((s) => s.id === slotId);
   const slot = block.slots[index];
   const neighbour = block.slots[index + by];
-  // Stryker disable next-line ConditionalExpression: the block was found by this slot
   if (slot === undefined || neighbour === undefined) return null;
   block.slots[index] = neighbour;
   block.slots[index + by] = slot;

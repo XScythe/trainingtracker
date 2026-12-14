@@ -58,13 +58,10 @@ interface Stack {
 
 /** Fewer plates; on a tie the heavier plates first, which is the larger count of the first size where the stacks differ. */
 function better(a: Stack, b: Stack): boolean {
-  // Stryker disable next-line EqualityOperator: the counts differ here, so <= is <
   if (a.plates !== b.plates) return a.plates < b.plates;
-  // Stryker disable next-line EqualityOperator: one step past the end compares 0 with 0
   for (let i = 0; i < a.counts.length; i++) {
     const mine = a.counts[i] ?? 0;
     const other = b.counts[i] ?? 0;
-    // Stryker disable next-line EqualityOperator: the two differ here, so >= is >
     if (mine !== other) return mine > other;
   }
   // Stryker disable next-line BooleanLiteral: not reached, as two stacks always differ in a count
@@ -74,7 +71,6 @@ function better(a: Stack, b: Stack): boolean {
 /** The plate sizes owned, heaviest first, a size listed twice counted once with its pairs added. */
 function sizesOwned(plates: GymProfileSettings["plates"]): { weightKg: number; pairs: number }[] {
   const sizes: { weightKg: number; pairs: number }[] = [];
-  // Stryker disable next-line EqualityOperator: a size with no pairs or no weight is never part of a stack of fewest plates
   for (const { weightKg, pairs } of plates.filter((p) => p.pairs > 0 && p.weightKg > 0).sort((a, b) => b.weightKg - a.weightKg)) {
     const same = sizes.find((s) => Math.abs(s.weightKg - weightKg) <= SAME_LOAD_KG);
     if (same) same.pairs += pairs;
@@ -118,8 +114,11 @@ function enumerateLoads({ barbellKg, plates }: Pick<GymProfileSettings, "barbell
     totalKg: barbellKg + 2 * stack.perSideKg,
     perSide: stack.counts.flatMap((count, i) => {
       const size = sizes[i];
-      // Stryker disable next-line ConditionalExpression: every count has its size
-      return count > 0 && size !== undefined ? [{ weightKg: size.weightKg, count }] : [];
+      return count > 0 &&
+        // Stryker disable next-line ConditionalExpression: every count has its size
+        size !== undefined
+        ? [{ weightKg: size.weightKg, count }]
+        : [];
     }),
   }));
 }
@@ -129,7 +128,6 @@ let lastInventory: { key: string; loads: PlateLoad[] } | null = null;
 
 function loadsFor(profile: Pick<GymProfileSettings, "barbellKg" | "plates">): PlateLoad[] {
   const key = JSON.stringify([profile.barbellKg, profile.plates.map((p) => [p.weightKg, p.pairs])]);
-  // Stryker disable next-line ConditionalExpression: the cache only saves time
   if (lastInventory?.key !== key) lastInventory = { key, loads: enumerateLoads(profile) };
   return lastInventory.loads;
 }
@@ -160,9 +158,7 @@ export function plateCalculator(
     );
     return { kind: "exact", load: nearest };
   }
-  // Stryker disable next-line EqualityOperator,ArithmeticOperator: a load equal to the target, or reading as it, has returned above
   const below = loads.findLast((l) => l.totalKg < targetKg && (typedTicks === null || tickOf(l) < typedTicks - TICK_SLACK));
-  // Stryker disable next-line EqualityOperator,ArithmeticOperator: a load equal to the target, or reading as it, has returned above
   const above = loads.find((l) => l.totalKg > targetKg && (typedTicks === null || tickOf(l) > typedTicks + TICK_SLACK));
   return { kind: "unloadable", below: below ?? null, above: above ?? null };
 }

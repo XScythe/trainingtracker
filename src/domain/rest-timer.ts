@@ -30,7 +30,6 @@ export function skipRest(_timer: RestTimer): RestTimer {
 
 /** A running rest whose end has come is done, with the moment it ended. */
 export function settleRest(timer: RestTimer, now: number): RestTimer {
-  // Stryker disable next-line ConditionalExpression: settling an idle or done timer gives an equal one
   return timer.status === "running" && now >= timer.endsAt ? { status: "done", endsAt: timer.endsAt } : timer;
 }
 

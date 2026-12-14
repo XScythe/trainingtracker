@@ -43,10 +43,8 @@ export function setVolumeKg(log: ReportSetLog, loadType: LoadType, bodyWeightKg:
     case "external":
       return load * log.amount;
     case "bodyweight":
-      // Stryker disable next-line ConditionalExpression: null + load is load
       return (bodyWeightKg === null ? load : bodyWeightKg + load) * log.amount;
     case "assisted":
-      // Stryker disable next-line ConditionalExpression: null - load is never above 0
       return bodyWeightKg === null ? 0 : Math.max(0, bodyWeightKg - load) * log.amount;
     case "time":
     case "distance":
@@ -133,7 +131,6 @@ const clean = (value: number) => Number(value.toPrecision(12));
 
 const verdict = (now: number, before: number, lowerIsBetter = false): Verdict => {
   if (now === before) return "same";
-  // Stryker disable next-line EqualityOperator: equal values have returned above, so >= is >
   return now > before !== lowerIsBetter ? "better" : "worse";
 };
 
@@ -263,8 +260,15 @@ export function compareSessions<T extends ReportSession>(
     const now = after.get(key);
     const { exerciseId, exerciseName, loadType } = (now ?? then)!;
     // The Session Report's rules, given only this Load Type's rows.
-    // Stryker disable next-line ArrayDeclaration: with a previous row of this Load Type, the current rows are not read
-    const both = then && now ? comparisonOf(now, [now], [then]) : null;
+    const both =
+      then && now
+        ? comparisonOf(
+            now,
+            // Stryker disable next-line ArrayDeclaration: with a previous row of this Load Type, the current rows are not read
+            [now],
+            [then],
+          )
+        : null;
     const loadShown = hasLoadToCompare(loadType, then?.setLogs ?? [], now?.setLogs ?? []);
     const side = (o: Occurrences | undefined) =>
       o ? performanceOf(o, loadShown ? loadOf(o.setLogs, loadType) : null, bodyWeightKg) : null;
@@ -279,12 +283,16 @@ export function compareSessions<T extends ReportSession>(
         a && b
           ? {
               hardSets: verdict(b.hardSets, a.hardSets),
-              // Stryker disable next-line OptionalChaining: two sides always compare, and verdicts exist only for two sides
               load: both?.load?.verdict ?? null,
               // Stryker disable next-line OptionalChaining: two sides always compare their amounts
               amount: both?.amount?.verdict ?? null,
-              // Stryker disable next-line ConditionalExpression,LogicalOperator: volume is unknown on both sides or on neither
-              volumeKg: a.volumeKg === null || b.volumeKg === null ? null : verdict(b.volumeKg, a.volumeKg),
+              volumeKg:
+                // Stryker disable next-line LogicalOperator: volume is unknown on both sides or on neither
+                a.volumeKg === null ||
+                // Stryker disable next-line ConditionalExpression: an unknown later volume means an unknown earlier one
+                b.volumeKg === null
+                  ? null
+                  : verdict(b.volumeKg, a.volumeKg),
             }
           : null,
     };
