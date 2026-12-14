@@ -35,9 +35,10 @@ describe("the guards a run needs", () => {
   const names = (quick: boolean, staged: string[] | null) => guardsFor(quick, staged).map((g) => g.name);
   const all = ["repo-guards", "raw-palette", "ui-primitives", "glossary-words", "gitleaks", "actionlint", "zizmor"];
 
-  test("a full run, or a quick one that cannot list the staged files, runs every guard", () => {
+  test("a full run, or a quick one that cannot list the staged files or has none staged, runs every guard", () => {
     expect(names(false, ["docs/x.md"])).toEqual(all);
     expect(names(true, null)).toEqual(all);
+    expect(names(true, [])).toEqual(all);
   });
 
   test("a quick run skips the scans that read none of the staged files, never the secret and repo guards", () => {

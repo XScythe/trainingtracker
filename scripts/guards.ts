@@ -48,11 +48,12 @@ const ALWAYS = /^(package\.json|bun\.lock|scripts\/guards\.ts)$/;
 /**
  * The guards a run needs. A full run (`bun run guards`, the full check, CI) runs them all. A quick run (the pre-commit
  * hook) skips each guard that reads none of the staged files: the repo-wide scans cannot change their answer on a
- * commit that touches nothing they read. Unknown staged files run them all.
+ * commit that touches nothing they read. Unknown staged files, or none (a quick run outside a commit), run them all.
  */
 export const guardsFor = (quick: boolean, staged: string[] | null): Guard[] =>
   guardCommands(quick).filter(
-    (g) => !quick || staged === null || !g.reads || staged.some((f) => ALWAYS.test(f) || (g.reads as RegExp).test(f)),
+    (g) =>
+      !quick || staged === null || staged.length === 0 || !g.reads || staged.some((f) => ALWAYS.test(f) || (g.reads as RegExp).test(f)),
   );
 
 const stagedFiles = (): string[] | null => {
