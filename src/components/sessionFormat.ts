@@ -1,6 +1,11 @@
-import type { CardioLog } from "../data/sessions";
+import type { CardioLog, SessionExercise } from "../data/sessions";
 import { formatDuration as formatCardioDuration } from "../domain/cardio-log";
 import { formatDistance, type WeightUnit } from "../domain/units";
+
+/** The name a Session Exercise is shown under; its id once the Exercise is gone. */
+export function exerciseNameOf(exercise: SessionExercise): string {
+  return exercise.exerciseName ?? exercise.exerciseId;
+}
 
 /** Milliseconds as "52 min", or "1 h 05 min" from an hour on. */
 export function formatDuration(ms: number): string {

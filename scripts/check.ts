@@ -135,12 +135,15 @@ const affectedVitest: Check = {
 const FACTORY_NEVER_READS = /^(app|tests|assets|docs|\.maestro)\/|^src\/(?!data\/schema\.ts$)|\.md$/;
 const SCRIPT = /^(factory\/scripts|scripts)\/[^/]+\.ts$/;
 
+// The factory tests start processes, which a loaded host makes slower than bun's 5 s default; `factory:check` passes the same.
+const FACTORY_TEST = ["bun", "test", "--timeout", "60000"];
+
 /** The factory check a local full check runs: all of it, the tests the changed scripts reach, or none. */
 const factoryCheck = (files: string[]): Check | null => {
   const reached = factoryTests(files);
   if (reached === "all" || !files.every((f) => FACTORY_NEVER_READS.test(f) || SCRIPT.test(f)))
     return { name: "factory", command: ["bun", "run", "factory:check"] };
-  return reached.length > 0 ? { name: "factory", command: ["bun", "test", ...reached] } : null;
+  return reached.length > 0 ? { name: "factory", command: [...FACTORY_TEST, ...reached] } : null;
 };
 
 // The inputs of the checks that look at one corner of the repo: a local full check whose changes miss them skips them.
@@ -194,7 +197,7 @@ export const quickChecks = (files: string[]): Check[] => {
     checks.push({ name: "knip", command: ["bun", "run", "knip"] });
   const factory = factoryTests(files);
   if (factory === "all") checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
-  else if (factory.length > 0) checks.push({ name: "factory", command: ["bun", "test", ...factory] });
+  else if (factory.length > 0) checks.push({ name: "factory", command: [...FACTORY_TEST, ...factory] });
   return checks;
 };
 

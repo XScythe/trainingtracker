@@ -1,6 +1,6 @@
 # Style guide
 
-The look of TrainingTracker: dark, bold, athletic. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors and react-native controls a primitive replaces.
+How TrainingTracker is built: dark, compact, quiet. What to build, how dense and what to leave out is `DESIGN.md`; where this guide still describes larger controls than `DESIGN.md` asks for, `DESIGN.md` is the target and the restyle that closes the gap updates this guide. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors and react-native controls a primitive replaces.
 
 ## Theme
 
@@ -168,11 +168,14 @@ A number with − and + steppers, for load, reps and other bounded values. `valu
 
 ### ListRow
 
-One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat".
+One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `text`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises.
 
 ```tsx
 // Do
 <ListRow icon="dumbbell" title="Back Squat" subtitle="Barbell · Quadriceps" onPress={open} />
+
+// Do: one of several to choose between.
+<ListRow title="Hammer Curls" subtitle="99% match · Biceps" selected={chosen === id} onPress={() => choose(id)} />
 
 // Don't: a small "Open" link inside a row that does nothing itself.
 <ListRow title="Back Squat" trailing={<Button label="Open" onPress={open} />} />
