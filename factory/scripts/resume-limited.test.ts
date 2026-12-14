@@ -309,3 +309,73 @@ describe("tt-reap v3", () => {
     expect(t3.resumed()).toEqual(["run-a"]);
   });
 });
+
+// On 2026-12-14 Claude answered no agent from 01:24 to 02:43 UTC: #131's re-review spent both risk attempts on turns
+// that "timed out while starting up" and stayed paused until 08:40.
+describe("resume-limited, a silent stall", () => {
+  const ENDED = Date.parse("2026-12-14T01:48:39Z");
+  const ANSWERED = Date.parse("2026-12-14T02:43:51Z");
+  const SWEEP = ANSWERED + MINUTE;
+  const TIMED_OUT = "Claude timed out while starting up. Retry the turn; if it keeps failing, check Claude and the server logs.";
+  const RISK = "risk-1: the agent's turn was cut short: failed";
+  const stalled = (id: string, over: Partial<FakeThread> = {}) =>
+    t3.thread({
+      id,
+      at: ENDED,
+      title: "tt-rereview: risk-1",
+      error: TIMED_OUT,
+      messages: [{ role: "user", text: "You are the **risk agent** of the TrainingTracker factory." }],
+      ...over,
+    });
+  /** Another agent's thread, on `provider`, answered at `at`. */
+  const answer = (at: number, provider = "claudeAgent") =>
+    t3.thread({ id: "w", at, status: "completed", provider, error: null, title: "tt-review: review-1", text: "The diff reads well." });
+  const run = (id: string, over: Partial<FakeRun> = {}) => paused(id, 131, { workflow: "tt-rereview", detail: RISK, pauses: 1, ...over });
+
+  test("resumes the run once Claude has answered a turn since", () => {
+    stalled("s");
+    answer(ANSWERED);
+    t3.runs([run("s")]);
+    expect(resumedAt(SWEEP)).toEqual(["run-s"]);
+  });
+
+  test("resumes on an answer in a person's thread too", () => {
+    stalled("s");
+    t3.thread({ id: "p", at: ANSWERED, status: "completed", createdBy: "user", title: "Chat", error: null, text: "Done." });
+    t3.runs([run("s")]);
+    expect(resumedAt(SWEEP)).toEqual(["run-s"]);
+  });
+
+  const left: [string, () => FakeRun[]][] = [
+    ["while Claude has answered nothing since", () => (stalled("s"), answer(ENDED - MINUTE), [run("s")])],
+    ["while only another provider has answered since", () => (stalled("s"), answer(ANSWERED, "opencode"), [run("s")])],
+    ["that has paused three times", () => (stalled("s"), answer(ANSWERED), [run("s", { pauses: 3 })])],
+    [
+      "whose agent answered and then failed",
+      () => (stalled("s", { messages: [{ role: "assistant", text: "Reading the diff." }] }), answer(ANSWERED), [run("s")]),
+    ],
+    [
+      "whose agent T3 says a limit refused, with no notice to date",
+      () => (stalled("s", { error: "Claude API rate limit reached. Try again later." }), answer(ANSWERED), [run("s")]),
+    ],
+    ["whose stalled thread is not a factory agent's", () => (stalled("s", { createdBy: "user" }), answer(ANSWERED), [run("s")])],
+    ["whose stalled thread ran on another provider", () => (stalled("s", { provider: "opencode" }), answer(ANSWERED), [run("s")])],
+    ["of a merged pull request", () => (stalled("s"), answer(ANSWERED), t3.pullRequest(131, "MERGED"), [run("s")])],
+  ];
+  test.each(left)("leaves a run %s", (_what, runs) => {
+    t3.runs(runs());
+    expect(resumedAt(SWEEP)).toEqual([]);
+  });
+
+  test("without T3's database it resumes nothing, and resumes once the database is back", () => {
+    stalled("s");
+    answer(ANSWERED);
+    t3.runs([run("s")]);
+    t3.loseDatabase();
+    const { out, err } = t3.resume(SWEEP);
+    expect(JSON.parse(out)).toEqual({ resumed: [] });
+    expect(err).toContain("silent-stall: cannot read");
+    t3.findDatabase();
+    expect(resumedAt(SWEEP)).toEqual(["run-s"]);
+  });
+});

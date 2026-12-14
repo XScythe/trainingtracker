@@ -1,5 +1,6 @@
 // A synthetic T3 for tests of the factory's sweeps: a `t3` on PATH that lists and shows threads and workflow runs and
-// keeps the workflow store, and a state database holding each message's stored time (the columns usage-limit.ts reads).
+// keeps the workflow store, and a state database holding each message's stored time and each run's provider (the columns
+// usage-limit.ts and silent-stall.ts read).
 // The real usage-limit.ts, live-implementers.ts and resume-limited.ts run against it, each as its own process, at
 // whatever clock the test gives it. A `gh` on PATH answers a pull request's state. No thread has a worktree, so a census here never signals a process.
 import { Database } from "bun:sqlite";
@@ -43,6 +44,8 @@ export type FakeRun = {
   show?: string;
   /** Why the run stands where it does, as `workflow list` prints it. */
   detail?: string;
+  /** How many times the run has paused. */
+  pauses?: number;
   subject?: { url: string };
 };
 /** The `t3` commands a test can break. */
@@ -100,6 +103,7 @@ echo "$(cat "$d/pr-$n" 2>/dev/null || echo OPEN) $n"
   db.exec(
     "create table orchestration_v2_projection_messages (message_id text primary key, thread_id text, run_id text, role text, created_at text, payload_json text)",
   );
+  db.exec("create table orchestration_v2_projection_runs (run_id text primary key, thread_id text, provider text)");
   const rows: Record<string, unknown>[] = [];
   let messages = 0;
   const env = (now: number) => ({
@@ -138,6 +142,14 @@ echo "$(cat "$d/pr-$n" 2>/dev/null || echo OPEN) $n"
         createdAt: new Date(thread.createdAt ?? thread.at).toISOString(),
       };
       db.query("delete from orchestration_v2_projection_messages where thread_id = ?").run(id);
+      db.query("delete from orchestration_v2_projection_runs where thread_id = ?").run(id);
+      for (let ordinal = 1; ordinal <= latest; ordinal++) {
+        db.query("insert into orchestration_v2_projection_runs values (?, ?, ?)").run(
+          runId(thread.id, ordinal),
+          id,
+          row.providerInstanceId,
+        );
+      }
       for (const message of said) {
         db.query("insert into orchestration_v2_projection_messages values (?, ?, ?, ?, ?, ?)").run(
           `m${String(++messages).padStart(6, "0")}`,

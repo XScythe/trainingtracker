@@ -31,7 +31,7 @@ const FALLBACK_MS = 60 * 60 * 1000;
 /** The notice names a minute: one written during that minute means that reset, not tomorrow's. */
 const MINUTE_MS = 60 * 1000;
 /** T3's state database; `T3CODE_HOME` moves it, as it does for the `t3` CLI. */
-const STATE_DB = join(process.env.T3CODE_HOME ?? join(homedir(), ".t3"), "userdata", "statev2.sqlite");
+export const STATE_DB = join(process.env.T3CODE_HOME ?? join(homedir(), ".t3"), "userdata", "statev2.sqlite");
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 /**
@@ -105,7 +105,7 @@ export function limitResetsAt(text: string, observedAt: number): number | null {
 }
 
 /** The fields of a `t3 thread list --json` row, and of the `thread` in `t3 thread show --json`, this reads. */
-type ThreadFields = {
+export type ThreadFields = {
   threadId: string;
   title: string;
   status: string;
@@ -121,11 +121,11 @@ export type ThreadDetail = {
   messages?: { role: string; runId?: string | null; text?: string }[];
 };
 /** The only provider a Claude usage limit can end a thread of. */
-const PROVIDER = "claudeAgent";
-const RATE_LIMIT_ERROR = /\b(rate|usage) limit\b/i;
+export const PROVIDER = "claudeAgent";
+export const RATE_LIMIT_ERROR = /\b(rate|usage) limit\b/i;
 
 /** A factory agent thread: T3 made it for a `tt-` workflow's agent; a person's thread never matches. */
-const isFactoryThread = (thread: ThreadFields) =>
+export const isFactoryThread = (thread: ThreadFields) =>
   thread.createdBy === "system" && thread.threadId.startsWith("workflow:") && thread.title.startsWith("tt-");
 
 /**
