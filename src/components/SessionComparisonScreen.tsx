@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { comparableSessions, compareSessions, type ComparedPerformance, type ComparisonRow, type Verdict } from "../domain/session-report";
 import { measureFor } from "../domain/set-prescription";
-import { distanceUnitFor, formatDistanceAmount, formatWeight, type WeightUnit } from "../domain/units";
+import { distanceUnitFor, formatDistanceAmount, formatWeight, km, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { sessionNames } from "./sessionFormat";
@@ -39,16 +39,16 @@ const spoken = ({ value, unit }: Shown) => (unit ? `${value} ${unit}` : value);
 function measuredLines(row: ComparisonRow, unit: WeightUnit): Measured[] {
   const measure = measureFor(row.loadType);
   const count = (value: number): Shown => ({ value: String(value) });
-  const weight = (kg: number): Shown => ({ value: formatWeight(kg, unit), unit });
-  const distance = (km: number): Shown => ({ value: formatDistanceAmount(km, unit), unit: distanceUnitFor(unit) });
-  const line = (
+  const weight = (kg: Kg): Shown => ({ value: formatWeight(kg, unit), unit });
+  const distance = (amount: number): Shown => ({ value: formatDistanceAmount(km(amount), unit), unit: distanceUnitFor(unit) });
+  const line = <T extends number>(
     label: string,
-    value: (p: ComparedPerformance) => number | null,
-    show: (value: number) => Shown,
+    value: (p: ComparedPerformance) => T | null,
+    show: (value: T) => Shown,
     verdict: Verdict | null,
   ): Measured[] => {
     const read = (p: ComparedPerformance | null) => (p ? value(p) : null);
-    const showSide = (side: number | null): Shown => (side === null ? { value: NONE } : show(side));
+    const showSide = (side: T | null): Shown => (side === null ? { value: NONE } : show(side));
     const [a, b] = [read(row.earlier), read(row.later)];
     if (a === null && b === null) return [];
     const [earlier, later] = [showSide(a), showSide(b)];

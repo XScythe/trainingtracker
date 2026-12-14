@@ -3,6 +3,7 @@
  * date and duration. Weights are in kg and distances in km.
  */
 import type { SetType } from "./set-log";
+import { kg, km, type Kg, type Km } from "./units";
 import { readFirstSheet, type Cell } from "./xlsx";
 
 const COLUMNS = ["Title", "Date", "Duration", "Exercise", "Superset id", "Weight", "Reps", "Distance", "Time", "Set Type"] as const;
@@ -14,10 +15,10 @@ export interface LyftaRow {
   exerciseName: string;
   /** Rows of a Session sharing it are one Superset; null for none. */
   supersetId: string | null;
-  weightKg: number | null;
+  weightKg: Kg | null;
   /** A whole number from 1. */
   reps: number | null;
-  distanceKm: number | null;
+  distanceKm: Km | null;
   /** The "Time" column, read as minutes:seconds. */
   seconds: number | null;
   setType: SetType;
@@ -92,14 +93,15 @@ function secondsOfTime(fractionOfDay: number | null): number | null {
 
 function rowOf(cell: (column: Column) => Cell): LyftaRow {
   const reps = numberOf(cell("Reps"));
-  const weightKg = numberOf(cell("Weight"));
+  const weight = numberOf(cell("Weight"));
+  const distance = positive(numberOf(cell("Distance")));
   const setType = textOf(cell("Set Type"));
   return {
     exerciseName: textOf(cell("Exercise")),
     supersetId: textOf(cell("Superset id")) || null,
-    weightKg: weightKg !== null && weightKg >= 0 ? weightKg : null,
+    weightKg: weight !== null && weight >= 0 ? kg(weight) : null,
     reps: reps !== null && Number.isInteger(reps) ? positive(reps) : null,
-    distanceKm: positive(numberOf(cell("Distance"))),
+    distanceKm: distance === null ? null : km(distance),
     seconds: secondsOfTime(numberOf(cell("Time"))),
     setType: "working",
     unknownSetType: setType === "NORMAL_SET" ? null : setType,

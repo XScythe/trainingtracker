@@ -2,7 +2,7 @@ import { useFont } from "@shopify/react-native-skia";
 import { Text, View } from "react-native";
 import { CartesianChart, Line, Scatter } from "victory-native";
 import { trendWeightSeries, type WeighInInput } from "../domain/trend-weight";
-import { formatWeight, type WeightUnit } from "../domain/units";
+import { formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import { colors } from "../theme";
 import { formatDayNumber } from "./sessionFormat";
 
@@ -14,7 +14,7 @@ const TREND_RING_RADIUS = 8;
 
 /** The domain's Trend Weight series as the chart's rows, in the user's unit. */
 function chartRows(weighIns: readonly WeighInInput[], unit: WeightUnit) {
-  const shown = (kg: number) => Number(formatWeight(kg, unit));
+  const shown = (kg: Kg) => Number(formatWeight(kg, unit));
   return trendWeightSeries(weighIns).map(({ day, weightKg, trendKg }) => ({
     day,
     weighIn: shown(weightKg),

@@ -3,7 +3,17 @@ import type { SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { SET_TYPES, SIDES, setLogProblems, type Side, type SetType } from "../domain/set-log";
 import type { Measure } from "../domain/set-prescription";
-import { displayToKm, distanceUnitFor, enteredLoadKg, formatDistance, formatWeight, kmToDisplay, type WeightUnit } from "../domain/units";
+import {
+  displayToKm,
+  distanceUnitFor,
+  enteredLoadKg,
+  formatDistance,
+  formatWeight,
+  km,
+  kmToDisplay,
+  type Kg,
+  type WeightUnit,
+} from "../domain/units";
 import { LOAD_SIGN, MEASURE_LABEL } from "./SetPrescriptionForm";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
@@ -21,13 +31,13 @@ const amountLabel = (measure: Measure, unit: WeightUnit) =>
 
 /** What a set lifts and how much of it, e.g. "62.5 kg × 8 reps". */
 export function loadAndAmountText(
-  { loadKg, amount }: { loadKg: number | null; amount: number },
+  { loadKg, amount }: { loadKg: Kg | null; amount: number },
   measure: Measure,
   loadType: LoadType,
   unit: WeightUnit,
 ): string {
   const load = loadKg === null ? "" : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(loadKg, unit)} ${unit} × `;
-  return `${load}${measure === "km" ? formatDistance(amount, unit) : `${amount} ${MEASURE_LABEL[measure]}`}`;
+  return `${load}${measure === "km" ? formatDistance(km(amount), unit) : `${amount} ${MEASURE_LABEL[measure]}`}`;
 }
 
 /** One recorded set as the user reads it, e.g. "62.5 kg × 8 reps · left · failure · RIR 0". */
@@ -52,7 +62,7 @@ export const EMPTY_DRAFT: SetDraft = { load: "", amount: "", setType: "working",
 
 /** The Progression Suggestion's amount as the amount field shows it; a distance is kept in km and typed in the user's unit. */
 export const suggestedAmountText = (suggestion: { amount: number } | null, measure: Measure, unit: WeightUnit) =>
-  suggestion === null ? "" : String(measure === "km" ? kmToDisplay(suggestion.amount, unit) : suggestion.amount);
+  suggestion === null ? "" : String(measure === "km" ? kmToDisplay(km(suggestion.amount), unit) : suggestion.amount);
 
 /**
  * The Set Log a draft stands for. `filledFromKg` is the stored load its load field was filled with, kept while left as shown.
@@ -63,7 +73,7 @@ export function setLogEntryOf(
   loadType: LoadType,
   measure: Measure,
   unit: WeightUnit,
-  filledFromKg: number | null,
+  filledFromKg: Kg | null,
   unilateral: boolean,
 ): SetLogEntry {
   const typed = draft.amount.trim() === "" ? Number.NaN : Number(draft.amount);
@@ -156,7 +166,7 @@ export interface SetLogEdit {
 function editedSetLog({ loadType, measure, unit, unilateral, initial, typed }: SetLogEdit) {
   const draft: SetDraft = {
     load: initial.loadKg === null ? "" : formatWeight(initial.loadKg, unit),
-    amount: String(measure === "km" ? kmToDisplay(initial.amount, unit) : initial.amount),
+    amount: String(measure === "km" ? kmToDisplay(km(initial.amount), unit) : initial.amount),
     setType: initial.setType,
     rir: initial.rir,
     side: initial.side,

@@ -2,10 +2,10 @@ import type { EquipmentCategory, LoadType } from "./exercise-enrichment";
 import { EQUIPMENT_CATEGORY_TAGS, requiredEquipmentOf, supportsExercise } from "./exercise-metadata";
 import { achievableLoadsOf, type AchievableLoads, type GymProfileSettings } from "./gym-profile";
 import type { HelperTarget } from "./helper-target";
-import { shownWeight, type WeightUnit } from "./units";
+import { kg, shownWeight, type Kg, type WeightUnit } from "./units";
 
 export interface WarmUpSet {
-  loadKg: number;
+  loadKg: Kg;
   reps: number;
 }
 
@@ -29,7 +29,7 @@ const EMPTY_BAR_REPS = 10;
 /** Loads this close are one load: the precision the Gym Profile's achievable loads are kept to. */
 const SAME_KG = 1e-6;
 /** A load as the achievable loads hold it, so every comparison here reads the same number. */
-const normal = (kg: number) => Number(kg.toFixed(6));
+const normal = (load: number) => kg(Number(load.toFixed(6)));
 
 /** Which of the Gym Profile's loads an Exercise is loaded with, from the Equipment it effectively requires; null when none. */
 function loadKind(exercise: WarmUpExercise): keyof AchievableLoads | null {
@@ -41,7 +41,7 @@ function loadKind(exercise: WarmUpExercise): keyof AchievableLoads | null {
 }
 
 /** The nearest of `loads` to `target`; the lighter when two are equally near. */
-function nearest(loads: readonly number[], target: number): number {
+function nearest(loads: readonly Kg[], target: number): Kg {
   return loads.reduce((best, l) => (Math.abs(l - target) < Math.abs(best - target) - SAME_KG ? l : best));
 }
 

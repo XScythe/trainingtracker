@@ -2,7 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
-import { formatWeight } from "../domain/units";
+import { formatWeight, kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
@@ -135,7 +135,7 @@ export function AnalyticsScreen() {
                       key={w.weekStart}
                       testID="exercise-week-volume"
                       label={weekName(w, i)}
-                      value={formatWeight(series.weeklyKg[i] ?? 0, unit)}
+                      value={formatWeight(series.weeklyKg[i] ?? kg(0), unit)}
                       unit={unit}
                     />
                   ))}

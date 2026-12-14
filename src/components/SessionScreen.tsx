@@ -21,7 +21,7 @@ import {
   type RestTimer,
 } from "../domain/rest-timer";
 import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
-import { distanceUnitFor, formatWeight, type WeightUnit } from "../domain/units";
+import { distanceUnitFor, formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import { bodyWeightLoadKg } from "../domain/effective-load";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { helperTarget } from "../domain/helper-target";
@@ -63,7 +63,7 @@ function previousSetText(previous: PreviousSet | undefined, unit: WeightUnit): s
 }
 
 /** The entry a set starts from before anything is typed: the Progression Suggestion's load and amount, else blank. */
-function suggestedDraft(suggestion: { amount: number; loadKg: number | null } | null, measure: Measure, unit: WeightUnit): SetDraft {
+function suggestedDraft(suggestion: { amount: number; loadKg: Kg | null } | null, measure: Measure, unit: WeightUnit): SetDraft {
   return {
     ...EMPTY_DRAFT,
     load: suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit),
@@ -84,8 +84,8 @@ function EffectiveLoad({
 }: {
   testID: "effective-load" | "entry-effective-load";
   loadType: LoadType;
-  loadKg: number | null;
-  bodyWeightKg: number | null;
+  loadKg: Kg | null;
+  bodyWeightKg: Kg | null;
   unit: WeightUnit;
 }) {
   const effectiveKg = bodyWeightLoadKg(loadType, loadKg, bodyWeightKg);
@@ -212,7 +212,7 @@ function SessionExerciseCard({
   profile: GymProfile | null;
   unit: WeightUnit;
   /** The body weight on the Session's day; null before the first Weigh-in. */
-  bodyWeightKg: number | null;
+  bodyWeightKg: Kg | null;
   showRest: boolean;
   /** Whether this is the Exercise the next set is logged on; null when the button is on it and there is no other. */
   choice: { current: boolean } | null;
@@ -345,15 +345,7 @@ function SessionExerciseCard({
 }
 
 /** An Exercise skipped or swapped away: kept in the Session with the sets already recorded on it. */
-function NotPerformedExercise({
-  exercise,
-  unit,
-  bodyWeightKg,
-}: {
-  exercise: SessionExercise;
-  unit: WeightUnit;
-  bodyWeightKg: number | null;
-}) {
+function NotPerformedExercise({ exercise, unit, bodyWeightKg }: { exercise: SessionExercise; unit: WeightUnit; bodyWeightKg: Kg | null }) {
   return (
     <Card>
       <Text className="font-body text-caption text-text-muted">

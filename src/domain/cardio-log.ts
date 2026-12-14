@@ -1,3 +1,5 @@
+import type { Km } from "./units";
+
 /** How hard a cardio Exercise felt: the three levels of a Cardio Log. */
 export const INTENSITIES = ["easy", "moderate", "vigorous"] as const;
 
@@ -11,7 +13,7 @@ function isIntensity(value: unknown): value is Intensity {
 export interface CardioLogInput {
   durationSeconds: number;
   /** Null when no distance was recorded. */
-  distanceKm: number | null;
+  distanceKm: Km | null;
   intensity: Intensity;
 }
 

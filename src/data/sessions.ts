@@ -8,7 +8,7 @@ import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
 import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { supersetsStayTogether } from "../domain/superset";
-import type { WeightUnit } from "../domain/units";
+import type { Km, WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
 import { followLoadType, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
@@ -625,7 +625,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
               .orderBy(asc(schema.cardioLogs.position))
               .all()
           : [];
-      type Performance = ExercisePerformance & { setLogs: SetLog[]; cardioDistancesKm?: number[] };
+      type Performance = ExercisePerformance & { setLogs: SetLog[]; cardioDistancesKm?: Km[] };
       const performances = new Map<string, { order: number; performance: Performance }>();
       const performanceOf = (key: string, session: typeof schema.sessions.$inferSelect, order: number, loadType: LoadType) => {
         const found = performances.get(key) ?? {

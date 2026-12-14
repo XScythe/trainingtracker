@@ -1,17 +1,17 @@
 import { EQUIPMENT_CATEGORY_TAGS, requiredEquipmentOf } from "./exercise-metadata";
 import type { LoadType } from "./exercise-enrichment";
 import type { GymProfileSettings } from "./gym-profile";
-import { kgToDisplay, type WeightUnit } from "./units";
+import { kg, kgToDisplay, type Kg, type WeightUnit } from "./units";
 
 /** `count` plates of `weightKg` on each end of the bar. */
 interface PlateCount {
-  weightKg: number;
+  weightKg: Kg;
   count: number;
 }
 
 /** A load the bar and plates can make: the plates on each side, heaviest first, and the total in kg. */
 export interface PlateLoad {
-  totalKg: number;
+  totalKg: Kg;
   perSide: PlateCount[];
 }
 
@@ -69,8 +69,8 @@ function better(a: Stack, b: Stack): boolean {
 }
 
 /** The plate sizes owned, heaviest first, a size listed twice counted once with its pairs added. */
-function sizesOwned(plates: GymProfileSettings["plates"]): { weightKg: number; pairs: number }[] {
-  const sizes: { weightKg: number; pairs: number }[] = [];
+function sizesOwned(plates: GymProfileSettings["plates"]): GymProfileSettings["plates"] {
+  const sizes: GymProfileSettings["plates"] = [];
   for (const { weightKg, pairs } of plates.filter((p) => p.pairs > 0 && p.weightKg > 0).sort((a, b) => b.weightKg - a.weightKg)) {
     const same = sizes.find((s) => Math.abs(s.weightKg - weightKg) <= SAME_LOAD_KG);
     if (same) same.pairs += pairs;
@@ -111,7 +111,7 @@ function enumerateLoads({ barbellKg, plates }: Pick<GymProfileSettings, "barbell
     else if (better(stack, last)) distinct[distinct.length - 1] = stack;
   }
   return distinct.map((stack) => ({
-    totalKg: barbellKg + 2 * stack.perSideKg,
+    totalKg: kg(barbellKg + 2 * stack.perSideKg),
     perSide: stack.counts.flatMap((count, i) => {
       const size = sizes[i];
       return count > 0 &&
@@ -142,7 +142,7 @@ function loadsFor(profile: Pick<GymProfileSettings, "barbellKg" | "plates">): Pl
  */
 export function plateCalculator(
   profile: Pick<GymProfileSettings, "barbellKg" | "plates">,
-  targetKg: number,
+  targetKg: Kg,
   unit?: WeightUnit,
 ): PlateCalculation {
   const loads = loadsFor(profile);
@@ -164,7 +164,7 @@ export function plateCalculator(
 }
 
 /** A plate's weight in the user's unit to two decimal places, so a 1.25 kg plate is not read as 1.3. */
-const plateWeight = (kg: number, unit: WeightUnit) => String(Math.round(kgToDisplay(kg, unit) * 100) / 100);
+const plateWeight = (load: Kg, unit: WeightUnit) => String(Math.round(kgToDisplay(load, unit) * 100) / 100);
 
 /** The plates per side as the user reads them, e.g. "2 × 20 + 5 kg per side", or "Bar only". */
 export function describePlateLoad({ perSide }: PlateLoad, unit: WeightUnit): string {

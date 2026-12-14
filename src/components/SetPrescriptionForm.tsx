@@ -2,7 +2,7 @@ import { Text, View } from "react-native";
 import type { ExerciseSlot, SetPrescriptionInput } from "../data/api";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { isRangeEnd, MAX_RIR, setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
-import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, typedNumber, type WeightUnit } from "../domain/units";
+import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, km, typedNumber, type WeightUnit } from "../domain/units";
 import { Button } from "./ui/Button";
 import { NumberField } from "./ui/NumberField";
 
@@ -36,7 +36,7 @@ export const restText = (seconds: number) => `${Math.floor(seconds / 60)}:${Stri
 export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest = true, distancesFor?: WeightUnit): string {
   const range =
     slot.measure === "km" && distancesFor
-      ? `${formatDistanceAmount(slot.min, distancesFor)}–${formatDistanceAmount(slot.max, distancesFor)} ${distanceUnitFor(distancesFor)}`
+      ? `${formatDistanceAmount(km(slot.min), distancesFor)}–${formatDistanceAmount(km(slot.max), distancesFor)} ${distanceUnitFor(distancesFor)}`
       : `${slot.min}–${slot.max} ${MEASURE_LABEL[slot.measure]}`;
   const parts = [`${slot.sets} × ${range}`];
   if (slot.rir !== null) parts.push(`RIR ${slot.rir}`);

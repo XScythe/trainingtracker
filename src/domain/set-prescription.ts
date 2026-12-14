@@ -1,6 +1,7 @@
 import type { LoadType } from "./exercise-enrichment";
 import { GOAL_PROFILE_TARGETS, type TrainingExperience } from "./goal-profile-targets";
 import type { GoalProfile } from "./program";
+import type { Kg } from "./units";
 
 /** What one set of an Exercise Slot counts, following its Exercise's Load Type. Stored in seconds and km. */
 export type Measure = "reps" | "seconds" | "km";
@@ -19,7 +20,7 @@ export interface SetPrescription {
   rir: number | null;
   restSeconds: number;
   /** Optional target load in kg (added or assisted load for bodyweight Exercises); null when the slot sets none. */
-  loadKg: number | null;
+  loadKg: Kg | null;
 }
 
 export function measureFor(loadType: LoadType): Measure {
