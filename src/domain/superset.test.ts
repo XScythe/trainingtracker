@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   groupSuperset,
   moveBlock,
+  moveBlockTo,
   moveWithinSuperset,
+  moveWithinSupersetTo,
   normalizeSupersets,
   restAppliesAfter,
   supersetGroupProblem,
@@ -181,6 +183,34 @@ describe("reordering within a Superset", () => {
     expect(moveWithinSuperset(slots("a", "b:x", "c:x"), "b", -1)).toBeNull();
     expect(moveWithinSuperset(slots("a:x", "b:x", "c"), "b", 1)).toBeNull();
     expect(moveWithinSuperset(slots("a", "b"), "a", 1)).toBeNull();
+  });
+});
+
+describe("dragging to a place", () => {
+  const order = slots("a", "b:x", "c:x", "d");
+
+  it.each([
+    ["a", 0, ["a", "b", "c", "d"]],
+    ["a", 1, ["b", "c", "a", "d"]],
+    ["a", 2, ["b", "c", "d", "a"]],
+    ["d", 0, ["d", "a", "b", "c"]],
+    ["c", 0, ["b", "c", "a", "d"]],
+    ["b", 2, ["a", "d", "b", "c"]],
+  ])("puts the block of %s at %i", (id, to, expected) => {
+    expect(moveBlockTo(order, id, to)).toEqual(expected);
+  });
+
+  it.each([
+    ["b", 2, ["a", "c", "d", "b", "e"]],
+    ["d", 0, ["a", "d", "b", "c", "e"]],
+    ["c", 1, ["a", "b", "c", "d", "e"]],
+    ["a", 1, ["a", "b", "c", "d", "e"]],
+  ])("puts %s at %i of its own Superset, leaving every other block", (id, to, expected) => {
+    expect(moveWithinSupersetTo(slots("a", "b:x", "c:x", "d:x", "e"), id, to)).toEqual(expected);
+  });
+
+  it("refuses an unknown Exercise Slot", () => {
+    expect(() => moveBlockTo(order, "nope", 1)).toThrow(RangeError);
   });
 });
 

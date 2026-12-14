@@ -74,7 +74,7 @@ Barlow Condensed (bold, tabular figures) for numbers and titles; Inter for body 
 - 4-point spacing grid: Tailwind's spacing scale, where `1` is 4 dp (`metro.config.js` sets a 16 dp rem).
 - Cards: 12 radius (`rounded-card`) on `surface`.
 - Pills are fully rounded (`rounded-full`).
-- Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (a set's ✓, the Rest Timer's controls, the bottom action) at least 52 dp (`LARGE_TOUCH_TARGET`, `CheckButton`, `Button size="large"`). A list or set row is drawn 44 dp high (`ROW_HEIGHT`) and takes its taps from just above and below that.
+- Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (a set's ✓, the Rest Timer's controls, the bottom action) at least 52 dp (`LARGE_TOUCH_TARGET`, `CheckButton`, `Button size="large"`). A list or set row looks 44 dp high (`ROW_HEIGHT`) inside a 48 dp press area. A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 8 dp between what shows.
 - The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the undo snackbar while there is one, the Rest Timer as one slim row (the countdown, then −15, +15 and Skip) and Finish Session. The row never wraps and only Finish Session is below it, so both stay in the bottom third of a short screen.
 - A live Session draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is the ✓ of the set expected next; once every prescribed set is logged, it is Finish Session.
 
@@ -133,7 +133,7 @@ An action with a visible label. `variant="primary"` (the default is `secondary`)
 
 ### NumberDisplay
 
-A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for the one number of a screen, `size="title"` for summaries, `size="row"` for a number in a set table's row (44 dp; the column says what it is, so `label` is only its accessible name, and `muted` dims a logged set's); `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it. With `onChangeText` the number is typed straight into, as a set's load and reps are (`onBlur` says the field was left); `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
+A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for the one number of a screen, `size="title"` for summaries, `size="row"` for a number in a set table's row (a 44 dp box in a 48 dp press area; the column says what it is, so `label` is only its accessible name, and `muted` dims a logged set's); `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it. With `onChangeText` the number is typed straight into, as a set's load and reps are (`onBlur` says the field was left); `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
 
 ```tsx
 // Do
@@ -158,7 +158,7 @@ The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open
 
 ### CellButton
 
-One short cell of a set table, such as the set column or the previous set: a button with `onPress` or `onLongPress`, plain text without. `muted` for what is not typed this time.
+One short cell of a set table, such as the set column or the previous set: a button 48 dp high and as wide as its column with `onPress` or `onLongPress`, plain text without. `muted` for what is not typed this time.
 
 ```tsx
 // Do
@@ -176,6 +176,18 @@ What opens from the bottom for the choices of one thing: a set's Set Type, RIR a
 </BottomSheet>
 
 // Don't: a row of buttons or chips on the screen for what is used now and then.
+```
+
+### ReorderList
+
+A list put in order by dragging: each row has a handle with a 52 dp press area; the row follows the finger and the others make room. To a screen reader the handle offers Move up and Move down. It goes in a `BottomSheet` opened from a ⋮ (Reorder), never as step buttons on the screen or in the menu.
+
+```tsx
+// Do
+<ReorderList items={exercises.map((e) => ({ key: e.id, label: e.name }))} onMove={(id, to) => moveTo(id, to)} />
+
+// Don't: Move up and Move down buttons.
+<SheetItem label="Move up" name={name} onPress={up} />
 ```
 
 ### Snackbar

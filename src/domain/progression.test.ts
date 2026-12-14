@@ -4,7 +4,7 @@ import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment } from "./exercise-enrichment";
 import { requiredEquipmentOf } from "./exercise-metadata";
 import { presetSettings } from "./gym-profile";
-import { isSameKind, setPrefill, suggestProgression, type PerformedSet, type ProgressionInput } from "./progression";
+import { isSameKind, setPrefill, storedSetOf, suggestProgression, type PerformedSet, type ProgressionInput } from "./progression";
 import { type SetPrescription, measured, type Measure } from "./set-prescription";
 import { displayToKg, kg, type Kg, km } from "./units";
 
@@ -425,11 +425,11 @@ describe("what a set about to be logged starts from", () => {
   const external = { loadType: "external", measure: "reps" } as const;
   const suggestion = { amount: 9, loadKg: kg(62.5) };
   const previous = { amount: 8, loadKg: kg(60), ...external };
-  const justLogged = { amount: 7, loadKg: kg(55) };
+  const justLogged = { measure: "reps", amount: 7, loadKg: kg(55) } as const;
 
   it("is the Progression Suggestion, else the previous set, else the one just logged", () => {
-    expect(setPrefill({ suggestion, previous, justLogged, ...external })).toEqual(suggestion);
-    expect(setPrefill({ suggestion: null, previous, justLogged, ...external })).toEqual({ amount: 8, loadKg: 60 });
+    expect(setPrefill({ suggestion, previous, justLogged, ...external })).toEqual({ ...suggestion, measure: "reps" });
+    expect(setPrefill({ suggestion: null, previous, justLogged, ...external })).toEqual({ measure: "reps", amount: 8, loadKg: 60 });
     expect(setPrefill({ suggestion: null, previous: null, justLogged, ...external })).toEqual(justLogged);
     expect(setPrefill({ suggestion: null, previous: null, justLogged: null, ...external })).toBeNull();
   });
@@ -440,5 +440,25 @@ describe("what a set about to be logged starts from", () => {
   ])("never takes a previous set of %s", (_, other) => {
     expect(isSameKind(other, external)).toBe(false);
     expect(setPrefill({ suggestion: null, previous: other, justLogged: null, ...external })).toBeNull();
+  });
+
+  it.each([
+    ["reps", "external", 8],
+    ["seconds", "time", 45],
+    ["km", "distance", 2.5],
+  ] as const)("fills a row with an amount that still counts %s", (measure, loadType, amount) => {
+    const stored = { loadKg: null, ...measured(measure, { amount }) };
+    const saved = { ...stored, note: "grip" };
+    expect(storedSetOf(saved)).toEqual(stored);
+    const now = { loadType, measure };
+    expect(setPrefill({ suggestion: null, previous: { ...stored, loadType }, justLogged: null, ...now })).toEqual(stored);
+    expect(setPrefill({ suggestion: null, previous: null, justLogged: stored, ...now })).toEqual(stored);
+  });
+
+  it("takes no stored amount that does not say what it counts", () => {
+    const uncounted = { amount: 2.5, loadKg: null };
+    const nothing = { suggestion: null, previous: null, loadType: "distance", measure: "km" } as const;
+    // @ts-expect-error a stored set's amount carries its measure, so that a distance stays in km
+    expect(setPrefill({ ...nothing, justLogged: uncounted })).toEqual(uncounted);
   });
 });

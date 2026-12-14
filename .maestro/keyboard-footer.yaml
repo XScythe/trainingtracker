@@ -1,6 +1,7 @@
 # Android draws the keyboard over the app without resizing it, so each screen ends above it: every footer action under a
 # field is tapped here while still typing, and each step after it sees what the action did. No keyboard is hidden before
-# such a tap. The same journey taps the drawn switch of a switch row, which only the row may answer.
+# such a tap. The same journey taps the drawn switch of a switch row, which only the row may answer, and ends in a live
+# Session, logged set by set.
 appId: app.trainingtracker
 ---
 - runFlow: subflows/launch.yaml
@@ -165,4 +166,64 @@ appId: app.trainingtracker
 # Its detail screen opens.
 - extendedWaitUntil:
     visible: "Custom Exercise"
+    timeout: 15000
+
+# A live Session, typed and logged with the keyboard up: the Lower A built above, three sets of Bench Press. ✓ starts the
+# rest and moves the focus to the next set's load, so what is typed next lands there without a tap; that row, the Rest Bar
+# and Finish Session all stay above the keyboard. No keyboard is hidden until the step that says so.
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: "Next Up"
+          timeout: 30000
+- scrollUntilVisible:
+    element: "Start Lower A"
+- tapOn: "Start Lower A"
+- tapOn: "Start Session"
+- extendedWaitUntil:
+    visible:
+      id: "session-exercise-name"
+    timeout: 15000
+- tapOn: "Load \\(kg\\) set 1 Barbell Bench Press - Medium Grip"
+- inputText: "60"
+- tapOn: "Reps set 1 Barbell Bench Press - Medium Grip"
+- inputText: "8"
+- tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible:
+      id: "rest-timer"
+    timeout: 15000
+# Set 2's load has the focus, its text selected: this replaces it.
+- inputText: "62.5"
+- assertVisible: "Log set 2 Barbell Bench Press - Medium Grip"
+- assertVisible: "Add 15 seconds"
+- assertVisible: "Finish Session"
+- takeScreenshot: keyboard-footer-live-session
+- tapOn: "Add 15 seconds"
+- tapOn: "Log set 2 Barbell Bench Press - Medium Grip"
+- assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 62.5 kg × 8 reps · working"
+# Set 3's load has the focus now.
+- inputText: "65"
+- tapOn: "Skip rest"
+- assertVisible: "Log set 3 Barbell Bench Press - Medium Grip"
+# With the keyboard away, ✓ moves the focus on without bringing it up, and a tap on a field still does.
+- hideKeyboard
+- scrollUntilVisible:
+    element: "\\+ Add set Barbell Bench Press - Medium Grip"
+- tapOn: "\\+ Add set Barbell Bench Press - Medium Grip"
+- scrollUntilVisible:
+    element: "Log set 3 Barbell Bench Press - Medium Grip"
+    direction: UP
+- tapOn: "Log set 3 Barbell Bench Press - Medium Grip"
+- assertVisible: "Logged set 3 Barbell Bench Press - Medium Grip: 65 kg × 8 reps · working"
+- takeScreenshot: keyboard-footer-focus-without-keyboard
+- tapOn: "Load \\(kg\\) set 4 Barbell Bench Press - Medium Grip"
+- inputText: "70"
+# Finish Session, tapped while still typing.
+- tapOn: "Finish Session"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
     timeout: 15000

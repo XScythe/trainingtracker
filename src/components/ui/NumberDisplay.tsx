@@ -1,6 +1,6 @@
 import { useState, type ComponentRef, type Ref } from "react";
 import { Text, TextInput, View } from "react-native";
-import { ROW_HEIGHT, TOUCH_TARGET } from "../../theme";
+import { TOUCH_TARGET } from "../../theme";
 
 /**
  * The big number typed into. Focusing it selects what is there, so a pre-filled load or rep count is replaced, not typed
@@ -13,7 +13,7 @@ function TypedNumber({
   onChangeText,
   onBlur,
   inputRef,
-  height = TOUCH_TARGET,
+  softKeyboard = true,
   className,
 }: {
   accessibleName: string | undefined;
@@ -21,7 +21,8 @@ function TypedNumber({
   onChangeText: (text: string) => void;
   onBlur?: (() => void) | undefined;
   inputRef?: Ref<ComponentRef<typeof TextInput>> | undefined;
-  height?: number;
+  /** False while focus is given without opening the keyboard. */
+  softKeyboard?: boolean | undefined;
   className: string;
 }) {
   const [focused, setFocused] = useState(false);
@@ -37,10 +38,10 @@ function TypedNumber({
         onBlur?.();
       }}
       selectTextOnFocus={!focused}
+      showSoftInputOnFocus={softKeyboard}
       keyboardType="decimal-pad"
-      // A field drawn lower than a press area takes its taps from just above and below it too.
-      hitSlop={{ top: (TOUCH_TARGET - height) / 2, bottom: (TOUCH_TARGET - height) / 2 }}
-      style={{ minHeight: height, fontVariant: ["tabular-nums"] }}
+      underlineColorAndroid="transparent"
+      style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
       className={className}
     />
   );
@@ -52,7 +53,8 @@ function TypedNumber({
  * into the big number, named by `label` and `name` (e.g. "Reps Bench Press"); put the unit in the label then.
  *
  * `size="row"` is a number typed into a row of a set table: the column says what it is, so `label` is its accessible name
- * only. `muted` dims it, as a logged set's is.
+ * only. Its field is a 48 dp press area with a 44 dp box drawn inside it. `muted` dims it, as a logged set's is.
+ * `softKeyboard={false}` while it is focused from code without opening the keyboard.
  */
 export function NumberDisplay({
   label,
@@ -66,6 +68,7 @@ export function NumberDisplay({
   onChangeText,
   onBlur,
   inputRef,
+  softKeyboard,
   muted = false,
 }: {
   label?: string | undefined;
@@ -79,6 +82,7 @@ export function NumberDisplay({
   onChangeText?: (text: string) => void;
   onBlur?: () => void;
   inputRef?: Ref<ComponentRef<typeof TextInput>> | undefined;
+  softKeyboard?: boolean | undefined;
   muted?: boolean;
 }) {
   const scale = size === "display" ? "text-display" : size === "title" ? "text-title" : "text-row";
@@ -86,15 +90,16 @@ export function NumberDisplay({
   const accessibleName = name ? [label, name].filter(Boolean).join(" ") : label;
   if (onChangeText && size === "row") {
     return (
-      <View testID={testID}>
+      <View testID={testID} className="justify-center">
+        <View className={`absolute inset-0.5 rounded-card border ${muted ? "border-bg" : "border-border bg-surface-raised"}`} />
         <TypedNumber
           accessibleName={accessibleName}
           value={value}
           onChangeText={onChangeText}
           onBlur={onBlur}
           inputRef={inputRef}
-          height={ROW_HEIGHT}
-          className={`self-stretch rounded-card border px-1 py-0 text-center ${muted ? "border-bg" : "border-border bg-surface-raised"} ${number}`}
+          softKeyboard={softKeyboard}
+          className={`self-stretch px-1 py-0 text-center ${number}`}
         />
       </View>
     );

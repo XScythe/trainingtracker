@@ -12,6 +12,7 @@ import { EmptyState } from "../src/components/ui/EmptyState";
 import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { NumberField } from "../src/components/ui/NumberField";
+import { ReorderList } from "../src/components/ui/ReorderList";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
 import { Snackbar } from "../src/components/ui/Snackbar";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
@@ -97,6 +98,7 @@ const STATES: Record<string, [string, ReactElement][]> = {
       </BottomSheet>,
     ]),
   ),
+  ReorderList: [["at rest", <ReorderList key="r" items={[{ key: "a", label: "Bench Press" }]} onMove={none} />]],
   Snackbar: [
     ["with its action", <Snackbar key="s" message="Set deleted" actionLabel="Undo" name="set 1" onAction={none} onDismiss={none} />],
   ],

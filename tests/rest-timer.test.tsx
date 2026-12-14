@@ -176,6 +176,19 @@ describe("Rest Timer on the Session screen", () => {
     expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith("rest-timer");
   });
 
+  it("draws only the running countdown in the 40 sp number: the status that it is over is on its own scale", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openSession(api, session.id);
+    await recordSet("Bench Press");
+    const classes = () => String(remaining().props.className).split(" ");
+    expect(classes()).toContain("text-timer");
+    await advance(150);
+    expect(remaining()).toHaveTextContent("Rest over");
+    expect(classes()).not.toContain("text-timer");
+    expect(classes()).toContain("text-heading");
+  });
+
   it("shows the rest over once the time has passed", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });

@@ -28,19 +28,20 @@ function setsDone(exercise: SequencedExercise): number {
 
 const hasSetsLeft = (e: SequencedExercise) => e.prescription === null || setsDone(e) < e.prescription.sets;
 
-const otherSide = (side: Side): Side => (side === "left" ? "right" : "left");
+export const otherSide = (side: Side): Side => (side === "left" ? "right" : "left");
 
 /**
  * The sets a Session Exercise still has to log, in order, each by its side (null when it is not unilateral): what its Set
- * Prescription leaves, or, without one, as many Hard Sets as it had `lastTime`, and never none; then those `added` to it.
+ * Prescription leaves, or, without one, as many Hard Sets as it had `lastTime`, and never none. Sets added by hand are
+ * the set table's, beside these.
  * A unilateral Exercise's sets take turns, starting on the side after the one of its latest Set Log.
  */
-export function openSets(exercise: SequencedExercise, lastTime: number, added: number): (Side | null)[] {
+export function openSets(exercise: SequencedExercise, lastTime: number): (Side | null)[] {
   const { hard, left, right } = sides(exercise);
   const planned = exercise.prescription?.sets;
   if (!exercise.unilateral) {
     const count = planned === undefined ? Math.max(1, lastTime - hard) : Math.max(0, planned - hard);
-    return Array.from({ length: count + added }, () => null);
+    return Array.from({ length: count }, () => null);
   }
   const last = exercise.setLogs.findLast((l) => l.side !== null)?.side;
   let side: Side = last ? otherSide(last) : "left";
@@ -52,8 +53,8 @@ export function openSets(exercise: SequencedExercise, lastTime: number, added: n
       : { left: Math.max(0, planned - unsided - left), right: Math.max(0, planned - unsided - right) };
   const count = planned === undefined ? Math.max(1, lastTime - hard) : remaining.left + remaining.right;
   const open: Side[] = [];
-  while (open.length < count + added) {
-    // Once one side is done, what is left is all on the other; the added ones take turns again.
+  while (open.length < count) {
+    // Once one side is done, what is left is all on the other.
     const next = remaining[side] === 0 && remaining[otherSide(side)] > 0 ? otherSide(side) : side;
     open.push(next);
     remaining[next] -= 1;

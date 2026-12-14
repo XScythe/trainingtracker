@@ -1,9 +1,9 @@
 import { Pressable, Text, View } from "react-native";
-import { ROW_HEIGHT, TOUCH_TARGET } from "../../theme";
+import { TOUCH_TARGET } from "../../theme";
 
 /**
- * A cell of a set table: a short text or number on one line. With `onPress` or `onLongPress` it is a button with a 48 dp
- * press area; without them it only shows. `accessibilityLabel` says what the column around it says on screen.
+ * A cell of a set table: a short text or number on one line. With `onPress` or `onLongPress` it is a button, 48 dp high
+ * and as wide as its column; without them it only shows. `accessibilityLabel` says what the column around it says on screen.
  */
 export function CellButton({
   text,
@@ -30,10 +30,15 @@ export function CellButton({
       {text}
     </Text>
   );
-  const slop = (TOUCH_TARGET - ROW_HEIGHT) / 2;
   if (!onPress && !onLongPress) {
     return (
-      <View testID={testID} accessible accessibilityLabel={accessibilityLabel} style={{ minHeight: ROW_HEIGHT }} className="justify-center">
+      <View
+        testID={testID}
+        accessible
+        accessibilityLabel={accessibilityLabel}
+        style={{ minHeight: TOUCH_TARGET }}
+        className="justify-center"
+      >
         {content}
       </View>
     );
@@ -45,8 +50,7 @@ export function CellButton({
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       onLongPress={onLongPress}
-      hitSlop={{ top: slop, bottom: slop, left: slop, right: slop }}
-      style={{ minHeight: ROW_HEIGHT }}
+      style={{ minHeight: TOUCH_TARGET }}
       className="justify-center rounded-card active:opacity-80"
     >
       {content}

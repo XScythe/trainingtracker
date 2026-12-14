@@ -10,7 +10,7 @@ import { migrateToLatest, openTestDatabase, seedAtOldVersion } from "../src/data
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
-import { chooseExercise, offers } from "./support/set-table";
+import { chooseExercise, movesOf, offers, reorder } from "./support/set-table";
 
 jest.setTimeout(60000);
 
@@ -181,20 +181,15 @@ describe("changing the plan mid-Session", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    for (const [name, action] of [
-      ["Bench Press", "Move up"],
-      ["Pec Deck", "Move down"],
-    ] as const) {
-      await press(`Options ${name}`);
-      expect(screen.getByRole("button", { name: `${action} ${name}` })).toBeDisabled();
-      await press("Close sheet");
-    }
-    await chooseExercise("Move down", "Bench Press");
+    // The first has nowhere up to go, the last nowhere down.
+    expect(await movesOf("Bench Press")).toEqual(["Move down"]);
+    expect(await movesOf("Pec Deck")).toEqual(["Move up"]);
+    await reorder("Move down", "Bench Press");
     expect(names()).toEqual(["Fly", "Bench Press", "Pec Deck"]);
-    await chooseExercise("Move up", "Pec Deck");
+    await reorder("Move up", "Pec Deck");
     expect(names()).toEqual(["Fly", "Pec Deck", "Bench Press"]);
     await chooseExercise("Skip", "Pec Deck");
-    await chooseExercise("Move up", "Bench Press");
+    await reorder("Move up", "Bench Press");
     expect(names()).toEqual(["Bench Press", "Fly"]);
     expect(api.getSession(session.id)!.exercises.map((e) => e.exerciseId)).toEqual(["Bench_Press", "Pec_Deck", "Fly"]);
   });
@@ -205,13 +200,72 @@ describe("changing the plan mid-Session", () => {
     api.groupSuperset(upper.id, [bench.id, fly.id]);
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    await press("Options Bench Press");
-    expect(screen.getByRole("button", { name: "Move up Bench Press" })).toBeDisabled();
-    await press("Close sheet");
-    await chooseExercise("Move down", "Bench Press");
+    expect(await movesOf("Bench Press")).toEqual(["Move down"]);
+    await reorder("Move down", "Bench Press");
     expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Fly + Bench Press");
-    await chooseExercise("Move Superset down", "Fly", "Fly + Bench Press");
+    await reorder("Move down", "Fly", "Fly + Bench Press");
     expect(names()).toEqual(["Pec Deck", "Fly", "Bench Press"]);
+  });
+
+  /** Holds the drag handle of `name` in the open Reorder sheet and lets it go `dy` dp further down. */
+  const drag = async (name: string, dy: number) => {
+    const handle = screen.getByLabelText(`Reorder ${name}`);
+    await fireEvent(handle, "responderGrant", { nativeEvent: { pageY: 300 } });
+    await fireEvent(handle, "responderMove", { nativeEvent: { pageY: 300 + dy } });
+    await fireEvent(screen.getByLabelText(`Reorder ${name}`), "responderRelease", { nativeEvent: { pageY: 300 + dy } });
+  };
+  const exerciseIds = (api: AppDataApi, sessionId: string) => api.getSession(sessionId)!.exercises.map((e) => e.exerciseId);
+
+  it.each([
+    { gesture: "one row down", name: "Bench Press", dy: 52, order: ["Fly", "Bench_Press", "Pec_Deck"] },
+    { gesture: "two rows up", name: "Pec Deck", dy: -104, order: ["Pec_Deck", "Bench_Press", "Fly"] },
+    { gesture: "far past the end", name: "Bench Press", dy: 900, order: ["Fly", "Pec_Deck", "Bench_Press"] },
+    { gesture: "far past the start", name: "Fly", dy: -900, order: ["Fly", "Bench_Press", "Pec_Deck"] },
+    { gesture: "less than half a row", name: "Bench Press", dy: 20, order: ["Bench_Press", "Fly", "Pec_Deck"] },
+  ])("moves an Exercise by its drag handle: $gesture", async ({ name, dy, order }) => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await chooseExercise("Reorder", "Bench Press");
+    await drag(name, dy);
+    expect(exerciseIds(api, session.id)).toEqual(order);
+  });
+
+  it("drags a Superset as one row, and its Exercises within it", async () => {
+    const { api, upper } = setup();
+    const [bench, fly] = api.listExerciseSlots(upper.id);
+    api.groupSuperset(upper.id, [bench.id, fly.id]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await chooseExercise("Reorder", "Pec Deck");
+    await drag("Bench Press + Fly", 52);
+    expect(exerciseIds(api, session.id)).toEqual(["Pec_Deck", "Bench_Press", "Fly"]);
+    await drag("Fly", -52);
+    expect(exerciseIds(api, session.id)).toEqual(["Pec_Deck", "Fly", "Bench_Press"]);
+  });
+
+  it("leaves the order as it was when the drag is taken away", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await chooseExercise("Reorder", "Bench Press");
+    const handle = screen.getByLabelText("Reorder Bench Press");
+    await fireEvent(handle, "responderGrant", { nativeEvent: { pageY: 300 } });
+    await fireEvent(handle, "responderMove", { nativeEvent: { pageY: 404 } });
+    await fireEvent(screen.getByLabelText("Reorder Bench Press"), "responderTerminate", { nativeEvent: { pageY: 404 } });
+    expect(exerciseIds(api, session.id)).toEqual(["Bench_Press", "Fly", "Pec_Deck"]);
+  });
+
+  it("has no step buttons to reorder with, in the ⋮ or in the Reorder sheet", async () => {
+    const { api, upper } = setup();
+    const [bench, fly] = api.listExerciseSlots(upper.id);
+    api.groupSuperset(upper.id, [bench.id, fly.id]);
+    await openAt(api, `/sessions/${api.startSession({ workoutTemplateId: upper.id }).id}`);
+    const steps = () => screen.queryAllByRole("button", { name: /^Move / });
+    await press("Options Bench Press");
+    expect(steps()).toEqual([]);
+    await press("Reorder Bench Press");
+    expect(steps()).toEqual([]);
   });
 
   it("changes nothing once the Session is finished", async () => {
@@ -219,7 +273,7 @@ describe("changing the plan mid-Session", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     api.finishSession(session.id);
     await openAt(api, `/sessions/${session.id}`);
-    for (const action of ["Swap", "Skip", "Move down"]) expect(await offers(action, "Bench Press")).toBe(false);
+    for (const action of ["Swap", "Skip", "Reorder"]) expect(await offers(action, "Bench Press")).toBe(false);
   });
 });
 
@@ -385,7 +439,7 @@ describe("skipping an Exercise keeps what is typed for the others", () => {
   it("keeps a single Exercise's fields when it moves past a Superset", async () => {
     await superset(["Bench_Press", "Fly"]);
     await fill("Pec Deck", 2);
-    await chooseExercise("Move up", "Pec Deck");
+    await reorder("Move up", "Pec Deck");
     expect(names()).toEqual(["Pec Deck", "Bench Press", "Fly"]);
     await expectFilled("Pec Deck", 2);
   });
@@ -397,4 +451,24 @@ describe("skipping an Exercise keeps what is typed for the others", () => {
     await expectFilled("Pec Deck", 0);
     expect(field("Reps", "Fly")).toBe("");
   });
+});
+
+it("leaves a skipped Exercise out of the Reorder sheet, and drags the others around it", async () => {
+  const { api, upper } = setup();
+  const session = api.startSession({ workoutTemplateId: upper.id });
+  await openAt(api, `/sessions/${session.id}`);
+  await chooseExercise("Skip", "Fly");
+  await chooseExercise("Reorder", "Bench Press");
+  expect(screen.queryByLabelText("Reorder Fly")).toBeNull();
+  await fireEvent(screen.getByLabelText("Reorder Bench Press"), "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
+  expect(names()).toEqual(["Pec Deck", "Bench Press"]);
+});
+
+it("offers no reordering when there is one Exercise", async () => {
+  const { api } = setup();
+  const session = api.startSession();
+  api.addSessionExercise(session.id, "Bench_Press");
+  await openAt(api, `/sessions/${session.id}`);
+  await press("Options Bench Press");
+  expect(screen.getByRole("button", { name: "Reorder Bench Press" })).toBeDisabled();
 });

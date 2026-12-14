@@ -1,7 +1,7 @@
 import type { LoadType } from "./exercise-enrichment";
 import { nextLoadAbove, type AchievableLoads, type GymProfileSettings } from "./gym-profile";
 import type { SetLogInput } from "./set-log";
-import type { Measure, Measured, SetPrescription } from "./set-prescription";
+import { measured, type Measure, type Measured, type SetPrescription } from "./set-prescription";
 import { kg, type Kg, type WeightUnit } from "./units";
 
 /** The part of a Set Log Double Progression reads. Loads are in kg, amounts in reps, seconds or km. */
@@ -102,11 +102,23 @@ export function suggestProgression({
   return oneMoreRep;
 }
 
-/** The load and amount a set was done with, and what they were measured as. */
-type DoneAs = ProgressionSuggestion & { loadType: LoadType; measure: Measure };
+/** A stored set's load and amount, with what the amount counts; what a row of a set table is filled with. */
+export type StoredSet = { loadKg: Kg | null } & Measured<"amount">;
+
+/** A stored set, with the Load Type it was done as. */
+type DoneAs = StoredSet & { loadType: LoadType };
+
+/** The load and amount of a stored set and nothing else of it, the amount still counting what it did. */
+export const storedSetOf = ({ loadKg, measure, amount }: StoredSet): StoredSet => ({ loadKg, ...measured(measure, { amount }) });
+
+/** What says whether two sets compare: the Load Type they were done as and what their amounts count. */
+interface Kind {
+  loadType: LoadType;
+  measure: Measure;
+}
 
 /** Whether a set of history means the same as the Exercise's sets do now: only then does it fill one. */
-export function isSameKind(previous: Pick<DoneAs, "loadType" | "measure">, now: Pick<DoneAs, "loadType" | "measure">): boolean {
+export function isSameKind(previous: Kind, now: Kind): boolean {
   return previous.loadType === now.loadType && previous.measure === now.measure;
 }
 
@@ -122,8 +134,10 @@ export function setPrefill({
 }: {
   suggestion: ProgressionSuggestion | null;
   previous: DoneAs | null;
-  justLogged: ProgressionSuggestion | null;
-} & Pick<DoneAs, "loadType" | "measure">): ProgressionSuggestion | null {
-  const source = suggestion ?? (previous && isSameKind(previous, now) ? previous : justLogged);
-  return source && { amount: source.amount, loadKg: source.loadKg };
+  justLogged: StoredSet | null;
+} & Kind): StoredSet | null {
+  // A Progression Suggestion is reps or seconds, whichever the Exercise counts now.
+  if (suggestion) return storedSetOf({ loadKg: suggestion.loadKg, ...measured(now.measure, { amount: suggestion.amount }) });
+  const source = previous && isSameKind(previous, now) ? previous : justLogged;
+  return source && storedSetOf(source);
 }

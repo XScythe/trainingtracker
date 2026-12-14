@@ -50,7 +50,7 @@ export function RestBar({
           adjustsFontSizeToFit
           maxFontSizeMultiplier={1.2}
           style={{ fontVariant: ["tabular-nums"] }}
-          className="flex-1 font-display text-timer text-text"
+          className={`flex-1 font-display text-text ${running ? "text-timer" : "text-heading"}`}
         >
           {running ? (
             <>

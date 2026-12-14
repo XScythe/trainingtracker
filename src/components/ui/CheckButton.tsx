@@ -12,7 +12,7 @@ const LOOKS = {
 const DISABLED = { box: "border border-border", icon: colors["text-subtle"] };
 
 /**
- * The ✓ that logs a set: a light haptic, and a 52 dp press area, being pressed mid-set. Once `logged` it is filled and
+ * The ✓ that logs a set: a light haptic, and a 52 dp press area around its 44 dp box, being pressed mid-set. Once `logged` it is filled and
  * only says so: it takes a long press, for what can be done with the set.
  */
 export function CheckButton({
@@ -31,7 +31,6 @@ export function CheckButton({
   onLongPress?: () => void;
 }) {
   const look = disabled ? DISABLED : LOOKS[state];
-  const slop = (LARGE_TOUCH_TARGET - ROW_HEIGHT) / 2;
   return (
     <Pressable
       testID={testID}
@@ -49,11 +48,10 @@ export function CheckButton({
         })
       }
       onLongPress={onLongPress}
-      hitSlop={slop}
-      style={{ minHeight: ROW_HEIGHT, minWidth: ROW_HEIGHT }}
-      className={`items-center justify-center rounded-card active:opacity-80 ${look.box}`}
+      style={{ minHeight: LARGE_TOUCH_TARGET, minWidth: LARGE_TOUCH_TARGET }}
+      className="items-center justify-center active:opacity-80"
     >
-      <View>
+      <View style={{ height: ROW_HEIGHT, width: ROW_HEIGHT }} className={`items-center justify-center rounded-card ${look.box}`}>
         <Icon name="check" color={look.icon} />
       </View>
     </Pressable>

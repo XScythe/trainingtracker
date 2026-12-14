@@ -2,15 +2,15 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
 import { Keyboard, View } from "react-native";
 import type { DeletedSetLog, SessionExercise, SetLogEntry } from "../data/sessions";
-import { isHardSet } from "../domain/progression";
 import { IDLE_REST_TIMER } from "../domain/rest-timer";
-import { expectedExercise, openSets } from "../domain/set-sequence";
-import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
+import { expectedExercise } from "../domain/set-sequence";
+import { restAppliesAfter, slotBlocks } from "../domain/superset";
 import { useAppData } from "./AppDataProvider";
 import { CardioLogRow } from "./session/CardioLogRow";
-import { ExerciseSets, NotPerformedExercise } from "./session/ExerciseSets";
+import { ExerciseSets, NotPerformedExercise, type FocusRequest } from "./session/ExerciseSets";
+import { ReorderSheet } from "./session/ReorderSheet";
 import { RestBar } from "./session/RestBar";
-import { NO_DRAFT, withoutRow, type ExerciseDraft, type ExerciseHistory, type OpenRow } from "./session/setRows";
+import { hasSetToLog, loggedAs, NO_DRAFT, type ExerciseDraft, type ExerciseHistory, type OpenRow } from "./session/setRows";
 import { useRestTimer } from "./session/useRestTimer";
 import { exerciseNameOf } from "./sessionFormat";
 import { Button } from "./ui/Button";
@@ -32,6 +32,10 @@ function FromHistory({ sessionExerciseId, children }: { sessionExerciseId: strin
   return children(history);
 }
 
+/** The Exercise the next set is expected on; once as many sets as prescribed are logged, one where a set added by hand leaves one to log. */
+const currentOf = (active: readonly SessionExercise[], drafts: Record<string, ExerciseDraft>) =>
+  expectedExercise(active) ?? active.find((e) => hasSetToLog(drafts[e.id] ?? NO_DRAFT)) ?? null;
+
 /**
  * The live Session: its Exercises in order, Supersets grouped, each a set table whose rows are typed and logged in place.
  * The Rest Timer and Finish Session sit at the bottom. The ✓ of the next expected set is the screen's accent; once every
@@ -45,10 +49,12 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
   const refresh = () => setSession(api.getSession(sessionId)!);
   const rest = useRestTimer(sessionId);
-  // What has been typed for the sets still to log, by Session Exercise, so it outlives a table drawn somewhere else.
+  // Each Exercise's table rows and what is typed into them, by Session Exercise, so they outlive a table drawn elsewhere.
   const [drafts, setDrafts] = useState<Record<string, ExerciseDraft>>({});
-  // Moves the keyboard to the next set after one is logged from it.
-  const [focus, setFocus] = useState(0);
+  const setDraft = (id: string, draft: ExerciseDraft) => setDrafts((all) => ({ ...all, [id]: draft }));
+  // Asks the next set's field to take the focus after a ✓; the row that takes it ends the request.
+  const [focus, setFocus] = useState<(FocusRequest & { exerciseId: string }) | null>(null);
+  const [reordering, setReordering] = useState(false);
   // The Set Log deleted last, while it can still be brought back.
   const [deleted, setDeleted] = useState<DeletedSetLog | null>(null);
   // Bodyweight and assisted sets are measured with the body weight of the Session's day, as in its Session Report.
@@ -72,36 +78,23 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     refresh();
   };
 
-  // Once every prescribed set is logged, a set added by hand is the one expected.
-  const current = expectedExercise(active) ?? active.find((e) => (drafts[e.id]?.added ?? 0) > 0) ?? null;
+  const current = currentOf(active, drafts);
   const record = (exercise: SessionExercise) => (entry: SetLogEntry) => {
-    api.recordSetLog(exercise.id, entry);
+    const recorded = api.recordSetLog(exercise.id, entry);
     refresh();
     rest.afterSet(exercise, active);
+    return recorded;
   };
-  const log =
-    (exercise: SessionExercise, { previous }: ExerciseHistory) =>
-    (row: OpenRow) => {
-      const draft = drafts[exercise.id] ?? NO_DRAFT;
-      const typing = Keyboard.isVisible();
-      record(exercise)(row.entry);
-      // An added set that was logged is no longer one still to add.
-      const lastTime = previous?.sets.length ?? 0;
-      const left = (e: SessionExercise) => openSets(e, lastTime, 0).length;
-      const logged = api.getSession(sessionId)!.exercises.find((e) => e.id === exercise.id)!;
-      const used = isHardSet(row.entry) && left(logged) >= left(exercise) && draft.added > 0;
-      setDrafts((all) => ({
-        ...all,
-        [exercise.id]: { rows: withoutRow(draft.rows, row.openIndex), added: draft.added - (used ? 1 : 0) },
-      }));
-      if (typing) setFocus((n) => n + 1);
-    };
+  const log = (exercise: SessionExercise) => (table: ExerciseDraft, row: OpenRow) => {
+    const keyboard = Keyboard.isVisible();
+    const draft = loggedAs(table, row.key, record(exercise)(row.entry).id);
+    setDraft(exercise.id, draft);
+    const logged = api.getSession(sessionId)!.exercises.filter((e) => e.status === "active");
+    const next = currentOf(logged, { ...drafts, [exercise.id]: draft });
+    setFocus(next && { exerciseId: next.id, keyboard });
+  };
 
   const table = (exercise: SessionExercise) => {
-    // In a Superset, Move up and Move down reorder within it; a single Exercise moves past whole blocks.
-    const superset = slotBlocks(active)
-      .flatMap((b) => (b.kind === "superset" ? [b.slots] : []))
-      .find((slots) => slots.some((e) => e.id === exercise.id));
     return (
       <FromHistory key={exercise.id} sessionExerciseId={exercise.id}>
         {(history) => (
@@ -114,11 +107,12 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
             bodyWeightKg={bodyWeightKg}
             showRest={restAppliesAfter(active, exercise.id)}
             draft={drafts[exercise.id] ?? NO_DRAFT}
-            onDraft={(draft) => setDrafts((all) => ({ ...all, [exercise.id]: draft }))}
+            onDraft={(draft) => setDraft(exercise.id, draft)}
             current={exercise.id === current?.id}
-            focus={focus}
+            focus={focus?.exerciseId === exercise.id ? focus : null}
+            onFocused={() => setFocus(null)}
             onRecord={record(exercise)}
-            onLog={log(exercise, history)}
+            onLog={log(exercise)}
             onUpdate={(setLogId, entry) => {
               api.updateSetLog(setLogId, entry);
               refresh();
@@ -136,11 +130,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
                       api.skipSessionExercise(exercise.id);
                       refresh();
                     },
-                    moveTo: (by) => (superset ? moveWithinSuperset(active, exercise.id, by) : moveBlock(active, exercise.id, by)),
-                    superset: superset
-                      ? { name: superset.map(exerciseNameOf).join(" + "), moveTo: (by) => moveBlock(active, superset[0].id, by) }
-                      : null,
-                    onMove: reorder,
+                    onReorder: active.length > 1 ? () => setReordering(true) : null,
                   }
                 : null
             }
@@ -225,6 +215,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
           <Button label="Add cardio" onPress={() => router.push({ pathname: "/sessions/[id]/add-cardio", params: { id: sessionId } })} />
         </View>
       )}
+      {reordering && <ReorderSheet exercises={active} onReorder={reorder} onClose={() => setReordering(false)} />}
     </Screen>
   );
 }

@@ -1,6 +1,5 @@
 import { Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import { Keyboard } from "react-native";
 import HistorySessionRoute from "../app/history/[id]";
 import SessionRoute from "../app/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -9,6 +8,7 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
+import { accented } from "./support/set-table";
 
 jest.setTimeout(60000);
 
@@ -260,38 +260,9 @@ describe("the set table", () => {
       }
     }
     await open(api, session.id);
-    const accent = () =>
-      screen
-        .queryAllByRole("button")
-        .filter((b) => String(b.props.className).split(" ").includes("bg-accent"))
-        .map((b) => b.props.accessibilityLabel ?? "");
-
-    expect(accent()).toEqual(["Log set 3 Bench Press"]);
+    expect(accented()).toEqual(["Log set 3 Bench Press"]);
     await press("Log set 3 Bench Press");
-    expect(accent()).toEqual(["Finish Session"]);
-  });
-
-  it.each([
-    { keyboard: true, focused: ["Load (kg) set 2 Bench Press"] },
-    { keyboard: false, focused: [] },
-  ])("moves focus to the next row after ✓ only if the keyboard is up ($keyboard)", async ({ keyboard, focused }) => {
-    const { api, upper } = setup();
-    await start(api, upper.id);
-    await fireEvent.changeText(field("Load (kg) set 1 Bench Press"), "40");
-    await fireEvent.changeText(field("Reps set 1 Bench Press"), "8");
-    const { default: nativeMethods } = jest.requireActual<{ default: { focus: jest.Mock } }>(
-      "@react-native/jest-preset/jest/MockNativeMethods",
-    );
-    const { focus } = nativeMethods;
-    focus.mockClear();
-    const visible = jest.spyOn(Keyboard, "isVisible").mockReturnValue(keyboard);
-
-    await press("Log set 1 Bench Press");
-
-    // The mocked focus() is shared by every input: `this` says which one was asked.
-    const asked = focus.mock.contexts as unknown as { props: { accessibilityLabel: string } }[];
-    expect(asked.map((input) => input.props.accessibilityLabel)).toEqual(focused);
-    visible.mockRestore();
+    expect(accented()).toEqual(["Finish Session"]);
   });
 
   it("adds a set past the prescription, and removes an added one again", async () => {

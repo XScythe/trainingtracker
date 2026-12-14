@@ -10,7 +10,7 @@ import { canAlertOnTime } from "../src/notifications/rest-notification";
 import { footerLayout } from "./support/layout";
 import { textProblems } from "./support/rendered-text";
 import { kg } from "../src/domain/units";
-import { chooseExercise, expectNames } from "./support/set-table";
+import { accented, chooseExercise, expectNames, reorder } from "./support/set-table";
 
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
@@ -98,12 +98,6 @@ const FOOTER_STATES = [
   { state: "the rest over", restEndsIn: -5, expected: true, controls: ["Skip rest", FINISH] },
   { state: "the rest over, every set done", restEndsIn: -5, expected: false, controls: ["Skip rest", FINISH] },
 ];
-
-const accented = () =>
-  screen
-    .queryAllByRole("button")
-    .filter((button) => String(button.props.className).split(" ").includes("bg-accent"))
-    .map((button) => String(button.props.accessibilityLabel));
 
 describe("the live Session in thumb reach", () => {
   it("pins Finish Session to the bottom, full width, and has the accent on the next set's ✓ alone", async () => {
@@ -345,7 +339,7 @@ describe("the set expected next", () => {
         await press("Close demo Fly");
       },
     },
-    { how: "moving it", act: () => chooseExercise("Move up", "Fly") },
+    { how: "moving it", act: () => reorder("Move up", "Fly") },
   ])("is not changed by $how on another Exercise", async ({ act: browse }) => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });

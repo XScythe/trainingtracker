@@ -131,6 +131,31 @@ export function moveWithinSuperset(slots: readonly SupersetMember[], slotId: str
   return blocks.flatMap(blockSlots).map((s) => s.id);
 }
 
+/** `items` with the one at `from` taken out and put back at `to`. */
+const movedTo = <T>(items: readonly T[], from: number, to: number): T[] => {
+  const rest = items.filter((_, i) => i !== from);
+  return [...rest.slice(0, to), ...items.slice(from, from + 1), ...rest.slice(to)];
+};
+
+/** The slot order with the block holding `slotId` as the block at `to`, from 0. */
+export function moveBlockTo(slots: readonly SupersetMember[], slotId: string, to: number): string[] {
+  const blocks = slotBlocks(slots);
+  return movedTo(blocks, blockOf(blocks, slotId).index, to)
+    .flatMap(blockSlots)
+    .map((s) => s.id);
+}
+
+/** The slot order with `slotId` as the slot at `to`, from 0, of its own block: its Superset's order, or unchanged. */
+export function moveWithinSupersetTo(slots: readonly SupersetMember[], slotId: string, to: number): string[] {
+  return slotBlocks(slots)
+    .flatMap((block) => {
+      const members = blockSlots(block);
+      const from = members.findIndex((s) => s.id === slotId);
+      return from < 0 ? members : movedTo(members, from, to);
+    })
+    .map((s) => s.id);
+}
+
 /** Whether every Superset's Exercise Slots are adjacent in this order. */
 export function supersetsStayTogether(slots: readonly SupersetMember[]): boolean {
   const seen = new Set<string>();

@@ -16,6 +16,30 @@ appId: app.trainingtracker
 - tapOn: "Options Barbell Bench Press - Medium Grip"
 - takeScreenshot: session-exercise-menu
 - back
+# Reorder drags an Exercise by its handle: a second Exercise, and Bench Press dragged below it.
+- scrollUntilVisible:
+    element: "Add Exercise"
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Barbell Squat"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- scrollUntilVisible:
+    element: "Options Barbell Bench Press - Medium Grip"
+    direction: UP
+- tapOn: "Options Barbell Bench Press - Medium Grip"
+- tapOn: "Reorder Barbell Bench Press - Medium Grip"
+- swipe:
+    from:
+      text: "Reorder Barbell Bench Press - Medium Grip"
+    direction: DOWN
+- assertVisible:
+    text: "Reorder Barbell Bench Press - Medium Grip"
+    below: "Reorder .*Squat.*"
+- takeScreenshot: session-reordered
+- tapOn: "Done reordering"
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"

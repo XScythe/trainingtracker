@@ -114,8 +114,7 @@ describe("the Exercise the next set of a Session is expected on", () => {
 });
 
 describe("the sets a Session Exercise still has to log", () => {
-  const open = (e: SequencedExercise, { lastTime = 0, added = 0, logged = [] as string[] } = {}) =>
-    openSets(after([e], ...logged)[0], lastTime, added);
+  const open = (e: SequencedExercise, { lastTime = 0, logged = [] as string[] } = {}) => openSets(after([e], ...logged)[0], lastTime);
 
   it("is what the Set Prescription leaves, which warm-ups do not use up", () => {
     expect(open(exercise("A"))).toEqual([null, null, null]);
@@ -131,10 +130,6 @@ describe("the sets a Session Exercise still has to log", () => {
     expect(open(free, { lastTime: 1, logged: ["A", "A"] })).toEqual([null]);
   });
 
-  it("has the added ones after them", () => {
-    expect(open(exercise("A", { sets: 1 }), { added: 2, logged: ["A"] })).toEqual([null, null]);
-  });
-
   it("is both sides of each set of a unilateral Exercise, taking turns from the side after the one just done", () => {
     const one = exercise("A", { sets: 2, unilateral: true });
     expect(open(one)).toEqual(["left", "right", "left", "right"]);
@@ -143,7 +138,7 @@ describe("the sets a Session Exercise still has to log", () => {
     expect(open(one, { logged: ["A:left", "A:left"] })).toEqual(["right", "right"]);
     // A set from before sides were recorded counts for both.
     expect(open(one, { logged: ["A"] })).toEqual(["left", "right"]);
-    expect(open(one, { added: 1, logged: ["A:left", "A:right", "A:left", "A:right"] })).toEqual(["left"]);
+    expect(open(one, { logged: ["A:left", "A:right", "A:left", "A:right"] })).toEqual([]);
   });
 
   it("takes turns without a Set Prescription too", () => {

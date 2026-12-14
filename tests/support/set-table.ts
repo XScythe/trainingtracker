@@ -30,6 +30,22 @@ export const chooseExercise = async (action: string, exercise: string, target = 
   await fireEvent.press(screen.getByRole("button", { name: `${action} ${target}` }));
 };
 
+/** Moves `target` one place from the Exercise's ⋮ Reorder sheet, as a screen reader does from its drag handle. */
+export const reorder = async (action: "Move up" | "Move down", exercise: string, target = exercise) => {
+  await chooseExercise("Reorder", exercise);
+  const actionName = action === "Move up" ? "moveUp" : "moveDown";
+  await fireEvent(screen.getByLabelText(`Reorder ${target}`), "accessibilityAction", { nativeEvent: { actionName } });
+  await fireEvent.press(screen.getByRole("button", { name: "Done reordering" }));
+};
+
+/** The reordering a screen reader is offered for `target`, from the Exercise's ⋮ Reorder sheet; the sheet is closed again. */
+export const movesOf = async (exercise: string, target = exercise) => {
+  await chooseExercise("Reorder", exercise);
+  const actions = screen.getByLabelText(`Reorder ${target}`).props.accessibilityActions as { label: string }[];
+  await fireEvent.press(screen.getByRole("button", { name: "Done reordering" }));
+  return actions.map((action) => action.label);
+};
+
 /** Whether the Exercise's ⋮ offers `action`; the menu is closed again. */
 export const offers = async (action: string, exercise: string) => {
   await fireEvent.press(screen.getByRole("button", { name: `Options ${exercise}` }));
@@ -77,3 +93,15 @@ export const chosen = async (exercise: string, ...choices: string[]) => {
   await fireEvent.press(screen.getByRole("button", { name: `Done ${set}` }));
   return picked;
 };
+
+type Drawn = ReturnType<typeof screen.getByRole>;
+const drawsAccent = (node: Drawn): boolean =>
+  String(node.props.className).split(" ").includes("bg-accent") ||
+  node.children.some((child) => typeof child !== "string" && drawsAccent(child));
+
+/** The accessible names of the buttons that show the accent, on themselves or on a box drawn inside them. */
+export const accented = () =>
+  screen
+    .queryAllByRole("button")
+    .filter(drawsAccent)
+    .map((button) => String(button.props.accessibilityLabel));
