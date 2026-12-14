@@ -287,3 +287,34 @@ describe("warmUpSets, bigger inventories", () => {
     expect(cpuMs(() => ramped(huge, exercises[2][1], 100))).toBeLessThan(250);
   });
 });
+
+describe("warmUpSets, the ramp's edges", () => {
+  /** A bar and one pair of plates, so the loads are the bar and the bar with them on. */
+  const barAndPair = (barbellKg: number, weightKg: number): GymProfileSettings => ({
+    ...commercial,
+    barbellKg,
+    plates: [{ weightKg, pairs: 1 }],
+  });
+
+  it("takes a step a millionth of a kg above the one before, the precision loads are kept to, as that same load", () => {
+    // Loads 16, 16.000001, 36 and more: 70% of 32 rounds to 16.000001, which is not a step up from the bar.
+    const profile = {
+      ...barAndPair(16, 0.0000005),
+      plates: [
+        { weightKg: 0.0000005, pairs: 1 },
+        { weightKg: 10, pairs: 1 },
+      ],
+    };
+    expect(ramped(profile, barbell, 32)).toEqual([set(16, 10)]);
+  });
+
+  it("takes a step a millionth of a kg under the working load as the working load", () => {
+    // The only load above the bar is 30.019999, where 85% of 30.02 rounds to.
+    expect(ramped(barAndPair(20, 5.0099995), barbell, 30.02)).toEqual([set(20, 10)]);
+  });
+
+  it("has no ramp for a dumbbell Exercise while the Gym Profile's dumbbells stop at nothing", () => {
+    const profile: GymProfileSettings = { ...commercial, dumbbellMaxKg: 0 };
+    expect(ramped(profile, { loadType: "external", equipment: "dumbbell", equipmentCategories: ["dumbbell"] }, 20)).toEqual([]);
+  });
+});

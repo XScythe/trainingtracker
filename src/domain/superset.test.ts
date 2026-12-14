@@ -195,3 +195,9 @@ describe("Supersets staying together", () => {
     expect(supersetsStayTogether(slots("b:x", "d:y", "c:x", "e:y"))).toBe(false);
   });
 });
+
+describe("a selection that names an Exercise Slot twice", () => {
+  it("cannot be grouped, though its other slots could", () => {
+    expect(supersetGroupProblem(slots("a", "b", "c"), ["a", "b", "a"])).toBe("An Exercise Slot is selected twice.");
+  });
+});

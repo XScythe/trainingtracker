@@ -497,3 +497,57 @@ describe("comparing two Sessions side by side", () => {
     expect(comparableSessions(all[3], all)).toEqual([]);
   });
 });
+
+describe("Set Logs logged before the Exercise's Load Type changed", () => {
+  it.each(["time", "distance"] as const)("adds no volume for reps of an Exercise that is now %s", (loadType) => {
+    expect(volumeKg([set()], loadType, 80)).toBe(0);
+  });
+
+  it("adds no volume for a hold of an Exercise that now counts reps", () => {
+    expect(volumeKg([set({ measure: "seconds", amount: 30, loadKg: 10 })], "external", null)).toBe(0);
+  });
+});
+
+describe("volume and comparison edges", () => {
+  it("does not add the body weight to an external load", () => {
+    expect(setVolumeKg(set({ loadKg: 60, amount: 8 }), "external", 80)).toBe(480);
+  });
+
+  const comparisons = (now: ReportExercise[], before: ReportExercise[]) =>
+    sessionReport(session(now), session(before), null).exercises.map((e) => e.comparison);
+
+  it("takes an assisted Exercise's least assistance over several Hard Sets as its load", () => {
+    const now = exercise("dip", [set({ loadKg: 30 }), set({ loadKg: 20 })], { loadType: "assisted" });
+    const before = exercise("dip", [set({ loadKg: 25 }), set({ loadKg: 35 })], { loadType: "assisted" });
+    expect(comparisons([now], [before])[0]?.load).toEqual({ kg: 20, previousKg: 25, verdict: "better" });
+  });
+
+  it("does not compare an Exercise done only as warm-ups this time", () => {
+    expect(comparisons([exercise("bench", [set({ setType: "warm-up" })])], [exercise("bench", [set()])])).toEqual([null]);
+  });
+
+  it("compares reps across a changed Load Type when the only other row of the Exercise counts seconds", () => {
+    const hold = exercise("dip", [set({ measure: "seconds", amount: 30, loadKg: null })], { loadType: "time" });
+    const before = exercise("dip", [set({ amount: 6 })], { loadType: "bodyweight" });
+    expect(comparisons([exercise("dip", [set({ amount: 8 })]), hold], [before])[0]?.amount).toEqual({
+      total: 8,
+      previous: 6,
+      verdict: "better",
+    });
+  });
+
+  it("compares a hold's load when only some of its sets recorded one", () => {
+    const held = (...loads: (number | null)[]) =>
+      exercise(
+        "carry",
+        loads.map((loadKg) => set({ measure: "seconds", amount: 30, loadKg })),
+        { loadType: "time" },
+      );
+    expect(comparisons([held(10, null)], [held(null)])[0]?.load).toEqual({ kg: 10, previousKg: 0, verdict: "better" });
+  });
+
+  it("compares an unweighted bodyweight Exercise's load as 0 kg on both sides", () => {
+    const unweighted = exercise("pull-up", [set({ loadKg: null })], { loadType: "bodyweight" });
+    expect(comparisons([unweighted], [unweighted])[0]?.load).toEqual({ kg: 0, previousKg: 0, verdict: "same" });
+  });
+});
