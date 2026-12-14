@@ -90,8 +90,8 @@ export interface ExerciseReport {
 }
 
 /**
- * The Session Report: duration, Hard Sets and volume, with a comparison against the previous Session.
- * Personal Records and Insights join it in later analytics tickets, as further fields beside these.
+ * The Session Report: duration, Hard Sets and volume, with a comparison against the previous Session. The screen puts the
+ * Personal Records the Session set (`personal-records`) beside these; Insights join in a later ticket.
  */
 export interface SessionReport {
   /** Milliseconds from start to end; null while unfinished. */
