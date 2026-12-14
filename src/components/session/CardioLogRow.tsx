@@ -8,7 +8,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 /** A Cardio Log in the set table's shape: its name, the columns, and one row of what was recorded. */
 export function CardioLogRow({ log, unit }: { log: CardioLog; unit: WeightUnit }) {
   // Without its unit: the column says it.
-  const distance = log.distanceKm === null ? "—" : formatDistance(log.distanceKm, unit).replace(/ .*/, "");
+  const distance = log.distanceKm === null ? "–" : formatDistance(log.distanceKm, unit).replace(/ .*/, "");
   return (
     <View className="gap-1">
       <SectionHeader title={log.exerciseName ?? log.exerciseId} />

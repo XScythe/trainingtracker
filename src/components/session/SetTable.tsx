@@ -103,7 +103,7 @@ function PreviousCell({
   onCopy?: (() => void) | undefined;
 }) {
   const { previous } = row;
-  if (!previous) return <CellButton muted text="—" accessibilityLabel={`Previous ${name}: none`} />;
+  if (!previous) return <CellButton muted text="–" accessibilityLabel={`Previous ${name}: none`} />;
   return (
     <CellButton
       muted
