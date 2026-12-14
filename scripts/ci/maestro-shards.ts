@@ -5,7 +5,7 @@
 // A flow costs what it took last time (the timings of earlier runs); a flow no run has timed yet costs its command count,
 // subflows included, at the seconds per command the timed flows average. The number of shards follows the total cost, so
 // added flows add shards rather than lengthen each one.
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 /** Flow seconds one shard should take: an emulator job also spends about two minutes booting and installing. */
@@ -24,7 +24,7 @@ export type Shard = { flows: string[]; seconds: number };
 /** "[Passed] session (1m 48s)" lines of a `maestro test` log, as seconds by flow name. Failed flows stopped early. */
 export function parseTimings(log: string): Timings {
   const timings: Timings = {};
-  for (const [, name, minutes, seconds] of log.matchAll(/^\[Passed\] (\S+) \((?:(\d+)m ?)?(?:(\d+)s)?\)/gm)) {
+  for (const [, name, minutes, seconds] of log.matchAll(/^\[Passed\] (.+?) \((?:(\d+)m ?)?(?:(\d+)s)?\)/gm)) {
     if (name === undefined || (minutes === undefined && seconds === undefined)) continue;
     timings[name] = Number(minutes ?? 0) * 60 + Number(seconds ?? 0);
   }
@@ -95,6 +95,17 @@ export function planShards(costs: Record<string, number>): Shard[] {
   return shards.filter((shard) => shard.flows.length > 0);
 }
 
+/**
+ * The flow files at the top of `dir`, by file name: `.yaml` and `.yml`, as Maestro reads them, without its `config` file.
+ * Subflows live in subfolders.
+ */
+export function flowFiles(dir: string): string[] {
+  return readdirSync(dir).filter((f) => /(?<!^config)\.ya?ml$/.test(f) && statSync(path.join(dir, f)).isFile());
+}
+
+/** The name Maestro logs for a flow without a `name:` header, which its timing is kept under. */
+const flowName = (file: string) => file.replace(/\.ya?ml$/, "");
+
 function main(argv: string[]) {
   const [mode, ...args] = argv;
   if (mode === "timings") {
@@ -107,17 +118,25 @@ function main(argv: string[]) {
   // Later files win: pass them oldest first.
   const timings: Timings = Object.assign({}, ...args.map((file) => JSON.parse(readFileSync(file, "utf8")) as Timings));
   const dir = ".maestro";
-  const files = readdirSync(dir).filter((f) => f.endsWith(".yaml"));
-  const commandCounts = Object.fromEntries(files.map((f) => [path.basename(f, ".yaml"), flowCommandCount(path.join(dir, f))]));
-  const costs = flowCosts(commandCounts, timings);
+  // Keyed by file name, so that `a.yaml` and `a.yml` are two flows.
+  const files = flowFiles(dir);
+  const commandCounts = Object.fromEntries(files.map((f) => [f, flowCommandCount(path.join(dir, f))]));
+  const fileTimings: Timings = Object.fromEntries(
+    files.flatMap((f) => {
+      const seconds = timings[flowName(f)];
+      return seconds === undefined ? [] : [[f, seconds]];
+    }),
+  );
+  const costs = flowCosts(commandCounts, fileTimings);
   const shards = planShards(costs);
   const include = shards.map((shard, i) => ({
     shard: i + 1,
-    flows: shard.flows.map((name) => `${dir}/${name}.yaml`).join(" "),
+    // One path per line, so a file name with a space stays one path (scripts/ci/maestro-run.sh).
+    flows: shard.flows.map((file) => `${dir}/${file}`).join("\n"),
   }));
   console.log(`matrix=${JSON.stringify({ include })}`);
   for (const [i, shard] of shards.entries()) {
-    const list = shard.flows.map((name) => `${name} ${costs[name]}s${timings[name] === undefined ? " (estimated)" : ""}`);
+    const list = shard.flows.map((file) => `${file} ${costs[file]}s${fileTimings[file] === undefined ? " (estimated)" : ""}`);
     console.error(`shard ${i + 1}: ~${shard.seconds}s: ${list.join(", ")}`);
   }
 }

@@ -1,7 +1,19 @@
-import { describe, expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
+import { afterAll, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { flowCommandCount, flowCosts, MAX_SHARDS, parseTimings, planShards, TARGET_SECONDS } from "../../scripts/ci/maestro-shards";
+import {
+  flowCommandCount,
+  flowCosts,
+  flowFiles,
+  MAX_SHARDS,
+  parseTimings,
+  planShards,
+  TARGET_SECONDS,
+} from "../../scripts/ci/maestro-shards";
+
+const repo = path.join(import.meta.dir, "..", "..");
+const realFlows = flowFiles(path.join(repo, ".maestro"));
 
 describe("parseTimings", () => {
   test("reads the passed flows of a maestro test log, in seconds", () => {
@@ -15,6 +27,16 @@ describe("parseTimings", () => {
       "9/9 Flows Passed in 10m 35s",
     ].join("\n");
     expect(parseTimings(log)).toEqual({ "exercise-library": 76, home: 16, "session-report": 120 });
+  });
+
+  test("reads names with spaces and parentheses, and a passed flow with a warning", () => {
+    const log = [
+      "[Passed] spaced name (5s)",
+      "[Passed] sets (drop) (1m 1s)",
+      "[Passed] flaky (7s) (Warning)",
+      "[Passed] quick (635ms)",
+    ].join("\n");
+    expect(parseTimings(log)).toEqual({ "spaced name": 5, "sets (drop)": 61, flaky: 7 });
   });
 });
 
@@ -52,9 +74,8 @@ describe("flowCommandCount", () => {
 
   test("counts every flow in .maestro", () => {
     const dir = path.join(import.meta.dir, "..", "..", ".maestro");
-    const flows = readdirSync(dir).filter((f) => f.endsWith(".yaml"));
-    expect(flows.length).toBeGreaterThan(0);
-    for (const flow of flows) expect(flowCommandCount(path.join(dir, flow))).toBeGreaterThan(0);
+    expect(realFlows.length).toBeGreaterThan(0);
+    for (const flow of realFlows) expect(flowCommandCount(path.join(dir, flow))).toBeGreaterThan(0);
   });
 });
 
@@ -106,5 +127,244 @@ describe("planShards", () => {
     const costs = { b: 40, a: 40, c: 90, d: 300 };
     const reversed = Object.fromEntries(Object.entries(costs).toReversed());
     expect(planShards(reversed)).toEqual(planShards(costs));
+  });
+});
+
+// What follows runs the workflow's own lines: the planner, then the emulator step's test command and the failure summary.
+
+const temporary: string[] = [];
+afterAll(() => {
+  for (const dir of temporary) rmSync(dir, { recursive: true, force: true });
+});
+
+/**
+ * `maestro test` as Maestro 2.13.0 prints it (TestCommand.runShardSuite): one flow file and no report format takes the
+ * single-flow path, which prints no `[Passed]`/`[Failed]` records. A report's folder must exist, or the run fails.
+ */
+const FAKE_MAESTRO = `#!/usr/bin/env bash
+shift
+flows=() format= output=
+while (($#)); do
+  case $1 in
+    --format) format=$2; shift 2 ;;
+    --output) output=$2; shift 2 ;;
+    --test-output-dir) shift 2 ;;
+    *) flows+=("$1"); shift ;;
+  esac
+done
+printf '%s\\n' "\${flows[@]}" > maestro-args
+for flow in "\${flows[@]}"; do [[ -f $flow ]] || { echo "Flow path does not exist: $flow"; exit 1; }; done
+status=0
+[[ \${#flows[@]} == 1 && -z $format ]] && single=1 || single=
+[[ $single ]] || echo "Waiting for flows to complete..."
+for flow in "\${flows[@]}"; do
+  name=\${flow##*/} name=\${name%.*}
+  if [[ $name == "$FAKE_FAILS" ]]; then
+    status=1
+    [[ $single ]] && echo "Assert that \\"x\\" is visible... FAILED" || echo "[Failed] $name (3s) (Assertion is false)"
+  else
+    [[ $single ]] && echo "Assert that \\"x\\" is visible... COMPLETED" || echo "[Passed] $name (1m 5s)"
+  fi
+done
+if [[ $format ]]; then echo "<testsuites/>" > "$output" || exit 1; fi
+exit $status
+`;
+
+/** A checkout-shaped folder: the repo's scripts, a fake maestro, and either the real flows or the given files. */
+function workspace(files?: Record<string, string>) {
+  const dir = mkdtempSync(path.join(tmpdir(), "maestro-shards-"));
+  temporary.push(dir);
+  symlinkSync(path.join(repo, "scripts"), path.join(dir, "scripts"));
+  if (!files) symlinkSync(path.join(repo, ".maestro"), path.join(dir, ".maestro"));
+  for (const [name, content] of Object.entries(files ?? {})) {
+    mkdirSync(path.dirname(path.join(dir, ".maestro", name)), { recursive: true });
+    writeFileSync(path.join(dir, ".maestro", name), content);
+  }
+  mkdirSync(path.join(dir, "bin"));
+  writeFileSync(path.join(dir, "bin", "maestro"), FAKE_MAESTRO);
+  chmodSync(path.join(dir, "bin", "maestro"), 0o755);
+  return dir;
+}
+
+type Entry = { shard: number; flows: string };
+
+/** The matrix the `plan` command prints for that folder and those earlier timings. */
+function plannedMatrix(dir: string, timings: Record<string, number> = {}): Entry[] {
+  writeFileSync(path.join(dir, "timings.json"), JSON.stringify(timings));
+  const script = path.join(repo, "scripts", "ci", "maestro-shards.ts");
+  const result = Bun.spawnSync([process.execPath, script, "plan", "timings.json"], { cwd: dir });
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  return (JSON.parse(result.stdout.toString().replace(/^matrix=/, "")) as { include: Entry[] }).include;
+}
+
+type Step = { name?: string; run?: string; with?: { name?: string; script?: string } };
+type Job = { env?: Record<string, string>; steps: Step[] };
+
+const journey = (Bun.YAML.parse(readFileSync(path.join(repo, ".github/workflows/maestro.yml"), "utf8")) as { jobs: { journey: Job } }).jobs
+  .journey;
+
+function step(found: (step: Step) => boolean): Step {
+  const match = journey.steps.find(found);
+  if (!match) throw new Error("the journey job has no such step");
+  return match;
+}
+
+/** GitHub's `${{ }}` for the expressions these steps use; anything else is a failure, not an empty string. */
+function render(text: string, shard: number): string {
+  return text.replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, expression: string) => {
+    if (expression === "matrix.shard") return String(shard);
+    if (expression === "github.run_id") return "4242";
+    const value = expression.startsWith("env.") ? journey.env?.[expression.slice(4)] : undefined;
+    if (value === undefined) throw new Error(`unknown expression: ${expression}`);
+    return render(value, shard);
+  });
+}
+
+const jobEnv = (shard: number) => Object.fromEntries(Object.entries(journey.env ?? {}).map(([k, v]) => [k, render(v, shard)]));
+
+/** The emulator step's last line, run by `sh -c` as android-emulator-runner runs each line. */
+function runShard(dir: string, entry: Entry, fails = "") {
+  const script = step((s) => s.with?.script?.includes("app.apk") === true).with?.script ?? "";
+  const env = { ...process.env, ...jobEnv(entry.shard), FLOWS: entry.flows, FAKE_FAILS: fails, PATH: `${dir}/bin:${process.env.PATH}` };
+  const result = Bun.spawnSync(["sh", "-c", script.trim().split("\n").at(-1) ?? ""], { cwd: dir, env });
+  const log = existsSync(path.join(dir, "maestro.log")) ? readFileSync(path.join(dir, "maestro.log"), "utf8") : "";
+  return { exitCode: result.exitCode, log, ran: readFileSync(path.join(dir, "maestro-args"), "utf8").trim().split("\n") };
+}
+
+function failureSummary(dir: string, shard: number): string {
+  const run = step((s) => s.name === "Failure summary").run ?? "";
+  const summary = path.join(dir, "summary.md");
+  const env = { ...process.env, ...jobEnv(shard), GITHUB_STEP_SUMMARY: summary };
+  expect(Bun.spawnSync(["bash", "-e", "-c", render(run, shard)], { cwd: dir, env }).exitCode).toBe(0);
+  return readFileSync(summary, "utf8");
+}
+
+describe("the matrix", () => {
+  const flow = "appId: app.example\n---\n- launchApp\n";
+  const flows = [
+    "home.yaml",
+    "another-flow.yml",
+    "twin.yaml",
+    "twin.yml",
+    "spaced name.yml",
+    "sets [1].yaml",
+    "linked.yml",
+    "my-config.yaml",
+    "app.config.yml",
+  ];
+  const notFlows = {
+    "config.yaml": "flows:\n  - '*'\n",
+    "config.yml": "flows:\n  - '*'\n",
+    "README.md": "# flows",
+    "shouted.YML": flow,
+    "folder.yml/inner.yaml": flow,
+    "subflows/start.yaml": flow,
+  };
+  const fixture = () => {
+    const dir = workspace({ ...Object.fromEntries(flows.filter((f) => f !== "linked.yml").map((f) => [f, flow])), ...notFlows });
+    symlinkSync("home.yaml", path.join(dir, ".maestro", "linked.yml"));
+    return dir;
+  };
+  const expected = flows.map((f) => `.maestro/${f}`).sort();
+  // Every flow costs a shard's worth, so the flows are spread over the most shards there are.
+  const slow = Object.fromEntries(flows.map((f) => [path.parse(f).name, TARGET_SECONDS]));
+
+  test("holds every flow file exactly once under its own name, .yaml and .yml, and nothing else", () => {
+    for (const timings of [{}, slow]) {
+      const planned = plannedMatrix(fixture(), timings).flatMap((entry) => entry.flows.split("\n"));
+      expect(planned.sort()).toEqual(expected);
+    }
+  });
+
+  test("hands each path to maestro as one argument", () => {
+    for (const timings of [{}, slow]) {
+      const dir = fixture();
+      const ran = plannedMatrix(dir, timings).flatMap((entry) => {
+        const shard = runShard(dir, entry);
+        expect(shard.exitCode, shard.log).toBe(0);
+        return shard.ran;
+      });
+      expect(ran.sort()).toEqual(expected);
+    }
+  });
+
+  test("costs a .yml flow by the timing of its name", () => {
+    const planned = plannedMatrix(fixture(), { ...slow, "another-flow": 100 * TARGET_SECONDS });
+    expect(planned.map((entry) => entry.flows)).toContain(".maestro/another-flow.yml");
+  });
+});
+
+describe("a shard's records", () => {
+  /** Plans with `name` far slower than the rest, which gives it a shard of its own. */
+  function alone(dir: string, name: string): Entry {
+    // Every flow needs a timing: an untimed one would be estimated from the slow flow's rate and be as slow.
+    const timings = Object.fromEntries(realFlows.map((f) => [path.parse(f).name, f === `${name}.yaml` ? 100 * TARGET_SECONDS : 1]));
+    const entry = plannedMatrix(dir, timings).find((e) => e.flows === `.maestro/${name}.yaml`);
+    if (!entry) throw new Error(`${name} has no shard of its own`);
+    return entry;
+  }
+
+  function expectRecords(dir: string, entry: Entry, name: string) {
+    const passed = runShard(dir, entry);
+    expect(passed.exitCode, passed.log).toBe(0);
+    expect(parseTimings(passed.log)[name]).toBe(65);
+
+    const failed = runShard(dir, entry, name);
+    expect(failed.exitCode).not.toBe(0);
+    const summary = failureSummary(dir, entry.shard);
+    expect(summary).toContain(`[Failed] ${name} `);
+    expect(summary).not.toContain("No flow failed");
+  }
+
+  test.each(realFlows)("%s alone in its shard records its timing and its failure", (file) => {
+    const dir = workspace();
+    const name = path.parse(file).name;
+    expectRecords(dir, alone(dir, name), name);
+  });
+
+  const flow = "appId: app.example\n---\n- launchApp\n";
+
+  test.each(["only.yaml", "only.yml", "spaced name.yml", "sets [1].yaml"])("the only flow there is, %s, records both", (file) => {
+    const dir = workspace({ [file]: flow });
+    const [entry, ...more] = plannedMatrix(dir);
+    expect(more).toEqual([]);
+    expectRecords(dir, entry, path.parse(file).name);
+  });
+
+  test("a shard of several flows records each timing and the failed one", () => {
+    const dir = workspace({ "a.yaml": flow, "b.yml": flow, "c d.yaml": flow });
+    const [entry] = plannedMatrix(dir) as [Entry];
+    expect(entry.flows.split("\n")).toHaveLength(3);
+    const passed = runShard(dir, entry);
+    expect(parseTimings(passed.log)).toEqual({ a: 65, b: 65, "c d": 65 });
+    const failed = runShard(dir, entry, "b");
+    expect(failed.exitCode).not.toBe(0);
+    expect(parseTimings(failed.log)).toEqual({ a: 65, "c d": 65 });
+    expect(failureSummary(dir, entry.shard)).toContain("[Failed] b ");
+  });
+});
+
+describe("a failed shard's download instructions", () => {
+  const upload = () => step((s) => s.with?.name === "${{ env.SCREENSHOTS }}");
+
+  test.each([...Array.from({ length: MAX_SHARDS }, (_, i) => i + 1), 12])("shard %i downloads the artifact it uploads", (shard) => {
+    const dir = workspace({});
+    writeFileSync(path.join(dir, "maestro.log"), "[Failed] home (3s)\n");
+    const uploaded = render(upload().with?.name ?? "", shard);
+    expect(uploaded).toBe(`maestro-screenshots-${shard}`);
+    const summary = failureSummary(dir, shard);
+    expect(summary).toContain(`\`gh run download 4242 -n ${uploaded}\``);
+    expect(summary).toContain(`the \`${uploaded}\` artifact`);
+  });
+
+  test("no comment or doc names the artifact without its shard", () => {
+    const flows = path.join(repo, ".maestro");
+    const files = [
+      ...readdirSync(flows, { recursive: true, encoding: "utf8" }).map((f) => path.join(".maestro", f)),
+      ".github/workflows/maestro.yml",
+    ];
+    for (const file of files.filter((f) => /\.(ya?ml|md)$/.test(f))) {
+      expect(readFileSync(path.join(repo, file), "utf8"), file).not.toMatch(/maestro-screenshots(?!-)/);
+    }
   });
 });
