@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ComponentRef, type Ref } from "react";
 import { Text, TextInput, View } from "react-native";
-import { TOUCH_TARGET } from "../../theme";
+import { ROW_HEIGHT, TOUCH_TARGET } from "../../theme";
 
 /**
  * The big number typed into. Focusing it selects what is there, so a pre-filled load or rep count is replaced, not typed
@@ -11,24 +11,36 @@ function TypedNumber({
   accessibleName,
   value,
   onChangeText,
+  onBlur,
+  inputRef,
+  height = TOUCH_TARGET,
   className,
 }: {
   accessibleName: string | undefined;
   value: string;
   onChangeText: (text: string) => void;
+  onBlur?: (() => void) | undefined;
+  inputRef?: Ref<ComponentRef<typeof TextInput>> | undefined;
+  height?: number;
   className: string;
 }) {
   const [focused, setFocused] = useState(false);
   return (
     <TextInput
+      ref={inputRef}
       accessibilityLabel={accessibleName}
       value={value}
       onChangeText={onChangeText}
       onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
+      onBlur={() => {
+        setFocused(false);
+        onBlur?.();
+      }}
       selectTextOnFocus={!focused}
       keyboardType="decimal-pad"
-      style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
+      // A field drawn lower than a press area takes its taps from just above and below it too.
+      hitSlop={{ top: (TOUCH_TARGET - height) / 2, bottom: (TOUCH_TARGET - height) / 2 }}
+      style={{ minHeight: height, fontVariant: ["tabular-nums"] }}
       className={className}
     />
   );
@@ -38,6 +50,9 @@ function TypedNumber({
  * A number to read at a glance; `highlight` for a Personal Record or progress. Without a `label` the row or column around it
  * says what it is, on screen and to a screen reader. `align="end"` right-aligns it in a column. With `onChangeText` it is typed straight
  * into the big number, named by `label` and `name` (e.g. "Reps Bench Press"); put the unit in the label then.
+ *
+ * `size="row"` is a number typed into a row of a set table: the column says what it is, so `label` is its accessible name
+ * only. `muted` dims it, as a logged set's is.
  */
 export function NumberDisplay({
   label,
@@ -49,24 +64,47 @@ export function NumberDisplay({
   testID,
   name,
   onChangeText,
+  onBlur,
+  inputRef,
+  muted = false,
 }: {
   label?: string | undefined;
   value: string;
   unit?: string | undefined;
-  size?: "display" | "title";
+  size?: "display" | "title" | "row";
   highlight?: boolean;
   align?: "center" | "end";
   testID?: string;
   name?: string;
   onChangeText?: (text: string) => void;
+  onBlur?: () => void;
+  inputRef?: Ref<ComponentRef<typeof TextInput>> | undefined;
+  muted?: boolean;
 }) {
-  const number = `font-display ${size === "display" ? "text-display" : "text-title"} ${highlight ? "text-accent" : "text-text"}`;
+  const scale = size === "display" ? "text-display" : size === "title" ? "text-title" : "text-row";
+  const number = `font-display ${scale} ${highlight ? "text-accent" : muted ? "text-text-muted" : "text-text"}`;
+  const accessibleName = name ? [label, name].filter(Boolean).join(" ") : label;
+  if (onChangeText && size === "row") {
+    return (
+      <View testID={testID}>
+        <TypedNumber
+          accessibleName={accessibleName}
+          value={value}
+          onChangeText={onChangeText}
+          onBlur={onBlur}
+          inputRef={inputRef}
+          height={ROW_HEIGHT}
+          className={`self-stretch rounded-card border px-1 py-0 text-center ${muted ? "border-bg" : "border-border bg-surface-raised"} ${number}`}
+        />
+      </View>
+    );
+  }
   if (onChangeText) {
     return (
       <View testID={testID} className="flex-1 items-center gap-1">
         <Text className="font-body text-caption text-text-muted">{label}</Text>
         <TypedNumber
-          accessibleName={name ? [label, name].filter(Boolean).join(" ") : label}
+          accessibleName={accessibleName}
           value={value}
           onChangeText={onChangeText}
           className={`self-stretch rounded-card border border-border bg-surface-raised px-2 py-0 text-center ${number}`}

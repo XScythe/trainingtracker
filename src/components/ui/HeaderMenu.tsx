@@ -4,21 +4,28 @@ import { TOUCH_TARGET } from "../../theme";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
+/** The ⋮ that opens what else can be done, Android's own sign for it. */
+export function MoreButton({ accessibilityLabel, onPress }: { accessibilityLabel: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
+      className="items-center justify-center rounded-full active:opacity-80"
+    >
+      <Icon name="dots-vertical" />
+    </Pressable>
+  );
+}
+
 /** The navigation header's overflow menu: actions that belong to no one screen's content. */
 export function HeaderMenu({ items }: { items: { label: string; onPress: () => void }[] }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="More options"
-        onPress={() => setOpen(true)}
-        style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
-        className="items-center justify-center rounded-full active:opacity-80"
-      >
-        <Icon name="dots-vertical" />
-      </Pressable>
+      <MoreButton accessibilityLabel="More options" onPress={() => setOpen(true)} />
       {open && (
         <Modal transparent visible onRequestClose={close}>
           <View className="flex-1 items-end p-2">

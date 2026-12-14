@@ -823,7 +823,7 @@ describe("undoing the deletion of a Set Log", () => {
     const { api, record, logs } = logged();
     for (const amount of [8, 7, 6]) record(amount);
     const before = logs();
-    const deleted = api.deleteSetLog(before[1]!.id);
+    const deleted = api.deleteSetLog(before[1].id);
     expect(logs().map((l) => l.amount)).toEqual([8, 6]);
     api.restoreSetLog(deleted);
     expect(logs()).toEqual(before);

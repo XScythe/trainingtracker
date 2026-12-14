@@ -18,6 +18,7 @@ const logOf = (loadKg: number | null, overrides: Partial<SetLog> = {}, loadType:
   loadKg,
   rir: null,
   side: null,
+  note: null,
   recordedAt: 1,
   ...overrides,
 });

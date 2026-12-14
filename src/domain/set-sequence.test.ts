@@ -115,7 +115,7 @@ describe("the Exercise the next set of a Session is expected on", () => {
 
 describe("the sets a Session Exercise still has to log", () => {
   const open = (e: SequencedExercise, { lastTime = 0, added = 0, logged = [] as string[] } = {}) =>
-    openSets(after([e], ...logged)[0]!, lastTime, added);
+    openSets(after([e], ...logged)[0], lastTime, added);
 
   it("is what the Set Prescription leaves, which warm-ups do not use up", () => {
     expect(open(exercise("A"))).toEqual([null, null, null]);
