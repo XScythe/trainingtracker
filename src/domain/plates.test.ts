@@ -274,12 +274,6 @@ describe("plateCalculator, the shipped Android runtime", () => {
 });
 
 describe("plateCalculator, bigger inventories", () => {
-  /**
-   * No perceptible wait. CPU time still grows on a loaded host and roughly doubles under coverage instrumentation, which
-   * the pre-push check always runs: one of these took 80 to 190 ms bare and 216 to 445 ms with coverage. A real slowdown
-   * (an inventory search gone exponential) is many times this.
-   */
-  const LIMIT_MS = 600;
   /** CPU time, so a busy machine does not read as a slow calculation. */
   const cpuMs = (f: () => void) => {
     const before = process.cpuUsage();
@@ -287,6 +281,13 @@ describe("plateCalculator, bigger inventories", () => {
     const used = process.cpuUsage(before);
     return (used.user + used.system) / 1000;
   };
+  /**
+   * The longest wait a person does not notice. CPU time still grows on a loaded host and roughly doubles under coverage
+   * instrumentation, which the pre-push check always runs: one of these took 80 to 190 ms bare and 216 to 445 ms with
+   * coverage. A real slowdown (an inventory search gone exponential) is many times this. Stryker's instrumented code runs
+   * several times slower, so no budget there.
+   */
+  const budgetMs = process.env.STRYKER_MUTATOR_WORKER ? Infinity : 600;
   it.each([2, 5, 6])("answers a Commercial Gym with %s pairs of every size without a perceptible wait", (pairs) => {
     // A bar weight no other test uses, so the first call works the inventory out.
     const profile: GymProfileSettings = {
@@ -294,7 +295,7 @@ describe("plateCalculator, bigger inventories", () => {
       barbellKg: 20 + pairs / 100,
       plates: commercial.plates.map((p) => ({ ...p, pairs })),
     };
-    for (const target of [100, 101, 102]) expect(cpuMs(() => plateCalculator(profile, target))).toBeLessThan(LIMIT_MS);
+    for (const target of [100, 101, 102]) expect(cpuMs(() => plateCalculator(profile, target))).toBeLessThan(budgetMs);
     const everyPlate = profile.barbellKg + 2 * pairs * (25 + 20 + 15 + 10 + 5 + 2.5 + 1.25);
     expect(plateCalculator(profile, everyPlate).kind).toBe("exact");
     expect(plateCalculator(profile, everyPlate + 1.25).kind).toBe("unloadable");
@@ -306,8 +307,8 @@ describe("plateCalculator, bigger inventories", () => {
       barbellKg: 20.0123,
       plates: Array.from({ length: 7 }, (_, i) => ({ weightKg: 1 + i * 0.37 + i * i * 0.013, pairs: 6 })),
     };
-    expect(cpuMs(() => plateCalculator(profile, 100))).toBeLessThan(LIMIT_MS);
-    expect(cpuMs(() => plateCalculator(profile, 101, "kg"))).toBeLessThan(LIMIT_MS);
+    expect(cpuMs(() => plateCalculator(profile, 100))).toBeLessThan(budgetMs);
+    expect(cpuMs(() => plateCalculator(profile, 101, "kg"))).toBeLessThan(budgetMs);
   });
 
   it("still gives the fewest plates, heavier first on a tie, at the larger inventory", () => {
