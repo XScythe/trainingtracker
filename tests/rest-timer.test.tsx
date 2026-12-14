@@ -189,6 +189,23 @@ describe("Rest Timer on the Session screen", () => {
     expect(classes()).toContain("text-heading");
   });
 
+  it.each<{ how: string; end: () => Promise<unknown> }>([
+    { how: "15 s are taken off what is left of it", end: async () => (await advance(145), press("Subtract 15 seconds")) },
+    {
+      how: "time is added and it passes too",
+      end: async () => (await press("Add 15 seconds"), advance(165)),
+    },
+    { how: "it passed long ago", end: () => advance(3600) },
+  ])("keeps the status on the heading scale when the rest is over because $how", async ({ end }) => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openSession(api, session.id);
+    await recordSet("Bench Press");
+    await end();
+    expect(remaining()).toHaveTextContent("Rest over");
+    expect(String(remaining().props.className).split(" ")).not.toContain("text-timer");
+  });
+
   it("shows the rest over once the time has passed", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
