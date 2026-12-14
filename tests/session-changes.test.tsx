@@ -77,7 +77,7 @@ describe("changing the plan mid-Session", () => {
   it("swaps an Exercise for an Alternative mid-Session; sets already recorded stay with the original", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 6, loadKg: kg(80), rir: 2 });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 6, loadKg: kg(80), rir: 2 });
     await openAt(api, `/sessions/${session.id}`);
     expect(names()).toEqual(["Bench Press", "Fly", "Pec Deck"]);
 

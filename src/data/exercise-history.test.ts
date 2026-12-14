@@ -43,8 +43,15 @@ const perform = (api: AppDataApi, sets: [loadKg: number, reps: number][]) => {
   vi.setSystemTime(START + day++ * DAY);
   const session = api.startSession();
   const bench = api.addSessionExercise(session.id, "Bench_Press");
-  for (const [loadKg, amount] of sets) api.recordSetLog(bench.id, { setType: "working", amount, loadKg: kg(loadKg), rir: null });
-  api.recordSetLog(api.addSessionExercise(session.id, "Fly").id, { setType: "working", amount: 12, loadKg: kg(10), rir: null });
+  for (const [loadKg, amount] of sets)
+    api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount, loadKg: kg(loadKg), rir: null });
+  api.recordSetLog(api.addSessionExercise(session.id, "Fly").id, {
+    setType: "working",
+    measure: "reps",
+    amount: 12,
+    loadKg: kg(10),
+    rir: null,
+  });
   api.finishSession(session.id);
   return api.getSession(session.id)!;
 };
@@ -61,6 +68,7 @@ describe("an Exercise's history", () => {
     const unfinished = api.startSession();
     api.recordSetLog(api.addSessionExercise(unfinished.id, "Bench_Press").id, {
       setType: "working",
+      measure: "reps",
       amount: 5,
       loadKg: kg(100),
       rir: null,
@@ -78,7 +86,7 @@ describe("an Exercise's history", () => {
     api.finishSession(empty.id);
     const skipped = api.startSession();
     const bench = api.addSessionExercise(skipped.id, "Bench_Press");
-    api.recordSetLog(bench.id, { setType: "working", amount: 8, loadKg: kg(60), rir: null });
+    api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
     api.skipSessionExercise(bench.id);
     api.finishSession(skipped.id);
     expect(api.getExerciseHistory("Bench_Press").map((p) => p.sessionId)).toEqual([skipped.id]);
@@ -104,7 +112,7 @@ describe("an Exercise's history", () => {
     expect(set(api, third.id)).toEqual([]);
 
     const [wrong] = typo.exercises[0].setLogs;
-    api.updateSetLog(wrong.id, { setType: "working", amount: 8, loadKg: kg(60), rir: null });
+    api.updateSetLog(wrong.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
     expect(records(api).loadKg).toBe(65);
     expect(set(api, third.id)).toContain("load");
 
@@ -167,7 +175,8 @@ describe("an Exercise's Cardio Logs", () => {
       const session = api.startSession();
       api.recordSetLog(api.addSessionExercise(session.id, "Rowing_Stationary").id, {
         setType: "working",
-        amount: kilometres,
+        measure: "km",
+        amount: km(kilometres),
         loadKg: null,
         rir: null,
       });

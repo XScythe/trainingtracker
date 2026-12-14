@@ -8,7 +8,7 @@ import type { GymProfile } from "../domain/gym-profile";
 import { isHardSet } from "../domain/progression";
 import { expectedExercise } from "../domain/set-sequence";
 import { SIDES, setLogProblems, type Side } from "../domain/set-log";
-import type { Measure } from "../domain/set-prescription";
+import { measured } from "../domain/set-prescription";
 import {
   REST_ADJUSTMENT_SECONDS,
   adjustRest,
@@ -63,11 +63,11 @@ function previousSetText(previous: PreviousSet | undefined, unit: WeightUnit): s
 }
 
 /** The entry a set starts from before anything is typed: the Progression Suggestion's load and amount, else blank. */
-function suggestedDraft(suggestion: { amount: number; loadKg: Kg | null } | null, measure: Measure, unit: WeightUnit): SetDraft {
+function suggestedDraft(suggestion: { amount: number; loadKg: Kg | null } | null, unit: WeightUnit): SetDraft {
   return {
     ...EMPTY_DRAFT,
     load: suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit),
-    amount: suggestedAmountText(suggestion, measure, unit),
+    amount: suggestedAmountText(suggestion),
   };
 }
 
@@ -106,16 +106,11 @@ function EffectiveLoad({
  * side's.
  */
 function nextSet(exercise: SessionExercise, suggestion: ProgressionSuggestion | null, typed: SetDraft | undefined, unit: WeightUnit) {
-  const draft = typed ?? suggestedDraft(suggestion, exercise.measure, unit);
+  const draft = typed ?? suggestedDraft(suggestion, unit);
   // An untouched pre-filled load records the kg it was suggested in, not its rounded display.
   const entry = setLogEntryOf(draft, exercise.loadType, exercise.measure, unit, suggestion?.loadKg ?? null, exercise.unilateral);
-  const problems = setLogProblems(
-    { ...entry, side: entry.side ?? null, measure: exercise.measure },
-    exercise.loadType,
-    exercise.unilateral,
-    distanceUnitFor(unit),
-  );
-  const { load, amount } = suggestion ? suggestedDraft(suggestion, exercise.measure, unit) : draft;
+  const problems = setLogProblems({ ...entry, side: entry.side ?? null }, exercise.loadType, exercise.unilateral, distanceUnitFor(unit));
+  const { load, amount } = suggestion ? suggestedDraft(suggestion, unit) : draft;
   const following: SetDraft = { ...draft, load, amount, setType: "working", side: draft.side && OTHER_SIDE[draft.side] };
   return { draft, entry, problems, following };
 }
@@ -251,7 +246,9 @@ function SessionExerciseCard({
   const hardIndex = (i: number) => exercise.setLogs.slice(0, i).filter(isHardSet).length;
   const previousAt = (i: number) => previous && { set: previousHardSets[i] };
   const hardSetsDone = exercise.setLogs.filter(isHardSet).length;
-  const suggested = suggestion && `Suggested: ${loadAndAmountText(suggestion, exercise.measure, exercise.loadType, unit)}`;
+  const suggested =
+    suggestion &&
+    `Suggested: ${loadAndAmountText({ loadKg: suggestion.loadKg, ...measured(exercise.measure, { amount: suggestion.amount }) }, exercise.loadType, unit)}`;
   // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
   const hasPlates = profile !== null && details !== null && platesApply(profile, details);
   const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
@@ -324,7 +321,7 @@ function SessionExerciseCard({
           onInsert={() => {
             for (const { loadKg: warmUpKg, reps } of warmUps) {
               for (const warmUpSide of exercise.unilateral ? SIDES : [null]) {
-                onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null, side: warmUpSide });
+                onRecord({ setType: "warm-up", measure: "reps", amount: reps, loadKg: warmUpKg, rir: null, side: warmUpSide });
               }
             }
             setHelper(null);

@@ -10,7 +10,7 @@ import {
 } from "./personal-records";
 import type { ReportSetLog } from "./session-report";
 import type { SetType } from "./set-log";
-import type { Measure } from "./set-prescription";
+import { type Measure, measured } from "./set-prescription";
 import { kg, km } from "./units";
 
 const DAY = 86_400_000;
@@ -22,8 +22,7 @@ const MEASURE: Record<LoadType, Measure> = { external: "reps", bodyweight: "reps
 const logs = (loadType: LoadType, sets: Logged[]): ReportSetLog[] =>
   sets.map(([loadKg, amount, setType = "working"]) => ({
     setType,
-    measure: MEASURE[loadType],
-    amount,
+    ...measured(MEASURE[loadType], { amount }),
     loadKg: loadKg === null ? null : kg(loadKg),
   }));
 

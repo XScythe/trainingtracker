@@ -1,6 +1,6 @@
 import type { LoadType } from "./exercise-enrichment";
 import type { SetLogInput } from "./set-log";
-import { distanceUnitFor, kgToDisplay, km, kmToDisplay, type WeightUnit } from "./units";
+import { distanceUnitFor, kgToDisplay, kmToDisplay, type WeightUnit } from "./units";
 
 /** The Session facts the CSV reads; a data-layer Session fits. */
 export interface CsvSession {
@@ -91,7 +91,7 @@ export function setLogsCsv(sessions: readonly CsvSession[], unit: WeightUnit): s
             column === "assistance" ? load : null,
             log.measure === "reps" ? log.amount : null,
             log.measure === "seconds" ? log.amount : null,
-            log.measure === "km" ? rounded(kmToDisplay(km(log.amount), unit), 3) : null,
+            log.measure === "km" ? rounded(kmToDisplay(log.amount, unit), 3) : null,
             log.rir,
           ];
         }),

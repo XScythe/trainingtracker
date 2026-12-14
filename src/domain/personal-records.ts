@@ -162,7 +162,9 @@ export function personalRecords(history: readonly ExercisePerformance[], loadTyp
     sessionVolumeKg: null,
     holdSeconds: loadType === "time" ? amounts : null,
     distanceKm:
-      loadType === "distance" ? longest([...sets.map((s) => km(s.amount)), ...sessions.flatMap((s) => s.cardioDistancesKm!)]) : null,
+      loadType === "distance"
+        ? longest([...sets.flatMap((s) => (s.measure === "km" ? [s.amount] : [])), ...sessions.flatMap((s) => s.cardioDistancesKm!)])
+        : null,
   };
   if (!countsReps(loadType)) return records;
 

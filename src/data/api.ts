@@ -9,6 +9,7 @@ import type { ExerciseEnrichment, LoadType } from "../domain/exercise-enrichment
 import {
   defaultSetPrescription,
   followLoadType,
+  measured,
   measureFor,
   setPrescriptionProblems,
   type SetPrescription,
@@ -79,7 +80,10 @@ export interface WorkoutTemplate {
   name: string;
 }
 
-export interface ExerciseSlot extends SetPrescription {
+export type ExerciseSlot = SetPrescription & SlotFacts;
+
+/** What an Exercise Slot holds beside its Set Prescription. */
+interface SlotFacts {
   id: string;
   workoutTemplateId: string;
   exerciseId: string;
@@ -95,9 +99,6 @@ export interface ExerciseSlot extends SetPrescription {
   /** The Superset this slot is in, shared with its adjacent neighbours in it; null for a single slot. */
   supersetId: string | null;
 }
-
-/** A Set Prescription as edited: its measure follows the Exercise's current Load Type. */
-export type SetPrescriptionInput = Omit<SetPrescription, "measure">;
 
 /**
  * The Training Experience whose Goal Profile targets new Exercise Slots start from. The app does
@@ -172,7 +173,8 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   listExerciseSlots(workoutTemplateId: string): ExerciseSlot[];
   /** Appends an Exercise Slot whose Set Prescription starts from the Program's Goal Profile; never for an Excluded Exercise. */
   addExerciseSlot(workoutTemplateId: string, exerciseId: string): ExerciseSlot;
-  updateSetPrescription(id: string, prescription: SetPrescriptionInput): void;
+  /** The prescription says what its range counts, so that a distance is `Km`; that must be what the Exercise's current Load Type counts. */
+  updateSetPrescription(id: string, prescription: SetPrescription): void;
   /** `orderedIds` must hold each of the Workout Template's Exercise Slots exactly once and keep each Superset's slots adjacent. */
   reorderExerciseSlots(workoutTemplateId: string, orderedIds: string[]): void;
   /** Copies the Exercise Slot with its Set Prescription right after it, in the same Superset. */
@@ -263,7 +265,7 @@ function validSetPrescription(prescription: SetPrescription): SetPrescription {
   const problems = setPrescriptionProblems(prescription);
   if (problems.length > 0) throw new RangeError(`invalid Set Prescription: ${problems.join(", ")}`);
   const { sets, measure, min, max: top, rir, restSeconds, loadKg } = prescription;
-  return { sets, measure, min, max: top, rir, restSeconds, loadKg };
+  return { sets, ...measured(measure, { min, max: top }), rir, restSeconds, loadKg };
 }
 
 function validMetadata(m: ExerciseMetadata): ExerciseMetadata {
@@ -411,7 +413,8 @@ export function createAppDataApi(
     return rows.map(
       ({ id, workoutTemplateId, exerciseId, prescribedFor, sets, targetMin, targetMax, rir, restSeconds, loadKg, supersetId }) => {
         const exercise = exercises.get(exerciseId);
-        const saved = { sets, measure: measureFor(prescribedFor), min: targetMin, max: targetMax, rir, restSeconds, loadKg };
+        const range = measured(measureFor(prescribedFor), { min: targetMin, max: targetMax });
+        const saved = { sets, ...range, rir, restSeconds, loadKg };
         const prescription = exercise
           ? followLoadType(saved, prescribedFor, exercise.loadType, goalProfileOf(workoutTemplateId), TRAINING_EXPERIENCE)
           : saved;
@@ -622,7 +625,10 @@ export function createAppDataApi(
     updateSetPrescription(id, prescription) {
       const { exerciseId, prescribedFor } = findExerciseSlot(id);
       const loadType = allExercises().find((e) => e.id === exerciseId)?.loadType ?? prescribedFor;
-      const values = slotValues(validSetPrescription({ ...prescription, measure: measureFor(loadType) }), loadType);
+      if (prescription.measure !== measureFor(loadType)) {
+        throw new RangeError(`invalid Set Prescription: it counts ${measureFor(loadType)}, not ${prescription.measure}`);
+      }
+      const values = slotValues(validSetPrescription(prescription), loadType);
       db.update(schema.exerciseSlots).set(values).where(eq(schema.exerciseSlots.id, id)).run();
     },
     reorderExerciseSlots(workoutTemplateId, orderedIds) {

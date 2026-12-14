@@ -71,7 +71,7 @@ const topOfRange = (
     loadType: path.loadType,
     requiredEquipment: path.requiredEquipment,
     prescription: { sets: 1, measure: "reps", min: 6, max: 10, rir: null, restSeconds: 90, loadKg: null },
-    previous: [{ setType: "working", amount: 10, loadKg: kg(loadKg), rir: null }],
+    previous: [{ setType: "working", measure: "reps", amount: 10, loadKg: kg(loadKg), rir: null }],
     profile,
     unit,
   };

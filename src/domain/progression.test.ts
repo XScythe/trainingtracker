@@ -5,21 +5,23 @@ import type { ExerciseEnrichment } from "./exercise-enrichment";
 import { requiredEquipmentOf } from "./exercise-metadata";
 import { presetSettings } from "./gym-profile";
 import { suggestProgression, type PerformedSet, type ProgressionInput } from "./progression";
-import type { SetPrescription } from "./set-prescription";
-import { displayToKg, kg, type Kg } from "./units";
+import { type SetPrescription, measured, type Measure } from "./set-prescription";
+import { displayToKg, kg, type Kg, km } from "./units";
 
-const prescription = (over: Partial<SetPrescription> = {}): SetPrescription => ({
+/** What a test says differently of a Set Prescription, its range in plain numbers of the measure it names. */
+type Over = Partial<Omit<SetPrescription, "measure" | "min" | "max">> & { measure?: Measure; min?: number; max?: number };
+
+const prescription = ({ measure = "reps", min = 6, max = 10, ...over }: Over = {}): SetPrescription => ({
   sets: 3,
-  measure: "reps",
-  min: 6,
-  max: 10,
+  ...measured(measure, { min, max }),
   rir: null,
   restSeconds: 120,
   loadKg: null,
   ...over,
 });
-const set = (amount: number, loadKg: Kg | null, over: Partial<PerformedSet> = {}): PerformedSet => ({
+const set = (amount: number, loadKg: Kg | null, over: Partial<Omit<PerformedSet, "measure" | "amount">> = {}): PerformedSet => ({
   setType: "working",
+  measure: "reps",
   amount,
   loadKg,
   rir: null,
@@ -399,7 +401,9 @@ describe("Double Progression", () => {
 
     it("distance Exercises get no suggestion", () => {
       const rowing = prescription({ measure: "km", min: 1, max: 2 });
-      expect(suggest({ loadType: "distance", prescription: rowing, previous: [set(2, null)] })).toBeNull();
+      expect(
+        suggest({ loadType: "distance", prescription: rowing, previous: [{ ...set(2, null), measure: "km", amount: km(2) }] }),
+      ).toBeNull();
     });
   });
 

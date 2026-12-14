@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { measured } from "../domain/set-prescription";
 import { LOAD_TYPES, type LoadType } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import { presetSettings } from "../domain/gym-profile";
 import type { GoalProfile } from "../domain/program";
 import { createAppDataApi, type BundledExercise, type ExerciseSlot } from "./api";
 import { migrateToLatest, openTestDatabase, setWeightUnitAtOldVersion } from "./testing";
-import { kg } from "../domain/units";
+import { kg, km } from "../domain/units";
 
 const bundled = (id: string, loadType: LoadType = "external"): BundledExercise => ({
   id,
@@ -83,7 +84,7 @@ describe("Exercise Slots", () => {
   it("edits a Set Prescription, storing the load in kg", () => {
     const { api, template } = setup();
     const slot = api.addExerciseSlot(template.id, "Bench Press");
-    api.updateSetPrescription(slot.id, { sets: 4, min: 8, max: 12, rir: 2, restSeconds: 90, loadKg: kg(61.235) });
+    api.updateSetPrescription(slot.id, { sets: 4, measure: "reps", min: 8, max: 12, rir: 2, restSeconds: 90, loadKg: kg(61.235) });
     expect(api.listExerciseSlots(template.id)[0]).toMatchObject({
       sets: 4,
       measure: "reps",
@@ -98,15 +99,15 @@ describe("Exercise Slots", () => {
   it("refuses a minimum above the maximum and keeps the stored prescription", () => {
     const { api, template } = setup();
     const slot = api.addExerciseSlot(template.id, "Bench Press");
-    expect(() => api.updateSetPrescription(slot.id, { sets: 3, min: 12, max: 8, rir: null, restSeconds: 90, loadKg: null })).toThrow(
-      /min reps must not exceed max reps/,
-    );
-    expect(() => api.updateSetPrescription(slot.id, { sets: 3, min: 8, max: 12, rir: 6, restSeconds: 90, loadKg: null })).toThrow(
-      RangeError,
-    );
-    expect(() => api.updateSetPrescription("nope", { sets: 3, min: 8, max: 12, rir: null, restSeconds: 90, loadKg: null })).toThrow(
-      RangeError,
-    );
+    expect(() =>
+      api.updateSetPrescription(slot.id, { sets: 3, measure: "reps", min: 12, max: 8, rir: null, restSeconds: 90, loadKg: null }),
+    ).toThrow(/min reps must not exceed max reps/);
+    expect(() =>
+      api.updateSetPrescription(slot.id, { sets: 3, measure: "reps", min: 8, max: 12, rir: 6, restSeconds: 90, loadKg: null }),
+    ).toThrow(RangeError);
+    expect(() =>
+      api.updateSetPrescription("nope", { sets: 3, measure: "reps", min: 8, max: 12, rir: null, restSeconds: 90, loadKg: null }),
+    ).toThrow(RangeError);
     expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ min: 6, max: 15 });
   });
 
@@ -134,7 +135,7 @@ describe("Exercise Slots", () => {
     const { api, template } = setup();
     const a = api.addExerciseSlot(template.id, "Bench Press");
     api.addExerciseSlot(template.id, "Row");
-    api.updateSetPrescription(a.id, { sets: 5, min: 5, max: 5, rir: 1, restSeconds: 180, loadKg: kg(80) });
+    api.updateSetPrescription(a.id, { sets: 5, measure: "reps", min: 5, max: 5, rir: 1, restSeconds: 180, loadKg: kg(80) });
     const copy = api.duplicateExerciseSlot(a.id);
     const slots = api.listExerciseSlots(template.id);
     expect(slots.map((s) => s.id)).toEqual([a.id, copy.id, slots[2].id]);
@@ -165,7 +166,7 @@ describe("Exercise Slots and Workout Templates", () => {
     const { api, template } = setup();
     const a = api.addExerciseSlot(template.id, "Bench Press");
     api.addExerciseSlot(template.id, "Plank");
-    api.updateSetPrescription(a.id, { sets: 4, min: 8, max: 10, rir: 2, restSeconds: 120, loadKg: kg(50) });
+    api.updateSetPrescription(a.id, { sets: 4, measure: "reps", min: 8, max: 10, rir: 2, restSeconds: 120, loadKg: kg(50) });
     const copy = api.duplicateWorkoutTemplate(template.id);
     const original = api.listExerciseSlots(template.id);
     const copied = api.listExerciseSlots(copy.id);
@@ -257,7 +258,8 @@ describe.each(Object.entries(loadTypeChanges))("Exercise Slots after %s changes 
     const arranged = arrange(from, to);
     const slot = arranged.api.addExerciseSlot(arranged.template.id, arranged.exerciseId);
     const isReps = measureOf(from) === "reps";
-    const saved = { sets: 5, min: isReps ? 10 : 20, max: isReps ? 12 : 25, rir: 1, restSeconds: 200, loadKg: isReps ? kg(42.5) : null };
+    const range = measured(measureOf(from), { min: isReps ? 10 : 20, max: isReps ? 12 : 25 });
+    const saved = { sets: 5, ...range, rir: 1, restSeconds: 200, loadKg: isReps ? kg(42.5) : null };
     arranged.api.updateSetPrescription(slot.id, saved);
     return { ...arranged, slot, saved };
   };
@@ -313,11 +315,11 @@ describe("Exercise Slots following a Load Type change, beyond one edit", () => {
     const changeTo = (to: LoadType) => api.updateExercise("Sled", { ...metadataOf(api, "Sled"), loadType: to });
     return { db, api, template, slot, changeTo };
   };
-  const saved = { sets: 5, min: 10, max: 12, rir: 1, restSeconds: 200, loadKg: kg(42.5) };
+  const saved = { sets: 5, measure: "reps" as const, min: 10, max: 12, rir: 1, restSeconds: 200, loadKg: kg(42.5) };
 
   it("start a range in a new measure from the Program's own Goal Profile", () => {
     const { api, template, slot, changeTo } = withSled("time", "Muscular Endurance");
-    api.updateSetPrescription(slot.id, { ...saved, min: 20, max: 40, loadKg: null });
+    api.updateSetPrescription(slot.id, { ...saved, measure: "seconds", min: 20, max: 40, loadKg: null });
     changeTo("external");
     // Muscular Endurance, intermediate: 15-25 reps.
     expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ measure: "reps", min: 15, max: 25 });
@@ -348,7 +350,7 @@ describe("Exercise Slots following a Load Type change, beyond one edit", () => {
     expect(slotCopy).toMatchObject(followed);
     expect(api.listExerciseSlots(templateCopy.id)).toEqual([expect.objectContaining(followed), expect.objectContaining(followed)]);
     // Saving the original rewrites only the original.
-    api.updateSetPrescription(slot.id, { ...saved, min: 3, max: 5, loadKg: null });
+    api.updateSetPrescription(slot.id, { ...saved, measure: "km", min: km(3), max: km(5), loadKg: null });
     expect(api.listExerciseSlots(template.id).map((s) => s.prescribedFor)).toEqual(["distance", "external"]);
   });
 

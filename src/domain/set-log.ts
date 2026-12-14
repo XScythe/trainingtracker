@@ -1,5 +1,5 @@
 import type { LoadType } from "./exercise-enrichment";
-import type { Measure } from "./set-prescription";
+import type { Measured } from "./set-prescription";
 import type { DistanceUnit, Kg } from "./units";
 
 /** The role of a Set Log; only working, drop and failure sets are Hard Sets. */
@@ -20,12 +20,15 @@ function isSide(value: unknown): value is Side {
   return (SIDES as readonly unknown[]).includes(value);
 }
 
-/** One performed set as recorded: what it counted (reps, seconds or km), the load in kg, Set Type and optional RIR. */
-export interface SetLogInput {
+/**
+ * One performed set as recorded: what it counted (`amount`: reps, seconds or km, by `measure`), the load in kg, Set Type and
+ * optional RIR.
+ */
+export type SetLogInput = SetFacts & Measured<"amount">;
+
+/** The parts of a Set Log that mean the same whatever it counted. */
+interface SetFacts {
   setType: SetType;
-  measure: Measure;
-  /** Reps, seconds or km, by `measure`; a plain number, since its unit is not fixed. `km` makes a distance of one in km. */
-  amount: number;
   /** External load, added load or assistance in kg, by the Exercise's Load Type; null when none was used, never for external weight. */
   loadKg: Kg | null;
   /** Reps in reserve, 0-5; null when not recorded. */

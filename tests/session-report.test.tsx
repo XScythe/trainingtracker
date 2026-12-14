@@ -1,4 +1,5 @@
 import { router, Stack } from "expo-router";
+import { measured } from "../src/domain/set-prescription";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import HomeScreen from "../app/index";
 import HistorySessionRoute from "../app/history/[id]";
@@ -57,7 +58,7 @@ const perform = (api: AppDataApi, templateId: string, sets: [number, number][]) 
   const session = api.startSession({ workoutTemplateId: templateId });
   const [first] = session.exercises;
   for (const [loadKg, amount] of sets) {
-    api.recordSetLog(first.id, { setType: "working", amount, loadKg: kg(loadKg), rir: null });
+    api.recordSetLog(first.id, { setType: "working", measure: "reps", amount, loadKg: kg(loadKg), rir: null });
   }
   clock += 52 * MINUTE;
   api.finishSession(session.id);
@@ -96,9 +97,9 @@ describe("the Session Report", () => {
   it("opens when a Session is finished, with duration, Hard Sets and volume, and nothing to compare for a first Session", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "warm-up", amount: 10, loadKg: kg(40), rir: null });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: null });
-    api.recordSetLog(session.exercises[0].id, { setType: "failure", amount: 6, loadKg: kg(60), rir: 0 });
+    api.recordSetLog(session.exercises[0].id, { setType: "warm-up", measure: "reps", amount: 10, loadKg: kg(40), rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "failure", measure: "reps", amount: 6, loadKg: kg(60), rir: 0 });
     clock += 52 * MINUTE;
     await openAt(api, `/sessions/${session.id}`);
     await press("Finish Session");
@@ -145,7 +146,12 @@ describe("the Session Report across history", () => {
   const performWith = (api: AppDataApi, templateId: string, logs: [loadKg: number | null, amount: number][]) => {
     const session = api.startSession({ workoutTemplateId: templateId });
     for (const [loadKg, amount] of logs)
-      api.recordSetLog(session.exercises[0].id, { setType: "working", amount, loadKg: loadKg === null ? null : kg(loadKg), rir: null });
+      api.recordSetLog(session.exercises[0].id, {
+        setType: "working",
+        ...measured(session.exercises[0].measure, { amount }),
+        loadKg: loadKg === null ? null : kg(loadKg),
+        rir: null,
+      });
     clock += 52 * MINUTE;
     api.finishSession(session.id);
     clock += 24 * 60 * MINUTE;
@@ -161,7 +167,7 @@ describe("the Session Report across history", () => {
     const run = (reps: number) => {
       const session = api.startSession({ workoutTemplateId: upper.id });
       for (const slot of session.exercises.filter((e) => e.exerciseId === "Bench_Press")) {
-        api.recordSetLog(slot.id, { setType: "working", amount: reps, loadKg: kg(60), rir: null });
+        api.recordSetLog(slot.id, { setType: "working", measure: "reps", amount: reps, loadKg: kg(60), rir: null });
       }
       clock += 52 * MINUTE;
       api.finishSession(session.id);
@@ -214,10 +220,10 @@ describe("the Session Report across history", () => {
   it("names the Load Type on each row of an Exercise performed under two, and only then", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
     api.updateExercise("Bench_Press", { ...api.getExercise("Bench_Press")!, loadType: "bodyweight" });
     const again = api.addSessionExercise(session.id, "Bench_Press");
-    api.recordSetLog(again.id, { setType: "working", amount: 12, loadKg: null, rir: null });
+    api.recordSetLog(again.id, { setType: "working", measure: "reps", amount: 12, loadKg: null, rir: null });
     api.finishSession(session.id);
     await openAt(api, `/sessions/${session.id}/report`);
     expect(screen.getByText("Bench Press · External weight")).toBeTruthy();
@@ -230,7 +236,13 @@ describe("the Session Report across history", () => {
     const hold = (loadKg: number | null, seconds: number) => {
       const session = api.startSession({ workoutTemplateId: upper.id });
       const plank = session.exercises[1];
-      api.recordSetLog(plank.id, { setType: "working", amount: seconds, loadKg: loadKg === null ? null : kg(loadKg), rir: null });
+      api.recordSetLog(plank.id, {
+        setType: "working",
+        measure: "seconds",
+        amount: seconds,
+        loadKg: loadKg === null ? null : kg(loadKg),
+        rir: null,
+      });
       clock += 52 * MINUTE;
       api.finishSession(session.id);
       clock += 24 * 60 * MINUTE;
@@ -310,7 +322,7 @@ describe("History", () => {
     const session = api.startSession();
     for (const reps of [8, 6]) {
       const added = api.addSessionExercise(session.id, "Bench_Press");
-      api.recordSetLog(added.id, { setType: "working", amount: reps, loadKg: kg(50), rir: null });
+      api.recordSetLog(added.id, { setType: "working", measure: "reps", amount: reps, loadKg: kg(50), rir: null });
     }
     api.finishSession(session.id);
     await openAt(api, `/history/${session.id}`);
@@ -420,8 +432,8 @@ describe("editing past Sessions", () => {
     const session = api.startSession();
     const plank = api.addSessionExercise(session.id, "Plank");
     const run = api.addSessionExercise(session.id, "Run");
-    api.recordSetLog(plank.id, { setType: "working", amount: 45, loadKg: kg(10), rir: null });
-    api.recordSetLog(run.id, { setType: "working", amount: 2.5, loadKg: null, rir: null });
+    api.recordSetLog(plank.id, { setType: "working", measure: "seconds", amount: 45, loadKg: kg(10), rir: null });
+    api.recordSetLog(run.id, { setType: "working", measure: "km", amount: km(2.5), loadKg: null, rir: null });
     api.finishSession(session.id);
     await openAt(api, `/history/${session.id}`);
     expect(screen).toHavePathname(`/history/${session.id}`);

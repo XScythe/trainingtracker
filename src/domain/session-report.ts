@@ -1,11 +1,11 @@
 import type { LoadType } from "./exercise-enrichment";
 import { isHardSet } from "./progression";
 import type { SetLogInput } from "./set-log";
-import { measureFor } from "./set-prescription";
+import { measured, measureFor, type Measured } from "./set-prescription";
 import { kg, type Kg } from "./units";
 
 /** The Set Log facts a Session Report reads; a data-layer Set Log fits. */
-export type ReportSetLog = Pick<SetLogInput, "setType" | "measure" | "amount" | "loadKg">;
+export type ReportSetLog = Pick<SetLogInput, "setType" | "loadKg"> & Measured<"amount">;
 
 export interface ReportExercise {
   exerciseId: string;
@@ -76,7 +76,7 @@ export interface ExerciseComparison {
    * against those of every Load Type counting the same measure, unless another row of this Exercise counts it too: a previous
    * set is never counted in two rows.
    */
-  amount: { total: number; previous: number; verdict: Verdict } | null;
+  amount: (Measured<"total" | "previous"> & { verdict: Verdict }) | null;
 }
 
 /** One row of the report: an Exercise with its occurrences in the Session together, split only by Load Type. */
@@ -171,7 +171,10 @@ function comparisonOf(now: Occurrences, current: readonly Occurrences[], previou
   return load || amount
     ? {
         load: load && { kg: load.now, previousKg: load.previous, verdict: load.verdict },
-        amount: amount && { total: amount.now, previous: amount.previous, verdict: amount.verdict },
+        amount: amount && {
+          ...measured(measureFor(now.loadType), { total: amount.now, previous: amount.previous }),
+          verdict: amount.verdict,
+        },
       }
     : null;
 }
@@ -202,12 +205,13 @@ export function sessionReport(session: ReportSession, previous: ReportSession | 
 }
 
 /** One Session's Hard Sets of an Exercise, as one side of a comparison. */
-export interface ComparedPerformance {
+export type ComparedPerformance = ComparedFigures & Measured<"amount">;
+
+/** What a side of a comparison holds beside `amount`: reps, seconds or km totalled, by the row's Load Type. */
+interface ComparedFigures {
   hardSets: number;
   /** The heaviest load in kg, or the least assistance; null where the Session Report compares no load. */
   loadKg: Kg | null;
-  /** Reps, seconds or km totalled, by the row's Load Type. */
-  amount: number;
   /** Null where there is no load × reps to total: holds, distances, and assisted sets while body weight is unknown. */
   volumeKg: Kg | null;
 }
@@ -236,7 +240,7 @@ function performanceOf(now: Occurrences, load: Kg | null, bodyWeightKg: Kg | nul
   return {
     hardSets: hardSetCount(now.setLogs),
     loadKg: load,
-    amount: amountOf(now.setLogs),
+    ...measured(measureFor(now.loadType), { amount: amountOf(now.setLogs) }),
     volumeKg: hasVolume ? kg(clean(volumeKg(now.setLogs, now.loadType, bodyWeightKg))) : null,
   };
 }

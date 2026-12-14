@@ -134,11 +134,17 @@ const setup = () => {
   api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
   const first = api.startSession();
   const benched = api.addSessionExercise(first.id, "Bench_Press");
-  api.recordSetLog(benched.id, { setType: "working", amount: 8, loadKg: kg(60), rir: 2 });
-  api.recordSetLog(benched.id, { setType: "working", amount: 7, loadKg: kg(60), rir: null });
+  api.recordSetLog(benched.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: 2 });
+  api.recordSetLog(benched.id, { setType: "working", measure: "reps", amount: 7, loadKg: kg(60), rir: null });
   api.finishSession(first.id);
   const second = api.startSession();
-  api.recordSetLog(api.addSessionExercise(second.id, "Bench_Press").id, { setType: "warm-up", amount: 10, loadKg: kg(40), rir: null });
+  api.recordSetLog(api.addSessionExercise(second.id, "Bench_Press").id, {
+    setType: "warm-up",
+    measure: "reps",
+    amount: 10,
+    loadKg: kg(40),
+    rir: null,
+  });
   return api;
 };
 

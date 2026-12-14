@@ -3,18 +3,20 @@ import { useState } from "react";
 import { SaveSetLogButton, SetLogForm, type SetDraft, type SetLogEdit } from "../src/components/SetLogForm";
 import type { SetLog, SetLogEntry } from "../src/data/sessions";
 import type { LoadType } from "../src/domain/exercise-enrichment";
-import { measureFor } from "../src/domain/set-prescription";
+import { measureFor, measured } from "../src/domain/set-prescription";
 import { kgToDisplay, type WeightUnit, kg } from "../src/domain/units";
 
 /** Loads whose display to one decimal differs from them, in kg and in lb. */
 const AWKWARD_KG = [62.55, 60, 22.68, 0.04, 100.249, 1.25, 7.5, 0];
 const WITH_LOAD: readonly LoadType[] = ["external", "bodyweight", "assisted", "time"];
 
-const logOf = (loadKg: number | null, overrides: Partial<SetLog> = {}, loadType: LoadType = "external"): SetLog => ({
+/** What a test says differently of the logged set, its amount a plain number of what its Load Type counts. */
+type Overrides = Partial<Omit<SetLog, "measure" | "amount">> & { amount?: number };
+
+const logOf = (loadKg: number | null, { amount = 8, ...overrides }: Overrides = {}, loadType: LoadType = "external"): SetLog => ({
   id: "log-1",
   setType: "working",
-  measure: measureFor(loadType),
-  amount: 8,
+  ...measured(measureFor(loadType), { amount }),
   loadKg: loadKg === null ? null : kg(loadKg),
   rir: null,
   side: null,
@@ -36,7 +38,7 @@ function Editor({ onSave, ...edit }: Omit<SetLogEdit, "name" | "unilateral" | "t
 
 const editing = async (loadType: LoadType, unit: WeightUnit, log: SetLog) => {
   const onSubmit = jest.fn<void, [SetLogEntry]>();
-  await render(<Editor loadType={loadType} measure={log.measure} unit={unit} initial={log} onSave={onSubmit} />);
+  await render(<Editor loadType={loadType} unit={unit} initial={log} onSave={onSubmit} />);
   return onSubmit;
 };
 
@@ -101,7 +103,7 @@ describe("saving an edited Set Log", () => {
 
   it("follows a unit switch while it is open: an untouched load is still the saved one", async () => {
     const onSubmit = jest.fn<void, [SetLogEntry]>();
-    const form = (unit: WeightUnit) => <Editor loadType="external" measure="reps" unit={unit} initial={logOf(62.55)} onSave={onSubmit} />;
+    const form = (unit: WeightUnit) => <Editor loadType="external" unit={unit} initial={logOf(62.55)} onSave={onSubmit} />;
     const { rerender } = await render(form("kg"));
     await rerender(form("lb"));
     expect(screen.getByLabelText("Load (lb) x").props.value).toBe("137.9");

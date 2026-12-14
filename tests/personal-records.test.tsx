@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { measured } from "../src/domain/set-prescription";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import ExerciseDetailRoute from "../app/exercises/[id]";
 import SessionRoute from "../app/sessions/[id]/index";
@@ -56,7 +57,7 @@ const perform = (api: AppDataApi, exerciseId: string, sets: Logged[], { finish =
   const session = api.startSession();
   const row = api.addSessionExercise(session.id, exerciseId);
   for (const [loadKg, amount, setType = "working"] of sets)
-    api.recordSetLog(row.id, { setType, amount, loadKg: loadKg === null ? null : kg(loadKg), rir: null });
+    api.recordSetLog(row.id, { setType, ...measured(row.measure, { amount }), loadKg: loadKg === null ? null : kg(loadKg), rir: null });
   if (finish) api.finishSession(session.id);
   clock += DAY;
   return session.id;
@@ -128,8 +129,20 @@ describe("the Session Report's new Personal Records", () => {
     const api = setup();
     const run = (plank: number, kilometres: number) => {
       const session = api.startSession();
-      api.recordSetLog(api.addSessionExercise(session.id, "Plank").id, { setType: "working", amount: plank, loadKg: null, rir: null });
-      api.recordSetLog(api.addSessionExercise(session.id, "Run").id, { setType: "working", amount: kilometres, loadKg: null, rir: null });
+      api.recordSetLog(api.addSessionExercise(session.id, "Plank").id, {
+        setType: "working",
+        measure: "seconds",
+        amount: plank,
+        loadKg: null,
+        rir: null,
+      });
+      api.recordSetLog(api.addSessionExercise(session.id, "Run").id, {
+        setType: "working",
+        measure: "km",
+        amount: km(kilometres),
+        loadKg: null,
+        rir: null,
+      });
       api.finishSession(session.id);
       clock += DAY;
       return session.id;
@@ -157,7 +170,13 @@ describe("the Session Report's new Personal Records", () => {
     const api = setup();
     perform(api, "Bench_Press", [[60, 8]]);
     const id = perform(api, "Bench_Press", [[70, 8]]);
-    api.updateSetLog(api.getSession(id)!.exercises[0].setLogs[0].id, { setType: "working", amount: 8, loadKg: kg(55), rir: null });
+    api.updateSetLog(api.getSession(id)!.exercises[0].setLogs[0].id, {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(55),
+      rir: null,
+    });
     await openAt(api, `/sessions/${id}/report`);
     expect(screen.queryAllByTestId("personal-record")).toHaveLength(0);
   });
@@ -355,7 +374,7 @@ describe("a distance recorded with Add cardio", () => {
     cardio(api, "Rowing_Stationary", 1);
     const session = api.startSession();
     const row = api.addSessionExercise(session.id, "Rowing_Stationary");
-    api.recordSetLog(row.id, { setType: "working", amount: 1.5, loadKg: null, rir: null });
+    api.recordSetLog(row.id, { setType: "working", measure: "km", amount: km(1.5), loadKg: null, rir: null });
     api.addCardioLog(session.id, { exerciseId: "Rowing_Stationary", durationSeconds: 600, distanceKm: km(3), intensity: "easy" });
     api.finishSession(session.id);
     await openAt(api, `/sessions/${session.id}/report`);

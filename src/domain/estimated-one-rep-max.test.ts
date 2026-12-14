@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { measured, type Measure } from "./set-prescription";
 import { estimatedOneRepMaxKg, setEstimatedOneRepMaxKg } from "./estimated-one-rep-max";
 import type { ReportSetLog } from "./session-report";
 import { kg } from "./units";
 
-const set = (overrides: Partial<ReportSetLog> = {}): ReportSetLog => ({
+/** What a test says differently of a fixture, its amount a plain number of the measure it names. */
+type Overrides<T> = Partial<Omit<T, "measure" | "amount">> & { measure?: Measure; amount?: number };
+
+const set = ({ measure = "reps", amount = 10, ...overrides }: Overrides<ReportSetLog> = {}): ReportSetLog => ({
   setType: "working",
-  measure: "reps",
-  amount: 10,
   loadKg: kg(100),
+  ...measured(measure, { amount }),
   ...overrides,
 });
 

@@ -158,7 +158,9 @@ describe("importing a Lyfta export", () => {
 
     const [row] = api.listSessions()[0].exercises;
     expect(row).toMatchObject({ unilateral: false, setLogs: [{ side: null }] });
-    expect(api.updateSetLog(row.setLogs[0].id, { setType: "working", amount: 9, loadKg: kg(24), rir: 2 })).toMatchObject({ amount: 9 });
+    expect(api.updateSetLog(row.setLogs[0].id, { setType: "working", measure: "reps", amount: 9, loadKg: kg(24), rir: 2 })).toMatchObject({
+      amount: 9,
+    });
   });
 
   it("gives the next Session its previous performance, leaving sets logged in another measure out of the suggestion", () => {
@@ -374,13 +376,15 @@ describe("keeping the export's row order and Superset ids", () => {
     api.importLyftaExport(workbookOf([walk(5), squat(5, 1)]));
     const [log] = api.listSessions()[0].exercises[0].setLogs;
 
-    expect(api.updateSetLog(log.id, { setType: "working", amount: 9, loadKg: kg(60), rir: null }).source).toEqual({
+    expect(api.updateSetLog(log.id, { setType: "working", measure: "reps", amount: 9, loadKg: kg(60), rir: null }).source).toEqual({
       ordinal: 1,
       supersetId: "1",
     });
     const session = api.startSession();
     const exercise = api.addSessionExercise(session.id, idOf(api, "Barbell Squat"));
-    expect(api.recordSetLog(exercise.id, { setType: "working", amount: 5, loadKg: kg(60), rir: null })).not.toHaveProperty("source");
+    expect(api.recordSetLog(exercise.id, { setType: "working", measure: "reps", amount: 5, loadKg: kg(60), rir: null })).not.toHaveProperty(
+      "source",
+    );
   });
 });
 

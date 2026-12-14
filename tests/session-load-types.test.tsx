@@ -190,7 +190,7 @@ describe("effective load in the Session screen", () => {
     const { api, session, added } = await open([]);
     for (const id of ["Dip", "Assisted_Pull-up"]) {
       added.push(api.addSessionExercise(session.id, id));
-      api.recordSetLog(added.at(-1)!.id, { setType: "warm-up", amount: 5, loadKg: kg(10), rir: null });
+      api.recordSetLog(added.at(-1)!.id, { setType: "warm-up", measure: "reps", amount: 5, loadKg: kg(10), rir: null });
     }
     api.skipSessionExercise(added[0].id);
     api.swapSessionExercise(added[1].id, "Bench_Press");
@@ -397,7 +397,7 @@ describe("distances in the Session screen follow the user's unit", () => {
     const template = api.addWorkoutTemplate(program.id, "Erg");
     api.addExerciseSlot(template.id, "Plank");
     const short = api.addExerciseSlot(template.id, "Rowing_Piece");
-    api.updateSetPrescription(short.id, { sets: 4, min: 0.004, max: 5, rir: null, restSeconds: 60, loadKg: null });
+    api.updateSetPrescription(short.id, { sets: 4, measure: "km", min: km(0.004), max: km(5), rir: null, restSeconds: 60, loadKg: null });
     const started = api.startSession({ workoutTemplateId: template.id });
     api.swapSessionExercise(started.exercises[0].id, "Rowing_Piece");
     await openAt(api, `/sessions/${started.id}`);
@@ -422,7 +422,7 @@ describe("distances in the Session screen follow the user's unit", () => {
     const { api, session } = setup(unit);
     const [, skipped, swapped] = [0, 1, 2].map(() => {
       const added = api.addSessionExercise(session.id, "Rowing_Piece");
-      api.recordSetLog(added.id, { setType: "working", amount: kilometres, loadKg: null, rir: null });
+      api.recordSetLog(added.id, { setType: "working", measure: "km", amount: km(kilometres), loadKg: null, rir: null });
       return added;
     });
     api.skipSessionExercise(skipped.id);

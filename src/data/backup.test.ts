@@ -1,4 +1,5 @@
 import { getTableColumns, is } from "drizzle-orm";
+import { measured } from "../domain/set-prescription";
 import { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKUP_FORMAT, BACKUP_TABLES, parseBackup, serializeBackup, type Backup, type BackupTable } from "../domain/backup";
@@ -96,11 +97,11 @@ function populated() {
 
   const first = api.startSession({ workoutTemplateId: upper.id });
   const [benched, dipped] = first.exercises;
-  api.recordSetLog(benched.id, { setType: "warm-up", amount: 10, loadKg: kg(20), rir: null });
-  api.recordSetLog(benched.id, { setType: "working", amount: 8, loadKg: kg(61.25), rir: 2 });
-  api.recordSetLog(dipped.id, { setType: "failure", amount: 12, loadKg: null, rir: 0 });
+  api.recordSetLog(benched.id, { setType: "warm-up", measure: "reps", amount: 10, loadKg: kg(20), rir: null });
+  api.recordSetLog(benched.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(61.25), rir: 2 });
+  api.recordSetLog(dipped.id, { setType: "failure", measure: "reps", amount: 12, loadKg: null, rir: 0 });
   const rowed = api.addSessionExercise(first.id, "Row");
-  api.recordSetLog(rowed.id, { setType: "working", amount: 9, loadKg: kg(30), rir: null, side: "left" });
+  api.recordSetLog(rowed.id, { setType: "working", measure: "reps", amount: 9, loadKg: kg(30), rir: null, side: "left" });
   api.addCardioLog(first.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km(1.5), intensity: "easy" });
   api.finishSession(first.id);
   // Logged as bodyweight reps; the Exercise is a time hold from here on.
@@ -459,7 +460,7 @@ describe("a restore overtaken by a write", () => {
   const inactiveProfile = (api: AppDataApi) => api.listGymProfiles().find((p) => !p.active)!;
   const sled = (api: AppDataApi) => api.listExercises().find((e) => e.custom && e.name === "Invented Sled")!;
   const logged = (api: AppDataApi) => api.listSessions().flatMap((s) => s.exercises.flatMap((e) => e.setLogs))[0];
-  const set = { setType: "working", amount: 5, loadKg: 50, rir: null } as const;
+  const set = { setType: "working", measure: "reps", amount: 5, loadKg: 50, rir: null } as const;
 
   type Write = (api: AppDataApi) => unknown;
   /** Every method of the app data API that writes, by name, each given what it needs before the restore is confirmed. */
@@ -495,7 +496,7 @@ describe("a restore overtaken by a write", () => {
     deleteWorkoutTemplate: () => (api) => api.deleteWorkoutTemplate(template(api).id),
     addExerciseSlot: () => (api) => api.addExerciseSlot(template(api).id, "Row"),
     updateSetPrescription: () => (api) =>
-      api.updateSetPrescription(slot(api).id, { sets: 9, min: 3, max: 4, rir: 1, restSeconds: 30, loadKg: null }),
+      api.updateSetPrescription(slot(api).id, { sets: 9, measure: "reps", min: 3, max: 4, rir: 1, restSeconds: 30, loadKg: null }),
     reorderExerciseSlots: () => (api) =>
       api.reorderExerciseSlots(
         template(api).id,
@@ -532,7 +533,8 @@ describe("a restore overtaken by a write", () => {
         );
       };
     },
-    recordSetLog: () => (api) => api.recordSetLog(active(api).id, { ...set, loadKg: null, amount: 30 }),
+    recordSetLog: () => (api) =>
+      api.recordSetLog(active(api).id, { setType: "working", ...measured(active(api).measure, { amount: 30 }), loadKg: null, rir: null }),
     setRestEndsAt: () => (api) => api.setRestEndsAt(api.getUnfinishedSession()!.id, null),
     addCardioLog: () => (api) =>
       api.addCardioLog(api.getUnfinishedSession()!.id, {

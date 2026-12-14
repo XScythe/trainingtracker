@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { comparableSessions, compareSessions, type ComparedPerformance, type ComparisonRow, type Verdict } from "../domain/session-report";
 import { measureFor } from "../domain/set-prescription";
-import { distanceUnitFor, formatDistanceAmount, formatWeight, km, type Kg, type WeightUnit } from "../domain/units";
+import { distanceUnitFor, formatDistanceAmount, formatWeight, type Kg, type Km, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { sessionNames } from "./sessionFormat";
@@ -40,8 +40,9 @@ function measuredLines(row: ComparisonRow, unit: WeightUnit): Measured[] {
   const measure = measureFor(row.loadType);
   const count = (value: number): Shown => ({ value: String(value) });
   const weight = (kg: Kg): Shown => ({ value: formatWeight(kg, unit), unit });
-  const distance = (amount: number): Shown => ({ value: formatDistanceAmount(km(amount), unit), unit: distanceUnitFor(unit) });
-  const line = <T extends number>(
+  const distance = (amount: Km): Shown => ({ value: formatDistanceAmount(amount, unit), unit: distanceUnitFor(unit) });
+  const amount = (p: ComparedPerformance) => (p.measure === "km" ? distance(p.amount) : count(p.amount));
+  const line = <T,>(
     label: string,
     value: (p: ComparedPerformance) => T | null,
     show: (value: T) => Shown,
@@ -57,7 +58,7 @@ function measuredLines(row: ComparisonRow, unit: WeightUnit): Measured[] {
   return [
     ...line("Hard Sets", (p) => p.hardSets, count, row.verdicts?.hardSets ?? null),
     ...line(LOAD_NAME[row.loadType] ?? "Load", (p) => p.loadKg, weight, row.verdicts?.load ?? null),
-    ...line(AMOUNT_NAME[measure], (p) => p.amount, measure === "km" ? distance : count, row.verdicts?.amount ?? null),
+    ...line(AMOUNT_NAME[measure], (p) => p, amount, row.verdicts?.amount ?? null),
     ...line("Volume", (p) => p.volumeKg, weight, row.verdicts?.volumeKg ?? null),
   ];
 }

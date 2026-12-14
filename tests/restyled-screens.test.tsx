@@ -300,7 +300,7 @@ describe("what destroys data is drawn in the danger color", () => {
   it("Delete, on a Set Log, and Delete Session with its confirmation", async () => {
     const { api, template } = planned();
     const session = api.startSession({ workoutTemplateId: template.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: 2 });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: 2 });
     api.finishSession(session.id);
     await show(api, <HistorySessionScreen sessionId={session.id} />);
     expect(colorsOf("Delete")).toEqual(["danger"]);

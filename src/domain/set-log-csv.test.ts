@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { measured, type Measure } from "./set-prescription";
 import { setLogsCsv, type CsvSession } from "./set-log-csv";
 import { SET_TYPES } from "./set-log";
 import type { LoadType } from "./exercise-enrichment";
@@ -9,14 +10,16 @@ const at = (day: number, hour: number, minute: number) => new Date(2026, 2, day,
 
 type Logged = CsvSession["exercises"][number]["setLogs"][number];
 
-const set = (changes: Partial<Logged>): Logged => ({
+/** What a test says differently of a fixture, its amount a plain number of the measure it names. */
+type Overrides<T> = Partial<Omit<T, "measure" | "amount">> & { measure?: Measure; amount?: number };
+
+const set = ({ measure = "reps", amount = 8, ...changes }: Overrides<Logged>): Logged => ({
   setType: "working",
-  measure: "reps",
-  amount: 8,
   loadKg: null,
   rir: null,
   side: null,
   recordedAt: at(2, 18, 10),
+  ...measured(measure, { amount }),
   ...changes,
 });
 

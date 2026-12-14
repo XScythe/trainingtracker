@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoadType } from "./exercise-enrichment";
 import type { SetType, Side } from "./set-log";
-import { measureFor } from "./set-prescription";
+import { measureFor, measured } from "./set-prescription";
 import { weeklyAnalytics, type AnalyticsExercise, type AnalyticsSession, type TrainedMuscles } from "./weekly-analytics";
 import { kg } from "./units";
 
@@ -22,7 +22,11 @@ const exercise = (exerciseId: string, sets: ReturnType<typeof set>[], loadType: 
   exerciseId,
   exerciseName: exerciseId,
   loadType,
-  setLogs: sets.map((s) => ({ ...s, measure: measureFor(loadType), loadKg: s.loadKg === null ? null : kg(s.loadKg) })),
+  setLogs: sets.map((s) => ({
+    ...s,
+    ...measured(measureFor(loadType), { amount: s.amount }),
+    loadKg: s.loadKg === null ? null : kg(s.loadKg),
+  })),
 });
 
 /** An hour long. */

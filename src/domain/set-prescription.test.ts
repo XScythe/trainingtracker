@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { LOAD_TYPES } from "./exercise-enrichment";
-import { defaultSetPrescription, followLoadType, measureFor, setPrescriptionProblems, type SetPrescription } from "./set-prescription";
-import { kg } from "./units";
+import {
+  defaultSetPrescription,
+  followLoadType,
+  measureFor,
+  setPrescriptionProblems,
+  type SetPrescription,
+  measured,
+} from "./set-prescription";
+import { kg, km } from "./units";
 
 // Expected values are copied by hand from the approved tables in docs/research/goal-profile-targets.md:
 // the Reps row as the rep range, and the midpoint of the Rest (min) row, to the nearest 15 s, as the rest.
@@ -100,8 +107,8 @@ describe("Set Prescription validation", () => {
   });
 
   it("allows fractional km above zero", () => {
-    expect(setPrescriptionProblems({ ...valid, measure: "km", min: 0.5, max: 1.5 })).toEqual([]);
-    expect(setPrescriptionProblems({ ...valid, measure: "km", min: 0, max: 1.5 })).toEqual(["km must be above 0"]);
+    expect(setPrescriptionProblems({ ...valid, measure: "km", min: km(0.5), max: km(1.5) })).toEqual([]);
+    expect(setPrescriptionProblems({ ...valid, measure: "km", min: km(0), max: km(1.5) })).toEqual(["km must be above 0"]);
   });
 
   it("keeps RIR to whole numbers 0-5, rest to whole seconds and load to zero or more", () => {
@@ -124,9 +131,7 @@ describe("a Set Prescription following its Exercise's Load Type", () => {
   /** A prescription the user edited away from every default, written for `loadType`. */
   const edited = (loadType: (typeof LOAD_TYPES)[number]): SetPrescription => ({
     sets: 5,
-    measure: measureFor(loadType),
-    min: 4,
-    max: 7,
+    ...measured(measureFor(loadType), { min: 4, max: 7 }),
     rir: 1,
     restSeconds: 200,
     loadKg: measureFor(loadType) === "reps" ? kg(42.5) : null,
@@ -200,10 +205,10 @@ describe("a Set Prescription following its Exercise's Load Type", () => {
 });
 
 describe("the edges of a Set Prescription", () => {
-  const kilometres: SetPrescription = { sets: 1, measure: "km", min: 1, max: 2, rir: null, restSeconds: 0, loadKg: null };
+  const kilometres = { sets: 1, measure: "km", min: km(1), max: km(2), rir: null, restSeconds: 0, loadKg: null } satisfies SetPrescription;
 
   it.each([0, Number.NaN])("rejects a km range whose top is %s", (max) => {
-    expect(setPrescriptionProblems({ ...kilometres, max })).toContain("km must be above 0");
+    expect(setPrescriptionProblems({ ...kilometres, max: km(max) })).toContain("km must be above 0");
   });
 
   it("allows a load of 0", () => {

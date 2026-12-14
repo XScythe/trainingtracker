@@ -5,13 +5,13 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { presetSettings } from "../domain/gym-profile";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
-import { measureFor } from "../domain/set-prescription";
+import { measureFor, measured } from "../domain/set-prescription";
 import { SET_TYPES } from "../domain/set-log";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { createAppDataApi, type BundledExercise, type Exercise } from "./api";
 import * as schema from "./schema";
 import { migrateToLatest, openTestDatabase } from "./testing";
-import { kg, type Kg } from "../domain/units";
+import { kg, type Kg, km } from "../domain/units";
 
 const exercise = (name: string, loadType: LoadType = "external"): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
@@ -75,8 +75,8 @@ describe("Session persistence", () => {
     const { upper } = seed(api);
     const session = api.startSession({ workoutTemplateId: upper.id });
     const [bench] = session.exercises;
-    api.recordSetLog(bench.id, { setType: "warm-up", amount: 10, loadKg: kg(40), rir: null });
-    api.recordSetLog(bench.id, { setType: "working", amount: 8, loadKg: kg(60), rir: 2 });
+    api.recordSetLog(bench.id, { setType: "warm-up", measure: "reps", amount: 10, loadKg: kg(40), rir: null });
+    api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: 2 });
     db.$client.close();
 
     const reopened = createAppDataApi(openTestDatabase({ file }), library);
@@ -152,7 +152,7 @@ describe("starting a Session", () => {
     api.addSessionExercise(session.id, "Plank");
     const rowing = api.addSessionExercise(session.id, "Rowing");
     expect(rowing).toMatchObject({ exerciseName: "Rowing", measure: "km", prescription: null, supersetId: null });
-    api.recordSetLog(rowing.id, { setType: "working", amount: 2.5, loadKg: null, rir: null });
+    api.recordSetLog(rowing.id, { setType: "working", measure: "km", amount: km(2.5), loadKg: null, rir: null });
     expect(api.getSession(session.id)?.exercises).toMatchObject([
       { exerciseName: "Plank", measure: "seconds", setLogs: [] },
       { exerciseName: "Rowing", setLogs: [{ measure: "km", amount: 2.5 }] },
@@ -202,7 +202,7 @@ describe("recording a Set Log", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     const bench = session.exercises[0];
-    expect(() => api.recordSetLog(bench.id, { setType: "working", amount: 8, loadKg: kg(60), rir: 6 })).toThrow(/RIR/);
+    expect(() => api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: 6 })).toThrow(/RIR/);
     expect(api.getSession(session.id)?.exercises[0].setLogs).toEqual([]);
   });
 
@@ -219,9 +219,13 @@ describe("recording a Set Log", () => {
         for (const sessionExercise of exercises) {
           expect(sessionExercise.loadType).toBe("external");
           for (const setType of SET_TYPES) {
-            expect(() => api.recordSetLog(sessionExercise.id, { setType, amount: 8, loadKg: null, rir: null })).toThrow(/load is required/);
+            expect(() => api.recordSetLog(sessionExercise.id, { setType, measure: "reps", amount: 8, loadKg: null, rir: null })).toThrow(
+              /load is required/,
+            );
           }
-          expect(api.recordSetLog(sessionExercise.id, { setType: "warm-up", amount: 8, loadKg: kg(0), rir: null }).loadKg).toBe(0);
+          expect(
+            api.recordSetLog(sessionExercise.id, { setType: "warm-up", measure: "reps", amount: 8, loadKg: kg(0), rir: null }).loadKg,
+          ).toBe(0);
         }
         const session = api.getUnfinishedSession()!;
         expect(session.exercises.map((e) => e.setLogs.map((l) => l.loadKg))).toEqual(exercises.map(() => [0]));
@@ -240,9 +244,10 @@ describe("recording a Set Log", () => {
     ]);
     const session = api.startSession();
     const amounts = { "Pull-up": 8, Assisted_Dip: 8, Plank: 45, Rowing: 2.5 };
+    // By its Load Type each counts reps, seconds or km.
     for (const [id, amount] of Object.entries(amounts)) {
       const added = api.addSessionExercise(session.id, id);
-      api.recordSetLog(added.id, { setType: "working", amount, loadKg: null, rir: null });
+      api.recordSetLog(added.id, { setType: "working", ...measured(added.measure, { amount }), loadKg: null, rir: null });
     }
     expect(api.getSession(session.id)?.exercises.map((e) => e.setLogs[0].loadKg)).toEqual([null, null, null, null]);
   });
@@ -251,9 +256,9 @@ describe("recording a Set Log", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     api.finishSession(session.id);
-    expect(() => api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: null })).toThrow(
-      /finished/,
-    );
+    expect(() =>
+      api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null }),
+    ).toThrow(/finished/);
     expect(() => api.finishSession(session.id)).toThrow(/finished/);
   });
 });
@@ -271,12 +276,12 @@ describe("finishing a Session", () => {
   it("leaves the finished Session unchanged when its Workout Template is edited afterwards", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 10, loadKg: kg(62.5), rir: 1 });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 10, loadKg: kg(62.5), rir: 1 });
     api.finishSession(session.id);
     const finished = api.getSession(session.id);
 
     const [bench, row] = api.listExerciseSlots(upper.id);
-    api.updateSetPrescription(bench.id, { sets: 5, min: 3, max: 5, rir: 2, restSeconds: 240, loadKg: kg(100) });
+    api.updateSetPrescription(bench.id, { sets: 5, measure: "reps", min: 3, max: 5, rir: 2, restSeconds: 240, loadKg: kg(100) });
     api.deleteExerciseSlot(row.id);
     api.addExerciseSlot(upper.id, "Plank");
     api.renameWorkoutTemplate(upper.id, "Push");
@@ -316,7 +321,7 @@ describe("previous performance and Progression Suggestions", () => {
     const session = api.startSession({ workoutTemplateId: templateId });
     const bench = session.exercises[0];
     for (const { setType = "working", amount, loadKg, rir = null } of sets)
-      api.recordSetLog(bench.id, { setType, amount, loadKg: kg(loadKg), rir });
+      api.recordSetLog(bench.id, { setType, measure: "reps", amount, loadKg: kg(loadKg), rir });
     if (finish) api.finishSession(session.id);
     return session;
   };
@@ -416,7 +421,7 @@ describe("previous performance and Progression Suggestions", () => {
     const first = api.startSession();
     const added = api.addSessionExercise(first.id, "Bench_Press");
     expect(api.getProgressionSuggestion(added.id)).toBeNull();
-    api.recordSetLog(added.id, { setType: "working", amount: 15, loadKg: kg(60), rir: null });
+    api.recordSetLog(added.id, { setType: "working", measure: "reps", amount: 15, loadKg: kg(60), rir: null });
     api.finishSession(first.id);
     vi.setSystemTime(new Date(2026, 0, 3));
     const second = api.startSession();
@@ -476,7 +481,8 @@ describe("previous performance and Progression Suggestions", () => {
       vi.setSystemTime(new Date(2026, 0, day));
       const session = api.startSession();
       const added = api.addSessionExercise(session.id, exerciseId);
-      for (const { amount, loadKg } of sets) api.recordSetLog(added.id, { setType: "working", amount, loadKg, rir: null });
+      for (const { amount, loadKg } of sets)
+        api.recordSetLog(added.id, { setType: "working", ...measured(added.measure, { amount }), loadKg, rir: null });
       api.finishSession(session.id);
       return session;
     };
@@ -544,7 +550,7 @@ describe("previous performance and Progression Suggestions", () => {
       amounts: number[],
       setType: (typeof SET_TYPES)[number] = "working",
     ) => {
-      for (const amount of amounts) api.recordSetLog(sessionExerciseId, { setType, amount, loadKg: kg(60), rir: null });
+      for (const amount of amounts) api.recordSetLog(sessionExerciseId, { setType, measure: "reps", amount, loadKg: kg(60), rir: null });
     };
     const benchRows = (session: { exercises: { id: string; exerciseId: string }[] }) =>
       session.exercises.filter((e) => e.exerciseId === "Bench_Press");
@@ -651,7 +657,7 @@ describe("previous performance and Progression Suggestions", () => {
       sets(api, asExternal.id, [10]);
       api.updateExercise(mover.id, { ...metadataOf(api.getExercise(mover.id)!), loadType: "assisted" });
       const asAssisted = api.addSessionExercise(session.id, mover.id);
-      api.recordSetLog(asAssisted.id, { setType: "working", amount: 4, loadKg: kg(20), rir: null });
+      api.recordSetLog(asAssisted.id, { setType: "working", measure: "reps", amount: 4, loadKg: kg(20), rir: null });
       api.finishSession(session.id);
       vi.setSystemTime(new Date(2026, 0, 3));
       const target = api.addSessionExercise(api.startSession().id, mover.id);
@@ -683,7 +689,7 @@ describe("previous performance and Progression Suggestions", () => {
       vi.setSystemTime(new Date(2026, 0, day++));
       const session = api.startSession({ workoutTemplateId: templateId });
       const row = session.exercises.find((e) => e.exerciseId === exerciseId)!;
-      for (let i = 0; i < 2; i++) api.recordSetLog(row.id, { setType: "working", amount: 15, loadKg: kg(31), rir: null });
+      for (let i = 0; i < 2; i++) api.recordSetLog(row.id, { setType: "working", measure: "reps", amount: 15, loadKg: kg(31), rir: null });
       api.finishSession(session.id);
       vi.setSystemTime(new Date(2026, 0, day++));
       const later = api.startSession({ workoutTemplateId: templateId });

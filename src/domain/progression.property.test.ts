@@ -45,7 +45,8 @@ const suggest = ({ generatedGymProfile, kind, prescription: p }: Case, previous:
 
 /** Hard Sets that all reached the top of the range: one at the heaviest load, others at that load or lighter. */
 const atTop = (heaviestKg: Kg, max: number) => {
-  const hardSet = (load: fc.Arbitrary<Kg>) => fc.record({ setType, amount: fc.integer({ min: max, max: max + 5 }), loadKg: load, rir });
+  const hardSet = (load: fc.Arbitrary<Kg>) =>
+    fc.record({ setType, measure: fc.constant("reps" as const), amount: fc.integer({ min: max, max: max + 5 }), loadKg: load, rir });
   return fc
     .tuple(
       hardSet(fc.constant(heaviestKg)),
@@ -60,6 +61,7 @@ const sessionAtTop = exerciseAndLoad.chain((c) => fc.record({ input: fc.constant
 const anySession = exerciseAndLoad.chain((c) => {
   const set = fc.record({
     setType,
+    measure: fc.constant("reps" as const),
     amount: fc.integer({ min: 1, max: c.prescription.max + 5 }),
     loadKg: fc.oneof(fc.constant(c.heaviestKg), fc.double({ min: 0, max: c.heaviestKg, noNaN: true }).map(kg)),
     rir,
@@ -124,6 +126,7 @@ describe("Double Progression, for every Gym Profile and last Session", () => {
   it("does not read warm-up sets, which are not Hard Sets", () => {
     const warmUp = fc.record({
       setType: fc.constant("warm-up" as const),
+      measure: fc.constant("reps" as const),
       amount: fc.integer({ min: 1, max: 30 }),
       loadKg: fc.double({ min: 0, max: 500, noNaN: true }).map(kg),
       rir,

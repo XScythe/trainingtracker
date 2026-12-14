@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { measured } from "../src/domain/set-prescription";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { BackHandler } from "react-native";
 import EditProgramRoute from "../app/programs/[id]";
@@ -324,8 +325,7 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
     const toMeasure = measureOf(to);
     api.updateSetPrescription(slot.id, {
       sets: 5,
-      min: 20,
-      max: 25,
+      ...measured(fromMeasure, { min: 20, max: 25 }),
       rir: 1,
       restSeconds: 200,
       loadKg: fromMeasure === "reps" ? kg(40) : null,

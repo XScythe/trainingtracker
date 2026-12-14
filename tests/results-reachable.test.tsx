@@ -92,7 +92,7 @@ const planned = () => {
   const template = api.addWorkoutTemplate(program.id, "Lower A");
   api.addExerciseSlot(template.id, "squat");
   const session = api.startSession({ workoutTemplateId: template.id });
-  api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: 2 });
+  api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: 2 });
   api.finishSession(session.id);
   return { api, program, template, session };
 };

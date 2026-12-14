@@ -1,11 +1,11 @@
 import type { LoadType } from "./exercise-enrichment";
 import { nextLoadAbove, type AchievableLoads, type GymProfileSettings } from "./gym-profile";
 import type { SetLogInput } from "./set-log";
-import type { SetPrescription } from "./set-prescription";
+import type { Measured, SetPrescription } from "./set-prescription";
 import { kg, type Kg, type WeightUnit } from "./units";
 
 /** The part of a Set Log Double Progression reads. Loads are in kg, amounts in reps, seconds or km. */
-export type PerformedSet = Pick<SetLogInput, "setType" | "amount" | "loadKg" | "rir">;
+export type PerformedSet = Pick<SetLogInput, "setType" | "loadKg" | "rir"> & Measured<"amount">;
 
 /** The load and amount (reps or seconds) proposed for each set of an Exercise in the next Session; loads in kg. */
 export interface ProgressionSuggestion {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LOAD_TYPES } from "./exercise-enrichment";
 import { sessionReport, type ReportExercise, type ReportSession } from "./session-report";
 import { SET_TYPES } from "./set-log";
-import { measureFor } from "./set-prescription";
+import { measureFor, measured } from "./set-prescription";
 import { kg } from "./units";
 
 const exercise: fc.Arbitrary<ReportExercise> = fc
@@ -19,7 +19,12 @@ const exercise: fc.Arbitrary<ReportExercise> = fc
         }),
         { maxLength: 5 },
       )
-      .map((setLogs) => ({ exerciseId, exerciseName: exerciseId, loadType, setLogs })),
+      .map((sets) => ({
+        exerciseId,
+        exerciseName: exerciseId,
+        loadType,
+        setLogs: sets.map(({ measure, amount, ...set }) => ({ ...set, ...measured(measure, { amount }) })),
+      })),
   );
 
 const session: fc.Arbitrary<ReportSession> = fc

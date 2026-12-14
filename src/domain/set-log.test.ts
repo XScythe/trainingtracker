@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { LOAD_TYPES } from "./exercise-enrichment";
-import { measureFor } from "./set-prescription";
+import { measureFor, measured, type Measure } from "./set-prescription";
 import { SET_TYPES, setLogProblems, type SetLogInput } from "./set-log";
 import { kg } from "./units";
 
-const working = (overrides: Partial<SetLogInput> = {}): SetLogInput => ({
+/** What a test says differently of a fixture, its amount a plain number of the measure it names. */
+type Overrides<T> = Partial<Omit<T, "measure" | "amount">> & { measure?: Measure; amount?: number };
+
+const working = ({ measure = "reps", amount = 8, ...overrides }: Overrides<SetLogInput> = {}): SetLogInput => ({
   setType: "working",
-  measure: "reps",
-  amount: 8,
   loadKg: kg(60),
   rir: null,
   side: null,
+  ...measured(measure, { amount }),
   ...overrides,
 });
 

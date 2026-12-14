@@ -54,7 +54,7 @@ function personalDatabase() {
   api.updateExercise(row.id, { ...row, name: "Okapi Pull", notes: "shoulder niggle" });
   api.excludeExercise(row.id);
   const session = api.startSession({ workoutTemplateId: template.id });
-  api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 13, loadKg: kg(137.5), rir: 2 });
+  api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 13, loadKg: kg(137.5), rir: 2 });
   return { api, press, session };
 }
 
