@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { enrichmentProblems, type MovementPattern } from "../domain/exercise-enrichment";
 import { createAppDataApi } from "./api";
 import { createTestAppDataApi, migrateToLatest, openTestDatabase, setWeightUnitAtOldVersion } from "./testing";
+import { kg } from "../domain/units";
 
 describe("app data API settings", () => {
   it("has no weight unit before one is chosen", () => {
@@ -156,7 +157,7 @@ describe("Gym Profiles", () => {
   it("edits and duplicates", () => {
     const api = createTestAppDataApi();
     const a = api.createGymProfile(settings());
-    api.updateGymProfile(a.id, { ...settings(), name: "Renamed", plates: [{ weightKg: 5, pairs: 2 }] });
+    api.updateGymProfile(a.id, { ...settings(), name: "Renamed", plates: [{ weightKg: kg(5), pairs: 2 }] });
     const copy = api.duplicateGymProfile(a.id);
     expect(copy.name).toBe("Renamed copy");
     expect(copy.plates).toEqual([{ weightKg: 5, pairs: 2 }]);

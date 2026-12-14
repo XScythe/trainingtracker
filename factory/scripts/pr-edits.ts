@@ -148,7 +148,7 @@ function carries(ratedBase: string[], ratedHead: string[], base: string[], head:
 const REGULAR = new Set(["100644", "100755"]);
 
 /** Whether `now` makes the same edits as `rated`: see the head of this file for what that covers. Throws on unreadable commits. */
-function sameEdits(cwd: string, rated: Commits, now: Commits): boolean {
+export function sameEdits(cwd: string, rated: Commits, now: Commits): boolean {
   const before = changes(cwd, rated);
   const after = changes(cwd, now);
   if (before.size !== after.size) return false;

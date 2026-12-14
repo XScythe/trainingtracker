@@ -2,11 +2,13 @@ import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex
 import type { PlatePair } from "../domain/gym-profile";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
+import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
 import type { Measure, SetPrescription } from "../domain/set-prescription";
 import type { Intensity } from "../domain/cardio-log";
 import type { Side, SetType } from "../domain/set-log";
 import type { ImportSource } from "../domain/import-source";
+import type { Kg, Km } from "../domain/units";
 import { sql } from "drizzle-orm";
 
 /** A Session Exercise is still to be performed, was skipped, or was swapped for another Exercise. */
@@ -19,6 +21,10 @@ export const settings = sqliteTable(
     weightUnit: text("weight_unit", { enum: ["kg", "lb"] }),
     /** The Rest Timer's rest for an Exercise without a Set Prescription, in seconds; null until changed. */
     defaultRestSeconds: integer("default_rest_seconds"),
+    /** The user's Goal Profile; null until chosen at onboarding. A Program keeps its own. */
+    goalProfile: text("goal_profile").$type<GoalProfile>(),
+    /** The user's Training Experience; null until chosen at onboarding. */
+    trainingExperience: text("training_experience").$type<TrainingExperience>(),
   },
   (t) => [check("settings_singleton", sql`${t.id} = 1`)],
 );
@@ -29,12 +35,12 @@ export const gymProfiles = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     name: text("name").notNull(),
     equipment: text("equipment", { mode: "json" }).$type<string[]>().notNull(),
-    barbellKg: real("barbell_kg").notNull(),
+    barbellKg: real("barbell_kg").$type<Kg>().notNull(),
     plates: text("plates", { mode: "json" }).$type<PlatePair[]>().notNull(),
-    dumbbellIncrementKg: real("dumbbell_increment_kg").notNull(),
-    dumbbellMaxKg: real("dumbbell_max_kg").notNull(),
-    machineStackStepKg: real("machine_stack_step_kg").notNull(),
-    machineStackMaxKg: real("machine_stack_max_kg").notNull(),
+    dumbbellIncrementKg: real("dumbbell_increment_kg").$type<Kg>().notNull(),
+    dumbbellMaxKg: real("dumbbell_max_kg").$type<Kg>().notNull(),
+    machineStackStepKg: real("machine_stack_step_kg").$type<Kg>().notNull(),
+    machineStackMaxKg: real("machine_stack_max_kg").$type<Kg>().notNull(),
     active: integer("active", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [
@@ -120,7 +126,7 @@ export const exerciseSlots = sqliteTable(
     targetMax: real("target_max").notNull(),
     rir: integer("rir"),
     restSeconds: integer("rest_seconds").notNull(),
-    loadKg: real("load_kg"),
+    loadKg: real("load_kg").$type<Kg>(),
     /**
      * The Superset this slot is in, shared with its adjacent neighbours in it; null for a single slot.
      * Only ids, not rows: a Superset is nothing more than its slots.
@@ -218,7 +224,7 @@ export const setLogs = sqliteTable(
     measure: text("measure").$type<Measure>().notNull(),
     amount: real("amount").notNull(),
     /** External load, added load or assistance in kg, by Load Type; null when none was used. */
-    loadKg: real("load_kg"),
+    loadKg: real("load_kg").$type<Kg>(),
     rir: integer("rir"),
     /** The side of a unilateral Exercise's set, with its own amount and load; null for any other. */
     side: text("side").$type<Side>(),
@@ -250,7 +256,7 @@ export const cardioLogs = sqliteTable(
     exerciseId: text("exercise_id").notNull(),
     durationSeconds: integer("duration_seconds").notNull(),
     /** In km; null when no distance was recorded. */
-    distanceKm: real("distance_km"),
+    distanceKm: real("distance_km").$type<Km>(),
     intensity: text("intensity").$type<Intensity>().notNull(),
     /** As on `setLogs`. */
     sourceOrdinal: integer("source_ordinal"),
@@ -279,7 +285,7 @@ export const weighIns = sqliteTable(
   "weigh_ins",
   {
     id: text("id").primaryKey(),
-    weightKg: real("weight_kg").notNull(),
+    weightKg: real("weight_kg").$type<Kg>().notNull(),
     /** Epoch milliseconds: the date and time of the measurement. */
     recordedAt: integer("recorded_at").notNull(),
   },

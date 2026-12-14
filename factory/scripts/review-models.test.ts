@@ -183,24 +183,10 @@ const LIGHT_SMALL = { light: true, reason: "12 changed lines outside protected p
 const FULL = { light: false };
 const ownModel = { instanceId: reviewer.instance, model: reviewer.model };
 
-// Versions deployed before review.laterRounds; they keep the light-review model from review.lightModel.
-const LEGACY: Record<string, number[]> = { "tt-review": [2, 3, 4, 5, 6, 7], "tt-rereview": [1, 2, 3, 4, 5, 6] };
-const LEGACY_LIGHT: Record<string, number[]> = { "tt-review": [4, 5, 6, 7], "tt-rereview": [3, 4, 5, 6] };
-
 const registered = await loadBodies(WORKFLOW_FILE);
 const newest = (name: string) => registered.filter((w) => w.name === name).sort((a, b) => b.version - a.version)[0];
 
 describe("review round models", () => {
-  test("every legacy review version is still registered", () => {
-    for (const [name, versions] of Object.entries(LEGACY))
-      for (const version of versions) expect(registered.some((w) => w.name === name && w.version === version)).toBe(true);
-  });
-
-  test("factory.json keeps a legacy review.lightModel for bodies loaded before the reload", () => {
-    expect(typeof current.review.lightModel).toBe("string");
-    expect(current.review.lightModel).not.toBe("");
-  });
-
   for (const [configName, config] of [
     ["current config", current],
     ["journaled old config", journaledOld],
@@ -220,28 +206,9 @@ describe("review round models", () => {
     }
   }
 
-  test("legacy versions keep their routing: light round 1 on review.lightModel, full rounds on the reviewer's model", () => {
-    for (const config of [current, journaledOld]) {
-      for (const w of registered.filter((r) => LEGACY[r.name].includes(r.version))) {
-        const light = LEGACY_LIGHT[w.name].includes(w.version);
-        for (const size of [LIGHT_DOCS, LIGHT_SMALL]) {
-          expect({ w: label(w), m: reviewModels(w, { config, size, lastRound: 1 }) }).toEqual({
-            w: label(w),
-            m: [light ? { instanceId: reviewer.instance, model: config.review.lightModel } : ownModel],
-          });
-        }
-        expect({ w: label(w), m: reviewModels(w, { config, size: FULL, lastRound: 3 }) }).toEqual({
-          w: label(w),
-          m: [ownModel, ownModel, ownModel],
-        });
-      }
-    }
-  });
-
   for (const name of ["tt-review", "tt-rereview"]) {
     test(`${name} newest version: round 1 (light or full) on the reviewer's model, later rounds on review.laterRounds`, () => {
       const w = newest(name);
-      expect(LEGACY[name]).not.toContain(w.version);
       const later = { instanceId: current.review.laterRounds?.instance, model: current.review.laterRounds?.model };
       expect(valid(later)).toBe(true);
       expect(later).not.toEqual(ownModel);
@@ -257,20 +224,12 @@ describe("review round models", () => {
     });
   }
 
-  test("only the versions with REVIEW_V10's features check the rework's class inventory", () => {
-    // tt-review v11 and tt-rereview v10 only lower concurrency, so the version before each checks too.
-    const INVENTORY_FROM: Record<string, number> = { "tt-review": 10, "tt-rereview": 9 };
+  test("every version checks the rework's class inventory", () => {
     for (const w of registered) {
       reviewModels(w, { config: current, size: FULL, lastRound: 2 });
       const checked = trail.some((n) => n.startsWith("inventory-check-"));
-      expect({ w: label(w), checked }).toEqual({ w: label(w), checked: w.version >= (INVENTORY_FROM[w.name] ?? Infinity) }); // internals-ok: predates the step-trail rule
+      expect({ w: label(w), checked }).toEqual({ w: label(w), checked: true }); // internals-ok: predates the step-trail rule
     }
-  });
-
-  test("a config without review.lightModel would leave a legacy light round without a model", () => {
-    const { lightModel: _dropped, ...review } = current.review;
-    const w = registered.find((r) => r.name === "tt-review" && r.version === 7)!;
-    expect(reviewModels(w, { config: { ...current, review }, size: LIGHT_DOCS, lastRound: 1 }).every(valid)).toBe(false);
   });
 });
 

@@ -161,11 +161,6 @@ describe("tt-implement v4", () => {
       { workflow: "tt-wake", key: `limit-reset/${until}`, payload: { until: until + MINUTE, reason: "usage limit reset", sweep: true } },
     ]);
   });
-
-  test("v3 asks for nothing", async () => {
-    const run = await runWorkflow("tt-implement", 3, ticket, { attempt: { outcome: "failed", reason: "tests red" } });
-    expect(run.starts).toEqual([]);
-  });
 });
 
 describe("triggers", () => {

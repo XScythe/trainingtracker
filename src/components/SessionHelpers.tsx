@@ -3,7 +3,7 @@ import type { Exercise } from "../data/api";
 import type { GymProfileSettings } from "../domain/gym-profile";
 import type { HelperTarget } from "../domain/helper-target";
 import { describePlateLoad, plateCalculator, type PlateLoad } from "../domain/plates";
-import { displayToKg, formatWeight, type WeightUnit } from "../domain/units";
+import { displayToKg, formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import type { WarmUpSet } from "../domain/warm-up";
 import { ExerciseImageLoop } from "./ExerciseImageLoop";
 import { ReportableView } from "./ReportableView";
@@ -13,7 +13,7 @@ import { EmptyState } from "./ui/EmptyState";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
-const weightText = (kg: number, unit: WeightUnit) => `${formatWeight(kg, unit)} ${unit}`;
+const weightText = (kg: Kg, unit: WeightUnit) => `${formatWeight(kg, unit)} ${unit}`;
 const plateLoadText = (load: PlateLoad, unit: WeightUnit) => `${weightText(load.totalKg, unit)}: ${describePlateLoad(load, unit)}`;
 const BAD_LOAD = "That isn't a load: enter 0 or more";
 

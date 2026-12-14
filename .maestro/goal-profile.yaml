@@ -1,0 +1,43 @@
+# Onboarding through Goal Profile and Training Experience (in the start subflow, which chooses Hypertrophy and
+# Intermediate), then a change of Goal Profile in settings that survives a restart.
+appId: app.trainingtracker
+---
+- runFlow: subflows/start.yaml
+- scrollUntilVisible:
+    element: "Settings"
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Goal Profile"
+    timeout: 15000
+- assertVisible:
+    text: "Hypertrophy"
+    checked: true
+- scrollUntilVisible:
+    element:
+      text: "Intermediate"
+      checked: true
+- scrollUntilVisible:
+    element: "Fat Loss"
+    direction: UP
+- tapOn: "Fat Loss"
+- assertVisible:
+    text: "Fat Loss"
+    checked: true
+- assertNotVisible:
+    text: "Hypertrophy"
+    checked: true
+- takeScreenshot: settings-goal-profile
+# Closed and opened again, without clearing its data: no onboarding, and the new Goal Profile is still chosen.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Next Up"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Settings"
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible:
+      text: "Fat Loss"
+      checked: true
+    timeout: 15000

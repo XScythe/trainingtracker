@@ -6,6 +6,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { openTestDatabase } from "../src/data/testing";
 import type { EquipmentCategory, LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
 import { chooseExercise, offers } from "./support/set-table";
 
 jest.setTimeout(60000);
@@ -139,7 +140,7 @@ describe("warm-up generator in a Session", () => {
     const program = api.createProgram({ name: "P", goalProfile: "Strength" });
     const template = api.addWorkoutTemplate(program.id, "Legs");
     const slot = api.addExerciseSlot(template.id, "Back_Squat");
-    api.updateSetPrescription(slot.id, { ...slot, loadKg: 60 });
+    api.updateSetPrescription(slot.id, { ...slot, loadKg: kg(60) });
     const session = api.startSession({ workoutTemplateId: template.id });
     await openSession(api, session.id);
     await chooseExercise("Warm-up", "Back Squat");
@@ -179,7 +180,7 @@ describe("warm-ups against the number the Session shows", () => {
     const program = api.createProgram({ name: "P", goalProfile: "Strength" });
     const template = api.addWorkoutTemplate(program.id, "Legs");
     const slot = api.addExerciseSlot(template.id, "Back_Squat");
-    api.updateSetPrescription(slot.id, { ...slot, loadKg: 44.2 / 2.2046226218 });
+    api.updateSetPrescription(slot.id, { ...slot, loadKg: kg(44.2 / 2.2046226218) });
     api.discardSession(api.getUnfinishedSession()!.id);
     const session = api.startSession({ workoutTemplateId: template.id });
     await openSession(api, session.id);
@@ -235,7 +236,7 @@ const prescribed = async (
   const program = api.createProgram({ name: "P", goalProfile: "Strength" });
   const template = api.addWorkoutTemplate(program.id, "Day");
   const slot = api.addExerciseSlot(template.id, name.replaceAll(" ", "_"));
-  api.updateSetPrescription(slot.id, { ...slot, loadKg: 60 });
+  api.updateSetPrescription(slot.id, { ...slot, loadKg: kg(60) });
   const session = api.startSession({ workoutTemplateId: template.id });
   await openSession(api, session.id);
   return api;

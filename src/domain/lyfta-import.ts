@@ -4,10 +4,11 @@
  */
 import type { CardioLogInput } from "./cardio-log";
 import type { LoadType } from "./exercise-enrichment";
+import { kg } from "./units";
 import type { SourceRow } from "./import-source";
 import type { LyftaExport, LyftaRow, LyftaSession } from "./lyfta";
 import type { SetLogInput } from "./set-log";
-import { measureFor, type Measure } from "./set-prescription";
+import { measured, measureFor, type Measure } from "./set-prescription";
 
 export interface ImportableExercise {
   id: string;
@@ -159,9 +160,8 @@ function strengthSet({ row, exercise }: MatchedRow, source: SourceRow, warnings:
     source,
     setLog: {
       setType: row.setType,
-      measure,
-      amount: amountIn(row, measure)!,
-      loadKg: row.weightKg ?? (loadType === "external" ? 0 : null),
+      ...measured(measure, { amount: amountIn(row, measure)! }),
+      loadKg: row.weightKg ?? (loadType === "external" ? kg(0) : null),
       rir: null,
       // The export records no side, so a unilateral Exercise's imported sets have none.
       side: null,

@@ -1,17 +1,17 @@
 import type { LoadType } from "./exercise-enrichment";
 import { nextLoadAbove, type AchievableLoads, type GymProfileSettings } from "./gym-profile";
 import type { SetLogInput } from "./set-log";
-import type { Measure, SetPrescription } from "./set-prescription";
-import type { WeightUnit } from "./units";
+import type { Measure, Measured, SetPrescription } from "./set-prescription";
+import { kg, type Kg, type WeightUnit } from "./units";
 
 /** The part of a Set Log Double Progression reads. Loads are in kg, amounts in reps, seconds or km. */
-export type PerformedSet = Pick<SetLogInput, "setType" | "amount" | "loadKg" | "rir">;
+export type PerformedSet = Pick<SetLogInput, "setType" | "loadKg" | "rir"> & Measured<"amount">;
 
 /** The load and amount (reps or seconds) proposed for each set of an Exercise in the next Session; loads in kg. */
 export interface ProgressionSuggestion {
   amount: number;
   /** External, added or assisting load in kg; null when none was used. */
-  loadKg: number | null;
+  loadKg: Kg | null;
 }
 
 export interface ProgressionInput {
@@ -71,8 +71,8 @@ export function suggestProgression({
   if (hard.length === 0 || loadType === "distance") return null;
 
   // The heaviest Hard Set load is the one being progressed; a drop set at a lighter load does not hold it back.
-  const loads = hard.map((s) => s.loadKg).filter((l): l is number => l !== null);
-  const loadKg = loads.length === 0 ? null : Math.max(...loads);
+  const loads = hard.map((s) => s.loadKg).filter((l): l is Kg => l !== null);
+  const loadKg = loads.length === 0 ? null : kg(Math.max(...loads));
   const atLoad = hard.filter((s) => s.loadKg === loadKg);
   const fewest = Math.min(...atLoad.map((s) => s.amount));
 
@@ -95,7 +95,7 @@ export function suggestProgression({
     );
   if (allAtTop || easyAtTop) {
     const kind = loadType === "bodyweight" ? "dumbbell" : loadKindFor(requiredEquipment);
-    const heavier = kind === null ? null : nextLoadAbove(profile, loadKg ?? 0, kind, unit);
+    const heavier = kind === null ? null : nextLoadAbove(profile, loadKg ?? kg(0), kind, unit);
     return heavier === null ? oneMoreRep : { amount: min, loadKg: heavier };
   }
   if (atLoad.some((s) => s.amount < min && s.rir === 0)) return { amount: min, loadKg };
@@ -103,10 +103,10 @@ export function suggestProgression({
 }
 
 /** The load and amount a set was done with, and what they were measured as. */
-type Measured = ProgressionSuggestion & { loadType: LoadType; measure: Measure };
+type DoneAs = ProgressionSuggestion & { loadType: LoadType; measure: Measure };
 
 /** Whether a set of history means the same as the Exercise's sets do now: only then does it fill one. */
-export function isSameKind(previous: Pick<Measured, "loadType" | "measure">, now: Pick<Measured, "loadType" | "measure">): boolean {
+export function isSameKind(previous: Pick<DoneAs, "loadType" | "measure">, now: Pick<DoneAs, "loadType" | "measure">): boolean {
   return previous.loadType === now.loadType && previous.measure === now.measure;
 }
 
@@ -121,9 +121,9 @@ export function setPrefill({
   ...now
 }: {
   suggestion: ProgressionSuggestion | null;
-  previous: Measured | null;
+  previous: DoneAs | null;
   justLogged: ProgressionSuggestion | null;
-} & Pick<Measured, "loadType" | "measure">): ProgressionSuggestion | null {
+} & Pick<DoneAs, "loadType" | "measure">): ProgressionSuggestion | null {
   const source = suggestion ?? (previous && isSameKind(previous, now) ? previous : justLogged);
   return source && { amount: source.amount, loadKg: source.loadKg };
 }

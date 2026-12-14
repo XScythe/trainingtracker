@@ -97,10 +97,22 @@ const routes = fs
   )
   .sort();
 
+/** Past the Goal Profile and Training Experience steps. */
+const chooseGoals = (api: ReturnType<typeof createAppDataApi>) => {
+  api.setGoalProfile("Hypertrophy");
+  api.setTrainingExperience("intermediate");
+};
+/** Past the units, Goal Profile and Training Experience steps, at the first Gym Profile. */
+const atGymProfile = (api: ReturnType<typeof createAppDataApi>) => {
+  api.setWeightUnit("kg");
+  chooseGoals(api);
+};
+
 beforeEach(() => {
   const database = openTestDatabase();
   const api = createAppDataApi(database, []);
   api.setWeightUnit("kg");
+  chooseGoals(api);
   api.createGymProfile({ ...presetSettings("commercial"), name: "Zebra Basement" });
   mockDatabase.current = database;
   mockMigrations.current = { success: true };
@@ -355,9 +367,32 @@ describe("Report a bug where there is no navigation header", () => {
       shows: () => expect(screen.getByRole("radio", { name: "lb" })).toBeChecked(),
       route: "/first-run/units",
     },
-    "the Gym Profile presets": {
+    "the Goal Profile step": {
       reach: async () => {
         freshDatabase((api) => api.setWeightUnit("kg"));
+        await renderRouter(app, { initialUrl: "/" });
+        await settle();
+        await fireEvent.press(screen.getByRole("radio", { name: "Fat Loss" }));
+      },
+      shows: () => expect(screen.getByRole("radio", { name: "Fat Loss", checked: true })).toBeTruthy(),
+      route: "/first-run/goal-profile",
+    },
+    "the Training Experience step": {
+      reach: async () => {
+        freshDatabase((api) => {
+          api.setWeightUnit("kg");
+          api.setGoalProfile("Strength");
+        });
+        await renderRouter(app, { initialUrl: "/" });
+        await settle();
+        await fireEvent.press(screen.getByRole("radio", { name: "Advanced" }));
+      },
+      shows: () => expect(screen.getByRole("radio", { name: "Advanced", checked: true })).toBeTruthy(),
+      route: "/first-run/training-experience",
+    },
+    "the Gym Profile presets": {
+      reach: async () => {
+        freshDatabase(atGymProfile);
         await renderRouter(app, { initialUrl: "/" });
         await settle();
       },
@@ -366,7 +401,7 @@ describe("Report a bug where there is no navigation header", () => {
     },
     "the first Gym Profile's editor": {
       reach: async () => {
-        freshDatabase((api) => api.setWeightUnit("kg"));
+        freshDatabase(atGymProfile);
         await renderRouter(app, { initialUrl: "/" });
         await settle();
         await press("Commercial gym");
@@ -509,8 +544,44 @@ describe("Report a bug where there is no navigation header", () => {
     expect(preview()).not.toHaveTextContent(/nowhere|at-all/);
   });
 
-  // A new full-screen sheet, or a new step before the navigator, needs the action and a state above.
-  it("knows every file that draws over or instead of the navigator", () => {
+  // A new step before the navigator needs the action, and its place in this walk from a first launch.
+  it("offers reporting at each step of onboarding, returns to it as it was left, and offers it on the screen after", async () => {
+    freshDatabase(() => {});
+    await renderRouter(app, { initialUrl: "/" });
+    await settle();
+    const walk = [
+      { step: "the units step", fill: () => fireEvent.press(screen.getByRole("radio", { name: "lb" })), next: "Continue" },
+      { step: "the Goal Profile step", fill: () => fireEvent.press(screen.getByRole("radio", { name: "Fat Loss" })), next: "Continue" },
+      {
+        step: "the Training Experience step",
+        fill: () => fireEvent.press(screen.getByRole("radio", { name: "Advanced" })),
+        next: "Continue",
+      },
+      { step: "the Gym Profile presets", fill: async () => {}, next: "Commercial gym" },
+      {
+        step: "the first Gym Profile's editor",
+        fill: () => fireEvent.changeText(screen.getByLabelText("Name"), "Half typed"),
+        next: "Save and continue",
+      },
+    ] as const;
+    for (const { step, fill, next } of walk) {
+      await fill();
+      states[step].shows();
+      await reportFromHere();
+      expect(preview()).toHaveTextContent(new RegExp(`Route: ${states[step].route} `));
+      await press("Close report");
+      states[step].shows();
+      await press(next);
+    }
+    // The optional first Weigh-in has no report action yet.
+    await press("Skip");
+    await fireEvent.press(screen.getByRole("button", { name: "More options" }));
+    await press("Report a bug");
+    expect(preview()).toHaveTextContent(/Route: \/ /);
+  });
+
+  // A new full-screen sheet needs the action and a state above.
+  it("knows every file that draws over the navigator", () => {
     const root = path.join(__dirname, "..");
     const sources = ["app", "src/components"].flatMap((dir) =>
       fs
@@ -537,6 +608,7 @@ describe("Report a bug where there is no navigation header", () => {
     expect(using(/<ReportableView\b/)).toEqual([
       "app/_layout.tsx",
       "src/components/ExerciseMappingsScreen.tsx",
+      "src/components/GoalProfileGate.tsx",
       "src/components/GymProfileGate.tsx",
       "src/components/ImportReview.tsx",
       "src/components/SessionHelpers.tsx",
@@ -544,6 +616,6 @@ describe("Report a bug where there is no navigation header", () => {
     ]);
     // What wraps the navigator in the root layout can replace it.
     const wrappers = [...fs.readFileSync(path.join(root, "app/_layout.tsx"), "utf8").matchAll(/<(\w+Gate)\b/g)].map((match) => match[1]);
-    expect(wrappers).toEqual(["UnitsGate", "GymProfileGate"]);
+    expect(wrappers).toEqual(["UnitsGate", "GoalProfileGate", "GymProfileGate"]);
   });
 });

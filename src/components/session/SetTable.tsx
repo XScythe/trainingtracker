@@ -5,7 +5,7 @@ import { bodyWeightLoadKg } from "../../domain/effective-load";
 import type { LoadType } from "../../domain/exercise-enrichment";
 import { isSameKind } from "../../domain/progression";
 import type { Measure } from "../../domain/set-prescription";
-import { distanceUnitFor, formatWeight, type WeightUnit } from "../../domain/units";
+import { distanceUnitFor, formatWeight, type Kg, type WeightUnit } from "../../domain/units";
 import { colors } from "../../theme";
 import { LOAD_LABEL, amountLabel, editedSetLog, setLogText, type SetDraft } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
@@ -135,8 +135,8 @@ export function EffectiveLoad({
 }: {
   testID: "effective-load" | "entry-effective-load";
   loadType: LoadType;
-  loadKg: number | null;
-  bodyWeightKg: number | null;
+  loadKg: Kg | null;
+  bodyWeightKg: Kg | null;
   unit: WeightUnit;
 }) {
   const effectiveKg = bodyWeightLoadKg(loadType, loadKg, bodyWeightKg);
@@ -170,7 +170,7 @@ export function LoggedSetRow({
   row: LoggedRow;
   exercise: SessionExercise;
   unit: WeightUnit;
-  bodyWeightKg: number | null;
+  bodyWeightKg: Kg | null;
   /** What has been typed over the Set Log and not yet left. */
   typed: Partial<SetDraft>;
   onType: (changes: Partial<SetDraft>) => void;
@@ -178,9 +178,9 @@ export function LoggedSetRow({
   onOptions: () => void;
 }) {
   const { log } = row;
-  const { loadType, measure, unilateral } = exercise;
+  const { loadType, unilateral } = exercise;
   const name = `set ${row.number} ${exercise.exerciseName ?? exercise.exerciseId}`;
-  const { draft, problems } = editedSetLog({ name, loadType, measure, unit, unilateral, initial: log, typed });
+  const { draft, problems } = editedSetLog({ name, loadType, unit, unilateral, initial: log, typed });
   const field = { exercise, unit, name, muted: true, onBlur };
   return (
     <View>
@@ -221,7 +221,7 @@ export function OpenSetRow({
   row: OpenRow;
   exercise: SessionExercise;
   unit: WeightUnit;
-  bodyWeightKg: number | null;
+  bodyWeightKg: Kg | null;
   /** Whether this is the set expected next: its ✓ is the screen's accent. */
   current: boolean;
   /** Whether this is the Exercise's own next set, which shows what it would effectively move. */

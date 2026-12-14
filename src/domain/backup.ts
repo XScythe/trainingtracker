@@ -2,7 +2,7 @@
  * The Backup: one JSON document holding all the user's data, with a format version. Any change to what it holds bumps
  * `BACKUP_VERSION`, adds a migration from the version before and keeps a frozen fixture of that version in the tests.
  */
-export const BACKUP_VERSION = 3;
+export const BACKUP_VERSION = 4;
 
 /** What a column holds; a trailing `?` allows null. `json` is an object or a list. */
 type ColumnKind = `${"text" | "integer" | "real" | "boolean" | "json"}${"" | "?"}`;
@@ -12,7 +12,13 @@ type ColumnKind = `${"text" | "integer" | "real" | "boolean" | "json"}${"" | "?"
  * to, so a restore writes them in this order and clears them in the reverse.
  */
 export const BACKUP_FORMAT = {
-  settings: { id: "integer", weightUnit: "text?", defaultRestSeconds: "integer?" },
+  settings: {
+    id: "integer",
+    weightUnit: "text?",
+    defaultRestSeconds: "integer?",
+    goalProfile: "text?",
+    trainingExperience: "text?",
+  },
   gymProfiles: {
     id: "integer",
     name: "text",
@@ -167,6 +173,18 @@ const MIGRATIONS: Record<number, (document: Document) => Document> = {
       photos: [],
     };
   },
+  // Version 2 came before the Goal Profile and the Training Experience.
+  2: (document) => {
+    const tables = isRecord(document.tables) ? document.tables : {};
+    return {
+      ...document,
+      backupVersion: 3,
+      tables: {
+        ...tables,
+        settings: withColumns(tables.settings, { goalProfile: null, trainingExperience: null }),
+      },
+    };
+  },
   // Version 1 came before Weigh-ins, Exercise Mappings and the Lyfta import's source columns.
   1: (document) => {
     const tables = isRecord(document.tables) ? document.tables : {};
@@ -184,10 +202,10 @@ const MIGRATIONS: Record<number, (document: Document) => Document> = {
       },
     };
   },
-  // Version 2 came before notes on Set Logs.
-  2: (document) => {
+  // Version 3 came before notes on Set Logs.
+  3: (document) => {
     const tables = isRecord(document.tables) ? document.tables : {};
-    return { ...document, backupVersion: 3, tables: { ...tables, setLogs: withColumns(tables.setLogs, { note: null }) } };
+    return { ...document, backupVersion: 4, tables: { ...tables, setLogs: withColumns(tables.setLogs, { note: null }) } };
   },
 };
 

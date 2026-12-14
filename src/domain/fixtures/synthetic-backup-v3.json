@@ -6,7 +6,9 @@
       {
         "id": 1,
         "weightUnit": "kg",
-        "defaultRestSeconds": 120
+        "defaultRestSeconds": 120,
+        "goalProfile": "Hypertrophy",
+        "trainingExperience": "intermediate"
       }
     ],
     "gymProfiles": [
@@ -132,7 +134,6 @@
         "loadKg": 42.5,
         "rir": 1,
         "side": "left",
-        "note": "invented: grip slipped",
         "recordedAt": 1772471000000,
         "sourceOrdinal": 1,
         "sourceSupersetId": "invented-superset"

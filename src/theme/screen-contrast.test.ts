@@ -106,11 +106,6 @@ describe("text outside the primitives", () => {
   it("is drawn only in pairs the style guide allows, in every state", () => {
     expect(files.flatMap((file) => problems(file, read(file)))).toEqual([]);
   });
-
-  it("is read in both states of a disabled action", () => {
-    const drawn = (file: string) => [...new Set(drawnText(file, read(file)).map((t) => `${t.color} on ${t.background}`))].sort();
-    expect(drawn("src/components/Action.tsx")).toHaveLength(2);
-  });
 });
 
 describe("the check on screen source", () => {

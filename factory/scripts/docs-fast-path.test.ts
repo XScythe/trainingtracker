@@ -1,4 +1,4 @@
-// Drives tt-review@9 and tt-rereview@8 (the docs fast path) on a scripted fake T3 runtime, from the PR's sizing to its
+// Drives the newest tt-review and tt-rereview (the docs fast path) on a scripted fake T3 runtime, from the PR's sizing to its
 // merge. Each scenario moves the head at one of the five places a head can change after sizing, and checks that the
 // merge question is always about a head that was either sized docs only (risk "unrated") or reviewed and risk-rated.
 import { describe, expect, test } from "bun:test";
@@ -79,6 +79,10 @@ const stepResult = (name: string): unknown => {
       (world.move === "conflict at the merge answer" && tag === "merge-1");
     return conflicts && world.isDocs(world.head) ? "CONFLICTING" : "MERGEABLE";
   }
+  // merge-main.ts leaves every conflict to the agent here: the head moves only where a scenario says.
+  if (name.endsWith("-merge-main")) return JSON.stringify({ outcome: "left", resolved: [], left: ["docs/a.md"] });
+  // pr-edits.ts never finds the edits unchanged, so a code head always gets its own risk agent.
+  if (name.startsWith("pr-edits-")) return JSON.stringify({ base: "base", head: world.head, same: false });
   if (name.startsWith("checklist-")) return JSON.stringify({ eligible: true, changedLines: 2, deletedFiles: 0, guardProblems: [] });
   if (name.startsWith("list-failing-")) return "check: https://example.com";
   if (/^docs-merge-\d+$/.test(name)) return world.head === world.lastDocsHead ? "merged" : "moved";
@@ -181,10 +185,8 @@ try {
   restoreLoad();
 }
 const registered = loading;
-const fastPath = [
-  registered.find((w) => w.name === "tt-review" && w.version === 9)!,
-  registered.find((w) => w.name === "tt-rereview" && w.version === 8)!,
-];
+const newest = (name: string) => registered.filter((w) => w.name === name).sort((a, b) => b.version - a.version)[0];
+const fastPath = [newest("tt-review"), newest("tt-rereview")];
 
 function runScenario(w: Registered, next: World): { result: unknown; world: World } {
   world = next;
@@ -217,7 +219,7 @@ function checkQuestions(events: Event[]) {
 }
 
 describe("docs fast path", () => {
-  test("both new registrations exist and have the fast path", () => {
+  test("both workflows are registered", () => {
     expect(fastPath.every(Boolean)).toBe(true);
   });
 

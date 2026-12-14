@@ -1,8 +1,9 @@
 import type { PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../../data/sessions";
 import { isHardSet, isSameKind, setPrefill, type ProgressionSuggestion } from "../../domain/progression";
 import { setLogProblems, type Side, type SetType } from "../../domain/set-log";
+import { measured } from "../../domain/set-prescription";
 import { openSets } from "../../domain/set-sequence";
-import { distanceUnitFor, formatDistance, formatWeight, type WeightUnit } from "../../domain/units";
+import { distanceUnitFor, formatDistance, formatWeight, type Kg, type WeightUnit } from "../../domain/units";
 import { amountText, loadAndAmountText, setLogEntryOf } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 
@@ -15,7 +16,7 @@ export interface RowDraft {
   side?: Side | null;
   note?: string;
   /** A previous set tapped into the row: its exact load and amount, until typed over. */
-  copied?: { loadKg: number | null; amount: number };
+  copied?: { loadKg: Kg | null; amount: number };
 }
 
 /** An Exercise's sets still to log, as changed: by their place among the open rows, and how many rows were added. */
@@ -25,6 +26,12 @@ export interface ExerciseDraft {
 }
 
 export const NO_DRAFT: ExerciseDraft = { rows: [], added: 0 };
+
+/** The open rows' changes without those of one row; the rows after it move up. */
+export const withoutRow = (rows: ExerciseDraft["rows"], openIndex: number): ExerciseDraft["rows"] => [
+  ...rows.slice(0, openIndex),
+  ...rows.slice(openIndex + 1),
+];
 
 /** What history says of a Session Exercise: its last performance, and what to aim for now. */
 export interface ExerciseHistory {
@@ -75,7 +82,7 @@ function labelOf(setType: SetType, side: Side | null, before: readonly { setType
 
 /** A previous set in full, as recorded, under the Load Type it was performed with, e.g. "60 kg × 8 reps · RIR 2". */
 export function previousText(previous: PreviousSet, unit: WeightUnit): string {
-  const parts = [loadAndAmountText(previous, previous.measure, previous.loadType, unit)];
+  const parts = [loadAndAmountText(previous, previous.loadType, unit)];
   if (previous.side !== null) parts.push(previous.side);
   if (previous.setType !== "working") parts.push(previous.setType);
   if (previous.rir !== null) parts.push(`RIR ${previous.rir}`);
@@ -87,7 +94,7 @@ export function previousText(previous: PreviousSet, unit: WeightUnit): string {
  * another way than the Exercise's sets are now.
  */
 export function previousCell(previous: PreviousSet, exercise: SessionExercise, unit: WeightUnit): string {
-  if (!isSameKind(previous, exercise)) return loadAndAmountText(previous, previous.measure, previous.loadType, unit);
+  if (!isSameKind(previous, exercise)) return loadAndAmountText(previous, previous.loadType, unit);
   const { loadKg, amount, measure, loadType, side } = previous;
   const amountOf = measure === "km" ? formatDistance(amount, unit) : measure === "seconds" ? `${amount} s` : String(amount);
   const shown =
@@ -150,13 +157,14 @@ export function setRows(
     });
     const source = typed.copied ?? prefill;
     const load = typed.load ?? (source?.loadKg == null ? "" : formatWeight(source.loadKg, unit));
-    const amount = typed.amount ?? (source ? amountText(source.amount, measure, unit) : "");
+    const counted = source && measured(measure, { amount: source.amount });
+    const amount = typed.amount ?? (counted ? amountText(counted, unit) : "");
     const rir = typed.rir ?? null;
     const note = typed.note ?? "";
     const read = setLogEntryOf({ load, amount, setType, rir, side }, loadType, measure, unit, source?.loadKg ?? null, unilateral);
     // An untouched amount records what it was filled from, not its rounded display.
-    const entry = { ...read, amount: typed.amount === undefined && source ? source.amount : read.amount, note };
-    const problems = setLogProblems({ ...entry, side: entry.side ?? null, measure }, loadType, unilateral, distanceUnitFor(unit));
+    const entry = { ...read, ...(typed.amount === undefined ? counted : null), note };
+    const problems = setLogProblems({ ...entry, side: entry.side ?? null }, loadType, unilateral, distanceUnitFor(unit));
     open.push({ ...row, kind: "open", openIndex: i, side, setType, rir, note, load, amount, entry, problems, removable: false });
   }
   for (const row of open.slice(open.length - draft.added)) row.removable = draft.added > 0;

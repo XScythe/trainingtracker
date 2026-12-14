@@ -10,7 +10,7 @@ import { useAppData } from "./AppDataProvider";
 import { CardioLogRow } from "./session/CardioLogRow";
 import { ExerciseSets, NotPerformedExercise } from "./session/ExerciseSets";
 import { RestBar } from "./session/RestBar";
-import { NO_DRAFT, type ExerciseDraft, type ExerciseHistory, type OpenRow } from "./session/setRows";
+import { NO_DRAFT, withoutRow, type ExerciseDraft, type ExerciseHistory, type OpenRow } from "./session/setRows";
 import { useRestTimer } from "./session/useRestTimer";
 import { exerciseNameOf } from "./sessionFormat";
 import { Button } from "./ui/Button";
@@ -92,7 +92,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
       const used = isHardSet(row.entry) && left(logged) >= left(exercise) && draft.added > 0;
       setDrafts((all) => ({
         ...all,
-        [exercise.id]: { rows: draft.rows.toSpliced(row.openIndex, 1), added: draft.added - (used ? 1 : 0) },
+        [exercise.id]: { rows: withoutRow(draft.rows, row.openIndex), added: draft.added - (used ? 1 : 0) },
       }));
       if (typing) setFocus((n) => n + 1);
     };

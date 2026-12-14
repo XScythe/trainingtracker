@@ -1,19 +1,19 @@
-import { kgToDisplay, shownWeight, type WeightUnit } from "./units";
+import { kg, kgToDisplay, shownWeight, type Kg, type WeightUnit } from "./units";
 
 export interface PlatePair {
-  weightKg: number;
+  weightKg: Kg;
   pairs: number;
 }
 
 export interface GymProfileSettings {
   name: string;
   equipment: string[];
-  barbellKg: number;
+  barbellKg: Kg;
   plates: PlatePair[];
-  dumbbellIncrementKg: number;
-  dumbbellMaxKg: number;
-  machineStackStepKg: number;
-  machineStackMaxKg: number;
+  dumbbellIncrementKg: Kg;
+  dumbbellMaxKg: Kg;
+  machineStackStepKg: Kg;
+  machineStackMaxKg: Kg;
 }
 
 export interface GymProfile extends GymProfileSettings {
@@ -40,22 +40,22 @@ export function gymProfileEquipmentOptions(libraryEquipment: readonly string[]):
 const blank: GymProfileSettings = {
   name: "My gym",
   equipment: [],
-  barbellKg: 20,
+  barbellKg: kg(20),
   plates: [],
-  dumbbellIncrementKg: 2.5,
-  dumbbellMaxKg: 0,
-  machineStackStepKg: 5,
-  machineStackMaxKg: 0,
+  dumbbellIncrementKg: kg(2.5),
+  dumbbellMaxKg: kg(0),
+  machineStackStepKg: kg(5),
+  machineStackMaxKg: kg(0),
 };
 
 const standardPlates: PlatePair[] = [
-  { weightKg: 25, pairs: 2 },
-  { weightKg: 20, pairs: 2 },
-  { weightKg: 15, pairs: 1 },
-  { weightKg: 10, pairs: 2 },
-  { weightKg: 5, pairs: 2 },
-  { weightKg: 2.5, pairs: 2 },
-  { weightKg: 1.25, pairs: 2 },
+  { weightKg: kg(25), pairs: 2 },
+  { weightKg: kg(20), pairs: 2 },
+  { weightKg: kg(15), pairs: 1 },
+  { weightKg: kg(10), pairs: 2 },
+  { weightKg: kg(5), pairs: 2 },
+  { weightKg: kg(2.5), pairs: 2 },
+  { weightKg: kg(1.25), pairs: 2 },
 ];
 
 export const GYM_PROFILE_PRESETS: readonly GymProfilePreset[] = [
@@ -67,8 +67,8 @@ export const GYM_PROFILE_PRESETS: readonly GymProfilePreset[] = [
       name: "Commercial gym",
       equipment: ["barbell", "dumbbell", "cable", "machine", "e-z curl bar", "kettlebells", "bands", PULL_UP_BAR, "body only", "other"],
       plates: standardPlates,
-      dumbbellMaxKg: 50,
-      machineStackMaxKg: 100,
+      dumbbellMaxKg: kg(50),
+      machineStackMaxKg: kg(100),
     },
   },
   {
@@ -78,8 +78,8 @@ export const GYM_PROFILE_PRESETS: readonly GymProfilePreset[] = [
       ...blank,
       name: "Home dumbbells",
       equipment: ["dumbbell", "body only"],
-      dumbbellIncrementKg: 2,
-      dumbbellMaxKg: 24,
+      dumbbellIncrementKg: kg(2),
+      dumbbellMaxKg: kg(24),
     },
   },
   {
@@ -97,23 +97,23 @@ export function presetSettings(id: GymProfilePresetId): GymProfileSettings {
 }
 
 export interface AchievableLoads {
-  barbell: number[];
-  dumbbell: number[];
-  machine: number[];
+  barbell: Kg[];
+  dumbbell: Kg[];
+  machine: Kg[];
 }
 
 const EPSILON = 1e-6;
 /** Totals this close are one physical load: far below any plate, far above floating-point noise. */
 const SAME_LOAD_KG = 1e-9;
 
-function sortedUnique(values: number[]): number[] {
+function sortedUnique(values: number[]): Kg[] {
   const sorted = values.map((v) => Math.round(v / EPSILON) * EPSILON).sort((a, b) => a - b);
-  return sorted.filter((v, i) => i === 0 || v - (sorted[i - 1] ?? v) > EPSILON).map((v) => Number(v.toFixed(6)));
+  return sorted.filter((v, i) => i === 0 || v - (sorted[i - 1] ?? v) > EPSILON).map((v) => kg(Number(v.toFixed(6))));
 }
 
 /** Maxima are entered to two decimals in kg or lb, so a load may round back to the entered maximum in either unit. */
-function matchesMaxAtDisplayPrecision(load: number, max: number): boolean {
-  const atTwoDecimals = (kg: number, unit: WeightUnit) => kgToDisplay(kg, unit).toFixed(2);
+function matchesMaxAtDisplayPrecision(load: Kg, max: Kg): boolean {
+  const atTwoDecimals = (value: Kg, unit: WeightUnit) => kgToDisplay(value, unit).toFixed(2);
   return (
     atTwoDecimals(load, "kg") === atTwoDecimals(max, "kg") ||
     // Stryker disable next-line StringLiteral: every unit but "kg" converts to lb
@@ -121,10 +121,10 @@ function matchesMaxAtDisplayPrecision(load: number, max: number): boolean {
   );
 }
 
-function steps(step: number, max: number): number[] {
+function steps(step: Kg, max: Kg): number[] {
   if (step <= 0 || max <= 0) return [];
   const loads: number[] = [];
-  for (let i = 1; i * step <= max + EPSILON || matchesMaxAtDisplayPrecision(i * step, max); i++) loads.push(i * step);
+  for (let i = 1; i * step <= max + EPSILON || matchesMaxAtDisplayPrecision(kg(i * step), max); i++) loads.push(i * step);
   return loads;
 }
 
@@ -146,7 +146,7 @@ function barbellLoads(bar: number, plates: PlatePair[]): number[] {
 }
 
 /** Loads in kg reachable with one kind of the profile's ticked Equipment, ascending; only that kind is worked out. */
-export function achievableLoadsOf(profile: GymProfileSettings, kind: keyof AchievableLoads): number[] {
+export function achievableLoadsOf(profile: GymProfileSettings, kind: keyof AchievableLoads): Kg[] {
   const has = (e: string) => profile.equipment.includes(e);
   switch (kind) {
     case "barbell":
@@ -171,7 +171,7 @@ export function achievableLoads(profile: GymProfileSettings): AchievableLoads {
  * The smallest load increase the profile allows above `loadKg`, or null when none. An increase is heavier and reads as a bigger
  * number in the Session's `unit`: 33.06 lb reads 33.1 lb, as 15 kg does, so 15 kg is no increase on it in lb.
  */
-export function nextLoadAbove(profile: GymProfileSettings, loadKg: number, kind: keyof AchievableLoads, unit: WeightUnit): number | null {
+export function nextLoadAbove(profile: GymProfileSettings, loadKg: Kg, kind: keyof AchievableLoads, unit: WeightUnit): Kg | null {
   const shown = shownWeight(loadKg, unit);
   return achievableLoadsOf(profile, kind).find((l) => l > loadKg + EPSILON && shownWeight(l, unit) > shown) ?? null;
 }

@@ -244,11 +244,12 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 ### SectionHeader
 
-The heading of a section of a screen or card, with an optional action beside it; `testID` marks the title. `variant="title"` (`text-title`) is for the title of a screen or sheet; the default is `text-heading`.
+The heading of a section of a screen or card, with an optional action beside it; `testID` marks the title. `variant="title"` (`text-title`) is for the title of a screen or sheet; the default is `text-heading`. `align="center"` centers the title, for a step whose content is centered, such as an onboarding question.
 
 ```tsx
 // Do
 <SectionHeader variant="title" title={session.title} />
+<SectionHeader variant="title" align="center" title="What is your Goal Profile?" />
 <SectionHeader title="Workout Templates" action={<Button label="Add" onPress={add} />} />
 
 // Don't: a bold body Text as a heading.

@@ -55,7 +55,7 @@ export function ProgramsScreen() {
   if (!adding) return screen(null, <Button variant="primary" label="New Program" onPress={() => setAdding(true)} />);
   return (
     <ProgramForm
-      initial={{ name: "", goalProfile: "Hypertrophy" }}
+      initial={{ name: "", goalProfile: api.getGoalProfile() ?? "Hypertrophy" }}
       submitLabel="Create Program"
       onSubmit={(settings) => {
         const created = api.createProgram(settings);

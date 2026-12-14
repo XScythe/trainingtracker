@@ -10,11 +10,12 @@ import type { ExerciseEnrichment, LoadType } from "../domain/exercise-enrichment
 import {
   defaultSetPrescription,
   followLoadType,
+  measured,
   measureFor,
   setPrescriptionProblems,
   type SetPrescription,
 } from "../domain/set-prescription";
-import type { TrainingExperience } from "../domain/goal-profile-targets";
+import { activeTargets, isTrainingExperience, type ActiveTargets, type TrainingExperience } from "../domain/goal-profile-targets";
 import { and, asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
 import { groupSuperset, normalizeSupersets, supersetsStayTogether, type SupersetAssignment } from "../domain/superset";
@@ -80,7 +81,10 @@ export interface WorkoutTemplate {
   name: string;
 }
 
-export interface ExerciseSlot extends SetPrescription {
+export type ExerciseSlot = SetPrescription & SlotFacts;
+
+/** What an Exercise Slot holds beside its Set Prescription. */
+interface SlotFacts {
   id: string;
   workoutTemplateId: string;
   exerciseId: string;
@@ -97,14 +101,8 @@ export interface ExerciseSlot extends SetPrescription {
   supersetId: string | null;
 }
 
-/** A Set Prescription as edited: its measure follows the Exercise's current Load Type. */
-export type SetPrescriptionInput = Omit<SetPrescription, "measure">;
-
-/**
- * The Training Experience whose Goal Profile targets new Exercise Slots start from. The app does
- * not record the user's Training Experience yet, so the middle column of the approved tables applies.
- */
-const TRAINING_EXPERIENCE: TrainingExperience = "intermediate";
+/** The column of the approved tables that applies while the user has chosen no Training Experience. */
+const UNCHOSEN_EXPERIENCE: TrainingExperience = "intermediate";
 
 interface NextUp {
   program: Program;
@@ -137,6 +135,14 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   getExerciseFilterOptions(): { muscles: string[]; equipment: string[] };
   getWeightUnit(): WeightUnit | null;
   setWeightUnit(unit: WeightUnit): void;
+  /** The user's Goal Profile, which the active targets are for; null until chosen. A Program has its own. */
+  getGoalProfile(): GoalProfile | null;
+  setGoalProfile(goalProfile: GoalProfile): void;
+  /** The user's Training Experience, which scales every Goal Profile's targets; null until chosen. */
+  getTrainingExperience(): TrainingExperience | null;
+  setTrainingExperience(trainingExperience: TrainingExperience): void;
+  /** The targets of the chosen Goal Profile scaled by the Training Experience; null until both are chosen. */
+  getActiveTargets(): ActiveTargets | null;
   /** Seconds of rest after a set of an Exercise without a Set Prescription (freestyle); 0 starts no Rest Timer. 90 until changed. */
   getDefaultRestSeconds(): number;
   setDefaultRestSeconds(seconds: number): void;
@@ -175,7 +181,8 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   listExerciseSlots(workoutTemplateId: string): ExerciseSlot[];
   /** Appends an Exercise Slot whose Set Prescription starts from the Program's Goal Profile; never for an Excluded Exercise. */
   addExerciseSlot(workoutTemplateId: string, exerciseId: string): ExerciseSlot;
-  updateSetPrescription(id: string, prescription: SetPrescriptionInput): void;
+  /** The prescription says what its range counts, so that a distance is `Km`; that must be what the Exercise's current Load Type counts. */
+  updateSetPrescription(id: string, prescription: SetPrescription): void;
   /** `orderedIds` must hold each of the Workout Template's Exercise Slots exactly once and keep each Superset's slots adjacent. */
   reorderExerciseSlots(workoutTemplateId: string, orderedIds: string[]): void;
   /** Copies the Exercise Slot with its Set Prescription right after it, in the same Superset. */
@@ -266,7 +273,7 @@ function validSetPrescription(prescription: SetPrescription): SetPrescription {
   const problems = setPrescriptionProblems(prescription);
   if (problems.length > 0) throw new RangeError(`invalid Set Prescription: ${problems.join(", ")}`);
   const { sets, measure, min, max: top, rir, restSeconds, loadKg } = prescription;
-  return { sets, measure, min, max: top, rir, restSeconds, loadKg };
+  return { sets, ...measured(measure, { min, max: top }), rir, restSeconds, loadKg };
 }
 
 function validMetadata(m: ExerciseMetadata): ExerciseMetadata {
@@ -407,16 +414,33 @@ export function createAppDataApi(
         .returning()
         .get(),
     );
+  const getGoalProfile = () => {
+    const stored = db.select().from(schema.settings).get()?.goalProfile;
+    return isGoalProfile(stored) ? stored : null;
+  };
+  const getTrainingExperience = () => {
+    const stored = db.select().from(schema.settings).get()?.trainingExperience;
+    return isTrainingExperience(stored) ? stored : null;
+  };
+  const experienceInUse = () => getTrainingExperience() ?? UNCHOSEN_EXPERIENCE;
+  const saveSettings = (values: Omit<typeof schema.settings.$inferInsert, "id">) =>
+    db
+      .insert(schema.settings)
+      .values({ id: 1, ...values })
+      .onConflictDoUpdate({ target: schema.settings.id, set: values })
+      .run();
   type ExerciseSlotRow = typeof schema.exerciseSlots.$inferSelect;
   const goalProfileOf = (workoutTemplateId: string) => findProgram(findWorkoutTemplate(workoutTemplateId).programId).goalProfile;
   const toExerciseSlots = (rows: ExerciseSlotRow[]): ExerciseSlot[] => {
     const exercises = new Map(allExercises().map((e) => [e.id, e]));
+    const experience = experienceInUse();
     return rows.map(
       ({ id, workoutTemplateId, exerciseId, prescribedFor, sets, targetMin, targetMax, rir, restSeconds, loadKg, supersetId }) => {
         const exercise = exercises.get(exerciseId);
-        const saved = { sets, measure: measureFor(prescribedFor), min: targetMin, max: targetMax, rir, restSeconds, loadKg };
+        const range = measured(measureFor(prescribedFor), { min: targetMin, max: targetMax });
+        const saved = { sets, ...range, rir, restSeconds, loadKg };
         const prescription = exercise
-          ? followLoadType(saved, prescribedFor, exercise.loadType, goalProfileOf(workoutTemplateId), TRAINING_EXPERIENCE)
+          ? followLoadType(saved, prescribedFor, exercise.loadType, goalProfileOf(workoutTemplateId), experience)
           : saved;
         return {
           id,
@@ -494,7 +518,7 @@ export function createAppDataApi(
       const program = template && db.select().from(schema.programs).where(eq(schema.programs.id, template.programId)).get();
       return program?.goalProfile ?? null;
     },
-    trainingExperience: TRAINING_EXPERIENCE,
+    trainingExperience: experienceInUse,
   });
   return {
     ...sessions,
@@ -608,7 +632,7 @@ export function createAppDataApi(
       const template = findWorkoutTemplate(workoutTemplateId);
       const exercise = findExercise(exerciseId);
       if (exercise.excluded) throw new RangeError(`an Excluded Exercise is never added: ${exerciseId}`);
-      const prescription = defaultSetPrescription(findProgram(template.programId).goalProfile, exercise.loadType, TRAINING_EXPERIENCE);
+      const prescription = defaultSetPrescription(findProgram(template.programId).goalProfile, exercise.loadType, experienceInUse());
       const last = db
         .select({ position: max(schema.exerciseSlots.position) })
         .from(schema.exerciseSlots)
@@ -625,7 +649,10 @@ export function createAppDataApi(
     updateSetPrescription(id, prescription) {
       const { exerciseId, prescribedFor } = findExerciseSlot(id);
       const loadType = allExercises().find((e) => e.id === exerciseId)?.loadType ?? prescribedFor;
-      const values = slotValues(validSetPrescription({ ...prescription, measure: measureFor(loadType) }), loadType);
+      if (prescription.measure !== measureFor(loadType)) {
+        throw new RangeError(`invalid Set Prescription: it counts ${measureFor(loadType)}, not ${prescription.measure}`);
+      }
+      const values = slotValues(validSetPrescription(prescription), loadType);
       db.update(schema.exerciseSlots).set(values).where(eq(schema.exerciseSlots.id, id)).run();
     },
     reorderExerciseSlots(workoutTemplateId, orderedIds) {
@@ -792,20 +819,29 @@ export function createAppDataApi(
     getExerciseFilterOptions: () => libraryFilterOptions(allExercises()),
     getWeightUnit: storedWeightUnit,
     setWeightUnit(unit) {
-      db.insert(schema.settings)
-        .values({ id: 1, weightUnit: unit })
-        .onConflictDoUpdate({ target: schema.settings.id, set: { weightUnit: unit } })
-        .run();
+      saveSettings({ weightUnit: unit });
+    },
+    getGoalProfile,
+    setGoalProfile(goalProfile) {
+      if (!isGoalProfile(goalProfile)) throw new RangeError(`unknown Goal Profile: ${String(goalProfile)}`);
+      saveSettings({ goalProfile });
+    },
+    getTrainingExperience,
+    setTrainingExperience(trainingExperience) {
+      if (!isTrainingExperience(trainingExperience)) throw new RangeError(`unknown Training Experience: ${String(trainingExperience)}`);
+      saveSettings({ trainingExperience });
+    },
+    getActiveTargets() {
+      const goalProfile = getGoalProfile();
+      const trainingExperience = getTrainingExperience();
+      return goalProfile && trainingExperience ? activeTargets(goalProfile, trainingExperience) : null;
     },
     getDefaultRestSeconds() {
       return db.select().from(schema.settings).get()?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
     },
     setDefaultRestSeconds(seconds) {
       if (!Number.isInteger(seconds) || seconds < 0) throw new RangeError("the default rest must be whole seconds from 0");
-      db.insert(schema.settings)
-        .values({ id: 1, defaultRestSeconds: seconds })
-        .onConflictDoUpdate({ target: schema.settings.id, set: { defaultRestSeconds: seconds } })
-        .run();
+      saveSettings({ defaultRestSeconds: seconds });
     },
   };
 }

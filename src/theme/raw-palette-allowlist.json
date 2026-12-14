@@ -1,6 +1,1 @@
-[
-  {
-    "path": "src/components/Action.tsx",
-    "reason": "Still used by screens neither restyle covered; goes when they move to Button"
-  }
-]
+[]

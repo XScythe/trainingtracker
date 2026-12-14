@@ -7,6 +7,7 @@ import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { achievableLoads, presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
 
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual("react-native");
@@ -71,8 +72,8 @@ describe("saving an unchanged Gym Profile in lb", () => {
     api.setWeightUnit("lb");
     const profile = api.createGymProfile({
       ...presetSettings("home-dumbbells"),
-      machineStackStepKg: 5 / 2.2046226218,
-      machineStackMaxKg: 50 / 2.2046226218,
+      machineStackStepKg: kg(5 / 2.2046226218),
+      machineStackMaxKg: kg(50 / 2.2046226218),
     });
     const saved: unknown[] = [];
     await render(
@@ -91,7 +92,7 @@ describe("saving an unchanged Gym Profile in lb", () => {
   it("keeps every step up to a typed lb maximum", async () => {
     const api = createAppDataApi(openTestDatabase(), exercises);
     api.setWeightUnit("lb");
-    const profile = api.createGymProfile({ ...presetSettings("blank"), equipment: ["machine"], machineStackStepKg: 5 / 2.2046226218 });
+    const profile = api.createGymProfile({ ...presetSettings("blank"), equipment: ["machine"], machineStackStepKg: kg(5 / 2.2046226218) });
     const saved: unknown[] = [];
     await render(
       <AppDataProvider api={api}>

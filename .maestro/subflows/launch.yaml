@@ -8,5 +8,5 @@ appId: app.trainingtracker
       - launchApp:
           clearState: true
       - extendedWaitUntil:
-          visible: "Which units do you use\\?|Set up your first Gym Profile|Next Up"
+          visible: "Which units do you use\\?|What is your Goal Profile\\?|Set up your first Gym Profile|Next Up"
           timeout: 30000

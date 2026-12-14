@@ -8,6 +8,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
 
 jest.setTimeout(60000);
 
@@ -45,7 +46,7 @@ const performed = (api: AppDataApi, workoutTemplateId: string, sets: [number, nu
   const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() - 86_400_000);
   const session = api.startSession({ workoutTemplateId });
   for (const [loadKg, amount] of sets) {
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount, loadKg, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount, loadKg: kg(loadKg), rir: null });
   }
   api.finishSession(session.id);
   clock.mockRestore();
@@ -142,7 +143,7 @@ describe("the set table", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     const { id } = session.exercises[0];
-    api.recordSetLog(id, { setType: "working", amount: 8, loadKg: 20, rir: null, note: "grip slipped" });
+    api.recordSetLog(id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(20), rir: null, note: "grip slipped" });
     api.finishSession(session.id);
     await renderRouter(
       {
@@ -255,7 +256,7 @@ describe("the set table", () => {
     const session = api.getUnfinishedSession()!;
     for (const entry of session.exercises) {
       for (let i = 0; i < (entry === session.exercises[0] ? 2 : 3); i++) {
-        api.recordSetLog(entry.id, { setType: "working", amount: 8, loadKg: 20, rir: null });
+        api.recordSetLog(entry.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(20), rir: null });
       }
     }
     await open(api, session.id);

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "972cebe1-c911-4575-b934-ad499c6777eb",
+  "id": "ce9a2792-72b7-40de-b014-9dc9f1de07ac",
   "prevId": "a826288e-7b53-4808-9faf-0d534843a5dc",
   "tables": {
     "cardio_logs": {
@@ -776,13 +776,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "source_ordinal": {
           "name": "source_ordinal",
           "type": "integer",
@@ -854,6 +847,20 @@
         "default_rest_seconds": {
           "name": "default_rest_seconds",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "goal_profile": {
+          "name": "goal_profile",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "training_experience": {
+          "name": "training_experience",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

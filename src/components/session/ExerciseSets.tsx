@@ -6,7 +6,7 @@ import type { GymProfile } from "../../domain/gym-profile";
 import { helperTarget } from "../../domain/helper-target";
 import { platesApply } from "../../domain/plates";
 import { SIDES } from "../../domain/set-log";
-import type { WeightUnit } from "../../domain/units";
+import type { Kg, WeightUnit } from "../../domain/units";
 import { warmUpSets } from "../../domain/warm-up";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "../SessionHelpers";
 import { editedSetLog, setLogText, type SetDraft } from "../SetLogForm";
@@ -18,7 +18,7 @@ import { MoreButton } from "../ui/HeaderMenu";
 import { SectionHeader } from "../ui/SectionHeader";
 import { SetSheet } from "./SetSheet";
 import { EffectiveLoad, LoggedSetRow, OpenSetRow, SetTableHeading } from "./SetTable";
-import { setRows, type ExerciseDraft, type ExerciseHistory, type OpenRow, type RowDraft } from "./setRows";
+import { setRows, withoutRow, type ExerciseDraft, type ExerciseHistory, type OpenRow, type RowDraft } from "./setRows";
 
 const NOT_PERFORMED_LABEL = { skipped: "Skipped", swapped: "Swapped out" } as const;
 
@@ -73,7 +73,7 @@ export function ExerciseSets({
   profile: GymProfile | null;
   unit: WeightUnit;
   /** The body weight on the Session's day; null before the first Weigh-in. */
-  bodyWeightKg: number | null;
+  bodyWeightKg: Kg | null;
   showRest: boolean;
   draft: ExerciseDraft;
   onDraft: (draft: ExerciseDraft) => void;
@@ -100,7 +100,6 @@ export function ExerciseSets({
     editedSetLog({
       name,
       loadType: exercise.loadType,
-      measure: exercise.measure,
       unit,
       unilateral: exercise.unilateral,
       initial: log,
@@ -199,7 +198,7 @@ export function ExerciseSets({
           onInsert={() => {
             for (const { loadKg: warmUpKg, reps } of warmUps) {
               for (const warmUpSide of exercise.unilateral ? SIDES : [null]) {
-                onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null, side: warmUpSide });
+                onRecord({ setType: "warm-up", measure: "reps", amount: reps, loadKg: warmUpKg, rir: null, side: warmUpSide });
               }
             }
             setHelper(null);
@@ -241,7 +240,7 @@ export function ExerciseSets({
             openSheet.removable
               ? {
                   label: "Remove set",
-                  onPress: () => onDraft({ rows: draft.rows.toSpliced(openSheet.openIndex, 1), added: draft.added - 1 }),
+                  onPress: () => onDraft({ rows: withoutRow(draft.rows, openSheet.openIndex), added: draft.added - 1 }),
                 }
               : null
           }
@@ -275,7 +274,7 @@ export function NotPerformedExercise({
 }: {
   exercise: SessionExercise;
   unit: WeightUnit;
-  bodyWeightKg: number | null;
+  bodyWeightKg: Kg | null;
 }) {
   return (
     <View className="gap-1">
