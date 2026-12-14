@@ -17,7 +17,7 @@ import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Chip } from "../ui/Chip";
 import { SectionHeader } from "../ui/SectionHeader";
-import { EffectiveLoad, SetRow, Targets, nextSet } from "./SetRow";
+import { EffectiveLoad, SetRow, PreviousAndSuggested, nextSet } from "./SetRow";
 
 const NOT_PERFORMED_LABEL = { skipped: "Skipped", swapped: "Swapped out" } as const;
 
@@ -130,7 +130,7 @@ export function ExerciseSets({
       ))}
       {(previous || suggested) && (
         <View className="flex-row flex-wrap items-baseline gap-x-3">
-          <Targets previous={previousAt(hardSetsDone)} suggested={suggested} unit={unit} />
+          <PreviousAndSuggested previous={previousAt(hardSetsDone)} suggested={suggested} unit={unit} />
         </View>
       )}
       <SetFields

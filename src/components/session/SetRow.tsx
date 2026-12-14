@@ -89,7 +89,7 @@ export function EffectiveLoad({
 }
 
 /** What to beat and what to aim for, beside one set: the previous performance and the Progression Suggestion. */
-export function Targets({
+export function PreviousAndSuggested({
   previous,
   suggested,
   unit,
@@ -139,7 +139,7 @@ export function SetRow({
         {`${number}. ${setLogText(log, loadType, unit)}`}
       </Text>
       <EffectiveLoad testID="effective-load" loadType={loadType} loadKg={log.loadKg} bodyWeightKg={bodyWeightKg} unit={unit} />
-      {isHardSet(log) && <Targets previous={previous} suggested={suggested} unit={unit} />}
+      {isHardSet(log) && <PreviousAndSuggested previous={previous} suggested={suggested} unit={unit} />}
     </View>
   );
 }
