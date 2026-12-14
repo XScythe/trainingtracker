@@ -1,9 +1,10 @@
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import type { ExerciseSlot, SetPrescriptionInput } from "../data/api";
 import type { LoadType } from "../domain/exercise-enrichment";
-import { setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
-import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, type WeightUnit } from "../domain/units";
-import { Action } from "./Action";
+import { isRangeEnd, MAX_RIR, setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
+import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, typedNumber, type WeightUnit } from "../domain/units";
+import { Button } from "./ui/Button";
+import { NumberField } from "./ui/NumberField";
 
 export const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "s", km: "km" };
 
@@ -44,22 +45,50 @@ export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest
   return parts.join(" · ");
 }
 
-const required = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
-const optional = (text: string) => (text.trim() === "" ? null : Number(text));
+/** A blank optional field sets none; anything else is read as typed, for `setPrescriptionProblems` to judge. */
+const optional = (text: string) => (text.trim() === "" ? null : typedNumber(text));
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
-  return (
-    <View className="mr-4 mt-2 w-28">
-      <Text className="text-sm text-gray-600">{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        className="border-b border-gray-300 py-1 text-base"
-      />
-    </View>
-  );
+/** Far above any Set Prescription: only the steppers of a target with no upper bound stop here. */
+const MAX_TARGET = 100_000;
+
+/** What a stepper of the range adds or takes away, by what a set counts. */
+const RANGE_STEP: Record<Measure, number> = { reps: 1, seconds: 5, km: 0.5 };
+
+/**
+ * What the steppers of each end of a range may write: never a value Save refuses, nor one past the other end. An other
+ * end that no range can have bounds nothing. A distance is above 0, so it goes no lower than its step, or than a
+ * shorter other end.
+ */
+function rangeBounds(measure: Measure, minText: string, maxText: string) {
+  const end = (text: string) => (isRangeEnd(measure, typedNumber(text)) ? typedNumber(text) : null);
+  const floor = measure === "km" ? RANGE_STEP.km : 1;
+  const low = end(minText);
+  const high = end(maxText);
+  return {
+    min: { min: Math.min(floor, high ?? floor), max: high ?? MAX_TARGET },
+    max: { min: low ?? floor, max: Math.max(MAX_TARGET, low ?? 0) },
+  };
+}
+
+/** One target, held as the text of its field: blank for none. `min`…`max` is what its steppers may write. */
+function Field({
+  label,
+  value,
+  min = 0,
+  max = MAX_TARGET,
+  step = 1,
+  integer = true,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  integer?: boolean;
+  onChange: (text: string) => void;
+}) {
+  return <NumberField label={label} value={value} onChange={onChange} min={min} max={max} step={step} integer={integer} />;
 }
 
 /** What the user has typed into a Set Prescription form, field by field. */
@@ -105,34 +134,37 @@ export function SetPrescriptionForm({
   const loadLabel = LOAD_LABEL[loadTypeOf(slot)];
   const enteredLoad = optional(draft.load);
   const prescription: SetPrescriptionInput = {
-    sets: required(draft.sets),
-    min: required(draft.min),
-    max: required(draft.max),
+    sets: typedNumber(draft.sets),
+    min: typedNumber(draft.min),
+    max: typedNumber(draft.max),
     rir: optional(draft.rir),
-    restSeconds: showRest ? required(draft.rest) : slot.restSeconds,
+    restSeconds: showRest ? typedNumber(draft.rest) : slot.restSeconds,
     // An untouched load keeps its exact kg, so opening and saving never drifts it by display rounding.
     loadKg: draft.load === initialLoad ? slot.loadKg : enteredLoad === null ? null : displayToKg(enteredLoad, unit),
   };
   const problems = setPrescriptionProblems({ ...prescription, measure: slot.measure });
 
+  const range = { step: RANGE_STEP[slot.measure], integer: slot.measure !== "km" };
+  const bounds = rangeBounds(slot.measure, draft.min, draft.max);
+
   return (
-    <View>
-      <View className="flex-row flex-wrap">
-        <Field label="Sets" value={draft.sets} onChange={set("sets")} />
-        <Field label={`Min ${slot.measure}`} value={draft.min} onChange={set("min")} />
-        <Field label={`Max ${slot.measure}`} value={draft.max} onChange={set("max")} />
-        <Field label="Target RIR" value={draft.rir} onChange={set("rir")} />
-        {showRest && <Field label="Rest (seconds)" value={draft.rest} onChange={set("rest")} />}
-        {loadLabel && <Field label={`${loadLabel} (${unit})`} value={draft.load} onChange={set("load")} />}
-      </View>
+    <View className="gap-2">
+      <Field label="Sets" value={draft.sets} min={1} onChange={set("sets")} />
+      <Field label={`Min ${slot.measure}`} value={draft.min} onChange={set("min")} {...range} {...bounds.min} />
+      <Field label={`Max ${slot.measure}`} value={draft.max} onChange={set("max")} {...range} {...bounds.max} />
+      <Field label="Target RIR" value={draft.rir} max={MAX_RIR} onChange={set("rir")} />
+      {showRest && <Field label="Rest (seconds)" value={draft.rest} step={15} onChange={set("rest")} />}
+      {loadLabel && (
+        <Field label={`${loadLabel} (${unit})`} value={draft.load} step={unit === "kg" ? 2.5 : 5} integer={false} onChange={set("load")} />
+      )}
       {problems.map((problem) => (
-        <Text key={problem} className="mt-1 text-red-700">
+        <Text key={problem} className="font-body text-body text-danger">
           {problem}
         </Text>
       ))}
-      <View className="mt-2 flex-row">
-        <Action label="Save Set Prescription" disabled={problems.length > 0} onPress={() => onSave(prescription)} />
-        <Action label="Cancel" onPress={onCancel} />
+      <View className="flex-row flex-wrap gap-2">
+        <Button label="Save Set Prescription" disabled={problems.length > 0} onPress={() => onSave(prescription)} />
+        <Button label="Cancel" onPress={onCancel} />
       </View>
     </View>
   );

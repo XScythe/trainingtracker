@@ -15,7 +15,7 @@ export interface SetPrescription {
   min: number;
   /** Top of the range, in the measure. */
   max: number;
-  /** Target RIR, 0-5; null when the slot sets none. */
+  /** Target RIR, from 0 to `MAX_RIR`; null when the slot sets none. */
   rir: number | null;
   restSeconds: number;
   /** Optional target load in kg (added or assisted load for bodyweight Exercises); null when the slot sets none. */
@@ -57,20 +57,24 @@ export function defaultSetPrescription(goal: GoalProfile, loadType: LoadType, ex
   return { sets: DEFAULT_SETS, measure, min, max, rir: null, restSeconds: restFrom(targets.restMinutes.range[experience]), loadKg: null };
 }
 
+/** The highest target RIR a Set Prescription can set. */
+export const MAX_RIR = 5;
+
 const isWhole = (n: number, from: number) => Number.isInteger(n) && n >= from;
+
+/** Whether `end` can be an end of a range in the measure: a distance is above 0, reps and seconds are whole from 1. */
+export const isRangeEnd = (measure: Measure, end: number) => (measure === "km" ? end > 0 : isWhole(end, 1));
 
 /** Why a Set Prescription cannot be saved; empty when it can. */
 export function setPrescriptionProblems(p: SetPrescription): string[] {
   if (!MEASURES.includes(p.measure)) return [`unknown measure: ${p.measure}`];
   const problems: string[] = [];
   if (!isWhole(p.sets, 1)) problems.push("sets must be a whole number from 1");
-  if (p.measure === "km") {
-    if (!(p.min > 0 && p.max > 0)) problems.push("km must be above 0");
-  } else if (!isWhole(p.min, 1) || !isWhole(p.max, 1)) {
-    problems.push(`${p.measure} must be whole numbers from 1`);
+  if (!isRangeEnd(p.measure, p.min) || !isRangeEnd(p.measure, p.max)) {
+    problems.push(p.measure === "km" ? "km must be above 0" : `${p.measure} must be whole numbers from 1`);
   }
   if (p.min > p.max) problems.push(`min ${p.measure} must not exceed max ${p.measure}`);
-  if (p.rir !== null && !(isWhole(p.rir, 0) && p.rir <= 5)) problems.push("RIR must be a whole number from 0 to 5");
+  if (p.rir !== null && !(isWhole(p.rir, 0) && p.rir <= MAX_RIR)) problems.push(`RIR must be a whole number from 0 to ${MAX_RIR}`);
   if (!isWhole(p.restSeconds, 0)) problems.push("rest must be whole seconds from 0");
   if (p.loadKg !== null && !(p.loadKg >= 0)) problems.push("load must be 0 or more");
   return problems;

@@ -170,6 +170,54 @@ describe("ListRow", () => {
   });
 });
 
+describe("ListRow as a link", () => {
+  it("is a link named by the screen, found by its test id, that presses", async () => {
+    const onPress = jest.fn();
+    await render(<ListRow role="link" accessibilityLabel="Alternative Hack Squat" testID="row" title="Hack Squat" onPress={onPress} />);
+    expect(screen.getByRole("link", { name: "Alternative Hack Squat" })).toHaveTextContent(/Hack Squat/);
+    await fireEvent.press(screen.getByRole("link", { name: "Alternative Hack Squat" }));
+    await fireEvent.press(screen.getByTestId("row"));
+    expect(onPress).toHaveBeenCalledTimes(2);
+  });
+
+  it("is a link before whatever wraps it gives it a press", async () => {
+    await render(<ListRow role="link" title="Hack Squat" />);
+    expect(screen.getByRole("link", { name: "Hack Squat" })).toBeTruthy();
+  });
+});
+
+// That a touch on the drawn switch itself reaches the row is for the emulator: `.maestro/keyboard-footer.yaml`.
+describe("SwitchRow", () => {
+  function Held() {
+    const [on, setOn] = useState(false);
+    return <SwitchRow label="Unilateral (logged per side)" accessibilityLabel="Unilateral" value={on} onValueChange={setOn} />;
+  }
+
+  it("shows its label and turns on", async () => {
+    await render(<Held />);
+    expect(screen.getByText("Unilateral (logged per side)")).toBeTruthy();
+    const toggle = screen.getByRole("switch", { name: "Unilateral" });
+    expect(toggle).not.toBeChecked();
+    await fireEvent.press(toggle);
+    expect(screen.getByRole("switch", { name: "Unilateral" })).toBeChecked();
+  });
+
+  it("is one switch, the whole 48 dp row: its label toggles it, there and back", async () => {
+    await render(<Held />);
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(screen.getByRole("switch")).toHaveStyle({ minHeight: 48 });
+    await fireEvent.press(screen.getByText("Unilateral (logged per side)"));
+    expect(screen.getByRole("switch")).toBeChecked();
+    await fireEvent.press(screen.getByRole("switch"));
+    expect(screen.getByRole("switch")).not.toBeChecked();
+  });
+
+  it("is named by its label unless told otherwise", async () => {
+    await render(<SwitchRow label="Show Excluded Exercises" value onValueChange={() => {}} />);
+    expect(screen.getByRole("switch", { name: "Show Excluded Exercises" })).toBeChecked();
+  });
+});
+
 describe("Chip", () => {
   function Held() {
     const [type, setType] = useState("working");
@@ -197,6 +245,11 @@ describe("Chip", () => {
     expect(chip).toHaveStyle({ minHeight: 48 });
     await fireEvent.press(chip);
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a whole accessible name from the screen", async () => {
+    await render(<Chip role="checkbox" label="barbell" accessibilityLabel="Equipment barbell" selected onPress={() => {}} />);
+    expect(screen.getByRole("checkbox", { name: "Equipment barbell" })).toHaveTextContent("barbell");
   });
 
   it("does nothing while disabled", async () => {
@@ -227,6 +280,13 @@ describe("SectionHeader", () => {
     );
     expect(screen.getByText("Upper A").props.className).toContain("text-title");
     expect(screen.getByText("Cardio Logs").props.className).toContain("text-heading");
+  });
+});
+
+describe("SectionHeader's title", () => {
+  it("can be found by a test id, apart from its action", async () => {
+    await render(<SectionHeader testID="name" title="Upper A" action={<Button label="Exercises" onPress={() => {}} />} />);
+    expect(screen.getByTestId("name")).toHaveTextContent("Upper A", { exact: true });
   });
 });
 

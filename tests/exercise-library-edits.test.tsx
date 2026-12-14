@@ -70,13 +70,13 @@ describe("Excluded Exercises on screen", () => {
     await wrap(<ExerciseLibraryScreen />);
     expect(screen.queryByText("Hack Squat")).toBeNull();
 
-    await fireEvent(screen.getByLabelText("Show Excluded Exercises"), "valueChange", true);
+    await fireEvent.press(screen.getByText("Show Excluded Exercises"));
     expect(screen.getByText("Hack Squat")).toBeTruthy();
     expect(screen.queryByText("Barbell Squat")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Restore Hack Squat" }));
     expect(screen.queryByText("Hack Squat")).toBeNull();
 
-    await fireEvent(screen.getByLabelText("Show Excluded Exercises"), "valueChange", false);
+    await fireEvent.press(screen.getByRole("switch", { name: "Show Excluded Exercises" }));
     expect(screen.getByText("Hack Squat")).toBeTruthy();
     expect(api.getExercise("hack")?.excluded).toBe(false);
   });
@@ -100,8 +100,8 @@ describe("Excluded Exercises on screen", () => {
     await wrap(<ExerciseLibraryScreen />);
     expect(screen.queryByText("Hack Squat")).toBeNull();
 
-    await fireEvent(screen.getByLabelText("Show Excluded Exercises"), "valueChange", true);
-    expect(screen.getByLabelText("Show all exercises").props.value).toBe(false);
+    await fireEvent.press(screen.getByText("Show Excluded Exercises"));
+    expect(screen.getByRole("switch", { name: "Show all exercises" })).not.toBeChecked();
     expect(screen.getByText("2 excluded exercises")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Restore Hack Squat" }));
     await fireEvent.press(screen.getByRole("button", { name: "Restore Landmine Squat" }));
@@ -164,7 +164,7 @@ describe("library filters on screen", () => {
     api.updateExercise(created.id, { ...api.getExercise(created.id)!, equipment: "pull-up bar", requiredEquipment: ["pull-up bar"] });
     await rerender();
     expect(screen.getByText("4 exercises")).toBeTruthy();
-    expect(screen.getByLabelText("Equipment pull-up bar").props.accessibilityState).toEqual({ selected: false });
+    expect(screen.getByRole("checkbox", { name: "Equipment pull-up bar" })).not.toBeChecked();
   });
 });
 

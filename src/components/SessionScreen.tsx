@@ -602,7 +602,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   );
 
   return (
-    <Screen footer={footer}>
+    // The footer's Rest Timer, set target and record button would leave no room above the keyboard for the set typed.
+    <Screen footer={footer} keyboardCoversFooter>
       <SectionHeader variant="title" title={session.title} />
       {active.length === 0 && notPerformed.length === 0 && <EmptyState icon="dumbbell" title="No Exercises yet." />}
       {slotBlocks(active).map((block) =>

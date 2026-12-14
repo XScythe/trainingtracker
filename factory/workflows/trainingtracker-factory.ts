@@ -496,7 +496,7 @@ const reapBody = (features: { resumesLimited: boolean }) =>
     );
     const found = typeof limit.until === "number" && limit.until > clock.now;
     if (found) yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
-    // v3: resume the runs a limit paused. Not while the factory is paused or a limit is still in force (a weekly one
+    // v3: resume the runs a limit paused (and, from resume-limited.ts's own rules, those a silent stall paused). Not while the factory is paused or a limit is still in force (a weekly one
     // outlasts a 5-hour one): the resumed agent would only spend its two attempts again. In force is what this sweep's
     // scan found, saved or not, as much as what the store holds.
     let resumed: string[] = [];

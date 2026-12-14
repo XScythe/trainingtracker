@@ -352,7 +352,7 @@ describe("Report a bug where there is no navigation header", () => {
         await settle();
         await fireEvent.press(screen.getByRole("radio", { name: "lb" }));
       },
-      shows: () => expect(screen.getByRole("radio", { name: "lb" })).toBeSelected(),
+      shows: () => expect(screen.getByRole("radio", { name: "lb" })).toBeChecked(),
       route: "/first-run/units",
     },
     "the Gym Profile presets": {

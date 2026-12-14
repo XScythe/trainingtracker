@@ -1,10 +1,12 @@
 # Maestro flows
 
-End-to-end journeys for the Android app. Every `*.yaml` here is a flow; later tickets add more.
+End-to-end journeys for the Android app. Every `*.yaml` or `*.yml` file directly here is a flow (except Maestro's `config.yaml`/`config.yml`); later tickets add more.
 
-Every flow begins with `- runFlow: subflows/start.yaml`, which clears app data, waits for the app (launching again, up to twice, if no first screen appears), and passes the first-run screens to Home. A ticket that adds a first-run screen changes that one file. Tap list rows by `testID` (`id:`), not by text that a search field or heading may also show. Wait with `extendedWaitUntil` rather than assuming a screen is already there. The CI emulator is small (320×640 dp), so `scrollUntilVisible` a row of Home's menu before tapping it.
+Every flow begins with `- runFlow: subflows/start.yaml`, which clears app data, waits for the app (launching again, up to twice, if no first screen appears), and passes the first-run screens to Home. A ticket that adds a first-run screen changes that file, and `keyboard-footer.yaml`, which only runs `subflows/launch.yaml` and types through the first-run screens itself. Tap list rows by `testID` (`id:`), not by text that a search field or heading may also show. Wait with `extendedWaitUntil` rather than assuming a screen is already there. The CI emulator is small (320×640 dp), so `scrollUntilVisible` a row of Home's menu before tapping it.
 
-CI (`.github/workflows/maestro.yml`) reuses the last APK built for the same native fingerprint and image/font set, and only rebuilds and swaps in the JS bundle (`scripts/ci/swap-js-bundle.sh`); a change to native dependencies, `app.json` or bundled images builds the full APK.
+CI (`.github/workflows/maestro.yml`) reuses the last APK built for the same native fingerprint and image/font set, and only rebuilds the JS bundle (`scripts/ci/bundle-js.sh`, without Gradle) and swaps it in (`scripts/ci/swap-js-bundle.sh`); a change to native dependencies, `app.json` or bundled images builds the full APK, and checks that the script still makes Gradle's bundle byte for byte.
+
+CI splits the flows across emulator jobs that run at once (`scripts/ci/maestro-shards.ts`). Each flow costs what it took in the last runs, and a new flow is estimated from its command count, so a flow needs no list or setting: add the file and the next run places it. A shard is added while it ends the run sooner, up to six; the longest flow is the floor, so splitting a long flow is what shortens a run past that. The shards boot their emulators while the APK is built and each takes it when it is uploaded (`scripts/ci/wait-for-apk.sh`). Flows must not depend on one another: each starts from cleared app data, and which flows share an emulator changes from run to run.
 
 ## Run against a connected phone
 
@@ -14,4 +16,4 @@ CI (`.github/workflows/maestro.yml`) reuses the last APK built for the same nati
 4. `lyfta-import.yaml` picks a file from the phone's Downloads, so put the synthetic export there: `adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/`.
 5. From the repo root: `maestro test .maestro` (one flow: `maestro test .maestro/home.yaml`).
 
-Screenshots land in the working directory; CI uploads them as an artifact.
+Screenshots land in the working directory; CI uploads them as one `maestro-screenshots-<shard>` artifact per shard.
