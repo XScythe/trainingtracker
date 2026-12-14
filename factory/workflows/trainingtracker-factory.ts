@@ -72,6 +72,13 @@ type AgentSpec = typeof AgentSpec.Type;
 
 // Variables a brief may leave out: `{{inventory}}` is the class-inventory step, which only a rework with a checkpoint gets.
 const OPTIONAL_VARS: Record<string, string> = { inventory: "" };
+/**
+ * In every brief: the workflow takes an agent's result when its turn ends, so a command still running then (a check queued
+ * behind another for the shared lock, say) counts as never run. On 2026-12-14 #144's conflict agent ended its turn with
+ * `check:quick` queued and handed in an unfinished merge as `disputed`.
+ */
+const WAIT_RULE =
+  "Never end your turn while a command you started is still running: the workflow reads your result when your turn ends. A full check can queue behind other checks for an hour, past a foreground command's time limit, so run long commands in the background and wait for each one: call `t3_background_wait` with its task id, and act on its result when it finishes. Only then submit.";
 const loadAgent = (name: string, vars: Record<string, string | number>) =>
   readText(join(FACTORY, "agents", name, "agent.md")).pipe(
     Effect.map((text) => {
@@ -86,7 +93,7 @@ const loadAgent = (name: string, vars: Record<string, string | number>) =>
       const known: Record<string, string | number> = { ...OPTIONAL_VARS, factory: FACTORY, ...vars };
       const brief = match[2].replace(/\{\{(\w+)\}\}/g, (_, key) => String(known[key] ?? `{{${key}}}`));
       return {
-        brief: `${brief.trim()}\n\nRepository: ${PROJECT} (GitHub XScythe/trainingtracker). Skills live in factory/skills.`,
+        brief: `${brief.trim()}\n\n${WAIT_RULE}\n\nRepository: ${PROJECT} (GitHub XScythe/trainingtracker). Skills live in factory/skills.`,
         instance: meta.instance ?? "opencode",
         model: meta.model ?? "github-copilot/mai-code-2-flash",
         runtimeMode: meta.runtimeMode ?? "full-access",
@@ -531,6 +538,12 @@ type ReviewFeatures = {
    * that changed the PR's own edits is reviewed on the new head before anything else.
    */
   mechanicalMerge?: boolean;
+  /**
+   * v18 (rereview v17): a conflict agent that stops before pushing says `unfinished` and gets one more go by itself. A
+   * conflict no agent resolved posts the agent's notes on the PR and asks retry, resolved or hold, instead of v17's
+   * silent `ready-for-human` label and stopped run, which named no way back.
+   */
+  conflictQuestion?: boolean;
 };
 const REVIEW_POOL = "tt-review";
 const REVIEW_PLACES = 2;
@@ -540,6 +553,9 @@ const REVIEW_PLACES = 2;
  */
 const placed = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => within(REVIEW_POOL, { limit: REVIEW_PLACES }, effect);
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
+const CONFLICT_CHOICES = ["retry", "resolved", "hold"];
+const CONFLICT_FINDING =
+  "- The PR conflicts with `main`. Merge `origin/main` into the branch and resolve the conflicts, keeping both sides' intent. Never hand-merge `bun.lock`: take main's and run `bun install` to regenerate it. Run the full check, commit the merge and push.";
 const DISPUTE_CHOICES = ["accept-dispute", "rework", "skip-review", "hold"];
 /**
  * What a review rework returns from v12 on: each disputed finding spelled out, so the question can name it. A `fixed`
@@ -660,7 +676,7 @@ const CHECK_FIX_ATTEMPTS = 2;
 type Resolved = "no-conflict" | "moved" | "edits-changed";
 // Resolves a conflict with main: `merge-main.ts` first (v17), else a rework agent. Anything but "no-conflict" means the
 // head changed, so the caller goes round again for fresh checks. Names steps `${tag}-…`.
-const resolveConflicts = (pr: { url: string }, tag: string, features: ReviewFeatures) =>
+const resolveConflicts = (pr: { url: string; title?: string }, tag: string, features: ReviewFeatures) =>
   Effect.gen(function* () {
     // GitHub computes mergeability lazily: ask a few times until it is no longer UNKNOWN.
     const mergeable = () =>
@@ -698,31 +714,90 @@ const resolveConflicts = (pr: { url: string }, tag: string, features: ReviewFeat
         return (merged.edited === false ? "moved" : "edits-changed") as Resolved;
       }
     }
-    const spec = yield* step(
-      `${tag}-conflict-brief`,
-      { returns: AgentSpec },
-      loadAgent("rework-light", {
-        prUrl: pr.url,
-        round: `conflicts ${tag}`,
-        findings:
-          "- The PR conflicts with `main`. Merge `origin/main` into the branch and resolve the conflicts, keeping both sides' intent. Never hand-merge `bun.lock`: take main's and run `bun install` to regenerate it. Run the full check, commit the merge and push.",
-      }),
-    );
-    const fix = yield* placed(
-      agent(`${tag}-conflict-fix`, {
-        ...agentOptions(spec),
-        returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
-      }),
-    );
-    if (fix.value.outcome === "disputed") {
-      yield* step(
-        `${tag}-conflict-escalate`,
-        { returns: Schema.String },
-        run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+    let guidance = "";
+    let notes = "";
+    let retriedUnfinished = false;
+    for (let attempt = 1; ; attempt++) {
+      // The first attempt keeps v17's step names, so a run that resumes on v18 replays it.
+      const suffix = attempt === 1 ? "" : `-${attempt}`;
+      const earlier =
+        notes === ""
+          ? ""
+          : `\n- An earlier conflict agent on this PR stopped with these notes (start again from \`origin/main\`; its worktree may hold an uncommitted merge): ${notes}`;
+      const spec = yield* step(
+        `${tag}-conflict-brief${suffix}`,
+        { returns: AgentSpec },
+        loadAgent("rework-light", {
+          prUrl: pr.url,
+          round: `conflicts ${tag}`,
+          findings: `${CONFLICT_FINDING}${guidance === "" ? "" : `\n- Human guidance: ${guidance}`}${earlier}`,
+        }),
       );
-      return yield* stop("rework could not resolve conflicts with main");
+      const fix = yield* placed(
+        agent(`${tag}-conflict-fix${suffix}`, {
+          ...agentOptions(spec),
+          returns: Schema.Struct({
+            outcome: features.conflictQuestion
+              ? Schema.Literals(["fixed", "disputed", "unfinished"])
+              : Schema.Literals(["fixed", "disputed"]),
+            notes: Schema.String,
+          }),
+        }),
+      );
+      if (fix.value.outcome === "fixed") return "moved" as Resolved;
+      if (!features.conflictQuestion) {
+        yield* step(
+          `${tag}-conflict-escalate`,
+          { returns: Schema.String },
+          run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+        );
+        return yield* stop("rework could not resolve conflicts with main");
+      }
+      notes = fix.value.notes;
+      // An agent whose turn ended before it pushed (a check still queued, say) gets one more go by itself.
+      if (fix.value.outcome === "unfinished" && !retriedUnfinished) {
+        retriedUnfinished = true;
+        continue;
+      }
+      const what = fix.value.outcome === "unfinished" ? "did not finish" : "could not resolve it";
+      yield* step(
+        `${tag}-conflict-comment${suffix}`,
+        { returns: Schema.Void },
+        pullRequests.comment(
+          { project: PROJECT, url: pr.url },
+          [
+            `<!-- factory:conflict-unresolved ${tag}${suffix} -->`,
+            `This PR conflicts with \`main\` and the conflict agent ${what}. Its notes:`,
+            "",
+            ...notes.split("\n").map((line) => `> ${line}`),
+            "",
+            "The review run is waiting for your answer to its question (T3: Needs you):",
+            "",
+            "- **retry**: a fresh agent merges `main` again; what you write as the reason guides it.",
+            "- **resolved**: you merged `main` into the branch and pushed; the run checks for conflicts again and goes on.",
+            '- **hold**: the run stops and the PR gets `ready-for-human`. To pick it up later, resolve the conflict, push, and start a review again with `t3 workflow start tt-rereview --key pr/<n>/<attempt> --input \'{"url":"<pr url>","title":"<title>"}\'`.',
+          ].join("\n"),
+        ),
+      );
+      const answer = yield* ask(`${tag}-conflict-question${suffix}`, {
+        kind: "escalation",
+        title: `"${pr.title ?? pr.url}" conflicts with main and the conflict agent ${what} (its notes are on the PR). retry (a fresh agent; your reason guides it), resolved (you pushed the merge yourself), or hold?`,
+        choices: CONFLICT_CHOICES,
+        data: { pr: pr.url, notes },
+        timeout: "14 days",
+      });
+      const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
+      if (choice === "resolved") return "moved" as Resolved;
+      if (choice === "hold") {
+        yield* step(
+          `${tag}-conflict-hold-label${suffix}`,
+          { returns: Schema.String },
+          run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+        );
+        return yield* stop("held: conflicts with main");
+      }
+      guidance = Option.isSome(answer) ? (answer.value.reason?.trim() ?? "") : "";
     }
-    return "moved" as Resolved;
   });
 
 const DOCS_ONLY_NOTE = "docs only: no agent review or risk rating";
@@ -1376,9 +1451,11 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 // A new version keeps the one before it registered until its runs finish (T3 refuses to drop a version with unfinished
 // runs); delete it once `t3 workflow list` shows none of its runs still open.
 reviewWorkflow(16, {}, false);
-reviewWorkflow(17, { mechanicalMerge: true }, true);
+reviewWorkflow(17, { mechanicalMerge: true }, false);
+reviewWorkflow(18, { mechanicalMerge: true, conflictQuestion: true }, true);
 rereviewWorkflow(15, {});
 rereviewWorkflow(16, { mechanicalMerge: true });
+rereviewWorkflow(17, { mechanicalMerge: true, conflictQuestion: true });
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 

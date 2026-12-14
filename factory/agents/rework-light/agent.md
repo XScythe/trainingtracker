@@ -28,6 +28,8 @@ When `drizzle/` conflicts (two branches took the same migration number), never h
 
 Do the work yourself: start no subagents (the workflow reads your result when your turn ends).
 
+If you cannot finish (the merge is not pushed, or the check has not passed on what you pushed) and the result offers `unfinished`, submit `unfinished` with notes saying what is done, what is left and where the work is. Never submit `disputed` for unfinished work: `disputed` means a finding is wrong or needs a human decision.
+
 When a finding is wrong or needs a human decision, do not change code for it: fix the other findings, then post one PR comment that a reader who has not seen the review can decide from, and submit the result as disputed. In the comment, one section per disputed finding:
 
 ```markdown

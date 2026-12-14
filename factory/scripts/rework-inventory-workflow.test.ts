@@ -80,6 +80,8 @@ type Scenario = {
     string,
     { outcome: "pushed" | "left" | "failed"; resolved: string[]; left: string[]; previous?: string; head?: string; edited?: boolean }
   >;
+  /** What each conflict agent answers, in order; past the list, fixed. */
+  conflictFix?: { outcome: "fixed" | "disputed" | "unfinished"; notes?: string }[];
   /** What the review of a merged head answers; passes when unlisted. */
   mergedVerdict?: "fail";
   /** A real PR in Git: the commands that tell one head's edits from another's run in it, and the next push moves it on. */
@@ -108,6 +110,13 @@ class World {
   commands: Call[] = [];
   checkCalls = 0;
   riskCalls = 0;
+  conflictCalls = 0;
+  /** The bodies of the PR comments posted through T3's pull-request comment. */
+  posted: string[] = [];
+  /** Each agent's brief, in the order they were handed work. */
+  briefs: string[] = [];
+  /** Each question asked: its title, choices and data. */
+  questions: { title: string; choices?: string[]; data?: Record<string, unknown> }[] = [];
   ciFailed = false;
   /** The head merge-main.ts pushed, and the head GitHub reports: the old one until the run has waited for the new one. */
   pushed = "";
@@ -157,7 +166,7 @@ const headOf = (round: number) => String(round).repeat(40);
 
 const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
   const { scenario } = world;
-  if (name.startsWith("load-") || name.endsWith("-conflict-brief")) {
+  if (name.startsWith("load-") || /-conflict-brief(-\d+)?$/.test(name)) {
     const loaded = effect.run() as { brief: string };
     world.events.push({ kind: "step", name, brief: loaded.brief });
     return loaded;
@@ -211,6 +220,16 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
     return JSON.stringify(merged);
   }
   if (name.endsWith("-merge-main-comment")) return undefined;
+  if (/-conflict-comment(-\d+)?$/.test(name)) return effect.run();
+  if (/-conflict-(escalate|hold-label)(-\d+)?$/.test(name)) {
+    return answeringCommands(
+      (call) => {
+        world.commands.push(call);
+        return "ok";
+      },
+      () => effect.run(),
+    );
+  }
   if (scenario.pr && name.startsWith("pr-edits-")) {
     return answeringCommands(scenario.pr.run, () => effect.run());
   }
@@ -250,6 +269,7 @@ const agentResult = (name: string, options: AgentOptions): unknown => {
   world.events.push({ kind: "agent", name, brief: options.brief });
   world.places.push({ what: "agent", held: world.holding });
   world.sent.push(roleOf(options.brief!));
+  world.briefs.push(options.brief!);
   const round = Number(/\d+/.exec(name)?.[0]);
   if (/^review-\d+(@merge-.+)?$/.test(name)) {
     // `verdicts` are the first review's; a review of a merged head passes.
@@ -260,7 +280,12 @@ const agentResult = (name: string, options: AgentOptions): unknown => {
     return answer(options, { notes: "", ...(scenario.rework?.[round - 1] ?? { outcome: "fixed" }) });
   if (name.startsWith("inventory-fix-")) return answer(options, { notes: "", ...(scenario.retry ?? { outcome: "fixed" }) });
   if (/^risk-\d+$/.test(name)) return answer(options, { level: scenario.risk?.[world.riskCalls++] ?? "low" });
-  if (name.endsWith("-conflict-fix") || name.startsWith("feedback-rework-")) {
+  if (/-conflict-fix(-\d+)?$/.test(name)) {
+    const reply = scenario.conflictFix?.[world.conflictCalls++] ?? { outcome: "fixed" };
+    if (reply.outcome === "fixed") scenario.pr?.advance();
+    return answer(options, { notes: "", ...reply });
+  }
+  if (name.startsWith("feedback-rework-")) {
     scenario.pr?.advance();
     return answer(options, { outcome: "fixed", notes: "" });
   }
@@ -276,6 +301,7 @@ const askResult = (name: string, options: { title: string; choices?: string[]; d
   world.events.push({ kind: "ask", name, title: options.title, choices: options.choices, data: options.data });
   world.places.push({ what: "question", held: world.holding });
   world.sent.push("question");
+  world.questions.push({ title: options.title, choices: options.choices, data: options.data });
   return some(world.scenario.answers?.[name] ?? { choice: "merge" });
 };
 const waitResult = (name: string) => {
@@ -310,8 +336,14 @@ const T3Fake = {
       }
     }),
   pullRequests: new Proxy(
-    { wait: (name: string) => new Eff(() => waitResult(name)) },
-    { get: (target, key) => (key in target ? target[key as "wait"] : anything) },
+    {
+      wait: (name: string) => new Eff(() => waitResult(name)),
+      comment: (_target: unknown, body: string) =>
+        new Eff(() => {
+          world.posted.push(body);
+        }),
+    },
+    { get: (target, key) => (key in target ? target[key as "wait" | "comment"] : anything) },
   ),
   stop: (reason: string) =>
     new Eff(() => {
@@ -1183,5 +1215,101 @@ describe("a conflict merge-main.ts resolves", () => {
   ] as const)("%s v%i never runs it: the agent resolves every conflict", async (name, v) => {
     const w = await runWorkflow(version(name, v), { ...merged("pre-ready") });
     expect(w.sent).toEqual(["review", LIGHT_REWORK, "risk", "question", "merged"]);
+  });
+});
+
+// v18 (tt-rereview v17): a conflict the agent leaves asks a human, with the agent's notes on the PR, instead of v17's silent
+// label and stopped run. An agent whose turn ended before it pushed gets one more go first.
+describe("a conflict no agent resolved", () => {
+  const LIGHT_REWORK = "light rework";
+  const AT_MERGE = "merge-1";
+  const conflict = (conflictFix: Scenario["conflictFix"], answers: Scenario["answers"] = {}): Scenario => ({
+    conflicting: [`${AT_MERGE}-mergeable`],
+    conflictFix,
+    answers,
+  });
+  const NOTES = "Resolved package.json; scripts/check.ts needs a decision on which runner picks the factory tests.";
+  const question = (w: World) => w.questions.find((q) => q.choices?.includes("resolved"));
+  const lightBriefs = (w: World) => w.briefs.filter((b) => roleOf(b) === LIGHT_REWORK);
+  const stopReason = (run: Promise<World>) =>
+    run.then(
+      () => "",
+      (error: Error) => error.message,
+    );
+
+  test.each(NAMES)("%s: an unfinished agent gets one more go, told where the first one stopped", async (name) => {
+    const w = await runWorkflow(newest(name), conflict([{ outcome: "unfinished", notes: NOTES }]));
+    expect(w.handoffs.filter((r) => r === LIGHT_REWORK)).toHaveLength(2);
+    expect(lightBriefs(w)[1]).toContain(NOTES);
+    expect(question(w)).toBeUndefined();
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  // #144's agent ended its turn with its check still queued, and the workflow took that as its answer.
+  test.each(NAMES)("%s: every agent is told to wait for the commands it started before its turn ends", async (name) => {
+    const w = await runWorkflow(newest(name), { ...conflict([{ outcome: "fixed" }]), verdicts: ["fail"] });
+    const briefs = w.briefs;
+    expect(briefs.length).toBeGreaterThan(2);
+    for (const brief of briefs) expect(brief).toContain("call `t3_background_wait` with its task id");
+  });
+
+  test.each(NAMES)("%s: a disputed conflict posts the agent's notes and asks retry, resolved or hold", async (name) => {
+    const w = await runWorkflow(
+      newest(name),
+      conflict([{ outcome: "disputed", notes: NOTES }], { [`${AT_MERGE}-conflict-question`]: { choice: "resolved" } }),
+    );
+    expect(question(w)?.choices).toEqual(["retry", "resolved", "hold"]);
+    expect(question(w)?.data).toEqual({ pr: PR_URL, notes: NOTES });
+    const posted = w.posted.find((body) => body.includes("factory:conflict-unresolved"));
+    expect(posted).toContain(NOTES);
+    for (const choice of ["**retry**", "**resolved**", "**hold**", "t3 workflow start tt-rereview"]) expect(posted).toContain(choice);
+    // resolved: the human pushed the merge, so no agent runs again and the run goes on to the merge.
+    expect(w.handoffs.filter((r) => r === LIGHT_REWORK)).toHaveLength(1);
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  test.each(NAMES)("%s: retry hands the human's reason to a fresh agent", async (name) => {
+    const w = await runWorkflow(
+      newest(name),
+      conflict([{ outcome: "disputed", notes: NOTES }], {
+        [`${AT_MERGE}-conflict-question`]: { choice: "retry", reason: "keep the branch's runner" },
+      }),
+    );
+    const briefs = lightBriefs(w);
+    expect(briefs).toHaveLength(2);
+    expect(briefs[1]).toContain("Human guidance: keep the branch's runner");
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  test.each(NAMES)("%s: a second unfinished agent is asked about, not retried again", async (name) => {
+    const w = await runWorkflow(
+      newest(name),
+      conflict(
+        [
+          { outcome: "unfinished", notes: NOTES },
+          { outcome: "unfinished", notes: NOTES },
+        ],
+        { [`${AT_MERGE}-conflict-question-2`]: { choice: "resolved" } },
+      ),
+    );
+    expect(w.handoffs.filter((r) => r === LIGHT_REWORK)).toHaveLength(2);
+    expect(question(w)?.title).toContain("did not finish");
+  });
+
+  test.each(NAMES)("%s: hold labels the PR for a human and stops", async (name) => {
+    const scenario = conflict([{ outcome: "disputed", notes: NOTES }], { [`${AT_MERGE}-conflict-question`]: { choice: "hold" } });
+    expect(await stopReason(runWorkflow(newest(name), scenario))).toBe("stopped: held: conflicts with main");
+    expect(world.commands.map((c) => c.args.join(" "))).toContain(`pr edit ${PR_URL} --add-label ready-for-human`);
+  });
+
+  test.each([
+    ["tt-review", 17],
+    ["tt-rereview", 16],
+  ] as const)("%s v%i labels the PR and stops without a question, as before", async (name, v) => {
+    expect(await stopReason(runWorkflow(version(name, v), conflict([{ outcome: "disputed", notes: NOTES }])))).toBe(
+      "stopped: rework could not resolve conflicts with main",
+    );
+    expect(question(world)).toBeUndefined();
+    expect(world.commands.map((c) => c.args.join(" "))).toContain(`pr edit ${PR_URL} --add-label ready-for-human`);
   });
 });
