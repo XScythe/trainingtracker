@@ -81,6 +81,18 @@ describe("NumberDisplay", () => {
     expect(input).toHaveStyle({ minHeight: 48, fontVariant: ["tabular-nums"] });
   });
 
+  // A pre-filled load or rep count is replaced by what is typed, not typed into. Android selects again at the first layout
+  // while focused, so selecting stops once focus is reported and starts again when the field is left.
+  it("selects what is there when focused, only until focus is reported", async () => {
+    await render(<NumberDisplay label="Load (kg)" value="60" onChangeText={() => {}} />);
+    const input = screen.getByLabelText("Load (kg)");
+    expect(input.props.selectTextOnFocus).toBe(true);
+    await fireEvent(input, "focus");
+    expect(screen.getByLabelText("Load (kg)").props.selectTextOnFocus).toBe(false);
+    await fireEvent(screen.getByLabelText("Load (kg)"), "blur");
+    expect(screen.getByLabelText("Load (kg)").props.selectTextOnFocus).toBe(true);
+  });
+
   it.each(["center", "end"] as const)("leaves the naming to what surrounds it when it has no label, aligned %s", async (align) => {
     await render(<NumberDisplay value="100" unit="kg" size="title" align={align} />);
     expect(screen.queryByLabelText(/100/)).toBeNull();

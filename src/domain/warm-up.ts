@@ -67,7 +67,11 @@ export function warmUpSets(
   const loads = achievableLoadsOf(kind === "barbell" ? { ...profile, equipment: [...profile.equipment, "barbell"] } : profile, kind);
   if (loads.length === 0) return [];
   const workingKg = normal(working.kg);
-  const steps: WarmUpSet[] = kind === "barbell" ? [{ loadKg: normal(profile.barbellKg), reps: EMPTY_BAR_REPS }] : [];
+  const steps: WarmUpSet[] =
+    kind === "barbell"
+      ? [{ loadKg: normal(profile.barbellKg), reps: EMPTY_BAR_REPS }]
+      : // Stryker disable next-line ArrayDeclaration: an entry without a load is never a step
+        [];
   for (const { fraction, reps } of RAMP) steps.push({ loadKg: nearest(loads, workingKg * fraction), reps });
   const ramp: WarmUpSet[] = [];
   for (const step of steps) {

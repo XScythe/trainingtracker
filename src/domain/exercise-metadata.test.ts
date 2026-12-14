@@ -4,6 +4,7 @@ import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment } from "./exercise-enrichment";
 import {
   applyMetadata,
+  categoriesOfRequirement,
   equipmentCategoriesFor,
   metadataChanges,
   metadataProblems,
@@ -296,5 +297,15 @@ describe("listing an Exercise under other Equipment", () => {
   ])("changes nothing when %s is reselected", (_, equipment, requiredEquipment) => {
     const m: ExerciseMetadata = { ...metadata, equipment, requiredEquipment };
     expect(withListedEquipment(m, equipment)).toEqual(m);
+  });
+});
+
+describe("the Equipment categories of a requirement", () => {
+  it("are in one order, whichever tags require them, so two Exercises needing the same compare equal", () => {
+    expect(categoriesOfRequirement(["dumbbell", "e-z curl bar"])).toEqual(["barbell", "dumbbell"]);
+  });
+
+  it("leave bodyweight out beside any Equipment", () => {
+    expect(categoriesOfRequirement(["body only", "dumbbell"])).toEqual(["dumbbell"]);
   });
 });
