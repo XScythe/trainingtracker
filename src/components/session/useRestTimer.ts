@@ -71,7 +71,7 @@ export function useRestTimer(sessionId: string) {
     now,
     alertMayBeLate,
     /** Starts the rest that follows a Set Log of `exercise`, one of the `active` ones, if one does. */
-    afterSet(exercise: SessionExercise, active: readonly SessionExercise[]) {
+    afterSet: (exercise: SessionExercise, active: readonly SessionExercise[]) => {
       const next = restAfterSet(
         timer,
         active,
@@ -82,22 +82,22 @@ export function useRestTimer(sessionId: string) {
       );
       if (next !== timer) changeTimer(next);
     },
-    adjust(seconds: number) {
+    adjust: (seconds: number) => {
       const at = currentTime();
       const current = settleRest(timer, at);
       // A rest that ended since the last tick has had its notification: nothing is left to adjust or announce.
       if (current.status === "running") changeTimer(adjustRest(current, seconds, at));
       else setTimer(current);
     },
-    skip() {
+    skip: () => {
       changeTimer(skipRest(timer));
     },
     /** For a Session being finished, which clears the stored rest itself: the countdown stays as it shows. */
-    cancelAlert() {
+    cancelAlert: () => {
       void cancelRestEnd();
     },
     /** Opens the system setting that lets the alert be on time. */
-    allowExactAlarms() {
+    allowExactAlarms: () => {
       void requestExactAlarmAccess();
     },
   };
