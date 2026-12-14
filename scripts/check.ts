@@ -51,14 +51,38 @@ export const fullChecks: Check[] = [
   { name: "guards", command: ["bun", "run", "guards"] },
 ];
 
+/**
+ * The commit a scoped check compares with: the merge base of origin/main and HEAD. Null when Git finds none (no
+ * origin/main, or no shared history): the caller then selects everything, as comparing with HEAD would hide what the
+ * branch has committed.
+ */
+export const mainBase = (cwd = process.cwd()): string | null => {
+  const r = spawnSync("git", ["merge-base", "origin/main", "HEAD"], { cwd, encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() || null : null;
+};
+
+/**
+ * `env` with Git writing new objects under `dir` and still reading the repository's: what a check snapshots of the
+ * working tree, unstaged and untracked files included, goes when `dir` does.
+ */
+export const scratchObjects = (cwd: string, dir: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  const real = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-path", "objects"], { cwd, env, encoding: "utf8" });
+  if (real.status !== 0) throw new Error(`git rev-parse --git-path objects: ${real.stderr || real.error?.message}`);
+  const objects = path.join(dir, "objects");
+  fs.mkdirSync(path.join(objects, "info"), { recursive: true });
+  fs.writeFileSync(path.join(objects, "info/alternates"), real.stdout);
+  return { ...env, GIT_OBJECT_DIRECTORY: objects };
+};
+
 const gitLines = (...args: string[]) => {
   const r = spawnSync("git", args, { encoding: "utf8" });
   return r.status === 0 ? r.stdout.split("\n").filter(Boolean) : [];
 };
 
-const changedFiles = (): string[] => {
-  const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
-  const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
+/** What a quick check is scoped to; null when the branch cannot be compared with main. */
+const changedFiles = (): string[] | null => {
+  const mergeBase = mainBase();
+  if (!mergeBase) return null;
   return [
     ...new Set([
       ...gitLines("diff", "--name-only", "--diff-filter=d", mergeBase),
@@ -90,8 +114,8 @@ export const nameStatusPaths = (fields: string[]): string[] => {
  * rename came from. Null when Git cannot say, so the caller builds rather than guesses.
  */
 const touchedPaths = (): string[] | null => {
-  const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
-  const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
+  const mergeBase = mainBase();
+  if (!mergeBase) return null;
   const diff = gitFields("diff", "--name-status", "-M", mergeBase);
   const untracked = gitFields("ls-files", "--others", "--exclude-standard");
   return diff && untracked ? [...new Set([...nameStatusPaths(diff), ...untracked])] : null;
@@ -162,24 +186,23 @@ export const fullChecksFor = (files: string[] | null, env: Record<string, string
   });
 };
 
-export const quickChecks = (files: string[]): Check[] => {
-  const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
+/** Null `files`: what the branch changed is unknown, so every step runs over everything. */
+export const quickChecks = (files: string[] | null): Check[] => {
+  const lintable = files?.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f)) ?? [];
   const checks: Check[] = [];
-  if (lintable.length > 0)
+  if (files === null) checks.push({ name: "lint", command: ["bun", "run", "lint"] });
+  else if (lintable.length > 0)
     checks.push({
       name: "lint",
       command: ["bun", "run", "oxlint", "--type-aware", "--no-error-on-unmatched-pattern", ...lintable],
     });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
-  checks.push({ name: "format", command: ["bun", "run", "format:changed"] });
-  checks.push({
-    name: "vitest",
-    command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
-  });
-  checks.push(affectedJest);
+  checks.push({ name: "format", command: ["bun", "run", files ? "format:changed" : "format:check"] });
+  checks.push(files ? affectedVitest : { name: "vitest", command: ["bun", "run", "vitest", "run"] });
+  checks.push(files ? affectedJest : allJest);
   checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
   // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.
-  if (lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))
+  if (files === null || lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))
     checks.push({ name: "knip", command: ["bun", "run", "knip"] });
   checks.push(reachedFactory);
   return checks;
@@ -234,19 +257,22 @@ const report = (results: CheckResult[], totalMs: number): { text: string; ok: bo
 };
 
 /**
- * The working tree's content as a tree hash (tracked and untracked files, through a scratch index so the real index
- * is untouched), or null when Git cannot say. Two full checks of the same tree get the same result.
+ * The working tree's content as a tree hash (tracked and untracked files, through a scratch index and object store, so
+ * the real ones are untouched), or null when Git cannot say. Two full checks of the same tree get the same result.
  */
 const treeKey = (): string | null => {
-  const index = path.join(os.tmpdir(), `trainingtracker-check-index-${process.pid}`);
-  const env = { ...(checkEnv() as NodeJS.ProcessEnv), GIT_INDEX_FILE: index };
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "trainingtracker-check-tree-"));
   try {
+    const index = { ...(checkEnv() as NodeJS.ProcessEnv), GIT_INDEX_FILE: path.join(scratch, "index") };
+    const env = scratchObjects(process.cwd(), scratch, index);
     const git = (...args: string[]) => spawnSync("git", args, { env, encoding: "utf8" });
     if (git("read-tree", "HEAD").status !== 0 || git("add", "-A").status !== 0) return null;
     const tree = git("write-tree");
     return tree.status === 0 ? tree.stdout.trim() : null;
+  } catch {
+    return null;
   } finally {
-    fs.rmSync(index, { force: true });
+    fs.rmSync(scratch, { recursive: true, force: true });
   }
 };
 

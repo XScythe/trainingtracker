@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { mainBase } from "./check";
 
 export const toolBinDir = (cwd: string): string => {
   const r = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
@@ -66,18 +67,18 @@ export const guardsFor = (quick: boolean, changed: string[] | null): Guard[] =>
   );
 
 /**
- * Every path that differs from the merge base with origin/main (HEAD without one) in the index or the working tree,
+ * Every path that differs from the merge base with origin/main in the index or the working tree,
  * committed, staged, unstaged or untracked, with both sides of a rename: the scans read the working tree, not the commit.
- * Null when Git cannot say.
+ * Null when Git cannot say, or finds no merge base.
  */
 const changedPaths = (): string[] | null => {
   const run = (args: string[]) => spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const base = run(["merge-base", hasOriginMain() ? "origin/main" : "HEAD", "HEAD"]);
-  if (base.status !== 0) return null;
+  const base = mainBase();
+  if (!base) return null;
   const diff = ["diff", "--name-only", "--no-renames", "-z"];
   const lists = [
-    [...diff, base.stdout.trim()],
-    [...diff, "--cached", base.stdout.trim()],
+    [...diff, base],
+    [...diff, "--cached", base],
     ["ls-files", "--others", "--exclude-standard", "-z"],
   ].map(run);
   if (lists.some((r) => r.status !== 0)) return null;

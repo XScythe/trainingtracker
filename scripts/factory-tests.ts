@@ -12,7 +12,7 @@ import { checkEnv } from "./check";
 import { baseListing, copyState, declaredInputs, git, inputsOf, type Listing, passKey, TABLE, workingListing } from "./factory-inputs";
 
 // Tests that start processes run past bun's 5 s default on a loaded host; `factory:check` passes the same timeout.
-export const FACTORY_TEST_ARGS = ["test", "--timeout", "60000"];
+const FACTORY_TEST_ARGS = ["test", "--timeout", "60000"];
 
 const FACTORY_TESTS = "factory/scripts";
 const WORKERS = Math.max(1, Number(process.env.TT_FACTORY_WORKERS || 3) || 3);
@@ -26,21 +26,27 @@ const timingsFile = (dir: string) => path.join(dir, "factory-timings.json");
 /** A test to run: in a copy of the repository when its inputs are listed, and recorded under `key` when it passes. */
 type Planned = { file: string; copy?: { isInput: (file: string) => boolean; names: boolean }; key?: string };
 type Run = Planned & { code: number; output: string; ms: number };
-type Source = { root: string; listing: Listing; index: string };
+
+/** The mode Git gives a submodule, which the working tree holds as a folder. */
+const SUBMODULE = "160000";
+
+type Source = { root: string; listing: Listing; env: NodeJS.ProcessEnv };
 
 /**
  * A repository in `dir` holding `test`'s copy of the working tree: its inputs from the listed blobs, the other names as
- * empty files when it asks for them, and the same files tracked as in the real one, including those tracked there that
- * the working tree lacks.
+ * empty files when it asks for them, and the same files tracked as in the real one. Only paths the working tree has are
+ * written; one that is tracked and missing may lie behind a file or a link the copy holds, so it goes into the copy's
+ * index alone.
  */
-const buildCopy = ({ root, listing, index }: Source, { isInput, names }: NonNullable<Planned["copy"]>, dir: string) => {
+const buildCopy = ({ root, listing, env: snapshot }: Source, { isInput, names }: NonNullable<Planned["copy"]>, dir: string) => {
   const held = [...listing].filter(([file]) => names || isInput(file));
-  const inputs = held.filter(([file, { blob }]) => blob && isInput(file)).map(([file]) => file);
-  git(root, ["checkout-index", "-z", "--stdin", `--prefix=${dir}/`], { ...process.env, GIT_INDEX_FILE: index }, `${inputs.join("\0")}\0`);
-  for (const [file, { blob }] of held) {
-    if (blob && isInput(file)) continue;
-    fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
-    fs.writeFileSync(path.join(dir, file), "");
+  const present = held.filter(([, { blob }]) => blob);
+  const inputs = present.filter(([file]) => isInput(file)).map(([file]) => file);
+  git(root, ["checkout-index", "-z", "--stdin", `--prefix=${dir}/`], snapshot, `${inputs.join("\0")}\0`);
+  for (const [file, { mode }] of present) {
+    if (isInput(file)) continue;
+    fs.mkdirSync(path.join(dir, mode === SUBMODULE ? file : path.dirname(file)), { recursive: true });
+    if (mode !== SUBMODULE) fs.writeFileSync(path.join(dir, file), "");
   }
   const env: NodeJS.ProcessEnv = { ...(checkEnv() as NodeJS.ProcessEnv), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
   git(dir, ["init", "-q", "--template=", "-b", "main"], env);
@@ -50,15 +56,21 @@ const buildCopy = ({ root, listing, index }: Source, { isInput, names }: NonNull
     fs.mkdirSync(path.join(dir, ".git/info"), { recursive: true });
     fs.writeFileSync(path.join(dir, ".git/info/exclude"), "node_modules\n");
   }
-  const tracked = held.filter(([, entry]) => entry.tracked).map(([file]) => file);
-  if (tracked.length > 0)
-    git(dir, ["--literal-pathspecs", "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"], env, `${tracked.join("\0")}\0`);
+  const tracked = held.filter(([, entry]) => entry.tracked);
+  const added = tracked.filter(([, { blob, mode }]) => blob && mode !== SUBMODULE).map(([file]) => file);
+  if (added.length > 0)
+    git(dir, ["--literal-pathspecs", "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"], env, `${added.join("\0")}\0`);
+  // What Git cannot add from the copy's files is written straight into its index: a missing path, and a submodule.
+  const empty = git(dir, ["hash-object", "-w", "--stdin"], env, "").trim();
+  const listed = tracked
+    .filter(([, { blob, mode }]) => !blob || mode === SUBMODULE)
+    .map(([file, { blob, mode }]) => `${blob ? `${mode} ${blob}` : `100644 ${empty}`}\t${file}\0`);
+  git(dir, ["update-index", "-z", "--index-info"], env, listed.join(""));
   git(
     dir,
     ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "copy"],
     env,
   );
-  for (const [file, { blob }] of held) if (!blob) fs.rmSync(path.join(dir, file));
 };
 
 const bunTest = (file: string, cwd: string): Promise<{ code: number; output: string }> =>
@@ -142,12 +154,11 @@ const main = async (args: string[]): Promise<number> => {
     console.error(`factory-tests: not a factory test: ${unknown.join(", ")}`);
     return 2;
   }
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "tt-factory-index-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "tt-factory-snapshot-"));
   try {
-    const index = path.join(scratch, "index");
     let source: Source | null = null;
     try {
-      source = { root: process.cwd(), listing: workingListing(process.cwd(), index), index };
+      source = { root: process.cwd(), ...workingListing(process.cwd(), scratch) };
     } catch (e) {
       console.error(`factory-tests: running every file in the checkout, Git cannot list it: ${String(e)}`);
     }

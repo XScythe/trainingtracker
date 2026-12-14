@@ -400,3 +400,288 @@ describe("the runner", () => {
     expect(starts()).toEqual({ most: 1, order: ["b", "c", "a"] });
   });
 });
+
+// The copy holds the working tree as it is and tracks what the index tracks, and building it writes through no path of
+// either: a tracked path the working tree no longer has may lie behind a file or a link, or be a folder now.
+describe("a working tree whose tracked paths changed kind", () => {
+  const roots = ["d", "f.txt", "tool.ts", "other"];
+
+  /** Every path under `top` with its kind and content, links unfollowed. */
+  const shape = (dir: string, top: string): string[] => {
+    const at = path.join(dir, top);
+    const stat = fs.lstatSync(at, { throwIfNoEntry: false });
+    if (!stat) return [];
+    if (stat.isSymbolicLink()) return [`${top} -> ${fs.readlinkSync(at)}`];
+    if (stat.isFile()) return [`${top} = ${fs.readFileSync(at, "utf8")}`];
+    return fs
+      .readdirSync(at)
+      .sort()
+      .flatMap((name) => shape(dir, `${top}/${name}`));
+  };
+
+  /** A repository with a listed test that records what its copy tracks and holds, and a folder outside it. */
+  const kinds = (entry: Entry) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "factory-kinds-"));
+    dirs.push(home);
+    const seen = path.join(home, "seen.json");
+    const outside = path.join(home, "outside");
+    const kept = { "child.txt": "keep me\n", "sub/deep.txt": "keep me too\n", "deep.txt": "and me\n" };
+    for (const [file, text] of Object.entries(kept)) {
+      fs.mkdirSync(path.dirname(path.join(outside, file)), { recursive: true });
+      fs.writeFileSync(path.join(outside, file), text);
+    }
+    const source = testFile(
+      `const shape = (top) => {
+        const stat = fs.lstatSync(top, { throwIfNoEntry: false });
+        if (!stat) return [];
+        if (stat.isSymbolicLink()) return [top + " -> " + fs.readlinkSync(top)];
+        if (stat.isFile()) return [top + " = " + fs.readFileSync(top, "utf8")];
+        return fs.readdirSync(top).sort().flatMap((name) => shape(top + "/" + name));
+      };
+      const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\\0").filter(Boolean);
+      fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ tracked, held: ${JSON.stringify(roots)}.flatMap(shape) }));`,
+    );
+    const repo = makeRepo(
+      { kinds: { source, entry } },
+      {
+        "d/child.txt": "child\n",
+        "d/sub/deep.txt": "deep\n",
+        "f.txt": "f\n",
+        "tool.ts": "export {};\n",
+        "other/child.txt": "other child\n",
+        "other/sub/deep.txt": "other deep\n",
+        "other/deep.txt": "other top\n",
+      },
+    );
+    const at = (file: string) => path.join(repo.dir, file);
+    /** Puts a link to `target`, a file holding `text` or a folder holding one, in place of what is at `file`. */
+    const replace = (file: string, by: { link: string } | { file: string } | { folder: string }) => {
+      fs.rmSync(at(file), { recursive: true, force: true });
+      if ("link" in by) fs.symlinkSync(by.link, at(file));
+      else if ("file" in by) repo.write(file, by.file);
+      else repo.write(`${file}/${by.folder}`, "inner\n");
+    };
+    const check = () => {
+      const run = repo.run(["--all"]);
+      expect([run.code, run.out]).toEqual([0, expect.any(String)]);
+      const got = JSON.parse(fs.readFileSync(seen, "utf8")) as { tracked: string[]; held: string[] };
+      const real = repo.git("ls-files", "-z").split("\0").filter(Boolean);
+      // With `names` the copy holds every file; without, the inputs alone, so only theirs are compared.
+      const of = (files: string[]) => (entry.names ? files : files.filter((f) => roots.some((r) => f === r || f.startsWith(`${r}/`))));
+      expect(of(got.tracked).sort()).toEqual(of(real).sort());
+      for (const [file, text] of Object.entries(kept))
+        expect([file, fs.readFileSync(path.join(outside, file), "utf8")]).toEqual([file, text]);
+      return { held: got.held, real: roots.flatMap((top) => shape(repo.dir, top)) };
+    };
+    return { repo, outside, replace, check, at };
+  };
+  type Kinds = ReturnType<typeof kinds>;
+
+  const stagedThenRestored = (k: Kinds, file: string, by: Parameters<Kinds["replace"]>[1]) => {
+    k.replace(file, by);
+    k.repo.git("add", "-A");
+    k.repo.git("restore", "--source=HEAD", "--worktree", "--", file);
+  };
+
+  const changes: [string, (k: Kinds) => void][] = [
+    ["a folder is a link to a folder outside", (k) => k.replace("d", { link: k.outside })],
+    ["a folder is a relative link to a folder outside", (k) => k.replace("d", { link: path.relative(k.repo.dir, k.outside) })],
+    ["a nested folder is a link outside", (k) => k.replace("d/sub", { link: k.outside })],
+    ["a folder is a link to another tracked folder", (k) => k.replace("d", { link: "other" })],
+    ["a folder is a link to nothing", (k) => k.replace("d", { link: "nowhere" })],
+    ["a folder is a file", (k) => k.replace("d", { file: "now a file\n" })],
+    ["a file is a folder", (k) => k.replace("f.txt", { folder: "inner.txt" })],
+    ["a file is a folder of folders", (k) => k.replace("d/child.txt", { folder: "a/b/c.txt" })],
+    ["a file is a link to a folder outside", (k) => k.replace("f.txt", { link: k.outside })],
+    ["a script is a folder", (k) => k.replace("tool.ts", { folder: "inner.ts" })],
+    [
+      "a link to a folder is staged, and the folder is back",
+      (k) => {
+        k.replace("d", { link: k.outside });
+        k.repo.git("add", "-A");
+        fs.rmSync(k.at("d"));
+        k.repo.write("d/child.txt", "child\n");
+      },
+    ],
+    [
+      "a file in a folder's place is staged, and the folder is back",
+      (k) => {
+        k.replace("d", { file: "x\n" });
+        k.repo.git("add", "-A");
+        fs.rmSync(k.at("d"));
+        k.repo.write("d/child.txt", "child\n");
+      },
+    ],
+    [
+      "a folder in a file's place is staged, and the file is back",
+      (k) => {
+        k.replace("f.txt", { folder: "inner.txt" });
+        k.repo.git("add", "-A");
+        k.replace("f.txt", { file: "f\n" });
+      },
+    ],
+    ["a deletion is staged, and the file is back", (k) => stagedThenRestored(k, "f.txt", { file: "changed\n" })],
+    [
+      "a folder is a link and Git was told to assume it unchanged",
+      (k) => {
+        k.repo.git("update-index", "--assume-unchanged", "d/child.txt");
+        k.replace("d", { link: k.outside });
+      },
+    ],
+    [
+      "a folder is a link and the file is marked skip-worktree",
+      (k) => {
+        k.repo.git("update-index", "--skip-worktree", "d/child.txt");
+        k.replace("d", { link: k.outside });
+      },
+    ],
+  ];
+
+  test.each(changes)("%s: the copy holds it so, and nothing outside is written", (_name, change) => {
+    const k = kinds({ reads: roots });
+    change(k);
+    const { held, real } = k.check();
+    expect(held).toEqual(real);
+  });
+
+  // With `names` the files that are not inputs are there empty, so only the tracked names are compared.
+  test.each(changes)("%s: with names, the copy tracks the same files and nothing outside is written", (_name, change) => {
+    const k = kinds({ names: true });
+    change(k);
+    k.check();
+  });
+
+  test("a folder replaced by a link that is ignored writes nothing outside", () => {
+    const k = kinds({ names: true });
+    k.repo.write(".git/info/exclude", "d\n");
+    k.replace("d", { link: k.outside });
+    k.check();
+  });
+
+  test.each<[string, Entry]>([
+    ["read", { reads: ["vendor"] }],
+    ["only named", { names: true }],
+  ])("a tracked submodule that is %s is tracked in the copy", (_name, entry) => {
+    const repo = makeRepo({
+      sub: { source: testFile('expect(execFileSync("git", ["ls-files", "vendor"], { encoding: "utf8" })).toBe("vendor/x\\n");'), entry },
+    });
+    fs.mkdirSync(path.join(repo.dir, "vendor/x"), { recursive: true });
+    repo.git("update-index", "--add", "--cacheinfo", `160000,${repo.git("rev-parse", "HEAD").trim()},vendor/x`);
+    expect(repo.run(["--all"])).toMatchObject({ code: 0, ran: 1 });
+  });
+});
+
+// The snapshot a check makes of the working tree is scratch: an unstaged or untracked file (a personal export, say)
+// must not stay behind as a Git object.
+describe("what a run writes to Git's object store", () => {
+  type Repo = ReturnType<typeof makeRepo>;
+  const stored = (dir: string, id: string) => spawnSync("git", ["cat-file", "-e", id], { cwd: dir, env }).status === 0;
+  const idOf = (dir: string, text: string) =>
+    execFileSync("git", ["hash-object", "--stdin"], { cwd: dir, env, input: text, encoding: "utf8" }).trim();
+
+  /** Changes the working tree every way that yields a blob Git does not have, and returns their contents. */
+  const unpublished = (repo: Repo): string[] => {
+    repo.write("export.csv", "untracked\n");
+    repo.write("private/deep/export.json", "untracked, nested\n");
+    repo.write("app/index.tsx", "unstaged edit\n");
+    fs.symlinkSync("untracked link target", path.join(repo.dir, "link"));
+    repo.write("intent.txt", "intent to add\n");
+    repo.git("add", "-N", "intent.txt");
+    repo.write("staged.txt", "staged\n");
+    repo.git("add", "staged.txt");
+    repo.write("staged.txt", "edited after staging\n");
+    return ["untracked\n", "untracked, nested\n", "unstaged edit\n", "untracked link target", "intent to add\n", "edited after staging\n"];
+  };
+  const suite = () =>
+    makeRepo(
+      {
+        reader: { source: testFile(reads("export.csv", "untracked\n")), entry: { reads: ["export.csv"] } },
+        idle: { source: testFile(""), entry: {} },
+      },
+      { "app/index.tsx": "export {};\n" },
+    );
+  const expectNone = (dir: string, texts: string[]) => expect(texts.filter((text) => stored(dir, idOf(dir, text)))).toEqual([]);
+
+  test.each<[string, string[], number]>([
+    ["that selects no test", ["factory/scripts/idle.test.ts"], 0],
+    ["of the changed tests", [], 0],
+    ["of every test", ["--all"], 0],
+  ])("a run %s leaves no working-tree blob behind", (_name, args, code) => {
+    const repo = suite();
+    const texts = unpublished(repo);
+    expectNone(repo.dir, texts);
+    expect(repo.run(args)).toMatchObject({ code });
+    expectNone(repo.dir, texts);
+  });
+
+  test("a failing run and a cached one leave none either", () => {
+    const repo = suite();
+    const texts = unpublished(repo);
+    repo.write("export.csv", "changed, so reader fails\n");
+    expect(repo.run(["--all"])).toMatchObject({ code: 1 });
+    expect(repo.run(["--all"])).toMatchObject({ code: 1, passed: 1 });
+    expectNone(repo.dir, [...texts, "changed, so reader fails\n"]);
+  });
+
+  test("in a linked worktree of a clone that borrows its objects, the copy reads them and none is written", () => {
+    const origin = suite();
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "factory-shared-"));
+    dirs.push(home);
+    const clone = path.join(home, "clone");
+    const linked = path.join(home, "linked");
+    origin.git("clone", "-q", "--shared", ".", clone);
+    origin.git("-C", clone, "worktree", "add", "-q", "--detach", linked, "origin/main");
+    fs.writeFileSync(path.join(linked, "export.csv"), "untracked\n");
+    const r = spawnSync(process.execPath, [runner, "--all"], {
+      cwd: linked,
+      env: { ...env, TT_CHECK_CACHE_DIR: path.join(home, "cache") },
+      encoding: "utf8",
+    });
+    expect([r.status, r.stdout + r.stderr]).toEqual([0, expect.stringContaining("2 ran")]);
+    expectNone(linked, ["untracked\n"]);
+  });
+});
+
+// Without a main to compare with, the branch's commits cannot be told from main's, so nothing may be left out.
+describe("no merge base with origin/main", () => {
+  type Repo = ReturnType<typeof fixture>;
+  const orphan = (r: Repo) => r.git("commit-tree", r.git("rev-parse", "HEAD^{tree}").trim(), "-m", "unrelated").trim();
+  const baselines: [string, (repo: Repo) => void][] = [
+    ["no origin/main", (r) => r.git("update-ref", "-d", "refs/remotes/origin/main")],
+    ["an origin/main that shares no history", (r) => r.git("update-ref", "refs/remotes/origin/main", orphan(r))],
+    ["a clone cut off above the merge base", (r) => r.write(".git/shallow", r.git("rev-parse", "HEAD"))],
+    ["an origin/main naming a commit that is missing", (r) => r.write(".git/refs/remotes/origin/main", `${"1".repeat(40)}\n`)],
+    [
+      "only a local branch called main",
+      (r) => {
+        r.git("update-ref", "-d", "refs/remotes/origin/main");
+        r.git("branch", "-f", "main", "HEAD");
+      },
+    ],
+  ];
+  const states = ["clean", "with an unrelated edit"];
+
+  test.each(baselines.flatMap(([name, breakBaseline]) => states.map((state) => [name, state, breakBaseline] as const)))(
+    "%s, %s: every test is selected, so a committed failure is seen",
+    (_name, state, breakBaseline) => {
+      const repo = fixture();
+      repo.git("checkout", "-q", "-b", "feature");
+      repo.write("knip.jsonc", "{ }");
+      repo.git("commit", "-qam", "breaks the config test");
+      breakBaseline(repo);
+      if (state !== "clean") repo.write("README.md", "unrelated\n");
+      expect(repo.run()).toMatchObject({ code: 1, reached: 3, ran: 3 });
+    },
+  );
+});
+
+// Bun's own limit is 5 s a test, which tests that start processes pass on a loaded host (#148).
+test("the runner gives each test more than 5 s, in a copy and in the checkout", () => {
+  const slow = 'import { test } from "bun:test";\ntest("t", async () => { await Bun.sleep(5500); });\n';
+  const repo = makeRepo({
+    copied: { source: slow, entry: {} },
+    live: { source: slow, entry: { live: true } },
+    unlisted: { source: slow },
+  });
+  expect(repo.run(["--all"])).toMatchObject({ code: 0, ran: 3 });
+});

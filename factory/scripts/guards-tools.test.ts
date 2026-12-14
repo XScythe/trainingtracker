@@ -164,6 +164,31 @@ describe("guards --quick takes every change, not only the staged ones", () => {
     60_000,
   );
 
+  test.each<[string, (r: Repo) => void]>([
+    ["no origin/main", (r) => r.git("update-ref", "-d", "refs/remotes/origin/main")],
+    [
+      "an origin/main that shares no history",
+      (r) =>
+        r.git("update-ref", "refs/remotes/origin/main", r.git("commit-tree", r.git("rev-parse", "HEAD^{tree}").trim(), "-m", "u").trim()),
+    ],
+    ["a clone cut off above the merge base", (r) => r.write(".git/shallow", r.git("rev-parse", "HEAD"))],
+  ])(
+    "with %s, a committed app edit beside a staged doc runs every scan",
+    (_name, breakBaseline) => {
+      const repo = fixture();
+      try {
+        repo.write("app/index.tsx", "export const a = 1;\n");
+        repo.git("commit", "-qam", "x");
+        breakBaseline(repo);
+        repo.stageDoc();
+        expect(repo.ran()).toEqual(scans);
+      } finally {
+        repo.remove();
+      }
+    },
+    60_000,
+  );
+
   test("no change at all runs every scan", () => {
     const repo = fixture();
     try {

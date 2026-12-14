@@ -13,7 +13,6 @@ import {
   queueLocks,
   quickChecks,
 } from "../../scripts/check";
-import { FACTORY_TEST_ARGS } from "../../scripts/factory-tests";
 
 const cli = path.resolve(__dirname, "../../scripts/check.ts");
 
@@ -69,6 +68,7 @@ const makeRepo = () => {
   git(dir, "init", "-q", "-b", "main");
   git(dir, "add", "-A");
   git(dir, "commit", "-qm", "base");
+  git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
   return dir;
 };
 
@@ -367,6 +367,86 @@ describe("bundleNeeded", () => {
   });
 });
 
+// The full check keys its passes on a snapshot of the working tree, which must not outlive the check as Git objects.
+describe("what a check writes to Git's object store", () => {
+  test.each([[[]], [["--quick"]]])(
+    "check.ts %j leaves no working-tree blob behind",
+    (args) => {
+      const dir = makeRepo();
+      const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "check-cache-"));
+      const env = { ...isolatedEnv, TT_CHECK_NO_CACHE: "", TT_CHECK_CACHE_DIR: cacheDir };
+      const texts = ["untracked export\n", "unstaged edit\n", "nested untracked\n"] as const;
+      fs.writeFileSync(path.join(dir, "export.csv"), texts[0]);
+      fs.writeFileSync(path.join(dir, "README.md"), texts[1]);
+      fs.mkdirSync(path.join(dir, "private"));
+      fs.writeFileSync(path.join(dir, "private/export.json"), texts[2]);
+      const stored = () =>
+        texts.filter((input) => {
+          const id = execFileSync("git", ["hash-object", "--stdin"], { cwd: dir, env: isolatedEnv, input, encoding: "utf8" }).trim();
+          return spawnSync("git", ["cat-file", "-e", id], { cwd: dir, env: isolatedEnv }).status === 0;
+        });
+      expect(stored()).toEqual([]);
+      expect(spawnSync("bun", [cli, ...args], { cwd: dir, encoding: "utf8", env }).status).toBe(0);
+      expect(stored()).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+describe("a local check with no merge base with origin/main", () => {
+  const baselines: [string, (dir: string) => void][] = [
+    ["no origin/main", (dir) => git(dir, "update-ref", "-d", "refs/remotes/origin/main")],
+    [
+      "an origin/main that shares no history",
+      (dir) => {
+        const tree = git(dir, "rev-parse", "HEAD^{tree}").toString().trim();
+        git(dir, "update-ref", "refs/remotes/origin/main", git(dir, "commit-tree", tree, "-m", "unrelated").toString().trim());
+      },
+    ],
+  ];
+  /** A branch whose commit changes a bundle input, with only a doc edited since. */
+  const committed = (breakBaseline: (dir: string) => void) => {
+    const dir = makeRepo();
+    git(dir, "checkout", "-q", "-b", "feature");
+    fs.appendFileSync(path.join(dir, "a.ts"), "export const b = 1;\n");
+    git(dir, "commit", "-qam", "app change");
+    breakBaseline(dir);
+    fs.appendFileSync(path.join(dir, "README.md"), "more\n");
+    return dir;
+  };
+
+  test.each(baselines)(
+    "%s: a quick run lints and runs knip over everything",
+    (_name, breakBaseline) => {
+      const ran = checksRun(runCheck(committed(breakBaseline), "--quick"));
+      expect(ran.sort()).toEqual(["factory", "format", "guards", "jest", "knip", "lint", "typecheck", "vitest"]);
+    },
+    60_000,
+  );
+
+  test.each(baselines)(
+    "%s: a full run leaves no check out",
+    (_name, breakBaseline) => {
+      const ran = checksRun(runCheck(committed(breakBaseline)));
+      for (const name of ["bundle", "knip", "migrations", "expo-deps"]) expect(ran).toContain(name);
+    },
+    60_000,
+  );
+
+  test("an unknown change set runs every test and formats every file", () => {
+    expect(quickChecks(null).map((c) => c.command.join(" "))).toEqual([
+      "bun run lint",
+      "bun run typecheck",
+      "bun run format:check",
+      "bun run vitest run",
+      "bun run jest",
+      "bun run guards --quick",
+      "bun run knip",
+      "bun run factory:changed",
+    ]);
+  });
+});
+
 describe("nameStatusPaths", () => {
   test("keeps deleted paths and both sides of renames and copies", () => {
     expect(
@@ -446,7 +526,6 @@ describe("a local full check runs each check as far as the changes reach it", ()
     expect([...run].sort()).toEqual(["bun run factory:changed", "bun run factory:changed --all", "bun run factory:check"]);
     expect(pkg.scripts["factory:check"]).toStartWith("bun test --timeout 60000 factory/scripts");
     expect(pkg.scripts["factory:changed"]).toBe("bun scripts/factory-tests.ts");
-    expect(FACTORY_TEST_ARGS).toEqual(["test", "--timeout", "60000"]);
   });
 
   test("migrations and Expo's dependency check run only when their inputs change", () => {

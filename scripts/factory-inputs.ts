@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { mainBase, scratchObjects } from "./check";
 
 // The root tsconfig, which also checks this file, has no Bun types: the one API used here.
 declare const Bun: {
@@ -85,29 +86,30 @@ const records = (output: string): [string, string, string][] =>
     });
 
 /**
- * The working tree (tracked and untracked, not ignored) with what the index tracks, through `scratch`, a copy of the
- * index, so the real one is untouched. Its blobs are written to the object database, where the copies of the tests are
- * built from.
+ * The working tree (tracked and untracked, not ignored) with what the index tracks, and the environment whose Git reads
+ * its blobs, which the copies of the tests are built from. Both the index and the blobs Git does not have yet go under
+ * `scratch`, so the real index and object database are untouched.
  */
-export const workingListing = (root: string, scratch: string): Listing => {
+export const workingListing = (root: string, scratch: string): { listing: Listing; env: NodeJS.ProcessEnv } => {
   const index = git(root, ["rev-parse", "--path-format=absolute", "--git-path", "index"]).trim();
+  const copy = path.join(scratch, "index");
   // With its times: Git compares a file's time with the index's to tell whether to read the file again.
-  if (fs.existsSync(index)) fs.cpSync(index, scratch, { preserveTimestamps: true });
-  const env = { ...process.env, GIT_INDEX_FILE: scratch };
+  if (fs.existsSync(index)) fs.cpSync(index, copy, { preserveTimestamps: true });
+  const env = scratchObjects(root, scratch, { ...process.env, GIT_INDEX_FILE: copy });
   git(root, ["add", "-A"], env);
   const tracked = new Set(git(root, ["ls-files", "-z"]).split("\0").filter(Boolean));
   const listing: Listing = new Map(
     records(git(root, ["ls-files", "-s", "-z"], env)).map(([mode, blob, file]) => [file, { mode, blob, tracked: tracked.has(file) }]),
   );
   for (const file of tracked) if (!listing.has(file)) listing.set(file, { mode: "", blob: "", tracked: true });
-  return listing;
+  return { listing, env };
 };
 
-/** The tree at the merge base with origin/main (HEAD without one); null when Git cannot say. */
+/** The tree at the merge base with origin/main; null when there is none, or Git cannot list it. */
 export const baseListing = (root: string): Listing | null => {
+  const base = mainBase(root);
+  if (!base) return null;
   try {
-    const origin = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"], { cwd: root }).status === 0;
-    const base = git(root, ["merge-base", origin ? "origin/main" : "HEAD", "HEAD"]).trim();
     return new Map(records(git(root, ["ls-tree", "-r", "-z", base])).map(([mode, blob, file]) => [file, { mode, blob, tracked: true }]));
   } catch {
     return null;
@@ -139,7 +141,8 @@ export const inputsOf = (test: string, declared: Declared, now: Listing, root: s
   const found = new Set<string>();
   const queue = [...now.keys()].filter(listed);
   for (let file = queue.pop(); file; file = queue.pop()) {
-    if (!CODE.test(file) || now.get(file)?.mode === "120000") continue;
+    // Regular files the working tree has: not a link, a submodule, or a tracked path that is now missing or a folder.
+    if (!CODE.test(file) || !now.get(file)?.mode.startsWith("100")) continue;
     for (const candidate of importsOf(root, file)) {
       if (found.has(candidate) || listed(candidate)) continue;
       found.add(candidate);
