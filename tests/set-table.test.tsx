@@ -1,7 +1,6 @@
 import { Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { Keyboard } from "react-native";
-import MockNativeMethods from "@react-native/jest-preset/jest/MockNativeMethods";
 import HistorySessionRoute from "../app/history/[id]";
 import SessionRoute from "../app/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -279,7 +278,10 @@ describe("the set table", () => {
     await start(api, upper.id);
     await fireEvent.changeText(field("Load (kg) set 1 Bench Press"), "40");
     await fireEvent.changeText(field("Reps set 1 Bench Press"), "8");
-    const focus = jest.mocked(MockNativeMethods.focus);
+    const { default: nativeMethods } = jest.requireActual<{ default: { focus: jest.Mock } }>(
+      "@react-native/jest-preset/jest/MockNativeMethods",
+    );
+    const { focus } = nativeMethods;
     focus.mockClear();
     const visible = jest.spyOn(Keyboard, "isVisible").mockReturnValue(keyboard);
 
