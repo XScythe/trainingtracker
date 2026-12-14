@@ -69,9 +69,7 @@ export function SettingsScreen() {
         />
       </Card>
       <Card>
-        <Text testID="default-rest" className="font-display text-heading text-text">
-          {`Default rest ${restText(rest)}`}
-        </Text>
+        <SectionHeader testID="default-rest" title={`Default rest ${restText(rest)}`} />
         <Text className="font-body text-caption text-text-muted">
           Rest after a set of an Exercise without a Set Prescription. 0:00 starts no Rest Timer.
         </Text>

@@ -3,6 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { activeTargets, isTrainingExperience, TRAINING_EXPERIENCES, trendWeightRate, type ActiveTargets } from "./goal-profile-targets";
 import { GOAL_PROFILES, type GoalProfile } from "./program";
+import { trendWeight, weeklyTrendChangeKg } from "./trend-weight";
+import { displayToKg } from "./units";
 
 /** The approved document is the source of truth: its tables are read here, not copied. */
 const approved = readFileSync(path.join(__dirname, "..", "..", "docs", "research", "goal-profile-targets.md"), "utf8");
@@ -145,8 +147,78 @@ describe("trendWeightRate", () => {
     expect(trendWeightRate(changeKg, 80, maintenance)).toEqual({ percent, standing });
   });
 
-  it("judges the rate to the two decimals it is shown with, so the verdict never contradicts the figure", () => {
-    // -0.7504% reads -0.75%, the range's own end.
-    expect(trendWeightRate(-0.60032, 80, fatLoss)).toEqual({ percent: -0.75, standing: "within" });
+  // The verdict is on the rate itself, never on the figure rounded to be read.
+  it.each([
+    [-0.60032, 80, "Fat Loss", -0.7504, "below"],
+    [-0.39968, 80, "Fat Loss", -0.4996, "above"],
+    [0.2, 80.2, "General Fitness", 0.249, "within"],
+    [-0.2, 79.8, "General Fitness", -0.251, "below"],
+    [0.2, 80, "General Fitness", 0.25, "above"],
+    [-0.0008, 80, "Strength", -0.001, "below"],
+    [0.0008, 80, "Strength", 0.001, "within"],
+    [0.400008, 80, "Strength", 0.50001, "above"],
+  ] as const)(
+    "judges %s kg a week at %s kg for %s on the rate itself, and reads it as %s percent, %s",
+    (changeKg, trendKg, goal, percent, standing) => {
+      const range = activeTargets(goal, "beginner").trendWeightChangePercentPerWeek;
+      expect(trendWeightRate(changeKg, trendKg, range)).toEqual({ percent, standing });
+    },
+  );
+});
+
+/** Every end of every approved band of weekly change, with the ends of its band and whether they are outside it. */
+const bandEnds = GOAL_PROFILES.flatMap((goal) =>
+  TRAINING_EXPERIENCES.flatMap((experience, column) => {
+    const band = approvedTarget(goal, "trendWeightChangePercentPerWeek", column);
+    return ([band.min, band.max] as const).map((end) => [goal, experience, end, band] as const);
+  }),
+);
+
+describe("the boundaries of every approved band of weekly change", () => {
+  it("are both ends of all 15 bands", () => {
+    expect(bandEnds).toHaveLength(5 * 3 * 2);
   });
+
+  it.each(bandEnds)("%s, %s: the end %s is told apart from the rates just beside it", (goal, experience, end, band) => {
+    const range = activeTargets(goal, experience).trendWeightChangePercentPerWeek;
+    const expected = (percent: number) => {
+      if (band.exclusive ? percent <= band.min : percent < band.min) return "below";
+      return (band.exclusive ? percent >= band.max : percent > band.max) ? "above" : "within";
+    };
+    for (const offset of [-0.004, -0.002, -0.000_01, 0, 0.000_01, 0.002, 0.004]) {
+      const percent = end + offset;
+      // Several body weights, as each rounds differently on the way from kg to %.
+      for (const trendKg of [51.3, 63.7, 80, 80.2, 123.45]) {
+        const rate = trendWeightRate((percent / 100) * trendKg, trendKg, range);
+        const probed = `${percent}% of ${trendKg} kg`;
+        expect([probed, rate.standing]).toEqual([probed, expected(percent)]);
+        // The figure shown reads as an end only for a rate on that end, and else on the rate's own side of it.
+        const sidesOf = (value: number, boundary: number) => (boundary === end ? Math.sign(offset) : Math.sign(value - boundary));
+        expect([probed, Math.sign(rate.percent - band.min), Math.sign(rate.percent - band.max)]).toEqual([
+          probed,
+          sidesOf(percent, band.min),
+          sidesOf(percent, band.max),
+        ]);
+      }
+    }
+  });
+
+  // From the Weigh-ins themselves, where kg arithmetic leaves noise on a rate that is exactly on an end.
+  it.each([
+    ["kg", 79.8, 80, 0.25, "above"],
+    ["kg", 80.2, 80, -0.25, "below"],
+    ["lb", 399, 400, 0.25, "above"],
+    ["lb", 401, 400, -0.25, "below"],
+    ["kg", 80, 80.2, 0.249, "within"],
+  ] as const)(
+    "Weigh-ins in %s of %s then %s a week later change by %s percent, %s a maintenance band",
+    (unit, first, then, percent, standing) => {
+      const points = trendWeight(
+        [first, then].map((weight, i) => ({ weightKg: displayToKg(weight, unit), recordedAt: new Date(2026, 2, 1 + 7 * i, 8).getTime() })),
+      );
+      // Each Weigh-in alone in its 7 days, so each is its own Trend Weight.
+      const range = activeTargets("General Fitness", "advanced").trendWeightChangePercentPerWeek;
+      expect(trendWeightRate(weeklyTrendChangeKg(points)!, points.at(-1)!.trendKg, range)).toEqual({ percent, standing });
+    },
+  );
 });

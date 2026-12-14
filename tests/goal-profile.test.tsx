@@ -8,6 +8,7 @@ import SettingsRoute from "../app/settings";
 import WorkoutTemplateRoute from "../app/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { GoalProfileGate } from "../src/components/GoalProfileGate";
+import { restText } from "../src/components/SetPrescriptionForm";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { activeTargets } from "../src/domain/goal-profile-targets";
@@ -31,7 +32,7 @@ const press = (role: "radio" | "button", name: string) => fireEvent.press(screen
 describe("Goal Profile and Training Experience onboarding", () => {
   it("asks for one of the five Goal Profiles, none chosen for the user", async () => {
     await render(gate(openTestDatabase()));
-    expect(screen.getByText("What is your Goal Profile?")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "What is your Goal Profile?" })).toBeTruthy();
     const radios = screen.getAllByRole("radio", { checked: false });
     expect(radios).toHaveLength(GOALS.length);
     for (const [i, goal] of GOALS.entries()) expect(radios[i]).toHaveAccessibleName(goal);
@@ -47,7 +48,7 @@ describe("Goal Profile and Training Experience onboarding", () => {
     await press("button", "Continue");
     expect(createAppDataApi(db).getGoalProfile()).toBe("Fat Loss");
 
-    expect(screen.getByText("What is your Training Experience?")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "What is your Training Experience?" })).toBeTruthy();
     expect(screen.getByText("Under about 1 year of consistent training")).toBeTruthy();
     expect(screen.getByText("About 1 to 3 years")).toBeTruthy();
     expect(screen.getByText("More than about 3 years")).toBeTruthy();
@@ -137,6 +138,16 @@ describe("settings", () => {
     expect(chosen("Beginner")).toBeTruthy();
     expect(screen.getAllByRole("radio", { checked: true })).toHaveLength(3);
     expect(textProblems()).toEqual([]);
+  });
+
+  it("heads each of its sections, the default rest also after a change of it", async () => {
+    const { api } = setup();
+    await openApp(api, "/settings");
+    for (const name of ["Units", "Goal Profile", "Training Experience", /^Default rest \d+:\d\d$/]) {
+      expect(screen.getByRole("header", { name })).toBeTruthy();
+    }
+    await tap("button", "Add 15 seconds to the default rest");
+    expect(screen.getByRole("header", { name: `Default rest ${restText(api.getDefaultRestSeconds())}` })).toBeTruthy();
   });
 
   it("changes each of them at once, and the choice is still there on return", async () => {

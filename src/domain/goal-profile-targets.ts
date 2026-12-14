@@ -242,18 +242,29 @@ export function activeTargets(goalProfile: GoalProfile, trainingExperience: Trai
   };
 }
 
+/** The decimals of a rate that mean something; past them is the noise of floating-point arithmetic on the kg. */
+const RATE_DECIMALS = 6;
+
+const toDecimals = (value: number, decimals: number) =>
+  // `|| 0` so that a fall too small to show does not read "-0".
+  Math.round(value * 10 ** decimals) / 10 ** decimals || 0;
+
 /**
- * A weekly change of Trend Weight as % of body weight (the latest Trend Weight), and where it stands in the range. Both
- * the figure and the verdict are to two decimal places, so that the one shown never contradicts the other.
+ * A weekly change of Trend Weight as % of body weight (the latest Trend Weight), and where it stands in the range.
+ *
+ * `percent` is the figure to show: two decimal places, or as many more as it takes for it to read below, on or above
+ * each end of the range as the rate itself is, so that a rate beside an end is never shown as the end.
  */
 export function trendWeightRate(
   weeklyChangeKg: number,
   trendKg: number,
   { min, max, exclusive }: ActiveTargets["trendWeightChangePercentPerWeek"],
 ): { percent: number; standing: "below" | "within" | "above" } {
-  // `|| 0` so that a fall too small to show does not read "-0".
-  const percent = Math.round((weeklyChangeKg / trendKg) * 10_000) / 100 || 0;
-  const below = exclusive ? percent <= min : percent < min;
-  const above = exclusive ? percent >= max : percent > max;
-  return { percent, standing: below ? "below" : above ? "above" : "within" };
+  const rate = toDecimals((weeklyChangeKg / trendKg) * 100, RATE_DECIMALS);
+  const below = exclusive ? rate <= min : rate < min;
+  const above = exclusive ? rate >= max : rate > max;
+  const sidesOfEnds = (value: number) => `${Math.sign(value - min)} ${Math.sign(value - max)}`;
+  let decimals = 2;
+  while (sidesOfEnds(toDecimals(rate, decimals)) !== sidesOfEnds(rate)) decimals += 1;
+  return { percent: toDecimals(rate, decimals), standing: below ? "below" : above ? "above" : "within" };
 }

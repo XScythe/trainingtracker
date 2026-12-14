@@ -7,6 +7,7 @@ import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
 import { ReportableView } from "./ReportableView";
 import { Button } from "./ui/Button";
 import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
 
 /** One onboarding step: a question, its choices, and Continue; without `onContinue` nothing is chosen yet. */
 function Step({
@@ -22,7 +23,7 @@ function Step({
 }) {
   return (
     <Screen footer={<Button variant="primary" label="Continue" disabled={onContinue === null} onPress={() => onContinue?.()} />}>
-      <Text className="text-center font-display text-title text-text">{question}</Text>
+      <SectionHeader variant="title" align="center" title={question} />
       <Text className="text-center font-body text-body text-text-muted">{explanation}</Text>
       {children}
     </Screen>

@@ -348,7 +348,8 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
       "/body-weight",
     );
     expect(screen.getByTestId("weekly-change")).toHaveTextContent("+0.4 kg per week", { exact: true });
-    expect(screen.getByTestId("weekly-rate")).toHaveTextContent("+0.5% of body weight per week: within the target range", {
+    // 0.4975%, just inside the upper end, so not read as the end itself.
+    expect(screen.getByTestId("weekly-rate")).toHaveTextContent("+0.498% of body weight per week: within the target range", {
       exact: true,
     });
     expect(screen.getByText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
@@ -389,6 +390,26 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
     });
     expect(screen.getByText("General Fitness target: between -0.25% and +0.25% per week")).toBeTruthy();
     expect(screen.getByText("Source: Iraki 2019, Jensen 2014 (editorial)")).toBeTruthy();
+  });
+
+  it.each([
+    [80, 80.2, "General Fitness", "+0.249% of body weight per week: within the target range"],
+    [80, 79.8, "General Fitness", "-0.251% of body weight per week: below the target range"],
+    [79.8, 80, "General Fitness", "+0.25% of body weight per week: above the target range"],
+    [80, 80.201, "Strength", "+0.251% of body weight per week: above the target range"],
+    [80, 79.999, "Strength", "-0.001% of body weight per week: below the target range"],
+  ] as const)("tells a rate beside an end from the end itself: %s kg then %s kg for %s", async (first, then, goal, text) => {
+    await openAt(
+      withWeighIns(
+        [
+          [1, first],
+          [8, then],
+        ],
+        goal,
+      ),
+      "/body-weight",
+    );
+    expect(screen.getByTestId("weekly-rate")).toHaveTextContent(text, { exact: true });
   });
 
   it("shows the range, with nothing to judge, before there is a weekly change or any Weigh-in", async () => {

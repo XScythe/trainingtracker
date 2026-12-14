@@ -187,6 +187,16 @@ describe("Chip", () => {
 });
 
 describe("SectionHeader", () => {
+  it("is a heading also when centered, as the title of an onboarding step is", async () => {
+    await render(<SectionHeader variant="title" align="center" title="What is your Goal Profile?" />);
+    expect(screen.getByRole("header", { name: "What is your Goal Profile?" }).props.className).toMatch(/\btext-center\b/);
+  });
+
+  it("is not centered unless asked to be", async () => {
+    await render(<SectionHeader title="Units" />);
+    expect(screen.getByRole("header", { name: "Units" }).props.className).not.toMatch(/\btext-center\b/);
+  });
+
   it("is a heading with an optional action", async () => {
     const onPress = jest.fn();
     await render(<SectionHeader title="Workout Templates" action={<Button label="Add" onPress={onPress} />} />);
