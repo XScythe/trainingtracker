@@ -10,6 +10,7 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
 import { SwitchRow } from "./ui/SwitchRow";
 import { TextField } from "./ui/TextField";
 
@@ -73,17 +74,24 @@ function Chips({
 
 const toggled = (list: string[], option: string) => (list.includes(option) ? list.filter((m) => m !== option) : [...list, option]);
 
-/** Edits an Exercise's metadata; `withPhoto` adds the optional photo of a Custom Exercise. */
+/**
+ * Edits an Exercise's metadata as a whole screen, submitting from its footer; `withPhoto` adds the optional photo of a
+ * Custom Exercise. Where no navigation header titles it or leads back, as in a sheet, pass `title` and `onCancel`.
+ */
 export function ExerciseEditor({
   initial,
   withPhoto,
   submitLabel,
   onSubmit,
+  title,
+  onCancel,
 }: {
   initial: CustomExerciseInput;
   withPhoto: boolean;
   submitLabel: string;
   onSubmit: (input: CustomExerciseInput) => void;
+  title?: string;
+  onCancel?: () => void;
 }) {
   const api = useAppData();
   const options = useMemo(() => api.getExerciseFilterOptions(), [api]);
@@ -111,9 +119,11 @@ export function ExerciseEditor({
         <>
           {problem ? <Text className="font-body text-body text-danger">{problem}</Text> : null}
           <Button variant="primary" label={submitLabel} onPress={submit} />
+          {onCancel && <Button label="Cancel" onPress={onCancel} />}
         </>
       }
     >
+      {title && <SectionHeader variant="title" title={title} />}
       <TextField label="Name" value={input.name} onChangeText={(name) => set({ name })} />
       <Chips
         label="Movement pattern"

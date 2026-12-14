@@ -3,6 +3,7 @@ import { isWeightUnit, type WeightUnit } from "../domain/units";
 import { filterExercises, libraryFilterOptions, type LibraryExercise, type LibraryFilter } from "../domain/exercise-library";
 import bundledExercises from "../../assets/free-exercise-db/exercises.json";
 import { alternativesFor, type Alternatives } from "../domain/alternatives";
+import { suggestExercises, type ExerciseSuggestion } from "../domain/exercise-suggestions";
 import type { GymProfile, GymProfileSettings } from "../domain/gym-profile";
 import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment, LoadType } from "../domain/exercise-enrichment";
@@ -123,6 +124,8 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   getExerciseImages(id: string): ExerciseImage[];
   /** Same Pattern and Same Muscles Alternatives supported by the active Gym Profile (all when none is active), never Excluded Exercises. */
   getAlternatives(id: string): Alternatives<Exercise>;
+  /** For each of an Import Source's exercise names, the Exercises it may mean, most likely first, never Excluded Exercises. */
+  suggestExercisesFor(names: readonly string[]): Map<string, ExerciseSuggestion<Exercise>[]>;
   excludeExercise(id: string): void;
   restoreExercise(id: string): void;
   createCustomExercise(input: CustomExerciseInput): Exercise;
@@ -740,6 +743,7 @@ export function createAppDataApi(
         },
       );
     },
+    suggestExercisesFor: (names) => suggestExercises(names, allExercises()),
     excludeExercise(id) {
       findExercise(id);
       db.insert(schema.excludedExercises).values({ exerciseId: id }).onConflictDoNothing().run();

@@ -557,6 +557,16 @@ describe("a restore overtaken by a write", () => {
         ),
       ),
     rememberExerciseMapping: () => (api) => api.rememberExerciseMapping("lyfta", "Invented Row", "Row"),
+    // The Session waiting for its name's mapping is imported once the mapping is there.
+    resumeLyftaImport: (before) => {
+      const waiting = before.importLyftaExport(
+        lyftaWorkbook(
+          lyftaSession("Waiting Row", serialIn2024(6, 2, 9), lyftaDuration(0, 30, 0), [{ Exercise: "Invented Row", Weight: 40, Reps: 8 }]),
+        ),
+      );
+      before.rememberExerciseMapping("lyfta", "Invented Row", "Row");
+      return (api) => api.resumeLyftaImport(waiting);
+    },
     // A second restore that finishes while the first still waits.
     restoreBackup: (before) => {
       const second = before.createBackup(phone().photos);
@@ -566,7 +576,7 @@ describe("a restore overtaken by a write", () => {
 
   // A new method fails here until it is named above, or its name says it only reads.
   it("names every method of the app data API that writes", () => {
-    const writing = Object.keys(open()).filter((name) => !/^(get|list|can)[A-Z]/.test(name) && name !== "createBackup");
+    const writing = Object.keys(open()).filter((name) => !/^(get|list|can|suggest)[A-Z]/.test(name) && name !== "createBackup");
     expect(Object.keys(writes).sort()).toEqual(writing.sort());
   });
 
