@@ -29,6 +29,7 @@ function runs<T extends SupersetMember>(slots: readonly T[]): [T, ...T[]][] {
 export function slotBlocks<T extends SupersetMember>(slots: readonly T[]): SlotBlock<T>[] {
   return runs(slots).map((run) => {
     const [first] = run;
+    // Stryker disable next-line ConditionalExpression: slots run together only when they share a Superset id
     return run.length > 1 && first.supersetId !== null
       ? { kind: "superset", supersetId: first.supersetId, slots: run }
       : { kind: "slot", slot: first };
@@ -46,6 +47,7 @@ function blockOf<T extends SupersetMember>(blocks: SlotBlock<T>[], slotId: strin
 
 /** Whether the Set Prescription's rest follows this slot: after a single slot, or after the last slot of a Superset. */
 export function restAppliesAfter(slots: readonly SupersetMember[], slotId: string): boolean {
+  // Stryker disable next-line OptionalChaining: a block has at least one slot
   return blockSlots(blockOf(slotBlocks(slots), slotId).block).at(-1)?.id === slotId;
 }
 
@@ -76,6 +78,7 @@ export function supersetGroupProblem(slots: readonly SupersetMember[], slotIds: 
   if (positions.length !== selected.size) return "Every Exercise Slot of a Superset must be in the Workout Template.";
   const [first] = positions;
   const last = positions.at(-1);
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: two or more slots were found, so both exist
   if (first === undefined || last === undefined || last - first !== positions.length - 1) {
     return "A Superset's Exercise Slots must be next to each other.";
   }
@@ -117,6 +120,7 @@ export function moveWithinSuperset(slots: readonly SupersetMember[], slotId: str
   const index = block.slots.findIndex((s) => s.id === slotId);
   const slot = block.slots[index];
   const neighbour = block.slots[index + by];
+  // Stryker disable next-line ConditionalExpression: the block was found by this slot
   if (slot === undefined || neighbour === undefined) return null;
   block.slots[index] = neighbour;
   block.slots[index + by] = slot;

@@ -43,8 +43,10 @@ export function setVolumeKg(log: ReportSetLog, loadType: LoadType, bodyWeightKg:
     case "external":
       return load * log.amount;
     case "bodyweight":
+      // Stryker disable next-line ConditionalExpression: null + load is load
       return (bodyWeightKg === null ? load : bodyWeightKg + load) * log.amount;
     case "assisted":
+      // Stryker disable next-line ConditionalExpression: null - load is never above 0
       return bodyWeightKg === null ? 0 : Math.max(0, bodyWeightKg - load) * log.amount;
     case "time":
     case "distance":
@@ -131,6 +133,7 @@ const clean = (value: number) => Number(value.toPrecision(12));
 
 const verdict = (now: number, before: number, lowerIsBetter = false): Verdict => {
   if (now === before) return "same";
+  // Stryker disable next-line EqualityOperator: equal values have returned above, so >= is >
   return now > before !== lowerIsBetter ? "better" : "worse";
 };
 
@@ -157,7 +160,7 @@ const hasLoadToCompare = (loadType: LoadType, ...sessions: (readonly ReportSetLo
 function comparisonOf(now: Occurrences, current: readonly Occurrences[], previous: readonly Occurrences[]): ExerciseComparison | null {
   const performed = (rows: readonly Occurrences[]) => rows.filter((r) => r.exerciseId === now.exerciseId && hardSetCount(r.setLogs) > 0);
   const past = performed(previous);
-  if (hardSetCount(now.setLogs) === 0 || past.length === 0) return null;
+  if (hardSetCount(now.setLogs) === 0) return null;
   const sameMeasure = (r: Occurrences) => measureFor(r.loadType) === measureFor(now.loadType);
   const sameLoadType = past.find((p) => p.loadType === now.loadType);
   const onlyRowOfItsMeasure = performed(current).filter(sameMeasure).length === 1;
@@ -180,6 +183,7 @@ function comparisonOf(now: Occurrences, current: readonly Occurrences[], previou
  * `bodyWeightKg` is the body weight around the Session when known, for bodyweight and assisted volume.
  */
 export function sessionReport(session: ReportSession, previous: ReportSession | null, bodyWeightKg: number | null): SessionReport {
+  // Stryker disable next-line ArrayDeclaration: a stray entry is a row of no Exercise
   const before = previous ? occurrencesOf(previous) : [];
   const rows = occurrencesOf(session);
   const exercises = rows.map((e): ExerciseReport => ({
@@ -259,6 +263,7 @@ export function compareSessions<T extends ReportSession>(
     const now = after.get(key);
     const { exerciseId, exerciseName, loadType } = (now ?? then)!;
     // The Session Report's rules, given only this Load Type's rows.
+    // Stryker disable next-line ArrayDeclaration: with a previous row of this Load Type, the current rows are not read
     const both = then && now ? comparisonOf(now, [now], [then]) : null;
     const loadShown = hasLoadToCompare(loadType, then?.setLogs ?? [], now?.setLogs ?? []);
     const side = (o: Occurrences | undefined) =>
@@ -274,8 +279,11 @@ export function compareSessions<T extends ReportSession>(
         a && b
           ? {
               hardSets: verdict(b.hardSets, a.hardSets),
+              // Stryker disable next-line OptionalChaining: two sides always compare, and verdicts exist only for two sides
               load: both?.load?.verdict ?? null,
+              // Stryker disable next-line OptionalChaining: two sides always compare their amounts
               amount: both?.amount?.verdict ?? null,
+              // Stryker disable next-line ConditionalExpression,LogicalOperator: volume is unknown on both sides or on neither
               volumeKg: a.volumeKg === null || b.volumeKg === null ? null : verdict(b.volumeKg, a.volumeKg),
             }
           : null,

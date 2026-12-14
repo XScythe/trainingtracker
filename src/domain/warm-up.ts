@@ -64,9 +64,11 @@ export function warmUpSets(
   const kind = loadKind(exercise);
   if (kind === null) return [];
   // supportsExercise has settled that the Gym Profile has a bar the Exercise accepts, the EZ bar included: its plates make the loads.
+  // Stryker disable next-line ConditionalExpression: ticking the bar changes no dumbbell or stack loads
   const loads = achievableLoadsOf(kind === "barbell" ? { ...profile, equipment: [...profile.equipment, "barbell"] } : profile, kind);
   if (loads.length === 0) return [];
   const workingKg = normal(working.kg);
+  // Stryker disable next-line ArrayDeclaration: an entry without a load is never a step
   const steps: WarmUpSet[] = kind === "barbell" ? [{ loadKg: normal(profile.barbellKg), reps: EMPTY_BAR_REPS }] : [];
   for (const { fraction, reps } of RAMP) steps.push({ loadKg: nearest(loads, workingKg * fraction), reps });
   const ramp: WarmUpSet[] = [];

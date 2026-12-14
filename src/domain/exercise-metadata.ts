@@ -64,6 +64,7 @@ export function requiredEquipmentOf(e: EnrichedEquipment): string[] {
       const tags = EQUIPMENT_CATEGORY_TAGS[c as EquipmentCategory];
       if (!tags) return [];
       const own = e.equipment && tags.includes(e.equipment) ? e.equipment : tags[0];
+      // Stryker disable next-line ArrayDeclaration,ConditionalExpression: every category has a tag, so own is never undefined
       return c === "barbell" && e.barTags ? e.barTags : own === undefined ? [] : [own];
     }),
   );
@@ -102,7 +103,9 @@ export function categoriesOfRequirement(required: readonly string[]): EquipmentC
 export function withListedEquipment<T extends ExerciseMetadata>(m: T, tag: string | null): T {
   if (tag === m.equipment) return m;
   const required = new Set(m.requiredEquipment);
+  // Stryker disable next-line ConditionalExpression: the set never has null, so a null tag enters the branch either way
   if (tag === null || !required.has(tag)) {
+    // Stryker disable next-line ConditionalExpression: deleting null from the set does nothing
     if (m.equipment !== null) required.delete(m.equipment);
     if (tag !== null && tag !== BODY_ONLY) required.add(tag);
   }

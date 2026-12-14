@@ -13,6 +13,7 @@ export type HelperTarget = { kind: "none" } | { kind: "invalid" } | { kind: "loa
  */
 export function helperTarget(typed: string, unit: WeightUnit, prescriptionKg: number | null): HelperTarget {
   if (typed.trim() === "") {
+    // Stryker disable next-line ConditionalExpression: null is not finite, so the next test says the same
     if (prescriptionKg === null || !Number.isFinite(prescriptionKg) || prescriptionKg < 0) return { kind: "none" };
     return { kind: "load", kg: prescriptionKg, shown: shownWeight(prescriptionKg, unit) };
   }

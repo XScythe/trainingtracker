@@ -72,6 +72,7 @@ export function setPrescriptionProblems(p: SetPrescription): string[] {
   if (p.min > p.max) problems.push(`min ${p.measure} must not exceed max ${p.measure}`);
   if (p.rir !== null && !(isWhole(p.rir, 0) && p.rir <= 5)) problems.push("RIR must be a whole number from 0 to 5");
   if (!isWhole(p.restSeconds, 0)) problems.push("rest must be whole seconds from 0");
+  // Stryker disable next-line ConditionalExpression: null >= 0 is true
   if (p.loadKg !== null && !(p.loadKg >= 0)) problems.push("load must be 0 or more");
   return problems;
 }

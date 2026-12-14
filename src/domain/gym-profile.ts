@@ -114,6 +114,7 @@ function sortedUnique(values: number[]): number[] {
 /** Maxima are entered to two decimals in kg or lb, so a load may round back to the entered maximum in either unit. */
 function matchesMaxAtDisplayPrecision(load: number, max: number): boolean {
   const atTwoDecimals = (kg: number, unit: WeightUnit) => kgToDisplay(kg, unit).toFixed(2);
+  // Stryker disable next-line StringLiteral: every unit but "kg" converts to lb
   return atTwoDecimals(load, "kg") === atTwoDecimals(max, "kg") || atTwoDecimals(load, "lb") === atTwoDecimals(max, "lb");
 }
 
@@ -133,6 +134,7 @@ function barbellLoads(bar: number, plates: PlatePair[]): number[] {
       for (let n = 0; n <= pairs; n++) {
         const total = base + n * weightKg;
         const key = Math.round(total / SAME_LOAD_KG);
+        // Stryker disable next-line ConditionalExpression: totals under one key differ by float noise, which sortedUnique rounds away
         if (!next.has(key)) next.set(key, total);
       }
     }

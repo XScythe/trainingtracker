@@ -25,11 +25,14 @@ const BAR_TAGS = EQUIPMENT_CATEGORY_TAGS.barbell!;
 
 const required = (e: AlternativeCandidate): readonly string[] => e.requiredEquipment ?? requiredEquipmentOf(e);
 
+// Stryker disable MethodExpression,ConditionalExpression,StringLiteral: keys are only compared and searched for barbell and other,
+// so what stands for bodyweight does not matter
 /** The Equipment categories an Exercise needs; bodyweight needs nothing. */
 const equipmentKey = (e: AlternativeCandidate) =>
   categoriesOfRequirement(required(e))
     .filter((c) => c !== "bodyweight")
     .join("+") || "body only";
+// Stryker restore all
 
 const overlap = (a: readonly string[], b: readonly string[]) => a.filter((m) => b.includes(m)).length;
 
