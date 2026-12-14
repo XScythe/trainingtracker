@@ -308,9 +308,9 @@ describe("warmUpSets, the ramp's edges", () => {
     expect(ramped(profile, barbell, 32)).toEqual([set(16, 10)]);
   });
 
-  it("takes a step a millionth of a kg under the working load as the working load", () => {
-    // The only load above the bar is 30.019999, where 85% of 30.02 rounds to.
-    expect(ramped(barAndPair(20, 5.0099995), barbell, 30.02)).toEqual([set(20, 10)]);
+  it("has no ramp to a typed load a millionth of a kg above the bar, which is the bar", () => {
+    const working = { kg: 20.000001, shown: 20.000001 };
+    expect(warmUpSets(commercial, barbell, working, "kg")).toEqual([]);
   });
 
   it("has no ramp for a dumbbell Exercise while the Gym Profile's dumbbells stop at nothing", () => {

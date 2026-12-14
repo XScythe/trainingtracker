@@ -438,6 +438,33 @@ describe("plateCalculator, which stack it shows", () => {
     ).toBe("20 15 5");
   });
 
+  it("prefers 20 + 10 to 15 + 15, though both are two plates", () => {
+    expect(
+      perSide(
+        [
+          [25, 2],
+          [20, 2],
+          [15, 2],
+          [10, 2],
+        ],
+        80,
+      ),
+    ).toBe("20 10");
+  });
+
+  it("ignores a plate entry with a negative weight or a negative number of pairs", () => {
+    const junk: [number, number][] = [
+      [10, 1],
+      [5, -1],
+      [-5, 1],
+    ];
+    expect(perSide(junk, 40)).toBe("10");
+    expect(plateCalculator({ barbellKg: 20, plates: junk.map(([weightKg, pairs]) => ({ weightKg, pairs })) }, 10)).toMatchObject({
+      below: null,
+      above: { totalKg: 20 },
+    });
+  });
+
   it("shows the heaviest plate first whatever order the plates are listed in", () => {
     expect(
       perSide(
@@ -463,6 +490,20 @@ describe("plateCalculator, which stack it shows", () => {
         20 + 2 * 2.3010000005,
       ),
     ).toBe("2.3010000005");
+  });
+
+  it("keeps the fewer plates when the pair adding up to the same load comes out a hair heavier", () => {
+    // 0.1 + 0.1003000005 adds up a hair over 0.2003000005, the single plate of that weight.
+    expect(
+      perSide(
+        [
+          [0.2003000005, 1],
+          [0.1, 1],
+          [0.1003000005, 1],
+        ],
+        20 + 2 * 0.2003000005,
+      ),
+    ).toBe("0.2003000005");
   });
 
   it("follows a change of plates on the same bar", () => {
