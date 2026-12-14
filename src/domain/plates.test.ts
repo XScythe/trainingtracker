@@ -402,3 +402,138 @@ describe("platesApply", () => {
     expect(loaded.filter((r) => platesApply({ equipment: profiles.straight }, r)).length).toBeGreaterThan(150);
   });
 });
+
+describe("plateCalculator, which stack it shows", () => {
+  /** The plates per side for `targetKg` on a 20 kg bar with one listed set of plates, e.g. "10 10". */
+  const perSide = (plates: [weightKg: number, pairs: number][], targetKg: number) => {
+    const profile = { barbellKg: 20, plates: plates.map(([weightKg, pairs]) => ({ weightKg, pairs })) };
+    const result = plateCalculator(profile, targetKg);
+    return result.kind === "exact" ? result.load.perSide.flatMap((p) => Array<number>(p.count).fill(p.weightKg)).join(" ") : result.kind;
+  };
+
+  it("puts fewer plates before heavier ones", () => {
+    // 20 kg a side is 15 + 2.5 + 2.5 or 10 + 10.
+    expect(
+      perSide(
+        [
+          [15, 1],
+          [10, 2],
+          [2.5, 2],
+        ],
+        60,
+      ),
+    ).toBe("10 10");
+  });
+
+  it("with as many plates, prefers the heavier at the first size where the stacks differ", () => {
+    // 40 kg a side is 20 + 15 + 5 or 20 + 10 + 10: both start with the 20.
+    expect(
+      perSide(
+        [
+          [20, 1],
+          [15, 1],
+          [10, 2],
+          [5, 1],
+        ],
+        100,
+      ),
+    ).toBe("20 15 5");
+  });
+
+  it("prefers 20 + 10 to 15 + 15, though both are two plates", () => {
+    expect(
+      perSide(
+        [
+          [25, 2],
+          [20, 2],
+          [15, 2],
+          [10, 2],
+        ],
+        80,
+      ),
+    ).toBe("20 10");
+  });
+
+  it("ignores a plate entry with a negative weight or a negative number of pairs", () => {
+    const junk: [number, number][] = [
+      [10, 1],
+      [5, -1],
+      [-5, 1],
+    ];
+    expect(perSide(junk, 40)).toBe("10");
+    expect(plateCalculator({ barbellKg: 20, plates: junk.map(([weightKg, pairs]) => ({ weightKg, pairs })) }, 10)).toMatchObject({
+      below: null,
+      above: { totalKg: 20 },
+    });
+  });
+
+  it("shows the heaviest plate first whatever order the plates are listed in", () => {
+    expect(
+      perSide(
+        [
+          [2.5, 1],
+          [5, 1],
+          [20, 1],
+        ],
+        75,
+      ),
+    ).toBe("20 5 2.5");
+  });
+
+  it("takes stacks that differ only by floating-point noise for one load, with the fewer plates", () => {
+    // 2.3 + 0.0010000005 adds up a hair under 2.3010000005, the single plate of that weight.
+    expect(
+      perSide(
+        [
+          [2.3010000005, 1],
+          [2.3, 1],
+          [0.0010000005, 1],
+        ],
+        20 + 2 * 2.3010000005,
+      ),
+    ).toBe("2.3010000005");
+  });
+
+  it("keeps the fewer plates when the pair adding up to the same load comes out a hair heavier", () => {
+    // 0.1 + 0.1003000005 adds up a hair over 0.2003000005, the single plate of that weight.
+    expect(
+      perSide(
+        [
+          [0.2003000005, 1],
+          [0.1, 1],
+          [0.1003000005, 1],
+        ],
+        20 + 2 * 0.2003000005,
+      ),
+    ).toBe("0.2003000005");
+  });
+
+  it("follows a change of plates on the same bar", () => {
+    expect(perSide([[10, 1]], 40)).toBe("10");
+    expect(perSide([[5, 2]], 40)).toBe("5 5");
+  });
+});
+
+describe("plateCalculator, loads that read alike or nearly so", () => {
+  const plates = (barbellKg: number, ...perSideKg: number[]) => ({
+    barbellKg,
+    plates: perSideKg.map((weightKg) => ({ weightKg, pairs: 1 })),
+  });
+
+  it("picks the load nearest the typed value among those that read the same", () => {
+    // 19.96, 20.02, 20.04 and 20.1 kg: the first three all read 20 kg.
+    expect(plateCalculator(plates(19.96, 0.03, 0.04), 20, "kg")).toMatchObject({ kind: "exact", load: { totalKg: 20.02 } });
+  });
+
+  it("picks the lighter of two that read as typed and are equally near", () => {
+    // A 64th of a kg either side of 20, both exact binary fractions.
+    expect(plateCalculator(plates(19.984375, 0.015625), 20, "kg")).toMatchObject({ kind: "exact", load: { totalKg: 19.984375 } });
+  });
+
+  it("offers as neighbours of a load typed finer than it is shown only loads that read on their side of it", () => {
+    // 20.06 kg is below 20.08 but reads 20.1, above it.
+    expect(plateCalculator(plates(20, 0.03, 5), 20.08, "kg")).toMatchObject({ below: { totalKg: 20 }, above: { totalKg: 30 } });
+    // 20.04 kg is above 20.02 but reads 20, below it.
+    expect(plateCalculator(plates(20, 0.02, 5), 20.02, "kg")).toMatchObject({ below: { totalKg: 20 }, above: { totalKg: 30 } });
+  });
+});

@@ -64,6 +64,7 @@ function better(a: Stack, b: Stack): boolean {
     const other = b.counts[i] ?? 0;
     if (mine !== other) return mine > other;
   }
+  // Stryker disable next-line BooleanLiteral: not reached, as two stacks always differ in a count
   return false;
 }
 
@@ -113,7 +114,11 @@ function enumerateLoads({ barbellKg, plates }: Pick<GymProfileSettings, "barbell
     totalKg: barbellKg + 2 * stack.perSideKg,
     perSide: stack.counts.flatMap((count, i) => {
       const size = sizes[i];
-      return count > 0 && size !== undefined ? [{ weightKg: size.weightKg, count }] : [];
+      return count > 0 &&
+        // Stryker disable next-line ConditionalExpression: every count has its size
+        size !== undefined
+        ? [{ weightKg: size.weightKg, count }]
+        : [];
     }),
   }));
 }

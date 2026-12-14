@@ -29,7 +29,9 @@ function runs<T extends SupersetMember>(slots: readonly T[]): [T, ...T[]][] {
 export function slotBlocks<T extends SupersetMember>(slots: readonly T[]): SlotBlock<T>[] {
   return runs(slots).map((run) => {
     const [first] = run;
-    return run.length > 1 && first.supersetId !== null
+    return run.length > 1 &&
+      // Stryker disable next-line ConditionalExpression: slots run together only when they share a Superset id
+      first.supersetId !== null
       ? { kind: "superset", supersetId: first.supersetId, slots: run }
       : { kind: "slot", slot: first };
   });
@@ -46,6 +48,7 @@ function blockOf<T extends SupersetMember>(blocks: SlotBlock<T>[], slotId: strin
 
 /** Whether the Set Prescription's rest follows this slot: after a single slot, or after the last slot of a Superset. */
 export function restAppliesAfter(slots: readonly SupersetMember[], slotId: string): boolean {
+  // Stryker disable next-line OptionalChaining: a block has at least one slot
   return blockSlots(blockOf(slotBlocks(slots), slotId).block).at(-1)?.id === slotId;
 }
 
@@ -76,7 +79,12 @@ export function supersetGroupProblem(slots: readonly SupersetMember[], slotIds: 
   if (positions.length !== selected.size) return "Every Exercise Slot of a Superset must be in the Workout Template.";
   const [first] = positions;
   const last = positions.at(-1);
-  if (first === undefined || last === undefined || last - first !== positions.length - 1) {
+  if (
+    first === undefined ||
+    // Stryker disable next-line ConditionalExpression: two or more slots were found, so a last one exists
+    last === undefined ||
+    last - first !== positions.length - 1
+  ) {
     return "A Superset's Exercise Slots must be next to each other.";
   }
   return null;

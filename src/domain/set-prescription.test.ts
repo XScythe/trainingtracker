@@ -197,3 +197,15 @@ describe("a Set Prescription following its Exercise's Load Type", () => {
     expect(followLoadType(edited("external"), "external", "distance", "Muscular Endurance", "beginner")).toMatchObject({ min: 1, max: 2 });
   });
 });
+
+describe("the edges of a Set Prescription", () => {
+  const km: SetPrescription = { sets: 1, measure: "km", min: 1, max: 2, rir: null, restSeconds: 0, loadKg: null };
+
+  it.each([0, Number.NaN])("rejects a km range whose top is %s", (max) => {
+    expect(setPrescriptionProblems({ ...km, max })).toContain("km must be above 0");
+  });
+
+  it("allows a load of 0", () => {
+    expect(setPrescriptionProblems({ ...km, loadKg: 0 })).toEqual([]);
+  });
+});
