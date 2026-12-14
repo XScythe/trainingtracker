@@ -91,6 +91,11 @@ describe("achievableLoads, plates and steps as a user may enter them", () => {
     expect(loads).toMatchObject({ dumbbell: [], machine: [] });
   });
 
+  it("offers nothing up to a maximum of 0, however fine the step", () => {
+    const loads = achievableLoads({ ...base, dumbbellIncrementKg: 0.001, dumbbellMaxKg: 0 });
+    expect(loads.dumbbell).toEqual([]);
+  });
+
   it("keeps the last step when it reads as the maximum in kg only", () => {
     // Eight steps of 5 lb are 18.1437 kg: "18.14" kg, but 40.00 lb against the 39.99 lb of 18.14 kg.
     const loads = achievableLoads({ ...base, dumbbellIncrementKg: displayToKg(5, "lb"), dumbbellMaxKg: 18.14 });

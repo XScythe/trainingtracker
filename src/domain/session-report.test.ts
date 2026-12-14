@@ -490,6 +490,23 @@ describe("comparing two Sessions side by side", () => {
     expect([loaded.earlier?.loadKg, loaded.later?.loadKg, loaded.verdicts?.load]).toEqual([0, 10, "better"]);
   });
 
+  const held = (loadKg: number | null) => exercise("plank", [set({ measure: "seconds", amount: 45, loadKg })], { loadType: "time" });
+
+  it("compares a hold's load that only the earlier Session recorded, as down to 0 kg", () => {
+    const [row] = compareSessions(monday([held(10)]), friday([held(null)]), null).rows;
+    expect([row.earlier?.loadKg, row.later?.loadKg, row.verdicts?.load]).toEqual([10, 0, "worse"]);
+  });
+
+  it("shows no load for a hold done in only one of the Sessions without one", () => {
+    for (const [before, after] of [
+      [monday([held(null)]), friday([])],
+      [monday([]), friday([held(null)])],
+    ] as const) {
+      const [row] = compareSessions(before, after, null).rows;
+      expect((row.earlier ?? row.later)?.loadKg).toBeNull();
+    }
+  });
+
   it("offers the other Sessions of the same Workout Template, and none for a freestyle Session", () => {
     const of = (id: string, workoutTemplateId: string | null) => ({ id, workoutTemplateId });
     const all = [of("a", "upper"), of("b", "lower"), of("c", "upper"), of("d", null), of("e", null)];
