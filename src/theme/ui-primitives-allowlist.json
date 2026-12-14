@@ -12,10 +12,6 @@
     "reason": "Not yet restyled: #99"
   },
   {
-    "path": "src/components/ExerciseEditor.tsx",
-    "reason": "Not yet restyled: #99"
-  },
-  {
     "path": "src/components/ExerciseLibraryScreen.tsx",
     "reason": "Not yet restyled: #99"
   },

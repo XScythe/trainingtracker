@@ -14,7 +14,7 @@ import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
 /**
- * The app's settings: units, Goal Profile, Training Experience, the default rest, the way to Backups and importing.
+ * The app's settings: units, Goal Profile, Training Experience, the default rest, the way to Backups, importing and Exercise Mappings.
  * Each setting is saved as it is changed.
  */
 export function SettingsScreen() {
@@ -95,6 +95,7 @@ export function SettingsScreen() {
           onPress={() => router.push("/backup")}
         />
         <ListRow icon="file-upload-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />
+        <ListRow icon="swap-horizontal" title="Exercise Mappings" onPress={() => router.push("/exercise-mappings")} />
       </Card>
     </Screen>
   );
