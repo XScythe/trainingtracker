@@ -56,6 +56,8 @@ appId: app.trainingtracker
 - inputText: "60"
 - tapOn: "Reps set 1 Barbell Bench Press - Medium Grip"
 - inputText: "8"
+# Typing: the keyboard is up, with the field and Finish Session above it.
+- takeScreenshot: session-keyboard
 - hideKeyboard
 # The set table mid-set: a row for each prescribed set, typed in place.
 - takeScreenshot: session-mid-set
