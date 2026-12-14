@@ -194,38 +194,8 @@ workflow(
 
 const Ticket = Schema.Struct({ number: Schema.Number, url: Schema.String, title: Schema.String });
 
-// v2: the agent pushes a branch and hands back the PR text; the workflow opens the PR as a draft itself,
-// so a factory PR never starts CI before review. v1 stays registered, untriggered, until its runs finish.
-workflow(
-  "tt-implement",
-  { version: 1, payload: Ticket },
-  Effect.fn(function* (ticket) {
-    yield* title(`Implement #${ticket.number} ${ticket.title}`);
-    yield* subject(ticket.url);
-    yield* tags(["factory", "implement"]);
-
-    yield* step("claim", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--add-assignee", "@me"]));
-
-    const spec = yield* step(
-      "load-implementer",
-      { returns: AgentSpec },
-      loadAgent("implementer", { issueUrl: ticket.url, issueNumber: ticket.number }),
-    );
-    const built = yield* agent.try("implement", {
-      ...agentOptions(spec),
-      issue: { project: PROJECT, url: ticket.url },
-      returns: Schema.Struct({ prUrl: Schema.NullOr(Schema.String), summary: Schema.String }),
-    });
-
-    if (built.outcome === "failed" || built.value.prUrl === null) {
-      yield* step("release", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--remove-assignee", "@me"]));
-      return yield* stop(built.outcome === "failed" ? `implementer failed: ${built.reason}` : "escalated to a human");
-    }
-    // The PR's own `tt-review` run starts from the pullRequests.opened trigger.
-    return { prUrl: built.value.prUrl };
-  }),
-);
-
+// The agent pushes a branch and hands back the PR text; the workflow opens the PR as a draft itself, so a factory PR
+// never starts CI before review.
 const Handoff = Schema.Struct({
   branch: Schema.NullOr(Schema.String),
   title: Schema.String,
@@ -233,26 +203,24 @@ const Handoff = Schema.Struct({
   summary: Schema.String,
 });
 
-const implementBody = (features: { limitAware: boolean; wakes?: boolean }) =>
+const implementBody = () =>
   Effect.fn(function* (ticket: typeof Ticket.Type) {
-    // v4: the implementer slot frees when this run ends, so it asks for a dispatch a minute later (once this run has
-    // ended and no longer counts as active). A spent usage limit instead wakes the factory at the reset.
+    // The implementer slot frees when this run ends, so it asks for a dispatch a minute later (once this run has ended
+    // and no longer counts as active). A spent usage limit instead wakes the factory at the reset.
     const dispatchSoon = (why: string) =>
-      features.wakes
-        ? step(
-            "dispatch-soon",
-            { returns: Schema.String },
-            Effect.gen(function* () {
-              const now = Date.now();
-              const started = yield* start(
-                wake,
-                { until: now + MINUTE, reason: `implement #${ticket.number} ${why}`, sweep: false },
-                { key: `after-implement/${ticket.number}/${now}` },
-              );
-              return started.runId;
-            }),
-          )
-        : Effect.succeed("");
+      step(
+        "dispatch-soon",
+        { returns: Schema.String },
+        Effect.gen(function* () {
+          const now = Date.now();
+          const started = yield* start(
+            wake,
+            { until: now + MINUTE, reason: `implement #${ticket.number} ${why}`, sweep: false },
+            { key: `after-implement/${ticket.number}/${now}` },
+          );
+          return started.runId;
+        }),
+      );
     yield* title(`Implement #${ticket.number} ${ticket.title}`);
     yield* subject(ticket.url);
     yield* tags(["factory", "implement"]);
@@ -271,8 +239,6 @@ const implementBody = (features: { limitAware: boolean; wakes?: boolean }) =>
 
     if (built.outcome === "failed" || built.value.branch === null) {
       yield* step("release", { returns: Schema.String }, run("gh", ["issue", "edit", ticket.url, "--remove-assignee", "@me"]));
-      if (!features.limitAware)
-        return yield* stop(built.outcome === "failed" ? `implementer failed: ${built.reason}` : "escalated to a human");
       if (built.outcome === "failed") {
         // A spent usage limit pauses the whole factory once (dispatch skips until it resets); it is not this ticket's
         // failure, so it does not grow the ticket's back-off. Only this attempt's own thread says so: another
@@ -283,7 +249,7 @@ const implementBody = (features: { limitAware: boolean; wakes?: boolean }) =>
             yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record", "--thread", attempt])),
           );
           if (typeof limit.until === "number") {
-            if (features.wakes) yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
+            yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
             return yield* stop(`usage limit until ${new Date(limit.until).toISOString()}`);
           }
         }
@@ -303,11 +269,9 @@ const implementBody = (features: { limitAware: boolean; wakes?: boolean }) =>
       Effect.gen(function* () {
         // The handed-off name must be a branch on origin: an agent that pushed under a local name, or not at all,
         // would otherwise fail inside `gh pr create` with a message about the PR, not the branch.
-        if (features.limitAware) {
-          const pushed = yield* run("git", ["ls-remote", "--heads", "origin", `refs/heads/${handoff.branch!}`]);
-          if (pushed === "")
-            return yield* Effect.fail(new Error(`branch ${handoff.branch!} is not on origin: push it with wip-branch.ts push`));
-        }
+        const pushed = yield* run("git", ["ls-remote", "--heads", "origin", `refs/heads/${handoff.branch!}`]);
+        if (pushed === "")
+          return yield* Effect.fail(new Error(`branch ${handoff.branch!} is not on origin: push it with wip-branch.ts push`));
         const existing = yield* run("gh", [
           "pr",
           "list",
@@ -343,23 +307,20 @@ const implementBody = (features: { limitAware: boolean; wakes?: boolean }) =>
     return { prUrl };
   });
 
-// v3 records a spent usage limit instead of failing the ticket (read from the failed attempt's own thread), and treats
-// `branch: null` as an escalation only when the ticket carries `ready-for-human`. The agent continues an earlier
-// attempt's pushed branch itself (`wip-branch.ts`).
-workflow("tt-implement", { version: 2, payload: Ticket }, implementBody({ limitAware: false }));
-workflow("tt-implement", { version: 3, payload: Ticket }, implementBody({ limitAware: true }));
-// v4 asks for a dispatch when it ends, and a usage limit wakes the factory at its reset (tt-wake).
-const implement = workflow("tt-implement", { version: 4, payload: Ticket }, implementBody({ limitAware: true, wakes: true }));
+// A spent usage limit is recorded instead of failing the ticket (read from the failed attempt's own thread) and wakes
+// the factory at its reset (tt-wake); `branch: null` is an escalation only when the ticket carries `ready-for-human`.
+// The agent continues an earlier attempt's pushed branch itself (`wip-branch.ts`). The run asks for a dispatch when it
+// ends. Older versions were removed once none of their runs was open; a new version keeps the previous one registered
+// until its runs finish (T3 refuses to drop a version with unfinished runs).
+const implement = workflow("tt-implement", { version: 4, payload: Ticket }, implementBody());
 
 // ---------- Dispatch: starts implement runs for ready tickets, throttled ----------
 
-const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean; limitGate?: boolean; asksForSweep?: boolean }) =>
+const dispatchBody = () =>
   Effect.fn(function* () {
-    if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* skip("factory paused");
-    if (features.limitGate) {
-      const limited = yield* step("limited", { returns: Schema.String }, readLimited);
-      if (limited !== "") return yield* skip(limited);
-    }
+    if (yield* step("paused", { returns: Schema.Boolean }, readPaused)) return yield* skip("factory paused");
+    const limited = yield* step("limited", { returns: Schema.String }, readLimited);
+    if (limited !== "") return yield* skip(limited);
     const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
     if (!config.throttle.dispatchEnabled) return yield* skip("dispatch disabled in factory.json");
 
@@ -368,18 +329,14 @@ const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean; limitGat
       { returns: Schema.Number },
       runs({ workflow: implement }).pipe(Effect.map((list) => list.filter((r) => !ENDED.includes(r.status)).length)),
     );
-    // v4: implementer threads outlive their runs when T3 resumes a turn the usage limit cut short. Stop those
-    // orphans, then count the runs plus the live implementer threads no implement run stands for (a thread a run
-    // owns is that run's slot, counted once). Without a census nothing starts: a failed listing is not "zero live".
-    let unrepresented = 0;
-    if (features.liveCap) {
-      const census = JSON.parse(yield* step("live", { returns: Schema.String }, script("live-implementers.ts")));
-      // v6: tt-reap no longer sweeps every tick, so what this census could not settle is handed to it.
-      if (features.asksForSweep && census.settled !== true) yield* step("ask-sweep", { returns: Schema.Void }, askForSweep);
-      if (typeof census.unrepresented !== "number")
-        return yield* skip(`live implementer census unavailable: ${census.error ?? "no count"}`);
-      unrepresented = census.unrepresented;
-    }
+    // Implementer threads outlive their runs when T3 resumes a turn the usage limit cut short. Stop those orphans, then
+    // count the runs plus the live implementer threads no implement run stands for (a thread a run owns is that run's
+    // slot, counted once). Without a census nothing starts: a failed listing is not "zero live".
+    const census = JSON.parse(yield* step("live", { returns: Schema.String }, script("live-implementers.ts")));
+    // What this census could not settle is handed to tt-reap's next sweep.
+    if (census.settled !== true) yield* step("ask-sweep", { returns: Schema.Void }, askForSweep);
+    if (typeof census.unrepresented !== "number") return yield* skip(`live implementer census unavailable: ${census.error ?? "no count"}`);
+    const unrepresented: number = census.unrepresented;
     const inFlight = active + unrepresented;
     const free = config.throttle.maxParallelImplementations - inFlight;
     if (free <= 0) return yield* skip(`${inFlight} implementation(s) in flight`);
@@ -407,39 +364,18 @@ const dispatchBody = (features: { pauseGate: boolean; liveCap: boolean; limitGat
     return { started: picked.map((ticket) => ticket.number) };
   });
 
-// v2 adds `concurrency: 1`, so the 10-minute tick and a post-merge start never pick tickets at the same time.
-// v3 skips while the factory is paused. v4 stops orphaned agent threads and caps live implementer threads
-// (live-implementers.ts). Older versions stay registered, untriggered, until their runs finish.
-workflow("tt-dispatch", { version: 1, payload: Tick }, dispatchBody({ pauseGate: false, liveCap: false }));
-workflow("tt-dispatch", { version: 2, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: false, liveCap: false }));
-workflow("tt-dispatch", { version: 3, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: true, liveCap: false }));
-// v5 skips while a Claude usage limit is in force (`tt/limited-until`, recorded by usage-limit.ts).
-workflow("tt-dispatch", { version: 4, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: true, liveCap: true }));
-workflow("tt-dispatch", { version: 5, payload: Tick, concurrency: 1 }, dispatchBody({ pauseGate: true, liveCap: true, limitGate: true }));
-// v6 is started by events (a merge, an implement run ending, a usage-limit reset, `pause.ts off`); its hourly tick only
-// backs them up, for a ticket a human labels `ready-for-agent` (GitHub cannot notify this host). A census that settled
-// less than everything asks tt-reap for a sweep.
-const dispatch = workflow(
-  "tt-dispatch",
-  { version: 6, payload: Tick, triggers: [every("1 hour")], concurrency: 1 },
-  dispatchBody({ pauseGate: true, liveCap: true, limitGate: true, asksForSweep: true }),
-);
+// `concurrency: 1`, so the hourly tick and an event-started run never pick tickets at the same time. Skips while the
+// factory is paused or a Claude usage limit is in force (`tt/limited-until`, recorded by usage-limit.ts). Started by
+// events (a merge, an implement run ending, a usage-limit reset, `pause.ts off`); its hourly tick only backs them up,
+// for a ticket a human labels `ready-for-agent` (GitHub cannot notify this host). A census that settled less than
+// everything asks tt-reap for a sweep.
+const dispatch = workflow("tt-dispatch", { version: 6, payload: Tick, triggers: [every("1 hour")], concurrency: 1 }, dispatchBody());
 
 // ---------- Reap: orphaned agent threads and spent usage limits, between dispatch ticks ----------
 
 // A T3 restart or a usage-limit reset resumes every interrupted thread at once; waiting for the next dispatch tick
 // left duplicates running for up to 10 minutes and drove the host to load 77 on 2026-12-06. Runs while paused too.
-workflow(
-  "tt-reap",
-  { version: 1, payload: Tick, concurrency: 1 },
-  Effect.fn(function* () {
-    const census = JSON.parse(yield* step("reap", { returns: Schema.String }, script("live-implementers.ts")));
-    const limit = JSON.parse(yield* step("usage-limit", { returns: Schema.String }, script("usage-limit.ts", ["--record"])));
-    return { reaped: (census.reaped ?? []).length, limitedUntil: limit.until ?? null };
-  }),
-);
-
-// v2 sweeps (about 17 CPU-seconds) only when it has a reason: the T3 server restarted (on that tick and the next, as
+// A sweep (about 17 CPU-seconds) runs only when it has a reason: the T3 server restarted (on that tick and the next, as
 // T3 may resume threads a little after it starts), 30 minutes passed since the last sweep, another run asked for one
 // (SWEEP_ASKED), or the last one was not settled: its census or its usage-limit scan did not say `settled: true`, so it
 // runs again at every tick until both do. Any other tick costs a clock read and ends as skipped, so it stays off the
@@ -460,7 +396,7 @@ const REAP_STATE = store.entry(
 const REAP_BACKSTOP = 30 * MINUTE;
 /** A start this far from the recorded one is a new server; clock and uptime jitter stay well under it. */
 const RESTART_TOLERANCE = 10_000;
-const reapBody = (features: { resumesLimited: boolean }) =>
+const reapBody = () =>
   Effect.fn(function* () {
     const clock = JSON.parse(
       yield* step(
@@ -496,12 +432,11 @@ const reapBody = (features: { resumesLimited: boolean }) =>
     );
     const found = typeof limit.until === "number" && limit.until > clock.now;
     if (found) yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
-    // v3: resume the runs a limit paused (and, from resume-limited.ts's own rules, those a silent stall paused). Not while the factory is paused or a limit is still in force (a weekly one
+    // Resume the runs a limit paused (and, from resume-limited.ts's own rules, those a silent stall paused). Not while the factory is paused or a limit is still in force (a weekly one
     // outlasts a 5-hour one): the resumed agent would only spend its two attempts again. In force is what this sweep's
     // scan found, saved or not, as much as what the store holds.
     let resumed: string[] = [];
     if (
-      features.resumesLimited &&
       !found &&
       !(yield* step("paused", { returns: Schema.Boolean }, readPaused)) &&
       (yield* step("limited", { returns: Schema.String }, readLimited)) === ""
@@ -526,8 +461,7 @@ const reapBody = (features: { resumesLimited: boolean }) =>
     if (reaped === 0 && resumed.length === 0) return yield* skip(`swept (${why}): ${left || "nothing to stop"}`);
     return { why, reaped, limitedUntil: limit.until ?? null, ...(left ? { left } : {}), ...(resumed.length > 0 ? { resumed } : {}) };
   });
-workflow("tt-reap", { version: 2, payload: Tick, concurrency: 1 }, reapBody({ resumesLimited: false }));
-workflow("tt-reap", { version: 3, payload: Tick, triggers: [every("2 minutes")], concurrency: 1 }, reapBody({ resumesLimited: true }));
+workflow("tt-reap", { version: 3, payload: Tick, triggers: [every("2 minutes")], concurrency: 1 }, reapBody());
 
 // ---------- Wake: one dispatch at a known time (a usage-limit reset, or just after an implement run ends) ----------
 
@@ -584,83 +518,26 @@ const wake = workflow(
 
 // Shared by the automatic trigger and the manual re-review; runs in the calling workflow's body.
 // `features` is fixed per workflow version, so older versions replay exactly the steps they journaled.
+/**
+ * What sets one review version apart from the one before it. The behaviour every registered version shares is the code
+ * itself; `git log -L` on this file has the history of each part (the body check, verify rounds, light and docs-only
+ * reviews, class inventories, accepted disputes, review pool places, rating once per set of edits, kept merge answers).
+ */
 type ReviewFeatures = {
-  bodyCheck: boolean;
-  mergeLoop: boolean;
-  /** Ask the human (merge kind "escalation") instead of stopping when review runs out of rounds or rework disputes. */
-  escalationQuestions: boolean;
-  /** Rounds after the first review only the rework since the last reviewed head. */
-  verifyRounds: boolean;
-  /** Small PRs outside protected paths get a single review round. */
-  lightReview: boolean;
-  /** PRs stay drafts (no CI) through review; the run marks them ready once review is done. */
-  draftUntilReviewed: boolean;
-  /** Runs wait at their start while the factory is paused. */
-  pauseGate: boolean;
-  /** The run turns the PR into a draft first and cancels its running PR checks, whatever the PR was opened as. */
-  draftAtStart: boolean;
-  /** v7: convert a PR a human opened as non-draft, without cancelling anything (factory PRs open as drafts). */
-  convertToDraft: boolean;
-  /** v7: a PR that conflicts with main goes to rework (merge main in, regenerate bun.lock) before CI and before merging. */
-  resolveConflicts: boolean;
   /**
-   * v8 (rereview v7): round 1, light or full, runs on the reviewer's own model and later rounds on `review.laterRounds`.
-   * Older versions keep their routing: a light round 1 on `review.lightModel`, every other round on the reviewer's model.
+   * v17 (rereview v16): `merge-main.ts` merges main into a conflicting PR and resolves what needs no judgement (the
+   * lockfile, dependency lists, import lists, lines both sides only added) before any agent is started. It pushes only
+   * when nothing is left and the full check passes; otherwise the conflict goes to `rework-light` as before.
    */
-  laterRoundsModel: boolean;
-  /**
-   * v9 (rereview v8): a docs-only PR skips the reviewer, rework and risk agents: body check, CI, then the merge question.
-   * Every merge also pulls the root checkout and redeploys the workflow file when it changed.
-   */
-  docsFastPath: boolean;
-  /**
-   * v10 (rereview v9): a plain review rework owes a class inventory comment, bound to this round of this run (a key the
-   * run mints) and to the head it pushed; `rework-inventory.ts` checks it, an incomplete one goes back once, and one that
-   * is still incomplete reaches the merge question. Every reviewer round is pinned to the head GitHub has and told what
-   * became of the inventory.
-   */
-  reworkInventory: boolean;
-  /**
-   * v12 (rereview v11): a review rework that disputes returns each disputed finding with its reason, what accepting it
-   * means and what fixing it anyway would take, and links its PR comment. The question names them and adds
-   * `accept-dispute`: the human agrees, the ruling is posted on the PR, and the next round re-reviews the rest of the
-   * rework with those findings settled, without another rework agent. A light review has no next round: it goes on to
-   * checks and the merge question. A dispute that names no finding is asked without `accept-dispute`.
-   */
-  acceptDispute: boolean;
-  /**
-   * v13 (rereview v12): no run-wide concurrency. Each agent holds one of `REVIEW_PLACES` places in the `tt-review` pool
-   * only while it works, so a run waiting on CI, the merge question or an escalation keeps no review from starting.
-   * Older versions' `concurrency` is the same pool, so their open runs and v13's share the places.
-   */
-  agentPlaces?: boolean;
-  /**
-   * v14 (rereview v13): the risk agent rates a head once. A conflict with main is resolved before the rating instead of
-   * after it (v13 rated, found main had moved, fixed the conflict and rated again), and a pass whose PR diff is the same
-   * as the last rated one (`gh pr diff` through `git patch-id --stable`) keeps that rating. A diff that cannot be read
-   * is rated again.
-   */
-  rateOnce?: boolean;
-  /**
-   * v15 (rereview v14): "the same" is decided by `pr-edits.ts` from the commits themselves. v14's patch id ignored
-   * whitespace, line endings and where an edit was, so a rework could keep a stale rating, and it covered context lines,
-   * so main editing next to the PR's change forced a new one.
-   */
-  rateByEdits?: boolean;
-  /**
-   * v16 (rereview v15): a merge answer outlives a conflict fix that keeps the PR's edits. When the human answered merge,
-   * main had moved and the conflict fix left the edits `pr-edits.ts` finds the same as the rated ones, with checks green,
-   * the run merges without asking again and says so on the PR. Changed edits, red checks or a docs-only head ask again.
-   */
-  keepMergeAnswer?: boolean;
+  mechanicalMerge?: boolean;
 };
 const REVIEW_POOL = "tt-review";
 const REVIEW_PLACES = 2;
-/** Runs a review agent holding a place in the review pool when `agentPlaces` is on; as it was otherwise. */
-const placed =
-  (features: { agentPlaces?: boolean }) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-    features.agentPlaces === true ? within(REVIEW_POOL, { limit: REVIEW_PLACES }, effect) : effect;
+/**
+ * Runs a review agent holding one of `REVIEW_PLACES` places in the `tt-review` pool only while it works, so a run waiting
+ * on CI, the merge question or an escalation keeps no review from starting.
+ */
+const placed = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => within(REVIEW_POOL, { limit: REVIEW_PLACES }, effect);
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
 const DISPUTE_CHOICES = ["accept-dispute", "rework", "skip-review", "hold"];
 /**
@@ -775,8 +652,9 @@ const BODY_FIX_ATTEMPTS = 2;
 const SYNC_AND_DEPLOY = () => script("sync.ts");
 const CHECK_FIX_ATTEMPTS = 2;
 
-// Sends a PR that conflicts with main to rework, then waits for GitHub to see it mergeable. Names steps `${tag}-…`.
-const resolveConflicts = (pr: { url: string }, tag: string, features: { agentPlaces?: boolean } = {}) =>
+// Resolves a conflict with main: `merge-main.ts` first (v17), else a rework agent. True when the head changed, so the
+// caller goes round again for fresh checks. Names steps `${tag}-…`.
+const resolveConflicts = (pr: { url: string }, tag: string, features: ReviewFeatures) =>
   Effect.gen(function* () {
     // GitHub computes mergeability lazily: ask a few times until it is no longer UNKNOWN.
     const mergeable = () =>
@@ -786,6 +664,23 @@ const resolveConflicts = (pr: { url: string }, tag: string, features: { agentPla
       ]);
     const before = yield* step(`${tag}-mergeable`, { returns: Schema.String }, mergeable());
     if (before !== "CONFLICTING") return false;
+    if (features.mechanicalMerge) {
+      // v17: no agent for a conflict that needs no judgement. Anything the script leaves goes to the agent below.
+      const merged = JSON.parse(
+        yield* step(`${tag}-merge-main`, { returns: Schema.String }, script("merge-main.ts", [String(prNumber(pr.url))])),
+      ) as { outcome: string; resolved: string[]; left: string[]; reason?: string };
+      if (merged.outcome === "pushed") {
+        yield* step(
+          `${tag}-merge-main-comment`,
+          { returns: Schema.Void },
+          pullRequests.comment(
+            { project: PROJECT, url: pr.url },
+            `<!-- factory:merge-main ${tag} -->\nMerged \`main\` without an agent (\`merge-main.ts\`); the full check passed on the merge. Resolved: ${merged.resolved.map((f) => `\`${f}\``).join(", ") || "nothing (main merged cleanly)"}.`,
+          ),
+        );
+        return true;
+      }
+    }
     const spec = yield* step(
       `${tag}-conflict-brief`,
       { returns: AgentSpec },
@@ -796,7 +691,7 @@ const resolveConflicts = (pr: { url: string }, tag: string, features: { agentPla
           "- The PR conflicts with `main`. Merge `origin/main` into the branch and resolve the conflicts, keeping both sides' intent. Never hand-merge `bun.lock`: take main's and run `bun install` to regenerate it. Run the full check, commit the merge and push.",
       }),
     );
-    const fix = yield* placed(features)(
+    const fix = yield* placed(
       agent(`${tag}-conflict-fix`, {
         ...agentOptions(spec),
         returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
@@ -827,7 +722,6 @@ const checkReworkInventory = (input: {
   findings: readonly string[];
   suffix: string;
   gaps: string[];
-  agentPlaces?: boolean;
 }) =>
   Effect.gen(function* () {
     const { pr, round, count, key, suffix } = input;
@@ -855,7 +749,7 @@ const checkReworkInventory = (input: {
           inventory: inventoryBrief(3, number, round, count, key),
         }),
       );
-      const fix = yield* placed(input)(
+      const fix = yield* placed(
         agent(`inventory-fix-${round}-1${suffix}`, {
           ...agentOptions(spec),
           returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
@@ -876,7 +770,6 @@ const checkReworkInventory = (input: {
 // keeps the names every older version journaled). A docs-only PR stops after the body check.
 const reviewRounds = (
   pr: { url: string; title: string },
-  features: ReviewFeatures,
   config: { throttle: { maxReviewRounds: number }; review: { lightModel: string; laterRounds?: { instance: string; model: string } } },
   size: ReviewSize,
   options: { suffix: string; docsOnly: boolean },
@@ -900,7 +793,7 @@ const reviewRounds = (
     for (let round = 1; ; round++) {
       // Mechanical PR body rules go straight to rework, so no reviewer round is spent on them.
       // The check runs once more after the last fix; a body still failing then goes to a human.
-      for (let attempt = 1; features.bodyCheck && attempt <= BODY_FIX_ATTEMPTS + 1; attempt++) {
+      for (let attempt = 1; attempt <= BODY_FIX_ATTEMPTS + 1; attempt++) {
         const body = JSON.parse(
           yield* step(
             `body-check-${round}-${attempt}${options.suffix}`,
@@ -926,7 +819,7 @@ const reviewRounds = (
             findings: (body.problems as string[]).map((p) => `- PR body: ${p}`).join("\n"),
           }),
         );
-        const fix = yield* placed(features)(
+        const fix = yield* placed(
           agent(`body-fix-${round}-${attempt}${options.suffix}`, {
             ...agentOptions(fixSpec),
             returns: Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String }),
@@ -948,35 +841,26 @@ const reviewRounds = (
       }
 
       const previousHead = lastHead;
-      if (features.verifyRounds) {
-        lastHead = yield* step(
-          `reviewed-head-${round}${options.suffix}`,
-          { returns: Schema.String },
-          run("gh", ["pr", "view", pr.url, "--json", "headRefOid", "--jq", ".headRefOid"]),
-        );
-      }
-      const scope = features.reworkInventory
-        ? pinnedScope(round, previousHead, lastHead, lastInventory, settled)
-        : features.verifyRounds && round > 1 && previousHead !== ""
-          ? verifyScope(previousHead)
-          : FULL_REVIEW_SCOPE;
+      lastHead = yield* step(
+        `reviewed-head-${round}${options.suffix}`,
+        { returns: Schema.String },
+        run("gh", ["pr", "view", pr.url, "--json", "headRefOid", "--jq", ".headRefOid"]),
+      );
+      const scope = pinnedScope(round, previousHead, lastHead, lastInventory, settled);
       const reviewSpec = yield* step(
         `load-reviewer-${round}${options.suffix}`,
         { returns: AgentSpec },
         loadAgent("reviewer", { prUrl: pr.url, round, scope }),
       );
       const reviewOptions = agentOptions(reviewSpec);
-      const review = yield* placed(features)(
+      const review = yield* placed(
         agent(`review-${round}${options.suffix}`, {
           ...reviewOptions,
-          ...(features.laterRoundsModel
-            ? // A config journaled before `laterRounds` existed leaves every round on the reviewer's own model.
-              round > 1 && config.review.laterRounds
-              ? { model: { instanceId: config.review.laterRounds.instance, model: config.review.laterRounds.model } }
-              : {}
-            : size.light
-              ? { model: { instanceId: reviewSpec.instance, model: config.review.lightModel } }
-              : {}),
+          // Round 1, light or full, runs on the reviewer's own model and later rounds on `review.laterRounds`. A config
+          // journaled before `laterRounds` existed leaves every round on the reviewer's own model.
+          ...(round > 1 && config.review.laterRounds
+            ? { model: { instanceId: config.review.laterRounds.instance, model: config.review.laterRounds.model } }
+            : {}),
           returns: Schema.Struct({
             verdict: Schema.Literals(["pass", "fail"]),
             findings: Schema.Array(Schema.String),
@@ -987,14 +871,6 @@ const reviewRounds = (
 
       const findings = review.value.findings.map((f) => `- ${f}`).join("\n");
       if (round >= maxRounds && !size.light) {
-        if (!features.escalationQuestions) {
-          yield* step(
-            `escalate-rounds${options.suffix}`,
-            { returns: Schema.String },
-            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
-          );
-          return yield* stop(`still failing review after ${round} rounds`);
-        }
         const answer = yield* ask(`out-of-rounds-${round}${options.suffix}`, {
           kind: "escalation",
           title: `"${pr.title}" still fails review after ${round} rounds. rework (your reason guides it, one more round), skip-review (go on to checks and the merge question), or hold?`,
@@ -1022,7 +898,7 @@ const reviewRounds = (
 
       const withGuidance = guidance === "" ? findings : `${findings}\n- Human guidance on these findings: ${guidance}`;
       // Only a plain `rework` owes a class inventory; a human's guidance or ruling may ask for something else.
-      const owesInventory = features.reworkInventory && guidance === "";
+      const owesInventory = guidance === "";
       const inventoryKey = owesInventory
         ? yield* step(
             `inventory-key-${round}${options.suffix}`,
@@ -1041,25 +917,13 @@ const reviewRounds = (
           ...(owesInventory ? { inventory: inventoryBrief(4, number, round, count, inventoryKey) } : {}),
         }),
       );
-      const plainRework = Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String });
-      // v12 asks for each dispute spelled out; older versions keep the schema they journaled.
-      const reworkReturns = features.acceptDispute ? DisputedRework : plainRework;
-      const rework = yield* placed(features)(
-        agent(`rework-${round}${options.suffix}`, { ...agentOptions(reworkSpec), returns: reworkReturns }),
-      );
+      const reworkReturns = DisputedRework;
+      const rework = yield* placed(agent(`rework-${round}${options.suffix}`, { ...agentOptions(reworkSpec), returns: reworkReturns }));
       if (rework.value.outcome === "disputed") {
-        if (!features.escalationQuestions) {
-          yield* step(
-            `escalate-dispute${options.suffix}`,
-            { returns: Schema.String },
-            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
-          );
-          return yield* stop("rework disputed a finding");
-        }
         const { disputes = [], commentUrl = "" } = rework.value as { disputes?: readonly Dispute[]; commentUrl?: string };
         const named = disputes.length === 0 ? "(rework named none; read its PR reply)" : disputes.map((d) => d.finding).join("; ");
         // accept-dispute settles findings by name, so a dispute that names none offers nothing to accept.
-        const acceptable = features.acceptDispute && disputes.length > 0;
+        const acceptable = disputes.length > 0;
         const accepting = size.light
           ? "a light review has one round, so no reviewer looks at the rework again: checks and the merge question come next"
           : "the next round re-reviews the rest of the rework";
@@ -1069,19 +933,15 @@ const reviewRounds = (
           : "rework (your reason tells it what to do)";
         const answer = yield* ask(`disputed-${round}${options.suffix}`, {
           kind: "escalation",
-          title: features.acceptDispute
-            ? `Rework disputes ${disputedCount} on "${pr.title}": ${named}. ${overrule}, skip-review (go on to checks and the merge question), or hold?`
-            : `Rework disputes review findings on "${pr.title}" (see its PR reply). rework (your reason tells it what to do), skip-review (go on to checks and the merge question), or hold?`,
+          title: `Rework disputes ${disputedCount} on "${pr.title}": ${named}. ${overrule}, skip-review (go on to checks and the merge question), or hold?`,
           choices: acceptable ? DISPUTE_CHOICES : ESCALATION_CHOICES,
-          data: features.acceptDispute
-            ? {
-                pr: pr.url,
-                dispute: commentUrl || "(rework gave no comment URL; read its PR reply)",
-                disputed: disputeLines(disputes),
-                fixed: rework.value.notes,
-                findings: review.value.findings,
-              }
-            : { pr: pr.url, findings: review.value.findings, rework: rework.value.notes },
+          data: {
+            pr: pr.url,
+            dispute: commentUrl || "(rework gave no comment URL; read its PR reply)",
+            disputed: disputeLines(disputes),
+            fixed: rework.value.notes,
+            findings: review.value.findings,
+          },
           timeout: "14 days",
         });
         const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
@@ -1115,15 +975,13 @@ const reviewRounds = (
           reviewPassed = false;
           break;
         }
-        const ruling = features.acceptDispute
-          ? `A human overruled your dispute: ${reason || "Fix the findings as written."}`
-          : `A human ruled on your dispute: ${Option.isSome(answer) ? reason || "Fix the findings as written." : ""}`;
+        const ruling = `A human overruled your dispute: ${reason || "Fix the findings as written."}`;
         const insistSpec = yield* step(
           `load-insisted-rework-${round}${options.suffix}`,
           { returns: AgentSpec },
           loadAgent(humanAgent, { prUrl: pr.url, round, findings: `${findings}\n- ${ruling}` }),
         );
-        const insisted = yield* placed(features)(
+        const insisted = yield* placed(
           agent(`insisted-rework-${round}${options.suffix}`, {
             ...agentOptions(insistSpec),
             returns: reworkReturns,
@@ -1138,22 +996,19 @@ const reviewRounds = (
           return yield* stop("rework disputed the human's ruling");
         }
       }
-      if (features.reworkInventory) {
-        lastInventory = !owesInventory
-          ? { kind: "none", round, reason: "it followed a human's guidance" }
-          : rework.value.outcome !== "fixed"
-            ? { kind: "none", round, reason: "it disputed a finding and a human ruled on it" }
-            : yield* checkReworkInventory({
-                pr,
-                round,
-                count,
-                key: inventoryKey,
-                findings: review.value.findings,
-                suffix: options.suffix,
-                gaps: inventoryGaps,
-                ...(features.agentPlaces === true ? { agentPlaces: true } : {}),
-              });
-      }
+      lastInventory = !owesInventory
+        ? { kind: "none", round, reason: "it followed a human's guidance" }
+        : rework.value.outcome !== "fixed"
+          ? { kind: "none", round, reason: "it disputed a finding and a human ruled on it" }
+          : yield* checkReworkInventory({
+              pr,
+              round,
+              count,
+              key: inventoryKey,
+              findings: review.value.findings,
+              suffix: options.suffix,
+              gaps: inventoryGaps,
+            });
       if (size.light) {
         reviewNote = `light review (${size.reason}); round 1 findings reworked without a second round`;
         reviewPassed = false;
@@ -1166,154 +1021,71 @@ const reviewRounds = (
 const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewFeatures) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
-    if (features.pauseGate) yield* waitWhilePaused;
-    if (features.convertToDraft) {
-      yield* step("to-draft", { returns: Schema.String }, run("sh", ["-c", `gh pr ready '${pr.url}' --undo 2>&1 || true`]));
-    }
-    if (features.draftAtStart) {
-      yield* step(
-        "make-draft",
-        { returns: Schema.String },
-        run("sh", [
-          "-c",
-          // Review pushes must start no CI: drafts skip check.yml and maestro.yml, and runs already started are cancelled.
-          `gh pr ready '${pr.url}' --undo 2>&1 || true; ` +
-            `branch=$(gh pr view '${pr.url}' --json headRefName --jq .headRefName) && ` +
-            `gh run list --branch "$branch" --event pull_request --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId' | ` +
-            `while read -r id; do gh run cancel "$id" >/dev/null 2>&1 && echo "cancelled run $id"; done; true`,
-        ]),
-      );
-    }
+    yield* waitWhilePaused;
+    // Factory PRs open as drafts; one a human opened is turned into one, so review pushes start no CI.
+    yield* step("to-draft", { returns: Schema.String }, run("sh", ["-c", `gh pr ready '${pr.url}' --undo 2>&1 || true`]));
     const humanAgent = "rework-human";
 
     const config = JSON.parse(yield* step("config", { returns: Schema.String }, readConfig));
-    const size = features.lightReview
-      ? JSON.parse(yield* step("pr-size", { returns: Schema.String }, script("review-size.ts", [String(number)])))
-      : { light: false };
+    const size: ReviewSize = JSON.parse(yield* step("pr-size", { returns: Schema.String }, script("review-size.ts", [String(number)])));
     // Docs can't break the app and a human merges every PR: no agent reads them. mergeWithRework re-decides this for
     // every head it is about to ask about, and sends a head that is no longer docs only through review and risk.
-    const docsOnly = features.docsFastPath && size.docsOnly === true;
-    const reviewed = yield* reviewRounds(pr, features, config, size, { suffix: "", docsOnly });
+    const docsOnly = size.docsOnly === true;
+    const reviewed = yield* reviewRounds(pr, config, size, { suffix: "", docsOnly });
 
     // Resolve conflicts while the PR is still a draft, so CI runs once on the merged result.
-    if (features.resolveConflicts) yield* resolveConflicts(pr, "pre-ready", features);
+    yield* resolveConflicts(pr, "pre-ready", features);
 
-    if (features.draftUntilReviewed) {
-      // Review is done: CI runs from here on (check.yml and maestro.yml skip draft PRs).
-      yield* step("mark-ready", { returns: Schema.String }, run("sh", ["-c", `gh pr ready '${pr.url}' 2>&1 || true`]));
-      // Give GitHub time to register the new check runs before waiting on them.
-      yield* sleep("ci-registers", "90 seconds");
-    }
-    return yield* features.mergeLoop
-      ? mergeWithRework(pr, config, {
-          note: reviewed.note,
-          passed: reviewed.passed,
-          humanAgent,
-          resolveConflicts: features.resolveConflicts,
-          ...(features.agentPlaces === true ? { agentPlaces: true } : {}),
-          ...(features.rateOnce === true ? { rateOnce: true } : {}),
-          ...(features.rateByEdits === true ? { rateByEdits: true } : {}),
-          ...(features.keepMergeAnswer === true ? { keepMergeAnswer: true } : {}),
-          ...(features.docsFastPath
-            ? {
-                docsFastPath: {
-                  docsOnly,
-                  reviewAgain: (pass: number, newSize: ReviewSize) =>
-                    reviewRounds(pr, features, config, newSize, { suffix: `@head-${pass}`, docsOnly: false }),
-                },
-              }
-            : {}),
-        })
-      : mergeOnce(pr, config);
+    // Review is done: CI runs from here on (check.yml and maestro.yml skip draft PRs).
+    yield* step("mark-ready", { returns: Schema.String }, run("sh", ["-c", `gh pr ready '${pr.url}' 2>&1 || true`]));
+    // Give GitHub time to register the new check runs before waiting on them.
+    yield* sleep("ci-registers", "90 seconds");
+    return yield* mergeWithRework(pr, config, features, {
+      note: reviewed.note,
+      passed: reviewed.passed,
+      humanAgent,
+      docsOnly,
+      reviewAgain: (pass: number, newSize: ReviewSize) => reviewRounds(pr, config, newSize, { suffix: `@head-${pass}`, docsOnly: false }),
+    });
   });
 
 type ReviewedPr = { url: string; title: string };
 type RiskLevel = "low" | "medium" | "high" | "unrated";
 type Merged = { merged: "auto" | "human"; risk: RiskLevel };
 
-// v2's ending, kept step for step so its runs replay: one checks wait, one risk call, merge or hold.
-const mergeOnce = (pr: ReviewedPr, config: { autoMerge: { enabled: boolean } }) =>
-  Effect.gen(function* () {
-    const number = prNumber(pr.url);
-    const ref = { project: PROJECT, url: pr.url };
-    const standing = yield* pullRequests.wait("checks", ref, { until: "checks", timeout: "3 hours" });
-    if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
-
-    const checklist = JSON.parse(yield* step("checklist", { returns: Schema.String }, script("risk-checklist.ts", [String(number)])));
-    const riskSpec = yield* step(
-      "load-risk",
-      { returns: AgentSpec },
-      loadAgent("risk", { prUrl: pr.url, checklist: JSON.stringify(checklist, null, 2) }),
-    );
-    const risk = yield* agent("risk", {
-      ...agentOptions(riskSpec),
-      returns: Schema.Struct({ level: Schema.Literals(["low", "medium", "high"]) }),
-    });
-
-    const autoMerge = config.autoMerge.enabled && checklist.eligible && risk.value.level === "low" && standing.value.checks === "passing";
-    if (autoMerge) {
-      yield* step("auto-merge", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
-      return { merged: "auto", risk: risk.value.level } as Merged;
-    }
-
-    const decision = yield* ask("merge", {
-      kind: "merge",
-      title: `Merge "${pr.title}"? risk ${risk.value.level}, checks ${standing.value.checks}`,
-      choices: ["merge", "hold"],
-      data: { pr: pr.url, risk: risk.value.level, checklist },
-      timeout: "14 days",
-    });
-    if (Option.isNone(decision) || decision.value.choice !== "merge") return yield* stop("held for a human");
-    yield* step("merge-pr", { returns: Schema.Void }, pullRequests.act(ref, "merge", { mergeMethod: "squash" }));
-    return { merged: "human", risk: risk.value.level } as Merged;
-  });
-
 const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String });
 
-// v3's ending. Each pass: wait for checks, send red ones to rework, rate the risk, then merge or ask.
+// Each pass: wait for checks, send red ones to rework, resolve a conflict with main, rate the risk, then merge or ask.
 // The human can answer `rework` with a reason: it goes to a rework agent and the pass starts again.
 // `review.passed` is false when a human skipped review or a light review's findings were never re-reviewed.
+// A conflict is resolved before the risk agent, so a head about to change is never rated, and a rating stands while
+// `pr-edits.ts` finds the PR's edits the same as the rated ones. A merge answer outlives a conflict fix that keeps the
+// edits, on green checks. Every head can change between passes (pre-ready conflicts, CI rework, conflicts, human
+// feedback), so each pass sizes the head it is about to ask about, a head that stopped being docs only is reviewed
+// (`reviewAgain`), and a docs-only merge only merges that exact head.
 const mergeWithRework = (
   pr: ReviewedPr,
   config: { autoMerge: { enabled: boolean } },
+  features: ReviewFeatures,
   review: {
     note: string;
     passed: boolean;
     humanAgent: string;
-    resolveConflicts: boolean;
-    /** v13: each agent holds a place in the review pool while it works (`ReviewFeatures.agentPlaces`). */
-    agentPlaces?: boolean;
-    /** v14: resolve conflicts before the risk agent, and keep a rating while the PR diff is unchanged (`ReviewFeatures.rateOnce`). */
-    rateOnce?: boolean;
-    /** v15: the PR diff is compared by `pr-edits.ts` instead of a patch id (`ReviewFeatures.rateByEdits`). */
-    rateByEdits?: boolean;
-    /** v16: merge on an earlier merge answer while the PR's edits stay the same (`ReviewFeatures.keepMergeAnswer`). */
-    keepMergeAnswer?: boolean;
-    /**
-     * v9: whether the PR was docs only when it was sized, and how to review a head that no longer is. Every head can
-     * change in between (pre-ready conflicts, CI rework, conflicts during checks or at the merge answer, human feedback),
-     * so each pass sizes the head it is about to ask about, and a docs-only merge only merges that exact head.
-     * Its presence also turns on the post-merge sync.
-     */
-    docsFastPath?: {
-      docsOnly: boolean;
-      reviewAgain: (pass: number, size: ReviewSize) => ReturnType<typeof reviewRounds>;
-    };
+    /** Whether the PR was docs only when it was sized. */
+    docsOnly: boolean;
+    reviewAgain: (pass: number, size: ReviewSize) => ReturnType<typeof reviewRounds>;
   },
 ) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
     const ref = { project: PROJECT, url: pr.url };
     let merged: Merged | undefined;
-    let docsOnly = review.docsFastPath?.docsOnly ?? false;
+    let docsOnly = review.docsOnly;
     let note = review.note;
     let passed = review.passed;
-    /**
-     * v14+: the last rating and what it was given for: v14's patch id (`diff`, "" when unread, which never matches),
-     * v15's commits (`base` and `head`, "" when unread, which `pr-edits.ts` never finds the same).
-     */
-    let rated: { diff: string; base: string; head: string; level: RiskLevel } | undefined;
-    /** v16: the human answered merge on the last pass, and a conflict fix sent the run round again. */
+    /** The last rating and the commits it was given for (`base` and `head`, "" when unread, which `pr-edits.ts` never finds the same). */
+    let rated: { base: string; head: string; level: RiskLevel } | undefined;
+    /** The human answered merge on the last pass, and a conflict fix sent the run round again. */
     let answeredMerge = false;
 
     for (let pass = 1; merged === undefined; pass++) {
@@ -1340,7 +1112,7 @@ const mergeWithRework = (
             findings: `- These CI checks fail. Read their logs (\`gh run view <run-id> --log-failed\`), find the cause and fix it:\n${failing || "  (run `gh pr checks` to list them)"}`,
           }),
         );
-        const fix = yield* placed(review)(agent(`check-fix-${pass}-${attempt}`, { ...agentOptions(fixSpec), returns: reworkResult }));
+        const fix = yield* placed(agent(`check-fix-${pass}-${attempt}`, { ...agentOptions(fixSpec), returns: reworkResult }));
         if (fix.value.outcome === "disputed") {
           yield* step(
             `escalate-check-dispute-${pass}`,
@@ -1364,7 +1136,7 @@ const mergeWithRework = (
 
       // The head this pass asks about: still docs only, or reviewed like any other PR before anyone is asked.
       let docsHead = "";
-      if (docsOnly && review.docsFastPath) {
+      if (docsOnly) {
         const now: ReviewSize = JSON.parse(
           yield* step(`docs-size-${pass}`, { returns: Schema.String }, script("review-size.ts", [String(number)])),
         );
@@ -1372,7 +1144,7 @@ const mergeWithRework = (
           docsHead = now.head;
         } else {
           docsOnly = false;
-          const reviewed = yield* review.docsFastPath.reviewAgain(pass, now);
+          const reviewed = yield* review.reviewAgain(pass, now);
           note = reviewed.note === "" ? `reviewed after the head stopped being docs only (${now.reason})` : reviewed.note;
           passed = reviewed.passed;
           // Review may have pushed: fresh checks, then the risk agent on the reviewed head.
@@ -1380,34 +1152,26 @@ const mergeWithRework = (
         }
       }
 
-      // Main may have moved while checks ran (parallel tickets): resolve, then go round again for fresh checks. v14 does
-      // it before the risk agent, so a head about to change is never rated.
-      const resolveFirst = review.rateOnce === true && review.resolveConflicts;
-      if (resolveFirst && (yield* resolveConflicts(pr, `pass-${pass}`, review))) continue;
+      // Main may have moved while checks ran (parallel tickets): resolve, then go round again for fresh checks, before the
+      // risk agent, so a head about to change is never rated.
+      if (yield* resolveConflicts(pr, `pass-${pass}`, features)) continue;
 
       const checklist = JSON.parse(
         yield* step(`checklist-${pass}`, { returns: Schema.String }, script("risk-checklist.ts", [String(number)])),
       );
-      let diff = "";
       let edits = { base: "", head: "", same: false };
-      if (review.rateByEdits === true && !docsOnly) {
+      if (!docsOnly) {
         const since = rated?.head ? [rated.base, rated.head] : [];
         edits = JSON.parse(yield* step(`pr-edits-${pass}`, { returns: Schema.String }, script("pr-edits.ts", [String(number), ...since])));
-      } else if (review.rateOnce === true && !docsOnly) {
-        diff = (yield* step(
-          `diff-id-${pass}`,
-          { returns: Schema.String },
-          run("sh", ["-c", `gh pr diff '${pr.url}' 2>/dev/null | git patch-id --stable | cut -c1-40`]),
-        )).trim();
       }
       let level: RiskLevel;
       if (docsOnly) {
         // A docs-only head gets no risk agent: its risk is "unrated", which never auto-merges and never reads as low.
         level = "unrated";
-      } else if (rated !== undefined && (edits.same || (diff !== "" && rated.diff === diff))) {
+      } else if (rated !== undefined && edits.same) {
         level = rated.level;
       } else {
-        const risk = yield* placed(review)(
+        const risk = yield* placed(
           agent(`risk-${pass}`, {
             ...agentOptions(
               yield* step(
@@ -1420,10 +1184,8 @@ const mergeWithRework = (
           }),
         );
         level = risk.value.level;
-        rated = { diff, base: edits.base, head: edits.head, level };
+        rated = { base: edits.base, head: edits.head, level };
       }
-
-      if (!resolveFirst && review.resolveConflicts && (yield* resolveConflicts(pr, `pass-${pass}`, review))) continue;
 
       const autoMerge = config.autoMerge.enabled && passed && checklist.eligible && level === "low" && standing.value.checks === "passing";
       if (autoMerge) {
@@ -1432,8 +1194,8 @@ const mergeWithRework = (
         break;
       }
 
-      // v16: the human's merge answer stands for edits that are still the ones rated, on green checks.
-      const kept = review.keepMergeAnswer === true && answeredMerge && edits.same && standing.value.checks === "passing";
+      // The human's merge answer stands for edits that are still the ones rated, on green checks.
+      const kept = answeredMerge && edits.same && standing.value.checks === "passing";
       answeredMerge = false;
       let choice = "merge";
       let reason: string | undefined;
@@ -1459,7 +1221,7 @@ const mergeWithRework = (
         reason = decision.value.reason;
       }
       if (choice === "merge") {
-        if (review.resolveConflicts && (yield* resolveConflicts(pr, `merge-${pass}`, review))) {
+        if (yield* resolveConflicts(pr, `merge-${pass}`, features)) {
           answeredMerge = true;
           continue;
         }
@@ -1493,7 +1255,7 @@ const mergeWithRework = (
         { returns: AgentSpec },
         loadAgent(review.humanAgent, { prUrl: pr.url, round: `human ${pass}`, findings: `- ${feedback}` }),
       );
-      const rework = yield* placed(review)(agent(`feedback-rework-${pass}`, { ...agentOptions(feedbackSpec), returns: reworkResult }));
+      const rework = yield* placed(agent(`feedback-rework-${pass}`, { ...agentOptions(feedbackSpec), returns: reworkResult }));
       if (rework.value.outcome === "disputed") {
         yield* step(
           `escalate-feedback-dispute-${pass}`,
@@ -1506,7 +1268,7 @@ const mergeWithRework = (
 
     // Agent briefs and factory.json are read from the root checkout, and T3 runs the deployed workflow file: bring both
     // up to date now rather than at the nightly.
-    if (review.docsFastPath) yield* step("sync-and-deploy", { returns: Schema.String }, SYNC_AND_DEPLOY());
+    yield* step("sync-and-deploy", { returns: Schema.String }, SYNC_AND_DEPLOY());
 
     // The merge may unblock the next ticket: dispatch now instead of at the next 10-minute tick.
     yield* step(
@@ -1520,8 +1282,8 @@ const mergeWithRework = (
     return merged;
   });
 
-// `concurrency: null` (v13+, rereview v12+) leaves the run without one: its agents take places in the pool instead.
-const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: boolean, concurrency: number | null = 3) =>
+// No run-wide concurrency: each agent takes a place in the review pool instead (`placed`).
+const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: boolean) =>
   workflow(
     "tt-review",
     {
@@ -1529,7 +1291,6 @@ const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: bo
       payload: PullRequest,
       triggers: triggered ? [pullRequests.opened({ project: PROJECT })] : [],
       asks: { merge: "Merge decision", escalation: "Review escalation" },
-      ...(concurrency === null ? {} : { concurrency }),
     },
     Effect.fn(function* (pr) {
       yield* title(`Review: ${pr.title}`);
@@ -1541,14 +1302,13 @@ const reviewWorkflow = (version: number, features: ReviewFeatures, triggered: bo
 
 // Manual re-review after a human unblocks an escalated PR:
 // t3 workflow start tt-rereview --key pr/<n>/<attempt> --input '{"url":"<pr url>","title":"<title>"}'
-const rereviewWorkflow = (version: number, features: ReviewFeatures, concurrency: number | null = 3) =>
+const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
   workflow(
     "tt-rereview",
     {
       version,
       payload: Schema.Struct({ url: Schema.String, title: Schema.String }),
       asks: { merge: "Merge decision", escalation: "Review escalation" },
-      ...(concurrency === null ? {} : { concurrency }),
     },
     Effect.fn(function* (pr) {
       yield* title(`Re-review: ${pr.title}`);
@@ -1563,110 +1323,19 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures, concurrency
     }),
   );
 
-// Older versions stay registered until their runs finish (T3 refuses to drop a version with unfinished runs);
-// delete them once `t3 workflow list` shows none of theirs still open.
-const REVIEW_V2: ReviewFeatures = {
-  bodyCheck: false,
-  mergeLoop: false,
-  escalationQuestions: false,
-  verifyRounds: false,
-  lightReview: false,
-  draftUntilReviewed: false,
-  pauseGate: false,
-  draftAtStart: false,
-  convertToDraft: false,
-  resolveConflicts: false,
-  laterRoundsModel: false,
-  docsFastPath: false,
-  reworkInventory: false,
-  acceptDispute: false,
-};
-const REVIEW_V3: ReviewFeatures = {
-  bodyCheck: true,
-  mergeLoop: true,
-  escalationQuestions: false,
-  verifyRounds: false,
-  lightReview: false,
-  draftUntilReviewed: false,
-  pauseGate: false,
-  draftAtStart: false,
-  convertToDraft: false,
-  resolveConflicts: false,
-  laterRoundsModel: false,
-  docsFastPath: false,
-  reworkInventory: false,
-  acceptDispute: false,
-};
-const REVIEW_V4: ReviewFeatures = {
-  bodyCheck: true,
-  mergeLoop: true,
-  escalationQuestions: true,
-  verifyRounds: true,
-  lightReview: true,
-  draftUntilReviewed: true,
-  pauseGate: false,
-  draftAtStart: false,
-  convertToDraft: false,
-  resolveConflicts: false,
-  laterRoundsModel: false,
-  docsFastPath: false,
-  reworkInventory: false,
-  acceptDispute: false,
-};
-const REVIEW_V5: ReviewFeatures = { ...REVIEW_V4, pauseGate: true, convertToDraft: false, resolveConflicts: false };
-const REVIEW_V6: ReviewFeatures = { ...REVIEW_V5, draftAtStart: true };
-const REVIEW_V7: ReviewFeatures = { ...REVIEW_V5, convertToDraft: true, resolveConflicts: true };
-const REVIEW_V8: ReviewFeatures = { ...REVIEW_V7, laterRoundsModel: true };
-const REVIEW_V9: ReviewFeatures = { ...REVIEW_V8, docsFastPath: true };
-const REVIEW_V10: ReviewFeatures = { ...REVIEW_V9, reworkInventory: true };
-const REVIEW_V12: ReviewFeatures = { ...REVIEW_V10, acceptDispute: true };
-const REVIEW_V13: ReviewFeatures = { ...REVIEW_V12, agentPlaces: true };
-const REVIEW_V14: ReviewFeatures = { ...REVIEW_V13, rateOnce: true };
-const REVIEW_V15: ReviewFeatures = { ...REVIEW_V14, rateByEdits: true };
-const REVIEW_V16: ReviewFeatures = { ...REVIEW_V15, keepMergeAnswer: true };
-reviewWorkflow(2, REVIEW_V2, false);
-reviewWorkflow(3, REVIEW_V3, false);
-reviewWorkflow(4, REVIEW_V4, false);
-reviewWorkflow(5, REVIEW_V5, false);
-reviewWorkflow(6, REVIEW_V6, false);
-reviewWorkflow(7, REVIEW_V7, false);
-reviewWorkflow(8, REVIEW_V8, false);
-reviewWorkflow(9, REVIEW_V9, false);
-// v11 (rereview v10) runs two reviews at a time instead of three: the host and the Claude subscription could not keep
-// up with three reviews beside the implementer. Same features as v10.
-reviewWorkflow(10, REVIEW_V10, false);
-reviewWorkflow(11, REVIEW_V10, false, 2);
-reviewWorkflow(12, REVIEW_V12, false, 2);
-reviewWorkflow(13, REVIEW_V13, false, null);
-reviewWorkflow(14, REVIEW_V14, false, null);
-reviewWorkflow(15, REVIEW_V15, false, null);
-reviewWorkflow(16, REVIEW_V16, true, null);
-rereviewWorkflow(1, REVIEW_V2);
-rereviewWorkflow(2, REVIEW_V3);
-rereviewWorkflow(3, REVIEW_V4);
-rereviewWorkflow(4, REVIEW_V5);
-rereviewWorkflow(5, REVIEW_V6);
-rereviewWorkflow(6, REVIEW_V7);
-rereviewWorkflow(7, REVIEW_V8);
-rereviewWorkflow(8, REVIEW_V9);
-rereviewWorkflow(9, REVIEW_V10);
-rereviewWorkflow(10, REVIEW_V10, 2);
-rereviewWorkflow(11, REVIEW_V12, 2);
-rereviewWorkflow(12, REVIEW_V13, null);
-rereviewWorkflow(13, REVIEW_V14, null);
-rereviewWorkflow(14, REVIEW_V15, null);
-rereviewWorkflow(15, REVIEW_V16, null);
+// A new version keeps the one before it registered until its runs finish (T3 refuses to drop a version with unfinished
+// runs); delete it once `t3 workflow list` shows none of its runs still open.
+reviewWorkflow(16, {}, false);
+reviewWorkflow(17, { mechanicalMerge: true }, true);
+rereviewWorkflow(15, {});
+rereviewWorkflow(16, { mechanicalMerge: true });
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
 const ScorerLabel = Schema.Literals(["excellent", "good", "needs-work", "poor"]);
 const Score = Schema.Struct({ prUrl: Schema.String, codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String });
 
-const nightlyWorkflow = (
-  version: number,
-  features: { pruneWorktrees: boolean; pauseGate: boolean; deployScript?: boolean },
-  triggered: boolean,
-) =>
+const nightlyWorkflow = (version: number, triggered: boolean) =>
   workflow(
     "tt-nightly",
     { version, payload: Tick, triggers: triggered ? [daily("03:30")] : [] },
@@ -1674,25 +1343,10 @@ const nightlyWorkflow = (
       const day = tick.scheduledAt.slice(0, 10);
       yield* title(`Factory nightly ${day}`);
       yield* tags(["factory", "nightly"]);
-      if (features.pauseGate && (yield* step("paused", { returns: Schema.Boolean }, readPaused))) return yield* stop("factory paused");
+      if (yield* step("paused", { returns: Schema.Boolean }, readPaused)) return yield* stop("factory paused");
 
-      if (features.deployScript) {
-        yield* step("sync-and-deploy", { returns: Schema.String }, SYNC_AND_DEPLOY());
-      } else {
-        yield* step(
-          "sync-main",
-          { returns: Schema.String },
-          run("sh", [
-            "-c",
-            // T3 watches ~/.t3/workflows/, not the symlink's target: re-link so merged factory changes reload.
-            'if test -z "$(git status --porcelain)" && test "$(git branch --show-current)" = main; then if git pull --ff-only; then ln -sfn "$PWD/factory/workflows/trainingtracker-factory.ts" "$HOME/.t3/workflows/trainingtracker-factory.ts"; else echo "sync failed: git pull --ff-only, not relinking"; fi; else echo "skipped: root checkout busy"; fi',
-          ]),
-        );
-      }
-
-      if (features.pruneWorktrees) {
-        yield* step("prune-worktrees", { returns: Schema.String }, script("prune-worktrees.ts"));
-      }
+      yield* step("sync-and-deploy", { returns: Schema.String }, SYNC_AND_DEPLOY());
+      yield* step("prune-worktrees", { returns: Schema.String }, script("prune-worktrees.ts"));
 
       const budget = JSON.parse(yield* step("budget", { returns: Schema.String }, script("actions-budget.ts")));
       if (budget.warn) {
@@ -1755,7 +1409,4 @@ const nightlyWorkflow = (
     }),
   );
 
-nightlyWorkflow(2, { pruneWorktrees: false, pauseGate: false }, false);
-nightlyWorkflow(3, { pruneWorktrees: true, pauseGate: false }, false);
-nightlyWorkflow(4, { pruneWorktrees: true, pauseGate: true }, false);
-nightlyWorkflow(5, { pruneWorktrees: true, pauseGate: true, deployScript: true }, true);
+nightlyWorkflow(5, true);
