@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import HistorySessionRoute from "../app/history/[id]";
 import SessionRoute from "../app/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -134,6 +135,31 @@ describe("the set table", () => {
     await fireEvent.changeText(field("Reps set 2 Bench Press"), "8");
     await press("Log set 2 Bench Press");
     expect(benchLogs(api)[1]).toMatchObject({ setType: "working", rir: null, note: null });
+  });
+
+  it("shows a set's note in History, and editing the set there keeps it", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const { id } = session.exercises[0];
+    api.recordSetLog(id, { setType: "working", amount: 8, loadKg: 20, rir: null, note: "grip slipped" });
+    api.finishSession(session.id);
+    await renderRouter(
+      {
+        _layout: () => (
+          <AppDataProvider api={api}>
+            <Stack />
+          </AppDataProvider>
+        ),
+        "history/[id]": HistorySessionRoute,
+      },
+      { initialUrl: `/history/${session.id}` },
+    );
+
+    expect(screen.getByText("grip slipped")).toBeTruthy();
+    await press("Edit set 1 Bench Press");
+    await fireEvent.changeText(field("Reps set 1 Bench Press"), "9");
+    await press("Save set 1 Bench Press");
+    expect(api.getSession(session.id)!.exercises[0].setLogs).toMatchObject([{ amount: 9, note: "grip slipped" }]);
   });
 
   it("shows last Session's set at the same position, and tapping it copies it into the row", async () => {

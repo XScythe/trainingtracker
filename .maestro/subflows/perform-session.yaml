@@ -52,28 +52,28 @@ appId: app.trainingtracker
     visible:
       id: "session-exercise-name"
     timeout: 15000
-- tapOn: "Load \\(kg\\) Barbell Bench Press - Medium Grip"
+- tapOn: "Load \\(kg\\) set 1 Barbell Bench Press - Medium Grip"
 - inputText: "60"
-- tapOn: "Reps Barbell Bench Press - Medium Grip"
+- tapOn: "Reps set 1 Barbell Bench Press - Medium Grip"
 - inputText: "8"
 - hideKeyboard
-# The Session mid-set: the entry in big numbers, the log-set button at the bottom.
+# The set table mid-set: a row for each prescribed set, typed in place.
 - takeScreenshot: session-mid-set
-- tapOn: "Record set Barbell Bench Press - Medium Grip"
+- tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
     visible:
       id: "rest-timer"
     timeout: 15000
+# The logged row, the next one filled from it, and the slim rest bar above Finish Session.
 - takeScreenshot: session-rest-timer
-# The Rest Timer takes the bottom of the screen: scroll to the RIR chips above it.
+# Set Type, RIR and the note are in the sheet the set column opens.
+- tapOn: "Options set 2 Barbell Bench Press - Medium Grip"
+- tapOn: "RIR 1 set 2 Barbell Bench Press - Medium Grip"
+- takeScreenshot: session-set-sheet
 - scrollUntilVisible:
-    element: "RIR 1 Barbell Bench Press - Medium Grip"
-    direction: DOWN
-- tapOn: "RIR 1 Barbell Bench Press - Medium Grip"
-- tapOn: "Record set Barbell Bench Press - Medium Grip"
-- scrollUntilVisible:
-    element: "1. 60 kg × 8 reps · working"
-    direction: UP
-- assertVisible: "1. 60 kg × 8 reps · working"
-- assertVisible: "2. 60 kg × 8 reps · working · RIR 1"
+    element: "Done set 2 Barbell Bench Press - Medium Grip"
+- tapOn: "Done set 2 Barbell Bench Press - Medium Grip"
+- tapOn: "Log set 2 Barbell Bench Press - Medium Grip"
+- assertVisible: "Logged set 1 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working"
+- assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · RIR 1"
 - takeScreenshot: session-two-sets

@@ -43,7 +43,7 @@ One training occasion actually performed, either following a **Workout Template*
 _Avoid_: Workout, training, log
 
 **Set Log**:
-One performed set of an **Exercise** within a **Session**: load, reps, optional **RIR** and **Set Type**.
+One performed set of an **Exercise** within a **Session**: load, reps, **Set Type**, and optionally **RIR** and a note.
 _Avoid_: Set entry, rep log
 
 **Set Type**:

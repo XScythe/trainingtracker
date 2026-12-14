@@ -104,6 +104,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                       refresh();
                     }}
                   />
+                  {log.note && <Text className="basis-full font-body text-caption text-text-muted">{log.note}</Text>}
                 </View>
               ),
             )}

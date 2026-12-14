@@ -11,6 +11,7 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { alertRestOver, cancelRestEnd, scheduleRestEnd } from "../src/notifications/rest-notification";
+import { nextSet, tapLog } from "./support/set-table";
 
 jest.mock("expo-router", () => ({
   Link: () => null,
@@ -69,9 +70,10 @@ const openSession = (api: AppDataApi, sessionId: string) =>
   );
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
 const recordSet = async (name: string) => {
-  await fireEvent.changeText(screen.getByLabelText(`Load (kg) ${name}`), "40");
-  await fireEvent.changeText(screen.getByLabelText(`Reps ${name}`), "8");
-  await press(`Record set ${name}`);
+  const set = await nextSet(name);
+  await fireEvent.changeText(screen.getByLabelText(`Load (kg) ${set}`), "40");
+  await fireEvent.changeText(screen.getByLabelText(`Reps ${set}`), "8");
+  await tapLog(name);
 };
 const advance = (seconds: number) => act(() => jest.advanceTimersByTime(seconds * 1000));
 const remaining = () => screen.getByTestId("rest-timer");
@@ -200,7 +202,7 @@ describe("Rest Timer on the Session screen", () => {
     await openSession(api, session.id);
     await recordSet("Bench Press");
     await advance(100);
-    await press("Record set Bench Press");
+    await tapLog("Bench Press");
     expect(remaining()).toHaveTextContent("Rest 2:30");
   });
 
@@ -459,7 +461,7 @@ describe("subtracting a rest to its end", () => {
     await press("Subtract 15 seconds");
     await settle();
     expect(system).toEqual({ pending: null, alerts: 1 });
-    await press("Record set Curl");
+    await tapLog("Curl");
     await first.unmount();
     await openSession(api, session.id);
     await press("Subtract 15 seconds");
@@ -573,8 +575,7 @@ describe("subtracting a rest to its end", () => {
     await openSession(api, session.id);
     await recordSet("Curl");
     await recordSet("Bench Press");
-    await fireEvent.press(screen.getByRole("radio", { name: "Log next Curl" }));
-    await press("Record set Curl");
+    await tapLog("Curl");
     await settle();
     expect(screen.queryByTestId("rest-timer")).toBeNull();
     expect(system).toEqual({ pending: null, alerts: 0 });
@@ -742,8 +743,8 @@ describe("the notification updates after something goes wrong", () => {
 
 describe("Rest Timer controls on a narrow screen", () => {
   /**
-   * The controls' row: whether it is one line of shares of the screen's width, which keeps every control on a narrow
-   * screen without wrapping (live-session.test.tsx reads their bounds), and what is in it.
+   * The Rest Timer's row: whether it is one line that holds the countdown and the controls alone, which keeps every control
+   * on a narrow screen without wrapping (live-session.test.tsx reads their bounds), and what is in it.
    */
   const controls = () => {
     const row = screen.getByTestId("rest-timer-controls");
@@ -751,12 +752,13 @@ describe("Rest Timer controls on a narrow screen", () => {
     const buttons = within(row).getAllByRole("button");
     return {
       oneLine: classes.includes("flex-row") && !classes.includes("flex-wrap"),
-      shares: row.children.length === buttons.length,
+      // The countdown and the controls, nothing else.
+      alone: row.children.length === buttons.length + 1,
       countdownInside: within(row).queryByTestId("rest-timer") !== null,
       buttons: buttons.map((b) => b.props.accessibilityLabel),
     };
   };
-  const shared = (...buttons: string[]) => ({ oneLine: true, shares: true, countdownInside: false, buttons });
+  const shared = (...buttons: string[]) => ({ oneLine: true, alone: true, countdownInside: true, buttons });
   const running = ["Subtract 15 seconds", "Add 15 seconds", "Skip rest"];
 
   it("share one line during a prescribed rest, a resumed one and once it is over", async () => {

@@ -20,8 +20,6 @@ const loadHeading = (loadType: LoadType, unit: WeightUnit) => `${LOAD_SIGN[loadT
 const amountHeading = (measure: Measure, unit: WeightUnit) =>
   measure === "km" ? distanceUnitFor(unit) : measure === "seconds" ? "Time" : "Reps";
 
-const HEADING = "text-center font-body text-caption uppercase text-text-muted";
-
 /** One line of the table, cell under cell: set, previous, load, amount, ✓. A distance Exercise has no load column. */
 function Cells({
   set,
@@ -49,7 +47,7 @@ function Cells({
 
 export function SetTableHeading({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
   const heading = (text: string) => (
-    <Text numberOfLines={1} adjustsFontSizeToFit className={HEADING}>
+    <Text numberOfLines={1} adjustsFontSizeToFit className="text-center font-body text-caption uppercase text-text-muted">
       {text}
     </Text>
   );

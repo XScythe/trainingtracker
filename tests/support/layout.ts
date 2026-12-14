@@ -4,7 +4,7 @@ import tokens from "../../src/theme/tokens.json";
 
 // Jest runs no layout engine, and cannot measure text. So the bounds of a footer control are worked out only where text
 // measurement cannot change them: every text in or below the control is one line whose size is read from its props, and a
-// row shares its width equally among children that never wrap. Anything else there throws, rather than being guessed.
+// row never wraps, its children either of a fixed width or sharing equally what is left. Anything else there throws, rather than being guessed.
 // Heights come from minimum heights, line heights at the system's text size, and the gaps and paddings of the classes
 // (4 dp to a step). What is above a control cannot move it in a footer pinned to the bottom, and is not read.
 
@@ -31,12 +31,16 @@ const minHeightOf = (node: Node) => Number(StyleSheet.flatten(node.props.style a
 const childrenOf = (node: Node) => (node.children ?? []).filter((child): child is Node => typeof child !== "string");
 const isRow = (node: Node) => classesOf(node).includes("flex-row");
 
-/** The children of a row, which must be shares of its width that cannot wrap or run off the screen. */
+const isShare = (node: Node) => classesOf(node).includes("flex-1");
+
+/** The children of a row, which must be of a fixed width or shares of the rest, so none can wrap or run off the screen. */
 const shares = (row: Node) => {
   const children = childrenOf(row);
   if (children.length < 2) return children;
   if (classesOf(row).includes("flex-wrap")) throw new Error("a row in the footer can wrap onto a second line");
-  if (!children.every((child) => classesOf(child).includes("flex-1"))) throw new Error("a row in the footer does not share its width");
+  if (!children.every((child) => isShare(child) || steps(child, "w") > 0)) {
+    throw new Error("a row in the footer does not share its width");
+  }
   return children;
 };
 
@@ -96,8 +100,10 @@ export const footerLayout = (name: string, { width, fontScale }: { width: number
     const at = children.findIndex((child) => find(child, isControl));
     const inside = across - 2 * steps(node, "px", "p");
     if (isRow(node)) {
-      const count = shares(node).length;
-      const found = reach(children[at], (inside - steps(node, "gap") * (count - 1)) / count);
+      const all = shares(node);
+      const fixed = all.reduce((sum, child) => sum + steps(child, "w"), 0);
+      const share = (inside - fixed - steps(node, "gap") * (all.length - 1)) / all.filter(isShare).length;
+      const found = reach(children[at], steps(children[at], "w") || share);
       // Every share is stretched to the row's height, so the control starts at the top of the row.
       return { top: heightOf(node, fontScale), width: found.width };
     }
