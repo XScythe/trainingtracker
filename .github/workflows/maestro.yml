@@ -137,7 +137,8 @@ jobs:
       - name: Plan shards
         id: shards
         run: |
-          bun scripts/ci/maestro-shards.ts plan $(find timings -name "maestro.log.json" | sort) >> "$GITHUB_OUTPUT" 2> plan.txt
+          mapfile -t timed < <(find timings -name "maestro.log.json" | sort)
+          bun scripts/ci/maestro-shards.ts plan "${timed[@]}" >> "$GITHUB_OUTPUT" 2> plan.txt
           { echo "### Maestro shards"; echo; sed "s/^/- /" plan.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

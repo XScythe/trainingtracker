@@ -200,12 +200,13 @@ function plannedMatrix(dir: string, timings: Record<string, number> = {}): Entry
 type Step = { name?: string; run?: string; with?: { name?: string; script?: string } };
 type Job = { env?: Record<string, string>; steps: Step[] };
 
-const journey = (Bun.YAML.parse(readFileSync(path.join(repo, ".github/workflows/maestro.yml"), "utf8")) as { jobs: { journey: Job } }).jobs
-  .journey;
+const { build, journey } = (
+  Bun.YAML.parse(readFileSync(path.join(repo, ".github/workflows/maestro.yml"), "utf8")) as { jobs: { build: Job; journey: Job } }
+).jobs;
 
-function step(found: (step: Step) => boolean): Step {
-  const match = journey.steps.find(found);
-  if (!match) throw new Error("the journey job has no such step");
+function step(found: (step: Step) => boolean, job: Job = journey): Step {
+  const match = job.steps.find(found);
+  if (!match) throw new Error("the job has no such step");
   return match;
 }
 
@@ -291,6 +292,48 @@ describe("the matrix", () => {
   test("costs a .yml flow by the timing of its name", () => {
     const planned = plannedMatrix(fixture(), { ...slow, "another-flow": 100 * TARGET_SECONDS });
     expect(planned.map((entry) => entry.flows)).toContain(".maestro/another-flow.yml");
+  });
+});
+
+describe("the plan step", () => {
+  /** The build job's "Plan shards" script, run by `bash -e` as GitHub runs it, over the given earlier runs' timing files. */
+  function planStep(timingFiles: Record<string, Record<string, number>>) {
+    const dir = workspace({ "a.yaml": "- launchApp\n", "b.yaml": "- launchApp\n" });
+    mkdirSync(path.join(dir, "timings"));
+    for (const [file, timings] of Object.entries(timingFiles)) {
+      mkdirSync(path.dirname(path.join(dir, "timings", file)), { recursive: true });
+      writeFileSync(path.join(dir, "timings", file), JSON.stringify(timings));
+    }
+    const env = { ...process.env, GITHUB_OUTPUT: path.join(dir, "output"), GITHUB_STEP_SUMMARY: path.join(dir, "summary.md") };
+    const run = step((s) => s.name === "Plan shards", build).run ?? "";
+    const result = Bun.spawnSync(["bash", "-e", "-c", run], { cwd: dir, env });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    expect(readFileSync(path.join(dir, "output"), "utf8")).toStartWith("matrix=");
+    return readFileSync(path.join(dir, "summary.md"), "utf8");
+  }
+
+  test("estimates every flow when no earlier run left timings", () => {
+    const summary = planStep({});
+    expect(summary).toContain("a.yaml 2s (estimated)");
+    expect(summary).toContain("b.yaml 2s (estimated)");
+  });
+
+  test.each(["1/maestro-log-1", "1/maestro log 1", "1/maestro-log [1]", "1/maestro-log-*", "1/\tmaestro\tlog"])(
+    "reads the timings under %j as one file",
+    (folder) => {
+      const summary = planStep({ [`${folder}/maestro.log.json`]: { a: 70, b: 30 } });
+      expect(summary).toContain("a.yaml 70s");
+      expect(summary).toContain("b.yaml 30s");
+    },
+  );
+
+  test("takes the newest run's timing of a flow", () => {
+    const summary = planStep({
+      "200/maestro log/maestro.log.json": { a: 90 },
+      "100/maestro log/maestro.log.json": { a: 10, b: 20 },
+    });
+    expect(summary).toContain("a.yaml 90s");
+    expect(summary).toContain("b.yaml 20s");
   });
 });
 
