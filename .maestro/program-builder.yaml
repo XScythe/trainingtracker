@@ -22,8 +22,13 @@ appId: app.trainingtracker
 - inputText: "Lower A"
 - hideKeyboard
 - tapOn: "Add Workout Template"
-- assertVisible: "Lower A"
+# The second Workout Template starts below Save Program's footer on a small screen.
+- scrollUntilVisible:
+    element: "Lower A"
 - takeScreenshot: program-builder
+- scrollUntilVisible:
+    element: "Exercises Upper A"
+    direction: UP
 # Two Exercise Slots in Upper A, picked from the library the active Gym Profile supports.
 - tapOn: "Exercises Upper A"
 - extendedWaitUntil:
@@ -31,8 +36,8 @@ appId: app.trainingtracker
     timeout: 15000
 - tapOn: "Add Exercise"
 - tapOn: "Search exercises"
+# The result is picked while still typing.
 - inputText: "Barbell Bench Press - Medium"
-- hideKeyboard
 - tapOn:
     id: "picker-exercise"
     index: 0
@@ -43,7 +48,6 @@ appId: app.trainingtracker
 - tapOn: "Add Exercise"
 - tapOn: "Search exercises"
 - inputText: "Pullups"
-- hideKeyboard
 - tapOn:
     id: "picker-exercise"
     index: 0

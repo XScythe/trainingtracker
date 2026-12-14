@@ -46,7 +46,7 @@ const STATES: Record<string, [string, ReactElement][]> = {
       ]),
     ),
   ),
-  NumberField: [null, 0, 5, 10].map((value): [string, ReactElement] => [
+  NumberField: ["", "0", "5", "10", "8x"].map((value): [string, ReactElement] => [
     `value ${value} of 0 to 10`,
     <NumberField key="n" value={value} min={0} max={10} label="Reps" onChange={none} />,
   ]),

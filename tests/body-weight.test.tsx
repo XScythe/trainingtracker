@@ -135,6 +135,22 @@ describe("recording a Weigh-in from home", () => {
     expect(api.listWeighIns()).toEqual([]);
   });
 
+  // The field hands over what is typed, unclamped: the form judges it.
+  it.each(["-80", "80..4", "1000.1"])("cannot be saved with %s typed as the weight", async (typed) => {
+    const api = setup();
+    await openAt(api, "/weigh-ins/new");
+    await type("Weight (kg)", typed);
+    expect(screen.getByRole("button", { name: "Save Weigh-in" })).toBeDisabled();
+  });
+
+  it("takes a decimal comma", async () => {
+    const api = setup();
+    await openAt(api, "/weigh-ins/new");
+    await type("Weight (kg)", "80,4");
+    await press("Save Weigh-in");
+    expect(api.listWeighIns()).toMatchObject([{ weightKg: 80.4 }]);
+  });
+
   it("shows the Weigh-in before it, to type against", async () => {
     const api = setup();
     api.addWeighIn({ weightKg: 79.5, recordedAt: at(18) });

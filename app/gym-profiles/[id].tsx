@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text } from "react-native";
 import { useAppData } from "../../src/components/AppDataProvider";
 import { GymProfileEditor } from "../../src/components/GymProfileEditor";
+import { EmptyState } from "../../src/components/ui/EmptyState";
+import { Screen } from "../../src/components/ui/Screen";
 
 /** @public Consumed by expo-router. */
 export default function EditGymProfileRoute() {
@@ -9,7 +10,12 @@ export default function EditGymProfileRoute() {
   const api = useAppData();
   const router = useRouter();
   const profile = api.listGymProfiles().find((p) => p.id === Number(id));
-  if (!profile) return <Text className="p-6">Gym Profile not found.</Text>;
+  if (!profile)
+    return (
+      <Screen>
+        <EmptyState title="Gym Profile not found." />
+      </Screen>
+    );
   return (
     <GymProfileEditor
       initial={profile}

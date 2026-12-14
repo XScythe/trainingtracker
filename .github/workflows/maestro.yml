@@ -42,12 +42,52 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+# `plan` splits the flows into shards; then `build` makes the APK once while one `journey` job per shard boots its own
+# emulator, and each takes the APK when it is uploaded.
 jobs:
-  journey:
+  plan:
     # Draft PRs are still in factory review; the emulator journey runs once they are ready.
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    # A native change rebuilds the APK, and eight flows already take most of 20 minutes on a cached APK.
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads earlier runs' flow timings.
+      actions: read
+    outputs:
+      matrix: ${{ steps.shards.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The planner needs Bun alone, no dependencies.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      # Each flow costs what it took in the last runs that timed it (their `maestro-log-*` artifacts), so the shards finish
+      # together; a new flow is estimated from its command count. See scripts/ci/maestro-shards.ts.
+      - name: Earlier flow timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p timings
+          for id in $(gh run list --workflow maestro.yml --status completed --limit 6 --json databaseId --jq ".[].databaseId"); do
+            gh run download "$id" --pattern "maestro-log-*" --dir "timings/$id" 2>/dev/null || true
+          done
+          # Oldest first, so the newest timing of a flow wins.
+          find timings -name maestro.log | sort | while read -r log; do bun scripts/ci/maestro-shards.ts timings "$log" > "$log.json"; done
+      - name: Plan shards
+        id: shards
+        run: |
+          mapfile -t timed < <(find timings -name "maestro.log.json" | sort)
+          bun scripts/ci/maestro-shards.ts plan "${timed[@]}" >> "$GITHUB_OUTPUT" 2> plan.txt
+          { echo "### Maestro shards"; echo; sed "s/^/- /" plan.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  build:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    # A native change rebuilds the APK from scratch.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -71,8 +111,10 @@ jobs:
           key: ${{ steps.native.outputs.key }}
       # Gradle's downloads and build cache (the compiled React Native and Expo build plugins) are keyed by the native fingerprint, the only input that changes them. Main writes a new entry
       # when the fingerprint is new; PRs read main's (or the newest older one) and never write.
+      # Main restores it even with a cached APK: GitHub evicts caches unused for 7 days.
       - name: Gradle cache
         id: gradle
+        if: steps.apk.outputs.cache-hit != 'true' || github.ref == 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -83,11 +125,12 @@ jobs:
             ~/.gradle/wrapper/dists
           key: ${{ steps.native.outputs.gradle }}
           restore-keys: gradle-v3-
+      # Without Gradle, which spends about two minutes on what the bundler and hermesc do in forty seconds.
       - name: JS bundle into the cached APK
         if: steps.apk.outputs.cache-hit == 'true'
         run: |
-          (cd android && ./gradlew :app:createBundleReleaseJsAndAssets --build-cache -PreactNativeArchitectures=x86_64)
-          scripts/ci/swap-js-bundle.sh journey-apk/app-release.apk android/app/build/generated/assets/react/release/index.android.bundle app.apk
+          scripts/ci/bundle-js.sh js-bundle
+          scripts/ci/swap-js-bundle.sh journey-apk/app-release.apk js-bundle/index.android.bundle app.apk
       - name: Full APK build
         if: steps.apk.outputs.cache-hit != 'true'
         run: |
@@ -95,10 +138,14 @@ jobs:
           mkdir -p journey-apk
           cp android/app/build/outputs/apk/release/app-release.apk journey-apk/app-release.apk
           cp journey-apk/app-release.apk app.apk
+          # What could change Gradle's bundle (React Native, a config plugin) also changes the APK's cache key and lands
+          # here: fail if the script that replaces it on a cache hit no longer makes the same bytes.
+          scripts/ci/bundle-js.sh js-bundle
+          cmp js-bundle/index.android.bundle android/app/build/generated/assets/react/release/index.android.bundle
       - name: Save Gradle cache
-        if: github.ref == 'refs/heads/main' && steps.gradle.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.apk.outputs.cache-hit != 'true' && steps.gradle.outputs.cache-hit != 'true'
         run: (cd android && ./gradlew --stop)
-      - if: github.ref == 'refs/heads/main' && steps.gradle.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && steps.apk.outputs.cache-hit != 'true' && steps.gradle.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -116,6 +163,33 @@ jobs:
         with:
           path: journey-apk/app-release.apk
           key: ${{ steps.native.outputs.key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: app-apk
+          path: app.apk
+          retention-days: 1
+
+  journey:
+    needs: plan
+    name: journey ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    # A full native build (up to `build`'s 30 minutes) is waited for, then a shard takes a few minutes.
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      # Takes this run's APK while the run is still going.
+      actions: read
+    env:
+      # The artifact this shard uploads, and the one its failure summary says to download.
+      SCREENSHOTS: maestro-screenshots-${{ matrix.shard }}
+    strategy:
+      # Every shard runs to the end, so one run reports every failing flow.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -145,7 +219,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
-      - if: github.ref == 'refs/heads/main' && steps.avd-cache.outputs.cache-hit != 'true'
+      # One shard saves it; the others would race for the same key.
+      - if: github.ref == 'refs/heads/main' && steps.avd-cache.outputs.cache-hit != 'true' && matrix.shard == 1
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -153,6 +228,9 @@ jobs:
             ~/.android/adb*
           key: avd-api34-x86_64
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          FLOWS: ${{ matrix.flows }}
+          GH_TOKEN: ${{ github.token }}
         with:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
@@ -160,9 +238,10 @@ jobs:
           arch: x86_64
           target: google_apis
           script: |
+            scripts/ci/wait-for-apk.sh
             adb install app.apk
             adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/synthetic-lyfta-export.xlsx
-            bash -c 'set -o pipefail; maestro test .maestro --test-output-dir maestro-out 2>&1 | tee maestro.log'
+            scripts/ci/maestro-run.sh
       - name: Failure summary
         if: failure()
         run: |
@@ -170,14 +249,21 @@ jobs:
             echo "### Journey failures"
             grep -E '\[Failed\]' maestro.log || echo "No flow failed: the build or the emulator did. See the step log above."
             echo
-            echo "Screenshots and Maestro's command log for each flow: the \`maestro-screenshots\` artifact (\`gh run download ${{ github.run_id }} -n maestro-screenshots\`)."
+            echo "Screenshots and Maestro's command log for each flow: the \`$SCREENSHOTS\` artifact (\`gh run download ${{ github.run_id }} -n $SCREENSHOTS\`)."
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: maestro-screenshots
+          name: ${{ env.SCREENSHOTS }}
           path: |
             maestro-out
             maestro.log
             ~/.maestro/tests
           retention-days: 3
+      # The next runs plan their shards from these timings; small, so kept longer than the screenshots.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: maestro-log-${{ matrix.shard }}
+          path: maestro.log
+          retention-days: 30

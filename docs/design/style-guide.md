@@ -93,7 +93,7 @@ All in `src/components/ui/`. Screens compose them; a screen that needs something
 
 ### Screen
 
-The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Pass `scroll={false}` when the content scrolls itself (a `FlatList`), and `topInset` when there is no navigation header.
+The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. Pass `scroll={false}` when the content scrolls itself (a `FlatList`), `topInset` when there is no navigation header, and `keyboardCoversFooter` only for a footer too tall to stand above the keyboard, as the live Session's is.
 
 ```tsx
 // Do: the primary action in the footer.
@@ -117,7 +117,7 @@ Groups what belongs together on `surface`, with the 12 radius.
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 56 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 56 dp holds. `haptic` is for a secondary action that logs sets (see Feedback).
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 56 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 56 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
 
 ```tsx
 // Do
@@ -156,11 +156,11 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. Values are clamped to `min`…`max`; typing is allowed; `value` is `null` when empty. Pass `integer` for whole numbers such as reps, `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key.
+A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.
-<NumberField label="Load (kg)" value={loadKg} onChange={setLoadKg} min={0} max={500} step={2.5} />
+<NumberField label="Load (kg)" value={load} onChange={setLoad} min={0} max={500} step={2.5} />
 
 // Don't: a TextField with a numeric keyboard for a number.
 <TextField label="Reps" keyboardType="number-pad" value={reps} onChangeText={setReps} />
@@ -180,7 +180,7 @@ One item of a list: title, optional subtitle, icon and trailing content. With `o
 
 ### Chip
 
-A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`; disabled, the selected fill and the unselected label are `text-muted`.
+A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`; disabled, the selected fill and the unselected label are `text-muted`. `accessibilityLabel` replaces the accessible name when the group gives it its meaning, e.g. "Equipment barbell".
 
 ```tsx
 // Do

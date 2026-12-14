@@ -105,10 +105,23 @@ describe("Taps with the keyboard open", () => {
     await renderWith(api, <ExerciseLibraryScreen />);
     await typeWithKeyboardOpen(screen.getByLabelText("Search exercises"), "squat");
     expect(screen.getByText("2 exercises")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Equipment machine" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Equipment machine" }));
     expect(screen.getByText("1 exercises")).toBeTruthy();
     await fireEvent.press(screen.getByText("Hack Squat"));
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: "hack" } });
+  });
+
+  it("reach the switches, an Excluded Exercise and its Restore in the Exercise Library", async () => {
+    const api = createAppDataApi(openTestDatabase(), [exercise("squat", "Barbell Squat", "barbell")]);
+    api.createGymProfile(presetSettings("commercial"));
+    api.excludeExercise("squat");
+    await renderWith(api, <ExerciseLibraryScreen />);
+    await typeWithKeyboardOpen(screen.getByLabelText("Search exercises"), "squat");
+    await fireEvent.press(screen.getByRole("switch", { name: "Show Excluded Exercises" }));
+    await fireEvent.press(screen.getByText("Barbell Squat"));
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: "squat" } });
+    await fireEvent.press(screen.getByRole("button", { name: "Restore Barbell Squat" }));
+    expect(api.getExercise("squat")?.excluded).toBe(false);
   });
 
   it("reach Add in the Exercise picker and Save Set Prescription in the Workout Template editor", async () => {
