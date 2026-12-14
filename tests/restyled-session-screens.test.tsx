@@ -12,6 +12,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { textProblems } from "./support/rendered-text";
+import { kg, km } from "../src/domain/units";
 
 const mockRoute = { id: "", sessionExerciseId: "" };
 jest.mock("expo-router", () => ({
@@ -47,8 +48,8 @@ const setup = () => {
   api.addExerciseSlot(upper.id, "Bench_Press");
   const train = (loadKg: number) => {
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg, rir: 1 });
-    api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 600, distanceKm: 2, intensity: "easy" });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(loadKg), rir: 1 });
+    api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 600, distanceKm: km(2), intensity: "easy" });
     return session;
   };
   api.finishSession(train(60).id);
@@ -262,7 +263,8 @@ describe("primary actions", () => {
   it("Save follows the Set Log being edited, starting from what that one holds, and writes only it", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    for (const amount of [8, 6]) api.recordSetLog(session.exercises[0].id, { setType: "working", amount, loadKg: 60, rir: null });
+    for (const amount of [8, 6])
+      api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount, loadKg: kg(60), rir: null });
     api.finishSession(session.id);
     await show(api, <HistorySessionScreen sessionId={session.id} />);
     await press("Edit set 1 Bench Press");

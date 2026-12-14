@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { gymProfileEquipmentOptions, type GymProfileSettings, type PlatePair } from "../domain/gym-profile";
-import { displayToKg, kgToDisplay, type WeightUnit } from "../domain/units";
+import { displayToKg, kg, kgToDisplay, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
@@ -9,12 +9,12 @@ import { NumberField } from "./ui/NumberField";
 import { Screen } from "./ui/Screen";
 import { TextField } from "./ui/TextField";
 
-const show = (kg: number, unit: WeightUnit) => String(Number(kgToDisplay(kg, unit).toFixed(2)));
+const show = (load: Kg, unit: WeightUnit) => String(Number(kgToDisplay(load, unit).toFixed(2)));
 const parse = (text: string, unit: WeightUnit) => {
   const value = Number(text.trim().replace(",", "."));
-  return Number.isFinite(value) && value >= 0 ? displayToKg(value, unit) : 0;
+  return Number.isFinite(value) && value >= 0 ? displayToKg(value, unit) : kg(0);
 };
-const unchangedOr = (text: string, initialText: string, initialKg: number, unit: WeightUnit) =>
+const unchangedOr = (text: string, initialText: string, initialKg: Kg, unit: WeightUnit) =>
   text === initialText ? initialKg : parse(text, unit);
 
 function formatPlates(plates: PlatePair[], unit: WeightUnit) {

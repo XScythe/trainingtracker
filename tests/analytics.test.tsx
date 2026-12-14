@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { measured } from "../src/domain/set-prescription";
 import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import AnalyticsRoute from "../app/analytics";
 import HistoryCompareRoute from "../app/history/compare/[id]";
@@ -12,6 +13,7 @@ import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { textProblems } from "./support/rendered-text";
 import { placedText } from "./support/text-layout";
+import { kg } from "../src/domain/units";
 
 jest.setTimeout(60000);
 
@@ -67,7 +69,8 @@ const perform = (api: AppDataApi, workoutTemplateId: string | null, startedAt: n
   clock = startedAt;
   const session = api.startSession({ workoutTemplateId });
   const first = session.exercises[0] ?? api.addSessionExercise(session.id, "Bench_Press");
-  for (const [loadKg, amount] of sets) api.recordSetLog(first.id, { setType: "working", amount, loadKg, rir: null });
+  for (const [loadKg, amount] of sets)
+    api.recordSetLog(first.id, { setType: "working", measure: "reps", amount, loadKg: kg(loadKg), rir: null });
   if (cardioMinutes > 0) {
     api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: cardioMinutes * 60, distanceKm: null, intensity: "easy" });
   }
@@ -308,7 +311,7 @@ describe("comparing Sessions", () => {
     clock = THIS_WEEK;
     const session = api.startSession({ workoutTemplateId: upper.id });
     const curl = api.addSessionExercise(session.id, "Curl");
-    api.recordSetLog(curl.id, { setType: "working", amount: 10, loadKg: 12, rir: null });
+    api.recordSetLog(curl.id, { setType: "working", measure: "reps", amount: 10, loadKg: kg(12), rir: null });
     api.finishSession(session.id);
     clock = NOW;
     await openAt(api, `/history/compare/${session.id}`);
@@ -349,7 +352,12 @@ const performEach = (api: AppDataApi, workoutTemplateId: string, startedAt: numb
   const session = api.startSession({ workoutTemplateId });
   for (const [exerciseId, loadKg, amount] of sets) {
     const performed = session.exercises.find((e) => e.exerciseId === exerciseId) ?? api.addSessionExercise(session.id, exerciseId);
-    api.recordSetLog(performed.id, { setType: "working", amount, loadKg, rir: null });
+    api.recordSetLog(performed.id, {
+      setType: "working",
+      ...measured(performed.measure, { amount }),
+      loadKg: loadKg === null ? null : kg(loadKg),
+      rir: null,
+    });
   }
   clock += 20_000;
   api.finishSession(session.id);
@@ -554,7 +562,7 @@ describe("the numbers of the analytics and comparison screens", () => {
     const { api, upper } = setup(unit);
     clock = THIS_WEEK;
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 10, loadKg: 100, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 10, loadKg: kg(100), rir: null });
     api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 20 * 60 + 30, distanceKm: null, intensity: "easy" });
     api.finishSession(session.id);
     clock = NOW;
@@ -596,7 +604,7 @@ describe("analytics on a compact screen", () => {
     clock = THIS_WEEK;
     const session = api.startSession({ workoutTemplateId: upper.id });
     for (let i = 0; i < 10; i += 1) {
-      api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 100, loadKg: 250.25, rir: null });
+      api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 100, loadKg: kg(250.25), rir: null });
     }
     api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 999 * 60 + 59, distanceKm: null, intensity: "easy" });
     api.finishSession(session.id);

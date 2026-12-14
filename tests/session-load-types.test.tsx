@@ -8,7 +8,7 @@ import { migrateToLatest, openTestDatabase } from "../src/data/testing";
 import { sql } from "drizzle-orm";
 import type { EquipmentCategory, LoadType, MovementPattern } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
-import { displayToKg } from "../src/domain/units";
+import { displayToKg, km, kg } from "../src/domain/units";
 
 jest.setTimeout(60000);
 
@@ -103,7 +103,7 @@ describe("Load Types in the Session screen", () => {
 
 describe("effective load in the Session screen", () => {
   const typeIn = (label: string, text: string) => fireEvent.changeText(screen.getByLabelText(label), text);
-  const weigh = (api: AppDataApi, weightKg: number) => api.addWeighIn({ weightKg, recordedAt: Date.now() });
+  const weigh = (api: AppDataApi, weightKg: number) => api.addWeighIn({ weightKg: kg(weightKg), recordedAt: Date.now() });
   /** The effective load of the sets being entered, then of the sets recorded, in screen order. */
   const expectEffective = (entries: string[], recorded: string[]) => {
     expectTexts(
@@ -190,7 +190,7 @@ describe("effective load in the Session screen", () => {
     const { api, session, added } = await open([]);
     for (const id of ["Dip", "Assisted_Pull-up"]) {
       added.push(api.addSessionExercise(session.id, id));
-      api.recordSetLog(added.at(-1)!.id, { setType: "warm-up", amount: 5, loadKg: 10, rir: null });
+      api.recordSetLog(added.at(-1)!.id, { setType: "warm-up", measure: "reps", amount: 5, loadKg: kg(10), rir: null });
     }
     api.skipSessionExercise(added[0].id);
     api.swapSessionExercise(added[1].id, "Bench_Press");
@@ -216,8 +216,8 @@ describe("effective load in the Session screen", () => {
     const { api } = setup();
     api.discardSession(api.getUnfinishedSession()!.id);
     const clock = jest.spyOn(Date, "now").mockImplementation(() => now - 3 * day);
-    api.addWeighIn({ weightKg: 70, recordedAt: now - 9 * day });
-    api.addWeighIn({ weightKg: 75, recordedAt: now - 5 * day });
+    api.addWeighIn({ weightKg: kg(70), recordedAt: now - 9 * day });
+    api.addWeighIn({ weightKg: kg(75), recordedAt: now - 5 * day });
     const session = api.startSession();
     clock.mockRestore();
     weigh(api, 90);
@@ -373,19 +373,22 @@ describe("distances in the Session screen follow the user's unit", () => {
   it.each([
     ["kg", "km", "1–2 km", 1],
     ["lb", "mi", "0.62–1.24 mi", 1.609344],
-  ] as const)("shows the target range and the invalid amount message in the unit for %s, storing km", async (unit, label, range, km) => {
-    const { api, session } = setupTemplate(unit);
-    await openAt(api, `/sessions/${session.id}`);
-    expect(screen.getByText(new RegExp(`^\\d+ × ${range}`))).toBeTruthy();
-    const field = screen.getByLabelText(`Distance (${label}) Rowing Piece`);
-    for (const typed of ["0", "-1", "."]) {
-      await fireEvent.changeText(field, typed);
-      expect(screen.getByText(`${label} must be above 0`)).toBeTruthy();
-    }
-    await fireEvent.changeText(field, "1");
-    await press("Record set Rowing Piece");
-    expect(api.getSession(session.id)?.exercises[0].setLogs[0].amount).toBeCloseTo(km, 6);
-  });
+  ] as const)(
+    "shows the target range and the invalid amount message in the unit for %s, storing km",
+    async (unit, label, range, kilometres) => {
+      const { api, session } = setupTemplate(unit);
+      await openAt(api, `/sessions/${session.id}`);
+      expect(screen.getByText(new RegExp(`^\\d+ × ${range}`))).toBeTruthy();
+      const field = screen.getByLabelText(`Distance (${label}) Rowing Piece`);
+      for (const typed of ["0", "-1", "."]) {
+        await fireEvent.changeText(field, typed);
+        expect(screen.getByText(`${label} must be above 0`)).toBeTruthy();
+      }
+      await fireEvent.changeText(field, "1");
+      await press("Record set Rowing Piece");
+      expect(api.getSession(session.id)?.exercises[0].setLogs[0].amount).toBeCloseTo(kilometres, 6);
+    },
+  );
 
   it("shows miles for lb in the range a swapped-in distance Exercise takes over, and in an edited short one", async () => {
     const { api, session } = setup("lb");
@@ -394,7 +397,7 @@ describe("distances in the Session screen follow the user's unit", () => {
     const template = api.addWorkoutTemplate(program.id, "Erg");
     api.addExerciseSlot(template.id, "Plank");
     const short = api.addExerciseSlot(template.id, "Rowing_Piece");
-    api.updateSetPrescription(short.id, { sets: 4, min: 0.004, max: 5, rir: null, restSeconds: 60, loadKg: null });
+    api.updateSetPrescription(short.id, { sets: 4, measure: "km", min: km(0.004), max: km(5), rir: null, restSeconds: 60, loadKg: null });
     const started = api.startSession({ workoutTemplateId: template.id });
     api.swapSessionExercise(started.exercises[0].id, "Rowing_Piece");
     await openAt(api, `/sessions/${started.id}`);
@@ -415,16 +418,16 @@ describe("distances in the Session screen follow the user's unit", () => {
   it.each([
     ["kg", 0.004, "<0.01 km"],
     ["lb", 0.005, "<0.01 mi"],
-  ] as const)("never shows a short distance as zero for %s, on any Set Log or Cardio Log", async (unit, km, shown) => {
+  ] as const)("never shows a short distance as zero for %s, on any Set Log or Cardio Log", async (unit, kilometres, shown) => {
     const { api, session } = setup(unit);
     const [, skipped, swapped] = [0, 1, 2].map(() => {
       const added = api.addSessionExercise(session.id, "Rowing_Piece");
-      api.recordSetLog(added.id, { setType: "working", amount: km, loadKg: null, rir: null });
+      api.recordSetLog(added.id, { setType: "working", measure: "km", amount: km(kilometres), loadKg: null, rir: null });
       return added;
     });
     api.skipSessionExercise(skipped.id);
     api.swapSessionExercise(swapped.id, "Plank");
-    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km, intensity: "easy" });
+    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km(kilometres), intensity: "easy" });
     await openAt(api, `/sessions/${session.id}`);
     expectTexts("set-log", [`1. ${shown} · working`]);
     expectTexts("not-performed-set-log", [`1. ${shown} · working`, `1. ${shown} · working`]);

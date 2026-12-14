@@ -4,8 +4,7 @@ import { bodyWeightLoadKg } from "../../domain/effective-load";
 import type { LoadType } from "../../domain/exercise-enrichment";
 import { isHardSet, type ProgressionSuggestion } from "../../domain/progression";
 import { setLogProblems, type Side } from "../../domain/set-log";
-import type { Measure } from "../../domain/set-prescription";
-import { distanceUnitFor, formatWeight, type WeightUnit } from "../../domain/units";
+import { distanceUnitFor, formatWeight, type Kg, type WeightUnit } from "../../domain/units";
 import { EMPTY_DRAFT, setLogEntryOf, setLogText, suggestedAmountText, type SetDraft } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
 import { Button } from "../ui/Button";
@@ -26,11 +25,11 @@ function previousSetText(previous: PreviousSet | undefined, unit: WeightUnit): s
 }
 
 /** The entry a set starts from before anything is typed: the Progression Suggestion's load and amount, else blank. */
-function suggestedDraft(suggestion: { amount: number; loadKg: number | null } | null, measure: Measure, unit: WeightUnit): SetDraft {
+function suggestedDraft(suggestion: { amount: number; loadKg: Kg | null } | null, unit: WeightUnit): SetDraft {
   return {
     ...EMPTY_DRAFT,
     load: suggestion?.loadKg == null ? "" : formatWeight(suggestion.loadKg, unit),
-    amount: suggestedAmountText(suggestion, measure, unit),
+    amount: suggestedAmountText(suggestion),
   };
 }
 
@@ -48,16 +47,11 @@ export function nextSet(
   typed: SetDraft | undefined,
   unit: WeightUnit,
 ) {
-  const draft = typed ?? suggestedDraft(suggestion, exercise.measure, unit);
+  const draft = typed ?? suggestedDraft(suggestion, unit);
   // An untouched pre-filled load records the kg it was suggested in, not its rounded display.
   const entry = setLogEntryOf(draft, exercise.loadType, exercise.measure, unit, suggestion?.loadKg ?? null, exercise.unilateral);
-  const problems = setLogProblems(
-    { ...entry, side: entry.side ?? null, measure: exercise.measure },
-    exercise.loadType,
-    exercise.unilateral,
-    distanceUnitFor(unit),
-  );
-  const { load, amount } = suggestion ? suggestedDraft(suggestion, exercise.measure, unit) : draft;
+  const problems = setLogProblems({ ...entry, side: entry.side ?? null }, exercise.loadType, exercise.unilateral, distanceUnitFor(unit));
+  const { load, amount } = suggestion ? suggestedDraft(suggestion, unit) : draft;
   const following: SetDraft = { ...draft, load, amount, setType: "working", side: draft.side && OTHER_SIDE[draft.side] };
   return { draft, entry, problems, following };
 }
@@ -75,8 +69,8 @@ export function EffectiveLoad({
 }: {
   testID: "effective-load" | "entry-effective-load";
   loadType: LoadType;
-  loadKg: number | null;
-  bodyWeightKg: number | null;
+  loadKg: Kg | null;
+  bodyWeightKg: Kg | null;
   unit: WeightUnit;
 }) {
   const effectiveKg = bodyWeightLoadKg(loadType, loadKg, bodyWeightKg);
@@ -128,7 +122,7 @@ export function SetRow({
   number: number;
   log: SessionExercise["setLogs"][number];
   loadType: LoadType;
-  bodyWeightKg: number | null;
+  bodyWeightKg: Kg | null;
   previous: { set: PreviousSet | undefined } | null;
   suggested: string | null;
   unit: WeightUnit;

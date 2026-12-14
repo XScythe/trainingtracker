@@ -11,7 +11,7 @@ import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type AppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import type { GoalProfile } from "../src/domain/program";
-import { displayToKg } from "../src/domain/units";
+import { displayToKg, kg } from "../src/domain/units";
 import { textProblems } from "./support/rendered-text";
 
 jest.setTimeout(60000);
@@ -153,7 +153,7 @@ describe("recording a Weigh-in from home", () => {
 
   it("shows the Weigh-in before it, to type against", async () => {
     const api = setup();
-    api.addWeighIn({ weightKg: 79.5, recordedAt: at(18) });
+    api.addWeighIn({ weightKg: kg(79.5), recordedAt: at(18) });
     await openAt(api, "/weigh-ins/new");
     expect(screen.getByText("Last Weigh-in: 79.5 kg on Wed, 18 Mar 2026")).toBeTruthy();
     expect(textProblems()).toEqual([]);
@@ -163,8 +163,8 @@ describe("recording a Weigh-in from home", () => {
 describe("Home", () => {
   it("shows the latest Trend Weight and opens the body weight screen", async () => {
     const api = setup();
-    api.addWeighIn({ weightKg: 80, recordedAt: at(18) });
-    api.addWeighIn({ weightKg: 81, recordedAt: at(19) });
+    api.addWeighIn({ weightKg: kg(80), recordedAt: at(18) });
+    api.addWeighIn({ weightKg: kg(81), recordedAt: at(19) });
     await openAt(api);
     expect(screen.getByText("Trend Weight 80.5 kg")).toBeTruthy();
     expect(textProblems()).toEqual([]);
@@ -185,9 +185,9 @@ describe("body weight screen", () => {
 
   it("charts every Weigh-in with the Trend Weight on the latest of each day", async () => {
     const api = setup();
-    api.addWeighIn({ weightKg: 80, recordedAt: at(10) });
-    api.addWeighIn({ weightKg: 83, recordedAt: at(12, 7) });
-    api.addWeighIn({ weightKg: 82, recordedAt: at(12, 21) });
+    api.addWeighIn({ weightKg: kg(80), recordedAt: at(10) });
+    api.addWeighIn({ weightKg: kg(83), recordedAt: at(12, 7) });
+    api.addWeighIn({ weightKg: kg(82), recordedAt: at(12, 21) });
     await openAt(api, "/body-weight");
     expectChart(["2026-03-10: Weigh-in 80, trend 80", "2026-03-12: Weigh-in 83, trend none", "2026-03-12: Weigh-in 82, trend 81"]);
     expect(screen.getByLabelText("Body weight chart: 3 Weigh-ins from 10 Mar 2026 to 12 Mar 2026, with Trend Weight")).toBeTruthy();
@@ -195,8 +195,8 @@ describe("body weight screen", () => {
 
   it("puts the Trend Weight of Weigh-ins saved for the same time on the one saved later", async () => {
     const api = setup();
-    api.addWeighIn({ weightKg: 80, recordedAt: at(12) });
-    api.addWeighIn({ weightKg: 81, recordedAt: at(12) });
+    api.addWeighIn({ weightKg: kg(80), recordedAt: at(12) });
+    api.addWeighIn({ weightKg: kg(81), recordedAt: at(12) });
     await openAt(api, "/body-weight");
     expectChart(["2026-03-12: Weigh-in 80, trend none", "2026-03-12: Weigh-in 81, trend 81"]);
     expect(screen.getByLabelText("Trend Weight 81 kg")).toBeTruthy();
@@ -207,14 +207,14 @@ describe("body weight screen", () => {
     ["several days", [11, 12], "Dots: Weigh-ins (kg). Line: Trend Weight."],
   ])("says how the Trend Weight is drawn for Weigh-ins of %s", async (_name, days, caption) => {
     const api = setup();
-    for (const day of days) api.addWeighIn({ weightKg: 80, recordedAt: at(day) });
+    for (const day of days) api.addWeighIn({ weightKg: kg(80), recordedAt: at(day) });
     await openAt(api, "/body-weight");
     expect(screen.getByText(caption)).toBeTruthy();
   });
 
   it("opens a Weigh-in with what was saved, ready to be saved again", async () => {
     const api = setup();
-    const added = api.addWeighIn({ weightKg: 80, recordedAt: at(10) });
+    const added = api.addWeighIn({ weightKg: kg(80), recordedAt: at(10) });
     await openAt(api, `/weigh-ins/${added.id}`);
     expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("80");
     expect(screen.getByLabelText("Date (year-month-day)")).toHaveDisplayValue("2026-03-10");
@@ -233,16 +233,16 @@ describe("body weight screen", () => {
 
   it("says the weekly change needs more days while the Weigh-ins span less than 7", async () => {
     const api = setup();
-    api.addWeighIn({ weightKg: 80, recordedAt: at(14) });
-    api.addWeighIn({ weightKg: 81, recordedAt: at(20) });
+    api.addWeighIn({ weightKg: kg(80), recordedAt: at(14) });
+    api.addWeighIn({ weightKg: kg(81), recordedAt: at(20) });
     await openAt(api, "/body-weight");
     expect(screen.getByTestId("weekly-change")).toHaveTextContent("Shown once your Weigh-ins span 7 days.");
   });
 
   it("lists the Weigh-ins newest first, each opening to be changed", async () => {
     const api = setup();
-    api.addWeighIn({ weightKg: 80, recordedAt: at(10) });
-    api.addWeighIn({ weightKg: 81, recordedAt: at(11) });
+    api.addWeighIn({ weightKg: kg(80), recordedAt: at(10) });
+    api.addWeighIn({ weightKg: kg(81), recordedAt: at(11) });
     await openAt(api, "/body-weight");
     const rows = screen.getAllByRole("button", { name: /kg Weigh-in/ }).map((row) => row.props.accessibilityLabel);
     expect(rows).toEqual(["81 kg Weigh-in of Wed, 11 Mar 2026", "80 kg Weigh-in of Tue, 10 Mar 2026"]);
@@ -260,7 +260,7 @@ describe("body weight screen", () => {
 
   it("keeps a Weigh-in saved unchanged exactly, even one that does not survive the trip through lb", async () => {
     const api = setup("lb");
-    const added = api.addWeighIn({ weightKg: 80, recordedAt: at(10, 7) });
+    const added = api.addWeighIn({ weightKg: kg(80), recordedAt: at(10, 7) });
     await openAt(api, `/weigh-ins/${added.id}`);
     await press("Save Weigh-in");
     expect(api.getWeighIn(added.id)).toEqual(added);
@@ -268,7 +268,7 @@ describe("body weight screen", () => {
 
   it("deletes a Weigh-in only after asking", async () => {
     const api = setup();
-    const added = api.addWeighIn({ weightKg: 80, recordedAt: at(10) });
+    const added = api.addWeighIn({ weightKg: kg(80), recordedAt: at(10) });
     await openAt(api, "/body-weight");
     await press("80 kg Weigh-in of Tue, 10 Mar 2026");
     await press("Delete Weigh-in");
@@ -351,7 +351,7 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
     const api = setup();
     api.setGoalProfile(goal);
     api.setTrainingExperience("intermediate");
-    for (const [day, weightKg] of weightsOnDays) api.addWeighIn({ weightKg, recordedAt: at(day) });
+    for (const [day, weightKg] of weightsOnDays) api.addWeighIn({ weightKg: kg(weightKg), recordedAt: at(day) });
     return api;
   };
 

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { LOAD_TYPES } from "./exercise-enrichment";
-import { defaultSetPrescription, followLoadType, measureFor, setPrescriptionProblems, type SetPrescription } from "./set-prescription";
+import {
+  defaultSetPrescription,
+  followLoadType,
+  measureFor,
+  setPrescriptionProblems,
+  type SetPrescription,
+  measured,
+} from "./set-prescription";
+import { kg, km } from "./units";
 
 // Expected values are copied by hand from the approved tables in docs/research/goal-profile-targets.md:
 // the Reps row as the rep range, and the midpoint of the Rest (min) row, to the nearest 15 s, as the rest.
@@ -76,7 +84,7 @@ describe("Load Type measures", () => {
 });
 
 describe("Set Prescription validation", () => {
-  const valid: SetPrescription = { sets: 3, measure: "reps", min: 8, max: 12, rir: 2, restSeconds: 120, loadKg: 60 };
+  const valid: SetPrescription = { sets: 3, measure: "reps", min: 8, max: 12, rir: 2, restSeconds: 120, loadKg: kg(60) };
 
   it("accepts a complete prescription and one without RIR or load", () => {
     expect(setPrescriptionProblems(valid)).toEqual([]);
@@ -99,8 +107,8 @@ describe("Set Prescription validation", () => {
   });
 
   it("allows fractional km above zero", () => {
-    expect(setPrescriptionProblems({ ...valid, measure: "km", min: 0.5, max: 1.5 })).toEqual([]);
-    expect(setPrescriptionProblems({ ...valid, measure: "km", min: 0, max: 1.5 })).toEqual(["km must be above 0"]);
+    expect(setPrescriptionProblems({ ...valid, measure: "km", min: km(0.5), max: km(1.5) })).toEqual([]);
+    expect(setPrescriptionProblems({ ...valid, measure: "km", min: km(0), max: km(1.5) })).toEqual(["km must be above 0"]);
   });
 
   it("keeps RIR to whole numbers 0-5, rest to whole seconds and load to zero or more", () => {
@@ -110,8 +118,8 @@ describe("Set Prescription validation", () => {
     expect(setPrescriptionProblems({ ...valid, rir: -1 })).toEqual(["RIR must be a whole number from 0 to 5"]);
     expect(setPrescriptionProblems({ ...valid, restSeconds: -5 })).toEqual(["rest must be whole seconds from 0"]);
     expect(setPrescriptionProblems({ ...valid, restSeconds: 0 })).toEqual([]);
-    expect(setPrescriptionProblems({ ...valid, loadKg: -1 })).toEqual(["load must be 0 or more"]);
-    expect(setPrescriptionProblems({ ...valid, loadKg: Number.NaN })).toEqual(["load must be 0 or more"]);
+    expect(setPrescriptionProblems({ ...valid, loadKg: kg(-1) })).toEqual(["load must be 0 or more"]);
+    expect(setPrescriptionProblems({ ...valid, loadKg: kg(Number.NaN) })).toEqual(["load must be 0 or more"]);
   });
 
   it("rejects an unknown measure", () => {
@@ -123,12 +131,10 @@ describe("a Set Prescription following its Exercise's Load Type", () => {
   /** A prescription the user edited away from every default, written for `loadType`. */
   const edited = (loadType: (typeof LOAD_TYPES)[number]): SetPrescription => ({
     sets: 5,
-    measure: measureFor(loadType),
-    min: 4,
-    max: 7,
+    ...measured(measureFor(loadType), { min: 4, max: 7 }),
     rir: 1,
     restSeconds: 200,
-    loadKg: measureFor(loadType) === "reps" ? 42.5 : null,
+    loadKg: measureFor(loadType) === "reps" ? kg(42.5) : null,
   });
   const transitions = LOAD_TYPES.flatMap((from) => LOAD_TYPES.filter((to) => to !== from).map((to) => [from, to] as const));
 
@@ -199,13 +205,13 @@ describe("a Set Prescription following its Exercise's Load Type", () => {
 });
 
 describe("the edges of a Set Prescription", () => {
-  const km: SetPrescription = { sets: 1, measure: "km", min: 1, max: 2, rir: null, restSeconds: 0, loadKg: null };
+  const kilometres = { sets: 1, measure: "km", min: km(1), max: km(2), rir: null, restSeconds: 0, loadKg: null } satisfies SetPrescription;
 
   it.each([0, Number.NaN])("rejects a km range whose top is %s", (max) => {
-    expect(setPrescriptionProblems({ ...km, max })).toContain("km must be above 0");
+    expect(setPrescriptionProblems({ ...kilometres, max: km(max) })).toContain("km must be above 0");
   });
 
   it("allows a load of 0", () => {
-    expect(setPrescriptionProblems({ ...km, loadKg: 0 })).toEqual([]);
+    expect(setPrescriptionProblems({ ...kilometres, loadKg: kg(0) })).toEqual([]);
   });
 });

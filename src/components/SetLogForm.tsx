@@ -2,8 +2,17 @@ import { Text, View } from "react-native";
 import type { SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { SET_TYPES, SIDES, setLogProblems, type Side, type SetType } from "../domain/set-log";
-import type { Measure } from "../domain/set-prescription";
-import { displayToKm, distanceUnitFor, enteredLoadKg, formatDistance, formatWeight, kmToDisplay, type WeightUnit } from "../domain/units";
+import type { Measure, Measured } from "../domain/set-prescription";
+import {
+  displayToKm,
+  distanceUnitFor,
+  enteredLoadKg,
+  formatDistance,
+  formatWeight,
+  kmToDisplay,
+  type Kg,
+  type WeightUnit,
+} from "../domain/units";
 import { LOAD_SIGN, MEASURE_LABEL } from "./SetPrescriptionForm";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
@@ -20,19 +29,15 @@ const amountLabel = (measure: Measure, unit: WeightUnit) =>
   measure === "km" ? `Distance (${distanceUnitFor(unit)})` : measure === "seconds" ? "Seconds" : "Reps";
 
 /** What a set lifts and how much of it, e.g. "62.5 kg × 8 reps". */
-export function loadAndAmountText(
-  { loadKg, amount }: { loadKg: number | null; amount: number },
-  measure: Measure,
-  loadType: LoadType,
-  unit: WeightUnit,
-): string {
+export function loadAndAmountText(set: { loadKg: Kg | null } & Measured<"amount">, loadType: LoadType, unit: WeightUnit): string {
+  const { loadKg } = set;
   const load = loadKg === null ? "" : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(loadKg, unit)} ${unit} × `;
-  return `${load}${measure === "km" ? formatDistance(amount, unit) : `${amount} ${MEASURE_LABEL[measure]}`}`;
+  return `${load}${set.measure === "km" ? formatDistance(set.amount, unit) : `${set.amount} ${MEASURE_LABEL[set.measure]}`}`;
 }
 
 /** One recorded set as the user reads it, e.g. "62.5 kg × 8 reps · left · failure · RIR 0". */
 export function setLogText(log: SetLog, loadType: LoadType, unit: WeightUnit): string {
-  const parts = [loadAndAmountText(log, log.measure, loadType, unit)];
+  const parts = [loadAndAmountText(log, loadType, unit)];
   if (log.side !== null) parts.push(log.side);
   parts.push(log.setType);
   if (log.rir !== null) parts.push(`RIR ${log.rir}`);
@@ -50,9 +55,8 @@ export interface SetDraft {
 
 export const EMPTY_DRAFT: SetDraft = { load: "", amount: "", setType: "working", rir: null, side: null };
 
-/** The Progression Suggestion's amount as the amount field shows it; a distance is kept in km and typed in the user's unit. */
-export const suggestedAmountText = (suggestion: { amount: number } | null, measure: Measure, unit: WeightUnit) =>
-  suggestion === null ? "" : String(measure === "km" ? kmToDisplay(suggestion.amount, unit) : suggestion.amount);
+/** The Progression Suggestion's amount as the amount field shows it: reps or seconds, since a distance gets no suggestion. */
+export const suggestedAmountText = (suggestion: { amount: number } | null) => (suggestion === null ? "" : String(suggestion.amount));
 
 /**
  * The Set Log a draft stands for. `filledFromKg` is the stored load its load field was filled with, kept while left as shown.
@@ -63,14 +67,14 @@ export function setLogEntryOf(
   loadType: LoadType,
   measure: Measure,
   unit: WeightUnit,
-  filledFromKg: number | null,
+  filledFromKg: Kg | null,
   unilateral: boolean,
 ): SetLogEntry {
   const typed = draft.amount.trim() === "" ? Number.NaN : Number(draft.amount);
   return {
     setType: draft.setType,
     // Distances are typed in the user's unit and kept in km.
-    amount: measure === "km" ? displayToKm(typed, unit) : typed,
+    ...(measure === "km" ? { measure, amount: displayToKm(typed, unit) } : { measure, amount: typed }),
     loadKg: LOAD_LABEL[loadType] ? enteredLoadKg(draft.load, unit, filledFromKg) : null,
     rir: draft.rir,
     side: unilateral ? draft.side : null,
@@ -143,7 +147,6 @@ export function SetFields({
 export interface SetLogEdit {
   name: string;
   loadType: LoadType;
-  measure: Measure;
   unit: WeightUnit;
   /** Whether the Exercise is unilateral, so its set needs a side. */
   unilateral: boolean;
@@ -153,19 +156,19 @@ export interface SetLogEdit {
 }
 
 /** The fields as they read now, the Set Log they stand for, and why it cannot be saved. */
-function editedSetLog({ loadType, measure, unit, unilateral, initial, typed }: SetLogEdit) {
+function editedSetLog({ loadType, unit, unilateral, initial, typed }: SetLogEdit) {
   const draft: SetDraft = {
     load: initial.loadKg === null ? "" : formatWeight(initial.loadKg, unit),
-    amount: String(measure === "km" ? kmToDisplay(initial.amount, unit) : initial.amount),
+    amount: String(initial.measure === "km" ? kmToDisplay(initial.amount, unit) : initial.amount),
     setType: initial.setType,
     rir: initial.rir,
     side: initial.side,
     ...typed,
   };
   // Without a load field (a distance) nothing here can change a saved load, so it stays.
-  const typedEntry = setLogEntryOf(draft, loadType, measure, unit, initial.loadKg, unilateral);
+  const typedEntry = setLogEntryOf(draft, loadType, initial.measure, unit, initial.loadKg, unilateral);
   const entry = LOAD_LABEL[loadType] ? typedEntry : { ...typedEntry, loadKg: initial.loadKg };
-  const problems = setLogProblems({ ...entry, side: entry.side ?? null, measure }, loadType, unilateral, distanceUnitFor(unit));
+  const problems = setLogProblems({ ...entry, side: entry.side ?? null }, loadType, unilateral, distanceUnitFor(unit));
   return { draft, entry, problems };
 }
 
@@ -178,7 +181,7 @@ export function SetLogForm({
   onType: (changes: Partial<SetDraft>) => void;
   onCancel?: () => void;
 }) {
-  const { name, loadType, measure, unit, unilateral } = edit;
+  const { name, loadType, unit, unilateral, initial } = edit;
   const { draft, problems } = editedSetLog(edit);
   return (
     <View className="gap-2">
@@ -186,7 +189,7 @@ export function SetLogForm({
         size="title"
         name={name}
         loadType={loadType}
-        measure={measure}
+        measure={initial.measure}
         unit={unit}
         unilateral={unilateral}
         draft={draft}

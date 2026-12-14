@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { LOAD_TYPES } from "./exercise-enrichment";
-import { measureFor } from "./set-prescription";
+import { measureFor, measured, type Measure } from "./set-prescription";
 import { SET_TYPES, setLogProblems, type SetLogInput } from "./set-log";
+import { kg } from "./units";
 
-const working = (overrides: Partial<SetLogInput> = {}): SetLogInput => ({
+/** What a test says differently of a fixture, its amount a plain number of the measure it names. */
+type Overrides<T> = Partial<Omit<T, "measure" | "amount">> & { measure?: Measure; amount?: number };
+
+const working = ({ measure = "reps", amount = 8, ...overrides }: Overrides<SetLogInput> = {}): SetLogInput => ({
   setType: "working",
-  measure: "reps",
-  amount: 8,
-  loadKg: 60,
+  loadKg: kg(60),
   rir: null,
   side: null,
+  ...measured(measure, { amount }),
   ...overrides,
 });
 
@@ -30,15 +33,15 @@ describe("setLogProblems", () => {
   });
 
   it("allows a zero load, never a negative one", () => {
-    expect(setLogProblems(working({ loadKg: 0 }), "external")).toEqual([]);
-    expect(setLogProblems(working({ loadKg: -5 }), "external")).toEqual(["load must be 0 or more"]);
-    expect(setLogProblems(working({ loadKg: Number.NaN }), "external")).toEqual(["load must be 0 or more"]);
+    expect(setLogProblems(working({ loadKg: kg(0) }), "external")).toEqual([]);
+    expect(setLogProblems(working({ loadKg: kg(-5) }), "external")).toEqual(["load must be 0 or more"]);
+    expect(setLogProblems(working({ loadKg: kg(Number.NaN) }), "external")).toEqual(["load must be 0 or more"]);
   });
 
   it("needs a load for an external-weight Exercise, whatever the Set Type", () => {
     for (const setType of SET_TYPES) {
       expect(setLogProblems(working({ setType, loadKg: null }), "external")).toEqual(["load is required"]);
-      expect(setLogProblems(working({ setType, loadKg: 0 }), "external")).toEqual([]);
+      expect(setLogProblems(working({ setType, loadKg: kg(0) }), "external")).toEqual([]);
     }
   });
 
@@ -79,8 +82,8 @@ describe("setLogProblems", () => {
 
 describe("a unilateral Exercise's Set Logs", () => {
   it("record the side, left or right, with that side's own reps and load", () => {
-    expect(setLogProblems(working({ side: "left", amount: 10, loadKg: 20 }), "external", true)).toEqual([]);
-    expect(setLogProblems(working({ side: "right", amount: 8, loadKg: 22.5 }), "external", true)).toEqual([]);
+    expect(setLogProblems(working({ side: "left", amount: 10, loadKg: kg(20) }), "external", true)).toEqual([]);
+    expect(setLogProblems(working({ side: "right", amount: 8, loadKg: kg(22.5) }), "external", true)).toEqual([]);
   });
 
   it("need a side", () => {
@@ -90,7 +93,7 @@ describe("a unilateral Exercise's Set Logs", () => {
 
   it("apply to every Load Type", () => {
     for (const loadType of LOAD_TYPES) {
-      const set = working({ measure: measureFor(loadType), amount: 5, loadKg: loadType === "external" ? 10 : null });
+      const set = working({ measure: measureFor(loadType), amount: 5, loadKg: loadType === "external" ? kg(10) : null });
       expect(setLogProblems({ ...set, side: "left" }, loadType, true)).toEqual([]);
       expect(setLogProblems(set, loadType, true)).toEqual(["side is required: left or right"]);
     }

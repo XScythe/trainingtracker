@@ -13,6 +13,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { openTestDatabase } from "../src/data/testing";
 import { activeTargets } from "../src/domain/goal-profile-targets";
 import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
 import { textProblems } from "./support/rendered-text";
 
 jest.setTimeout(60000);
@@ -104,7 +105,7 @@ const setup = () => {
   const program = api.createProgram({ name: "Upper Lower", goalProfile: "Strength" });
   const template = api.addWorkoutTemplate(program.id, "Upper A");
   const slot = api.addExerciseSlot(template.id, "Bench_Press");
-  api.updateSetPrescription(slot.id, { ...slot, loadKg: 100 });
+  api.updateSetPrescription(slot.id, { ...slot, loadKg: kg(100) });
   return { api, template };
 };
 

@@ -7,7 +7,8 @@ import { helperTarget } from "../../domain/helper-target";
 import { platesApply } from "../../domain/plates";
 import { isHardSet, type ProgressionSuggestion } from "../../domain/progression";
 import { SIDES } from "../../domain/set-log";
-import type { WeightUnit } from "../../domain/units";
+import { measured } from "../../domain/set-prescription";
+import type { Kg, WeightUnit } from "../../domain/units";
 import { warmUpSets } from "../../domain/warm-up";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "../SessionHelpers";
 import { SetFields, loadAndAmountText, setLogText, type SetDraft } from "../SetLogForm";
@@ -55,7 +56,7 @@ export function ExerciseSets({
   profile: GymProfile | null;
   unit: WeightUnit;
   /** The body weight on the Session's day; null before the first Weigh-in. */
-  bodyWeightKg: number | null;
+  bodyWeightKg: Kg | null;
   showRest: boolean;
   /** Whether this is the Exercise the next set is logged on; null when the button is on it and there is no other. */
   choice: { current: boolean } | null;
@@ -89,7 +90,9 @@ export function ExerciseSets({
   const hardIndex = (i: number) => exercise.setLogs.slice(0, i).filter(isHardSet).length;
   const previousAt = (i: number) => previous && { set: previousHardSets[i] };
   const hardSetsDone = exercise.setLogs.filter(isHardSet).length;
-  const suggested = suggestion && `Suggested: ${loadAndAmountText(suggestion, exercise.measure, exercise.loadType, unit)}`;
+  const suggested =
+    suggestion &&
+    `Suggested: ${loadAndAmountText({ loadKg: suggestion.loadKg, ...measured(exercise.measure, { amount: suggestion.amount }) }, exercise.loadType, unit)}`;
   // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
   const hasPlates = profile !== null && details !== null && platesApply(profile, details);
   const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
@@ -165,7 +168,7 @@ export function ExerciseSets({
           onInsert={() => {
             for (const { loadKg: warmUpKg, reps } of warmUps) {
               for (const warmUpSide of exercise.unilateral ? SIDES : [null]) {
-                onRecord({ setType: "warm-up", amount: reps, loadKg: warmUpKg, rir: null, side: warmUpSide });
+                onRecord({ setType: "warm-up", measure: "reps", amount: reps, loadKg: warmUpKg, rir: null, side: warmUpSide });
               }
             }
             setHelper(null);
@@ -193,7 +196,7 @@ export function NotPerformedExercise({
 }: {
   exercise: SessionExercise;
   unit: WeightUnit;
-  bodyWeightKg: number | null;
+  bodyWeightKg: Kg | null;
 }) {
   return (
     <Card>

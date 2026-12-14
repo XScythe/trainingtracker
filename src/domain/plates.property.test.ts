@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { GymProfileSettings } from "./gym-profile";
 import { plateCalculator, type PlateCalculation, type PlateLoad } from "./plates";
 import { gymProfile, loadAround, weightUnit } from "./property-arbitraries";
-import { displayToKg, formatWeight } from "./units";
+import { displayToKg, formatWeight, kg } from "./units";
 
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
@@ -46,7 +46,7 @@ const wanted = (loads: readonly number[], target: number, same: number) => {
 };
 
 /** A total to eight decimals, so the same load summed in another order compares equal. */
-const toEight = (kg: number) => Number(kg.toFixed(8));
+const toEight = (weight: number) => Number(weight.toFixed(8));
 
 describe("the plate calculator, for every Gym Profile and load", () => {
   it("makes the load exactly when the bar and plates can, and else names the closest loads below and above", () => {
@@ -86,7 +86,7 @@ describe("the plate calculator, for every Gym Profile and load", () => {
   it("answers a typed load by what the loads read in that unit: that number, or the closest numbers around it", () => {
     fc.assert(
       fc.property(profileAndTyped, ({ generatedGymProfile: { profile, loads }, unit, tenths }) => {
-        const reads = (totalKg: number) => Math.round(Number(formatWeight(totalKg, unit)) * 10);
+        const reads = (totalKg: number) => Math.round(Number(formatWeight(kg(totalKg), unit)) * 10);
         const result = plateCalculator(profile, displayToKg(tenths / 10, unit), unit);
         expect(said(result, reads)).toEqual(wanted(loads.barbell.map(reads), tenths, 0));
       }),

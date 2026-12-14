@@ -1,6 +1,7 @@
 import { asc, eq, sql } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import { bodyWeightKgOn, weighInProblems, type WeighInInput } from "../domain/trend-weight";
+import type { Kg } from "../domain/units";
 import { randomUuid } from "./ids";
 import * as schema from "./schema";
 
@@ -20,7 +21,7 @@ export interface WeighInApi {
   updateWeighIn(id: string, input: WeighInInput): void;
   deleteWeighIn(id: string): void;
   /** The body weight on the day of `time`, from the latest Weigh-in on or before it; null before the first. */
-  getBodyWeightKg(time: number): number | null;
+  getBodyWeightKg(time: number): Kg | null;
 }
 
 const valid = ({ weightKg, recordedAt }: WeighInInput): WeighInInput => {

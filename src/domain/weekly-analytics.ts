@@ -3,6 +3,7 @@ import type { LoadType } from "./exercise-enrichment";
 import { isHardSet } from "./progression";
 import { volumeKg, type ReportSetLog } from "./session-report";
 import type { SetLogInput } from "./set-log";
+import { kg, type Kg } from "./units";
 
 /** What a set counts toward the Hard Sets of a muscle its Exercise trains: in full as a primary muscle, half as a secondary one. */
 export const MUSCLE_WEIGHTS = { primary: 1, secondary: 0.5 } as const;
@@ -54,7 +55,7 @@ export interface TrainingWeek {
   weekStart: number;
   /** The muscles with Hard Sets that week, most first. */
   hardSets: MuscleHardSets[];
-  volumeKg: number;
+  volumeKg: Kg;
   cardioMinutes: number;
   /** The same minutes as `MODERATE_MINUTE_WEIGHTS` counts them. */
   moderateCardioMinutes: number;
@@ -66,8 +67,8 @@ export interface ExerciseVolume {
   exerciseName: string | null;
   loadType: LoadType;
   /** In the order of the weeks. */
-  weeklyKg: number[];
-  totalKg: number;
+  weeklyKg: Kg[];
+  totalKg: Kg;
 }
 
 export interface WeeklyAnalytics {
@@ -107,13 +108,13 @@ export function weeklyAnalytics(
   sessions: readonly AnalyticsSession[],
   musclesOf: (exerciseId: string) => TrainedMuscles | null,
   now: number,
-  bodyWeightKg: number | null,
+  bodyWeightKg: Kg | null,
 ): WeeklyAnalytics {
   const starts = Array.from({ length: WEEKS }, (_, i) => weekStart(now, i));
   const weeks = starts.map((start) => ({
     weekStart: start,
     muscles: new Map<string, Omit<MuscleHardSets, "muscle">>(),
-    volumeKg: 0,
+    volumeKg: kg(0),
     cardioSeconds: 0,
     moderateCardioSeconds: 0,
   }));
@@ -141,13 +142,13 @@ export function weeklyAnalytics(
           });
         }
       }
-      const kg = volumeKg(hard, loadType, bodyWeightKg);
-      if (kg === 0) continue;
-      week.volumeKg += kg;
+      const volume = volumeKg(hard, loadType, bodyWeightKg);
+      if (volume === 0) continue;
+      week.volumeKg = kg(week.volumeKg + volume);
       const key = JSON.stringify([exerciseId, loadType]);
-      const series = exercises.get(key) ?? { exerciseId, exerciseName, loadType, weeklyKg: starts.map(() => 0), totalKg: 0 };
-      series.weeklyKg[index] = (series.weeklyKg[index] ?? 0) + kg;
-      series.totalKg += kg;
+      const series = exercises.get(key) ?? { exerciseId, exerciseName, loadType, weeklyKg: starts.map(() => kg(0)), totalKg: kg(0) };
+      series.weeklyKg[index] = kg((series.weeklyKg[index] ?? 0) + volume);
+      series.totalKg = kg(series.totalKg + volume);
       exercises.set(key, series);
     }
   }

@@ -1,17 +1,17 @@
 import type { LoadType } from "./exercise-enrichment";
 import { nextLoadAbove, type AchievableLoads, type GymProfileSettings } from "./gym-profile";
 import type { SetLogInput } from "./set-log";
-import type { SetPrescription } from "./set-prescription";
-import type { WeightUnit } from "./units";
+import type { Measured, SetPrescription } from "./set-prescription";
+import { kg, type Kg, type WeightUnit } from "./units";
 
 /** The part of a Set Log Double Progression reads. Loads are in kg, amounts in reps, seconds or km. */
-export type PerformedSet = Pick<SetLogInput, "setType" | "amount" | "loadKg" | "rir">;
+export type PerformedSet = Pick<SetLogInput, "setType" | "loadKg" | "rir"> & Measured<"amount">;
 
 /** The load and amount (reps or seconds) proposed for each set of an Exercise in the next Session; loads in kg. */
 export interface ProgressionSuggestion {
   amount: number;
   /** External, added or assisting load in kg; null when none was used. */
-  loadKg: number | null;
+  loadKg: Kg | null;
 }
 
 export interface ProgressionInput {
@@ -71,8 +71,8 @@ export function suggestProgression({
   if (hard.length === 0 || loadType === "distance") return null;
 
   // The heaviest Hard Set load is the one being progressed; a drop set at a lighter load does not hold it back.
-  const loads = hard.map((s) => s.loadKg).filter((l): l is number => l !== null);
-  const loadKg = loads.length === 0 ? null : Math.max(...loads);
+  const loads = hard.map((s) => s.loadKg).filter((l): l is Kg => l !== null);
+  const loadKg = loads.length === 0 ? null : kg(Math.max(...loads));
   const atLoad = hard.filter((s) => s.loadKg === loadKg);
   const fewest = Math.min(...atLoad.map((s) => s.amount));
 
@@ -95,7 +95,7 @@ export function suggestProgression({
     );
   if (allAtTop || easyAtTop) {
     const kind = loadType === "bodyweight" ? "dumbbell" : loadKindFor(requiredEquipment);
-    const heavier = kind === null ? null : nextLoadAbove(profile, loadKg ?? 0, kind, unit);
+    const heavier = kind === null ? null : nextLoadAbove(profile, loadKg ?? kg(0), kind, unit);
     return heavier === null ? oneMoreRep : { amount: min, loadKg: heavier };
   }
   if (atLoad.some((s) => s.amount < min && s.rir === 0)) return { amount: min, loadKg };

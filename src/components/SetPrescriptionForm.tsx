@@ -1,7 +1,7 @@
 import { Text, View } from "react-native";
-import type { ExerciseSlot, SetPrescriptionInput } from "../data/api";
+import type { ExerciseSlot } from "../data/api";
 import type { LoadType } from "../domain/exercise-enrichment";
-import { isRangeEnd, MAX_RIR, setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
+import { isRangeEnd, MAX_RIR, measured, setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, typedNumber, type WeightUnit } from "../domain/units";
 import { Button } from "./ui/Button";
 import { NumberField } from "./ui/NumberField";
@@ -126,23 +126,23 @@ export function SetPrescriptionForm({
   draft: PrescriptionDraft;
   onDraftChange: (draft: PrescriptionDraft) => void;
   showRest?: boolean;
-  onSave: (prescription: SetPrescriptionInput) => void;
+  onSave: (prescription: SetPrescription) => void;
   onCancel: () => void;
 }) {
   const initialLoad = prescriptionDraft(slot, unit).load;
   const set = (key: keyof PrescriptionDraft) => (text: string) => onDraftChange({ ...draft, [key]: text });
   const loadLabel = LOAD_LABEL[loadTypeOf(slot)];
   const enteredLoad = optional(draft.load);
-  const prescription: SetPrescriptionInput = {
+  // A distance range is typed in km, as stored.
+  const prescription: SetPrescription = {
     sets: typedNumber(draft.sets),
-    min: typedNumber(draft.min),
-    max: typedNumber(draft.max),
+    ...measured(slot.measure, { min: typedNumber(draft.min), max: typedNumber(draft.max) }),
     rir: optional(draft.rir),
     restSeconds: showRest ? typedNumber(draft.rest) : slot.restSeconds,
     // An untouched load keeps its exact kg, so opening and saving never drifts it by display rounding.
     loadKg: draft.load === initialLoad ? slot.loadKg : enteredLoad === null ? null : displayToKg(enteredLoad, unit),
   };
-  const problems = setPrescriptionProblems({ ...prescription, measure: slot.measure });
+  const problems = setPrescriptionProblems(prescription);
 
   const range = { step: RANGE_STEP[slot.measure], integer: slot.measure !== "km" };
   const bounds = rangeBounds(slot.measure, draft.min, draft.max);

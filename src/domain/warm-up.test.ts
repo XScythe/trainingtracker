@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { EquipmentCategory, LoadType } from "./exercise-enrichment";
 import { requiredEquipmentOf, supportsExercise } from "./exercise-metadata";
 import { presetSettings, type GymProfileSettings } from "./gym-profile";
-import { displayToKg, shownWeight, type WeightUnit } from "./units";
+import { displayToKg, shownWeight, type WeightUnit, kg } from "./units";
 import { warmUpSets, type WarmUpExercise } from "./warm-up";
 
 /** The warm-ups for a stored working load, shown as a Session in `unit` reads it. */
-const ramped = (profile: GymProfileSettings, exercise: WarmUpExercise, kg: number, unit: WeightUnit = "kg") =>
-  warmUpSets(profile, exercise, { kg, shown: shownWeight(kg, unit) }, unit);
+const ramped = (profile: GymProfileSettings, exercise: WarmUpExercise, weight: number, unit: WeightUnit = "kg") =>
+  warmUpSets(profile, exercise, { kg: kg(weight), shown: shownWeight(kg(weight), unit) }, unit);
 
 const commercial = presetSettings("commercial");
 const barbell: WarmUpExercise = { loadType: "external", equipment: "barbell", equipmentCategories: ["barbell"] };
@@ -39,7 +39,7 @@ describe("warmUpSets, barbell", () => {
     // 85% of 27.5 rounds to 22.5, still below; a step that rounds up to the working load is dropped.
     const sets = ramped(commercial, barbell, 27.5);
     expect(sets.every((s) => s.loadKg < 27.5)).toBe(true);
-    const plain = ramped({ ...commercial, plates: [{ weightKg: 10, pairs: 1 }] }, barbell, 40);
+    const plain = ramped({ ...commercial, plates: [{ weightKg: kg(10), pairs: 1 }] }, barbell, 40);
     // Loadable: 20 and 40; 50% = 20, 70% = 28 → 20, 85% = 34 → 40 = working load: dropped.
     expect(plain).toEqual([set(20, 10)]);
   });
@@ -50,7 +50,7 @@ describe("warmUpSets, barbell", () => {
   });
 
   it("rounds to the loads the plates make, not to even numbers", () => {
-    const odd: GymProfileSettings = { ...commercial, plates: [{ weightKg: 7, pairs: 2 }], barbellKg: 10 };
+    const odd: GymProfileSettings = { ...commercial, plates: [{ weightKg: kg(7), pairs: 2 }], barbellKg: kg(10) };
     // Loadable: 10, 24, 38. Working 38: 50% = 19 → 24 (5 away vs 9), 70% = 26.6 → 24, 85% = 32.3 → 38 = working: dropped.
     expect(ramped(odd, barbell, 38)).toEqual([set(10, 10), set(24, 5)]);
   });
@@ -127,7 +127,7 @@ describe("warmUpSets, loads compared as the same kg", () => {
 
   it("has no ramp at the bar for a working load a float's width above it, at kg bars of 15, 20 and 25", () => {
     for (const bar of [15, 20, 25]) {
-      const profile: GymProfileSettings = { ...commercial, barbellKg: bar };
+      const profile: GymProfileSettings = { ...commercial, barbellKg: kg(bar) };
       for (const working of [bar, bar + 1e-9, bar * (1 + 1e-12)]) expect(ramped(profile, barbell, working)).toEqual([]);
     }
   });
@@ -173,7 +173,7 @@ describe("warmUpSets, a working load typed to the tenth the user reads", () => {
   const dumbbell: WarmUpExercise = { loadType: "external", equipment: "dumbbell", equipmentCategories: ["dumbbell"] };
 
   it("leaves out the 12 kg dumbbells before a working load typed as 26.5 lb, which they read (shrunk from a property)", () => {
-    const profile: GymProfileSettings = { ...commercial, dumbbellIncrementKg: 4, dumbbellMaxKg: 12 };
+    const profile: GymProfileSettings = { ...commercial, dumbbellIncrementKg: kg(4), dumbbellMaxKg: kg(12) };
     // 26.5 lb is 12.02 kg: 50% = 6.01 → 8, 70% = 8.4 → 8 again, 85% = 10.2 → 12 kg, the working load itself.
     expect(ramped(profile, dumbbell, lb(26.5), "lb")).toEqual([set(8, 5)]);
   });
@@ -272,7 +272,7 @@ describe("warmUpSets, bigger inventories", () => {
     (pairs, _kind, exercise) => {
       const profile: GymProfileSettings = {
         ...commercial,
-        barbellKg: 20 + pairs / 100,
+        barbellKg: kg(20 + pairs / 100),
         plates: commercial.plates.map((p) => ({ ...p, pairs })),
       };
       for (const working of [100, 101, 102]) expect(cpuMs(() => ramped(profile, exercise, working))).toBeLessThan(budgetMs);
@@ -283,7 +283,7 @@ describe("warmUpSets, bigger inventories", () => {
     // A bar of any size with plates that would take minutes to enumerate in full: a dumbbell ramp never looks at them.
     const huge: GymProfileSettings = {
       ...commercial,
-      plates: Array.from({ length: 12 }, (_, i) => ({ weightKg: 1 + i * 0.37, pairs: 6 })),
+      plates: Array.from({ length: 12 }, (_, i) => ({ weightKg: kg(1 + i * 0.37), pairs: 6 })),
     };
     expect(cpuMs(() => ramped(huge, exercises[1][1], 40))).toBeLessThan(budgetMs);
     expect(cpuMs(() => ramped(huge, exercises[2][1], 100))).toBeLessThan(budgetMs);
@@ -294,8 +294,8 @@ describe("warmUpSets, the ramp's edges", () => {
   /** A bar and one pair of plates, so the loads are the bar and the bar with them on. */
   const barAndPair = (barbellKg: number, weightKg: number): GymProfileSettings => ({
     ...commercial,
-    barbellKg,
-    plates: [{ weightKg, pairs: 1 }],
+    barbellKg: kg(barbellKg),
+    plates: [{ weightKg: kg(weightKg), pairs: 1 }],
   });
 
   it("takes a step a millionth of a kg above the one before, the precision loads are kept to, as that same load", () => {
@@ -303,20 +303,20 @@ describe("warmUpSets, the ramp's edges", () => {
     const profile = {
       ...barAndPair(16, 0.0000005),
       plates: [
-        { weightKg: 0.0000005, pairs: 1 },
-        { weightKg: 10, pairs: 1 },
+        { weightKg: kg(0.0000005), pairs: 1 },
+        { weightKg: kg(10), pairs: 1 },
       ],
     };
     expect(ramped(profile, barbell, 32)).toEqual([set(16, 10)]);
   });
 
   it("has no ramp to a typed load a millionth of a kg above the bar, which is the bar", () => {
-    const working = { kg: 20.000001, shown: 20.000001 };
+    const working = { kg: kg(20.000001), shown: 20.000001 };
     expect(warmUpSets(commercial, barbell, working, "kg")).toEqual([]);
   });
 
   it("has no ramp for a dumbbell Exercise while the Gym Profile's dumbbells stop at nothing", () => {
-    const profile: GymProfileSettings = { ...commercial, dumbbellMaxKg: 0 };
+    const profile: GymProfileSettings = { ...commercial, dumbbellMaxKg: kg(0) };
     expect(ramped(profile, { loadType: "external", equipment: "dumbbell", equipmentCategories: ["dumbbell"] }, 20)).toEqual([]);
   });
 });
