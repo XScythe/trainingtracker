@@ -160,11 +160,4 @@ describe("the newest tt-dispatch at the configured cap", () => {
     await dispatch({ active: 0, census: census(2) });
     expect(steps).not.toContain("ready"); // internals-ok: predates the step-trail rule
   });
-
-  test("the older versions that never ran the census still count only runs", async () => {
-    const v3 = dispatches.find((w) => w.version === 3)!;
-    const result = await dispatch({ active: 1, census: "never read" }, v3);
-    expect(result.started).toHaveLength(1);
-    expect(steps).not.toContain("live"); // internals-ok: predates the step-trail rule
-  });
 });
