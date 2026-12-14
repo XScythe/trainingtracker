@@ -59,15 +59,16 @@ The screen shows what is touched every time; everything else is one tap away.
 
 ## Navigation
 
-Bottom tabs, four of them, each a stack:
+Bottom tabs, three of them, each a stack:
 
-| Tab      | Opens on                                                                                                                                                             |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Train    | Next Up: the next Workout Template of the active Program and one Start button; below it, the Programs list. A live Session takes over this tab until it is finished. |
-| History  | Sessions, newest first; a Session opens its Session Report.                                                                                                          |
-| Progress | Personal Records, Estimated 1RM and Trend Weight charts; logging a Weigh-in.                                                                                         |
-| Settings | Units, Gym Profiles, Goal Profile, Import, Backup, Report a bug.                                                                                                     |
+| Tab      | What it is for                                                    | Opens on                                                                                                                                                                                                                                                                                                                                    |
+| -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Train    | Doing the workout and seeing what you did, as one timeline        | Next Up: the next Workout Template of the active Program and one Start button. Below it, past Sessions newest first, each opening its Session Report. A live Session takes over this tab until it is finished. The header holds Programs (the Program Builder and the Exercise library) and a gear for Settings.                            |
+| Body     | Body weight on its own                                            | Record a Weigh-in (one tap), the Trend Weight chart and the weekly change.                                                                                                                                                                                                                                                                  |
+| Insights | Whether training and body weight are on track, and what to change | This week's Insights from the Best-Practice Check against the Goal Profile, then charts: Estimated 1RM and Personal Records per Exercise, Hard Sets per muscle per week, Trend Weight against the Goal Profile's target weekly change. Each recommendation, for training or diet, is an Insight that states its reason and the cited range. |
 
+- Settings (units, Gym Profiles, Goal Profile, Import, Backup, Report a bug) is set once and opened rarely: it sits behind the gear on Train, two taps deep, never as a tab.
+- Diet recommendations come from Trend Weight against the Goal Profile ("losing 0.3 %/week, Fat Loss target 0.5–1 %"). The app logs no food, so it gives no calorie or macro advice.
 - Every header shows a human title ("Push A", "Bench Press"), never a route.
 - No hub screen of cards pointing at other screens: the tabs are the hub.
 - The ⋮ in the header holds only actions about the whole screen.
