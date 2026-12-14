@@ -472,3 +472,13 @@ describe("alternativesFor", () => {
     });
   });
 });
+
+describe("ranking Alternatives by secondary muscles", () => {
+  it("ranks by the share of secondary muscles in common, not by how many", () => {
+    const press = ex("press", { equipment: "barbell", secondaryMuscles: ["triceps", "shoulders"] });
+    // Both have two in common: all of one's, half of the other's.
+    const all = ex("z press", { equipment: "dumbbell", secondaryMuscles: ["triceps", "shoulders"] });
+    const half = ex("a press", { equipment: "dumbbell", secondaryMuscles: ["triceps", "shoulders", "lats", "traps"] });
+    expect(alternativesFor(press, [half, all], everything).sameMuscles).toEqual([all, half]);
+  });
+});

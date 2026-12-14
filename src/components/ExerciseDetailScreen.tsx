@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import type { Exercise } from "../data/api";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseImageLoop } from "./ExerciseImageLoop";
+import { ExerciseProgress } from "./ExerciseProgress";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
@@ -79,6 +80,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
         />
       </View>
       <ExerciseImageLoop exerciseId={exercise.id} />
+      <ExerciseProgress exercise={exercise} />
       <Card>
         <SectionHeader title="Movement pattern" />
         <Body>{exercise.movementPattern}</Body>

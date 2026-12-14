@@ -6,6 +6,7 @@ import { measureFor } from "../domain/set-prescription";
 import { formatWeight, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
+import { SessionPersonalRecords } from "./SessionPersonalRecords";
 import { formatDuration, formatDate } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -83,7 +84,8 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
             ))}
         </Card>
       ))}
-      {/* Personal Records and Insights get their own sections here, below the totals and comparison. */}
+      <SessionPersonalRecords sessionId={sessionId} exercises={session.exercises} cardioLogs={session.cardioLogs} />
+      {/* Insights get their own section here, below the totals, comparison and Personal Records. */}
     </Screen>
   );
 }

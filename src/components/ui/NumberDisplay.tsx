@@ -1,5 +1,38 @@
+import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { TOUCH_TARGET } from "../../theme";
+
+/**
+ * The big number typed into. Focusing it selects what is there, so a pre-filled load or rep count is replaced, not typed
+ * into. Android selects all again at the first layout while focused, so the next key would replace what is typed (the
+ * field's height changes with its first character): it selects only until focus is reported, as NumberField does.
+ */
+function TypedNumber({
+  accessibleName,
+  value,
+  onChangeText,
+  className,
+}: {
+  accessibleName: string | undefined;
+  value: string;
+  onChangeText: (text: string) => void;
+  className: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <TextInput
+      accessibilityLabel={accessibleName}
+      value={value}
+      onChangeText={onChangeText}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      selectTextOnFocus={!focused}
+      keyboardType="decimal-pad"
+      style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
+      className={className}
+    />
+  );
+}
 
 /**
  * A number to read at a glance; `highlight` for a Personal Record or progress. Without a `label` the row or column around it
@@ -32,12 +65,10 @@ export function NumberDisplay({
     return (
       <View testID={testID} className="flex-1 items-center gap-1">
         <Text className="font-body text-caption text-text-muted">{label}</Text>
-        <TextInput
-          accessibilityLabel={name ? [label, name].filter(Boolean).join(" ") : label}
+        <TypedNumber
+          accessibleName={name ? [label, name].filter(Boolean).join(" ") : label}
           value={value}
           onChangeText={onChangeText}
-          keyboardType="decimal-pad"
-          style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
           className={`self-stretch rounded-card border border-border bg-surface-raised px-2 py-0 text-center ${number}`}
         />
       </View>

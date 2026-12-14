@@ -147,3 +147,9 @@ describe("typedNumber", () => {
     expect(typedNumber(text)).toBeNaN();
   });
 });
+
+describe("a typed 0", () => {
+  it("is a load of 0, not a blank field, in a field that was never filled", () => {
+    expect(enteredLoadKg("0", "kg", null)).toBe(0);
+  });
+});
