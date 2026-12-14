@@ -58,8 +58,6 @@ export interface SetDraft {
   side: Side | null;
 }
 
-export const EMPTY_DRAFT: SetDraft = { load: "", amount: "", setType: "working", rir: null, side: null };
-
 /** An amount as its field shows it: a distance is kept in km and typed in the user's unit, to three decimals. */
 export function amountText(set: Measured<"amount">, unit: WeightUnit): string {
   if (set.measure !== "km") return String(set.amount);
