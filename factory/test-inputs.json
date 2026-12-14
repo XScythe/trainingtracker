@@ -1,0 +1,97 @@
+{
+  "factory/scripts/check-migrations.test.ts": {
+    "reads": ["scripts/check-migrations.ts", "drizzle", "drizzle.config.ts", "src/data/schema.ts"]
+  },
+  "factory/scripts/check-workflows.test.ts": {},
+  "factory/scripts/check.test.ts": {
+    "reads": ["app/index.tsx", "drizzle", "scripts/check.ts", "src/data/api.ts", "tests/home.test.tsx", "tests/support/keyboard.tsx"]
+  },
+  "factory/scripts/coverage-untracked.test.ts": {
+    "reads": ["coverage"]
+  },
+  "factory/scripts/dispatch-cap.test.ts": {},
+  "factory/scripts/dispatch-limit.test.ts": {},
+  "factory/scripts/docs-fast-path.test.ts": {},
+  "factory/scripts/event-wakes.test.ts": {},
+  "factory/scripts/export-size.test.ts": {},
+  "factory/scripts/factory-inputs.test.ts": {
+    "reads": ["factory/scripts/coverage-untracked.test.ts", "scripts/factory-tests.ts"]
+  },
+  "factory/scripts/guards-tools.test.ts": {},
+  "factory/scripts/host.test.ts": {},
+  "factory/scripts/implement-outcomes.test.ts": {
+    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+  },
+  "factory/scripts/install-hooks.test.ts": {
+    "reads": ["scripts/install-hooks.js"]
+  },
+  "factory/scripts/knip-gate.test.ts": {
+    "reads": ["knip.jsonc"]
+  },
+  "factory/scripts/limit-ticks.test.ts": {
+    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+  },
+  "factory/scripts/live-implementers.test.ts": {},
+  "factory/scripts/migration-order.test.ts": {},
+  "factory/scripts/migration-recovery.test.ts": {},
+  "factory/scripts/mutation-issue.test.ts": {},
+  "factory/scripts/native-build.test.ts": {
+    "reads": ["scripts/native-build.ts"]
+  },
+  "factory/scripts/native-key.test.ts": {
+    "reads": ["scripts/ci/native-key.sh", "app.json"]
+  },
+  "factory/scripts/owned-by-tooling.test.ts": {
+    "reads": [
+      ".oxlintrc.json",
+      "CODING_STANDARDS.md",
+      "factory/repo-guards.json",
+      "jest.config.js",
+      "knip.jsonc",
+      "scripts",
+      "tests/support/shared-cache-transformer.js",
+      "tsconfig.test.json",
+      "vitest.config.mts"
+    ],
+    "names": true
+  },
+  "factory/scripts/pr-body-check.test.ts": {},
+  "factory/scripts/pr-edits.test.ts": {
+    "reads": ["factory/scripts/pr-edits.ts"]
+  },
+  "factory/scripts/pr-guard.test.ts": {},
+  "factory/scripts/prune-caches.test.ts": {},
+  "factory/scripts/ready-tickets.test.ts": {},
+  "factory/scripts/reap-sweeps.test.ts": {
+    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+  },
+  "factory/scripts/repo-guards.test.ts": {},
+  "factory/scripts/resume-limited.test.ts": {
+    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+  },
+  "factory/scripts/review-models.test.ts": {
+    "live": true
+  },
+  "factory/scripts/review-size.test.ts": {},
+  "factory/scripts/rework-inventory-workflow.test.ts": {
+    "reads": ["factory/scripts/pr-edits.ts"]
+  },
+  "factory/scripts/rework-inventory.test.ts": {},
+  "factory/scripts/shared-cache-transformer.test.ts": {
+    "reads": ["jest.config.js", "babel.config.js", "drizzle", "tests/support/shared-cache-transformer.js"]
+  },
+  "factory/scripts/shell-tools.test.ts": {},
+  "factory/scripts/spend.test.ts": {},
+  "factory/scripts/status.test.ts": {},
+  "factory/scripts/sync.test.ts": {
+    "reads": ["factory/scripts/deploy.ts", "factory/scripts/sync.ts"]
+  },
+  "factory/scripts/test-internals.test.ts": {},
+  "factory/scripts/usage-limit.test.ts": {
+    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+  },
+  "factory/scripts/wip-branch.test.ts": {
+    "reads": ["factory/scripts/wip-branch.ts", "scripts/wip-branch.ts"]
+  },
+  "factory/scripts/workflow-load.test.ts": {}
+}

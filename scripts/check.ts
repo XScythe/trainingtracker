@@ -3,19 +3,6 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {
-  affectedTests,
-  analyseFactoryTests,
-  changedPackages,
-  declaredDependencies,
-  type FactoryTest,
-  factoryTestSources,
-  GLOBAL_INPUTS,
-  lockedVersions,
-  repoIndex,
-  type Source,
-  scriptSources,
-} from "./factory-inputs";
 
 type Check = { name: string; command: string[] };
 
@@ -128,6 +115,8 @@ const IN_JEST_GRAPH = /^(app|src|tests)\/.+\.tsx?$/;
 const jestGraphCovers = (file: string) => OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && fs.existsSync(file));
 
 const allJest: Check = { name: "jest", command: ["bun", "run", "jest"] };
+// A local check's factory tests are the ones scripts/factory-tests.ts finds the branch reaches, or all of them.
+const reachedFactory: Check = { name: "factory", command: ["bun", "run", "factory:changed"] };
 const allFactory: Check = { name: "factory", command: ["bun", "run", "factory:changed", "--all"] };
 const affectedJest: Check = {
   name: "jest",
@@ -142,17 +131,6 @@ const vitestGraphCovers = (file: string) =>
 const affectedVitest: Check = {
   name: "vitest",
   command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
-};
-
-/**
- * The factory check a local check runs: the factory test files the changes reach (scripts/factory-inputs.ts), through
- * scripts/factory-tests.ts, which runs them a few at a time and skips each that passed before with the same inputs; or
- * none.
- */
-const factoryCheck = (files: string[]): Check | null => {
-  const reached = factoryTests(files);
-  if (reached !== "all" && reached.length === 0) return null;
-  return { name: "factory", command: ["bun", "run", "factory:changed", ...(reached === "all" ? ["--all"] : reached)] };
 };
 
 // The inputs of the checks that look at one corner of the repo: a local full check whose changes miss them skips them.
@@ -173,11 +151,10 @@ export const fullChecksFor = (files: string[] | null, env: Record<string, string
   if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c.name === "factory" ? allFactory : c));
   const jest = files.every(jestGraphCovers) ? affectedJest : allJest;
   const vitest = files.every(vitestGraphCovers) ? affectedVitest : null;
-  const factory = factoryCheck(files);
   return checks.flatMap((c): Check[] => {
     if (c.name === "jest") return [jest];
     if (c.name === "vitest") return [vitest ?? c];
-    if (c.name === "factory") return factory ? [factory] : [];
+    if (c.name === "factory") return [reachedFactory];
     if (c.name === "migrations") return files.some((f) => MIGRATION_INPUTS.test(f)) ? [c] : [];
     if (c.name === "expo-deps") return files.some((f) => EXPO_DEP_INPUTS.test(f)) ? [c] : [];
     if (c.name === "knip") return files.some((f) => KNIP_INPUTS.test(f)) ? [c] : [];
@@ -204,46 +181,8 @@ export const quickChecks = (files: string[]): Check[] => {
   // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.
   if (lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))
     checks.push({ name: "knip", command: ["bun", "run", "knip"] });
-  const factory = factoryCheck(files);
-  if (factory) checks.push(factory);
+  checks.push(reachedFactory);
   return checks;
-};
-
-/** The packages whose bun.lock version the branch changed, against the merge base with origin/main. */
-const lockChanges = (): Set<string> => {
-  const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
-  const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
-  const before = spawnSync("git", ["show", `${mergeBase}:bun.lock`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const after = fs.existsSync("bun.lock") ? fs.readFileSync("bun.lock", "utf8") : "";
-  // Unknown: every package changed.
-  return before.status === 0 ? changedPackages(before.stdout, after) : new Set(Object.keys(Object.fromEntries(lockedVersions(after))));
-};
-
-/**
- * The factory tests a change set reaches: "all" when a global input changed (the workflows, an agent, factory.json,
- * bunfig.toml), otherwise each test one of the changed paths can change (scripts/factory-inputs.ts).
- */
-export const factoryTests = (
-  files: string[],
-  tests?: () => Source[],
-  scripts?: () => Source[],
-  repoFiles: () => string[] = () => gitLines("ls-files"),
-  packages: () => Set<string> = lockChanges,
-): string[] | "all" => {
-  if (files.some((f) => GLOBAL_INPUTS.some((g) => f === g || f.startsWith(`${g}/`)))) return "all";
-  if (files.length === 0) return [];
-  const analysed =
-    tests || scripts
-      ? analyse(tests?.() ?? factoryTestSources(), scripts?.() ?? scriptSources(), repoFiles())
-      : (repoAnalysis ??= analyse(factoryTestSources(), scriptSources(), repoFiles()));
-  return affectedTests(analysed, files, files.includes("bun.lock") ? packages() : new Set()).sort();
-};
-
-/** This checkout's factory tests, analysed once per process. */
-let repoAnalysis: FactoryTest[] | undefined;
-const analyse = (tests: Source[], scripts: Source[], repoFiles: string[]): FactoryTest[] => {
-  const pkg = fs.existsSync("package.json") ? fs.readFileSync("package.json", "utf8") : "{}";
-  return analyseFactoryTests(tests, scripts, repoIndex(repoFiles), declaredDependencies(pkg));
 };
 
 const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {
@@ -312,8 +251,9 @@ const treeKey = (): string | null => {
 };
 
 const CACHE_DIR = process.env.TT_CHECK_CACHE_DIR ?? path.join(os.tmpdir(), "trainingtracker-check-cache");
-// gitleaks scans commits, not only the tree, so guards always runs.
-const UNCACHED = new Set(["guards"]);
+// gitleaks scans commits, not only the tree, so guards always runs. The factory tests read Git state the tree does not
+// hold (the index, origin/main), and keep their own cache (scripts/factory-tests.ts).
+const UNCACHED = new Set(["guards", "factory"]);
 const CACHE_DAYS = 7;
 
 /** Where a passed full check of this tree is recorded; the command is part of the key, so a changed check reruns. */
