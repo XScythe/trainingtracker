@@ -23,3 +23,57 @@ export const tapLog = async (exercise: string) => {
   const set = await nextSet(exercise);
   await fireEvent.press(screen.getByRole("button", { name: `Log ${set}` }));
 };
+
+/** Chooses `action` from the Exercise's ⋮, e.g. "Swap"; `target` names what it acts on where that is not the Exercise. */
+export const chooseExercise = async (action: string, exercise: string, target = exercise) => {
+  await fireEvent.press(screen.getByRole("button", { name: `Options ${exercise}` }));
+  await fireEvent.press(screen.getByRole("button", { name: `${action} ${target}` }));
+};
+
+/** Whether the Exercise's ⋮ offers `action`; the menu is closed again. */
+export const offers = async (action: string, exercise: string) => {
+  await fireEvent.press(screen.getByRole("button", { name: `Options ${exercise}` }));
+  const offered = screen.queryByRole("button", { name: `${action} ${exercise}` }) !== null;
+  await fireEvent.press(screen.getByRole("button", { name: "Close sheet" }));
+  return offered;
+};
+
+/** The logged sets in screen order, each as "N. <what was logged>", read from the accessible name of its filled ✓. */
+export const expectSetLogs = (texts: string[]) => {
+  const checks = screen.queryAllByTestId("set-log");
+  expect(checks).toHaveLength(texts.length);
+  for (const [i, text] of texts.entries()) {
+    const [, number, logged] = /^(\d+)\. (.*)$/.exec(text)!;
+    expect(checks[i]).toHaveAccessibleName(new RegExp(`^Logged set ${number} [^:]+: ${literal(logged)}$`));
+  }
+};
+
+/** The accessible names of the elements with `testID`, in order. */
+export const expectNames = (testID: string, names: string[]) => {
+  const elements = screen.queryAllByTestId(testID);
+  expect(elements).toHaveLength(names.length);
+  for (const [i, name] of names.entries()) expect(elements[i]).toHaveAccessibleName(name);
+};
+
+/** The `label` field, e.g. "Reps", of the set the Exercise logs next. */
+export const nextField = (label: string, exercise: string) => screen.getByLabelText(`${label} set ${openNumber(exercise)!} ${exercise}`);
+
+/** The ✓ of the set the Exercise logs next. */
+export const nextCheck = (exercise: string) => screen.getByRole("button", { name: `Log set ${openNumber(exercise)!} ${exercise}` });
+
+/** Chooses each of `choices`, e.g. "Failure" and "RIR 0", in the sheet of the set the Exercise logs next. */
+export const chooseSet = async (exercise: string, ...choices: string[]) => {
+  const set = await nextSet(exercise);
+  await fireEvent.press(screen.getByRole("button", { name: `Options ${set}` }));
+  for (const choice of choices) await fireEvent.press(screen.getByRole("radio", { name: `${choice} ${set}` }));
+  await fireEvent.press(screen.getByRole("button", { name: `Done ${set}` }));
+};
+
+/** Which of `choices` the sheet of the set the Exercise logs next shows as chosen; the sheet is closed again. */
+export const chosen = async (exercise: string, ...choices: string[]) => {
+  const set = await nextSet(exercise);
+  await fireEvent.press(screen.getByRole("button", { name: `Options ${set}` }));
+  const picked = choices.filter((choice) => screen.queryByRole("radio", { name: `${choice} ${set}`, checked: true }) !== null);
+  await fireEvent.press(screen.getByRole("button", { name: `Done ${set}` }));
+  return picked;
+};

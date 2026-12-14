@@ -212,6 +212,7 @@ export function OpenSetRow({
   unit,
   bodyWeightKg,
   current,
+  next,
   focus,
   onDraft,
   onLog,
@@ -223,6 +224,8 @@ export function OpenSetRow({
   bodyWeightKg: number | null;
   /** Whether this is the set expected next: its ✓ is the screen's accent. */
   current: boolean;
+  /** Whether this is the Exercise's own next set, which shows what it would effectively move. */
+  next: boolean;
   /** Changes each time the keyboard should move to this row. */
   focus: number;
   onDraft: (changes: RowDraft) => void;
@@ -267,7 +270,7 @@ export function OpenSetRow({
         }
       />
       <Extras rir={row.rir} note={row.note} />
-      {current && (
+      {next && (
         <EffectiveLoad
           testID="entry-effective-load"
           loadType={exercise.loadType}

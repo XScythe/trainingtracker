@@ -179,6 +179,7 @@ export function ExerciseSets({
           unit={unit}
           bodyWeightKg={bodyWeightKg}
           current={current && i === 0}
+          next={i === 0}
           focus={current && i === 0 ? focus : 0}
           onDraft={(changed) => draftRow(row.openIndex, changed)}
           onLog={() => onLog(row)}

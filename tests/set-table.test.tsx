@@ -248,6 +248,27 @@ describe("the set table", () => {
     }
   });
 
+  it("has the accent on the next set's ✓, and on Finish Session once every prescribed set is logged", async () => {
+    const { api, upper } = setup();
+    api.startSession({ workoutTemplateId: upper.id });
+    const session = api.getUnfinishedSession()!;
+    for (const entry of session.exercises) {
+      for (let i = 0; i < (entry === session.exercises[0] ? 2 : 3); i++) {
+        api.recordSetLog(entry.id, { setType: "working", amount: 8, loadKg: 20, rir: null });
+      }
+    }
+    await open(api, session.id);
+    const accent = () =>
+      screen
+        .queryAllByRole("button")
+        .filter((b) => String(b.props.className).split(" ").includes("bg-accent"))
+        .map((b) => b.props.accessibilityLabel ?? "");
+
+    expect(accent()).toEqual(["Log set 3 Bench Press"]);
+    await press("Log set 3 Bench Press");
+    expect(accent()).toEqual(["Finish Session"]);
+  });
+
   it("adds a set past the prescription, and removes an added one again", async () => {
     const { api, upper } = setup();
     await start(api, upper.id);

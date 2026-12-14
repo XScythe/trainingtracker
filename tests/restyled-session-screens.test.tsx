@@ -12,6 +12,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { textProblems } from "./support/rendered-text";
+import { chooseExercise } from "./support/set-table";
 
 const mockRoute = { id: "", sessionExerciseId: "" };
 jest.mock("expo-router", () => ({
@@ -81,11 +82,16 @@ describe("the screens around a Session, in the style guide", () => {
   it("Session screen with its helpers open", async () => {
     const { api, upper } = setup();
     await show(api, <SessionScreen sessionId={api.startSession({ workoutTemplateId: upper.id }).id} />);
+    await press("Options Bench Press");
+    expect(textProblems()).toEqual([]);
     await press("Plates Bench Press");
     expect(textProblems()).toEqual([]);
-    await press("Warm-up Bench Press");
+    await chooseExercise("Warm-up", "Bench Press");
     expect(textProblems()).toEqual([]);
-    await press("Demo Bench Press");
+    await press("Options set 1 Bench Press");
+    expect(textProblems()).toEqual([]);
+    await press("Done set 1 Bench Press");
+    await chooseExercise("Demo", "Bench Press");
     expect(screen.getByRole("button", { name: "Close demo Bench Press" })).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
@@ -181,7 +187,7 @@ describe("titles", () => {
   it("is title size on a demo sheet", async () => {
     const { api, upper } = setup();
     await show(api, <SessionScreen sessionId={api.startSession({ workoutTemplateId: upper.id }).id} />);
-    await press("Demo Bench Press");
+    await chooseExercise("Demo", "Bench Press");
     // The card behind the sheet has a heading of the same name.
     expect(screen.getAllByRole("header", { name: "Bench Press" }).map(sizeOf)).toContain("title");
     for (const section of ["Cues", "Instructions"]) expect(sizeOf(header(section))).toBe("heading");
@@ -231,8 +237,8 @@ describe("empty lists", () => {
   ])("the Warm-up helper: %s", async (_how, load, title) => {
     const { api, upper } = setup();
     await show(api, <SessionScreen sessionId={api.startSession({ workoutTemplateId: upper.id }).id} />);
-    await press("Warm-up Bench Press");
-    await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), load);
+    await chooseExercise("Warm-up", "Bench Press");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Bench Press"), load);
     expect(classesOf(title)).toEqual(expect.arrayContaining(EMPTY_STATE_TITLE));
     expect(textProblems()).toEqual([]);
   });
@@ -290,10 +296,7 @@ describe("primary actions", () => {
     ["Start Session", (f: Fixture) => show(f.api, <SessionStart workoutTemplateId={f.upper.id} />)],
     ["Add Cardio Log", (f: Fixture) => show(f.api, <AddCardioLogScreen sessionId={f.api.startSession().id} />)],
     ["Done", (f: Fixture) => show(f.api, <SessionReportScreen sessionId={f.past} />)],
-    [
-      "Record set Bench Press",
-      (f: Fixture) => show(f.api, <SessionScreen sessionId={f.api.startSession({ workoutTemplateId: f.upper.id }).id} />),
-    ],
+    ["Finish Session", (f: Fixture) => show(f.api, <SessionScreen sessionId={f.api.startSession({ workoutTemplateId: f.upper.id }).id} />)],
   ])("%s is pinned at the bottom", async (name, open) => {
     await open(setup());
     expect(placeOf(name)).toEqual(PINNED);

@@ -9,6 +9,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { migrateToLatest, openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
+import { chooseExercise, offers } from "./support/set-table";
 
 jest.setTimeout(60000);
 
@@ -80,7 +81,7 @@ describe("changing the plan mid-Session", () => {
     await openAt(api, `/sessions/${session.id}`);
     expect(names()).toEqual(["Bench Press", "Fly", "Pec Deck"]);
 
-    await press("Swap Bench Press");
+    await chooseExercise("Swap", "Bench Press");
     expect(screen).toHavePathname(`/sessions/${session.id}/swap`);
     expect(screen.getByText("Same Pattern")).toBeTruthy();
     expect(screen.getByText("Same Muscles")).toBeTruthy();
@@ -98,9 +99,9 @@ describe("changing the plan mid-Session", () => {
     expect(screen.getByTestId("not-performed-set-log")).toHaveTextContent("1. 80 kg × 6 reps · working · RIR 2");
     expect(screen.queryAllByTestId("set-log")).toHaveLength(0);
 
-    await fireEvent.changeText(screen.getByLabelText("Load (kg) Dumbbell Press"), "30");
-    await fireEvent.changeText(screen.getByLabelText("Reps Dumbbell Press"), "10");
-    await press("Record set Dumbbell Press");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Dumbbell Press"), "30");
+    await fireEvent.changeText(screen.getByLabelText("Reps set 1 Dumbbell Press"), "10");
+    await press("Log set 1 Dumbbell Press");
     expect(screen.getAllByTestId("set-log")).toHaveLength(1);
     const [bench, dumbbell] = api.getSession(session.id)!.exercises;
     expect([bench.exerciseId, bench.setLogs.length, dumbbell.exerciseId, dumbbell.setLogs.length]).toEqual([
@@ -120,7 +121,7 @@ describe("changing the plan mid-Session", () => {
     api.setActiveGymProfile(barbellOnly.id);
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    await press("Swap Bench Press");
+    await chooseExercise("Swap", "Bench Press");
     expect(screen.queryByRole("button", { name: "Swap to Fly" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Swap to Dumbbell Press" })).toBeNull();
     expect(screen.getByText("No Alternatives for the active Gym Profile.")).toBeTruthy();
@@ -130,7 +131,7 @@ describe("changing the plan mid-Session", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    await press("Swap Bench Press");
+    await chooseExercise("Swap", "Bench Press");
     const option = screen.getByRole("switch", { name: "Also update the Workout Template" });
     expect(option).not.toBeChecked();
     await fireEvent(option, "valueChange", true);
@@ -142,7 +143,7 @@ describe("changing the plan mid-Session", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    await press("Swap Fly");
+    await chooseExercise("Swap", "Fly");
     await press("Swap to Pec Deck");
     expect(api.listExerciseSlots(upper.id).map((s) => s.exerciseId)).toEqual(["Bench_Press", "Fly", "Pec_Deck"]);
   });
@@ -159,7 +160,7 @@ describe("changing the plan mid-Session", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    await press("Skip Fly");
+    await chooseExercise("Skip", "Fly");
     expect(names()).toEqual(["Bench Press", "Pec Deck"]);
     expect(screen.getByText("Skipped")).toBeTruthy();
     expect(textOf("not-performed-name")).toEqual(["Fly"]);
@@ -179,14 +180,20 @@ describe("changing the plan mid-Session", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    expect(screen.getByRole("button", { name: "Move up Bench Press" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move down Pec Deck" })).toBeDisabled();
-    await press("Move down Bench Press");
+    for (const [name, action] of [
+      ["Bench Press", "Move up"],
+      ["Pec Deck", "Move down"],
+    ] as const) {
+      await press(`Options ${name}`);
+      expect(screen.getByRole("button", { name: `${action} ${name}` })).toBeDisabled();
+      await press("Close sheet");
+    }
+    await chooseExercise("Move down", "Bench Press");
     expect(names()).toEqual(["Fly", "Bench Press", "Pec Deck"]);
-    await press("Move up Pec Deck");
+    await chooseExercise("Move up", "Pec Deck");
     expect(names()).toEqual(["Fly", "Pec Deck", "Bench Press"]);
-    await press("Skip Pec Deck");
-    await press("Move up Bench Press");
+    await chooseExercise("Skip", "Pec Deck");
+    await chooseExercise("Move up", "Bench Press");
     expect(names()).toEqual(["Bench Press", "Fly"]);
     expect(api.getSession(session.id)!.exercises.map((e) => e.exerciseId)).toEqual(["Bench_Press", "Pec_Deck", "Fly"]);
   });
@@ -197,10 +204,12 @@ describe("changing the plan mid-Session", () => {
     api.groupSuperset(upper.id, [bench.id, fly.id]);
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
+    await press("Options Bench Press");
     expect(screen.getByRole("button", { name: "Move up Bench Press" })).toBeDisabled();
-    await press("Move down Bench Press");
+    await press("Close sheet");
+    await chooseExercise("Move down", "Bench Press");
     expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Fly + Bench Press");
-    await press("Move Superset down Fly + Bench Press");
+    await chooseExercise("Move Superset down", "Fly", "Fly + Bench Press");
     expect(names()).toEqual(["Pec Deck", "Fly", "Bench Press"]);
   });
 
@@ -209,9 +218,7 @@ describe("changing the plan mid-Session", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     api.finishSession(session.id);
     await openAt(api, `/sessions/${session.id}`);
-    expect(screen.queryByRole("button", { name: "Swap Bench Press" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Skip Bench Press" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Move down Bench Press" })).toBeNull();
+    for (const action of ["Swap", "Skip", "Move down"]) expect(await offers(action, "Bench Press")).toBe(false);
   });
 });
 
@@ -283,27 +290,24 @@ describe("the template option follows the Exercise Slot that can still be update
 });
 
 describe("skipping an Exercise keeps what is typed for the others", () => {
-  const field = (label: string, name: string) => screen.getByLabelText(`${label} ${name}`).props.value as string;
-  /** Types a load, an amount, a Set Type and a RIR for `name`; each Exercise gets values of its own. */
+  const field = (label: string, name: string) => screen.getByLabelText(`${label} set 1 ${name}`).props.value as string;
+  const setType = (n: number) => ["Warm-up", "Drop", "Failure"][n % 3];
+  /** Types a load, an amount, a Set Type and a RIR for `name`'s first set; each Exercise gets values of its own. */
   const fill = async (name: string, n: number) => {
-    await fireEvent.changeText(screen.getByLabelText(`Load (kg) ${name}`), `${20 + n}`);
-    await fireEvent.changeText(screen.getByLabelText(`Reps ${name}`), `${5 + n}`);
-    await fireEvent.press(
-      screen.getByRole("radio", {
-        name: `${["Warm-up", "Drop", "Failure"][n % 3]} ${name}`,
-      }),
-    );
-    await fireEvent.press(screen.getByRole("radio", { name: `RIR ${(n % 5) + 1} ${name}` }));
+    await fireEvent.changeText(screen.getByLabelText(`Load (kg) set 1 ${name}`), `${20 + n}`);
+    await fireEvent.changeText(screen.getByLabelText(`Reps set 1 ${name}`), `${5 + n}`);
+    await press(`Options set 1 ${name}`);
+    await fireEvent.press(screen.getByRole("radio", { name: `${setType(n)} set 1 ${name}` }));
+    await fireEvent.press(screen.getByRole("radio", { name: `RIR ${(n % 5) + 1} set 1 ${name}` }));
+    await press(`Done set 1 ${name}`);
   };
-  const expectFilled = (name: string, n: number) => {
+  const expectFilled = async (name: string, n: number) => {
     expect([field("Load (kg)", name), field("Reps", name)]).toEqual([`${20 + n}`, `${5 + n}`]);
-    expect(
-      screen.getByRole("radio", {
-        name: `${["Warm-up", "Drop", "Failure"][n % 3]} ${name}`,
-      }),
-    ).toBeChecked();
-    expect(screen.getByRole("radio", { name: `RIR ${(n % 5) + 1} ${name}` })).toBeChecked();
-    expect(screen.getByRole("radio", { name: `Working ${name}` })).not.toBeChecked();
+    await press(`Options set 1 ${name}`);
+    expect(screen.getByRole("radio", { name: `${setType(n)} set 1 ${name}` })).toBeChecked();
+    expect(screen.getByRole("radio", { name: `RIR ${(n % 5) + 1} set 1 ${name}` })).toBeChecked();
+    expect(screen.getByRole("radio", { name: `Working set 1 ${name}` })).not.toBeChecked();
+    await press(`Done set 1 ${name}`);
   };
   const superset = async (members: string[]) => {
     const { api, upper } = setup();
@@ -327,9 +331,9 @@ describe("skipping an Exercise keeps what is typed for the others", () => {
     await superset(["Bench_Press", "Fly"]);
     await fill("Bench Press", 1);
     await fill("Fly", 2);
-    await press(`Skip ${skipped}`);
+    await chooseExercise("Skip", skipped);
     expect(screen.queryByTestId("superset")).toBeNull();
-    expectFilled(survivor, survivor === "Bench Press" ? 1 : 2);
+    await expectFilled(survivor, survivor === "Bench Press" ? 1 : 2);
   });
 
   it.each([
@@ -338,18 +342,20 @@ describe("skipping an Exercise keeps what is typed for the others", () => {
   ])("keeps what is kept for repeating a recorded set when %s is skipped", async (skipped, survivor) => {
     const { api, session } = await superset(["Bench_Press", "Fly"]);
     await fill(survivor, 1);
-    await press(`Record set ${survivor}`);
-    // Recording keeps load, amount and RIR for a repeat, and sends the Set Type back to Working.
-    await press(`Skip ${skipped}`);
-    expect(field("Load (kg)", survivor)).toBe("21");
-    expect(field("Reps", survivor)).toBe("6");
-    expect(screen.getByRole("radio", { name: `RIR 2 ${survivor}` })).toBeChecked();
-    expect(screen.getByRole("radio", { name: `Working ${survivor}` })).toBeChecked();
-    await press(`Record set ${survivor}`);
+    await press(`Log set 1 ${survivor}`);
+    // The next set starts from the load and amount just logged, as a Working set with no RIR.
+    await chooseExercise("Skip", skipped);
+    expect(screen.getByLabelText(`Load (kg) set 2 ${survivor}`)).toHaveDisplayValue("21");
+    expect(screen.getByLabelText(`Reps set 2 ${survivor}`)).toHaveDisplayValue("6");
+    await press(`Options set 2 ${survivor}`);
+    expect(screen.getByRole("radio", { name: `No RIR set 2 ${survivor}` })).toBeChecked();
+    expect(screen.getByRole("radio", { name: `Working set 2 ${survivor}` })).toBeChecked();
+    await press(`Done set 2 ${survivor}`);
+    await press(`Log set 2 ${survivor}`);
     const logs = api.getSession(session.id)!.exercises.find((e) => e.exerciseName === survivor)!.setLogs;
     expect(logs.map((l) => [l.amount, l.loadKg, l.rir])).toEqual([
       [6, 21, 2],
-      [6, 21, 2],
+      [6, 21, null],
     ]);
   });
 
@@ -366,28 +372,28 @@ describe("skipping an Exercise keeps what is typed for the others", () => {
     async (a, b, survivor) => {
       await superset(["Bench_Press", "Fly", "Pec_Deck"]);
       for (const [n, name] of NAMES.entries()) await fill(name, n);
-      await press(`Skip ${NAMES[a]}`);
+      await chooseExercise("Skip", NAMES[a]);
       expect(screen.getByTestId("superset")).toBeTruthy();
-      for (const n of [b, survivor]) expectFilled(NAMES[n], n);
-      await press(`Skip ${NAMES[b]}`);
+      for (const n of [b, survivor]) await expectFilled(NAMES[n], n);
+      await chooseExercise("Skip", NAMES[b]);
       expect(screen.queryByTestId("superset")).toBeNull();
-      expectFilled(NAMES[survivor], survivor);
+      await expectFilled(NAMES[survivor], survivor);
     },
   );
 
   it("keeps a single Exercise's fields when it moves past a Superset", async () => {
     await superset(["Bench_Press", "Fly"]);
     await fill("Pec Deck", 2);
-    await press("Move up Pec Deck");
+    await chooseExercise("Move up", "Pec Deck");
     expect(names()).toEqual(["Pec Deck", "Bench Press", "Fly"]);
-    expectFilled("Pec Deck", 2);
+    await expectFilled("Pec Deck", 2);
   });
 
   it("keeps the fields of an Exercise skipped in a Superset out of the other Exercises", async () => {
     await superset(["Bench_Press", "Fly"]);
     await fill("Pec Deck", 0);
-    await press("Skip Bench Press");
-    expectFilled("Pec Deck", 0);
+    await chooseExercise("Skip", "Bench Press");
+    await expectFilled("Pec Deck", 0);
     expect(field("Reps", "Fly")).toBe("");
   });
 });

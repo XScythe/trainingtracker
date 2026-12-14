@@ -12,6 +12,7 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../src/domain/exercise-metadata";
 import { presetSettings } from "../src/domain/gym-profile";
+import { chooseSet, chosen, expectNames, expectSetLogs, nextCheck, nextField, nextSet, tapLog } from "./support/set-table";
 
 jest.setTimeout(60000);
 
@@ -86,7 +87,6 @@ const expectTexts = (testID: string, texts: string[]) => {
   expect(elements).toHaveLength(texts.length);
   for (const [i, text] of texts.entries()) expect(elements[i]).toHaveTextContent(text);
 };
-const expectSetLogs = (texts: string[]) => expectTexts("set-log", texts);
 const expectExerciseNames = (names: string[]) => expectTexts("session-exercise-name", names);
 
 describe("Session screen", () => {
@@ -98,22 +98,20 @@ describe("Session screen", () => {
     expectExerciseNames(["Bench Press", "Fly"]);
     expect(screen.getAllByText("3 × 6–15 reps · rest 2:30")).toHaveLength(2);
 
-    await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), "62.5");
-    await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "8");
-    expect(screen.getByRole("radio", { name: "Working Bench Press" })).toBeChecked();
-    await fireEvent.press(screen.getByRole("radio", { name: "Failure Bench Press" }));
-    await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 Bench Press" }));
-    await press("Record set Bench Press");
+    await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "62.5");
+    await fireEvent.changeText(nextField("Reps", "Bench Press"), "8");
+    expect(await chosen("Bench Press", "Working", "No RIR")).toEqual(["Working", "No RIR"]);
+    await chooseSet("Bench Press", "Failure", "RIR 0");
+    await tapLog("Bench Press");
 
     expectSetLogs(["1. 62.5 kg × 8 reps · failure · RIR 0"]);
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toMatchObject([
       { setType: "failure", measure: "reps", amount: 8, loadKg: 62.5, rir: 0 },
     ]);
 
-    // The entry keeps its load, reps and RIR for the next set, and its Set Type goes back to Working; RIR is optional.
-    expect(screen.getByRole("radio", { name: "Working Bench Press" })).toBeChecked();
-    await fireEvent.press(screen.getByRole("radio", { name: "No RIR Bench Press" }));
-    await press("Record set Bench Press");
+    // The next row keeps the load and reps, and is a plain Working set with no RIR.
+    expect(await chosen("Bench Press", "Working", "No RIR")).toEqual(["Working", "No RIR"]);
+    await tapLog("Bench Press");
     expectSetLogs(["1. 62.5 kg × 8 reps · failure · RIR 0", "2. 62.5 kg × 8 reps · working"]);
     expect(api.getUnfinishedSession()?.exercises[0].setLogs[1]).toMatchObject({ setType: "working", rir: null });
   });
@@ -135,9 +133,9 @@ describe("Session screen", () => {
     const { api, upper } = setup("lb");
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    await fireEvent.changeText(screen.getByLabelText("Load (lb) Fly"), "45");
-    await fireEvent.changeText(screen.getByLabelText("Reps Fly"), "12");
-    await press("Record set Fly");
+    await fireEvent.changeText(nextField("Load (lb)", "Fly"), "45");
+    await fireEvent.changeText(nextField("Reps", "Fly"), "12");
+    await tapLog("Fly");
     expectSetLogs(["1. 45 lb × 12 reps · working"]);
     expect(api.getUnfinishedSession()?.exercises[1].setLogs[0].loadKg).toBeCloseTo(20.41, 2);
   });
@@ -146,10 +144,10 @@ describe("Session screen", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    expect(screen.getByRole("button", { name: "Record set Bench Press" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "0");
+    expect(nextCheck("Bench Press")).toBeDisabled();
+    await fireEvent.changeText(nextField("Reps", "Bench Press"), "0");
     expect(screen.getByText("reps must be a whole number from 1")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Record set Bench Press" })).toBeDisabled();
+    expect(nextCheck("Bench Press")).toBeDisabled();
   });
 
   it.each(["Warm-up", "Drop", "Failure"])(
@@ -164,19 +162,23 @@ describe("Session screen", () => {
       await openAt(api, `/sessions/${session.id}`);
       const setType = label.toLowerCase();
       const entries: [string, string | null, string, string][] = [
-        ["Bench Press", "Load (kg) Bench Press", "Reps Bench Press", `60 kg × 8 reps`],
-        ["Fly", "Load (kg) Fly", "Reps Fly", `12.5 kg × 8 reps`],
-        ["Plank", null, "Seconds Plank", `8 s`],
+        ["Bench Press", "Load (kg)", "Reps", `60 kg × 8 reps`],
+        ["Fly", "Load (kg)", "Reps", `12.5 kg × 8 reps`],
+        ["Plank", null, "Seconds", `8 s`],
       ];
       for (const [name, loadField, amountField] of entries) {
-        if (loadField) await fireEvent.changeText(screen.getByLabelText(loadField), name === "Fly" ? "12.5" : "60");
-        await fireEvent.changeText(screen.getByLabelText(amountField), "8");
-        await fireEvent.press(screen.getByRole("radio", { name: `${label} ${name}` }));
-        await press(`Record set ${name}`);
-        expect(screen.getByRole("radio", { name: `Working ${name}` })).toBeChecked();
-        // A second set in a row is out of a Superset's round, so the Exercise is chosen for it.
-        await fireEvent.press(screen.getByRole("radio", { name: `Log next ${name}` }));
-        await press(`Record set ${name}`);
+        const type = async () => {
+          await nextSet(name);
+          if (loadField) await fireEvent.changeText(nextField(loadField, name), name === "Fly" ? "12.5" : "60");
+          await fireEvent.changeText(nextField(amountField, name), "8");
+        };
+        await type();
+        await chooseSet(name, label);
+        await tapLog(name);
+        expect(await chosen(name, "Working")).toEqual(["Working"]);
+        // Typed again: a warm-up is not what the next set starts from.
+        await type();
+        await tapLog(name);
       }
       expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Fly + Plank");
       expectSetLogs(entries.flatMap(([, , , set]) => [`1. ${set} · ${setType}`, `2. ${set} · working`]));
@@ -192,16 +194,16 @@ describe("Session screen", () => {
     const { api, upper } = setup(unit);
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "8");
+    await fireEvent.changeText(nextField("Reps", "Bench Press"), "8");
     for (const label of ["Warm-up", "Working", "Drop", "Failure"]) {
-      await fireEvent.press(screen.getByRole("radio", { name: `${label} Bench Press` }));
+      await chooseSet("Bench Press", label);
       expect(screen.getByText("load is required")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Record set Bench Press" })).toBeDisabled();
+      expect(nextCheck("Bench Press")).toBeDisabled();
     }
     // An explicit zero is a load.
-    await fireEvent.changeText(screen.getByLabelText(`Load (${unit}) Bench Press`), "0");
+    await fireEvent.changeText(nextField(`Load (${unit})`, "Bench Press"), "0");
     expect(screen.queryByText("load is required")).toBeNull();
-    await press("Record set Bench Press");
+    await tapLog("Bench Press");
     expectSetLogs([`1. 0 ${unit} × 8 reps · failure`]);
   });
 
@@ -211,11 +213,11 @@ describe("Session screen", () => {
     api.addSessionExercise(session.id, "Fly");
     api.addSessionExercise(session.id, "Plank");
     await openAt(api, `/sessions/${session.id}`);
-    await fireEvent.changeText(screen.getByLabelText("Reps Fly"), "10");
-    expect(screen.getByRole("button", { name: "Record set Fly" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Seconds Plank"), "30");
-    await fireEvent.changeText(screen.getByLabelText("Load (kg) Plank"), "");
-    expect(screen.getByRole("button", { name: "Record set Plank" })).toBeEnabled();
+    await fireEvent.changeText(nextField("Reps", "Fly"), "10");
+    expect(nextCheck("Fly")).toBeDisabled();
+    await fireEvent.changeText(nextField("Seconds", "Plank"), "30");
+    await fireEvent.changeText(nextField("Load (kg)", "Plank"), "");
+    expect(nextCheck("Plank")).toBeEnabled();
     expect(screen.getAllByText("load is required")).toHaveLength(1);
   });
 
@@ -223,10 +225,10 @@ describe("Session screen", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), "   ");
-    await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "8");
+    await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "   ");
+    await fireEvent.changeText(nextField("Reps", "Bench Press"), "8");
     expect(screen.getByText("load is required")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Record set Bench Press" })).toBeDisabled();
+    expect(nextCheck("Bench Press")).toBeDisabled();
   });
 
   it("records bodyweight and assisted sets without added load or assistance", async () => {
@@ -236,13 +238,11 @@ describe("Session screen", () => {
     api.addSessionExercise(session.id, "Pull-up");
     api.addSessionExercise(session.id, "Assisted_Dip");
     await openAt(api, `/sessions/${session.id}`);
-    await fireEvent.changeText(screen.getByLabelText("Reps Pull-up"), "6");
-    await fireEvent.changeText(screen.getByLabelText("Reps Assisted Dip"), "9");
+    await fireEvent.changeText(nextField("Reps", "Pull-up"), "6");
+    await fireEvent.changeText(nextField("Reps", "Assisted Dip"), "9");
     expect(screen.queryByText("load is required")).toBeNull();
-    await fireEvent.press(screen.getByRole("radio", { name: "Log next Pull-up" }));
-    await press("Record set Pull-up");
-    await fireEvent.press(screen.getByRole("radio", { name: "Log next Assisted Dip" }));
-    await press("Record set Assisted Dip");
+    await tapLog("Pull-up");
+    await tapLog("Assisted Dip");
     expectSetLogs(["1. 6 reps · working", "1. 9 reps · working"]);
     expect(api.getSession(session.id)?.exercises.map((e) => e.setLogs[0].loadKg)).toEqual([null, null]);
   });
@@ -251,8 +251,8 @@ describe("Session screen", () => {
     const { api, lower } = setup();
     const session = api.startSession({ workoutTemplateId: lower.id });
     await openAt(api, `/sessions/${session.id}`);
-    await fireEvent.changeText(screen.getByLabelText("Seconds Plank"), "45");
-    await press("Record set Plank");
+    await fireEvent.changeText(nextField("Seconds", "Plank"), "45");
+    await tapLog("Plank");
     expectSetLogs(["1. 45 s · working"]);
     expect(api.getSession(session.id)?.exercises[0].setLogs).toMatchObject([{ measure: "seconds", amount: 45, loadKg: null }]);
   });
@@ -266,10 +266,10 @@ describe("starting, finishing and resuming", () => {
     await press("Start Upper A");
     await press("Start Session");
     expect(screen.getByText("Upper A")).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), "60");
-    await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "10");
-    await press("Record set Bench Press");
-    await press("Record set Bench Press");
+    await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "60");
+    await fireEvent.changeText(nextField("Reps", "Bench Press"), "10");
+    await tapLog("Bench Press");
+    await tapLog("Bench Press");
     expectSetLogs(["1. 60 kg × 10 reps · working", "2. 60 kg × 10 reps · working"]);
     await press("Finish Session");
     // Finishing opens the Session Report; Done goes back to Home, where Next Up has advanced.
@@ -311,8 +311,8 @@ describe("starting, finishing and resuming", () => {
     await press("Add Exercise");
     await press("Add Plank");
     expectExerciseNames(["Plank"]);
-    await fireEvent.changeText(screen.getByLabelText("Seconds Plank"), "60");
-    await press("Record set Plank");
+    await fireEvent.changeText(nextField("Seconds", "Plank"), "60");
+    await tapLog("Plank");
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toHaveLength(1);
   });
 
@@ -423,12 +423,16 @@ describe("previous performance and Progression Suggestions", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     restore();
     await openAt(api, `/sessions/${session.id}`);
-    // Only Bench Press has history; its first set is up next.
-    expectTexts("previous-set", ["Previous: 20 kg × 15 reps · RIR 2"]);
+    // Only Bench Press has history; each of its rows has the set of the same position beside it.
+    expectNames("previous-set", [
+      "Previous set 1 Bench Press: 20 kg × 15 reps · RIR 2",
+      "Previous set 2 Bench Press: 20 kg × 15 reps",
+      "Previous set 3 Bench Press: 20 kg × 14 reps",
+    ]);
     // Not every Hard Set reached the top (15), so the load stays and the reps go one above the fewest managed.
-    expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("20");
-    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("15");
-    expect(screen.getByLabelText("Load (kg) Fly")).toHaveDisplayValue("");
+    expect(nextField("Load (kg)", "Bench Press")).toHaveDisplayValue("20");
+    expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("15");
+    expect(nextField("Load (kg)", "Fly")).toHaveDisplayValue("");
   });
 
   it("lines each recorded set up with the previous Hard Set of the same position, warm-ups aside", async () => {
@@ -442,7 +446,8 @@ describe("previous performance and Progression Suggestions", () => {
     api.recordSetLog(session.exercises[0].id, { setType: "warm-up", amount: 10, loadKg: 10, rir: null });
     api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 15, loadKg: 20, rir: null });
     await openAt(api, `/sessions/${session.id}`);
-    expectTexts("previous-set", ["Previous: 20 kg × 15 reps", "Previous: 22 kg × 12 reps"]);
+    // The warm-up in set 1 has none.
+    expectNames("previous-set", ["Previous set 2 Bench Press: 20 kg × 15 reps", "Previous set 3 Bench Press: 22 kg × 12 reps"]);
     expect(screen.getAllByTestId("set-log")).toHaveLength(2);
   });
 
@@ -456,9 +461,9 @@ describe("previous performance and Progression Suggestions", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     restore();
     await openAt(api, `/sessions/${session.id}`);
-    expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("22");
-    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("6");
-    await press("Record set Bench Press");
+    expect(nextField("Load (kg)", "Bench Press")).toHaveDisplayValue("22");
+    expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("6");
+    await tapLog("Bench Press");
     expectSetLogs(["1. 22 kg × 6 reps · working"]);
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toMatchObject([{ setType: "working", amount: 6, loadKg: 22, rir: null }]);
   });
@@ -472,9 +477,9 @@ describe("previous performance and Progression Suggestions", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     restore();
     await openAt(api, `/sessions/${session.id}`);
-    expect(screen.getByLabelText("Load (lb) Bench Press")).toHaveDisplayValue("48.5");
-    expectTexts("previous-set", ["Previous: 44.1 lb × 15 reps"]);
-    await press("Record set Bench Press");
+    expect(nextField("Load (lb)", "Bench Press")).toHaveDisplayValue("48.5");
+    expectNames("previous-set", ["Previous set 1 Bench Press: 44.1 lb × 15 reps", "Previous set 2 Bench Press: 44.1 lb × 15 reps"]);
+    await tapLog("Bench Press");
     expect(api.getUnfinishedSession()?.exercises[0].setLogs[0].loadKg).toBe(22);
     expectSetLogs(["1. 48.5 lb × 6 reps · working"]);
   });
@@ -485,11 +490,11 @@ describe("previous performance and Progression Suggestions", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     restore();
     await openAt(api, `/sessions/${session.id}`);
-    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
-    await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "10");
-    await press("Record set Bench Press");
-    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
-    await press("Record set Bench Press");
+    expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("9");
+    await fireEvent.changeText(nextField("Reps", "Bench Press"), "10");
+    await tapLog("Bench Press");
+    expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("9");
+    await tapLog("Bench Press");
     expectSetLogs(["1. 20 kg × 10 reps · working", "2. 20 kg × 9 reps · working"]);
   });
 
@@ -513,13 +518,13 @@ describe("previous performance and Progression Suggestions", () => {
         let recorded = 0;
         for (const label of SET_TYPE_LABELS) {
           for (const edit of EDITS) {
-            expect(screen.getByLabelText(`Load (${unit}) Bench Press`)).toHaveDisplayValue(suggestedLoad);
-            expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
-            expect(screen.getByRole("radio", { name: "Working Bench Press" })).toBeChecked();
-            if (edit !== "load") await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "3");
-            if (edit !== "amount") await fireEvent.changeText(screen.getByLabelText(`Load (${unit}) Bench Press`), editedLoad);
-            await fireEvent.press(screen.getByRole("radio", { name: `${label} Bench Press` }));
-            await press("Record set Bench Press");
+            expect(await chosen("Bench Press", "Working")).toEqual(["Working"]);
+            expect(nextField(`Load (${unit})`, "Bench Press")).toHaveDisplayValue(suggestedLoad);
+            expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("9");
+            if (edit !== "load") await fireEvent.changeText(nextField("Reps", "Bench Press"), "3");
+            if (edit !== "amount") await fireEvent.changeText(nextField(`Load (${unit})`, "Bench Press"), editedLoad);
+            await chooseSet("Bench Press", label);
+            await tapLog("Bench Press");
             recorded++;
             const logs = api.getUnfinishedSession()!.exercises[0].setLogs;
             expect(logs).toHaveLength(recorded);
@@ -529,8 +534,9 @@ describe("previous performance and Progression Suggestions", () => {
             expect(logs[recorded - 1].loadKg).toBeCloseTo(edit === "amount" ? 20 : editedKg, 9);
           }
         }
-        expect(screen.getByLabelText(`Load (${unit}) Bench Press`)).toHaveDisplayValue(suggestedLoad);
-        expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
+        await nextSet("Bench Press");
+        expect(nextField(`Load (${unit})`, "Bench Press")).toHaveDisplayValue(suggestedLoad);
+        expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("9");
       },
     );
 
@@ -545,12 +551,13 @@ describe("previous performance and Progression Suggestions", () => {
       let recorded = 0;
       for (const label of SET_TYPE_LABELS) {
         for (const edit of EDITS) {
-          expect(screen.getByLabelText("Seconds Plank")).toHaveDisplayValue("45");
-          expect(screen.getByLabelText(`Load (${unit}) Plank`)).toHaveDisplayValue("");
-          if (edit !== "load") await fireEvent.changeText(screen.getByLabelText("Seconds Plank"), "20");
-          if (edit !== "amount") await fireEvent.changeText(screen.getByLabelText(`Load (${unit}) Plank`), "5");
-          await fireEvent.press(screen.getByRole("radio", { name: `${label} Plank` }));
-          await press("Record set Plank");
+          await nextSet("Plank");
+          expect(nextField("Seconds", "Plank")).toHaveDisplayValue("45");
+          expect(nextField(`Load (${unit})`, "Plank")).toHaveDisplayValue("");
+          if (edit !== "load") await fireEvent.changeText(nextField("Seconds", "Plank"), "20");
+          if (edit !== "amount") await fireEvent.changeText(nextField(`Load (${unit})`, "Plank"), "5");
+          await chooseSet("Plank", label);
+          await tapLog("Plank");
           recorded++;
           const plank = api.getUnfinishedSession()!.exercises.find((e) => e.exerciseId === "Plank")!;
           expect(plank.setLogs).toHaveLength(recorded);
@@ -566,24 +573,24 @@ describe("previous performance and Progression Suggestions", () => {
       const session = api.startSession({ workoutTemplateId: upper.id });
       restore();
       await openAt(api, `/sessions/${session.id}`);
-      await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), "10");
-      await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "12");
-      await fireEvent.press(screen.getByRole("radio", { name: "Warm-up Bench Press" }));
-      await press("Record set Bench Press");
-      await press("Record set Bench Press");
+      await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "10");
+      await fireEvent.changeText(nextField("Reps", "Bench Press"), "12");
+      await chooseSet("Bench Press", "Warm-up");
+      await tapLog("Bench Press");
+      await tapLog("Bench Press");
       expectSetLogs(["1. 10 kg × 12 reps · warm-up", "2. 20 kg × 9 reps · working"]);
-      expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("20");
+      expect(nextField("Load (kg)", "Bench Press")).toHaveDisplayValue("20");
     });
 
     it("keeps the entry for the next set when there is no suggestion to go back to", async () => {
       const { api, upper } = setup();
       const session = api.startSession({ workoutTemplateId: upper.id });
       await openAt(api, `/sessions/${session.id}`);
-      await fireEvent.changeText(screen.getByLabelText("Load (kg) Bench Press"), "30");
-      await fireEvent.changeText(screen.getByLabelText("Reps Bench Press"), "8");
-      await press("Record set Bench Press");
-      expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("30");
-      expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("8");
+      await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "30");
+      await fireEvent.changeText(nextField("Reps", "Bench Press"), "8");
+      await tapLog("Bench Press");
+      expect(nextField("Load (kg)", "Bench Press")).toHaveDisplayValue("30");
+      expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("8");
     });
   });
 
@@ -595,10 +602,10 @@ describe("previous performance and Progression Suggestions", () => {
     restore();
     await openAt(api, `/sessions/${session.id}`);
     // Recorded as an external load of 20 kg: the correction does not turn it into 20 kg of assistance.
-    expectTexts("previous-set", ["Previous: 20 kg × 8 reps"]);
+    expectNames("previous-set", ["Previous set 1 Bench Press: 20 kg × 8 reps"]);
     // Its amounts and loads mean something else as assisted: nothing is suggested from them.
-    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("");
-    expect(screen.getByLabelText("Assistance (kg) Bench Press")).toHaveDisplayValue("");
+    expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("");
+    expect(nextField("Assistance (kg)", "Bench Press")).toHaveDisplayValue("");
   });
 
   it("pre-fills a time-held Exercise by seconds", async () => {
@@ -608,8 +615,8 @@ describe("previous performance and Progression Suggestions", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     restore();
     await openAt(api, `/sessions/${session.id}`);
-    expect(screen.getByLabelText("Seconds Plank")).toHaveDisplayValue("45");
-    expect(screen.getByLabelText("Load (kg) Plank")).toHaveDisplayValue("");
+    expect(nextField("Seconds", "Plank")).toHaveDisplayValue("45");
+    expect(nextField("Load (kg)", "Plank")).toHaveDisplayValue("");
   });
 
   it("pre-fills an Exercise added mid-Session from its last Session", async () => {
@@ -620,7 +627,7 @@ describe("previous performance and Progression Suggestions", () => {
     restore();
     api.addSessionExercise(session.id, "Plank");
     await openAt(api, `/sessions/${session.id}`);
-    expect(screen.getByLabelText("Seconds Plank")).toHaveDisplayValue("45");
-    expectTexts("previous-set", ["Previous: 40 s"]);
+    expect(nextField("Seconds", "Plank")).toHaveDisplayValue("45");
+    expectNames("previous-set", ["Previous set 1 Plank: 40 s"]);
   });
 });

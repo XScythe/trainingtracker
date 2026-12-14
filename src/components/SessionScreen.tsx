@@ -72,7 +72,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     refresh();
   };
 
-  const current = expectedExercise(active);
+  // Once every prescribed set is logged, a set added by hand is the one expected.
+  const current = expectedExercise(active) ?? active.find((e) => (drafts[e.id]?.added ?? 0) > 0) ?? null;
   const record = (exercise: SessionExercise) => (entry: SetLogEntry) => {
     api.recordSetLog(exercise.id, entry);
     refresh();

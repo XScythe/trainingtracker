@@ -88,6 +88,6 @@ describe("the reader of footer bounds", () => {
         {large("Record set")}
       </View>,
     );
-    expect(row()).toEqual({ minHeight: 56, height: 56, width: (320 - 32 - 16) / 3, topAboveBottom: 16 + 56 + 8 + 56 });
+    expect(row()).toEqual({ minHeight: 52, height: 52, width: (320 - 32 - 16) / 3, topAboveBottom: 16 + 52 + 8 + 52 });
   });
 });

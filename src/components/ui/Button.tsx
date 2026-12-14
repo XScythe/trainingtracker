@@ -10,7 +10,7 @@ const LOOKS = {
 };
 const DISABLED = { box: "bg-surface-raised", label: "text-text-subtle", color: colors["text-subtle"] };
 /** How far the system's text size grows a large button's label: further, and the button grows past its 52 dp. */
-const LARGE_LABEL_MAX_SCALE = 1.6;
+const LARGE_LABEL_MAX_SCALE = 1.5;
 
 type Press = (event: GestureResponderEvent) => void;
 
