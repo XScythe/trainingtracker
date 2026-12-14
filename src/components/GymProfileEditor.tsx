@@ -32,9 +32,24 @@ function parsePlates(text: string, unit: WeightUnit): PlatePair[] {
 /** Far above any real plate, dumbbell or stack: only the steppers stop here. */
 const MAX_WEIGHT = 100_000;
 
-/** One weight of a Gym Profile, held as the text of its field so that an untouched one keeps its exact kg. */
-function WeightField({ label, value, step, onChange }: { label: string; value: string; step: number; onChange: (v: string) => void }) {
-  return <NumberField label={label} value={value} onChange={onChange} min={0} max={MAX_WEIGHT} step={step} />;
+/**
+ * One weight of a Gym Profile, held as the text of its field so that an untouched one keeps its exact kg. `min` is the
+ * lowest its steppers write: 0, but for an increment, which Save cannot take as zero.
+ */
+function WeightField({
+  label,
+  value,
+  min = 0,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  min?: number;
+  step: number;
+  onChange: (v: string) => void;
+}) {
+  return <NumberField label={label} value={value} onChange={onChange} min={min} max={MAX_WEIGHT} step={step} />;
 }
 
 export function GymProfileEditor({
@@ -117,9 +132,21 @@ export function GymProfileEditor({
         onChangeText={setPlates}
         autoCorrect={false}
       />
-      <WeightField label={`Dumbbell increment (${unit})`} value={dumbbellStep} step={steps.increment} onChange={setDumbbellStep} />
+      <WeightField
+        label={`Dumbbell increment (${unit})`}
+        value={dumbbellStep}
+        min={steps.increment}
+        step={steps.increment}
+        onChange={setDumbbellStep}
+      />
       <WeightField label={`Heaviest dumbbell (${unit})`} value={dumbbellMax} step={steps.dumbbellMax} onChange={setDumbbellMax} />
-      <WeightField label={`Machine stack step (${unit})`} value={stackStep} step={steps.increment} onChange={setStackStep} />
+      <WeightField
+        label={`Machine stack step (${unit})`}
+        value={stackStep}
+        min={steps.increment}
+        step={steps.increment}
+        onChange={setStackStep}
+      />
       <WeightField label={`Machine stack maximum (${unit})`} value={stackMax} step={steps.stackMax} onChange={setStackMax} />
     </Screen>
   );

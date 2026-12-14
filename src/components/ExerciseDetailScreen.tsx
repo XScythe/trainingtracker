@@ -61,6 +61,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
         </Link>
         {exercise.overridden ? (
           <Button
+            variant="danger"
             label="Reset to original"
             onPress={() => {
               api.resetExercise(exercise.id);

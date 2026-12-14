@@ -183,7 +183,7 @@ export function ExerciseEditor({
                 void pickExercisePhoto().then((photoUri) => photoUri && set({ photoUri }));
               }}
             />
-            {input.photoUri ? <Button label="Remove photo" onPress={() => set({ photoUri: null })} /> : null}
+            {input.photoUri ? <Button variant="danger" label="Remove photo" onPress={() => set({ photoUri: null })} /> : null}
           </View>
         </Card>
       )}

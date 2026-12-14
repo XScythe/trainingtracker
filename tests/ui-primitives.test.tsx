@@ -151,11 +151,10 @@ describe("ListRow as a link", () => {
   it("is a link named by the screen, found by its test id, that presses", async () => {
     const onPress = jest.fn();
     await render(<ListRow role="link" accessibilityLabel="Alternative Hack Squat" testID="row" title="Hack Squat" onPress={onPress} />);
-    const row = screen.getByRole("link", { name: "Alternative Hack Squat" });
-    expect(screen.getByTestId("row")).toBe(row);
-    expect(row).toHaveTextContent(/Hack Squat/);
-    await fireEvent.press(row);
-    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("link", { name: "Alternative Hack Squat" })).toHaveTextContent(/Hack Squat/);
+    await fireEvent.press(screen.getByRole("link", { name: "Alternative Hack Squat" }));
+    await fireEvent.press(screen.getByTestId("row"));
+    expect(onPress).toHaveBeenCalledTimes(2);
   });
 
   it("is a link before whatever wraps it gives it a press", async () => {
@@ -164,6 +163,7 @@ describe("ListRow as a link", () => {
   });
 });
 
+// That a touch on the drawn switch itself reaches the row is for the emulator: `.maestro/keyboard-footer.yaml`.
 describe("SwitchRow", () => {
   function Held() {
     const [on, setOn] = useState(false);
@@ -187,14 +187,6 @@ describe("SwitchRow", () => {
     expect(screen.getByRole("switch")).toBeChecked();
     await fireEvent.press(screen.getByRole("switch"));
     expect(screen.getByRole("switch")).not.toBeChecked();
-  });
-
-  it("only draws the native switch, so that a touch on it reaches the row", async () => {
-    await render(<SwitchRow label="Show Excluded Exercises" value onValueChange={() => {}} />);
-    const row = screen.getByRole("switch");
-    const [native] = row.queryAll((node) => node.type === "RCTSwitch");
-    expect(native.parent?.props).toMatchObject({ pointerEvents: "none", importantForAccessibility: "no-hide-descendants" });
-    expect(native.props).toMatchObject({ accessible: false, focusable: false });
   });
 
   it("is named by its label unless told otherwise", async () => {

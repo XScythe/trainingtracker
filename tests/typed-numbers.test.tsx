@@ -1,22 +1,27 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import EditGymProfileRoute from "../app/gym-profiles/[id]";
+import NewWeighInRoute from "../app/weigh-ins/new";
 import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings, type GymProfileSettings } from "../src/domain/gym-profile";
+import { setPrescriptionProblems } from "../src/domain/set-prescription";
 import type { WeightUnit } from "../src/domain/units";
 
 // What is typed into a number field is what the form judges and saves: the steppers' bounds and rounding never reach it.
-// Every field of both forms that have steppers, through Save.
+// What a stepper writes is bounded by its own field, so Save takes it and keeps it: every field of the three forms that have
+// steppers, through Save, at each end it has.
 
 const mockRoute = { id: "" };
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockRoute,
-  useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() }),
   useFocusEffect: () => undefined,
+  Stack: { Screen: () => null },
 }));
 jest.setTimeout(60000);
 
@@ -212,5 +217,288 @@ describe("Gym Profile form", () => {
       expect(saved()[key]).toBe(INCREMENTS.has(key) ? profile[key] : 0);
       await screen.unmount();
     }
+  });
+});
+
+/** Presses a stepper until it turns itself off; one with no end in that direction, a few times. */
+const pressToTheEnd = async (stepper: string, times = 30) => {
+  for (let i = 0; i < times && !screen.queryByRole("button", { name: stepper, disabled: true }); i++) await press(stepper);
+};
+const button = (name: string) => screen.getByRole("button", { name });
+const isOff = (stepper: string) => expect(button(stepper)).toBeDisabled();
+
+/** The Set Prescription key a form field is saved to. */
+const keyOf = (label: string) =>
+  label === "Sets"
+    ? "sets"
+    : label.startsWith("Min")
+      ? "min"
+      : label.startsWith("Max")
+        ? "max"
+        : label === "Target RIR"
+          ? "rir"
+          : label === "Rest (seconds)"
+            ? "restSeconds"
+            : "loadKg";
+
+/** Saves the open form: what the database then holds for the field, and why Save would refuse that. */
+const save = async (label: string, saved: () => unknown) => {
+  expect(screen.getByRole("button", { name: SAVE, disabled: false })).toBeTruthy();
+  await press(SAVE);
+  const slot = saved() as Parameters<typeof setPrescriptionProblems>[0];
+  return { value: slot[keyOf(label)], problems: setPrescriptionProblems(slot) };
+};
+/** A field's text as it saves: that number, in a prescription Save accepts. */
+const written = (text: string) => ({ value: Number(text), problems: [] });
+
+/** A range typed in first, so that each end has the other to stop at. */
+const RANGES: Partial<Record<LoadType, [measure: string, min: string, max: string]>> = {
+  external: ["reps", "8", "12"],
+  time: ["seconds", "30", "60"],
+  distance: ["km", "1", "2"],
+};
+const openRange = async (loadType: LoadType, [measure, min, max]: [string, string, string]) => {
+  const opened = await openSlot(loadType);
+  await type(`Min ${measure}`, min);
+  await type(`Max ${measure}`, max);
+  return opened;
+};
+
+describe("Set Prescription steppers, at the end of their field", () => {
+  it.each<[LoadType, string, "Decrease" | "Increase", string]>([
+    ["external", "Sets", "Decrease", "1"],
+    ["external", "Min reps", "Decrease", "1"],
+    ["external", "Min reps", "Increase", "12"],
+    ["external", "Max reps", "Decrease", "8"],
+    ["time", "Min seconds", "Decrease", "1"],
+    ["time", "Min seconds", "Increase", "60"],
+    ["time", "Max seconds", "Decrease", "30"],
+    ["distance", "Min km", "Decrease", "0.5"],
+    ["distance", "Min km", "Increase", "2"],
+    ["distance", "Max km", "Decrease", "1"],
+    ["external", "Target RIR", "Decrease", "0"],
+    ["external", "Target RIR", "Increase", "5"],
+    ["external", "Rest (seconds)", "Decrease", "0"],
+    ["external", "Target load (kg)", "Decrease", "0"],
+    ["bodyweight", "Added load (kg)", "Decrease", "0"],
+    ["assisted", "Assistance (kg)", "Decrease", "0"],
+  ])("stop %s %s on %s at %s, which saves", async (loadType, label, direction, end) => {
+    const range = RANGES[loadType];
+    const { saved } = range ? await openRange(loadType, range) : await openSlot(loadType);
+    await pressToTheEnd(`${direction} ${label}`);
+    isOff(`${direction} ${label}`);
+    expect(input(label)).toHaveDisplayValue(end);
+    expect(await save(label, saved)).toEqual(written(end));
+  });
+
+  it.each<[LoadType, string, string, string]>([
+    ["external", "Sets", "3", "6"],
+    ["external", "Max reps", "12", "15"],
+    ["time", "Max seconds", "60", "75"],
+    ["distance", "Max km", "2", "3.5"],
+    ["external", "Rest (seconds)", "90", "135"],
+    ["external", "Target load (kg)", "20", "27.5"],
+  ])("raise %s %s, which has no end, from %s to %s, which saves", async (loadType, label, start, end) => {
+    const range = RANGES[loadType];
+    const { saved } = range ? await openRange(loadType, range) : await openSlot(loadType);
+    await type(label, start);
+    for (let i = 0; i < 3; i++) await press(`Increase ${label}`);
+    expect(input(label)).toHaveDisplayValue(end);
+    expect(await save(label, saved)).toEqual(written(end));
+  });
+
+  it.each<[LoadType, string, string]>([
+    ["external", "Sets", "1"],
+    ["external", "Min reps", "1"],
+    ["external", "Max reps", "8"],
+    ["time", "Min seconds", "1"],
+    ["time", "Max seconds", "30"],
+    ["distance", "Min km", "0.5"],
+    ["distance", "Max km", "1"],
+    ["external", "Target RIR", "0"],
+    ["external", "Rest (seconds)", "0"],
+    ["external", "Target load (kg)", "0"],
+    ["bodyweight", "Added load (kg)", "0"],
+    ["assisted", "Assistance (kg)", "0"],
+  ])("write into a blank %s %s, either way, %s, which saves", async (loadType, label, end) => {
+    for (const direction of ["Decrease", "Increase"]) {
+      const range = RANGES[loadType];
+      const { saved } = range ? await openRange(loadType, range) : await openSlot(loadType);
+      await type(label, "");
+      await press(`${direction} ${label}`);
+      expect(input(label)).toHaveDisplayValue(end);
+      expect(await save(label, saved)).toEqual(written(end));
+      await screen.unmount();
+    }
+  });
+
+  it.each<[LoadType, string, string]>([
+    ["external", "reps", "8"],
+    ["time", "seconds", "45"],
+    ["distance", "km", "1.5"],
+  ])("never cross the ends of an equal %s range", async (loadType, measure, both) => {
+    await openRange(loadType, [measure, both, both]);
+    expect(button(`Increase Min ${measure}`)).toBeDisabled();
+    expect(button(`Decrease Max ${measure}`)).toBeDisabled();
+  });
+
+  it.each<[LoadType, string, string, string]>([
+    ["external", "reps", "10", "5"],
+    ["time", "seconds", "90", "40"],
+    ["distance", "km", "3", "0.2"],
+  ])("bring a %s range typed the wrong way round back with either end", async (loadType, measure, min, max) => {
+    const low = await openRange(loadType, [measure, min, max]);
+    isOff(`Increase Min ${measure}`);
+    await press(`Decrease Min ${measure}`);
+    expect(input(`Min ${measure}`)).toHaveDisplayValue(max);
+    expect(await save(`Min ${measure}`, low.saved)).toEqual(written(max));
+    await screen.unmount();
+    const high = await openRange(loadType, [measure, min, max]);
+    isOff(`Decrease Max ${measure}`);
+    await press(`Increase Max ${measure}`);
+    expect(input(`Max ${measure}`)).toHaveDisplayValue(min);
+    expect(await save(`Max ${measure}`, high.saved)).toEqual(written(min));
+  });
+
+  it("keep a distance above zero below the step: down to the other end, never to 0", async () => {
+    const { saved } = await openRange("distance", ["km", "0.1", "0.3"]);
+    isOff("Decrease Min km");
+    await type("Min km", "");
+    await press("Decrease Min km");
+    expect(input("Min km")).toHaveDisplayValue("0.3");
+    expect(await save("Min km", saved)).toEqual(written("0.3"));
+    await screen.unmount();
+    const other = await openRange("distance", ["km", "0.2", "0.4"]);
+    await press("Decrease Max km");
+    isOff("Decrease Max km");
+    expect(input("Max km")).toHaveDisplayValue("0.2");
+    expect(await save("Max km", other.saved)).toEqual(written("0.2"));
+  });
+
+  // An end that Save would refuse bounds nothing, so it never drags the other one with it.
+  it.each(["", "0", "2.5", "-3", "8x"])("ignore an other end of %j, which no range can have", async (text) => {
+    await openSlot("external");
+    await type("Min reps", "8");
+    await type("Max reps", text);
+    await press("Increase Min reps");
+    expect(input("Min reps")).toHaveDisplayValue("9");
+    await type("Max reps", "12");
+    await type("Min reps", text);
+    await pressToTheEnd("Decrease Max reps", 40);
+    expect(input("Max reps")).toHaveDisplayValue("1");
+  });
+});
+
+/** The text a Gym Profile's stepper ends on going down: the increments cannot be zero. */
+const floorOf = (key: keyof GymProfileSettings, unit: WeightUnit) => (INCREMENTS.has(key) ? (unit === "kg" ? "0.5" : "1") : "0");
+const kgOf = (text: string, unit: WeightUnit) => (unit === "kg" ? Number(text) : Number(text) / LB_PER_KG);
+
+describe("Gym Profile steppers, at the end of their field", () => {
+  it.each(GYM_FIELDS)("stop %s going down at what Save keeps, in kg and lb", async (label, key) => {
+    for (const unit of ["kg", "lb"] as const) {
+      const { saved } = await openProfile(unit);
+      const field = `${label} (${unit})`;
+      await pressToTheEnd(`Decrease ${field}`, 500);
+      isOff(`Decrease ${field}`);
+      expect(input(field)).toHaveDisplayValue(floorOf(key, unit));
+      await press("Save");
+      expect(saved()[key]).toBeCloseTo(kgOf(floorOf(key, unit), unit), 10);
+      await screen.unmount();
+    }
+  });
+
+  it.each(GYM_FIELDS)("write what Save keeps into a blank %s, either way", async (label, key) => {
+    for (const unit of ["kg", "lb"] as const) {
+      for (const direction of ["Decrease", "Increase"]) {
+        const { saved } = await openProfile(unit);
+        const field = `${label} (${unit})`;
+        await type(field, "");
+        await press(`${direction} ${field}`);
+        expect(input(field)).toHaveDisplayValue(floorOf(key, unit));
+        await press("Save");
+        expect(saved()[key]).toBeCloseTo(kgOf(floorOf(key, unit), unit), 10);
+        await screen.unmount();
+      }
+    }
+  });
+
+  it.each(["Dumbbell increment", "Machine stack step"])("never take a %s below its step down to zero", async (label) => {
+    for (const [text, next] of [
+      ["0", "0.5"],
+      ["0.25", "0.75"],
+      ["0.5", "1"],
+    ]) {
+      await openProfile();
+      await type(`${label} (kg)`, text);
+      isOff(`Decrease ${label} (kg)`);
+      await press(`Increase ${label} (kg)`);
+      expect(input(`${label} (kg)`)).toHaveDisplayValue(next);
+      await screen.unmount();
+    }
+  });
+
+  it.each(["kg", "lb"] as const)("stop the increments above zero in the first Gym Profile too, in %s", async (unit) => {
+    const api = newApi();
+    api.setWeightUnit(unit);
+    await show(api, <GymProfileGate>{null}</GymProfileGate>);
+    await press("Home dumbbells");
+    const floor = floorOf("dumbbellIncrementKg", unit);
+    for (const label of ["Dumbbell increment", "Machine stack step"]) {
+      await pressToTheEnd(`Decrease ${label} (${unit})`, 500);
+      expect(input(`${label} (${unit})`)).toHaveDisplayValue(floor);
+    }
+    await press("Save and continue");
+    const [created] = api.listGymProfiles();
+    expect(created.dumbbellIncrementKg).toBeCloseTo(kgOf(floor, unit), 10);
+    expect(created.machineStackStepKg).toBeCloseTo(kgOf(floor, unit), 10);
+  });
+});
+
+describe("Weigh-in steppers, at the end of their field", () => {
+  const openWeighIn = async (unit: WeightUnit) => {
+    const api = newApi();
+    api.setWeightUnit(unit);
+    await show(api, <NewWeighInRoute />);
+    return { saved: () => api.listWeighIns().map((w) => w.weightKg) };
+  };
+  const field = (unit: WeightUnit) => `Weight (${unit})`;
+  /** Saves the Weigh-in being entered: the weights the database then holds, in kg. */
+  const saveWeighIn = async (saved: () => number[]) => {
+    expect(screen.getByRole("button", { name: "Save Weigh-in", disabled: false })).toBeTruthy();
+    await press("Save Weigh-in");
+    return saved();
+  };
+  /** One Weigh-in of the weight a field's text stands for. */
+  const oneOf = (text: string, unit: WeightUnit) => [expect.closeTo(kgOf(text, unit), 10)];
+
+  it.each(["kg", "lb"] as const)("never reach a weight of zero, in %s", async (unit) => {
+    for (const start of ["0.2", "0.25", "0.35"]) {
+      const { saved } = await openWeighIn(unit);
+      await type(field(unit), start);
+      await pressToTheEnd(`Decrease ${field(unit)}`);
+      isOff(`Decrease ${field(unit)}`);
+      expect(input(field(unit))).toHaveDisplayValue("0.1");
+      expect(await saveWeighIn(saved)).toEqual(oneOf("0.1", unit));
+      await screen.unmount();
+    }
+  });
+
+  it.each(["Decrease", "Increase"])("write a weight that saves into a blank field with %s", async (direction) => {
+    const { saved } = await openWeighIn("kg");
+    await press(`${direction} ${field("kg")}`);
+    expect(input(field("kg"))).toHaveDisplayValue("0.1");
+    expect(await saveWeighIn(saved)).toEqual(oneOf("0.1", "kg"));
+  });
+
+  it.each([
+    ["kg", "999.95", "1000"],
+    ["lb", "2203.95", "2204"],
+  ] as const)("stop at the heaviest weight that saves, in %s", async (unit, start, end) => {
+    const { saved } = await openWeighIn(unit);
+    await type(field(unit), start);
+    await press(`Increase ${field(unit)}`);
+    isOff(`Increase ${field(unit)}`);
+    expect(input(field(unit))).toHaveDisplayValue(end);
+    expect(await saveWeighIn(saved)).toEqual(oneOf(end, unit));
   });
 });

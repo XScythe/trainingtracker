@@ -10,6 +10,8 @@ import { TextField } from "./ui/TextField";
 
 /** No body weighs more; the field's upper bound. */
 const MAX_BODY_WEIGHT_KG = 1000;
+/** What a stepper adds or takes away, and the lowest it writes: a weight is above 0. */
+const WEIGHT_STEP = 0.1;
 
 // Outside the component: the clock is read when the user acts, which render purity rules cannot tell from render.
 const currentTime = () => Date.now();
@@ -86,9 +88,9 @@ export function WeighInForm({
         label={`Weight (${unit})`}
         value={weight}
         onChange={setWeight}
-        min={0}
+        min={WEIGHT_STEP}
         max={Math.floor(kgToDisplay(MAX_BODY_WEIGHT_KG, unit))}
-        step={0.1}
+        step={WEIGHT_STEP}
         autoFocus={autoFocus}
         onSubmit={save}
       />

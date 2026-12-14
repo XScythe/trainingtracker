@@ -2,14 +2,17 @@ import { fireEvent, render, screen, within } from "@testing-library/react-native
 import EditExerciseRoute from "../app/exercises/edit/[id]";
 import NewCustomExerciseRoute from "../app/exercises/new";
 import EditGymProfileRoute from "../app/gym-profiles/[id]";
+import HomeScreen from "../app/index";
 import EditProgramRoute from "../app/programs/[id]";
 import AddExerciseRoute from "../app/workout-templates/[id]/add-exercise";
 import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { EditWeighInScreen } from "../src/components/EditWeighInScreen";
 import { ExerciseDetailScreen } from "../src/components/ExerciseDetailScreen";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { GymProfilesScreen } from "../src/components/GymProfilesScreen";
+import { HistorySessionScreen } from "../src/components/HistorySessionScreen";
 import { ProgramsScreen } from "../src/components/ProgramsScreen";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -75,9 +78,21 @@ const press = (name: string, role: "button" | "radio" | "checkbox" = "button") =
 const styleProblems = () => (renderedText().length > 0 ? textProblems() : ["no text on screen"]);
 const expectPrimary = (name: string, role: "button" | "link" = "button") =>
   expect(within(screen.getByTestId("screen-footer")).getByRole(role, { name })).toBeTruthy();
+/** What each text reading `shown` is drawn on. */
+const backgroundsOf = (shown: string) =>
+  renderedText()
+    .filter((text) => text.shown === shown)
+    .map((text) => text.background);
 /** In the footer, and drawn as the screen's one accent action. */
-const expectAccent = (name: string) =>
-  expect(within(screen.getByTestId("screen-footer")).getByRole("button", { name }).props.className).toContain("bg-accent");
+const expectAccent = (name: string) => {
+  expectPrimary(name);
+  expect(backgroundsOf(name)).toEqual(["accent"]);
+};
+/** The color of each text reading `shown`, top to bottom. */
+const colorsOf = (shown: string) =>
+  renderedText()
+    .filter((text) => text.shown === shown)
+    .map((text) => text.color);
 
 describe("onboarding", () => {
   it("asks for units", async () => {
@@ -188,7 +203,7 @@ describe("Program Builder", () => {
     await press("Rename Lower A");
     expect(styleProblems()).toEqual([]);
     expectAccent("Save Program");
-    expect(screen.getByRole("button", { name: "Save name" }).props.className).not.toContain("bg-accent");
+    expect(backgroundsOf("Save name")).not.toContain("accent");
   });
 
   it.each(GOAL_PROFILES)("keeps Save Program in the footer of an empty %s Program, and while its name is blank", async (goalProfile) => {
@@ -227,5 +242,78 @@ describe("Program Builder", () => {
     await show(api, <EditWorkoutTemplateRoute />);
     expect(styleProblems()).toEqual([]);
     expectPrimary("Add Exercise");
+  });
+});
+
+// The style guide keeps the danger variant for what destroys data: a deletion, the stored edits of an Exercise, a saved photo.
+describe("what destroys data is drawn in the danger color", () => {
+  it("Reset to original, which deletes a bundled Exercise's edits", async () => {
+    const api = newApi();
+    api.updateExercise("squat", { ...api.getExercise("squat")!, name: "High-Bar Squat" });
+    await show(api, <ExerciseDetailScreen exerciseId="squat" />);
+    expect(colorsOf("Reset to original")).toEqual(["danger"]);
+  });
+
+  it("Remove photo, which clears a Custom Exercise's photo, once one is saved", async () => {
+    const api = newApi();
+    mockRoute.id = api.createCustomExercise({ ...api.getExercise("squat")!, name: "Belt Squat", photoUri: "file:///belt.jpg" }).id;
+    await show(api, <EditExerciseRoute />);
+    expect(colorsOf("Remove photo")).toEqual(["danger"]);
+  });
+
+  it("Delete, on a Gym Profile", async () => {
+    const { api } = planned();
+    api.createGymProfile(presetSettings("blank"));
+    await show(api, <GymProfilesScreen />);
+    expect(colorsOf("Delete")).toEqual(["danger", "danger"]);
+  });
+
+  it("Delete, on a Program", async () => {
+    await show(planned().api, <ProgramsScreen />);
+    expect(colorsOf("Delete")).toEqual(["danger"]);
+  });
+
+  it("Delete, on a Workout Template", async () => {
+    const { api, program } = planned();
+    mockRoute.id = program.id;
+    await show(api, <EditProgramRoute />);
+    expect(colorsOf("Delete")).toEqual(["danger"]);
+  });
+
+  it("Delete, on an Exercise Slot", async () => {
+    const { api, template } = planned();
+    mockRoute.id = template.id;
+    await show(api, <EditWorkoutTemplateRoute />);
+    expect(colorsOf("Delete")).toEqual(["danger", "danger", "danger"]);
+  });
+
+  it("Delete, on a Weigh-in, and its confirmation", async () => {
+    const api = newApi();
+    const weighIn = api.addWeighIn({ weightKg: 80, recordedAt: Date.now() });
+    await show(api, <EditWeighInScreen weighInId={weighIn.id} />);
+    expect(colorsOf("Delete")).toEqual(["danger"]);
+    await press("Delete Weigh-in");
+    expect(colorsOf("Delete")).toEqual(["danger"]);
+  });
+
+  it("Delete, on a Set Log, and Delete Session with its confirmation", async () => {
+    const { api, template } = planned();
+    const session = api.startSession({ workoutTemplateId: template.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: 2 });
+    api.finishSession(session.id);
+    await show(api, <HistorySessionScreen sessionId={session.id} />);
+    expect(colorsOf("Delete")).toEqual(["danger"]);
+    expect(colorsOf("Delete Session")).toEqual(["danger"]);
+    await press("Delete Session");
+    expect(colorsOf("Delete Session")).toEqual(["danger"]);
+  });
+
+  it("Discard, on an unfinished Session, and its confirmation", async () => {
+    const { api, template } = planned();
+    api.startSession({ workoutTemplateId: template.id });
+    await show(api, <HomeScreen />);
+    expect(colorsOf("Discard")).toEqual(["danger"]);
+    await press("Discard Lower A");
+    expect(colorsOf("Discard Session")).toEqual(["danger"]);
   });
 });

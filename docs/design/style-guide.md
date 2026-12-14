@@ -93,7 +93,7 @@ All in `src/components/ui/`. Screens compose them; a screen that needs something
 
 ### Screen
 
-The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Pass `scroll={false}` when the content scrolls itself (a `FlatList`), and `topInset` when there is no navigation header.
+The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. Pass `scroll={false}` when the content scrolls itself (a `FlatList`), `topInset` when there is no navigation header, and `keyboardCoversFooter` only for a footer too tall to stand above the keyboard, as the live Session's is.
 
 ```tsx
 // Do: the primary action in the footer.

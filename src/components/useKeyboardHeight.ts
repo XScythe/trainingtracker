@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import { Keyboard } from "react-native";
 
-/**
- * How much of the screen the open keyboard covers, 0 while it is closed. Android draws it over the app without resizing
- * it, so a list that is typed over ends in this much room, for its last results to scroll above the keyboard.
- */
+/** How much of the screen the open keyboard covers, above the bottom safe area inset; 0 while it is closed. */
 export function useKeyboardHeight() {
   const [height, setHeight] = useState(() => Keyboard.metrics()?.height ?? 0);
   useEffect(() => {
