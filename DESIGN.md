@@ -37,15 +37,16 @@ Barbell Bench Press                         ⋮
 SET   PREVIOUS      KG     REPS      ✓
 1     60 × 8        60     8         ✓
 2     60 × 8        [60]   [ 8]      ○
-W     40 × 10       40     10        ✓      ← a warm-up shows its Set Type as the set label
+W                   40     10        ✓      ← a warm-up shows its Set Type as the set label
 + Add set
 ```
 
-- One row per set. Load and reps are typed in place, prefilled from the Progression Suggestion or the previous Session; tapping ✓ logs the Set Log.
-- PREVIOUS is the last Session's set in the same position, in `text-muted`. Tapping it copies it into the row.
+- One row per set. Load and reps are typed in place, prefilled from the Progression Suggestion, else from the row's PREVIOUS set; tapping ✓ logs the Set Log.
+- PREVIOUS is the last Session's Hard Set at the same position among Hard Sets, in `text-muted`, shown as it was logged. A warm-up row has none, so adding a warm-up never shifts the comparison. Tapping it copies it into the row.
+- History is reused only within one kind: the PREVIOUS set fills a row, as a prefill or by a tap, only when its Load Type and measure match the Exercise's now. Otherwise the row gets nothing from it and PREVIOUS is plain text. The Progression Suggestion, Estimated 1RM and Personal Records never mix in Set Logs of another Load Type or measure either.
 - Set Type defaults to Working and RIR to none. Both, and notes, live behind a tap on the set label (a bottom sheet), never as chips on the row.
 - A logged row dims its inputs and fills its ✓; the next unlogged row is where focus goes.
-- The Rest Timer starts on ✓ and shows as a slim bar above the bottom action, not a panel.
+- After ✓ the Rest Timer follows the domain rule (`restAfterSet`), and shows as a slim bar above the bottom action, not a panel. A rest is the Set Prescription's duration, or the default for an Exercise without one. A set of any Superset Exercise but the last leaves the Rest Timer as it was; where a rest is due and its duration is zero, none starts and the bar goes away.
 
 ## Secondary actions
 

@@ -31,6 +31,8 @@ TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript 
 
 Any change to a screen, a primitive or text the user reads loads the `antislop` skill with `antislop-ui`, `antislop-layoutmobile` and `antislop-human` (and `antislop-copywriting` for copy), in **during** mode. This line is the mode choice, so never ask the mode question: factory agents run AFK. Direction comes from `DESIGN.md`, the build rules from `docs/design/style-guide.md`; `expo-design-system` covers tokens and reusable primitives. Where antislop's web-only rules (pages, Core Web Vitals, hover) do not apply to a native Android screen, say so in the Delivery Gate and skip them.
 
+`docs/agents/ui-evidence.md` says what evidence the Delivery Gate takes, with and without a device, and replaces the `expo-native-ui` checklist. Where the skills differ from it, it wins.
+
 ## Agent skills
 
 ### Issue tracker

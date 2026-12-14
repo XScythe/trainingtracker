@@ -146,4 +146,24 @@ describe("Rest Timer after a Set Log", () => {
   it("does not start for a prescribed rest of zero", () => {
     expect(restAfterSet(IDLE_REST_TIMER, slots("a"), "a", 0, DEFAULT_REST, NOW)).toEqual(IDLE_REST_TIMER);
   });
+
+  it("ends a running rest when a rest of zero is due, after a single slot or a Superset's last", () => {
+    const running = startRest(90, NOW);
+    expect(restAfterSet(running, slots("a"), "a", 0, DEFAULT_REST, NOW)).toEqual(IDLE_REST_TIMER);
+    expect(restAfterSet(running, slots("a:s1", "b:s1"), "b", 0, DEFAULT_REST, NOW)).toEqual(IDLE_REST_TIMER);
+  });
+
+  it("keeps a running rest after an earlier Superset slot whose own rest is zero", () => {
+    const running = startRest(90, NOW);
+    expect(restAfterSet(running, slots("a:s1", "b:s1"), "a", 0, DEFAULT_REST, NOW)).toBe(running);
+  });
+
+  it("uses the default rest after the last slot of a Superset without a Set Prescription", () => {
+    const timer = restAfterSet(IDLE_REST_TIMER, slots("a:s1", "b:s1"), "b", null, DEFAULT_REST, NOW);
+    expect(timer).toEqual({ status: "running", endsAt: NOW + sec(DEFAULT_REST) });
+  });
+
+  it("starts none without a Set Prescription when the default rest is zero", () => {
+    expect(restAfterSet(IDLE_REST_TIMER, slots("a"), "a", null, 0, NOW)).toEqual(IDLE_REST_TIMER);
+  });
 });
