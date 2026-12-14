@@ -14,7 +14,14 @@ const RESUME = join(import.meta.dir, "resume-limited.ts");
 export const NOTICE = "You've hit your 5-hour limit · resets 1:50pm (Europe/Berlin)";
 const RATE_LIMIT = "Claude API rate limit reached. Try again later.";
 
-type Message = { role: "system" | "user" | "assistant"; text: string; at?: number; run?: number };
+type Message = {
+  role: "system" | "user" | "assistant";
+  text: string;
+  at?: number;
+  run?: number;
+  /** The CLI wrote it, not the model: a quota or API notice. Defaults to true for the usage limit's wording. */
+  byProvider?: boolean;
+};
 export type FakeThread = {
   /** One letter; the thread id is made of it. */
   id: string;
@@ -151,8 +158,12 @@ echo "$(cat "$d/pr-$n" 2>/dev/null || echo OPEN) $n"
         );
       }
       for (const message of said) {
+        // As T3 does: a message the API answered keeps the API's `msg_` id, one the CLI made up has a UUID.
+        const serial = String(++messages).padStart(12, "0");
+        const byProvider = message.byProvider ?? message.text.startsWith("You've hit your ");
+        const nativeId = byProvider ? `00000000-0000-4000-8000-${serial}` : `msg_${serial}%3Atext%3A0`;
         db.query("insert into orchestration_v2_projection_messages values (?, ?, ?, ?, ?, ?)").run(
-          `m${String(++messages).padStart(6, "0")}`,
+          `message:provider:${row.providerInstanceId}:native-item:${nativeId}`,
           id,
           runId(thread.id, message.run ?? 1),
           message.role,

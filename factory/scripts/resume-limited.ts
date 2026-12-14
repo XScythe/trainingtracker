@@ -5,7 +5,7 @@
 // pool place again, so several at once still work within the pool.
 // A run is resumed only when all of: it is a factory run paused because its agent's turn was cut short; that agent's
 // thread ended with the provider's limit notice (usage-limit.ts decides) and its reset has passed, or it was never
-// answered, some Claude turn has been answered since, and the run has paused fewer than three times (an agent that stalls
+// answered, the Claude API has answered a turn since, and the run has paused fewer than three times (an agent that stalls
 // every time does not loop); its subject is a
 // pull request GitHub calls open; and no other run on that pull request is running, waiting or just resumed. A pull
 // request is its number, whatever URL a run's subject holds it under. A run with no pull request (triage, nightly)

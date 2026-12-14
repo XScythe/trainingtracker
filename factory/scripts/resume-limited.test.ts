@@ -2,7 +2,7 @@
 // does, once the limit has reset. On 2026-12-13 five reviews paused on 2026-12-09 were still waiting. The real workflow
 // and the real resume-limited.ts and usage-limit.ts run on a synthetic T3 (limit-world.ts).
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { type FakeRun, type FakeThread, limitWorld, type LimitWorld, type T3Command, threadId } from "./limit-world";
+import { type FakeRun, type FakeThread, limitWorld, NOTICE, type LimitWorld, type T3Command, threadId } from "./limit-world";
 import { type Call, runWorkflow, script, scriptCalls, triggeredVersions, type World } from "./workflow-harness";
 
 setDefaultTimeout(120_000); // the scripts run as their own processes
@@ -366,6 +366,64 @@ describe("resume-limited, a silent stall", () => {
     t3.runs(runs());
     expect(resumedAt(SWEEP)).toEqual([]);
   });
+
+  // T3 stores what the CLI says in place of an answer as an assistant message too. A person's thread is not held back
+  // by the usage-limit scan, so only this rule keeps a refusal there from reading as recovery.
+  const NOTICES: [string, string][] = [
+    ["a 5-hour limit", NOTICE],
+    ["a dated weekly limit", WEEKLY],
+    ["a dated session limit", "You've hit your session limit · resets Dec 14, 7am (Europe/Berlin)"],
+    ["a limit with no reset", "You've hit your usage limit"],
+    ["a curly-apostrophe limit", "You\u2019ve hit your 5-hour limit · resets 7am (Europe/Berlin)"],
+    ["a lost-connection", "API Error: Connection lost mid-response. The response above may be incomplete."],
+    ["an overloaded-API", 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'],
+    ["a signed-out", "Not logged in · Please run /login"],
+    ["a spent-balance", "Credit balance is too low"],
+    ["an unforeseen", "Claude is taking a break."],
+  ];
+  const THREADS: [string, Partial<FakeThread>][] = [
+    ["a person's", { createdBy: "user", title: "Chat" }],
+    ["a workflow's", { title: "tt-review: review-1" }],
+  ];
+  /** A thread, other than the stalled one, that said `messages`, by default at `ANSWERED`, and then failed. */
+  const later = (over: Partial<FakeThread>, messages: NonNullable<FakeThread["messages"]>) =>
+    t3.thread({ id: "w", at: ANSWERED, error: "Claude API rate limit reached. Try again later.", messages, ...over });
+
+  test.each(NOTICES.flatMap(([what, text]) => THREADS.map(([whose, over]) => [what, whose, text, over] as const)))(
+    "leaves a run when all Claude said since is %s notice in %s thread",
+    (_what, _whose, text, over) => {
+      stalled("s");
+      later(over, [{ role: "assistant", text, byProvider: true }]);
+      t3.runs([run("s")]);
+      expect(resumedAt(SWEEP)).toEqual([]);
+    },
+  );
+
+  test("leaves a run on a person's 5-hour refusal, though the limit scan is clear", () => {
+    stalled("s");
+    t3.thread({ id: "p", at: ANSWERED, createdBy: "user", title: "Chat", text: NOTICE });
+    t3.runs([run("s")]);
+    expect(t3.record(SWEEP)).toMatchObject({ until: null, settled: true });
+    expect(resumedAt(SWEEP)).toEqual([]);
+  });
+
+  const REPLY = { role: "assistant", text: "Reading the diff.", byProvider: false } as const;
+  const REFUSAL = { role: "assistant", text: NOTICE, byProvider: true } as const;
+  const replied: [string, Partial<FakeThread>, NonNullable<FakeThread["messages"]>][] = [
+    ["after a refusal", {}, [{ ...REFUSAL, at: ANSWERED - MINUTE }, REPLY]],
+    ["before a refusal that failed the turn", {}, [REPLY, { ...REFUSAL, at: ANSWERED + 1000 }]],
+    ["in a turn that was then interrupted", { status: "interrupted", error: null }, [REPLY]],
+    ["that quotes a notice", { status: "completed", error: null }, [{ ...REPLY, text: NOTICE }]],
+  ];
+  test.each(THREADS.flatMap(([whose, over]) => replied.map(([what, how, messages]) => [what, whose, over, how, messages] as const)))(
+    "resumes on a genuine reply %s in %s thread",
+    (_what, _whose, over, how, messages) => {
+      stalled("s");
+      later({ ...over, ...how }, messages);
+      t3.runs([run("s")]);
+      expect(resumedAt(SWEEP)).toEqual(["run-s"]);
+    },
+  );
 
   test("without T3's database it resumes nothing, and resumes once the database is back", () => {
     stalled("s");
