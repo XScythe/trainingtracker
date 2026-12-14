@@ -90,8 +90,8 @@ export interface ExerciseReport {
 }
 
 /**
- * The Session Report: duration, Hard Sets and volume, with a comparison against the previous Session.
- * Personal Records and Insights join it in later analytics tickets, as further fields beside these.
+ * The Session Report: duration, Hard Sets and volume, with a comparison against the previous Session. The screen puts the
+ * Personal Records the Session set (`personal-records`) beside these; Insights join in a later ticket.
  */
 export interface SessionReport {
   /** Milliseconds from start to end; null while unfinished. */
@@ -157,7 +157,7 @@ const hasLoadToCompare = (loadType: LoadType, ...sessions: (readonly ReportSetLo
 function comparisonOf(now: Occurrences, current: readonly Occurrences[], previous: readonly Occurrences[]): ExerciseComparison | null {
   const performed = (rows: readonly Occurrences[]) => rows.filter((r) => r.exerciseId === now.exerciseId && hardSetCount(r.setLogs) > 0);
   const past = performed(previous);
-  if (hardSetCount(now.setLogs) === 0 || past.length === 0) return null;
+  if (hardSetCount(now.setLogs) === 0) return null;
   const sameMeasure = (r: Occurrences) => measureFor(r.loadType) === measureFor(now.loadType);
   const sameLoadType = past.find((p) => p.loadType === now.loadType);
   const onlyRowOfItsMeasure = performed(current).filter(sameMeasure).length === 1;
@@ -180,6 +180,7 @@ function comparisonOf(now: Occurrences, current: readonly Occurrences[], previou
  * `bodyWeightKg` is the body weight around the Session when known, for bodyweight and assisted volume.
  */
 export function sessionReport(session: ReportSession, previous: ReportSession | null, bodyWeightKg: number | null): SessionReport {
+  // Stryker disable next-line ArrayDeclaration: a stray entry is a row of no Exercise
   const before = previous ? occurrencesOf(previous) : [];
   const rows = occurrencesOf(session);
   const exercises = rows.map((e): ExerciseReport => ({
@@ -259,7 +260,15 @@ export function compareSessions<T extends ReportSession>(
     const now = after.get(key);
     const { exerciseId, exerciseName, loadType } = (now ?? then)!;
     // The Session Report's rules, given only this Load Type's rows.
-    const both = then && now ? comparisonOf(now, [now], [then]) : null;
+    const both =
+      then && now
+        ? comparisonOf(
+            now,
+            // Stryker disable next-line ArrayDeclaration: with a previous row of this Load Type, the current rows are not read
+            [now],
+            [then],
+          )
+        : null;
     const loadShown = hasLoadToCompare(loadType, then?.setLogs ?? [], now?.setLogs ?? []);
     const side = (o: Occurrences | undefined) =>
       o ? performanceOf(o, loadShown ? loadOf(o.setLogs, loadType) : null, bodyWeightKg) : null;
@@ -275,8 +284,15 @@ export function compareSessions<T extends ReportSession>(
           ? {
               hardSets: verdict(b.hardSets, a.hardSets),
               load: both?.load?.verdict ?? null,
+              // Stryker disable next-line OptionalChaining: two sides always compare their amounts
               amount: both?.amount?.verdict ?? null,
-              volumeKg: a.volumeKg === null || b.volumeKg === null ? null : verdict(b.volumeKg, a.volumeKg),
+              volumeKg:
+                // Stryker disable next-line LogicalOperator: volume is unknown on both sides or on neither
+                a.volumeKg === null ||
+                // Stryker disable next-line ConditionalExpression: an unknown later volume means an unknown earlier one
+                b.volumeKg === null
+                  ? null
+                  : verdict(b.volumeKg, a.volumeKg),
             }
           : null,
     };

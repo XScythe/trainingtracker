@@ -1,0 +1,43 @@
+{
+  "backupVersion": 0,
+  "exportedAt": 1767614400000,
+  "tables": {
+    "settings": [{ "id": 1, "weightUnit": "lb" }],
+    "gymProfiles": [],
+    "excludedExercises": [],
+    "customExercises": [],
+    "exerciseOverrides": [],
+    "programs": [],
+    "workoutTemplates": [],
+    "exerciseSlots": [],
+    "sessions": [
+      { "id": "session-old", "workoutTemplateId": null, "title": "Freestyle", "startedAt": 1767610800000, "endedAt": 1767613500000 }
+    ],
+    "sessionExercises": [
+      {
+        "id": "session-exercise-old",
+        "sessionId": "session-old",
+        "position": 0,
+        "exerciseId": "Invented_Plank",
+        "loadType": "time",
+        "supersetId": null,
+        "status": "active",
+        "exerciseSlotId": null,
+        "prescription": null
+      }
+    ],
+    "setLogs": [
+      {
+        "id": "set-old",
+        "sessionExerciseId": "session-exercise-old",
+        "position": 0,
+        "setType": "working",
+        "measure": "seconds",
+        "amount": 45,
+        "loadKg": null,
+        "rir": null,
+        "recordedAt": 1767611000000
+      }
+    ]
+  }
+}

@@ -114,7 +114,11 @@ function sortedUnique(values: number[]): number[] {
 /** Maxima are entered to two decimals in kg or lb, so a load may round back to the entered maximum in either unit. */
 function matchesMaxAtDisplayPrecision(load: number, max: number): boolean {
   const atTwoDecimals = (kg: number, unit: WeightUnit) => kgToDisplay(kg, unit).toFixed(2);
-  return atTwoDecimals(load, "kg") === atTwoDecimals(max, "kg") || atTwoDecimals(load, "lb") === atTwoDecimals(max, "lb");
+  return (
+    atTwoDecimals(load, "kg") === atTwoDecimals(max, "kg") ||
+    // Stryker disable next-line StringLiteral: every unit but "kg" converts to lb
+    atTwoDecimals(load, "lb") === atTwoDecimals(max, "lb")
+  );
 }
 
 function steps(step: number, max: number): number[] {

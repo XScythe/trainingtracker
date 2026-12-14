@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import type { Exercise } from "../data/api";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseImageLoop } from "./ExerciseImageLoop";
+import { ExerciseProgress } from "./ExerciseProgress";
 
 function AlternativeList({ title, items }: { title: string; items: Exercise[] }) {
   return (
@@ -79,6 +80,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
         />
       </View>
       <ExerciseImageLoop exerciseId={exercise.id} />
+      <ExerciseProgress exercise={exercise} />
       <Text className="mt-4 font-semibold">Movement pattern</Text>
       <Text>{exercise.movementPattern}</Text>
       {exercise.notes ? (

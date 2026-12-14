@@ -84,12 +84,20 @@ export function suggestProgression({
   const { min, max, rir: targetRir } = prescription;
   const allAtTop = hard.every((s) => s.amount >= max);
   // RIR is read where it would act: at the heaviest load, which is the one a load increase or a reset would change.
-  const easyAtTop = targetRir !== null && atLoad.some((s) => s.amount >= max && s.rir !== null && s.rir >= targetRir + EASY_RIR_MARGIN);
+  const easyAtTop =
+    targetRir !== null &&
+    atLoad.some(
+      (s) =>
+        s.amount >= max &&
+        // Stryker disable next-line ConditionalExpression: a null RIR compares as 0, below any target plus the margin
+        s.rir !== null &&
+        s.rir >= targetRir + EASY_RIR_MARGIN,
+    );
   if (allAtTop || easyAtTop) {
     const kind = loadType === "bodyweight" ? "dumbbell" : loadKindFor(requiredEquipment);
     const heavier = kind === null ? null : nextLoadAbove(profile, loadKg ?? 0, kind, unit);
     return heavier === null ? oneMoreRep : { amount: min, loadKg: heavier };
   }
-  if (fewest < min && atLoad.some((s) => s.amount < min && s.rir === 0)) return { amount: min, loadKg };
+  if (atLoad.some((s) => s.amount < min && s.rir === 0)) return { amount: min, loadKg };
   return oneMoreRep;
 }

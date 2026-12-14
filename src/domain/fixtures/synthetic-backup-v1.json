@@ -1,0 +1,107 @@
+{
+  "backupVersion": 1,
+  "exportedAt": 1772474400000,
+  "tables": {
+    "settings": [{ "id": 1, "weightUnit": "kg", "defaultRestSeconds": 120 }],
+    "gymProfiles": [
+      {
+        "id": 1,
+        "name": "Invented gym",
+        "equipment": ["barbell", "dumbbell"],
+        "barbellKg": 20,
+        "plates": [{ "weightKg": 10, "pairs": 2 }],
+        "dumbbellIncrementKg": 2.5,
+        "dumbbellMaxKg": 30,
+        "machineStackStepKg": 5,
+        "machineStackMaxKg": 0,
+        "active": true
+      }
+    ],
+    "excludedExercises": [{ "exerciseId": "Invented_Curl" }],
+    "customExercises": [
+      {
+        "id": "custom-1",
+        "name": "Invented Sled",
+        "movementPattern": "carry",
+        "primaryMuscles": ["quadriceps"],
+        "secondaryMuscles": [],
+        "equipment": "other",
+        "requiredEquipment": ["other"],
+        "loadType": "distance",
+        "unilateral": false,
+        "notes": "made up",
+        "photoUri": "file:///photos/1-sled.jpg"
+      }
+    ],
+    "exerciseOverrides": [{ "exerciseId": "Invented_Press", "metadata": { "unilateral": true } }],
+    "programs": [{ "id": "program-1", "name": "Invented", "goalProfile": "Hypertrophy", "active": true }],
+    "workoutTemplates": [{ "id": "template-1", "programId": "program-1", "name": "Upper A", "position": 0 }],
+    "exerciseSlots": [
+      {
+        "id": "slot-1",
+        "workoutTemplateId": "template-1",
+        "position": 0,
+        "exerciseId": "Invented_Press",
+        "sets": 3,
+        "prescribedFor": "external",
+        "targetMin": 8,
+        "targetMax": 12,
+        "rir": 2,
+        "restSeconds": 90,
+        "loadKg": 42.5,
+        "supersetId": null
+      }
+    ],
+    "sessions": [
+      {
+        "id": "session-1",
+        "workoutTemplateId": "template-1",
+        "title": "Upper A",
+        "startedAt": 1772470800000,
+        "endedAt": 1772473500000,
+        "restEndsAt": null
+      }
+    ],
+    "sessionExercises": [
+      {
+        "id": "session-exercise-1",
+        "sessionId": "session-1",
+        "position": 0,
+        "exerciseId": "Invented_Press",
+        "loadType": "external",
+        "unilateral": true,
+        "supersetId": null,
+        "status": "active",
+        "exerciseSlotId": "slot-1",
+        "prescription": { "sets": 3, "measure": "reps", "min": 8, "max": 12, "rir": 2, "restSeconds": 90, "loadKg": 42.5 }
+      }
+    ],
+    "setLogs": [
+      {
+        "id": "set-1",
+        "sessionExerciseId": "session-exercise-1",
+        "position": 0,
+        "setType": "working",
+        "measure": "reps",
+        "amount": 10,
+        "loadKg": 42.5,
+        "rir": 1,
+        "side": "left",
+        "recordedAt": 1772471000000
+      }
+    ],
+    "cardioLogs": [
+      {
+        "id": "cardio-1",
+        "sessionId": "session-1",
+        "position": 0,
+        "exerciseId": "Invented_Rower",
+        "durationSeconds": 600,
+        "distanceKm": 2.1,
+        "intensity": "moderate",
+        "recordedAt": 1772473000000
+      }
+    ]
+  },
+  "photos": [{ "exerciseId": "custom-1", "fileName": "1-sled.jpg", "base64": "c3ludGhldGlj" }]
+}

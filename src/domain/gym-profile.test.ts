@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { achievableLoads, nextLoadAbove, presetSettings, type GymProfileSettings } from "./gym-profile";
+import { supportsExercise } from "./exercise-metadata";
+import { achievableLoads, nextLoadAbove, presetSettings, type GymProfilePresetId, type GymProfileSettings } from "./gym-profile";
+import { displayToKg } from "./units";
 
 const base: GymProfileSettings = { ...presetSettings("blank"), equipment: ["barbell", "dumbbell", "machine"] };
 
@@ -57,5 +59,64 @@ describe("presets", () => {
   it("returns independent copies", () => {
     presetSettings("commercial").equipment.push("x");
     expect(presetSettings("commercial").equipment).not.toContain("x");
+  });
+});
+
+describe("achievableLoads, plates and steps as a user may enter them", () => {
+  it("lists barbell loads ascending whatever order the plates are listed in", () => {
+    const profile = {
+      ...base,
+      plates: [
+        { weightKg: 2.5, pairs: 1 },
+        { weightKg: 10, pairs: 1 },
+      ],
+    };
+    expect(achievableLoads(profile).barbell).toEqual([20, 25, 40, 45]);
+    expect(nextLoadAbove(profile, 25, "barbell", "kg")).toBe(40);
+  });
+
+  it("counts loads less than a milligram apart once", () => {
+    const profile = {
+      ...base,
+      plates: [
+        { weightKg: 10, pairs: 1 },
+        { weightKg: 10.0000001, pairs: 1 },
+      ],
+    };
+    expect(achievableLoads(profile).barbell).toEqual([20, 40, 60]);
+  });
+
+  it("offers no dumbbells or stack loads for a step of 0", () => {
+    const loads = achievableLoads({ ...base, dumbbellIncrementKg: 0, dumbbellMaxKg: 10, machineStackStepKg: 0, machineStackMaxKg: 10 });
+    expect(loads).toMatchObject({ dumbbell: [], machine: [] });
+  });
+
+  it("offers nothing up to a maximum of 0, however fine the step", () => {
+    const loads = achievableLoads({ ...base, dumbbellIncrementKg: 0.001, dumbbellMaxKg: 0 });
+    expect(loads.dumbbell).toEqual([]);
+  });
+
+  it("keeps the last step when it reads as the maximum in kg only", () => {
+    // Eight steps of 5 lb are 18.1437 kg: "18.14" kg, but 40.00 lb against the 39.99 lb of 18.14 kg.
+    const loads = achievableLoads({ ...base, dumbbellIncrementKg: displayToKg(5, "lb"), dumbbellMaxKg: 18.14 });
+    expect(loads.dumbbell).toHaveLength(8);
+  });
+
+  it("keeps the last step when it reads as the maximum in lb only", () => {
+    // 5.625 kg reads "12.40" lb, and 12.4 lb is 5.6245 kg: "5.62" against "5.63".
+    const loads = achievableLoads({ ...base, machineStackStepKg: 5.625, machineStackMaxKg: displayToKg(12.4, "lb") });
+    expect(loads.machine).toEqual([5.625]);
+  });
+});
+
+describe("the Equipment a preset ticks", () => {
+  const supports = (preset: GymProfilePresetId, equipment: string) => supportsExercise(presetSettings(preset), { equipment });
+
+  it.each(["barbell", "dumbbell", "cable", "machine", "kettlebells", "bands"])("a Commercial gym has %s", (equipment) => {
+    expect(supports("commercial", equipment)).toBe(true);
+  });
+
+  it.each(["commercial", "home-dumbbells", "bodyweight"] as const)("the %s preset supports an Exercise listed as body only", (preset) => {
+    expect(supports(preset, "body only")).toBe(true);
   });
 });

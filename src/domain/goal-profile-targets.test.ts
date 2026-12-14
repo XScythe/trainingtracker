@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { activeTargets, isTrainingExperience, TRAINING_EXPERIENCES, trendWeightRate, type ActiveTargets } from "./goal-profile-targets";
+import {
+  activeTargets,
+  GOAL_PROFILE_TARGETS,
+  isTrainingExperience,
+  TRAINING_EXPERIENCES,
+  trendWeightRate,
+  type ActiveTargets,
+} from "./goal-profile-targets";
 import { GOAL_PROFILES, type GoalProfile } from "./program";
 import { trendWeight, weeklyTrendChangeKg } from "./trend-weight";
 import { displayToKg } from "./units";
@@ -221,4 +228,19 @@ describe("the boundaries of every approved band of weekly change", () => {
       expect(trendWeightRate(weeklyTrendChangeKg(points)!, points.at(-1)!.trendKg, range)).toEqual({ percent, standing });
     },
   );
+});
+
+// From main (#142): every Sources key of the reps and rest targets is on the research document's list.
+describe("Goal Profile targets", () => {
+  const [, sourcesList = ""] = approved.split("\n## Sources\n");
+  const known = [...sourcesList.matchAll(/^- ([^:]+):/gm)].map((m) => m[1]);
+  const targets = Object.entries(GOAL_PROFILE_TARGETS).flatMap(([goal, { reps, restMinutes }]) => [
+    { target: `${goal} reps`, sources: reps.sources },
+    { target: `${goal} rest`, sources: restMinutes.sources },
+  ]);
+
+  it.each(targets)("$target cites sources on the research document's list", ({ sources }) => {
+    expect(sources).not.toHaveLength(0);
+    expect(sources.filter((s) => !known.includes(s))).toEqual([]);
+  });
 });

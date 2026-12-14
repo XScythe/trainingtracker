@@ -403,3 +403,9 @@ describe("Double Progression", () => {
     expect(next).toEqual({ amount: 6, loadKg: 62.5 });
   });
 });
+
+describe("Double Progression after missing the bottom of the range", () => {
+  it("aims for the bottom only when a set that missed it had RIR 0, not one that reached it", () => {
+    expect(suggest({ previous: [set(4, 60, { rir: 1 }), set(6, 60, { rir: 0 })] })).toEqual({ amount: 5, loadKg: 60 });
+  });
+});

@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { REST_ADJUSTMENT_SECONDS } from "../domain/rest-timer";
 import { WEIGHT_UNITS } from "../domain/units";
@@ -14,7 +14,7 @@ import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
 /**
- * The app's settings: units, Goal Profile, Training Experience, the default rest and importing.
+ * The app's settings: units, Goal Profile, Training Experience, the default rest, the way to Backups and importing.
  * Each setting is saved as it is changed.
  */
 export function SettingsScreen() {
@@ -24,6 +24,15 @@ export function SettingsScreen() {
   const [goal, setGoal] = useState(() => api.getGoalProfile());
   const [experience, setExperience] = useState(() => api.getTrainingExperience());
   const [rest, setRest] = useState(() => api.getDefaultRestSeconds());
+  // A restored Backup brings its own settings.
+  useFocusEffect(
+    useCallback(() => {
+      setUnit(api.getWeightUnit() ?? "kg");
+      setGoal(api.getGoalProfile());
+      setExperience(api.getTrainingExperience());
+      setRest(api.getDefaultRestSeconds());
+    }, [api]),
+  );
   const change = (seconds: number) => {
     const next = Math.max(0, rest + seconds);
     api.setDefaultRestSeconds(next);
@@ -79,6 +88,12 @@ export function SettingsScreen() {
         </View>
       </Card>
       <Card>
+        <ListRow
+          icon="content-save-outline"
+          title="Backup and export"
+          subtitle="Save or restore a Backup, export CSV"
+          onPress={() => router.push("/backup")}
+        />
         <ListRow icon="file-upload-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />
       </Card>
     </Screen>
