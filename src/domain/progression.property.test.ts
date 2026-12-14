@@ -12,7 +12,7 @@ import {
   type GeneratedGymProfile,
 } from "./property-arbitraries";
 import type { SetPrescription } from "./set-prescription";
-import type { WeightUnit } from "./units";
+import { kg, type Kg, type WeightUnit } from "./units";
 
 const prescription: fc.Arbitrary<SetPrescription> = fc
   .record({ min: fc.integer({ min: 1, max: 12 }), span: fc.integer({ min: 0, max: 8 }), rir: fc.option(fc.integer({ min: 0, max: 5 })) })
@@ -44,10 +44,13 @@ const suggest = ({ generatedGymProfile, kind, prescription: p }: Case, previous:
   })!;
 
 /** Hard Sets that all reached the top of the range: one at the heaviest load, others at that load or lighter. */
-const atTop = (heaviestKg: number, max: number) => {
-  const hardSet = (load: fc.Arbitrary<number>) => fc.record({ setType, amount: fc.integer({ min: max, max: max + 5 }), loadKg: load, rir });
+const atTop = (heaviestKg: Kg, max: number) => {
+  const hardSet = (load: fc.Arbitrary<Kg>) => fc.record({ setType, amount: fc.integer({ min: max, max: max + 5 }), loadKg: load, rir });
   return fc
-    .tuple(hardSet(fc.constant(heaviestKg)), fc.array(hardSet(fc.double({ min: 0, max: heaviestKg, noNaN: true })), { maxLength: 4 }))
+    .tuple(
+      hardSet(fc.constant(heaviestKg)),
+      fc.array(hardSet(fc.double({ min: 0, max: heaviestKg, noNaN: true }).map(kg)), { maxLength: 4 }),
+    )
     .map(([top, rest]) => [...rest, top]);
 };
 
@@ -58,7 +61,7 @@ const anySession = exerciseAndLoad.chain((c) => {
   const set = fc.record({
     setType,
     amount: fc.integer({ min: 1, max: c.prescription.max + 5 }),
-    loadKg: fc.oneof(fc.constant(c.heaviestKg), fc.double({ min: 0, max: c.heaviestKg, noNaN: true })),
+    loadKg: fc.oneof(fc.constant(c.heaviestKg), fc.double({ min: 0, max: c.heaviestKg, noNaN: true }).map(kg)),
     rir,
   });
   return fc.record({ input: fc.constant(c), previous: fc.array(set, { minLength: 1, maxLength: 5 }) });
@@ -83,7 +86,7 @@ describe("Double Progression, for every Gym Profile and last Session", () => {
     fc.assert(
       fc.property(logged, ({ c: { input, previous }, unit, top }) => {
         const { heaviestKg, generatedGymProfile, kind, prescription: p } = input;
-        const performed = previous.map((s) => ({ ...s, loadKg: s.loadKg === heaviestKg ? top : Math.min(s.loadKg, top) }));
+        const performed = previous.map((s) => ({ ...s, loadKg: s.loadKg === heaviestKg ? top : kg(Math.min(s.loadKg, top)) }));
         const next = suggest(input, performed, unit);
         const heavier = firstHeavier(generatedGymProfile.loads[kind], top, unit);
         // With no heavier load, it stays and the reps go on past the top.
@@ -100,7 +103,7 @@ describe("Double Progression, for every Gym Profile and last Session", () => {
       .chain(([c, unit]) => fc.record({ c: fc.constant(c), unit: fc.constant(unit), top: entered(c.input.heaviestKg, unit) }));
     fc.assert(
       fc.property(logged, ({ c: { input, previous }, unit, top }) => {
-        const performed = previous.map((s) => ({ ...s, loadKg: s.loadKg === input.heaviestKg ? top : Math.min(s.loadKg, top) }));
+        const performed = previous.map((s) => ({ ...s, loadKg: s.loadKg === input.heaviestKg ? top : kg(Math.min(s.loadKg, top)) }));
         const { loadKg } = suggest(input, performed, unit);
         // A reset to the bottom of the range is only worth it at a load that is another to the user.
         expect(loadKg === top || seen(loadKg!, unit) > seen(top, unit)).toBe(true);
@@ -122,7 +125,7 @@ describe("Double Progression, for every Gym Profile and last Session", () => {
     const warmUp = fc.record({
       setType: fc.constant("warm-up" as const),
       amount: fc.integer({ min: 1, max: 30 }),
-      loadKg: fc.double({ min: 0, max: 500, noNaN: true }),
+      loadKg: fc.double({ min: 0, max: 500, noNaN: true }).map(kg),
       rir,
     });
     fc.assert(

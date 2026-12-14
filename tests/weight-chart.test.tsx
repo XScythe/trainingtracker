@@ -5,6 +5,7 @@ import { render } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { WeightChart } from "../src/components/WeightChart";
 import { colors } from "../src/theme";
+import { kg, type Kg } from "../src/domain/units";
 
 // The chart's series are drawn for real, by victory-native's Line and Scatter on CanvasKit, and read back as pixels. Only the
 // CartesianChart around them is stood in for: it needs a device layout, so the stand-in scales the rows onto the canvas itself.
@@ -47,10 +48,10 @@ const scale = (value: number, [from, to]: [number, number], start: number, end: 
 
 /** Local time on a day of March 2026. */
 const at = (day: number, hour = 8) => new Date(2026, 2, day, hour).getTime();
-const weighIn = (day: number, weightKg: number, hour = 8) => ({ recordedAt: at(day, hour), weightKg });
+const weighIn = (day: number, weightKg: number, hour = 8) => ({ recordedAt: at(day, hour), weightKg: kg(weightKg) });
 
 /** The chart of `weighIns` drawn without its axes: where each day's Trend Weight is, and the color of any pixel. */
-async function draw(weighIns: { recordedAt: number; weightKg: number }[]) {
+async function draw(weighIns: { recordedAt: number; weightKg: Kg }[]) {
   await render(<WeightChart weighIns={weighIns} unit="kg" />);
   const { data, domain, children } = mockChart.current!;
   const points = (key: "weighIn" | "trend") =>
@@ -83,7 +84,7 @@ describe("Trend Weight on a chart of one day", () => {
     ["the first Weigh-in", [weighIn(1, 80)]],
     ["two Weigh-ins of one day", [weighIn(1, 80, 7), weighIn(1, 81, 20)]],
     ["two Weigh-ins of one time", [weighIn(1, 80), weighIn(1, 81)]],
-    ["Weigh-ins of one day too close together to tell apart", [80, 80.1, 80.2, 80.3, 80.1].map((kg, i) => weighIn(1, kg, 7 + i))],
+    ["Weigh-ins of one day too close together to tell apart", [80, 80.1, 80.2, 80.3, 80.1].map((weight, i) => weighIn(1, weight, 7 + i))],
     ["Weigh-ins at the first and last minute of a day", [weighIn(1, 90, 0), weighIn(1, 70, 23)]],
   ])("shows with %s, around the dot it coincides with", async (_name, weighIns) => {
     const { trend, isColor } = await draw(weighIns);

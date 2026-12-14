@@ -5,7 +5,7 @@ import type { EquipmentCategory, LoadType } from "./exercise-enrichment";
 import { requiredEquipmentOf } from "./exercise-metadata";
 import { presetSettings, type GymProfileSettings } from "./gym-profile";
 import { describePlateLoad, plateCalculator, platesApply } from "./plates";
-import { displayToKg, kgToDisplay } from "./units";
+import { displayToKg, kgToDisplay, kg } from "./units";
 
 /** Bar 20 kg; plates (per side) 25×2, 20×2, 15×1, 10×2, 5×2, 2.5×2, 1.25×2: loads 20 to 305 kg in 2.5 kg steps. */
 const commercial = presetSettings("commercial");
@@ -13,7 +13,7 @@ const commercial = presetSettings("commercial");
 describe("plateCalculator", () => {
   it("shows the plates per side for an exact load, fewest plates first, heavier on ties", () => {
     // 40 kg a side is 25 + 15 or 20 + 20: two plates either way, so the heavier plate goes on first.
-    expect(plateCalculator(commercial, 100)).toEqual({
+    expect(plateCalculator(commercial, kg(100))).toEqual({
       kind: "exact",
       load: {
         totalKg: 100,
@@ -23,7 +23,7 @@ describe("plateCalculator", () => {
         ],
       },
     });
-    expect(plateCalculator(commercial, 62.5)).toEqual({
+    expect(plateCalculator(commercial, kg(62.5))).toEqual({
       kind: "exact",
       load: {
         totalKg: 62.5,
@@ -36,18 +36,18 @@ describe("plateCalculator", () => {
   });
 
   it("stacks repeated plates, never beyond the pairs owned", () => {
-    expect(plateCalculator(commercial, 120)).toMatchObject({ kind: "exact", load: { perSide: [{ weightKg: 25, count: 2 }] } });
+    expect(plateCalculator(commercial, kg(120))).toMatchObject({ kind: "exact", load: { perSide: [{ weightKg: 25, count: 2 }] } });
     // 140 kg is 60 kg a side; 300 kg takes nearly every plate owned (142.5 kg a side is all of them: 305 kg).
-    expect(plateCalculator(commercial, 140)).toMatchObject({ kind: "exact", load: { totalKg: 140 } });
-    expect(plateCalculator(commercial, 300)).toMatchObject({ kind: "exact", load: { totalKg: 300 } });
+    expect(plateCalculator(commercial, kg(140))).toMatchObject({ kind: "exact", load: { totalKg: 140 } });
+    expect(plateCalculator(commercial, kg(300))).toMatchObject({ kind: "exact", load: { totalKg: 300 } });
   });
 
   it("is exact with no plates when the target is the bar", () => {
-    expect(plateCalculator(commercial, 20)).toEqual({ kind: "exact", load: { totalKg: 20, perSide: [] } });
+    expect(plateCalculator(commercial, kg(20))).toEqual({ kind: "exact", load: { totalKg: 20, perSide: [] } });
   });
 
   it("names the nearest loadable loads below and above when the exact load can't be built", () => {
-    expect(plateCalculator(commercial, 61)).toEqual({
+    expect(plateCalculator(commercial, kg(61))).toEqual({
       kind: "unloadable",
       below: { totalKg: 60, perSide: [{ weightKg: 20, count: 1 }] },
       above: {
@@ -61,18 +61,18 @@ describe("plateCalculator", () => {
   });
 
   it("has nothing above a load beyond every plate owned", () => {
-    const result = plateCalculator(commercial, 400);
+    const result = plateCalculator(commercial, kg(400));
     expect(result).toMatchObject({ kind: "unloadable", above: null, below: { totalKg: 305 } });
   });
 
   it("offers the bar alone above a target lighter than the bar, with nothing below", () => {
-    expect(plateCalculator(commercial, 15)).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
+    expect(plateCalculator(commercial, kg(15))).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
   });
 
   it("can't build anything but the bar without plates", () => {
     const noPlates: GymProfileSettings = presetSettings("blank");
-    expect(plateCalculator(noPlates, 60)).toEqual({ kind: "unloadable", below: { totalKg: 20, perSide: [] }, above: null });
-    expect(plateCalculator(noPlates, 20)).toMatchObject({ kind: "exact" });
+    expect(plateCalculator(noPlates, kg(60))).toEqual({ kind: "unloadable", below: { totalKg: 20, perSide: [] }, above: null });
+    expect(plateCalculator(noPlates, kg(20))).toMatchObject({ kind: "exact" });
   });
 
   it("builds a load typed in lb from plates stored in kg, and says when it can't", () => {
@@ -97,10 +97,10 @@ describe("plateCalculator", () => {
 describe("describePlateLoad", () => {
   it("reads in the user's unit, from plates stored in kg", () => {
     const load = {
-      totalKg: 100,
+      totalKg: kg(100),
       perSide: [
-        { weightKg: 25, count: 1 },
-        { weightKg: 15, count: 1 },
+        { weightKg: kg(25), count: 1 },
+        { weightKg: kg(15), count: 1 },
       ],
     };
     expect(describePlateLoad(load, "kg")).toBe("25 + 15 kg per side");
@@ -111,10 +111,10 @@ describe("describePlateLoad", () => {
     expect(
       describePlateLoad(
         {
-          totalKg: 62.5,
+          totalKg: kg(62.5),
           perSide: [
-            { weightKg: 20, count: 1 },
-            { weightKg: 1.25, count: 1 },
+            { weightKg: kg(20), count: 1 },
+            { weightKg: kg(1.25), count: 1 },
           ],
         },
         "kg",
@@ -123,7 +123,7 @@ describe("describePlateLoad", () => {
   });
 
   it("says Bar only when no plates are needed", () => {
-    expect(describePlateLoad({ totalKg: 20, perSide: [] }, "kg")).toBe("Bar only");
+    expect(describePlateLoad({ totalKg: kg(20), perSide: [] }, "kg")).toBe("Bar only");
   });
 });
 
@@ -143,8 +143,8 @@ const lbGym: GymProfileSettings = {
 const fineGym: GymProfileSettings = {
   ...presetSettings("blank"),
   plates: [
-    { weightKg: 0.25, pairs: 2 },
-    { weightKg: 0.26, pairs: 2 },
+    { weightKg: kg(0.25), pairs: 2 },
+    { weightKg: kg(0.26), pairs: 2 },
   ],
 };
 const inventories: [string, GymProfileSettings][] = [
@@ -171,7 +171,7 @@ describe("plateCalculator, physical loads", () => {
         for (const f of [0.25, 0.5, 0.75])
           probes.push({ target: total + (next - total) * f, want: `gap ${total.toFixed(6)} ${next.toFixed(6)}` });
       for (const { target, want } of probes) {
-        const got = said(plateCalculator(profile, target));
+        const got = said(plateCalculator(profile, kg(target)));
         if (got !== want) wrong.push(`${target}: ${got}, wanted ${want}`);
       }
     }
@@ -180,29 +180,33 @@ describe("plateCalculator, physical loads", () => {
   });
 
   it("keeps loads a hundredth of a kg apart as different loads (0.25 and 0.26 kg plates)", () => {
-    expect(plateCalculator(fineGym, 20.5)).toMatchObject({ kind: "exact", load: { totalKg: 20.5 } });
-    expect(plateCalculator(fineGym, 20.52)).toMatchObject({ kind: "exact", load: { totalKg: 20.52 } });
-    expect(plateCalculator(fineGym, 20.51)).toMatchObject({ kind: "unloadable", below: { totalKg: 20.5 }, above: { totalKg: 20.52 } });
-    expect(plateCalculator(fineGym, 20.25)).toMatchObject({ kind: "unloadable", below: { totalKg: 20 }, above: { totalKg: 20.5 } });
-    expect(plateCalculator(fineGym, 21)).toMatchObject({ kind: "exact", load: { totalKg: 21 } });
+    expect(plateCalculator(fineGym, kg(20.5))).toMatchObject({ kind: "exact", load: { totalKg: 20.5 } });
+    expect(plateCalculator(fineGym, kg(20.52))).toMatchObject({ kind: "exact", load: { totalKg: 20.52 } });
+    expect(plateCalculator(fineGym, kg(20.51))).toMatchObject({ kind: "unloadable", below: { totalKg: 20.5 }, above: { totalKg: 20.52 } });
+    expect(plateCalculator(fineGym, kg(20.25))).toMatchObject({ kind: "unloadable", below: { totalKg: 20 }, above: { totalKg: 20.5 } });
+    expect(plateCalculator(fineGym, kg(21))).toMatchObject({ kind: "exact", load: { totalKg: 21 } });
   });
 
   it("has nothing loadable below the bar for a zero or negative target, and the bar is the nearest above", () => {
     for (const target of [0, -5]) {
-      expect(plateCalculator(commercial, target)).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
-      expect(plateCalculator(commercial, target, "kg")).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
+      expect(plateCalculator(commercial, kg(target))).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
+      expect(plateCalculator(commercial, kg(target), "kg")).toEqual({
+        kind: "unloadable",
+        below: null,
+        above: { totalKg: 20, perSide: [] },
+      });
     }
   });
 
   it("does not take 19.99 kg or 45.01 lb for the bare bar", () => {
-    expect(plateCalculator(commercial, 19.99, "kg")).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
+    expect(plateCalculator(commercial, kg(19.99), "kg")).toEqual({ kind: "unloadable", below: null, above: { totalKg: 20, perSide: [] } });
     expect(plateCalculator(lbGym, displayToKg(45.01, "lb"), "lb")).toMatchObject({ kind: "unloadable", below: { perSide: [] } });
-    expect(plateCalculator(commercial, 19.99)).toMatchObject({ kind: "unloadable", below: null });
+    expect(plateCalculator(commercial, kg(19.99))).toMatchObject({ kind: "unloadable", below: null });
   });
 });
 
 describe("plateCalculator, the typed load at the precision it displays", () => {
-  const label = (kg: number, unit: "kg" | "lb") => Math.round(kgToDisplay(kg, unit) * 10);
+  const label = (kilos: number, unit: "kg" | "lb") => Math.round(kgToDisplay(kg(kilos), unit) * 10);
 
   it.each(inventories.flatMap(([name, profile]) => (["kg", "lb"] as const).map((unit) => [`${name}, in ${unit}`, profile, unit] as const)))(
     "answers every displayed total and its adjacent ticks by the labels shown on %s",
@@ -228,7 +232,7 @@ describe("plateCalculator, the typed load at the precision it displays", () => {
   );
 
   it("reports the lb loads the reviewer listed as unloadable, not as the neighbouring tenth", () => {
-    const read = (k: number) => Math.round(kgToDisplay(k, "lb") * 10) / 10;
+    const read = (k: number) => Math.round(kgToDisplay(kg(k), "lb") * 10) / 10;
     const listed = [71.6, 121.2, 165.4, 214.9, 264.5, 308.7, 358.2, 452, 501.5, 595.3, 644.8];
     // Each is exact only where the load it names reads as typed.
     const misread = listed.filter((lb) => {
@@ -240,8 +244,8 @@ describe("plateCalculator, the typed load at the precision it displays", () => {
   });
 
   it("is exact for a load that displays as typed though it is a hair off (52.2 and 61.2 kg of the lb gym)", () => {
-    const answers = [52.2, 61.2].map((kg) => {
-      const result = plateCalculator(lbGym, kg, "kg");
+    const answers = [52.2, 61.2].map((kilos) => {
+      const result = plateCalculator(lbGym, kg(kilos), "kg");
       return result.kind === "exact" ? label(result.load.totalKg, "kg") : result.kind;
     });
     expect(answers).toEqual([522, 612]);
@@ -256,9 +260,9 @@ describe("plateCalculator, the shipped Android runtime", () => {
     for (const n of names) delete proto[n];
     try {
       // A profile no earlier test used, so the load list is worked out under the removed methods.
-      const profile: GymProfileSettings = { ...commercial, barbellKg: 21 };
-      expect(plateCalculator(profile, 101).kind).toBe("exact");
-      expect(plateCalculator(profile, 102, "kg").kind).toBe("unloadable");
+      const profile: GymProfileSettings = { ...commercial, barbellKg: kg(21) };
+      expect(plateCalculator(profile, kg(101)).kind).toBe("exact");
+      expect(plateCalculator(profile, kg(102), "kg").kind).toBe("unloadable");
     } finally {
       for (const [n, d] of saved) if (d) Object.defineProperty(proto, n, d);
     }
@@ -292,28 +296,28 @@ describe("plateCalculator, bigger inventories", () => {
     // A bar weight no other test uses, so the first call works the inventory out.
     const profile: GymProfileSettings = {
       ...commercial,
-      barbellKg: 20 + pairs / 100,
+      barbellKg: kg(20 + pairs / 100),
       plates: commercial.plates.map((p) => ({ ...p, pairs })),
     };
-    for (const target of [100, 101, 102]) expect(cpuMs(() => plateCalculator(profile, target))).toBeLessThan(budgetMs);
+    for (const target of [100, 101, 102]) expect(cpuMs(() => plateCalculator(profile, kg(target)))).toBeLessThan(budgetMs);
     const everyPlate = profile.barbellKg + 2 * pairs * (25 + 20 + 15 + 10 + 5 + 2.5 + 1.25);
-    expect(plateCalculator(profile, everyPlate).kind).toBe("exact");
-    expect(plateCalculator(profile, everyPlate + 1.25).kind).toBe("unloadable");
+    expect(plateCalculator(profile, kg(everyPlate)).kind).toBe("exact");
+    expect(plateCalculator(profile, kg(everyPlate + 1.25)).kind).toBe("unloadable");
   });
 
   it("answers seven awkward plate sizes, six pairs each, where no two stacks share a total", () => {
     const profile: GymProfileSettings = {
       ...commercial,
-      barbellKg: 20.0123,
-      plates: Array.from({ length: 7 }, (_, i) => ({ weightKg: 1 + i * 0.37 + i * i * 0.013, pairs: 6 })),
+      barbellKg: kg(20.0123),
+      plates: Array.from({ length: 7 }, (_, i) => ({ weightKg: kg(1 + i * 0.37 + i * i * 0.013), pairs: 6 })),
     };
-    expect(cpuMs(() => plateCalculator(profile, 100))).toBeLessThan(budgetMs);
-    expect(cpuMs(() => plateCalculator(profile, 101, "kg"))).toBeLessThan(budgetMs);
+    expect(cpuMs(() => plateCalculator(profile, kg(100)))).toBeLessThan(budgetMs);
+    expect(cpuMs(() => plateCalculator(profile, kg(101), "kg"))).toBeLessThan(budgetMs);
   });
 
   it("still gives the fewest plates, heavier first on a tie, at the larger inventory", () => {
     const profile: GymProfileSettings = { ...commercial, plates: commercial.plates.map((p) => ({ ...p, pairs: 6 })) };
-    expect(plateCalculator(profile, 100)).toMatchObject({
+    expect(plateCalculator(profile, kg(100))).toMatchObject({
       load: {
         perSide: [
           { weightKg: 25, count: 1 },
@@ -327,11 +331,11 @@ describe("plateCalculator, bigger inventories", () => {
     const profile: GymProfileSettings = {
       ...presetSettings("blank"),
       plates: [
-        { weightKg: 10, pairs: 1 },
-        { weightKg: 10, pairs: 1 },
+        { weightKg: kg(10), pairs: 1 },
+        { weightKg: kg(10), pairs: 1 },
       ],
     };
-    expect(plateCalculator(profile, 60)).toMatchObject({ kind: "exact", load: { perSide: [{ weightKg: 10, count: 2 }] } });
+    expect(plateCalculator(profile, kg(60))).toMatchObject({ kind: "exact", load: { perSide: [{ weightKg: 10, count: 2 }] } });
   });
 });
 
@@ -411,8 +415,8 @@ describe("platesApply", () => {
 describe("plateCalculator, which stack it shows", () => {
   /** The plates per side for `targetKg` on a 20 kg bar with one listed set of plates, e.g. "10 10". */
   const perSide = (plates: [weightKg: number, pairs: number][], targetKg: number) => {
-    const profile = { barbellKg: 20, plates: plates.map(([weightKg, pairs]) => ({ weightKg, pairs })) };
-    const result = plateCalculator(profile, targetKg);
+    const profile = { barbellKg: kg(20), plates: plates.map(([weightKg, pairs]) => ({ weightKg: kg(weightKg), pairs })) };
+    const result = plateCalculator(profile, kg(targetKg));
     return result.kind === "exact" ? result.load.perSide.flatMap((p) => Array<number>(p.count).fill(p.weightKg)).join(" ") : result.kind;
   };
 
@@ -466,7 +470,9 @@ describe("plateCalculator, which stack it shows", () => {
       [-5, 1],
     ];
     expect(perSide(junk, 40)).toBe("10");
-    expect(plateCalculator({ barbellKg: 20, plates: junk.map(([weightKg, pairs]) => ({ weightKg, pairs })) }, 10)).toMatchObject({
+    expect(
+      plateCalculator({ barbellKg: kg(20), plates: junk.map(([weightKg, pairs]) => ({ weightKg: kg(weightKg), pairs })) }, kg(10)),
+    ).toMatchObject({
       below: null,
       above: { totalKg: 20 },
     });
@@ -521,24 +527,24 @@ describe("plateCalculator, which stack it shows", () => {
 
 describe("plateCalculator, loads that read alike or nearly so", () => {
   const plates = (barbellKg: number, ...perSideKg: number[]) => ({
-    barbellKg,
-    plates: perSideKg.map((weightKg) => ({ weightKg, pairs: 1 })),
+    barbellKg: kg(barbellKg),
+    plates: perSideKg.map((weightKg) => ({ weightKg: kg(weightKg), pairs: 1 })),
   });
 
   it("picks the load nearest the typed value among those that read the same", () => {
     // 19.96, 20.02, 20.04 and 20.1 kg: the first three all read 20 kg.
-    expect(plateCalculator(plates(19.96, 0.03, 0.04), 20, "kg")).toMatchObject({ kind: "exact", load: { totalKg: 20.02 } });
+    expect(plateCalculator(plates(19.96, 0.03, 0.04), kg(20), "kg")).toMatchObject({ kind: "exact", load: { totalKg: 20.02 } });
   });
 
   it("picks the lighter of two that read as typed and are equally near", () => {
     // A 64th of a kg either side of 20, both exact binary fractions.
-    expect(plateCalculator(plates(19.984375, 0.015625), 20, "kg")).toMatchObject({ kind: "exact", load: { totalKg: 19.984375 } });
+    expect(plateCalculator(plates(19.984375, 0.015625), kg(20), "kg")).toMatchObject({ kind: "exact", load: { totalKg: 19.984375 } });
   });
 
   it("offers as neighbours of a load typed finer than it is shown only loads that read on their side of it", () => {
     // 20.06 kg is below 20.08 but reads 20.1, above it.
-    expect(plateCalculator(plates(20, 0.03, 5), 20.08, "kg")).toMatchObject({ below: { totalKg: 20 }, above: { totalKg: 30 } });
+    expect(plateCalculator(plates(20, 0.03, 5), kg(20.08), "kg")).toMatchObject({ below: { totalKg: 20 }, above: { totalKg: 30 } });
     // 20.04 kg is above 20.02 but reads 20, below it.
-    expect(plateCalculator(plates(20, 0.02, 5), 20.02, "kg")).toMatchObject({ below: { totalKg: 20 }, above: { totalKg: 30 } });
+    expect(plateCalculator(plates(20, 0.02, 5), kg(20.02), "kg")).toMatchObject({ below: { totalKg: 20 }, above: { totalKg: 30 } });
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LOAD_TYPES } from "./exercise-enrichment";
 import { GOAL_PROFILES } from "./program";
 import { followLoadType, measureFor, setPrescriptionProblems, type SetPrescription } from "./set-prescription";
+import { kg } from "./units";
 
 const loadType = fc.constantFrom(...LOAD_TYPES);
 
@@ -16,7 +17,7 @@ const written = loadType.chain((writtenFor) => {
       ends: fc.tuple(amount, amount),
       rir: fc.option(fc.integer({ min: 0, max: 5 })),
       restSeconds: fc.integer({ min: 0, max: 600 }),
-      loadKg: fc.option(fc.double({ min: 0, max: 500, noNaN: true })),
+      loadKg: fc.option(fc.double({ min: 0, max: 500, noNaN: true }).map(kg)),
     })
     .map(({ ends, ...rest }) => {
       const prescription: SetPrescription = { ...rest, measure, min: Math.min(...ends), max: Math.max(...ends) };

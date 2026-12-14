@@ -9,6 +9,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "./api";
 import type { PhotoFiles } from "./backup";
 import * as schema from "./schema";
 import { openTestDatabase } from "./testing";
+import { kg, km } from "../domain/units";
 
 const exercise = (
   name: string,
@@ -95,17 +96,17 @@ function populated() {
 
   const first = api.startSession({ workoutTemplateId: upper.id });
   const [benched, dipped] = first.exercises;
-  api.recordSetLog(benched.id, { setType: "warm-up", amount: 10, loadKg: 20, rir: null });
-  api.recordSetLog(benched.id, { setType: "working", amount: 8, loadKg: 61.25, rir: 2 });
+  api.recordSetLog(benched.id, { setType: "warm-up", amount: 10, loadKg: kg(20), rir: null });
+  api.recordSetLog(benched.id, { setType: "working", amount: 8, loadKg: kg(61.25), rir: 2 });
   api.recordSetLog(dipped.id, { setType: "failure", amount: 12, loadKg: null, rir: 0 });
   const rowed = api.addSessionExercise(first.id, "Row");
-  api.recordSetLog(rowed.id, { setType: "working", amount: 9, loadKg: 30, rir: null, side: "left" });
-  api.addCardioLog(first.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: 1.5, intensity: "easy" });
+  api.recordSetLog(rowed.id, { setType: "working", amount: 9, loadKg: kg(30), rir: null, side: "left" });
+  api.addCardioLog(first.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km(1.5), intensity: "easy" });
   api.finishSession(first.id);
   // Logged as bodyweight reps; the Exercise is a time hold from here on.
   api.updateExercise("Dip", { ...api.getExercise("Dip")!, loadType: "time" });
 
-  api.addWeighIn({ weightKg: 81.4, recordedAt: 1_771_900_000_000 });
+  api.addWeighIn({ weightKg: kg(81.4), recordedAt: 1_771_900_000_000 });
   api.rememberExerciseMapping("lyfta", "Bench Press (Barbell)", "Bench_Press");
   const imported = api.importLyftaExport(
     lyftaWorkbook(
@@ -545,8 +546,8 @@ describe("a restore overtaken by a write", () => {
     updateSetLog: () => (api) => api.updateSetLog(logged(api).id, { ...set, loadKg: logged(api).loadKg, amount: 3 }),
     deleteSetLog: () => (api) => api.deleteSetLog(logged(api).id),
     deleteSession: () => (api) => api.deleteSession(api.listSessions()[0].id),
-    addWeighIn: () => (api) => api.addWeighIn({ weightKg: 80, recordedAt: 1_772_000_000_000 }),
-    updateWeighIn: () => (api) => api.updateWeighIn(api.listWeighIns()[0].id, { weightKg: 79, recordedAt: 1_772_000_000_000 }),
+    addWeighIn: () => (api) => api.addWeighIn({ weightKg: kg(80), recordedAt: 1_772_000_000_000 }),
+    updateWeighIn: () => (api) => api.updateWeighIn(api.listWeighIns()[0].id, { weightKg: kg(79), recordedAt: 1_772_000_000_000 }),
     deleteWeighIn: () => (api) => api.deleteWeighIn(api.listWeighIns()[0].id),
     importLyftaExport: () => (api) =>
       api.importLyftaExport(

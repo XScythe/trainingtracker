@@ -18,6 +18,7 @@ import { SessionScreen } from "../src/components/SessionScreen";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
 
 // The keyboard covers the app without resizing it, so a screen ends above the open keyboard: its footer's action stays in
 // reach, and whatever scrolls in it, such as the results under a search field, can be scrolled above the keyboard however
@@ -91,7 +92,7 @@ const planned = () => {
   const template = api.addWorkoutTemplate(program.id, "Lower A");
   api.addExerciseSlot(template.id, "squat");
   const session = api.startSession({ workoutTemplateId: template.id });
-  api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: 2 });
+  api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: 2 });
   api.finishSession(session.id);
   return { api, program, template, session };
 };

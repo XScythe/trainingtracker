@@ -6,6 +6,7 @@ import { LOAD_TYPES } from "../domain/exercise-enrichment";
 import { defaultSetPrescription, measureFor } from "../domain/set-prescription";
 import { createAppDataApi, type BundledExercise } from "./api";
 import { migrateToLatest, openTestDatabase } from "./testing";
+import { kg } from "../domain/units";
 
 const exercise = (
   name: string,
@@ -86,7 +87,7 @@ const setup = () => {
   const upper = api.addWorkoutTemplate(program.id, "Upper A");
   for (const id of ["Bench_Press", "Barbell_Row", "Plank"]) api.addExerciseSlot(upper.id, id);
   const slots = api.listExerciseSlots(upper.id);
-  api.updateSetPrescription(slots[0].id, { sets: 4, min: 5, max: 8, rir: 2, restSeconds: 180, loadKg: 80 });
+  api.updateSetPrescription(slots[0].id, { sets: 4, min: 5, max: 8, rir: 2, restSeconds: 180, loadKg: kg(80) });
   return { db, api, upper };
 };
 
@@ -112,10 +113,10 @@ describe("swapping an Exercise mid-Session", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     const bench = session.exercises[0];
-    api.recordSetLog(bench.id, { setType: "working", amount: 6, loadKg: 80, rir: 2 });
-    api.recordSetLog(bench.id, { setType: "working", amount: 5, loadKg: 80, rir: 1 });
+    api.recordSetLog(bench.id, { setType: "working", amount: 6, loadKg: kg(80), rir: 2 });
+    api.recordSetLog(bench.id, { setType: "working", amount: 5, loadKg: kg(80), rir: 1 });
     const swapped = api.swapSessionExercise(bench.id, "Dumbbell_Press");
-    api.recordSetLog(swapped.id, { setType: "working", amount: 10, loadKg: 30, rir: 2 });
+    api.recordSetLog(swapped.id, { setType: "working", amount: 10, loadKg: kg(30), rir: 2 });
     const [before, after] = api.getSession(session.id)!.exercises;
     expect(before).toMatchObject({ exerciseId: "Bench_Press", status: "swapped" });
     expect(before.setLogs.map((l) => l.amount)).toEqual([6, 5]);
@@ -246,7 +247,7 @@ describe("adding and skipping Exercises mid-Session", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     const [bench, row] = session.exercises;
-    api.recordSetLog(bench.id, { setType: "working", amount: 6, loadKg: 80, rir: 2 });
+    api.recordSetLog(bench.id, { setType: "working", amount: 6, loadKg: kg(80), rir: 2 });
     api.skipSessionExercise(bench.id);
     api.skipSessionExercise(row.id);
     const after = api.getSession(session.id)!;
@@ -265,7 +266,7 @@ describe("adding and skipping Exercises mid-Session", () => {
     api.skipSessionExercise(row.id);
     api.swapSessionExercise(bench.id, "Dumbbell_Press");
     for (const id of [bench.id, row.id]) {
-      expect(() => api.recordSetLog(id, { setType: "working", amount: 6, loadKg: 80, rir: null })).toThrow(/not active/);
+      expect(() => api.recordSetLog(id, { setType: "working", amount: 6, loadKg: kg(80), rir: null })).toThrow(/not active/);
     }
   });
 
@@ -289,7 +290,7 @@ describe("reordering Exercises mid-Session", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     const [bench, row, plank] = session.exercises;
-    api.recordSetLog(row.id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    api.recordSetLog(row.id, { setType: "working", amount: 8, loadKg: kg(60), rir: null });
     api.reorderSessionExercises(session.id, [plank.id, row.id, bench.id]);
     const after = api.getSession(session.id)!;
     expect(after.exercises.map((e) => e.exerciseId)).toEqual(["Plank", "Barbell_Row", "Bench_Press"]);
@@ -585,7 +586,7 @@ describe("a swap's Set Prescription follows one pure policy", () => {
       max: 8,
       rir: 2,
       restSeconds: 180,
-      loadKg: reps ? 80 : null,
+      loadKg: reps ? kg(80) : null,
     });
     const session = api.startSession({ workoutTemplateId: template.id });
     if (gone === "template") api.deleteWorkoutTemplate(template.id);

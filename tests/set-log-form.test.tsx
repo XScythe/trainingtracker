@@ -4,7 +4,7 @@ import { SaveSetLogButton, SetLogForm, type SetDraft, type SetLogEdit } from "..
 import type { SetLog, SetLogEntry } from "../src/data/sessions";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { measureFor } from "../src/domain/set-prescription";
-import { kgToDisplay, type WeightUnit } from "../src/domain/units";
+import { kgToDisplay, type WeightUnit, kg } from "../src/domain/units";
 
 /** Loads whose display to one decimal differs from them, in kg and in lb. */
 const AWKWARD_KG = [62.55, 60, 22.68, 0.04, 100.249, 1.25, 7.5, 0];
@@ -15,7 +15,7 @@ const logOf = (loadKg: number | null, overrides: Partial<SetLog> = {}, loadType:
   setType: "working",
   measure: measureFor(loadType),
   amount: 8,
-  loadKg,
+  loadKg: loadKg === null ? null : kg(loadKg),
   rir: null,
   side: null,
   recordedAt: 1,
@@ -93,7 +93,7 @@ describe("saving an edited Set Log", () => {
 
   it("keeps the saved load when the field is typed over and put back to what it showed", async () => {
     const onSubmit = await editing("external", "lb", logOf(62.55));
-    const shown = String(Math.round(kgToDisplay(62.55, "lb") * 10) / 10);
+    const shown = String(Math.round(kgToDisplay(kg(62.55), "lb") * 10) / 10);
     await fireEvent.changeText(screen.getByLabelText("Load (lb) x"), "1");
     await fireEvent.changeText(screen.getByLabelText("Load (lb) x"), shown);
     expect((await save(onSubmit)).loadKg).toBe(62.55);

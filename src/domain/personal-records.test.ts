@@ -11,6 +11,7 @@ import {
 import type { ReportSetLog } from "./session-report";
 import type { SetType } from "./set-log";
 import type { Measure } from "./set-prescription";
+import { kg, km } from "./units";
 
 const DAY = 86_400_000;
 
@@ -19,13 +20,18 @@ type Logged = [loadKg: number | null, amount: number, setType?: SetType];
 const MEASURE: Record<LoadType, Measure> = { external: "reps", bodyweight: "reps", assisted: "reps", time: "seconds", distance: "km" };
 
 const logs = (loadType: LoadType, sets: Logged[]): ReportSetLog[] =>
-  sets.map(([loadKg, amount, setType = "working"]) => ({ setType, measure: MEASURE[loadType], amount, loadKg }));
+  sets.map(([loadKg, amount, setType = "working"]) => ({
+    setType,
+    measure: MEASURE[loadType],
+    amount,
+    loadKg: loadKg === null ? null : kg(loadKg),
+  }));
 
 /** Session `n` ("s1", "s2", …) on day `n`, with these sets of the Exercise. */
 const session = (n: number, sets: Logged[], loadType: LoadType = "external", bodyWeightKg: number | null = null): ExercisePerformance => ({
   sessionId: `s${n}`,
   startedAt: n * DAY,
-  bodyWeightKg,
+  bodyWeightKg: bodyWeightKg === null ? null : kg(bodyWeightKg),
   loadType,
   setLogs: logs(loadType, sets),
 });
@@ -312,13 +318,13 @@ const times = (n: number, set: Logged): Logged[] => Array.from({ length: n }, ()
 
 describe("ties and gains: heaviest load, Estimated 1RM and Session volume", () => {
   describe.each(REP_LOAD_TYPES)("%s", (loadType) => {
-    it.each([2.5, 10, 20, 31.75, 60])("set nothing for the same sets again at %s kg", (kg) => {
-      expect(over(loadType, [[kg, 8]], [[kg, 8]])).toEqual([]);
+    it.each([2.5, 10, 20, 31.75, 60])("set nothing for the same sets again at %s kg", (kilos) => {
+      expect(over(loadType, [[kilos, 8]], [[kilos, 8]])).toEqual([]);
     });
 
-    it.each([2.5, 10, 10.15, 20, 31.75, 60])("take exactly 50 g more than %s kg for a tie, at every rep count", (kg) => {
+    it.each([2.5, 10, 10.15, 20, 31.75, 60])("take exactly 50 g more than %s kg for a tie, at every rep count", (kilos) => {
       for (let reps = 1; reps <= 13; reps++) {
-        expect(over(loadType, [[kg, reps]], [[harder(loadType, kg, 0.05), reps]])).toEqual([]);
+        expect(over(loadType, [[kilos, reps]], [[harder(loadType, kilos, 0.05), reps]])).toEqual([]);
       }
     });
 
@@ -334,13 +340,13 @@ describe("ties and gains: heaviest load, Estimated 1RM and Session volume", () =
       }
     });
 
-    it.each([2.5, 10, 20, 60])("count 51 g more than %s kg as a gain in all three", (kg) => {
-      expect(over(loadType, [[kg, 8]], [[harder(loadType, kg, 0.051), 8]])).toEqual(["load", "estimated-1rm", "volume"]);
+    it.each([2.5, 10, 20, 60])("count 51 g more than %s kg as a gain in all three", (kilos) => {
+      expect(over(loadType, [[kilos, 8]], [[harder(loadType, kilos, 0.051), 8]])).toEqual(["load", "estimated-1rm", "volume"]);
     });
 
     it("count one more rep at the same load as more reps, Estimated 1RM and volume, however light the load", () => {
-      for (const kg of [0.5, 1, 2.5, 20]) {
-        expect(over(loadType, [[kg, 8]], [[kg, 9]], 0.5 + kg)).toEqual(["reps", "estimated-1rm", "volume"]);
+      for (const kilos of [0.5, 1, 2.5, 20]) {
+        expect(over(loadType, [[kilos, 8]], [[kilos, 9]], 0.5 + kilos)).toEqual(["reps", "estimated-1rm", "volume"]);
       }
     });
 
@@ -354,8 +360,8 @@ describe("ties and gains: heaviest load, Estimated 1RM and Session volume", () =
   });
 
   it.each(["external", "assisted"] as const)("count one rep added to six sets as more volume (%s)", (loadType) => {
-    const kg = loadType === "assisted" ? 77.5 : 2.5;
-    expect(over(loadType, times(6, [kg, 10]), [...times(5, [kg, 10]), [kg, 11]])).toContain("volume");
+    const kilos = loadType === "assisted" ? 77.5 : 2.5;
+    expect(over(loadType, times(6, [kilos, 10]), [...times(5, [kilos, 10]), [kilos, 11]])).toContain("volume");
   });
 
   it("take the same volume moved at another load and in another unit for a tie", () => {
@@ -478,7 +484,10 @@ describe("zero effective load", () => {
 });
 
 describe("distances of Cardio Logs", () => {
-  const cardio = (n: number, km: number[]): ExercisePerformance => ({ ...session(n, [], "distance"), cardioDistancesKm: km });
+  const cardio = (n: number, kilometres: number[]): ExercisePerformance => ({
+    ...session(n, [], "distance"),
+    cardioDistancesKm: kilometres.map(km),
+  });
 
   it("count toward the longest distance, beside distance Set Logs", () => {
     const history = [session(1, [[null, 2]], "distance"), cardio(2, [3, 1]), session(3, [[null, 2.5]], "distance"), cardio(3, [3.5])];
@@ -495,36 +504,38 @@ describe("distances of Cardio Logs", () => {
 describe("ties and gains over every load from 0.25 to 300 kg", () => {
   const LOADS = Array.from({ length: 1200 }, (_, i) => (i + 1) / 4);
   /** The same weight typed in lb, to the one decimal the app shows. */
-  const inLb = (kg: number) => (Math.round((kg / LB) * 10) / 10) * LB;
+  const inLb = (kilos: number) => (Math.round((kilos / LB) * 10) / 10) * LB;
 
   it.each([
-    ["kg then lb", (kg: number) => kg, inLb],
-    ["lb then kg", inLb, (kg: number) => kg],
+    ["kg then lb", (kilos: number) => kilos, inLb],
+    ["lb then kg", inLb, (kilos: number) => kilos],
   ])("are not set by the same Session entered %s, with several loads and sides", (_name, first, second) => {
     const set: number[] = [];
-    for (const kg of LOADS) {
-      const sets = (enter: (kg: number) => number): Logged[] => [
-        [enter(kg), 12],
-        [enter(kg), 12],
-        [enter(kg + 2.5), 5],
-        [enter(kg + 5), 1],
+    for (const kilos of LOADS) {
+      const sets = (enter: (kilos: number) => number): Logged[] => [
+        [enter(kilos), 12],
+        [enter(kilos), 12],
+        [enter(kilos + 2.5), 5],
+        [enter(kilos + 5), 1],
       ];
-      if (over("external", sets(first), sets(second)).length > 0) set.push(kg);
+      if (over("external", sets(first), sets(second)).length > 0) set.push(kilos);
     }
     expect(set).toEqual([]);
   });
 
   it("are set by one more rep on any one set", () => {
     const missed: number[] = [];
-    for (const kg of LOADS) {
-      const now = over("external", times(6, [inLb(kg), 10]), [...times(5, [kg, 10]), [kg, 11]]);
-      if (now.join() !== "reps,estimated-1rm,volume") missed.push(kg);
+    for (const kilos of LOADS) {
+      const now = over("external", times(6, [inLb(kilos), 10]), [...times(5, [kilos, 10]), [kilos, 11]]);
+      if (now.join() !== "reps,estimated-1rm,volume") missed.push(kilos);
     }
     expect(missed).toEqual([]);
   });
 
   it("are set by 1.25 kg more on the bar", () => {
-    const missed = LOADS.filter((kg) => over("external", [[kg, 8]], [[inLb(kg + 1.25), 8]]).join() !== "load,estimated-1rm,volume");
+    const missed = LOADS.filter(
+      (kilos) => over("external", [[kilos, 8]], [[inLb(kilos + 1.25), 8]]).join() !== "load,estimated-1rm,volume",
+    );
     expect(missed).toEqual([]);
   });
 });

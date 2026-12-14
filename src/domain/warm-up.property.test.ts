@@ -4,10 +4,11 @@ import { entered, gymProfile, inKg, loadAround, loadKind, SAME_KG, seen, weightU
 import type { WeightUnit } from "./units";
 import type { GymProfileSettings } from "./gym-profile";
 import { warmUpSets, type WarmUpExercise } from "./warm-up";
+import { kg } from "./units";
 
 /** The warm-ups for a stored working load, as a Set Prescription gives it to the panel. */
-const ramped = (profile: GymProfileSettings, exercise: WarmUpExercise, kg: number, unit: WeightUnit) =>
-  warmUpSets(profile, exercise, { kg, shown: seen(kg, unit) }, unit);
+const ramped = (profile: GymProfileSettings, exercise: WarmUpExercise, kilos: number, unit: WeightUnit) =>
+  warmUpSets(profile, exercise, { kg: kg(kilos), shown: seen(kilos, unit) }, unit);
 
 /** An external-weight Exercise loaded with that kind of Equipment, and a first working load around what it makes. */
 const rampInput = fc.tuple(gymProfile, loadKind).chain(([generatedGymProfile, kind]) => {
@@ -63,7 +64,7 @@ describe("warm-up sets, for every Gym Profile and first working load", () => {
     }));
     fc.assert(
       fc.property(typed, ({ generatedGymProfile, exercise, unit, value }) => {
-        for (const { loadKg } of warmUpSets(generatedGymProfile.profile, exercise, { kg: inKg(value, unit), shown: value }, unit)) {
+        for (const { loadKg } of warmUpSets(generatedGymProfile.profile, exercise, { kg: kg(inKg(value, unit)), shown: value }, unit)) {
           expect(seen(loadKg, unit)).toBeLessThan(value);
           expect(loadKg).toBeLessThan(inKg(value, unit));
         }
@@ -75,9 +76,9 @@ describe("warm-up sets, for every Gym Profile and first working load", () => {
         fc.record({ c: fc.constant(c), unit: fc.constant(unit), kg: entered(c.workingKg, unit === "kg" ? "lb" : "kg") }),
       );
     fc.assert(
-      fc.property(prescribed, ({ c: { generatedGymProfile, exercise }, unit, kg }) => {
-        for (const { loadKg } of ramped(generatedGymProfile.profile, exercise, kg, unit))
-          expect(seen(loadKg, unit)).toBeLessThan(seen(kg, unit));
+      fc.property(prescribed, ({ c: { generatedGymProfile, exercise }, unit, kg: kilos }) => {
+        for (const { loadKg } of ramped(generatedGymProfile.profile, exercise, kilos, unit))
+          expect(seen(loadKg, unit)).toBeLessThan(seen(kilos, unit));
       }),
     );
   });

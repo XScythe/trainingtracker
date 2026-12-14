@@ -10,6 +10,7 @@ import { openTestDatabase } from "../src/data/testing";
 import { BACKUP_VERSION, parseBackup, serializeBackup } from "../src/domain/backup";
 import { presetSettings } from "../src/domain/gym-profile";
 import { textProblems } from "./support/rendered-text";
+import { kg } from "../src/domain/units";
 
 jest.setTimeout(60000);
 
@@ -133,11 +134,11 @@ const setup = () => {
   api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
   const first = api.startSession();
   const benched = api.addSessionExercise(first.id, "Bench_Press");
-  api.recordSetLog(benched.id, { setType: "working", amount: 8, loadKg: 60, rir: 2 });
-  api.recordSetLog(benched.id, { setType: "working", amount: 7, loadKg: 60, rir: null });
+  api.recordSetLog(benched.id, { setType: "working", amount: 8, loadKg: kg(60), rir: 2 });
+  api.recordSetLog(benched.id, { setType: "working", amount: 7, loadKg: kg(60), rir: null });
   api.finishSession(first.id);
   const second = api.startSession();
-  api.recordSetLog(api.addSessionExercise(second.id, "Bench_Press").id, { setType: "warm-up", amount: 10, loadKg: 40, rir: null });
+  api.recordSetLog(api.addSessionExercise(second.id, "Bench_Press").id, { setType: "warm-up", amount: 10, loadKg: kg(40), rir: null });
   return api;
 };
 

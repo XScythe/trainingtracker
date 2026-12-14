@@ -4,6 +4,7 @@ import { LOAD_TYPES } from "./exercise-enrichment";
 import { sessionReport, type ReportExercise, type ReportSession } from "./session-report";
 import { SET_TYPES } from "./set-log";
 import { measureFor } from "./set-prescription";
+import { kg } from "./units";
 
 const exercise: fc.Arbitrary<ReportExercise> = fc
   .tuple(fc.constantFrom("squat", "bench", "row"), fc.constantFrom(...LOAD_TYPES))
@@ -14,7 +15,7 @@ const exercise: fc.Arbitrary<ReportExercise> = fc
           setType: fc.constantFrom(...SET_TYPES),
           measure: fc.constant(measureFor(loadType)),
           amount: fc.integer({ min: 1, max: 100 }),
-          loadKg: fc.option(fc.double({ min: 0, max: 300, noNaN: true })),
+          loadKg: fc.option(fc.double({ min: 0, max: 300, noNaN: true }).map(kg)),
         }),
         { maxLength: 5 },
       )
@@ -25,7 +26,7 @@ const session: fc.Arbitrary<ReportSession> = fc
   .array(exercise, { maxLength: 5 })
   .map((exercises) => ({ workoutTemplateId: "template", startedAt: 0, endedAt: 3_600_000, exercises }));
 
-const bodyWeight = fc.option(fc.double({ min: 40, max: 150, noNaN: true }));
+const bodyWeight = fc.option(fc.double({ min: 40, max: 150, noNaN: true }).map(kg));
 
 const withoutWarmUps = (s: ReportSession): ReportSession => ({
   ...s,

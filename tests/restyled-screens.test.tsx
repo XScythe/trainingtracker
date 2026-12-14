@@ -20,6 +20,7 @@ import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { GOAL_PROFILES } from "../src/domain/program";
 import { renderedText, textProblems } from "./support/rendered-text";
+import { kg } from "../src/domain/units";
 
 // Every screen restyled to the style guide, in the states that draw something different: all its text is in an allowed
 // color pair with a font family and a size of the type scale, and its primary action sits in the footer.
@@ -289,7 +290,7 @@ describe("what destroys data is drawn in the danger color", () => {
 
   it("Delete, on a Weigh-in, and its confirmation", async () => {
     const api = newApi();
-    const weighIn = api.addWeighIn({ weightKg: 80, recordedAt: Date.now() });
+    const weighIn = api.addWeighIn({ weightKg: kg(80), recordedAt: Date.now() });
     await show(api, <EditWeighInScreen weighInId={weighIn.id} />);
     expect(colorsOf("Delete")).toEqual(["danger"]);
     await press("Delete Weigh-in");
@@ -299,7 +300,7 @@ describe("what destroys data is drawn in the danger color", () => {
   it("Delete, on a Set Log, and Delete Session with its confirmation", async () => {
     const { api, template } = planned();
     const session = api.startSession({ workoutTemplateId: template.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: 2 });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: 2 });
     api.finishSession(session.id);
     await show(api, <HistorySessionScreen sessionId={session.id} />);
     expect(colorsOf("Delete")).toEqual(["danger"]);

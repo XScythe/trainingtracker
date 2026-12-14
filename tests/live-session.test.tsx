@@ -9,6 +9,7 @@ import { presetSettings } from "../src/domain/gym-profile";
 import { canAlertOnTime } from "../src/notifications/rest-notification";
 import { footerLayout } from "./support/layout";
 import { textProblems } from "./support/rendered-text";
+import { kg } from "../src/domain/units";
 
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
@@ -61,7 +62,7 @@ const setup = () => {
 /** A finished Upper A in which Bench Press did 60 kg × 8 twice. */
 const trainOnce = (api: AppDataApi, workoutTemplateId: string) => {
   const session = api.startSession({ workoutTemplateId });
-  for (const rir of [2, 1]) api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir });
+  for (const rir of [2, 1]) api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir });
   api.finishSession(session.id);
 };
 
@@ -85,7 +86,7 @@ beforeEach(() => jest.clearAllMocks());
 /** Records every prescribed set of both Exercises, so that no set is expected. */
 const finishSets = (api: AppDataApi, sessionId: string) => {
   for (const { id } of api.getSession(sessionId)!.exercises) {
-    for (let i = 0; i < 3; i++) api.recordSetLog(id, { setType: "working", amount: 8, loadKg: 40, rir: null });
+    for (let i = 0; i < 3; i++) api.recordSetLog(id, { setType: "working", amount: 8, loadKg: kg(40), rir: null });
   }
 };
 
@@ -186,7 +187,7 @@ describe("the live Session in thumb reach", () => {
 /** A finished Upper A in which both Exercises did 40 kg × 8, so each has a Progression Suggestion. */
 const trainBoth = (api: AppDataApi, workoutTemplateId: string) => {
   const session = api.startSession({ workoutTemplateId });
-  for (const { id } of session.exercises) api.recordSetLog(id, { setType: "working", amount: 8, loadKg: 40, rir: null });
+  for (const { id } of session.exercises) api.recordSetLog(id, { setType: "working", amount: 8, loadKg: kg(40), rir: null });
   api.finishSession(session.id);
 };
 const superset = (api: AppDataApi, workoutTemplateId: string) =>
@@ -243,7 +244,7 @@ describe("the Exercise the log-set button records on", () => {
     for (const member of logged) {
       // Set Logs are ordered by the millisecond they were recorded in.
       await new Promise<void>((resolve) => setTimeout(resolve, 2));
-      api.recordSetLog(session.exercises[member].id, { setType: "working", amount: 8, loadKg: 40, rir: null });
+      api.recordSetLog(session.exercises[member].id, { setType: "working", amount: 8, loadKg: kg(40), rir: null });
     }
     await open(api, session.id);
     expect(caption()).toHaveTextContent(expected);
@@ -252,7 +253,7 @@ describe("the Exercise the log-set button records on", () => {
   it("is the first with sets still to do, so a resumed Session carries on where it stopped", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    for (let i = 0; i < 3; i++) api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    for (let i = 0; i < 3; i++) api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: null });
     await open(api, session.id);
     expect(caption()).toHaveTextContent("Fly · set 1");
     expect(screen.getByRole("radio", { name: "Log next Fly" })).toBeChecked();
@@ -306,7 +307,7 @@ describe("the Exercise the log-set button records on", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     api.skipSessionExercise(session.exercises[1].id);
-    for (let i = 0; i < 3; i++) api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 40, rir: null });
+    for (let i = 0; i < 3; i++) api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(40), rir: null });
     await open(api, session.id);
     expect(caption()).toBeNull();
     await fireEvent.press(screen.getByRole("radio", { name: "Log next Bench Press" }));
@@ -338,7 +339,7 @@ describe("the Exercise the log-set button records on", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     // One set of Bench Press, so that moving Fly above it does not change what is expected.
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 40, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(40), rir: null });
     await open(api, session.id);
     await browse();
     expect(caption()).toHaveTextContent("Bench Press · set 2");

@@ -12,6 +12,7 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../src/domain/exercise-metadata";
 import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
 
 jest.setTimeout(60000);
 
@@ -319,7 +320,7 @@ describe("starting, finishing and resuming", () => {
   it("offers the unfinished Session for resume on launch, or to discard it", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 9, loadKg: 60, rir: 1 });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 9, loadKg: kg(60), rir: 1 });
     await openAt(api);
     expect(screen.getByText("Unfinished Session")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start Upper A" })).toBeNull();
@@ -348,7 +349,7 @@ describe("starting, finishing and resuming", () => {
     const { api, upper, lower } = setup();
     const session = start(api, { upper: upper.id, lower: lower.id });
     const first = session.exercises[0];
-    api.recordSetLog(first.id, { setType: "working", amount: 30, loadKg: first.loadType === "external" ? 20 : null, rir: null });
+    api.recordSetLog(first.id, { setType: "working", amount: 30, loadKg: first.loadType === "external" ? kg(20) : null, rir: null });
     await openAt(api);
     await press(`Discard ${title}`);
     expect(screen.getByText(`Discard ${title} and its 1 Set Log? This cannot be undone.`)).toBeTruthy();
@@ -376,8 +377,8 @@ describe("starting, finishing and resuming", () => {
   it("discards the unfinished Session from Home once confirmed", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: null });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: 60, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 8, loadKg: kg(60), rir: null });
     await openAt(api);
     await press("Discard Upper A");
     expect(screen.getByText("Discard Upper A and its 2 Set Logs? This cannot be undone.")).toBeTruthy();
@@ -404,7 +405,7 @@ describe("previous performance and Progression Suggestions", () => {
     const spy = jest.spyOn(Date, "now").mockReturnValue(new Date(2026, 0, 1).getTime());
     const session = api.startSession({ workoutTemplateId: templateId });
     for (const [amount, loadKg, rir] of sets) {
-      api.recordSetLog(session.exercises[0].id, { setType: "working", amount, loadKg, rir: rir ?? null });
+      api.recordSetLog(session.exercises[0].id, { setType: "working", amount, loadKg: kg(loadKg), rir: rir ?? null });
     }
     const plank = session.exercises.find((e) => e.exerciseId === "Plank");
     if (plankSeconds && plank) api.recordSetLog(plank.id, { setType: "working", amount: plankSeconds, loadKg: null, rir: null });
@@ -439,8 +440,8 @@ describe("previous performance and Progression Suggestions", () => {
     ]);
     const session = api.startSession({ workoutTemplateId: upper.id });
     restore();
-    api.recordSetLog(session.exercises[0].id, { setType: "warm-up", amount: 10, loadKg: 10, rir: null });
-    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 15, loadKg: 20, rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "warm-up", amount: 10, loadKg: kg(10), rir: null });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", amount: 15, loadKg: kg(20), rir: null });
     await openAt(api, `/sessions/${session.id}`);
     expectTexts("previous-set", ["Previous: 20 kg × 15 reps", "Previous: 22 kg × 12 reps"]);
     expect(screen.getAllByTestId("set-log")).toHaveLength(2);

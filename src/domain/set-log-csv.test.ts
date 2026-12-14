@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { setLogsCsv, type CsvSession } from "./set-log-csv";
 import { SET_TYPES } from "./set-log";
 import type { LoadType } from "./exercise-enrichment";
+import { kg } from "./units";
 
 /** A local time, so the dates read the same in every time zone. */
 const at = (day: number, hour: number, minute: number) => new Date(2026, 2, day, hour, minute).getTime();
@@ -37,19 +38,19 @@ const upper: CsvSession = {
       exerciseId: "split-squat",
       exerciseName: "Split Squat",
       loadType: "external",
-      setLogs: [set({ side: "left", loadKg: 22.5, rir: 2 }), set({ side: "right", loadKg: 21.25, amount: 7, rir: 0 })],
+      setLogs: [set({ side: "left", loadKg: kg(22.5), rir: 2 }), set({ side: "right", loadKg: kg(21.25), amount: 7, rir: 0 })],
     },
     {
       exerciseId: "dip",
       exerciseName: "Dip",
       loadType: "bodyweight",
-      setLogs: [set({ setType: "warm-up", amount: 5 }), set({ loadKg: 10, amount: 6 })],
+      setLogs: [set({ setType: "warm-up", amount: 5 }), set({ loadKg: kg(10), amount: 6 })],
     },
     {
       exerciseId: "plank",
       exerciseName: "Plank",
       loadType: "time",
-      setLogs: [set({ measure: "seconds", amount: 45 }), set({ setType: "failure", measure: "seconds", amount: 30, loadKg: 10 })],
+      setLogs: [set({ measure: "seconds", amount: 45 }), set({ setType: "failure", measure: "seconds", amount: 30, loadKg: kg(10) })],
     },
   ],
 };
@@ -80,9 +81,9 @@ describe("setLogsCsv", () => {
       startedAt: at(3, 7, 0),
       exercises: [
         // 45.359237 kg is 100 lb.
-        { exerciseId: "bench", exerciseName: "Bench", loadType: "external", setLogs: [set({ loadKg: 45.359237 })] },
+        { exerciseId: "bench", exerciseName: "Bench", loadType: "external", setLogs: [set({ loadKg: kg(45.359237) })] },
         // 11.33980925 kg is 25 lb.
-        { exerciseId: "pull-up", exerciseName: "Pull-up", loadType: "assisted", setLogs: [set({ loadKg: 11.33980925 })] },
+        { exerciseId: "pull-up", exerciseName: "Pull-up", loadType: "assisted", setLogs: [set({ loadKg: kg(11.33980925) })] },
         // 1.609344 km is a mile.
         { exerciseId: "sled", exerciseName: "Sled", loadType: "distance", setLogs: [set({ measure: "km", amount: 1.609344 })] },
       ],
@@ -110,7 +111,7 @@ describe("setLogsCsv", () => {
         title: "Freestyle",
         workoutTemplateId: null,
         startedAt: at(1, 9, 0),
-        exercises: [{ exerciseId: "hang", exerciseName: "Hang", loadType: "bodyweight", setLogs: [set({ loadKg: 5, amount: 9 })] }],
+        exercises: [{ exerciseId: "hang", exerciseName: "Hang", loadType: "bodyweight", setLogs: [set({ loadKg: kg(5), amount: 9 })] }],
       },
       {
         title: "Freestyle",
@@ -131,8 +132,8 @@ describe("setLogsCsv", () => {
       workoutTemplateId: "template-2",
       startedAt: at(4, 12, 0),
       exercises: [
-        { exerciseId: "gone-1", exerciseName: null, loadType: "external", setLogs: [set({ loadKg: 0 })] },
-        { exerciseId: "x", exerciseName: "Two\nlines", loadType: "external", setLogs: [set({ loadKg: 0 })] },
+        { exerciseId: "gone-1", exerciseName: null, loadType: "external", setLogs: [set({ loadKg: kg(0) })] },
+        { exerciseId: "x", exerciseName: "Two\nlines", loadType: "external", setLogs: [set({ loadKg: kg(0) })] },
       ],
     };
     expect(setLogsCsv([performed(odd)], "kg")).toBe(

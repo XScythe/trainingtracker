@@ -9,6 +9,7 @@ import { presetSettings } from "../domain/gym-profile";
 import type { ExerciseEnrichment, LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { createAppDataApi, type BundledExercise } from "./api";
 import { migrateToLatest, openTestDatabase } from "./testing";
+import { kg, km, type Kg } from "../domain/units";
 
 const exercise = (
   name: string,
@@ -57,13 +58,13 @@ afterEach(() => {
 });
 
 describe("every Load Type round-trips through the Session", () => {
-  const sets: [id: string, loadType: LoadType, measure: string, amount: number, loadKg: number | null][] = [
-    ["Bench_Press", "external", "reps", 8, 82.5],
-    ["Dip", "bodyweight", "reps", 10, 20], // weighted: added load
+  const sets: [id: string, loadType: LoadType, measure: string, amount: number, loadKg: Kg | null][] = [
+    ["Bench_Press", "external", "reps", 8, kg(82.5)],
+    ["Dip", "bodyweight", "reps", 10, kg(20)], // weighted: added load
     ["Dip", "bodyweight", "reps", 12, null], // plain bodyweight
-    ["Assisted_Pull-up", "assisted", "reps", 6, 25], // assistance
+    ["Assisted_Pull-up", "assisted", "reps", 6, kg(25)], // assistance
     ["Plank", "time", "seconds", 45, null],
-    ["Plank", "time", "seconds", 30, 10], // weighted hold
+    ["Plank", "time", "seconds", 30, kg(10)], // weighted hold
     ["Rowing_Piece", "distance", "km", 2.5, null],
   ];
 
@@ -92,8 +93,8 @@ describe("every Load Type round-trips through the Session", () => {
     const session = api.startSession();
     const dip = api.addSessionExercise(session.id, "Dip");
     const pullUp = api.addSessionExercise(session.id, "Assisted_Pull-up");
-    expect(api.recordSetLog(dip.id, { setType: "working", amount: 8, loadKg: 20, rir: null }).loadKg).toBe(20);
-    expect(api.recordSetLog(pullUp.id, { setType: "working", amount: 5, loadKg: 30, rir: null }).loadKg).toBe(30);
+    expect(api.recordSetLog(dip.id, { setType: "working", amount: 8, loadKg: kg(20), rir: null }).loadKg).toBe(20);
+    expect(api.recordSetLog(pullUp.id, { setType: "working", amount: 5, loadKg: kg(30), rir: null }).loadKg).toBe(30);
   });
 });
 
@@ -106,10 +107,10 @@ describe("unilateral Exercises", () => {
     const dip = api.addSessionExercise(session.id, "Single-arm_Dip");
     expect([squat, hold, dip].map((e) => e.unilateral)).toEqual([true, true, true]);
 
-    api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: 20, rir: 2, side: "left" });
-    api.recordSetLog(squat.id, { setType: "working", amount: 8, loadKg: 22.5, rir: 1, side: "right" });
+    api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: kg(20), rir: 2, side: "left" });
+    api.recordSetLog(squat.id, { setType: "working", amount: 8, loadKg: kg(22.5), rir: 1, side: "right" });
     api.recordSetLog(hold.id, { setType: "working", amount: 40, loadKg: null, rir: null, side: "left" });
-    api.recordSetLog(dip.id, { setType: "working", amount: 3, loadKg: 5, rir: null, side: "right" });
+    api.recordSetLog(dip.id, { setType: "working", amount: 3, loadKg: kg(5), rir: null, side: "right" });
 
     expect(api.getSession(session.id)?.exercises.map((e) => e.setLogs)).toMatchObject([
       [
@@ -125,8 +126,8 @@ describe("unilateral Exercises", () => {
     const { api } = setup();
     const session = api.startSession();
     const squat = api.addSessionExercise(session.id, "Split_Squat");
-    expect(() => api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: 20, rir: null })).toThrow(/side is required/);
-    expect(() => api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: 20, rir: null, side: null })).toThrow(
+    expect(() => api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: kg(20), rir: null })).toThrow(/side is required/);
+    expect(() => api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: kg(20), rir: null, side: null })).toThrow(
       /side is required/,
     );
     expect(api.getSession(session.id)?.exercises[0].setLogs).toEqual([]);
@@ -137,7 +138,7 @@ describe("unilateral Exercises", () => {
     const session = api.startSession();
     const bench = api.addSessionExercise(session.id, "Bench_Press");
     expect(bench.unilateral).toBe(false);
-    expect(() => api.recordSetLog(bench.id, { setType: "working", amount: 8, loadKg: 60, rir: null, side: "left" })).toThrow(
+    expect(() => api.recordSetLog(bench.id, { setType: "working", amount: 8, loadKg: kg(60), rir: null, side: "left" })).toThrow(
       /side is only for a unilateral/,
     );
   });
@@ -148,7 +149,7 @@ describe("unilateral Exercises", () => {
     const squat = api.addSessionExercise(session.id, "Split_Squat");
     api.updateExercise("Split_Squat", { ...api.getExercise("Split_Squat")!, unilateral: false });
     expect(api.getSession(session.id)?.exercises[0].unilateral).toBe(true);
-    expect(api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: 20, rir: null, side: "left" }).side).toBe("left");
+    expect(api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: kg(20), rir: null, side: "left" }).side).toBe("left");
   });
 
   it("copy from a Workout Template's Exercise Slot", () => {
@@ -158,7 +159,7 @@ describe("unilateral Exercises", () => {
     api.addExerciseSlot(template.id, "Split_Squat");
     const [squat] = api.startSession({ workoutTemplateId: template.id }).exercises;
     expect(squat.unilateral).toBe(true);
-    expect(() => api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: 20, rir: null })).toThrow(/side is required/);
+    expect(() => api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: kg(20), rir: null })).toThrow(/side is required/);
   });
 });
 
@@ -170,7 +171,12 @@ describe("Cardio Logs", () => {
     api.addExerciseSlot(template.id, "Bench_Press");
     const session = api.startSession({ workoutTemplateId: template.id });
     expect(session.cardioLogs).toEqual([]);
-    const log = api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 1500, distanceKm: 4.2, intensity: "moderate" });
+    const log = api.addCardioLog(session.id, {
+      exerciseId: "Treadmill",
+      durationSeconds: 1500,
+      distanceKm: km(4.2),
+      intensity: "moderate",
+    });
     expect(log).toMatchObject({
       exerciseId: "Treadmill",
       exerciseName: "Treadmill",
@@ -187,7 +193,7 @@ describe("Cardio Logs", () => {
     const session = api.startSession();
     expect(session.workoutTemplateId).toBeNull();
     api.addCardioLog(session.id, { exerciseId: "Cycling", durationSeconds: 900, distanceKm: null, intensity: "easy" });
-    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: 2, intensity: "vigorous" });
+    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km(2), intensity: "vigorous" });
     expect(api.getSession(session.id)?.cardioLogs).toMatchObject([
       { exerciseName: "Cycling", durationSeconds: 900, distanceKm: null, intensity: "easy" },
       { exerciseName: "Treadmill", durationSeconds: 600, distanceKm: 2, intensity: "vigorous" },
@@ -201,7 +207,12 @@ describe("Cardio Logs", () => {
     const db = openTestDatabase({ file });
     const api = createAppDataApi(db, library);
     const session = api.startSession();
-    const log = api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 1500, distanceKm: 4.2, intensity: "moderate" });
+    const log = api.addCardioLog(session.id, {
+      exerciseId: "Treadmill",
+      durationSeconds: 1500,
+      distanceKm: km(4.2),
+      intensity: "moderate",
+    });
     db.$client.close();
 
     const reopened = createAppDataApi(openTestDatabase({ file }), library);
@@ -226,7 +237,7 @@ describe("Cardio Logs", () => {
     const session = api.startSession();
     const base = { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: null, intensity: "easy" } as const;
     expect(() => api.addCardioLog(session.id, { ...base, durationSeconds: 0 })).toThrow(/duration/);
-    expect(() => api.addCardioLog(session.id, { ...base, distanceKm: -2 })).toThrow(/distance/);
+    expect(() => api.addCardioLog(session.id, { ...base, distanceKm: km(-2) })).toThrow(/distance/);
     expect(() => api.addCardioLog(session.id, { ...base, intensity: "brutal" as never })).toThrow(/intensity/);
     expect(api.getSession(session.id)?.cardioLogs).toEqual([]);
   });
@@ -235,14 +246,14 @@ describe("Cardio Logs", () => {
     const { api } = setup();
     const session = api.startSession();
     const squat = api.addSessionExercise(session.id, "Split_Squat");
-    api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: 20, rir: null, side: "left" });
-    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: 1, intensity: "easy" });
+    api.recordSetLog(squat.id, { setType: "working", amount: 10, loadKg: kg(20), rir: null, side: "left" });
+    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km(1), intensity: "easy" });
     api.discardSession(session.id);
     expect(api.getSession(session.id)).toBeNull();
     expect(api.getUnfinishedSession()).toBeNull();
-    expect(() => api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: 1, intensity: "easy" })).toThrow(
-      /no Session/,
-    );
+    expect(() =>
+      api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km(1), intensity: "easy" }),
+    ).toThrow(/no Session/);
     expect(api.startSession()).toMatchObject({ exercises: [], cardioLogs: [] });
   });
 
@@ -250,9 +261,9 @@ describe("Cardio Logs", () => {
     const { api } = setup();
     const next = api.startSession();
     api.finishSession(next.id);
-    expect(() => api.addCardioLog(next.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: 1, intensity: "easy" })).toThrow(
-      /finished/,
-    );
+    expect(() =>
+      api.addCardioLog(next.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: km(1), intensity: "easy" }),
+    ).toThrow(/finished/);
   });
 
   it("keep their Exercise's id if it is later removed from the library", () => {
@@ -285,7 +296,7 @@ describe("migrating to the Load Type and Cardio Log schema", () => {
   const insertOldExercise = (db: TestDatabase, id: string, position: number, exerciseId: string, loadType: LoadType = "external") =>
     db.run(sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type)
       VALUES (${id}, 's1', ${position}, ${exerciseId}, ${loadType})`);
-  const set = { setType: "working", amount: 10, loadKg: 20, rir: null } as const;
+  const set = { setType: "working", amount: 10, loadKg: kg(20), rir: null } as const;
 
   /** An unfinished Session with a bilateral Exercise, and unilateral ones from a template, by hand and from a swap. */
   const populated = () => {

@@ -3,6 +3,7 @@ import type { LoadType } from "./exercise-enrichment";
 import type { SetType, Side } from "./set-log";
 import { measureFor } from "./set-prescription";
 import { weeklyAnalytics, type AnalyticsExercise, type AnalyticsSession, type TrainedMuscles } from "./weekly-analytics";
+import { kg } from "./units";
 
 /** Local time, as the weeks are the lifter's own: month 1 is January. */
 const at = (month: number, day: number, hour = 18, minute = 0) => new Date(2026, month - 1, day, hour, minute).getTime();
@@ -21,7 +22,7 @@ const exercise = (exerciseId: string, sets: ReturnType<typeof set>[], loadType: 
   exerciseId,
   exerciseName: exerciseId,
   loadType,
-  setLogs: sets.map((s) => ({ ...s, measure: measureFor(loadType) })),
+  setLogs: sets.map((s) => ({ ...s, measure: measureFor(loadType), loadKg: s.loadKg === null ? null : kg(s.loadKg) })),
 });
 
 /** An hour long. */
@@ -44,7 +45,7 @@ const MUSCLES: Record<string, TrainedMuscles> = {
 };
 
 const analyse = (sessions: AnalyticsSession[], now = NOW, bodyWeightKg: number | null = null) =>
-  weeklyAnalytics(sessions, (id) => MUSCLES[id] ?? null, now, bodyWeightKg);
+  weeklyAnalytics(sessions, (id) => MUSCLES[id] ?? null, now, bodyWeightKg === null ? null : kg(bodyWeightKg));
 
 afterEach(() => vi.unstubAllEnvs());
 

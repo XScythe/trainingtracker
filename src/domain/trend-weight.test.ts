@@ -9,11 +9,11 @@ import {
   weeklyTrendChangeKg,
   weighInProblems,
 } from "./trend-weight";
-import { displayToKg, formatWeight } from "./units";
+import { displayToKg, formatWeight, kg } from "./units";
 
 /** Local time on a day of March 2026; days past 31 run on into April. */
 const at = (day: number, hour = 8) => new Date(2026, 2, day, hour).getTime();
-const weighIn = (day: number, weightKg: number, hour = 8) => ({ recordedAt: at(day, hour), weightKg });
+const weighIn = (day: number, weightKg: number, hour = 8) => ({ recordedAt: at(day, hour), weightKg: kg(weightKg) });
 
 const trends = (...weighIns: ReturnType<typeof weighIn>[]) => trendWeight(weighIns).map((p) => p.trendKg);
 
@@ -132,12 +132,12 @@ describe("Trend Weight across units", () => {
   });
 
   it("reads its weekly change in the user's unit, signed, to two decimals", () => {
-    expect(formatWeeklyChange(0.25, "kg")).toBe("+0.25 kg per week");
-    expect(formatWeeklyChange(-0.5, "kg")).toBe("-0.5 kg per week");
-    expect(formatWeeklyChange(-displayToKg(1.2, "lb"), "lb")).toBe("-1.2 lb per week");
-    expect(formatWeeklyChange(0.5, "lb")).toBe("+1.1 lb per week");
-    expect(formatWeeklyChange(0, "kg")).toBe("0 kg per week");
-    expect(formatWeeklyChange(-0.001, "kg")).toBe("0 kg per week");
+    expect(formatWeeklyChange(kg(0.25), "kg")).toBe("+0.25 kg per week");
+    expect(formatWeeklyChange(kg(-0.5), "kg")).toBe("-0.5 kg per week");
+    expect(formatWeeklyChange(displayToKg(-1.2, "lb"), "lb")).toBe("-1.2 lb per week");
+    expect(formatWeeklyChange(kg(0.5), "lb")).toBe("+1.1 lb per week");
+    expect(formatWeeklyChange(kg(0), "kg")).toBe("0 kg per week");
+    expect(formatWeeklyChange(kg(-0.001), "kg")).toBe("0 kg per week");
   });
 });
 
@@ -160,13 +160,13 @@ describe("a Weigh-in's weight and date", () => {
   const now = at(9, 18);
 
   it("must be above 0 kg and no later than today", () => {
-    expect(weighInProblems({ weightKg: 80, recordedAt: now }, now)).toEqual([]);
+    expect(weighInProblems({ weightKg: kg(80), recordedAt: now }, now)).toEqual([]);
     expect(weighInProblems(weighIn(9, 80, 23), now)).toEqual([]);
-    expect(weighInProblems({ weightKg: 0, recordedAt: now }, now)).toEqual(["weight must be above 0 kg"]);
-    expect(weighInProblems({ weightKg: Number.NaN, recordedAt: now }, now)).toEqual(["weight must be above 0 kg"]);
-    expect(weighInProblems({ weightKg: Number.POSITIVE_INFINITY, recordedAt: now }, now)).toEqual(["weight must be above 0 kg"]);
+    expect(weighInProblems({ weightKg: kg(0), recordedAt: now }, now)).toEqual(["weight must be above 0 kg"]);
+    expect(weighInProblems({ weightKg: kg(Number.NaN), recordedAt: now }, now)).toEqual(["weight must be above 0 kg"]);
+    expect(weighInProblems({ weightKg: kg(Number.POSITIVE_INFINITY), recordedAt: now }, now)).toEqual(["weight must be above 0 kg"]);
     expect(weighInProblems(weighIn(10, 80), now)).toEqual(["date must not be after today"]);
-    expect(weighInProblems({ weightKg: 80, recordedAt: Number.NaN }, now)).toEqual(["date is not a date"]);
+    expect(weighInProblems({ weightKg: kg(80), recordedAt: Number.NaN }, now)).toEqual(["date is not a date"]);
   });
 
   it("is dated year-month-day", () => {
