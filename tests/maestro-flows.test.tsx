@@ -55,7 +55,7 @@ const readFlows = (): [string, unknown][] => {
 type Selector = { text?: string; id?: string };
 const asSelector = (selector: unknown): Selector => (typeof selector === "string" ? { text: selector } : (selector ?? {}));
 
-/** What Settings shows only after a scroll: the accessible names of its rows and the `testID`s of its marked parts. */
+/** What Settings shows only after a scroll: its lines of text, its rows' accessible names and its `testID`s. */
 type BelowTheFold = { texts: string[]; ids: string[] };
 
 /** Whether Maestro could select one of `below` by it: a selector is a regex for the whole text or id. */
@@ -68,8 +68,8 @@ const isBelow = ({ text, id }: Selector, below: BelowTheFold): boolean => {
 const LEAVING = ["Backup and export", "Import from Lyfta"];
 
 /**
- * After a tap on Settings, the taps, waits and asserts on something `below` the fold that do not come right after a
- * `scrollUntilVisible` for the same selector. Settings is left by a tap on one of its `LEAVING` rows, `back`, `stopApp`
+ * After a tap on Settings, each `tapOn`, `assertVisible` and `extendedWaitUntil` for something `below` the fold that
+ * does not come right after a `scrollUntilVisible` for the same selector. Settings is left by a tap on one of its `LEAVING` rows, `back`, `stopApp`
  * or `launchApp`; nested command lists start where their parent is.
  */
 const unscrolledOnSettings = (node: unknown, below: BelowTheFold, onSettings = false): string[] => {
@@ -94,9 +94,13 @@ const unscrolledOnSettings = (node: unknown, below: BelowTheFold, onSettings = f
   });
 };
 
+/** The words of a rendered element, as one line. */
+const textOf = (node: unknown): string =>
+  typeof node === "string" ? node : (node as { children: unknown[] }).children.map(textOf).join("");
+
 /**
  * The first screen of Settings on the CI emulator holds the units and the Goal Profiles (the `journey` screenshot of
- * run 49261605433); every other row and marked part of the screen is below it.
+ * run 49261605433); every other line of text, row and marked part of the screen is below it.
  */
 const settingsBelowTheFold = async (): Promise<BelowTheFold> => {
   await render(
@@ -105,11 +109,12 @@ const settingsBelowTheFold = async (): Promise<BelowTheFold> => {
     </AppDataProvider>,
   );
   const body = within(screen.getByTestId("screen-body"));
-  const firstScreen: string[] = [...WEIGHT_UNITS, ...GOAL_PROFILES];
+  const firstScreen: string[] = ["Units", ...WEIGHT_UNITS, "Goal Profile", ...GOAL_PROFILES];
+  const rows = [...body.getAllByRole("radio"), ...body.getAllByRole("button")];
   return {
-    texts: [...body.getAllByRole("radio"), ...body.getAllByRole("button")]
-      .map((row) => String(row.props.accessibilityLabel))
-      .filter((name) => !firstScreen.includes(name)),
+    texts: [...body.getAllByText(/.*/).map(textOf), ...rows.map((row) => String(row.props.accessibilityLabel))].filter(
+      (name) => !firstScreen.includes(name),
+    ),
     ids: body.getAllByTestId(/.*/).map((part) => String(part.props.testID)),
   };
 };
@@ -152,7 +157,7 @@ describe("Maestro flows", () => {
 
   it("scroll to what is below the first screen of Settings before looking for it", async () => {
     const below = await settingsBelowTheFold();
-    expect(below.texts).toEqual(expect.arrayContaining(["Beginner", "Advanced", "Backup and export", "Import from Lyfta"]));
+    expect(below.texts).toEqual(expect.arrayContaining(["Training Experience", "Beginner", "Advanced", "Import from Lyfta"]));
     expect(below.ids).toEqual(expect.arrayContaining(["default-rest", "default-rest-controls"]));
     const found = readFlows().flatMap(([file, flow]) => unscrolledOnSettings(flow, below).map((name) => `${file}: ${name}`));
     expect(found).toEqual([]);
@@ -163,6 +168,10 @@ describe("Maestro flows", () => {
     ["a wait by id", `${open}\n- extendedWaitUntil:\n    visible:\n      id: "default-rest"`, ["default-rest"]],
     ["an assert", `${open}\n- assertVisible: "Advanced"`, ["Advanced"]],
     ["a tap, both by regex", `- tapOn: "Settings.*"\n- tapOn: "Backup and export.*"`, ["Backup and export.*"]],
+    ["a heading", `${open}\n- assertVisible: "Training Experience"`, ["Training Experience"]],
+    ["a heading by regex", `${open}\n- extendedWaitUntil:\n    visible: "Default rest.*"`, ["Default rest.*"]],
+    ["a caption", `${open}\n- assertVisible: "Rest after a set.*"`, ["Rest after a set.*"]],
+    ["a row's subtitle", `${open}\n- tapOn: "Save or restore a Backup.*"`, ["Save or restore a Backup.*"]],
     ["by text and state", `${open}\n- assertVisible:\n    text: "Intermediate"\n    checked: true`, ["Intermediate"]],
     ["in another case", `${open}\n- tapOn: "import from lyfta"`, ["import from lyfta"]],
     [
