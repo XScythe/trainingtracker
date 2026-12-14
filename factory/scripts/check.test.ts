@@ -33,6 +33,7 @@ const checkNames = ["lint", "typecheck", "knip", "vitest", "jest", "guards"];
 const scripts = Object.fromEntries([
   ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
   ["factory:check", "bun fake.js factory"],
+  ["factory:changed", "bun fake.js factory"],
   ["format:check", "bun fake.js format"],
   ["format:changed", "bun fake.js format"],
   ["check:migrations", "bun fake.js migrations"],
@@ -478,7 +479,7 @@ describe("a local full check runs each check as far as the changes reach it", ()
     expect(Object.keys(plan(["app/index.tsx"], { CI: "true" }))).toEqual(everything);
     expect(plan(["app/index.tsx"], { CI: "true" }).vitest).toBe("bun run vitest run --coverage");
     expect(Object.keys(plan(null))).toEqual(everything);
-    expect(plan(null).factory).toBe("bun run factory:check");
+    expect(plan(null).factory).toBe("bun run factory:changed --all");
   });
 
   test("an app change runs no factory, migration or dependency check, and only the unit tests it reaches", () => {
@@ -491,10 +492,16 @@ describe("a local full check runs each check as far as the changes reach it", ()
     for (const file of ["src/domain/plates.ts", "src/data/api.ts"]) expect(plan([file]).vitest).toBe("bun run vitest run --coverage");
   });
 
-  test("a factory script runs the factory tests it reaches; the workflow, config or anything unknown runs them all", () => {
-    expect(plan(["factory/scripts/check-workflows.ts"]).factory).toStartWith("bun test factory/scripts/");
-    for (const file of ["factory/workflows/trainingtracker-factory.ts", "factory/repo-guards.json", "package.json", "src/data/schema.ts"])
-      expect([file, plan([file]).factory]).toEqual([file, "bun run factory:check"]);
+  test("a factory script or input runs the factory tests that read it; the workflows, an agent or the config runs them all", () => {
+    expect(plan(["factory/scripts/check-workflows.ts"]).factory).toStartWith("bun run factory:changed factory/scripts/");
+    expect(plan(["factory/scripts/check-workflows.ts"]).factory).toContain("factory/scripts/check-workflows.test.ts");
+    expect(plan(["factory/scripts/check-workflows.ts"]).factory).not.toContain("factory/scripts/reap-sweeps.test.ts");
+    expect(plan(["src/data/schema.ts"]).factory).toContain("factory/scripts/check-migrations.test.ts");
+    expect(plan(["factory/repo-guards.json"]).factory).toContain("factory/scripts/repo-guards.test.ts");
+    expect(plan(["knip.jsonc"]).factory).toContain("factory/scripts/knip-gate.test.ts");
+    expect(plan(["knip.jsonc"]).factory).not.toContain("factory/scripts/reap-sweeps.test.ts");
+    for (const file of ["factory/workflows/trainingtracker-factory.ts", "factory/agents/reviewer/agent.md", "factory/factory.json"])
+      expect([file, plan([file]).factory]).toEqual([file, "bun run factory:changed --all"]);
   });
 
   test("migrations and Expo's dependency check run only when their inputs change", () => {

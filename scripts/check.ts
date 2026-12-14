@@ -3,6 +3,19 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  affectedTests,
+  analyseFactoryTests,
+  changedPackages,
+  declaredDependencies,
+  type FactoryTest,
+  factoryTestSources,
+  GLOBAL_INPUTS,
+  lockedVersions,
+  repoIndex,
+  type Source,
+  scriptSources,
+} from "./factory-inputs";
 
 type Check = { name: string; command: string[] };
 
@@ -115,6 +128,7 @@ const IN_JEST_GRAPH = /^(app|src|tests)\/.+\.tsx?$/;
 const jestGraphCovers = (file: string) => OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && fs.existsSync(file));
 
 const allJest: Check = { name: "jest", command: ["bun", "run", "jest"] };
+const allFactory: Check = { name: "factory", command: ["bun", "run", "factory:changed", "--all"] };
 const affectedJest: Check = {
   name: "jest",
   command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
@@ -130,17 +144,15 @@ const affectedVitest: Check = {
   command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
 };
 
-// What the factory tests never read: app code, docs and Maestro flows. They do read the migrations and the schema (the
-// migration checks), root config and node_modules (the tooling tests); any of those, or anything else, runs them all.
-const FACTORY_NEVER_READS = /^(app|tests|assets|docs|\.maestro)\/|^src\/(?!data\/schema\.ts$)|\.md$/;
-const SCRIPT = /^(factory\/scripts|scripts)\/[^/]+\.ts$/;
-
-/** The factory check a local full check runs: all of it, the tests the changed scripts reach, or none. */
+/**
+ * The factory check a local check runs: the factory test files the changes reach (scripts/factory-inputs.ts), through
+ * scripts/factory-tests.ts, which runs them a few at a time and skips each that passed before with the same inputs; or
+ * none.
+ */
 const factoryCheck = (files: string[]): Check | null => {
   const reached = factoryTests(files);
-  if (reached === "all" || !files.every((f) => FACTORY_NEVER_READS.test(f) || SCRIPT.test(f)))
-    return { name: "factory", command: ["bun", "run", "factory:check"] };
-  return reached.length > 0 ? { name: "factory", command: ["bun", "test", ...reached] } : null;
+  if (reached !== "all" && reached.length === 0) return null;
+  return { name: "factory", command: ["bun", "run", "factory:changed", ...(reached === "all" ? ["--all"] : reached)] };
 };
 
 // The inputs of the checks that look at one corner of the repo: a local full check whose changes miss them skips them.
@@ -158,7 +170,7 @@ export const fullChecksFor = (files: string[] | null, env: Record<string, string
   const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
   if (env.CI === "true") return checks;
   // No change set, or none Git can name (a branch at main's tip): run everything, as `bundleNeeded` does.
-  if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c));
+  if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c.name === "factory" ? allFactory : c));
   const jest = files.every(jestGraphCovers) ? affectedJest : allJest;
   const vitest = files.every(vitestGraphCovers) ? affectedVitest : null;
   const factory = factoryCheck(files);
@@ -192,59 +204,46 @@ export const quickChecks = (files: string[]): Check[] => {
   // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.
   if (lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))
     checks.push({ name: "knip", command: ["bun", "run", "knip"] });
-  const factory = factoryTests(files);
-  if (factory === "all") checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
-  else if (factory.length > 0) checks.push({ name: "factory", command: ["bun", "test", ...factory] });
+  const factory = factoryCheck(files);
+  if (factory) checks.push(factory);
   return checks;
 };
 
-const FACTORY_TESTS = "factory/scripts";
-
-type Source = { file: string; source: string };
-const readSources = (dirs: string[], keep: (name: string) => boolean): Source[] =>
-  dirs.flatMap((dir) =>
-    (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
-      .filter(keep)
-      .map((f) => ({ file: `${dir}/${f}`, source: fs.readFileSync(path.join(dir, f), "utf8") })),
-  );
-
-/** Whether `source` imports the script `name` (any relative path) or runs it by file name. */
-const reaches = (source: string, name: string) => {
-  const escaped = name.replaceAll("-", "\\-");
-  return new RegExp(`from ["'][./]*(?:[\\w-]+/)*${escaped}["']`).test(source) || new RegExp(`[/"'\`]${escaped}\\.ts`).test(source);
+/** The packages whose bun.lock version the branch changed, against the merge base with origin/main. */
+const lockChanges = (): Set<string> => {
+  const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
+  const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
+  const before = spawnSync("git", ["show", `${mergeBase}:bun.lock`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const after = fs.existsSync("bun.lock") ? fs.readFileSync("bun.lock", "utf8") : "";
+  // Unknown: every package changed.
+  return before.status === 0 ? changedPackages(before.stdout, after) : new Set(Object.keys(Object.fromEntries(lockedVersions(after))));
 };
 
 /**
- * The factory tests a check runs: "all" when the workflow file, an agent or factory.json changed (the scripted runtime
- * tests read them all); otherwise each changed test, and every test that imports or runs a changed script, directly or
- * through other scripts (`lib.ts` changed: so did every script that imports it). All 422 took about 110 s before.
+ * The factory tests a change set reaches: "all" when a global input changed (the workflows, an agent, factory.json,
+ * bunfig.toml), otherwise each test one of the changed paths can change (scripts/factory-inputs.ts).
  */
 export const factoryTests = (
   files: string[],
-  tests: () => Source[] = () => readSources([FACTORY_TESTS], (f) => f.endsWith(".test.ts")),
-  scripts: () => Source[] = () => readSources([FACTORY_TESTS, "scripts"], (f) => f.endsWith(".ts") && !f.endsWith(".test.ts")),
+  tests?: () => Source[],
+  scripts?: () => Source[],
+  repoFiles: () => string[] = () => gitLines("ls-files"),
+  packages: () => Set<string> = lockChanges,
 ): string[] | "all" => {
-  if (files.some((f) => /^factory\/(workflows|agents)\//.test(f) || f === "factory/factory.json")) return "all";
-  const changed = files.filter((f) => SCRIPT.test(f));
-  if (changed.length === 0) return [];
-  const all = tests();
-  const picked = new Set(changed.filter((f) => f.endsWith(".test.ts") && all.some((t) => t.file === f)));
-  // Grow the changed scripts by every script that imports or runs one of them, until nothing new joins.
-  const names = new Set(changed.filter((f) => !f.endsWith(".test.ts")).map((f) => path.basename(f, ".ts")));
-  if (names.size === 0) return [...picked].sort();
-  const others = scripts();
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const s of others) {
-      const name = path.basename(s.file, ".ts");
-      if (!names.has(name) && [...names].some((n) => reaches(s.source, n))) {
-        names.add(name);
-        grew = true;
-      }
-    }
-  }
-  for (const t of all) if ([...names].some((n) => reaches(t.source, n))) picked.add(t.file);
-  return [...picked].sort();
+  if (files.some((f) => GLOBAL_INPUTS.some((g) => f === g || f.startsWith(`${g}/`)))) return "all";
+  if (files.length === 0) return [];
+  const analysed =
+    tests || scripts
+      ? analyse(tests?.() ?? factoryTestSources(), scripts?.() ?? scriptSources(), repoFiles())
+      : (repoAnalysis ??= analyse(factoryTestSources(), scriptSources(), repoFiles()));
+  return affectedTests(analysed, files, files.includes("bun.lock") ? packages() : new Set()).sort();
+};
+
+/** This checkout's factory tests, analysed once per process. */
+let repoAnalysis: FactoryTest[] | undefined;
+const analyse = (tests: Source[], scripts: Source[], repoFiles: string[]): FactoryTest[] => {
+  const pkg = fs.existsSync("package.json") ? fs.readFileSync("package.json", "utf8") : "{}";
+  return analyseFactoryTests(tests, scripts, repoIndex(repoFiles), declaredDependencies(pkg));
 };
 
 const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {

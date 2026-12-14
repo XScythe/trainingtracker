@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -18,31 +18,67 @@ export const gitleaksScope = (quick: boolean, env: Record<string, string | undef
   return !env.CI && onMain() ? ["--log-opts=origin/main..HEAD"] : [];
 };
 
-const guardCommands = (quick = false): { name: string; command: string[] }[] => [
+type Guard = { name: string; command: string[]; reads?: RegExp };
+
+const guardCommands = (quick = false): Guard[] => [
   { name: "repo-guards", command: ["bun", "factory/scripts/repo-guards.ts", ...(quick ? ["--staged"] : [])] },
-  { name: "raw-palette", command: ["bun", "scripts/raw-palette.ts"] },
-  { name: "ui-primitives", command: ["bun", "scripts/ui-primitives.ts"] },
-  { name: "glossary-words", command: ["bun", "scripts/glossary-words.ts"] },
+  {
+    name: "raw-palette",
+    command: ["bun", "scripts/raw-palette.ts"],
+    reads: /^(app|src\/components)\/|^src\/theme\/raw-palette-allowlist\.json$|^scripts\/raw-palette\.ts$/,
+  },
+  {
+    name: "ui-primitives",
+    command: ["bun", "scripts/ui-primitives.ts"],
+    reads: /^(app|src\/components)\/|^src\/theme\/ui-primitives-allowlist\.json$|^scripts\/(ui-primitives|source-files)\.ts$/,
+  },
+  {
+    name: "glossary-words",
+    command: ["bun", "scripts/glossary-words.ts"],
+    reads: /^(app|src|tests)\/|^GLOSSARY\.md$|^scripts\/(glossary-words|source-files)\.ts$/,
+  },
   { name: "gitleaks", command: [tool("gitleaks"), "git", "--no-banner", "--redact", ...gitleaksScope(quick)] },
-  { name: "actionlint", command: [tool("actionlint")] },
-  { name: "zizmor", command: [tool("zizmor"), "--offline", "--format", "plain", ".github/workflows"] },
+  { name: "actionlint", command: [tool("actionlint")], reads: /^\.github\/workflows\// },
+  { name: "zizmor", command: [tool("zizmor"), "--offline", "--format", "plain", ".github/workflows"], reads: /^\.github\// },
 ];
+
+/** What any guard's tooling reads: the dependencies (the TypeScript parser) and this file. */
+const ALWAYS = /^(package\.json|bun\.lock|scripts\/guards\.ts)$/;
+
+/**
+ * The guards a run needs. A full run (`bun run guards`, the full check, CI) runs them all. A quick run (the pre-commit
+ * hook) skips each guard that reads none of the staged files: the repo-wide scans cannot change their answer on a
+ * commit that touches nothing they read. Unknown staged files run them all.
+ */
+export const guardsFor = (quick: boolean, staged: string[] | null): Guard[] =>
+  guardCommands(quick).filter(
+    (g) => !quick || staged === null || !g.reads || staged.some((f) => ALWAYS.test(f) || (g.reads as RegExp).test(f)),
+  );
+
+const stagedFiles = (): string[] | null => {
+  const r = spawnSync("git", ["diff", "--cached", "--name-only", "-z"], { encoding: "utf8" });
+  return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : null;
+};
+
+/** Runs a guard; resolves to its failure report, or null when it passed. */
+const runGuard = (g: Guard): Promise<string | null> =>
+  new Promise((resolve) => {
+    const [program = "", ...args] = g.command;
+    let output = "";
+    const child = spawn(program, args);
+    child.stdout.on("data", (d) => (output += d));
+    child.stderr.on("data", (d) => (output += d));
+    child.on("error", (e) => resolve(`✗ ${g.name}: ${e.message}. Run scripts/setup-tools.sh`));
+    child.on("close", (code) => resolve(code === 0 ? null : `✗ ${g.name} failed\n${output}`));
+  });
 
 if (import.meta.main) {
   if (!["gitleaks", "actionlint", "zizmor"].every((n) => fs.existsSync(path.join(binDir, n)))) {
     spawnSync("bash", [path.resolve(__dirname, "setup-tools.sh")], { stdio: "inherit" });
   }
-  let code = 0;
-  for (const g of guardCommands(process.argv.includes("--quick"))) {
-    const [program = "", ...args] = g.command;
-    const r = spawnSync(program, args, { encoding: "utf8" });
-    if (r.error) {
-      console.error(`✗ ${g.name}: ${r.error.message}. Run scripts/setup-tools.sh`);
-      code = 1;
-    } else if (r.status !== 0) {
-      console.error(`✗ ${g.name} failed\n${r.stdout}${r.stderr}`);
-      code = 1;
-    }
-  }
-  process.exit(code);
+  const quick = process.argv.includes("--quick");
+  // Each guard is its own process reading the repo; they run side by side.
+  const failures = (await Promise.all(guardsFor(quick, quick ? stagedFiles() : null).map(runGuard))).filter((f) => f !== null);
+  for (const f of failures) console.error(f);
+  process.exit(failures.length > 0 ? 1 : 0);
 }
