@@ -1,6 +1,6 @@
 appId: app.trainingtracker
 ---
-# The Gym Profile editor, for review: CI uploads the screenshot with the maestro-screenshots artifact.
+# The Gym Profile editor, for review: CI uploads the screenshot with its shard's maestro-screenshots-<shard> artifact.
 - runFlow: subflows/start.yaml
 - scrollUntilVisible:
     element: "Gym Profiles"
