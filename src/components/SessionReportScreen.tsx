@@ -7,7 +7,7 @@ import { sessionReport, type ExerciseComparison, type ExerciseReport, type Verdi
 import { measureFor } from "../domain/set-prescription";
 import { formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
-import { Insights, trainingRecord } from "./Insights";
+import { checkedExercises, Insights } from "./Insights";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { SessionPersonalRecords } from "./SessionPersonalRecords";
 import { formatDuration, formatDate } from "./sessionFormat";
@@ -54,7 +54,9 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
   const report = sessionReport(session, api.getPreviousSession(sessionId), api.getBodyWeightKg(session.startedAt));
   const readInsights = useCallback(() => {
     const targets = api.getActiveTargets();
-    return targets && sessionInsights(trainingRecord(api, targets), api.getSession(sessionId)!, Date.now());
+    if (!targets) return null;
+    const record = { sessions: api.listSessions(), weighIns: api.listWeighIns(), exerciseOf: checkedExercises(api), targets };
+    return sessionInsights(record, api.getSession(sessionId)!, Date.now());
   }, [api, sessionId]);
   const [insights] = useState(readInsights);
 

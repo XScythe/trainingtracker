@@ -1,7 +1,6 @@
 import { Text, View } from "react-native";
 import type { AppDataApi } from "../data/api";
-import type { CheckedExercise, Insight, TrainingRecord } from "../domain/best-practice-checks";
-import type { ActiveTargets } from "../domain/goal-profile-targets";
+import type { CheckedExercise, Insight } from "../domain/best-practice-checks";
 import { TargetSources } from "./TargetSources";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -9,11 +8,6 @@ import { SectionHeader } from "./ui/SectionHeader";
 export function checkedExercises(api: AppDataApi): (exerciseId: string) => CheckedExercise | null {
   const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
   return (id) => exercises.get(id) ?? null;
-}
-
-/** What the checks of performed training read, against the user's Goal Profile. */
-export function trainingRecord(api: AppDataApi, targets: ActiveTargets): TrainingRecord {
-  return { sessions: api.listSessions(), weighIns: api.listWeighIns(), exerciseOf: checkedExercises(api), targets };
 }
 
 function InsightText({ children, testID }: { children: string; testID: string }) {

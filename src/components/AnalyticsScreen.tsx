@@ -7,7 +7,7 @@ import { formatWeight, kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
-import { Insights, trainingRecord } from "./Insights";
+import { Insights } from "./Insights";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
@@ -64,13 +64,15 @@ export function AnalyticsScreen() {
   const read = useCallback(() => {
     // Excluded Exercises too: excluding one does not undo the sets it was performed with.
     const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
+    const exerciseOf = (id: string) => exercises.get(id) ?? null;
+    const sessions = api.listSessions();
     const targets = api.getActiveTargets();
     return {
       muscles: api.getExerciseFilterOptions().muscles,
       targets,
-      insights: targets && weekInsights(trainingRecord(api, targets), Date.now()),
+      insights: targets && weekInsights({ sessions, weighIns: api.listWeighIns(), exerciseOf, targets }, Date.now()),
       // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
-      ...weeklyAnalytics(api.listSessions(), (id) => exercises.get(id) ?? null, Date.now(), null),
+      ...weeklyAnalytics(sessions, exerciseOf, Date.now(), null),
     };
   }, [api]);
   const [data, setData] = useState(read);
