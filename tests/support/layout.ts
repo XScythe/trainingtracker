@@ -4,7 +4,8 @@ import tokens from "../../src/theme/tokens.json";
 
 // Jest runs no layout engine, and cannot measure text. So the bounds of a footer control are worked out only where text
 // measurement cannot change them: every text in or below the control is one line whose size is read from its props, and a
-// row shares its width equally among children that never wrap. Anything else there throws, rather than being guessed.
+// row shares its width equally among children that never wrap and that no class or style of their own resizes. Anything
+// else there throws, rather than being guessed.
 // Heights come from minimum heights, line heights at the system's text size, and the gaps and paddings of the classes
 // (4 dp to a step). What is above a control cannot move it in a footer pinned to the bottom, and is not read.
 
@@ -31,12 +32,20 @@ const minHeightOf = (node: Node) => Number(StyleSheet.flatten(node.props.style a
 const childrenOf = (node: Node) => (node.children ?? []).filter((child): child is Node => typeof child !== "string");
 const isRow = (node: Node) => classesOf(node).includes("flex-row");
 
-/** The children of a row, which must be shares of its width that cannot wrap or run off the screen. */
+/** Classes and style keys that would give one share more or less of the row than the others. */
+const RESIZING_CLASS = /^-?(?:flex-(?!(?:1|row|col|wrap|nowrap)$)|grow-|basis-|(?:min-|max-)?w-|size-|m-|mx-|ml-|mr-|ms-|me-)/;
+const RESIZING_STYLE = /^(?:flex|flexGrow|flexBasis|width|minWidth|maxWidth|margin|marginHorizontal|margin(?:Left|Right|Start|End))$/;
+const resizes = (node: Node) =>
+  classesOf(node).some((name) => RESIZING_CLASS.test(name)) ||
+  Object.keys(StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}).some((key) => RESIZING_STYLE.test(key));
+
+/** The children of a row, which must be equal shares of its width that cannot wrap or run off the screen. */
 const shares = (row: Node) => {
   const children = childrenOf(row);
   if (children.length < 2) return children;
   if (classesOf(row).includes("flex-wrap")) throw new Error("a row in the footer can wrap onto a second line");
   if (!children.every((child) => classesOf(child).includes("flex-1"))) throw new Error("a row in the footer does not share its width");
+  if (children.some(resizes)) throw new Error("a row in the footer has uneven shares");
   return children;
 };
 

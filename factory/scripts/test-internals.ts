@@ -6,7 +6,7 @@
  * The check reads each test file with the TypeScript parser, so it decides from the program's own syntax tree and not from text:
  * a comment, a test title or a fixture string that merely contains a pattern is never flagged. The first version of this guard
  * matched how each assertion was spelled, and the next PR spelled it differently (`w.has("review-2")` in #97), so the rules
- * follow a value back to where it came from, through the file's own locals and helpers. Three rules:
+ * follow a value back to where it came from, through the file's own locals and helpers. Four rules:
  *
  * - raw table or schema read: `.from(…)` on a `.select(…)` / `.selectDistinct(…)` query, chained or held in a local; `$count`;
  *   `findMany` / `findFirst` on a `<x>.query.<table>`; the identifier `sqlite_master` or `sqlite_schema`; and SQL handed to the
@@ -17,6 +17,12 @@
  *   `REPLACE`, `CREATE`, `DROP`, `ALTER`, `BEGIN`, `COMMIT` and `ROLLBACK`; `INSERT … SELECT … FROM`, `INSERT … RETURNING` and
  *   `db.run(…)` are seeding, so they pass. A read through `db.get("SELECT …")` with a plain string is outside the rule.
  * - host-node `.props.children`: `x.props.children`, `x.props?.children`, `x.props["children"]` and `const { children } = x.props`.
+ * - rendered tree walked by hand (#118, #131): `.parent` or `.children` (dot, optional or bracket) read on a rendered node, and a
+ *   native host type name (`"RCTScrollView"`, `"RCTSwitch"`) used as one: compared (`===`, `!==`, `case`, `includes`, `has`,
+ *   `indexOf`, `startsWith`, `endsWith`) with a rendered node's `.type`, expected of it by a matcher, or passed to a by-type query
+ *   (`UNSAFE_getByType`, `findAllByType`, …). A rendered node is what a Testing Library query returns, `toJSON()`, `container` or
+ *   `root` of `screen` or of a `render`, `renderAsync` or `renderRouter` result, a parameter typed as a test renderer instance, and what follows from one in the
+ *   same file: locals and later assignments, array methods and their callbacks, helpers called with it or returning it.
  * - workflow step trail: `expect(<expression>)` where the expression reads a name `steps`, or, in a test that stands in for T3,
  *   reads what its fake recorded: any list a step's `name` is pushed into, and the locals, methods, getters and functions that
  *   hand back its entries, their names, count or order. What an entry carried (`.brief`, `.title`, `.data`) is not the trail.
@@ -27,8 +33,9 @@
  * `factory/repo-guards.json`, with a reason.
  *
  * Outside the rules, on purpose: SQL or a query built by a helper function, SQL in a `let` assigned later, a record kept in another
- * module or fed a name the fake does not call `name`, `.props.children` reached through a renamed variable, and every other kind
- * of internal assertion (private functions, mock call order, hidden state), which review still judges.
+ * module or fed a name the fake does not call `name`, `parent` or `children` destructured out of a node, a node that reaches the
+ * read any other way (imported from another file, kept in a class field, a `ref` or a `Map`), a host type name matched by a
+ * pattern or built from parts, and every other kind of internal assertion (private functions, mock call order, hidden state), which review still judges.
  */
 import ts from "typescript";
 
@@ -60,31 +67,47 @@ const PREPARERS = new Set(["prepare", "prepareSync", "prepareAsync", "query", "e
 const RELATIONAL_READS = new Set(["findMany", "findFirst"]);
 const READ_SQL = /^(?:SELECT\b|WITH\s+(?:RECURSIVE\s+)?[\w"]+\s*(?:\([^)]*\)\s*)?AS\s*\(|PRAGMA\s+[\w.]+\s*(?:\(|;?\s*$))/i;
 
-/** What a name was declared as, found by walking out through the enclosing scopes. A parameter has none of these. */
-type Binding = { value?: ts.Expression; key?: string; elementOf?: ts.Expression; fn?: ts.FunctionDeclaration };
+/** What a name was declared as, found by walking out through the enclosing scopes. A parameter has no value of its own. */
+type Binding = {
+  decl: ts.Node;
+  value?: ts.Expression;
+  key?: string;
+  elementOf?: ts.Expression;
+  fn?: ts.FunctionDeclaration;
+  param?: ts.ParameterDeclaration;
+};
 
 const bound = (name: ts.BindingName, text: string): boolean =>
   ts.isIdentifier(name) ? name.text === text : name.elements.some((e) => ts.isBindingElement(e) && bound(e.name, text));
 
+const nameOf = (name: ts.PropertyName | ts.BindingName | undefined): string =>
+  name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) ? name.text : "";
+
+/** The key that `text` takes out of an object pattern, or `undefined` for any other name. */
+const keyIn = (pattern: ts.BindingName, text: string): string | undefined => {
+  if (!ts.isObjectBindingPattern(pattern)) return undefined;
+  const element = pattern.elements.find((e) => bound(e.name, text))!;
+  return nameOf(element.propertyName ?? element.name);
+};
+
 const declared = (d: ts.VariableDeclaration, text: string): Binding => {
-  if (ts.isIdentifier(d.name)) return { value: d.initializer };
-  if (ts.isArrayBindingPattern(d.name)) return { elementOf: d.initializer };
-  const element = d.name.elements.find((e) => bound(e.name, text))!;
-  const key = element.propertyName ?? element.name;
-  return { value: d.initializer, key: ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? key.text : "" };
+  if (ts.isIdentifier(d.name)) return { decl: d, value: d.initializer };
+  if (ts.isArrayBindingPattern(d.name)) return { decl: d, elementOf: d.initializer };
+  return { decl: d, value: d.initializer, key: keyIn(d.name, text) };
 };
 
 const bindingOf = (use: ts.Identifier): Binding | undefined => {
   const { text } = use;
   for (let scope: ts.Node | undefined = use.parent; scope; scope = scope.parent) {
-    if (ts.isFunctionLike(scope) && scope.parameters.some((p) => bound(p.name, text))) return {};
+    const param = ts.isFunctionLike(scope) ? scope.parameters.find((p) => bound(p.name, text)) : undefined;
+    if (param) return { decl: param, param, key: keyIn(param.name, text) };
     if ((ts.isForOfStatement(scope) || ts.isForStatement(scope)) && scope.initializer && ts.isVariableDeclarationList(scope.initializer)) {
       const d = scope.initializer.declarations.find((v) => bound(v.name, text));
-      if (d) return ts.isForOfStatement(scope) ? { elementOf: scope.expression } : declared(d, text);
+      if (d) return ts.isForOfStatement(scope) ? { decl: d, elementOf: scope.expression } : declared(d, text);
     }
     if (ts.isBlock(scope) || ts.isSourceFile(scope) || ts.isCaseOrDefaultClause(scope)) {
       for (const statement of scope.statements) {
-        if (ts.isFunctionDeclaration(statement) && statement.name?.text === text) return { fn: statement };
+        if (ts.isFunctionDeclaration(statement) && statement.name?.text === text) return { decl: statement, fn: statement };
         if (!ts.isVariableStatement(statement)) continue;
         const d = statement.declarationList.declarations.find((v) => bound(v.name, text));
         if (d) return declared(d, text);
@@ -169,10 +192,11 @@ const rawTableRead = (sf: ts.SourceFile): ts.Node[] => {
   return hits;
 };
 
+const isProps = (e: ts.Expression) =>
+  (ts.isPropertyAccessExpression(e) && e.name.text === "props") ||
+  (ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) && e.argumentExpression.text === "props");
+
 const hostChildren = (sf: ts.SourceFile): ts.Node[] => {
-  const isProps = (e: ts.Expression) =>
-    (ts.isPropertyAccessExpression(e) && e.name.text === "props") ||
-    (ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) && e.argumentExpression.text === "props");
   const hits: ts.Node[] = [];
   const visit = (n: ts.Node) => {
     if (ts.isPropertyAccessExpression(n) && n.name.text === "children" && isProps(n.expression)) hits.push(n.name);
@@ -367,6 +391,285 @@ const trailReader = (sf: ts.SourceFile): ((e: ts.Expression) => boolean) => {
   return (e) => reads(e);
 };
 
+/** The queries of Testing Library and of the test renderer: what they return is a rendered node. */
+const QUERIES =
+  /^(?:(?:get|query|find)(?:All)?By(?:Role|LabelText|PlaceholderText|DisplayValue|Text|HintText|TestId)|UNSAFE_(?:get|query)(?:All)?By(?:Type|Props)|find(?:All)?By(?:Type|Props))$/;
+const RENDERS = new Set(["render", "renderAsync", "renderRouter"]);
+const TYPE_QUERIES = /^(?:UNSAFE_(?:get|query)(?:All)?By|find(?:All)?By)Type$/;
+const NODE_TYPES = "(?:ReactTestInstance|TestInstance|ReactTestRendererJSON|ReactTestRendererTree|JsonElement|HostElement)";
+const NODE_ANNOTATION = new RegExp(`^${NODE_TYPES}(?:\\[\\])?(?:\\s*\\|\\s*(?:null|undefined))*$`);
+/** A native host type name: which host component draws something is the renderer's business, not the screen's. */
+const HOST_TYPE = /^RCT[A-Z]\w*$/;
+/** Array and renderer methods that hand their callback each element of what they are called on. */
+const ITERATES = new Set(
+  "map flatMap filter forEach find findLast findIndex findLastIndex some every reduce sort toSorted queryAll findAll".split(" "),
+);
+/** Methods whose result is, or holds, elements of what they are called on. */
+const HANDS_BACK = new Set(
+  "filter find findLast slice at concat sort toSorted reverse toReversed flat pop shift queryAll findAll".split(" "),
+);
+const MEMBERSHIP = new Set(["includes", "has", "indexOf", "lastIndexOf", "startsWith", "endsWith"]);
+const EQUALITY = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+]);
+const EITHER = new Set([
+  ts.SyntaxKind.QuestionQuestionToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.CommaToken,
+]);
+const ASSIGNS = new Set([ts.SyntaxKind.EqualsToken, ts.SyntaxKind.QuestionQuestionEqualsToken, ts.SyntaxKind.BarBarEqualsToken]);
+
+/** The name a call is made under: a method's, or a function's, or the key it was destructured from. */
+const calleeName = (call: ts.CallExpression): string =>
+  ts.isPropertyAccessExpression(call.expression)
+    ? call.expression.name.text
+    : ts.isIdentifier(call.expression)
+      ? (bindingOf(call.expression)?.key ?? call.expression.text)
+      : "";
+
+/** The key of a property read, written with a dot or a literal in brackets. */
+const keyOf = (e: ts.Node): ts.MemberName | ts.StringLiteralLike | undefined =>
+  ts.isPropertyAccessExpression(e)
+    ? e.name
+    : ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression)
+      ? e.argumentExpression
+      : undefined;
+
+/** A kind of value: where it is made, and which property of which other value is one. */
+type Kind = {
+  made: (e: ts.Expression) => boolean;
+  member?: (of: ts.Expression, name: string, from: (e: ts.Expression) => ts.Expression | undefined) => ts.Expression | undefined;
+  param?: (p: ts.ParameterDeclaration) => boolean;
+};
+
+/**
+ * Follows a file's values back to where they were made: through locals, later assignments and `push`, destructuring, object and
+ * array literals, array methods and their callbacks, and the file's own functions, both what they return and what they are
+ * called with. The returned search gives the expression of that kind which `e` is or holds.
+ */
+const follower = (sf: ts.SourceFile): ((kind: Kind) => (e: ts.Expression) => ts.Expression | undefined) => {
+  const written = new Map<ts.Node, ts.Expression[]>();
+  const calls = new Map<ts.Node, ts.CallExpression[]>();
+  const passedByName = new Map<ts.Node, ts.CallExpression[]>();
+  const add = <T>(map: Map<ts.Node, T[]>, key: ts.Node | undefined, value: T) => {
+    if (key) map.set(key, [...(map.get(key) ?? []), value]);
+  };
+  const fnOf = (name: ts.Identifier): Fn | undefined => {
+    const binding = bindingOf(name);
+    return binding?.fn ?? (binding?.value && isFn(binding.value) ? binding.value : undefined);
+  };
+  every(sf, (n) => {
+    if (ts.isBinaryExpression(n) && ASSIGNS.has(n.operatorToken.kind) && ts.isIdentifier(n.left)) {
+      add(written, bindingOf(n.left)?.decl, n.right);
+    }
+    if (!ts.isCallExpression(n)) return;
+    if (ts.isIdentifier(n.expression)) add(calls, fnOf(n.expression), n);
+    if (!ts.isPropertyAccessExpression(n.expression)) return;
+    const { name, expression: receiver } = n.expression;
+    for (const arg of n.arguments) {
+      if (name.text === "push" && ts.isIdentifier(receiver)) add(written, bindingOf(receiver)?.decl, arg);
+      if (ts.isIdentifier(arg)) add(passedByName, fnOf(arg), n);
+    }
+  });
+
+  /** What a parameter is given: the elements a method hands its callback, and the arguments of the function's calls. */
+  const given = (param: ts.ParameterDeclaration): ts.Expression[] => {
+    const fn = param.parent as Fn;
+    const at = fn.parameters.indexOf(param);
+    const elements = (call: ts.CallExpression): ts.Expression[] => {
+      if (!ts.isPropertyAccessExpression(call.expression)) return [];
+      const { name, expression: receiver } = call.expression;
+      const takes = name.text === "reduce" ? [1] : name.text === "sort" || name.text === "toSorted" ? [0, 1] : [0];
+      return ITERATES.has(name.text) && takes.includes(at) ? [receiver] : [];
+    };
+    const { parent } = fn;
+    return [
+      ...(ts.isCallExpression(parent) && parent.arguments.includes(fn as ts.Expression) ? elements(parent) : []),
+      ...(passedByName.get(fn) ?? []).flatMap(elements),
+      ...(calls.get(fn) ?? []).flatMap((call) => call.arguments[at] ?? []),
+    ];
+  };
+
+  return (kind) => (start) => {
+    const seen = new Set<ts.Node>();
+    const first = <T>(items: readonly T[], search: (item: T) => ts.Expression | undefined): ts.Expression | undefined => {
+      for (const item of items) {
+        const found = search(item);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    const returned = (fn: Fn): ts.Expression | undefined => {
+      const { body } = fn;
+      if (!body) return undefined;
+      if (!ts.isBlock(body)) return from(body);
+      const search = (n: ts.Node): ts.Expression | undefined =>
+        ts.isReturnStatement(n) ? n.expression && from(n.expression) : ts.isFunctionLike(n) ? undefined : ts.forEachChild(n, search);
+      return search(body);
+    };
+    const literalOf = (e: ts.Expression): ts.ObjectLiteralExpression | undefined => {
+      const value = valueOf(e);
+      return ts.isObjectLiteralExpression(value) ? value : undefined;
+    };
+    const member = (of: ts.Expression, name: string): ts.Expression | undefined => {
+      const property = literalOf(of)?.properties.find((p) => nameOf(p.name) === name);
+      if (property && ts.isPropertyAssignment(property)) return from(property.initializer);
+      if (property && ts.isShorthandPropertyAssignment(property)) return from(property.name);
+      return kind.member?.(of, name, from);
+    };
+    const named = (name: ts.Identifier): ts.Expression | undefined => {
+      const binding = bindingOf(name);
+      if (!binding) return undefined;
+      const { param, key } = binding;
+      if (param && kind.param?.(param)) return name;
+      const source = binding.elementOf ?? binding.value;
+      const sources = [...(written.get(binding.decl) ?? []), ...(param ? given(param) : source ? [source] : [])];
+      return first(sources, key === undefined ? from : (s) => member(s, key));
+    };
+    const call = (e: ts.CallExpression): ts.Expression | undefined => {
+      if (ts.isIdentifier(e.expression)) {
+        if (WRAPS.has(e.expression.text)) return first(e.arguments, from);
+        const fn = fnOf(e.expression);
+        return fn && returned(fn);
+      }
+      if (!ts.isPropertyAccessExpression(e.expression)) return undefined;
+      const { name, expression: receiver } = e.expression;
+      if (ts.isIdentifier(receiver) && receiver.text === "Array" && name.text === "from") return first(e.arguments, from);
+      if (ts.isIdentifier(receiver) && receiver.text === "Object" && name.text === "values") {
+        const object = e.arguments[0] && literalOf(e.arguments[0]);
+        return object && first(object.properties, (p) => (ts.isPropertyAssignment(p) ? from(p.initializer) : undefined));
+      }
+      if (MAPS.has(name.text)) {
+        const callback = e.arguments[0];
+        const fn = callback && (isFn(callback) ? callback : ts.isIdentifier(callback) ? fnOf(callback) : undefined);
+        return fn && returned(fn);
+      }
+      return HANDS_BACK.has(name.text) ? from(receiver) : undefined;
+    };
+    const from = (expression: ts.Expression): ts.Expression | undefined => {
+      const e = unwrap(expression);
+      if (seen.has(e)) return undefined;
+      seen.add(e);
+      if (kind.made(e)) return e;
+      if (ts.isIdentifier(e)) return named(e);
+      const key = keyOf(e);
+      if (key) return member((e as ts.PropertyAccessExpression).expression, key.text);
+      if (ts.isElementAccessExpression(e)) return from(e.expression);
+      if (ts.isCallExpression(e)) return call(e);
+      if (ts.isNewExpression(e)) {
+        return ts.isIdentifier(e.expression) && WRAPS.has(e.expression.text) ? first(e.arguments ?? [], from) : undefined;
+      }
+      if (ts.isBinaryExpression(e)) return EITHER.has(e.operatorToken.kind) ? first([e.left, e.right], from) : undefined;
+      if (ts.isConditionalExpression(e)) return first([e.whenTrue, e.whenFalse], from);
+      if (ts.isTemplateExpression(e))
+        return first(
+          e.templateSpans.map((span) => span.expression),
+          from,
+        );
+      if (ts.isArrayLiteralExpression(e)) return first(e.elements, from);
+      if (ts.isSpreadElement(e)) return from(e.expression);
+      return undefined;
+    };
+    return from(start);
+  };
+};
+
+/** The names the file imports Testing Library's `screen` under, besides `screen` itself. */
+const screenNames = (sf: ts.SourceFile): Set<string> => {
+  const names = new Set(["screen"]);
+  every(sf, (n) => {
+    if (ts.isImportSpecifier(n) && (n.propertyName ?? n.name).text === "screen") names.add(n.name.text);
+  });
+  return names;
+};
+
+/** The rendered tree walked by hand, or a host component asked for by name. `.props.children` is `hostChildren`'s. */
+const hostTree = (sf: ts.SourceFile): ts.Node[] => {
+  const follow = follower(sf);
+  const screens = screenNames(sf);
+  const view = follow({
+    made: (e) => (ts.isIdentifier(e) ? screens.has(e.text) && !bindingOf(e) : ts.isCallExpression(e) && RENDERS.has(calleeName(e))),
+  });
+  const node = follow({
+    made: (e) =>
+      ts.isCallExpression(e) &&
+      (QUERIES.test(calleeName(e)) ||
+        (ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "toJSON" && !!view(e.expression.expression))),
+    member: (of, name, from) =>
+      name === "parent" || name === "children"
+        ? from(of)
+        : (name === "container" || name === "root" || name === "UNSAFE_root") && view(of)
+          ? of
+          : undefined,
+    param: (p) => !!p.type && NODE_ANNOTATION.test(p.type.getText(sf)),
+  });
+  const type = follow({
+    made: (e) => keyOf(e)?.text === "type" && !!node((e as ts.PropertyAccessExpression).expression),
+    member: (of, name) => (name === "type" && node(of) ? of : undefined),
+  });
+  const hostName = follow({ made: (e) => ts.isStringLiteralLike(e) && HOST_TYPE.test(e.text) });
+
+  const hits: ts.Node[] = [];
+  const flag = (name: ts.Expression) => {
+    const found = hostName(name);
+    if (found) hits.push(found);
+  };
+  const compare = (a: ts.Expression, b: ts.Expression) => {
+    if (type(a)) flag(b);
+    if (type(b)) flag(a);
+  };
+  /** `expect(subject)`, under any `.not`, `.resolves` or `.rejects`, of a matcher call. */
+  const subjectOf = (e: ts.Expression): ts.Expression | undefined => {
+    if (ts.isPropertyAccessExpression(e)) return subjectOf(e.expression);
+    return ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "expect" ? e.arguments[0] : undefined;
+  };
+  const carriesType = (e: ts.Expression): boolean => {
+    const value = unwrap(e);
+    if (!ts.isObjectLiteralExpression(value)) return !!type(value);
+    return value.properties.some((p) =>
+      ts.isPropertyAssignment(p) ? carriesType(p.initializer) : ts.isShorthandPropertyAssignment(p) && !!type(p.name),
+    );
+  };
+  const matcher = (call: ts.CallExpression, subject: ts.Expression) => {
+    if (carriesType(subject)) {
+      for (const arg of call.arguments) {
+        every(arg, (n) => {
+          if (ts.isStringLiteralLike(n) || ts.isIdentifier(n)) flag(n);
+        });
+      }
+    }
+    if (call.arguments.some(carriesType)) flag(subject);
+    if (!node(subject)) return;
+    const [key, expected] = call.arguments;
+    if (calleeName(call) === "toHaveProperty" && key && expected && literalText(key) === "type") flag(expected);
+    for (const arg of call.arguments) {
+      every(arg, (n) => {
+        if (ts.isPropertyAssignment(n) && nameOf(n.name) === "type") flag(n.initializer);
+        if (ts.isShorthandPropertyAssignment(n) && n.name.text === "type") flag(n.name);
+      });
+    }
+  };
+
+  every(sf, (n) => {
+    const key = keyOf(n);
+    if (key && (key.text === "parent" || key.text === "children") && node((n as ts.PropertyAccessExpression).expression)) hits.push(key);
+    if (ts.isBinaryExpression(n) && EQUALITY.has(n.operatorToken.kind)) compare(n.left, n.right);
+    if (ts.isCaseClause(n)) compare(n.parent.parent.expression, n.expression);
+    if (!ts.isCallExpression(n)) return;
+    if (TYPE_QUERIES.test(calleeName(n))) for (const arg of n.arguments) flag(arg);
+    if (!ts.isPropertyAccessExpression(n.expression)) return;
+    const { name, expression: receiver } = n.expression;
+    if (MEMBERSHIP.has(name.text)) for (const arg of n.arguments) compare(receiver, arg);
+    const subject = subjectOf(receiver);
+    if (subject) matcher(n, subject);
+  });
+  return hits;
+};
+
 const stepTrail = (sf: ts.SourceFile): ts.Node[] => {
   const onTrail = trailReader(sf);
   const hits: ts.Node[] = [];
@@ -390,6 +693,12 @@ const RULES: Rule[] = [
     appliesTo: (s) => (s.area === "src" || s.area === "tests") && s.tsx,
     find: hostChildren,
     instead: "assert rendered text with `toHaveTextContent` or a text query, so wrapping the same text in another `Text` still passes",
+  },
+  {
+    name: "rendered tree walked by hand",
+    appliesTo: (s) => (s.area === "src" || s.area === "tests") && s.tsx,
+    find: hostTree,
+    instead: "assert what the user finds (a role, label, text or testID), so another tree that renders the same screen still passes",
   },
   {
     name: "workflow step trail",
