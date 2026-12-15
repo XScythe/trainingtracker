@@ -1,16 +1,20 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
 import { Chip } from "../src/components/ui/Chip";
 import { EmptyState } from "../src/components/ui/EmptyState";
+import { ItemMenu } from "../src/components/ui/ItemMenu";
 import { ListRow } from "../src/components/ui/ListRow";
+import { ReorderList } from "../src/components/ui/ReorderList";
+import { Snackbar } from "../src/components/ui/Snackbar";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { Screen } from "../src/components/ui/Screen";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
+import { renderedText } from "./support/rendered-text";
 import { typeWithKeyboardOpen } from "./support/keyboard";
 
 jest.mock("react-native/Libraries/Components/ScrollView/ScrollView", () =>
@@ -341,5 +345,153 @@ describe("ListRow named by more than it shows", () => {
   it("takes the name it is given", async () => {
     await render(<ListRow testID="row" title="Fly" accessibilityLabel="Swap to Fly" onPress={() => {}} />);
     expect(screen.getByRole("button", { name: "Swap to Fly" })).toHaveTextContent(/Fly/);
+  });
+});
+
+describe("ListRow tone and chevron", () => {
+  it("draws a danger row's title in danger", async () => {
+    await render(
+      <>
+        <ListRow title="Delete" tone="danger" chevron={false} onPress={() => {}} />
+        <ListRow title="Rename" onPress={() => {}} />
+      </>,
+    );
+    const colorOf = (shown: string) => renderedText().find((text) => text.shown === shown)?.color;
+    expect(colorOf("Delete")).toBe("danger");
+    expect(colorOf("Rename")).toBe("text");
+  });
+});
+
+describe("ItemMenu", () => {
+  it("opens its entries as a sheet named for the item, runs one and closes", async () => {
+    const rename = jest.fn();
+    const remove = jest.fn();
+    await render(
+      <ItemMenu
+        name="Upper A"
+        items={[
+          { label: "Rename", onPress: rename },
+          { label: "Delete", danger: true, onPress: remove },
+        ]}
+      />,
+    );
+    expect(screen.queryByTestId("bottom-sheet")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "More options Upper A" }));
+    expect(screen.getByTestId("bottom-sheet")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Rename Upper A" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete Upper A" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Delete Upper A" }));
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(rename).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("bottom-sheet")).toBeNull();
+  });
+
+  it("closes without running anything on Android back or a tap above the sheet", async () => {
+    const run = jest.fn();
+    await render(<ItemMenu name="Upper A" items={[{ label: "Rename", onPress: run }]} />);
+    await fireEvent.press(screen.getByRole("button", { name: "More options Upper A" }));
+    await fireEvent(screen.getByTestId("bottom-sheet"), "requestClose");
+    expect(screen.queryByTestId("bottom-sheet")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "More options Upper A" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("bottom-sheet")).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("Snackbar", () => {
+  it("says what happened and runs its action", async () => {
+    const undo = jest.fn();
+    await render(<Snackbar message="Deleted Upper A" actionLabel="Undo" onAction={undo} />);
+    expect(screen.getByText("Deleted Upper A")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ReorderList", () => {
+  const rows = (onReorder: (keys: string[]) => void) => (
+    <ReorderList
+      onReorder={onReorder}
+      items={["A", "B", "C"].map((key) => ({
+        key,
+        label: key,
+        render: (handle) => (
+          <View>
+            {handle}
+            <Text>{`Row ${key}`}</Text>
+          </View>
+        ),
+      }))}
+    />
+  );
+  const layOut = async (height = 50) => {
+    for (const row of screen.getAllByTestId("reorder-row")) {
+      await fireEvent(row, "layout", { nativeEvent: { layout: { height, x: 0, y: 0, width: 300 } } });
+    }
+  };
+  const dragBy = async (key: string, dy: number) => {
+    const handle = screen.getByRole("adjustable", { name: `Reorder ${key}` });
+    await fireEvent(handle, "responderGrant", { nativeEvent: { pageY: 200 } });
+    await fireEvent(handle, "responderMove", { nativeEvent: { pageY: 200 + dy } });
+    await fireEvent(handle, "responderRelease", { nativeEvent: { pageY: 200 + dy } });
+  };
+
+  it("reports the new order of the keys when a handle is dragged past a row, and by more than one", async () => {
+    const onReorder = jest.fn();
+    await render(rows(onReorder));
+    await layOut();
+    await dragBy("A", 60);
+    expect(onReorder).toHaveBeenLastCalledWith(["B", "A", "C"]);
+    await dragBy("A", 110);
+    expect(onReorder).toHaveBeenLastCalledWith(["B", "C", "A"]);
+    await dragBy("C", -110);
+    expect(onReorder).toHaveBeenLastCalledWith(["C", "A", "B"]);
+  });
+
+  it("changes nothing for a drag that stays within the row's own place or is cancelled", async () => {
+    const onReorder = jest.fn();
+    await render(rows(onReorder));
+    await layOut();
+    await dragBy("B", 20);
+    await dragBy("B", -20);
+    const handle = screen.getByRole("adjustable", { name: "Reorder B" });
+    await fireEvent(handle, "responderGrant", { nativeEvent: { pageY: 200 } });
+    await fireEvent(handle, "responderMove", { nativeEvent: { pageY: 400 } });
+    await fireEvent(handle, "responderTerminate", { nativeEvent: { pageY: 400 } });
+    expect(onReorder).not.toHaveBeenCalled();
+  });
+
+  it("places a drag by the heights its rows reported, not by an equal share", async () => {
+    const onReorder = jest.fn();
+    await render(rows(onReorder));
+    const [first, second, third] = screen.getAllByTestId("reorder-row");
+    for (const [row, height] of [
+      [first, 40],
+      [second, 120],
+      [third, 40],
+    ] as const) {
+      await fireEvent(row, "layout", { nativeEvent: { layout: { height, x: 0, y: 0, width: 300 } } });
+    }
+    // A's middle is at 20; 100 further is 120, inside B (40 to 160), not yet C.
+    await dragBy("A", 100);
+    expect(onReorder).toHaveBeenLastCalledWith(["B", "A", "C"]);
+    await dragBy("A", 150);
+    expect(onReorder).toHaveBeenLastCalledWith(["B", "C", "A"]);
+  });
+
+  it("is moved by a screen reader's increment and decrement, which stop at the ends", async () => {
+    const onReorder = jest.fn();
+    await render(rows(onReorder));
+    const action = (key: string, actionName: string) =>
+      fireEvent(screen.getByRole("adjustable", { name: `Reorder ${key}` }), "accessibilityAction", { nativeEvent: { actionName } });
+    await action("A", "decrement");
+    await action("C", "increment");
+    expect(onReorder).not.toHaveBeenCalled();
+    await action("B", "increment");
+    expect(onReorder).toHaveBeenLastCalledWith(["A", "C", "B"]);
+    await action("B", "decrement");
+    expect(onReorder).toHaveBeenLastCalledWith(["B", "A", "C"]);
+    expect(screen.getByRole("adjustable", { name: "Reorder B" })).toHaveProp("accessibilityValue", { text: "2 of 3" });
   });
 });

@@ -17,7 +17,11 @@ export function BottomSheet({ title, onClose, children }: { title: string; onClo
       <View className="flex-1 justify-end">
         {/* Behind the sheet: a tap anywhere else closes it. */}
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} className="absolute inset-0" />
-        <SafeAreaView edges={["right", "bottom", "left"]} style={{ backgroundColor: colors.surface, marginBottom: keyboardHeight }}>
+        <SafeAreaView
+          testID="bottom-sheet-body"
+          edges={["right", "bottom", "left"]}
+          style={{ backgroundColor: colors.surface, marginBottom: keyboardHeight }}
+        >
           <View className="gap-2 border-t border-border p-4">
             <SectionHeader title={title} />
             <ScrollView

@@ -118,16 +118,6 @@ const FOOTERS: Case[] = [
     action: "Create Program",
   },
   {
-    name: "Program editor",
-    open: () => {
-      const { api, program } = planned();
-      mockRoute.id = program.id;
-      return show(api, <EditProgramRoute />);
-    },
-    field: "Program name",
-    action: "Save Program",
-  },
-  {
     name: "new Custom Exercise",
     open: () => show(newApi(), <NewCustomExerciseRoute />),
     field: "Name",
@@ -162,17 +152,6 @@ const FOOTERS: Case[] = [
     },
     field: "Name",
     action: "Save and continue",
-  },
-  {
-    name: "Workout Template editor, a Set Prescription open",
-    open: async () => {
-      const { api, template } = planned();
-      mockRoute.id = template.id;
-      await show(api, <EditWorkoutTemplateRoute />);
-      await press("Edit Barbell Squat");
-    },
-    field: "Sets",
-    action: "Add Exercise",
   },
   {
     name: "new Weigh-in",
@@ -226,6 +205,52 @@ describe.each(FOOTERS)("$name with the keyboard over it", ({ open, field, action
     await keyboard("keyboardDidShow", 235);
     await open();
     expect(root()).toHaveStyle(room(235));
+  });
+});
+
+// What the Program Builder asks for is typed into a sheet: the sheet stands above the open keyboard, its action with it.
+describe.each([
+  {
+    name: "Program editor, a name sheet",
+    open: async () => {
+      const { api, program } = planned();
+      mockRoute.id = program.id;
+      await show(api, <EditProgramRoute />);
+      await press("Add Workout Template");
+    },
+    field: "Workout Template name",
+    action: "Add",
+  },
+  {
+    name: "Workout Template editor, a Set Prescription sheet",
+    open: async () => {
+      const { api, template } = planned();
+      mockRoute.id = template.id;
+      await show(api, <EditWorkoutTemplateRoute />);
+      await press("Barbell Squat");
+    },
+    field: "Sets",
+    action: "Save Set Prescription",
+  },
+])("$name with the keyboard over it", ({ open, field, action }) => {
+  it("stands above the keyboard while it is open, and keeps its action in reach", async () => {
+    await open();
+    const sheet = () => screen.getByTestId("bottom-sheet-body");
+    expect(sheet()).toHaveStyle({ marginBottom: 0 });
+    await type(field, "1");
+    await keyboard("keyboardDidShow", 235);
+    expect(sheet()).toHaveStyle({ marginBottom: 235 });
+    expect(within(sheet()).getByRole("button", { name: action })).toBeTruthy();
+    await keyboard("keyboardDidShow", 300);
+    expect(sheet()).toHaveStyle({ marginBottom: 300 });
+    await keyboard("keyboardDidHide");
+    expect(sheet()).toHaveStyle({ marginBottom: 0 });
+  });
+
+  it("stands above a keyboard that was already up", async () => {
+    await keyboard("keyboardDidShow", 235);
+    await open();
+    expect(screen.getByTestId("bottom-sheet-body")).toHaveStyle({ marginBottom: 235 });
   });
 });
 

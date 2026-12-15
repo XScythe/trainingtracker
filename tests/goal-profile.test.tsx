@@ -180,11 +180,11 @@ describe("settings", () => {
     await act(async () => testRouter.back());
 
     await act(async () => router.push({ pathname: "/workout-templates/[id]", params: { id: template.id } }));
-    expect(screen.getByTestId("exercise-slot-prescription")).toHaveTextContent(/· 220\.5 lb$/);
+    expect(screen.getByTestId("exercise-slot")).toHaveTextContent(/· 220\.5 lb$/);
     await act(async () => testRouter.back());
 
     await tap("button", "Programs");
     await tap("button", "New Program");
-    expect(chosen("Muscular Endurance")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Goal Profile: Muscular Endurance" })).toBeTruthy();
   });
 });

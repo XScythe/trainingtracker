@@ -113,7 +113,7 @@ describe("Insights in the Program Builder", () => {
   it("follows the Exercise Slots and their rest and rep range as they are edited", async () => {
     const { api, program, upper } = setup();
     await openAt(api, `/programs/${program.id}`);
-    await press("Exercises Upper A");
+    await press("Upper A");
     const [slot] = api.listExerciseSlots(upper.id);
     await act(() => api.updateSetPrescription(slot.id, { ...slot, sets: 12, measure: "reps", min: 3, max: 5, restSeconds: 60 }));
     await act(() => testRouter.back());
@@ -133,8 +133,8 @@ describe("Insights in the Program Builder", () => {
   it("follows the Program's Goal Profile once it is saved, not the user's", async () => {
     const { api, program } = setup();
     await openAt(api, `/programs/${program.id}`);
+    await press("Goal Profile: Hypertrophy");
     await fireEvent.press(screen.getByRole("radio", { name: "Strength" }));
-    await press("Save Program");
     expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week, Strength target 8–14: add 5", {
       exact: true,
     });
