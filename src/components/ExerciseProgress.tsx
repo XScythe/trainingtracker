@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import type { Exercise } from "../data/api";
+import type { LoadType } from "../domain/exercise-enrichment";
 import { estimatedOneRepMaxSeries, noEstimateReason, personalRecords, type PersonalRecords } from "../domain/personal-records";
 import { isHardSet } from "../domain/progression";
 import { measureFor } from "../domain/set-prescription";
@@ -24,9 +24,9 @@ const NO_ESTIMATE = {
 };
 
 /** The records that are one number, each with its label and unit. */
-function numbersOf(records: PersonalRecords, exercise: Exercise, unit: WeightUnit) {
+function numbersOf(records: PersonalRecords, loadType: LoadType, unit: WeightUnit) {
   const numbers: { label: string; value: string; unit: string }[] = [];
-  const loadLabel = LOAD_RECORD_LABEL[exercise.loadType];
+  const loadLabel = LOAD_RECORD_LABEL[loadType];
   if (records.loadKg !== null && loadLabel) numbers.push({ label: loadLabel, value: formatWeight(records.loadKg, unit), unit });
   if (records.estimatedOneRepMaxKg !== null)
     numbers.push({ label: "Estimated 1RM", value: formatWeight(records.estimatedOneRepMaxKg, unit), unit });
@@ -38,16 +38,15 @@ function numbersOf(records: PersonalRecords, exercise: Exercise, unit: WeightUni
 }
 
 /**
- * An Exercise's progress: its Estimated 1RM over time and its Personal Records, for its Load Type now. Sets logged under another
+ * An Exercise's progress under one Load Type: its Estimated 1RM over time and its Personal Records. Sets logged under another
  * Load Type stay in History as logged and are not mixed in.
  */
-export function ExerciseProgress({ exercise }: { exercise: Exercise }) {
+export function ExerciseProgress({ exerciseId, loadType }: { exerciseId: string; loadType: LoadType }) {
   const api = useAppData();
   const unit = api.getWeightUnit() ?? "kg";
-  const history = api.getExerciseHistory(exercise.id);
-  const { loadType } = exercise;
+  const history = api.getExerciseHistory(exerciseId);
   const records = personalRecords(history, loadType);
-  const numbers = numbersOf(records, exercise, unit);
+  const numbers = numbersOf(records, loadType, unit);
   const series = estimatedOneRepMaxSeries(history, loadType);
   const noEstimate = noEstimateReason(history, loadType);
   const otherLoadTypes = [

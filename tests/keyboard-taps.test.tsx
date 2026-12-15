@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import NewCustomExerciseRoute from "../app/exercises/new";
-import EditGymProfileRoute from "../app/gym-profiles/[id]";
-import EditProgramRoute from "../app/programs/[id]";
-import AddExerciseRoute from "../app/workout-templates/[id]/add-exercise";
-import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
-import ProgramsRoute from "../app/programs/index";
+import NewCustomExerciseRoute from "../app/(tabs)/(train)/exercises/new";
+import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import AddExerciseRoute from "../app/(tabs)/(train)/workout-templates/[id]/add-exercise";
+import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
+import ProgramsRoute from "../app/(tabs)/(train)/programs/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";

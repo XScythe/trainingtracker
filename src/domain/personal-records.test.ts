@@ -5,6 +5,7 @@ import {
   noEstimateReason,
   personalRecords,
   personalRecordsSet,
+  recordedKinds,
   type ExercisePerformance,
   type PersonalRecords,
 } from "./personal-records";
@@ -552,5 +553,39 @@ describe("ties and gains across body weights", () => {
 
   it.each(["bodyweight", "assisted"] as const)("count a heavier body weight in the Estimated 1RM and volume (%s)", (loadType) => {
     expect(kinds(history(loadType, 80, 80.1), "s2", loadType)).toEqual(["estimated-1rm", "volume"]);
+  });
+});
+
+describe("the Exercises and Load Types with Personal Records", () => {
+  const performed = (exerciseId: string, loadType: LoadType, ...setTypes: SetType[]) => ({
+    exerciseId,
+    exerciseName: exerciseId,
+    loadType,
+    setLogs: setTypes.map((setType) => ({ setType })),
+  });
+  const cardio = (exerciseId: string, distanceKm: number | null) => ({
+    exerciseId,
+    exerciseName: exerciseId,
+    distanceKm: distanceKm === null ? null : km(distanceKm),
+  });
+  const now = (loadTypes: Record<string, LoadType>) => (id: string) => loadTypes[id] ?? null;
+  const listed = (...args: Parameters<typeof recordedKinds>) => recordedKinds(...args).map((k) => `${k.exerciseId}:${k.loadType}`);
+
+  it("has one for each Load Type a Hard Set was logged under, once however often", () => {
+    const sessions = [
+      { exercises: [performed("dip", "bodyweight", "working"), performed("dip", "assisted", "failure")], cardioLogs: [] },
+      { exercises: [performed("dip", "bodyweight", "drop")], cardioLogs: [] },
+    ];
+    expect(listed(sessions, now({ dip: "external" }))).toEqual(["dip:bodyweight", "dip:assisted"]);
+  });
+
+  it("has none for warm-ups only, or for no Set Logs", () => {
+    const sessions = [{ exercises: [performed("curl", "external", "warm-up"), performed("fly", "external")], cardioLogs: [] }];
+    expect(listed(sessions, now({ curl: "external", fly: "external" }))).toEqual([]);
+  });
+
+  it("counts a Cardio Log distance while the Exercise is a distance one, as its history does", () => {
+    const sessions = [{ exercises: [], cardioLogs: [cardio("row", 2), cardio("bike", 3), cardio("walk", null), cardio("gone", 1)] }];
+    expect(listed(sessions, now({ row: "distance", bike: "time", walk: "distance" }))).toEqual(["row:distance"]);
   });
 });

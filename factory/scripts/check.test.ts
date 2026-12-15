@@ -286,7 +286,7 @@ describe("queueLocks", () => {
 
 describe("fullChecksFor jest", () => {
   const jest = (env: Record<string, string>) =>
-    fullChecksFor(["app/index.tsx"], env)
+    fullChecksFor(["app/_layout.tsx"], env)
       .find((c) => c.name === "jest")
       ?.command.join(" ");
   test("CI runs every screen test with coverage", () => {
@@ -340,12 +340,12 @@ describe("fullChecksFor jest", () => {
       "src/components/Removed.tsx",
     ];
     for (const file of others) expect([file, selected([file])]).toEqual([file, "bun run jest"]);
-    expect(selected(["app/index.tsx", "drizzle/0000_long_stryfe.sql"])).toBe("bun run jest");
+    expect(selected(["app/_layout.tsx", "drizzle/0000_long_stryfe.sql"])).toBe("bun run jest");
     expect(selected(null)).toBe("bun run jest");
   });
 
   test("source files that exist, and files no screen test reads, keep the affected-only run", () => {
-    expect(selected(["app/index.tsx", "src/data/api.ts", "tests/home.test.tsx", "tests/support/keyboard.tsx"])).toBe(affected);
+    expect(selected(["app/_layout.tsx", "src/data/api.ts", "tests/train.test.tsx", "tests/support/keyboard.tsx"])).toBe(affected);
     expect(selected(["docs/adr/x.md", "factory/scripts/lib.ts", ".github/workflows/check.yml", "README.md"])).toBe(affected);
   });
 });
@@ -358,7 +358,7 @@ describe("bundleNeeded", () => {
     );
   });
   test("any app, source, script or dependency change builds it", () => {
-    for (const file of ["app/index.tsx", "src/domain/units.ts", "package.json", "bun.lock", "scripts/check-bundle.ts", "metro.config.js"])
+    for (const file of ["app/_layout.tsx", "src/domain/units.ts", "package.json", "bun.lock", "scripts/check-bundle.ts", "metro.config.js"])
       expect(bundleNeeded(["docs/x.md", file], pr)).toBe(true);
   });
   test("no detected changes, or main in CI, builds it", () => {
@@ -490,14 +490,14 @@ describe("a local full check runs each check as far as the changes reach it", ()
   const everything = ["lint", "typecheck", "knip", "format", "vitest", "jest", "factory", "migrations", "expo-deps", "bundle", "guards"];
 
   test("CI and an unknown change set run every check in full", () => {
-    expect(Object.keys(plan(["app/index.tsx"], { CI: "true" }))).toEqual(everything);
-    expect(plan(["app/index.tsx"], { CI: "true" }).vitest).toBe("bun run vitest run --coverage");
+    expect(Object.keys(plan(["app/_layout.tsx"], { CI: "true" }))).toEqual(everything);
+    expect(plan(["app/_layout.tsx"], { CI: "true" }).vitest).toBe("bun run vitest run --coverage");
     expect(Object.keys(plan(null))).toEqual(everything);
     expect(plan(null).factory).toBe("bun run factory:changed --all");
   });
 
   test("an app change runs no migration or dependency check, and only the unit and factory tests it reaches", () => {
-    const p = plan(["app/index.tsx", "src/components/ui/Button.tsx", "tests/home.test.tsx"]);
+    const p = plan(["app/_layout.tsx", "src/components/ui/Button.tsx", "tests/train.test.tsx"]);
     expect(Object.keys(p)).toEqual(["lint", "typecheck", "knip", "format", "vitest", "jest", "factory", "bundle", "guards"]);
     expect(p.vitest).toBe("bun run vitest run --changed origin/main --passWithNoTests");
   });

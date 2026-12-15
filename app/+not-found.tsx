@@ -1,8 +1,10 @@
 import { Stack } from "expo-router";
+import { ReportBugMenu } from "../src/components/ReportBugMenu";
 import { EmptyState } from "../src/components/ui/EmptyState";
 import { Screen } from "../src/components/ui/Screen";
 
-const options = { title: "Not found" };
+// A bug met on the spot, and no way from here to Settings.
+const options = { title: "Not found", headerRight: () => <ReportBugMenu /> };
 
 /**
  * An address no screen answers. The router's own screen for it has no header, and so no way to report a bug.

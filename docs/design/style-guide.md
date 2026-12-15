@@ -81,7 +81,7 @@ A light haptic impact (`expo-haptics`) on primary actions and on whatever logs s
 
 ## Icons
 
-One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it. The one exception is `HeaderMenu`'s ⋮, Android's own sign for more actions.
+One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it. The exceptions are in the navigation header: `HeaderMenu`'s ⋮, Android's own sign for more actions, and the gear that opens Settings, its sign for settings.
 
 ## Charts
 
@@ -252,12 +252,25 @@ What a list or screen shows when it has nothing: what is missing and, when there
 <Text className="font-body text-text-muted">Nothing here.</Text>
 ```
 
-### HeaderMenu
+### HeaderButton
 
-The navigation header's ⋮ menu, for actions that belong to no one screen's content, such as reporting a bug. The root layout gives it to every screen as `headerRight`; each item is a secondary Button.
+An action in the navigation header that opens another part of the app, as Train's Programs and Settings do. It shows its label; with `icon` it shows the icon alone and the label is its accessible name, which only the Settings gear does.
 
 ```tsx
-// Do: one menu, from the root layout.
+// Do
+<HeaderButton label="Programs" onPress={openPrograms} />
+<HeaderButton label="Settings" icon="cog-outline" onPress={openSettings} />
+
+// Don't: an action on this screen's content; it belongs on the screen.
+<HeaderButton label="Record set" onPress={record} />
+```
+
+### HeaderMenu
+
+The navigation header's ⋮ menu, for actions about the whole screen, such as reporting a bug. Report a bug is in the header only where a bug is met mid-task, on the live Session, and on the not-found screen, which has no way to Settings; everywhere else it is a row of Settings. Each item is a secondary Button.
+
+```tsx
+// Do
 <HeaderMenu items={[{ label: "Report a bug", onPress: report }]} />
 
 // Don't: a screen's own actions in the header; they belong on the screen.

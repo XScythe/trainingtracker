@@ -24,7 +24,6 @@ const mockOpened: string[] = [];
 jest.mock("../global.css", () => ({}), { virtual: true });
 jest.mock("expo-font", () => ({ ...jest.requireActual("expo-font"), useFonts: () => [true, null] }));
 jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: () => Promise.resolve(), hideAsync: () => Promise.resolve() }));
-jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
 jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => mockMigrations.current }));
 jest.mock("../src/data/client", () => ({ openAppDatabase: () => mockDatabase.current }));
@@ -84,18 +83,6 @@ const mockFolder = (write?: () => Promise<void>) => ({
 });
 
 const app = path.join(__dirname, "..", "app");
-/** Every route file of the app, as the path to open it at. */
-const routes = fs
-  .readdirSync(app, { recursive: true, encoding: "utf8" })
-  .filter((file) => file.endsWith(".tsx") && file !== "_layout.tsx" && file !== "report-bug.tsx")
-  .map(
-    (file) =>
-      `/${file
-        .replace(/\.tsx$/, "")
-        .replace(/(^|\/)index$/, "")
-        .replace("[id]", "1")}`,
-  )
-  .sort();
 
 /** Past the Goal Profile and Training Experience steps. */
 const chooseGoals = (api: ReturnType<typeof createAppDataApi>) => {
@@ -139,11 +126,17 @@ const settle = () =>
     await jest.advanceTimersByTimeAsync(500);
   });
 
-async function openReport(from = "/exercises") {
-  const router = await renderRouter(app, { initialUrl: from });
+/** Reports from the header menu, which only the live Session and an unknown address have. */
+const reportFromMenu = async () => {
+  await fireEvent.press(screen.getByRole("button", { name: "More options" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
   await settle();
-  // Screens under the focused one stay mounted, each with its own header.
-  await fireEvent.press(screen.getAllByRole("button", { name: "More options" }).at(-1)!);
+};
+
+/** Reports from the row in Settings. */
+async function openReport() {
+  const router = await renderRouter(app, { initialUrl: "/settings" });
+  await settle();
   await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
   await settle();
   return router;
@@ -158,17 +151,6 @@ const submit = async () => {
 const describeBug = (text: string) => fireEvent.changeText(screen.getByLabelText("What went wrong?"), text);
 
 describe("Report a bug", () => {
-  it("finds every route of the app", () => {
-    expect(routes).toEqual(expect.arrayContaining(["/", "/exercises", "/history", "/programs", "/settings", "/sessions/start"]));
-    expect(routes.length).toBeGreaterThanOrEqual(18);
-  });
-
-  it.each(routes)("is reachable from the header menu of %s", async (route) => {
-    const router = await openReport(route);
-    expect(router.getPathname()).toBe("/report-bug");
-    expect(screen.getByLabelText("What went wrong?")).toBeTruthy();
-  });
-
   it("captures the screen before opening the report, and names the route it came from with ids replaced", async () => {
     let capturedAt = "";
     let router: Awaited<ReturnType<typeof renderRouter>> | undefined;
@@ -176,14 +158,13 @@ describe("Report a bug", () => {
       capturedAt = router!.getPathname();
       return "file:///cache/shot.png";
     });
-    router = await renderRouter(app, { initialUrl: "/exercises/Barbell_Squat" });
+    const { id } = createAppDataApi(mockDatabase.current as ReturnType<typeof openTestDatabase>).startSession();
+    router = await renderRouter(app, { initialUrl: `/sessions/${id}` });
     await settle();
-    await fireEvent.press(screen.getByRole("button", { name: "More options" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
-    await settle();
-    expect(capturedAt).toBe("/exercises/Barbell_Squat");
-    expect(preview()).toHaveTextContent(/Route: \/exercises\/<id>/);
-    expect(preview()).not.toHaveTextContent(/Barbell_Squat/);
+    await reportFromMenu();
+    expect(capturedAt).toBe(`/sessions/${id}`);
+    expect(preview()).toHaveTextContent(/Route: \/sessions\/<id>/);
+    expect(preview()).not.toHaveTextContent(id);
     expect(screen.getByLabelText("Screenshot of the screen being reported")).toBeTruthy();
   });
 
@@ -191,7 +172,7 @@ describe("Report a bug", () => {
     await openReport();
     expect(preview()).toHaveTextContent(/App version: 9\.8\.7 \(build 42\)/);
     expect(preview()).toHaveTextContent(/gym_profiles: 1/);
-    expect(preview()).toHaveTextContent(/Route: \/exercises Session in progress: no/);
+    expect(preview()).toHaveTextContent(/Route: \/settings Session in progress: no/);
     expect(preview()).not.toHaveTextContent(/Zebra/);
   });
 
@@ -207,13 +188,12 @@ describe("Report a bug", () => {
 
   it("lists errors that reached the global handler, redacted", async () => {
     const utils = (globalThis as unknown as { ErrorUtils: { getGlobalHandler(): (error: unknown, fatal?: boolean) => void } }).ErrorUtils;
-    await renderRouter(app, { initialUrl: "/exercises" });
+    await renderRouter(app, { initialUrl: "/settings" });
     await settle();
     // The error still reaches the handler that was there before: under Jest, one that throws it on.
     await act(async () => {
       expect(() => utils.getGlobalHandler()(new RangeError("no room for 137.5 in Zebra Basement"), false)).toThrow("no room");
     });
-    await fireEvent.press(screen.getByRole("button", { name: "More options" }));
     await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
     await settle();
     expect(preview()).toHaveTextContent(/RangeError: message withheld/);
@@ -331,7 +311,7 @@ describe("Report a bug", () => {
   });
 
   it("closes the header menu without reporting", async () => {
-    await renderRouter(app, { initialUrl: "/exercises" });
+    await renderRouter(app, { initialUrl: "/nowhere/at-all" });
     await settle();
     await fireEvent.press(screen.getByRole("button", { name: "More options" }));
     await fireEvent.press(screen.getByRole("button", { name: "Close menu" }));
@@ -552,13 +532,15 @@ describe("Report a bug where there is no navigation header", () => {
   });
 
   it("has the header menu on an address no screen answers", async () => {
-    await openReport("/nowhere/at-all");
+    await renderRouter(app, { initialUrl: "/nowhere/at-all" });
+    await settle();
+    await reportFromMenu();
     expect(screen.getByLabelText("What went wrong?")).toBeTruthy();
     expect(preview()).not.toHaveTextContent(/nowhere|at-all/);
   });
 
   // A new step before the navigator needs the action, and its place in this walk from a first launch.
-  it("offers reporting at each step of onboarding, returns to it as it was left, and offers it on the screen after", async () => {
+  it("offers reporting at each step of onboarding, returns to it as it was left, and offers it in Settings after", async () => {
     freshDatabase(() => {});
     await renderRouter(app, { initialUrl: "/" });
     await settle();
@@ -596,9 +578,9 @@ describe("Report a bug where there is no navigation header", () => {
     await press("Close report");
     starter.shows();
     await press("Skip");
-    await fireEvent.press(screen.getByRole("button", { name: "More options" }));
+    await press("Settings");
     await press("Report a bug");
-    expect(preview()).toHaveTextContent(/Route: \/ /);
+    expect(preview()).toHaveTextContent(/Route: \/settings /);
   });
 
   // A new full-screen sheet needs the action and a state above.

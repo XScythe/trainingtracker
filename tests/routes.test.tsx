@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import ExerciseDetailRoute from "../app/exercises/[id]";
-import ExerciseLibraryRoute from "../app/exercises/index";
+import ExerciseDetailRoute from "../app/(tabs)/(train)/exercises/[id]";
+import ExerciseLibraryRoute from "../app/(tabs)/(train)/exercises/index";
 import RootLayout from "../app/_layout";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi } from "../src/data/api";

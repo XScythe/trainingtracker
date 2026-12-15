@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 import * as Notifications from "expo-notifications";
 import { AppState, type AppStateStatus } from "react-native";
 import appConfig from "../app.json";
-import HomeScreen from "../app/index";
+import TrainScreen from "../app/(tabs)/(train)/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { SessionScreen } from "../src/components/SessionScreen";
 import { SettingsScreen } from "../src/components/SettingsScreen";
@@ -16,6 +16,8 @@ import { footerLayout } from "./support/layout";
 jest.mock("expo-router", () => ({
   Link: () => null,
   useFocusEffect: () => undefined,
+  useSegments: () => [],
+  useGlobalSearchParams: () => ({}),
   useRouter: () => ({ push: jest.fn(), dismissTo: jest.fn(), replace: jest.fn() }),
 }));
 jest.mock("expo-notifications", () => ({
@@ -617,7 +619,7 @@ describe("the newest Rest Timer action wins over a slower older one", () => {
         await c.view.unmount();
         await render(
           <AppDataProvider api={c.api}>
-            <HomeScreen />
+            <TrainScreen />
           </AppDataProvider>,
         );
         await press("Discard Upper A");

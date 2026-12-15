@@ -1,8 +1,8 @@
 import { Stack } from "expo-router";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import AddSessionExerciseRoute from "../app/sessions/[id]/add-exercise";
-import SessionRoute from "../app/sessions/[id]/index";
-import SwapSessionExerciseRoute from "../app/sessions/[id]/swap";
+import AddSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/add-exercise";
+import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
+import SwapSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/swap";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { sql } from "drizzle-orm";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -274,7 +274,9 @@ describe("the template option follows the Exercise Slot that can still be update
       exercise("Bench Press", "barbell", "horizontal push"),
       exercise("Dumbbell Press", "dumbbell", "horizontal push"),
     ]);
-    await openAt(api, swapPath("s1", "e1"));
+    // From the Session screen, as in the app: swapping goes back to it.
+    await openAt(api, "/sessions/s1");
+    await press("Swap Bench Press");
     const toggle = option();
     expect(toggle).toBeTruthy();
     await fireEvent(toggle!, "valueChange", true);

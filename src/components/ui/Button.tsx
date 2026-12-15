@@ -20,7 +20,8 @@ type Press = (event: GestureResponderEvent) => void;
  * `name` completes the accessible name with what it acts on, e.g. "Discard Upper A";
  * `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is for what is pressed mid-set:
  * its label stays on one line, shrinking to fit, so the button is 56 dp at any width and text size. `role="link"` is for
- * navigation, where a `Link asChild` around the button gives it its press.
+ * navigation, where a `Link asChild` around the button gives it its press. `testID` is for a button whose words a header title
+ * shows too, which a flow could not tell apart by text.
  */
 export function Button({
   label,
@@ -32,6 +33,7 @@ export function Button({
   haptic = variant === "primary",
   disabled = false,
   role = "button",
+  testID,
   onPress,
 }: {
   label: string;
@@ -42,11 +44,13 @@ export function Button({
   icon?: IconName;
   haptic?: boolean;
   disabled?: boolean;
+  testID?: string;
 } & ({ role?: "button"; onPress: Press } | { role: "link"; onPress?: Press })) {
   const look = disabled ? DISABLED : LOOKS[variant];
   const large = size === "large";
   return (
     <Pressable
+      testID={testID}
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? (name ? `${label} ${name}` : label)}
       accessibilityState={{ disabled }}

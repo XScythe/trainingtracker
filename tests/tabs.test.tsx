@@ -1,0 +1,540 @@
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { router } from "expo-router";
+import { renderRouter } from "expo-router/testing-library";
+import fs from "node:fs";
+import path from "node:path";
+import { createAppDataApi, type AppDataApi } from "../src/data/api";
+import { openTestDatabase } from "../src/data/testing";
+import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
+import { textProblems } from "./support/rendered-text";
+
+// The whole app as expo-router lays it out: the three tabs, their stacks and every route's header.
+
+jest.setTimeout(120000);
+
+const mockDatabase = { current: undefined as unknown };
+jest.mock("../global.css", () => ({}), { virtual: true });
+jest.mock("expo-font", () => ({ ...jest.requireActual("expo-font"), useFonts: () => [true, null] }));
+jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: () => Promise.resolve(), hideAsync: () => Promise.resolve() }));
+jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
+jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => ({ success: true }) }));
+jest.mock("../src/data/client", () => ({ openAppDatabase: () => mockDatabase.current }));
+jest.mock("../src/notifications/rest-notification", () => ({
+  configureRestNotifications: async () => {},
+  cancelRestEnd: async () => {},
+  scheduleRestEnd: async () => {},
+  alertRestOver: async () => {},
+  canAlertOnTime: async () => true,
+  requestExactAlarmAccess: async () => {},
+}));
+jest.mock("react-native-view-shot", () => ({
+  captureScreen: async () => "file:///cache/shot.png",
+  captureRef: async () => "file:///v.png",
+}));
+jest.mock("expo-application", () => ({ nativeApplicationVersion: "9.8.7", nativeBuildVersion: "42" }));
+// The charts draw with Skia on a native canvas; their screens are what is asserted here.
+jest.mock("@shopify/react-native-skia", () => ({ useFont: () => null }));
+jest.mock("victory-native", () => ({ CartesianChart: () => null, Line: () => null, Scatter: () => null }));
+jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: async () => null }));
+
+const app = path.join(__dirname, "..", "app");
+
+/** A bundled Exercise: the app's root layout reads the bundled library. */
+const BENCH = "Barbell_Bench_Press_-_Medium_Grip";
+const BENCH_NAME = "Barbell Bench Press - Medium Grip";
+
+const DAY = 86_400_000;
+const NOW = new Date(2026, 2, 11, 12).getTime();
+let clock = NOW;
+
+/** Past onboarding, with an active Program (Push A) and a Gym Profile. */
+const setup = () => {
+  const database = openTestDatabase();
+  const api = createAppDataApi(database);
+  api.setWeightUnit("kg");
+  api.setGoalProfile("Hypertrophy");
+  api.setTrainingExperience("intermediate");
+  const gym = api.createGymProfile({ ...presetSettings("commercial"), name: "Garage" });
+  const program = api.createProgram({ name: "Push Pull", goalProfile: "Hypertrophy" });
+  const template = api.addWorkoutTemplate(program.id, "Push A");
+  api.addExerciseSlot(template.id, BENCH);
+  mockDatabase.current = database;
+  return { api, gym, program, template };
+};
+
+/** A finished Session of Push A, `daysAgo`, with one working set of the Bench Press. */
+const perform = (api: AppDataApi, workoutTemplateId: string, daysAgo = 1, loadKg = 60) => {
+  clock = NOW - daysAgo * DAY;
+  const session = api.startSession({ workoutTemplateId });
+  api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(loadKg), rir: null });
+  api.finishSession(session.id);
+  clock = NOW;
+  return session.id;
+};
+
+beforeEach(() => {
+  clock = NOW;
+  jest.spyOn(Date, "now").mockImplementation(() => clock);
+});
+afterEach(() => jest.restoreAllMocks());
+
+/** Lets navigation and effects settle under the router's fake timers. */
+const settle = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(500);
+  });
+
+const open = async (url = "/") => {
+  const rendered = await renderRouter(app, { initialUrl: url });
+  await settle();
+  return rendered;
+};
+const goBack = async () => {
+  await act(async () => router.back());
+  await settle();
+};
+
+const press = async (name: string | RegExp, role: "button" | "link" | "radio" = "button") => {
+  // Screens under the focused one stay mounted: the one on top is drawn last.
+  await fireEvent.press(screen.getAllByRole(role, { name }).at(-1)!);
+  await settle();
+};
+const tab = async (name: "Train" | "Body" | "Insights") => {
+  await fireEvent.press(screen.getByTestId(`tab-${name.toLowerCase()}`));
+  await settle();
+};
+type Node = { type: string; props: Record<string, unknown>; children: (Node | string)[] | null };
+
+/**
+ * The title of the header on show. The native stack draws it from a prop of its header, not as text, and keeps the
+ * screens and tabs underneath mounted but hidden from a screen reader.
+ */
+const headerTitle = () => {
+  const titles: unknown[] = [];
+  const walk = (node: Node | string) => {
+    if (typeof node === "string" || node.props["aria-hidden"] === true) return;
+    if (node.type === "RNSScreenStackHeaderConfig" && node.props.hidden !== true) titles.push(node.props.title);
+    // internals-ok: the native stack draws a header's title from a prop, so no role, label or text query can see it.
+    for (const child of node.children ?? []) walk(child);
+  };
+  for (const node of [screen.toJSON() as unknown as Node].flat()) walk(node);
+  return titles;
+};
+
+describe("the three tabs", () => {
+  it("opens on Train, with Body and Insights beside it", async () => {
+    setup();
+    const shown = await open();
+    expect(shown.getPathname()).toBe("/");
+    expect(headerTitle()).toEqual(["Train"]);
+    for (const name of ["Train", "Body", "Insights"])
+      expect(screen.getByTestId(`tab-${name.toLowerCase()}`)).toHaveTextContent(new RegExp(name));
+
+    await tab("Body");
+    expect(shown.getPathname()).toBe("/body-weight");
+    expect(headerTitle()).toEqual(["Body"]);
+    await tab("Insights");
+    expect(shown.getPathname()).toBe("/analytics");
+    expect(headerTitle()).toEqual(["Insights"]);
+    await tab("Train");
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  it("shows the Next Up with one Start button, and past Sessions newest first, each opening its Session Report", async () => {
+    const { api, template } = setup();
+    perform(api, template.id, 3);
+    const later = perform(api, template.id, 1);
+    const shown = await open();
+
+    expect(screen.getByTestId("next-up")).toHaveTextContent("Push A");
+    expect(screen.getByRole("button", { name: "Start Push A" })).toBeTruthy();
+    const sessions = screen.getAllByTestId("history-session");
+    expect(sessions).toHaveLength(2);
+    expect(sessions[0]).toHaveTextContent(/10 Mar 2026/);
+    expect(sessions[1]).toHaveTextContent(/8 Mar 2026/);
+
+    await fireEvent.press(sessions[0]);
+    await settle();
+    expect(shown.getPathname()).toBe(`/sessions/${later}/report`);
+  });
+
+  it("opens Settings from the gear, and Programs from the header", async () => {
+    setup();
+    const shown = await open();
+    await press("Settings");
+    expect(shown.getPathname()).toBe("/settings");
+    await goBack();
+    await press("Programs");
+    expect(shown.getPathname()).toBe("/programs");
+  });
+});
+
+describe("every screen from the tabs, in at most one header action and one row", () => {
+  it.each([
+    ["Gym Profiles", "/gym-profiles"],
+    [/^Backup and export/, "/backup"],
+    ["Import from Lyfta", "/import"],
+    ["Exercise Mappings", "/exercise-mappings"],
+    ["Report a bug", "/report-bug"],
+  ])("Settings leads to %s", async (row, route) => {
+    setup();
+    const shown = await open();
+    await press("Settings");
+    await press(row);
+    expect(shown.getPathname()).toBe(route);
+  });
+
+  it("Programs leads to the Exercise library, and so does the Program Builder", async () => {
+    const { program } = setup();
+    const shown = await open();
+    await press("Programs");
+    expect(shown.getPathname()).toBe("/programs");
+    await press("Exercise library");
+    expect(shown.getPathname()).toBe("/exercises");
+    await goBack();
+    await press(`Edit ${program.name}`);
+    await press("Exercise library");
+    expect(shown.getPathname()).toBe("/exercises");
+  });
+
+  it("a past Session's Session Report leads to editing it and to comparing it", async () => {
+    const { api, template } = setup();
+    perform(api, template.id, 3);
+    const id = perform(api, template.id, 1, 65);
+    const shown = await open();
+    await fireEvent.press(screen.getAllByTestId("history-session")[0]);
+    await settle();
+    await press("Compare Push A");
+    expect(shown.getPathname()).toBe(`/history/compare/${id}`);
+    await goBack();
+    await press("Edit Session");
+    expect(shown.getPathname()).toBe(`/history/${id}`);
+    // Back on the Session Report, it reports what is now saved.
+    await press(`Delete set 1 ${BENCH_NAME}`);
+    await goBack();
+    await settle();
+    expect(screen.getByTestId("report-hard-sets")).toHaveTextContent(/0/);
+  });
+
+  it("deleting a past Session returns to Train, without it", async () => {
+    const { api, template } = setup();
+    perform(api, template.id);
+    const shown = await open();
+    await fireEvent.press(screen.getByTestId("history-session"));
+    await settle();
+    await press("Edit Session");
+    await press("Delete Session");
+    await press("Delete Session Push A");
+    expect(shown.getPathname()).toBe("/");
+    expect(screen.queryByTestId("history-session")).toBeNull();
+  });
+
+  it("Body records a Weigh-in and comes back to itself", async () => {
+    setup();
+    const shown = await open();
+    await tab("Body");
+    await press("Record Weigh-in");
+    expect(shown.getPathname()).toBe("/weigh-ins/new");
+    await fireEvent.changeText(screen.getByLabelText("Weight (kg)"), "80");
+    await press("Save Weigh-in");
+    expect(shown.getPathname()).toBe("/body-weight");
+  });
+});
+
+/** Every route file, its address for the seeded records, and the title its header gives. */
+const TITLES: Record<string, { url: (seed: Seed) => string; title: string }> = {
+  "(tabs)/(train)/index": { url: () => "/", title: "Train" },
+  "(tabs)/(body)/body-weight": { url: () => "/body-weight", title: "Body" },
+  "(tabs)/(insights)/analytics": { url: () => "/analytics", title: "Insights" },
+  "(tabs)/(body)/weigh-ins/new": { url: () => "/weigh-ins/new", title: "Record Weigh-in" },
+  "(tabs)/(body)/weigh-ins/[id]": { url: (s) => `/weigh-ins/${s.weighIn}`, title: "Weigh-in" },
+  "(tabs)/(train)/settings": { url: () => "/settings", title: "Settings" },
+  "(tabs)/(train)/backup": { url: () => "/backup", title: "Backup and export" },
+  "(tabs)/(train)/import": { url: () => "/import", title: "Import" },
+  "(tabs)/(train)/exercise-mappings": { url: () => "/exercise-mappings", title: "Exercise Mappings" },
+  "(tabs)/(train)/gym-profiles/index": { url: () => "/gym-profiles", title: "Gym Profiles" },
+  "(tabs)/(train)/gym-profiles/[id]": { url: (s) => `/gym-profiles/${s.gym}`, title: "Gym Profile" },
+  "(tabs)/(train)/exercises/index": { url: () => "/exercises", title: "Exercises" },
+  "(tabs)/(train)/exercises/new": { url: () => "/exercises/new", title: "New Custom Exercise" },
+  "(tabs)/(train)/exercises/[id]": { url: () => `/exercises/${BENCH}`, title: "Exercise" },
+  "(tabs)/(train)/exercises/edit/[id]": { url: () => `/exercises/edit/${BENCH}`, title: "Edit Exercise" },
+  "(tabs)/(train)/programs/index": { url: () => "/programs", title: "Programs" },
+  "(tabs)/(train)/programs/[id]": { url: (s) => `/programs/${s.program}`, title: "Program" },
+  "(tabs)/(train)/workout-templates/[id]/index": { url: (s) => `/workout-templates/${s.template}`, title: "Workout Template" },
+  "(tabs)/(train)/workout-templates/[id]/add-exercise": {
+    url: (s) => `/workout-templates/${s.template}/add-exercise`,
+    title: "Add Exercise",
+  },
+  "(tabs)/(train)/sessions/start": { url: () => "/sessions/start", title: "Start Session" },
+  "(tabs)/(train)/sessions/[id]/index": { url: (s) => `/sessions/${s.live}`, title: "Push A" },
+  "(tabs)/(train)/sessions/[id]/add-exercise": { url: (s) => `/sessions/${s.live}/add-exercise`, title: "Add Exercise" },
+  "(tabs)/(train)/sessions/[id]/add-cardio": { url: (s) => `/sessions/${s.live}/add-cardio`, title: "Add cardio" },
+  "(tabs)/(train)/sessions/[id]/swap": {
+    url: (s) => `/sessions/${s.live}/swap?sessionExerciseId=${s.sessionExercise}`,
+    title: "Swap Exercise",
+  },
+  "(tabs)/(train)/sessions/[id]/report": { url: (s) => `/sessions/${s.done}/report`, title: "Session Report" },
+  "(tabs)/(train)/history/[id]": { url: (s) => `/history/${s.done}`, title: "Edit Session" },
+  "(tabs)/(train)/history/compare/[id]": { url: (s) => `/history/compare/${s.done}`, title: "Compare Sessions" },
+  "report-bug": { url: () => "/report-bug", title: "Report a bug" },
+  "+not-found": { url: () => "/nowhere/at-all", title: "Not found" },
+};
+
+const seed = () => {
+  const { api, gym, program, template } = setup();
+  const done = perform(api, template.id);
+  const weighIn = api.addWeighIn({ weightKg: kg(80), recordedAt: NOW });
+  const live = api.startSession({ workoutTemplateId: template.id });
+  return {
+    api,
+    gym: gym.id,
+    program: program.id,
+    template: template.id,
+    done,
+    weighIn: weighIn.id,
+    live: live.id,
+    sessionExercise: live.exercises[0].id,
+  };
+};
+type Seed = ReturnType<typeof seed>;
+
+describe("headers", () => {
+  it("names every route file of the app here", () => {
+    const routes = fs
+      .readdirSync(app, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx") && !file.endsWith("_layout.tsx"))
+      .map((file) => file.replace(/\.tsx$/, ""));
+    expect(routes.sort()).toEqual(Object.keys(TITLES).sort());
+  });
+
+  it.each(Object.entries(TITLES))("%s has its human title, not its route", async (route, { url, title }) => {
+    const seeded = seed();
+    // With a live Session, Train opens on it instead.
+    if (route === "(tabs)/(train)/index") seeded.api.discardSession(seeded.live);
+    await open(url(seeded));
+    expect(headerTitle().at(-1)).toBe(title);
+    // The header holds the title, so no heading in the content repeats it (DESIGN.md).
+    expect(screen.queryAllByRole("header", { name: title })).toEqual([]);
+    // Report a bug is in the header only where a bug is met mid-task: the live Session, and an unknown address.
+    const reportable = route === "(tabs)/(train)/sessions/[id]/index" || route === "+not-found";
+    expect(screen.queryAllByRole("button", { name: "More options" })).toHaveLength(reportable ? 1 : 0);
+  });
+});
+
+describe("a live Session", () => {
+  it("is what Train opens on", async () => {
+    const { api, template } = setup();
+    const live = api.startSession({ workoutTemplateId: template.id });
+    const shown = await open();
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+    // Back shows Train, whose card continues it.
+    await goBack();
+    await settle();
+    expect(shown.getPathname()).toBe("/");
+    await press("Continue Push A");
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+  });
+
+  it("is returned to on coming back to Train, whether it was left open or backed out of", async () => {
+    const { api, template } = setup();
+    const live = api.startSession({ workoutTemplateId: template.id });
+    const shown = await open();
+
+    await tab("Insights");
+    await tab("Train");
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+
+    // Pressing the tab the Session is on keeps it.
+    await tab("Train");
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+
+    await goBack();
+    await press("Programs");
+    await tab("Body");
+    await tab("Train");
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+  });
+
+  it("takes Train over when started, and gives it back when finished", async () => {
+    setup();
+    const shown = await open();
+    await press("Start Push A");
+    await press("Start Session");
+    expect(shown.getPathname()).toMatch(/^\/sessions\/[^/]+$/);
+    await tab("Body");
+    await tab("Train");
+    expect(shown.getPathname()).toMatch(/^\/sessions\/[^/]+$/);
+    await press("Finish Session");
+    await press("Done");
+    await tab("Body");
+    await tab("Train");
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  /** Each screen the live Session opens in Train's stack, by the button that opens it. */
+  const SUB_SCREENS = [
+    ["Add Exercise", "add-exercise", "Add Exercise"],
+    ["Add cardio", "add-cardio", "Add cardio"],
+    ["Swap Exercise", "swap", `Swap ${BENCH_NAME}`],
+  ] as const;
+  const OTHER_TABS = ["Body", "Insights"] as const;
+  /** Back from another tab's first screen leads to Train, as pressing its tab does. */
+  const RETURNS: [string, () => Promise<void>][] = [
+    ["its tab", () => tab("Train")],
+    ["Back", goBack],
+  ];
+
+  /** The app, opened on a live Session. */
+  const onLiveSession = async (url = "/") => {
+    const { api, template } = setup();
+    const live = api.startSession({ workoutTemplateId: template.id });
+    const shown = await open(url);
+    return { api, shown, live: `/sessions/${live.id}` };
+  };
+
+  it.each(
+    SUB_SCREENS.flatMap((screenOf) =>
+      OTHER_TABS.flatMap((other) => RETURNS.map(([way, back]) => [screenOf[0], other, way, back, screenOf] as const)),
+    ),
+  )("is returned to from %s, left for %s and come back to by %s", async (_name, other, _way, comeBack, [, route, button]) => {
+    const { shown, live } = await onLiveSession();
+    await press(button);
+    expect(shown.getPathname()).toBe(`${live}/${route}`);
+
+    await tab(other);
+    await comeBack();
+    expect(shown.getPathname()).toBe(live);
+    // Nothing of the sub-screen is left above it: Back leaves the Session for Train's first screen.
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  it.each(OTHER_TABS.flatMap((other) => RETURNS.map(([way, back]) => [other, way, back] as const)))(
+    "is returned to after being backed out of, from %s by %s",
+    async (other, _way, comeBack) => {
+      const { shown, live } = await onLiveSession();
+      await goBack();
+      expect(shown.getPathname()).toBe("/");
+
+      await tab(other);
+      await comeBack();
+      expect(shown.getPathname()).toBe(live);
+    },
+  );
+
+  it.each(["Programs", "Settings"].flatMap((left) => RETURNS.map(([way, back]) => [left, way, back] as const)))(
+    "is returned to when Train was left on %s, by %s",
+    async (left, _way, comeBack) => {
+      const { shown, live } = await onLiveSession();
+      await goBack();
+      await press(left);
+      await tab("Insights");
+      await comeBack();
+      expect(shown.getPathname()).toBe(live);
+    },
+  );
+
+  it.each(["/body-weight", "/analytics"])("is returned to when the app was opened on %s", async (url) => {
+    const { shown, live } = await onLiveSession(url);
+    expect(shown.getPathname()).toBe(url);
+    await tab("Train");
+    expect(shown.getPathname()).toBe(live);
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  it("is returned to after both other tabs, and after a screen of Body left by Back twice", async () => {
+    const { shown, live } = await onLiveSession();
+    await press("Add cardio");
+    await tab("Body");
+    await tab("Insights");
+    await tab("Train");
+    expect(shown.getPathname()).toBe(live);
+
+    await tab("Body");
+    await press("Record Weigh-in");
+    await goBack();
+    expect(shown.getPathname()).toBe("/body-weight");
+    await goBack();
+    expect(shown.getPathname()).toBe(live);
+  });
+
+  it.each(RETURNS)("keeps what was typed into the Session screen, left for another tab and come back to by %s", async (_way, comeBack) => {
+    await onLiveSession();
+    const load = () => screen.getByLabelText(`Load (kg) ${BENCH_NAME}`);
+    await fireEvent.changeText(load(), "72.5");
+    await tab("Body");
+    await comeBack();
+    expect(load()).toHaveDisplayValue("72.5");
+  });
+
+  it("leaves Back within Train as the way out, also after a bug report", async () => {
+    const { shown } = await onLiveSession();
+    await goBack();
+    await press("Settings");
+    // Report a bug is a screen over the tabs, not another tab: coming back from it moves nothing in Train.
+    await press("Report a bug");
+    expect(shown.getPathname()).toBe("/report-bug");
+    await goBack();
+    expect(shown.getPathname()).toBe("/settings");
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  it("is not reopened once it is finished elsewhere", async () => {
+    const { api, shown, live } = await onLiveSession();
+    await goBack();
+    await tab("Body");
+    api.finishSession(live.split("/").at(-1)!);
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  it("reports a bug from its header, with the Session id replaced", async () => {
+    const { api, template } = setup();
+    const live = api.startSession({ workoutTemplateId: template.id });
+    const shown = await open(`/sessions/${live.id}`);
+    await press("More options");
+    await press("Report a bug");
+    expect(shown.getPathname()).toBe("/report-bug");
+    expect(screen.getByTestId("issue-preview")).toHaveTextContent(/Route: \/sessions\/<id>/);
+  });
+});
+
+describe("Insights", () => {
+  const weigh = (api: AppDataApi, ...weights: number[]) => {
+    for (const [i, weight] of weights.entries())
+      api.addWeighIn({ weightKg: kg(weight), recordedAt: NOW - (weights.length - 1 - i) * 7 * DAY });
+  };
+
+  it("sets the Trend Weight's weekly change against the Goal Profile's target", async () => {
+    const { api } = setup();
+    weigh(api, 80, 80, 80);
+    await open("/analytics");
+    expect(screen.getByRole("header", { name: "Trend Weight" })).toBeTruthy();
+    expect(screen.getByTestId("weekly-change")).toHaveTextContent("0 kg per week");
+    expect(screen.getByTestId("weekly-rate")).toHaveTextContent("0% of body weight per week: below the target range");
+    expect(screen.getByText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
+  });
+
+  it("says when there is no Weigh-in yet", async () => {
+    setup();
+    await open("/analytics");
+    expect(screen.getByRole("header", { name: "Trend Weight" })).toBeTruthy();
+    expect(screen.getByText("No Weigh-ins yet. Record one on Body.")).toBeTruthy();
+  });
+
+  it("gives an Exercise's Estimated 1RM and Personal Records under its volume", async () => {
+    const { api, template } = setup();
+    perform(api, template.id, 1, 60);
+    await open("/analytics");
+    await press("Per Exercise", "radio");
+    expect(screen.queryByRole("header", { name: "Personal Records" })).toBeNull();
+    await press(/^Barbell Bench Press/);
+    expect(screen.getByRole("header", { name: "Estimated 1RM" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Personal Records" })).toBeTruthy();
+    expect(within(screen.getByTestId("personal-records")).getByText("76")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+});

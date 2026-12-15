@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { router, Stack } from "expo-router";
 import { fireEvent as routerFireEvent, renderRouter, screen as routerScreen } from "expo-router/testing-library";
-import BackupRoute from "../app/backup";
-import SettingsRoute from "../app/settings";
+import BackupRoute from "../app/(tabs)/(train)/backup";
+import SettingsRoute from "../app/(tabs)/(train)/settings";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { BackupScreen } from "../src/components/BackupScreen";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";

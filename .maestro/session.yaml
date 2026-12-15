@@ -3,6 +3,42 @@ appId: app.trainingtracker
 # Start Next Up, record two sets, finish, see the Session Report, and see Next Up advance.
 - runFlow: subflows/start.yaml
 - runFlow: subflows/perform-session.yaml
+# The unfinished Session is what Train is: coming back from another tab, and opening the app again, land on it.
+- tapOn:
+    id: "tab-body"
+- extendedWaitUntil:
+    visible: "Record Weigh-in"
+    timeout: 15000
+- tapOn:
+    id: "tab-train"
+- extendedWaitUntil:
+    visible: "1\\. 60 kg × 8 reps · working"
+    timeout: 15000
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible:
+            id: "session-exercise-name"
+          timeout: 30000
+- takeScreenshot: session-live
+- scrollUntilVisible:
+    element: "Swap Barbell Bench Press - Medium Grip"
+- tapOn: "Swap Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible: "Also update the Workout Template"
+    timeout: 15000
+- takeScreenshot: swap-exercise
+- back
+- scrollUntilVisible:
+    element: "Add cardio"
+- tapOn: "Add cardio"
+- extendedWaitUntil:
+    visible: "Search cardio exercises"
+    timeout: 15000
+- takeScreenshot: add-cardio
+- back
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"

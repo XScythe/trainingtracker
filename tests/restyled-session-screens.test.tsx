@@ -1,13 +1,13 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactElement } from "react";
-import SwapRoute from "../app/sessions/[id]/swap";
+import SwapRoute from "../app/(tabs)/(train)/sessions/[id]/swap";
 import { AddCardioLogScreen } from "../src/components/AddCardioLogScreen";
 import { AppDataProvider } from "../src/components/AppDataProvider";
-import { HistoryScreen } from "../src/components/HistoryScreen";
 import { HistorySessionScreen } from "../src/components/HistorySessionScreen";
 import { SessionReportScreen } from "../src/components/SessionReportScreen";
 import { SessionScreen } from "../src/components/SessionScreen";
 import { SessionStart } from "../src/components/SessionStart";
+import { TrainScreen } from "../src/components/TrainScreen";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
@@ -17,6 +17,8 @@ import { kg, km } from "../src/domain/units";
 const mockRoute = { id: "", sessionExerciseId: "" };
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
+  useSegments: () => [],
+  useGlobalSearchParams: () => ({}),
   useLocalSearchParams: () => mockRoute,
   useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true, dismissTo: jest.fn() }),
 }));
@@ -67,15 +69,17 @@ describe("the screens around a Session, in the style guide", () => {
     const { api, upper } = setup();
     await show(api, <SessionStart workoutTemplateId={upper.id} />);
     expect(footer().getByRole("button", { name: "Start Session" })).toBeTruthy();
+    // The header's title says the same words, so a flow taps the button by its id.
+    expect(footer().getByTestId("start-session")).toBe(footer().getByRole("button", { name: "Start Session" }));
     expect(screen.getByRole("radio", { name: "Commercial gym" })).toBeChecked();
     expect(textProblems()).toEqual([]);
   });
 
-  it("Session start with an unfinished Session: Resume at the bottom", async () => {
+  it("Session start with an unfinished Session: Continue at the bottom", async () => {
     const { api, upper } = setup();
     api.startSession();
     await show(api, <SessionStart workoutTemplateId={upper.id} />);
-    expect(footer().getByRole("button", { name: "Resume Freestyle" })).toBeTruthy();
+    expect(footer().getByRole("button", { name: "Continue Freestyle" })).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
 
@@ -119,15 +123,15 @@ describe("the screens around a Session, in the style guide", () => {
     expect(textProblems()).toEqual([]);
   });
 
-  it("history", async () => {
+  it("past Sessions on Train", async () => {
     const { api } = setup();
-    await show(api, <HistoryScreen />);
+    await show(api, <TrainScreen />);
     expect(screen.getAllByTestId("history-session")).toHaveLength(2);
     expect(textProblems()).toEqual([]);
   });
 
-  it("history with nothing in it", async () => {
-    await show(createAppDataApi(openTestDatabase(), []), <HistoryScreen />);
+  it("Train with no past Sessions", async () => {
+    await show(createAppDataApi(openTestDatabase(), []), <TrainScreen />);
     expect(screen.getByText("No Sessions yet.")).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
@@ -153,10 +157,6 @@ const TITLED: { title: string; open: (f: Fixture) => Promise<unknown> }[] = [
   { title: "Upper A", open: (f) => show(f.api, <SessionStart workoutTemplateId={f.upper.id} />) },
   { title: "Freestyle", open: (f) => show(f.api, <SessionStart workoutTemplateId={null} />) },
   {
-    title: "Upper A",
-    open: (f) => show(f.api, <SessionScreen sessionId={f.api.startSession({ workoutTemplateId: f.upper.id }).id} />),
-  },
-  {
     title: "Swap Bench Press",
     open: (f) => {
       const session = f.api.startSession({ workoutTemplateId: f.upper.id });
@@ -165,7 +165,6 @@ const TITLED: { title: string; open: (f: Fixture) => Promise<unknown> }[] = [
       return show(f.api, <SwapRoute />);
     },
   },
-  { title: "Add cardio", open: (f) => show(f.api, <AddCardioLogScreen sessionId={f.api.startSession().id} />) },
   { title: "Upper A", open: (f) => show(f.api, <SessionReportScreen sessionId={f.past} />) },
   { title: "Upper A", open: (f) => show(f.api, <HistorySessionScreen sessionId={f.past} />) },
 ];
@@ -177,6 +176,19 @@ describe("titles", () => {
     expect(first).toHaveTextContent(title);
     expect(sizeOf(first)).toBe("title");
     expect(rest.map(sizeOf).filter((size) => size !== "heading")).toEqual([]);
+  });
+
+  // The navigation header holds its title, so every heading in it is a card's.
+  it("are not repeated in the live Session, whose cards are at heading size", async () => {
+    const { api, upper } = setup();
+    await show(api, <SessionScreen sessionId={api.startSession({ workoutTemplateId: upper.id }).id} />);
+    expect(screen.queryByText("Upper A")).toBeNull();
+    expect(
+      screen
+        .getAllByRole("header")
+        .map(sizeOf)
+        .filter((size) => size !== "heading"),
+    ).toEqual([]);
   });
 
   it("is title size on a demo sheet", async () => {

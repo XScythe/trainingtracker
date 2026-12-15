@@ -1,9 +1,7 @@
-# From Home on a fresh install: create a Program with Push A and Pull A, start Push A, and record two sets.
+# From Train on a fresh install: create a Program with Push A and Pull A, start Push A, and record two sets.
 # Leaves the Session unfinished, on the Session screen.
 appId: app.trainingtracker
 ---
-- scrollUntilVisible:
-    element: "Programs"
 - tapOn: "Programs"
 - tapOn: "New Program"
 - tapOn: "Program name"
@@ -37,7 +35,7 @@ appId: app.trainingtracker
     visible:
       id: "exercise-slot-name"
     timeout: 15000
-# The picker has already closed: back from the Workout Template, the Program editor and Programs to Home.
+# The picker has already closed: back from the Workout Template, the Program editor and Programs to Train.
 - back
 - back
 - back
@@ -47,7 +45,13 @@ appId: app.trainingtracker
     timeout: 15000
 - assertVisible: "Push A"
 - tapOn: "Start Push A"
-- tapOn: "Start Session"
+- extendedWaitUntil:
+    visible:
+      id: "start-session"
+    timeout: 15000
+- takeScreenshot: start-session
+- tapOn:
+    id: "start-session"
 - extendedWaitUntil:
     visible:
       id: "session-exercise-name"

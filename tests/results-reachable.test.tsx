@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { DeviceEventEmitter } from "react-native";
-import EditExerciseRoute from "../app/exercises/edit/[id]";
-import NewCustomExerciseRoute from "../app/exercises/new";
-import EditGymProfileRoute from "../app/gym-profiles/[id]";
-import EditProgramRoute from "../app/programs/[id]";
-import NewWeighInRoute from "../app/weigh-ins/new";
-import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import EditExerciseRoute from "../app/(tabs)/(train)/exercises/edit/[id]";
+import NewCustomExerciseRoute from "../app/(tabs)/(train)/exercises/new";
+import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import NewWeighInRoute from "../app/(tabs)/(body)/weigh-ins/new";
+import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AddCardioLogScreen } from "../src/components/AddCardioLogScreen";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { BugReportScreen } from "../src/components/BugReportScreen";
@@ -270,7 +270,7 @@ describe("Exercise Library with the keyboard open", () => {
 describe("Exercise picker with the keyboard open", () => {
   it("ends above the keyboard and picks a single result", async () => {
     const onPick = jest.fn();
-    await show(newApi(), <ExercisePicker onPick={onPick} onCancel={() => {}} />);
+    await show(newApi(), <ExercisePicker onPick={onPick} />);
     expect(root()).toHaveStyle(room(0));
     await type("Search exercises", "hack");
     await keyboard("keyboardDidShow", 235);
