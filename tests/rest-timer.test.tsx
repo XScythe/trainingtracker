@@ -11,6 +11,7 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { alertRestOver, cancelRestEnd, scheduleRestEnd } from "../src/notifications/rest-notification";
+import { footerLayout } from "./support/layout";
 
 jest.mock("expo-router", () => ({
   Link: () => null,
@@ -742,22 +743,26 @@ describe("the notification updates after something goes wrong", () => {
 
 describe("Rest Timer controls on a narrow screen", () => {
   /**
-   * The controls' row: whether it is one line of shares of the screen's width, which keeps every control on a narrow
-   * screen without wrapping (live-session.test.tsx reads their bounds), and what is in it.
+   * The footer's Rest Timer controls by name, after checking where each is drawn: an equal share of one line between the
+   * footer's 16 dp sides and the 8 dp gaps, on every width and text size, and in the bottom third of the shortest screen
+   * (568 dp, over a 48 dp inset). footerLayout throws on a row that wraps or holds anything but equal shares.
    */
   const controls = () => {
-    const row = screen.getByTestId("rest-timer-controls");
-    const classes: string[] = row.props.className.split(" ");
-    const buttons = within(row).getAllByRole("button");
-    return {
-      oneLine: classes.includes("flex-row") && !classes.includes("flex-wrap"),
-      // internals-ok: Jest lays nothing out, so "each control has a share of the line" is that the row holds only the buttons.
-      shares: row.children.length === buttons.length,
-      countdownInside: within(row).queryByTestId("rest-timer") !== null,
-      buttons: buttons.map((b) => b.props.accessibilityLabel),
-    };
+    const names = within(screen.getByTestId("screen-footer"))
+      .getAllByRole("button", { name: /^(Subtract 15 seconds|Add 15 seconds|Skip rest)$/ })
+      .map((button) => String(button.props.accessibilityLabel));
+    for (const name of names) {
+      for (const width of [320, 360, 412]) {
+        for (const fontScale of [1, 1.3, 1.6, 2]) {
+          const bounds = footerLayout(name, { width, fontScale });
+          expect(bounds.width).toBe((width - 32 - 8 * (names.length - 1)) / names.length);
+          expect(bounds.height).toBe(56);
+          expect(bounds.topAboveBottom + 48).toBeLessThanOrEqual(568 / 3);
+        }
+      }
+    }
+    return names;
   };
-  const shared = (...buttons: string[]) => ({ oneLine: true, shares: true, countdownInside: false, buttons });
   const running = ["Subtract 15 seconds", "Add 15 seconds", "Skip rest"];
 
   it("share one line during a prescribed rest, a resumed one and once it is over", async () => {
@@ -765,12 +770,12 @@ describe("Rest Timer controls on a narrow screen", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     const first = await openSession(api, session.id);
     await recordSet("Bench Press");
-    expect(controls()).toEqual(shared(...running));
+    expect(controls()).toEqual(running);
     await first.unmount();
     await openSession(api, session.id);
-    expect(controls()).toEqual(shared(...running));
+    expect(controls()).toEqual(running);
     await advance(150);
-    expect(controls()).toEqual(shared("Skip rest"));
+    expect(controls()).toEqual(["Skip rest"]);
   });
 
   it("share one line during a freestyle rest", async () => {
@@ -779,7 +784,7 @@ describe("Rest Timer controls on a narrow screen", () => {
     api.addSessionExercise(session.id, "Curl");
     await openSession(api, session.id);
     await recordSet("Curl");
-    expect(controls()).toEqual(shared(...running));
+    expect(controls()).toEqual(running);
   });
 
   it("wrap for the default rest setting, at large font sizes", async () => {

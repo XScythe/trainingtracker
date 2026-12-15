@@ -169,35 +169,189 @@ describe("host-node .props.children, as in #83", () => {
 });
 
 describe("the rendered tree walked by hand, as in #118 and #131", () => {
-  const walks: [string, string][] = [
-    ["a parent", "const row = screen.getByText('Deadlift').parent;"],
-    ["an optional parent", "const card = screen.getByRole('switch').parent?.parent;"],
-    ["a node's children", "const [header, list] = screen.getByTestId('screen-body').children;"],
-    ["a bracket read", "const first = node['children'];"],
-    ["a count of children", "expect(row.children.length).toBe(3);"],
-    ["a JSON tree's children", "const kids = screen.toJSON()!.children;"],
-    ["a native host type", "expect(body.type).toBe('RCTScrollView');"],
-    ["a native host type in a list", "expect(['RCTSwitch']).toContain(kind);"],
-    ["a native host type in a template", "const host = node.type === `RCTView`;"],
+  /** Each way to hold a rendered node, as lines that end with `node` naming one. */
+  const rendered: [string, string][] = [
+    ["a query", "const node = screen.getByText('Deadlift');"],
+    ["an awaited query", "const node = await screen.findByLabelText('Reps');"],
+    ["a scoped query", "const node = within(screen.getByTestId('list')).getByRole('switch');"],
+    ["a query held by a helper", "const list = () => within(screen.getByTestId('list'));\nconst node = list().getByText('x');"],
+    ["a query destructured from render", "const { getByText } = await render(<A />);\nconst node = getByText('x');"],
+    ["an imported screen", "import { screen as routed } from 'expo-router/testing-library';\nconst node = routed.getByTestId('b');"],
+    ["a local's alias", "const row = screen.getByText('x');\nconst node = row!;"],
+    ["a later assignment", "let node;\nnode = screen.getByText('x');"],
+    ["an element of all", "const node = screen.getAllByRole('button')[1];"],
+    ["the last of all", "const node = screen.getAllByRole('button').filter(Boolean).at(-1)!;"],
+    ["a destructured element", "const [node] = screen.getByRole('switch').queryAll(() => true);"],
+    ["a loop's element", "for (const node of screen.getAllByRole('button')) use(node);\nfor (const node of screen.getAllByRole('link'))"],
+    ["a fallback", "const node = screen.queryByText('x') ?? screen.getByText('y');"],
+    ["a helper's result", "const row = () => screen.getByText('x');\nconst node = row();"],
+    ["an object's property", "const held = { row: screen.getByText('x') };\nconst node = held.row;"],
+    ["a pushed node", "const found = [];\nfound.push(screen.getByText('x'));\nconst node = found[0];"],
+    ["the JSON tree", "const node = screen.toJSON()!;"],
+    ["a render result's JSON tree", "const view = await render(<A />);\nconst node = view.toJSON();"],
+    ["the JSON tree from a helper's view", "const open = () => render(<A />);\nconst view = await open();\nconst node = view.toJSON();"],
+    ["the screen's container", "const node = screen.container;"],
+    ["a destructured container", "const { container: node } = await render(<A />);"],
+    ["the screen's root", "const node = screen.root;"],
+    ["a node's parent", "const node = screen.getByText('x').parent!;"],
+    ["a climb", "let node = screen.getByText('x');\nwhile (node.type) node = node.parent!;"],
   ];
-  test.each(walks)("is flagged in a screen test: %s", (_, source) => {
-    expect(problemsIn(screenTest, source).length).toBeGreaterThan(0);
-    expect(problemsIn("src/components/a.test.tsx", source).length).toBeGreaterThan(0);
-    expect(problemsIn(dataTest, source)).toEqual([]);
+  /** Each way to hold anything else: a component's own props and fixtures. */
+  const notRendered: [string, string][] = [
+    ["typed props under another name", "const Wrap = (p: { children: string }) => {\n  const node = p;\n  return node;\n};"],
+    ["a fixture", "const node = { parent: null, children: [] };"],
+    ["a fixture's alias", "const fixture = { parent: null, children: [] };\nconst node = fixture;"],
+    ["a fixture list's element", "const node = [{ parent: null, children: [] }][0];"],
+    ["a helper's fixture", "const make = () => ({ parent: null, children: [] });\nconst node = make();"],
+    ["a data API's result", "const node = api.getSession('s')!;"],
+    ["another object's root and JSON", "const tree = build();\nconst node = tree.root ?? tree.container ?? tree.toJSON();"],
+    ["a local named screen", "const screen = { root: { children: [] } };\nconst node = screen.root;"],
+    ["a method that only looks like a query", "const node = store.getByName('x');"],
+  ];
+  const forms: [string, (key: string) => string][] = [
+    ["dot", (key) => `node.${key}`],
+    ["optional dot", (key) => `node?.${key}`],
+    ["bracket", (key) => `node["${key}"]`],
+    ["optional bracket", (key) => `node?.["${key}"]`],
+  ];
+  const reads = (held: string) =>
+    forms.flatMap(([form, read]) => ["parent", "children"].map((key) => [form, key, `${held}\nuse(${read(key)});`] as const));
+
+  describe.each(rendered)("on a rendered node held as %s", (_, held) => {
+    test.each(reads(held))("flags a %s read of %s", (_form, _key, source) => {
+      expect(problemsIn(screenTest, source).length).toBeGreaterThan(0);
+      expect(problemsIn("src/components/a.test.tsx", source).length).toBeGreaterThan(0);
+      expect(problemsIn(dataTest, source)).toEqual([]);
+    });
+  });
+  describe.each(notRendered)("on %s", (_, held) => {
+    test.each(reads(held))("lets a %s read of %s through", (_form, _key, source) => {
+      expect(problemsIn(screenTest, source)).toEqual([]);
+    });
+    test("lets a write through", () => {
+      expect(problemsIn(screenTest, held, "node.parent = other;", 'node["children"] = [];', "node.children.push(1);")).toEqual([]);
+    });
   });
 
-  const others: [string, string][] = [
-    ["a component's own children", "const Wrap = (props: { children: string }) => <View>{props.children}</View>;"],
-    ["a host type only named in a title", "test('draws no RCTScrollView', () => {});"],
-    ["a query by role", "expect(screen.getByRole('switch', { name: 'Unilateral' })).toBeChecked();"],
+  const walks: [string, string][] = [
+    ["a parameter of a callback", "screen.getAllByRole('button').map((node) => node.parent);"],
+    ["a parameter of a predicate", "screen.container.queryAll((node) => node.children.length > 1);"],
+    ["the second parameter of a reduce", "screen.getAllByRole('button').reduce((n, node) => n + node.children.length, 0);"],
+    ["a parameter of a helper passed by name", "const up = (node) => node.parent;\nscreen.getAllByRole('button').map(up);"],
+    ["a parameter of a called helper", "function up(node) { return node.parent; }\nup(screen.getByText('x'));"],
+    ["a recursive helper", "const all = (n) => [n, ...n.children.flatMap(all)];\nall(screen.toJSON());"],
+    ["a parameter typed as an instance", "const up = (node: ReactTestInstance) => node.parent;"],
+    ["a parameter typed as a test instance", "const under = (node: TestInstance | null) => node?.children;"],
+    ["a mapped query", "const kids = screen.getAllByRole('button').map((b) => b);\nuse(kids[0].parent);"],
+    ["a chain", "const card = screen.getByRole('switch').parent?.parent;"],
+    ["a count", "expect(screen.getByTestId('row').children.length).toBe(3);"],
+    ["a destructured list", "const [header, list] = screen.getByTestId('screen-body').children;"],
+    ["a destructured parent", "const { parent } = screen.getByText('x');\nuse(parent.children);"],
+    ["a later element", "const [a, b] = [screen.getByText('a'), screen.getByText('b')];\nb.parent;"],
+    ["a copy of the list", "Array.from(screen.getAllByRole('button')).map((n) => n.children);"],
+    ["a function expression", "screen.getAllByRole('button').forEach(function (n) { use(n.parent); });"],
+    ["a renamed query", "const { getAllByRole: all } = await render(<A />);\nall('button')[0].parent;"],
+    ["an assignment of nothing yet", "let q;\nq ??= screen.getByText('x');\nq.parent;"],
   ];
-  test.each(others)("is not flagged: %s", (_, source) => {
+  test.each(walks)("flags a walk through %s", (_, source) => {
+    expect(problemsIn(screenTest, source).length).toBeGreaterThan(0);
+  });
+
+  const notWalks: [string, string][] = [
+    ["a component's own children", "const Wrap = (props: { children: string }) => <View>{props.children}</View>;"],
+    ["a helper only ever given fixtures", "const count = (x) => x.children.length;\ncount({ children: [] });"],
+    ["a callback over fixtures", "[{ parent: 1 }].map((x) => x.parent);"],
+    ["what a mapped query hands back", "const names = screen.getAllByRole('button').map((b) => b.props);\nuse(names[0].children);"],
+    ["a query by role", "expect(screen.getByRole('switch', { name: 'Unilateral' })).toBeChecked();"],
+    ["a shadowing parameter", "const node = screen.getByText('x');\nitems.map((node) => node.parent);"],
+    ["a helper of the file's own named like render", "renderTree(data).root.children;"],
+    ["a hook's result", "const { result } = await renderHook(() => useThing());\nresult.current.root.children;"],
+    ["a prop of a rendered node", "screen.getByText('x').props.node.children;"],
+    ["what a mapped fixture hands back", "expect(fixtures.map((f) => f.children)).toEqual([]);"],
+  ];
+  test.each(notWalks)("is not flagged: %s", (_, source) => {
     expect(problemsIn(screenTest, source)).toEqual([]);
   });
 
   test("`.props.children` is reported once, by its own rule", () => {
-    expect(problemsIn(screenTest, "const n = e.props.children;")).toHaveLength(1);
+    expect(problemsIn(screenTest, "const n = screen.getByText('x').props.children;")).toHaveLength(1);
   });
+});
+
+describe("a native host type, as in #118 and #131", () => {
+  const body = "const body = screen.getByTestId('screen-body');";
+  /** Each way a test uses a host name as one; `__` stands for the literal. */
+  const uses: [string, string][] = [
+    ["===", "const host = body.type === __;"],
+    ["!==, the literal first", "const other = __ !== body.type;"],
+    ["==", "const host = body?.['type'] == __;"],
+    ["a predicate", "screen.getByRole('switch').queryAll((node) => node.type === __);"],
+    ["a destructured type", "const { type } = body;\nconst host = type === __;"],
+    ["a type held in a local", "const kind = String(body.type);\nconst host = kind === __;"],
+    ["a helper that reads the type", "const typeOf = (n) => n.type;\nconst host = typeOf(body) === __;"],
+    ["a case", "switch (body.type) {\n  case __:\n    break;\n}"],
+    ["includes on a list", "const host = [__, 'View'].includes(body.type);"],
+    ["has on a set", "const hosts = new Set([__]);\nconst host = hosts.has(body.type);"],
+    ["indexOf", "const at = ['View', __].indexOf(body.type);"],
+    ["startsWith", "const host = String(body.type).startsWith(__);"],
+    ["includes on the types", "const types = body.queryAll(() => true).map((n) => n.type);\nconst host = types.includes(__);"],
+    ["includes on pushed types", "const types = [];\ntypes.push(body.type);\nconst host = types.includes(__);"],
+    ["some over a list", "const host = [__].some((h) => h === body.type);"],
+    ["a local constant", "const HOST = __;\nconst host = body.type === HOST;"],
+    ["a property of a local object", "const HOSTS = { list: __ };\nconst host = body.type === HOSTS.list;"],
+    ["the values of a local object", "const HOSTS = { list: __ };\nconst host = Object.values(HOSTS).includes(body.type);"],
+    ["toBe", "expect(body.type).toBe(__);"],
+    ["a negated matcher", "expect(body.type).not.toEqual(__);"],
+    ["toContain the type", "expect([__]).toContain(body.type);"],
+    ["toContain the name", "expect(body.queryAll(() => true).map((n) => n.type)).toContain(__);"],
+    ["a list matcher", "expect([body.type]).toEqual(expect.arrayContaining([__]));"],
+    ["toHaveProperty", "expect(body).toHaveProperty('type', __);"],
+    ["toMatchObject", "expect(body).toMatchObject({ type: __ });"],
+    ["toMatchObject on the JSON tree", "expect(screen.toJSON()).toMatchObject({ children: [{ type: __ }] });"],
+    ["a by-type query", "screen.UNSAFE_getByType(__);"],
+    ["a renderer's by-type query", "screen.root.findAllByType(__);"],
+    ["a destructured callback parameter", "screen.queryAllByRole('button').some(({ type }) => type === __);"],
+    ["a renamed callback parameter", "screen.getAllByRole('button').some(({ type: host }) => host === __);"],
+    ["the types of destructured parameters", "screen.queryAllByRole('button').map(({ type }) => type).includes(__);"],
+    ["a quoted key in a matcher", "expect(body).toMatchObject({ 'type': __ });"],
+    ["a quoted key of a local object", "const HOSTS = { 'list': __ };\nconst host = body.type === HOSTS.list;"],
+    ["an object that carries the type", "const type = body.type;\nexpect({ type }).toEqual({ type: __ });"],
+    ["an argument of a helper", "const is = (name) => body.type === name;\nis(__);"],
+    ["a loop over names", "for (const h of [__]) if (body.type === h) use(h);"],
+  ];
+  const literals = ['"RCTSwitch"', "'RCTScrollView'", "`RCTView`"];
+  test.each(uses.flatMap(([use, source]) => literals.map((literal) => [use, literal, source] as const)))(
+    "flags %s of %s",
+    (_, literal, source) => {
+      expect(problemsIn(screenTest, body, source.replaceAll("__", literal)).length).toBeGreaterThan(0);
+      expect(problemsIn(dataTest, body, source.replaceAll("__", literal))).toEqual([]);
+    },
+  );
+
+  /** The same literal as text or data, which no rendered node's type is compared with. */
+  const text: [string, string][] = [
+    ["rendered text and its query", "await render(<Text>RCTSwitch</Text>);\nexpect(screen.getByText(__)).toBeVisible();"],
+    ["a matcher for text content", "expect(body).toHaveTextContent(__);"],
+    ["a text query's result", "expect(screen.queryByText(__)).toBeNull();"],
+    ["a test id query", "expect(screen.getByTestId(__)).toBeVisible();"],
+    ["a test title", "test(__, () => {});"],
+    ["a describe title", "describe(__, () => {});"],
+    ["a JSX test id", "render(<View testID={__} />);"],
+    ["a fixture field", "const fixture = { type: __, name: __ };"],
+    ["a fixture's type compared", "const fixture = { type: read() };\nexpect(fixture.type).toBe(__);"],
+    ["an expected fixture", "expect(api.getSession('s')).toMatchObject({ type: __ });"],
+    ["a type literal", "type Host = typeof __ | 'x';\nconst a: Record<'RCTView', number> = make();"],
+    ["a bracket key", "const count = counts[__];"],
+    ["a string comparison", "const same = label === __;"],
+    ["a list of labels", "expect(['a', __]).toContain(label);"],
+    ["a rendered node's text", "expect(body.props.accessibilityLabel).toBe(__);"],
+  ];
+  test.each(text.flatMap(([context, source]) => literals.map((literal) => [context, literal, source] as const)))(
+    "lets %s holding %s through",
+    (_, literal, source) => {
+      expect(problemsIn(screenTest, body, source.replaceAll("__", literal))).toEqual([]);
+    },
+  );
 });
 
 describe("workflow step trail, as in #90", () => {

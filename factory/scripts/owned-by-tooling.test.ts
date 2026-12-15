@@ -779,9 +779,9 @@ const guardsClaims = (): Claims => {
     ["tests/g.test.tsx", "const n = e.props?.children;", "`x.props?.children`"],
     ["tests/h.test.tsx", 'const n = e.props["children"];', '`x.props["children"]`'],
     ["tests/i.test.tsx", "const { children } = e.props;", "`const { children } = x.props`"],
-    ["tests/i2.test.tsx", "const row = e.parent;", "`x.parent`"],
-    ["tests/i3.test.tsx", "const kids = e.children;", "`x.children`"],
-    ["tests/i4.test.tsx", "expect(e.type).toBe('RCTSwitch');", "native host type name"],
+    ["tests/i2.test.tsx", "const row = screen.getByText('x').parent;", "`.parent` or `.children`"],
+    ["tests/i3.test.tsx", "const body = screen.getByTestId('x');\nconst kids = body?.['children'];", "read on a rendered node"],
+    ["tests/i4.test.tsx", "expect(screen.getByRole('switch').type).toBe('RCTSwitch');", "native host type name"],
     ["factory/scripts/n/m/j.test.tsx", "expect(run.steps).toEqual([]);", "an expression that reads a name `steps`"],
     ["src/data/n/m/k.test.ts", "expect(db.select().from(t));", "at any depth"],
     [
@@ -817,7 +817,13 @@ const guardsClaims = (): Claims => {
     ],
     ["src/data/s.test.ts", "const q = build();\nexpect(db.all(q));", "SQL or a query built by a helper function"],
     ["src/data/t.test.ts", "expect(db.get('SELECT id FROM t'));", "a `db.get(…)` with a plain string"],
-    ["tests/u.test.tsx", "const { children } = node;\nuse(children);", "`parent` or `children` destructured out of a node"],
+    [
+      "tests/u.test.tsx",
+      "const { children } = screen.getByText('x');\nuse(children);",
+      "`parent` or `children` destructured out of a node",
+    ],
+    ["tests/i5.test.tsx", "import { row } from './rows';\nuse(row.parent);", "a rendered node that reaches the read from another file"],
+    ["tests/i6.test.tsx", "const host = screen.getByRole('switch').type.match(/^RCT/);", "matched by a pattern or built from parts"],
   ];
   const internalsProblems = guardsOver(internals.map(([file, source]) => ({ path: file, text: source, as: "staged" as const })));
   const internalsFlagged = (file: string) => internalsProblems.some((p) => p.startsWith(`${file}:`));
