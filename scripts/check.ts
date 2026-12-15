@@ -51,14 +51,38 @@ export const fullChecks: Check[] = [
   { name: "guards", command: ["bun", "run", "guards"] },
 ];
 
+/**
+ * The commit a scoped check compares with: the merge base of origin/main and HEAD. Null when Git finds none (no
+ * origin/main, or no shared history): the caller then selects everything, as comparing with HEAD would hide what the
+ * branch has committed.
+ */
+export const mainBase = (cwd = process.cwd()): string | null => {
+  const r = spawnSync("git", ["merge-base", "origin/main", "HEAD"], { cwd, encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() || null : null;
+};
+
+/**
+ * `env` with Git writing new objects under `dir` and still reading the repository's: what a check snapshots of the
+ * working tree, unstaged and untracked files included, goes when `dir` does.
+ */
+export const scratchObjects = (cwd: string, dir: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  const real = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-path", "objects"], { cwd, env, encoding: "utf8" });
+  if (real.status !== 0) throw new Error(`git rev-parse --git-path objects: ${real.stderr || real.error?.message}`);
+  const objects = path.join(dir, "objects");
+  fs.mkdirSync(path.join(objects, "info"), { recursive: true });
+  fs.writeFileSync(path.join(objects, "info/alternates"), real.stdout);
+  return { ...env, GIT_OBJECT_DIRECTORY: objects };
+};
+
 const gitLines = (...args: string[]) => {
   const r = spawnSync("git", args, { encoding: "utf8" });
   return r.status === 0 ? r.stdout.split("\n").filter(Boolean) : [];
 };
 
-const changedFiles = (): string[] => {
-  const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
-  const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
+/** What a quick check is scoped to; null when the branch cannot be compared with main. */
+const changedFiles = (): string[] | null => {
+  const mergeBase = mainBase();
+  if (!mergeBase) return null;
   return [
     ...new Set([
       ...gitLines("diff", "--name-only", "--diff-filter=d", mergeBase),
@@ -90,8 +114,8 @@ export const nameStatusPaths = (fields: string[]): string[] => {
  * rename came from. Null when Git cannot say, so the caller builds rather than guesses.
  */
 const touchedPaths = (): string[] | null => {
-  const base = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"]).status === 0 ? "origin/main" : "HEAD";
-  const mergeBase = gitLines("merge-base", base, "HEAD")[0] ?? base;
+  const mergeBase = mainBase();
+  if (!mergeBase) return null;
   const diff = gitFields("diff", "--name-status", "-M", mergeBase);
   const untracked = gitFields("ls-files", "--others", "--exclude-standard");
   return diff && untracked ? [...new Set([...nameStatusPaths(diff), ...untracked])] : null;
@@ -115,6 +139,9 @@ const IN_JEST_GRAPH = /^(app|src|tests)\/.+\.tsx?$/;
 const jestGraphCovers = (file: string) => OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && fs.existsSync(file));
 
 const allJest: Check = { name: "jest", command: ["bun", "run", "jest"] };
+// A local check's factory tests are the ones scripts/factory-tests.ts finds the branch reaches, or all of them.
+const reachedFactory: Check = { name: "factory", command: ["bun", "run", "factory:changed"] };
+const allFactory: Check = { name: "factory", command: ["bun", "run", "factory:changed", "--all"] };
 const affectedJest: Check = {
   name: "jest",
   command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
@@ -128,22 +155,6 @@ const vitestGraphCovers = (file: string) =>
 const affectedVitest: Check = {
   name: "vitest",
   command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
-};
-
-// What the factory tests never read: app code, docs and Maestro flows. They do read the migrations and the schema (the
-// migration checks), root config and node_modules (the tooling tests); any of those, or anything else, runs them all.
-const FACTORY_NEVER_READS = /^(app|tests|assets|docs|\.maestro)\/|^src\/(?!data\/schema\.ts$)|\.md$/;
-const SCRIPT = /^(factory\/scripts|scripts)\/[^/]+\.ts$/;
-
-// The factory tests start processes, which a loaded host makes slower than bun's 5 s default; `factory:check` passes the same.
-const FACTORY_TEST = ["bun", "test", "--timeout", "60000"];
-
-/** The factory check a local full check runs: all of it, the tests the changed scripts reach, or none. */
-const factoryCheck = (files: string[]): Check | null => {
-  const reached = factoryTests(files);
-  if (reached === "all" || !files.every((f) => FACTORY_NEVER_READS.test(f) || SCRIPT.test(f)))
-    return { name: "factory", command: ["bun", "run", "factory:check"] };
-  return reached.length > 0 ? { name: "factory", command: [...FACTORY_TEST, ...reached] } : null;
 };
 
 // The inputs of the checks that look at one corner of the repo: a local full check whose changes miss them skips them.
@@ -161,14 +172,13 @@ export const fullChecksFor = (files: string[] | null, env: Record<string, string
   const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
   if (env.CI === "true") return checks;
   // No change set, or none Git can name (a branch at main's tip): run everything, as `bundleNeeded` does.
-  if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c));
+  if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c.name === "factory" ? allFactory : c));
   const jest = files.every(jestGraphCovers) ? affectedJest : allJest;
   const vitest = files.every(vitestGraphCovers) ? affectedVitest : null;
-  const factory = factoryCheck(files);
   return checks.flatMap((c): Check[] => {
     if (c.name === "jest") return [jest];
     if (c.name === "vitest") return [vitest ?? c];
-    if (c.name === "factory") return factory ? [factory] : [];
+    if (c.name === "factory") return [reachedFactory];
     if (c.name === "migrations") return files.some((f) => MIGRATION_INPUTS.test(f)) ? [c] : [];
     if (c.name === "expo-deps") return files.some((f) => EXPO_DEP_INPUTS.test(f)) ? [c] : [];
     if (c.name === "knip") return files.some((f) => KNIP_INPUTS.test(f)) ? [c] : [];
@@ -176,78 +186,26 @@ export const fullChecksFor = (files: string[] | null, env: Record<string, string
   });
 };
 
-export const quickChecks = (files: string[]): Check[] => {
-  const lintable = files.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f));
+/** Null `files`: what the branch changed is unknown, so every step runs over everything. */
+export const quickChecks = (files: string[] | null): Check[] => {
+  const lintable = files?.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f)) ?? [];
   const checks: Check[] = [];
-  if (lintable.length > 0)
+  if (files === null) checks.push({ name: "lint", command: ["bun", "run", "lint"] });
+  else if (lintable.length > 0)
     checks.push({
       name: "lint",
       command: ["bun", "run", "oxlint", "--type-aware", "--no-error-on-unmatched-pattern", ...lintable],
     });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
-  checks.push({ name: "format", command: ["bun", "run", "format:changed"] });
-  checks.push({
-    name: "vitest",
-    command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
-  });
-  checks.push(affectedJest);
+  checks.push({ name: "format", command: ["bun", "run", files ? "format:changed" : "format:check"] });
+  checks.push(files ? affectedVitest : { name: "vitest", command: ["bun", "run", "vitest", "run"] });
+  checks.push(files ? affectedJest : allJest);
   checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
   // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.
-  if (lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))
+  if (files === null || lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))
     checks.push({ name: "knip", command: ["bun", "run", "knip"] });
-  const factory = factoryTests(files);
-  if (factory === "all") checks.push({ name: "factory", command: ["bun", "run", "factory:check"] });
-  else if (factory.length > 0) checks.push({ name: "factory", command: [...FACTORY_TEST, ...factory] });
+  checks.push(reachedFactory);
   return checks;
-};
-
-const FACTORY_TESTS = "factory/scripts";
-
-type Source = { file: string; source: string };
-const readSources = (dirs: string[], keep: (name: string) => boolean): Source[] =>
-  dirs.flatMap((dir) =>
-    (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
-      .filter(keep)
-      .map((f) => ({ file: `${dir}/${f}`, source: fs.readFileSync(path.join(dir, f), "utf8") })),
-  );
-
-/** Whether `source` imports the script `name` (any relative path) or runs it by file name. */
-const reaches = (source: string, name: string) => {
-  const escaped = name.replaceAll("-", "\\-");
-  return new RegExp(`from ["'][./]*(?:[\\w-]+/)*${escaped}["']`).test(source) || new RegExp(`[/"'\`]${escaped}\\.ts`).test(source);
-};
-
-/**
- * The factory tests a check runs: "all" when the workflow file, an agent or factory.json changed (the scripted runtime
- * tests read them all); otherwise each changed test, and every test that imports or runs a changed script, directly or
- * through other scripts (`lib.ts` changed: so did every script that imports it). All 422 took about 110 s before.
- */
-export const factoryTests = (
-  files: string[],
-  tests: () => Source[] = () => readSources([FACTORY_TESTS], (f) => f.endsWith(".test.ts")),
-  scripts: () => Source[] = () => readSources([FACTORY_TESTS, "scripts"], (f) => f.endsWith(".ts") && !f.endsWith(".test.ts")),
-): string[] | "all" => {
-  if (files.some((f) => /^factory\/(workflows|agents)\//.test(f) || f === "factory/factory.json")) return "all";
-  const changed = files.filter((f) => SCRIPT.test(f));
-  if (changed.length === 0) return [];
-  const all = tests();
-  const picked = new Set(changed.filter((f) => f.endsWith(".test.ts") && all.some((t) => t.file === f)));
-  // Grow the changed scripts by every script that imports or runs one of them, until nothing new joins.
-  const names = new Set(changed.filter((f) => !f.endsWith(".test.ts")).map((f) => path.basename(f, ".ts")));
-  if (names.size === 0) return [...picked].sort();
-  const others = scripts();
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const s of others) {
-      const name = path.basename(s.file, ".ts");
-      if (!names.has(name) && [...names].some((n) => reaches(s.source, n))) {
-        names.add(name);
-        grew = true;
-      }
-    }
-  }
-  for (const t of all) if ([...names].some((n) => reaches(t.source, n))) picked.add(t.file);
-  return [...picked].sort();
 };
 
 const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {
@@ -299,25 +257,29 @@ const report = (results: CheckResult[], totalMs: number): { text: string; ok: bo
 };
 
 /**
- * The working tree's content as a tree hash (tracked and untracked files, through a scratch index so the real index
- * is untouched), or null when Git cannot say. Two full checks of the same tree get the same result.
+ * The working tree's content as a tree hash (tracked and untracked files, through a scratch index and object store, so
+ * the real ones are untouched), or null when Git cannot say. Two full checks of the same tree get the same result.
  */
 const treeKey = (): string | null => {
-  const index = path.join(os.tmpdir(), `trainingtracker-check-index-${process.pid}`);
-  const env = { ...(checkEnv() as NodeJS.ProcessEnv), GIT_INDEX_FILE: index };
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "trainingtracker-check-tree-"));
   try {
+    const index = { ...(checkEnv() as NodeJS.ProcessEnv), GIT_INDEX_FILE: path.join(scratch, "index") };
+    const env = scratchObjects(process.cwd(), scratch, index);
     const git = (...args: string[]) => spawnSync("git", args, { env, encoding: "utf8" });
     if (git("read-tree", "HEAD").status !== 0 || git("add", "-A").status !== 0) return null;
     const tree = git("write-tree");
     return tree.status === 0 ? tree.stdout.trim() : null;
+  } catch {
+    return null;
   } finally {
-    fs.rmSync(index, { force: true });
+    fs.rmSync(scratch, { recursive: true, force: true });
   }
 };
 
 const CACHE_DIR = process.env.TT_CHECK_CACHE_DIR ?? path.join(os.tmpdir(), "trainingtracker-check-cache");
-// gitleaks scans commits, not only the tree, so guards always runs.
-const UNCACHED = new Set(["guards"]);
+// gitleaks scans commits, not only the tree, so guards always runs. The factory tests read Git state the tree does not
+// hold (the index, origin/main), and keep their own cache (scripts/factory-tests.ts).
+const UNCACHED = new Set(["guards", "factory"]);
 const CACHE_DAYS = 7;
 
 /** Where a passed full check of this tree is recorded; the command is part of the key, so a changed check reruns. */
