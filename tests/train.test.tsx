@@ -13,6 +13,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
+jest.mock("../src/notifications/rest-notification", () => ({ cancelRestEnd: () => Promise.resolve() }));
 jest.setTimeout(60000);
 
 const squat: BundledExercise = {
