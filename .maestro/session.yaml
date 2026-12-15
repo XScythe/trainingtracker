@@ -16,6 +16,8 @@ appId: app.trainingtracker
 - tapOn: "Options Barbell Bench Press - Medium Grip"
 - takeScreenshot: session-exercise-menu
 - back
+# Android opened the keyboard when ✓ moved the focus to the next row, and it covers the Add Exercise button: put it away.
+- hideKeyboard
 # Reorder drags an Exercise by its handle: a second Exercise, and Bench Press dragged below it.
 - scrollUntilVisible:
     element: "Add Exercise"
