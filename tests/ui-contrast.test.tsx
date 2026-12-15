@@ -3,14 +3,18 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ReactElement } from "react";
 import { Text, View } from "react-native";
+import { BottomSheet, SheetItem } from "../src/components/ui/BottomSheet";
 import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
+import { CellButton } from "../src/components/ui/CellButton";
 import { Chip } from "../src/components/ui/Chip";
 import { EmptyState } from "../src/components/ui/EmptyState";
 import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { NumberField } from "../src/components/ui/NumberField";
+import { ReorderList } from "../src/components/ui/ReorderList";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { Snackbar } from "../src/components/ui/Snackbar";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
 import { renderedText, textProblems } from "./support/rendered-text";
@@ -65,10 +69,12 @@ const STATES: Record<string, [string, ReactElement][]> = {
       ),
     )
     .concat(
-      (["display", "title"] as const).map((size): [string, ReactElement] => [
-        `${size}, typed into`,
-        <NumberDisplay key="d" size={size} label="Load (kg)" value="100" onChangeText={none} />,
-      ]),
+      (["display", "title", "row"] as const).flatMap((size) =>
+        BOTH.map((muted): [string, ReactElement] => [
+          `${size}, typed into, muted ${muted}`,
+          <NumberDisplay key="d" size={size} muted={muted} label="Load (kg)" value="100" onChangeText={none} />,
+        ]),
+      ),
     ),
   SwitchRow: BOTH.map((value): [string, ReactElement] => [
     `on ${value}`,
@@ -77,6 +83,24 @@ const STATES: Record<string, [string, ReactElement][]> = {
   SectionHeader: [
     ["heading", <SectionHeader key="s" title="Next Up" />],
     ["title", <SectionHeader key="s" variant="title" title="Upper A" />],
+  ],
+  CellButton: BOTH.flatMap((muted) =>
+    BOTH.map((pressable): [string, ReactElement] => [
+      `muted ${muted}, pressable ${pressable}`,
+      <CellButton key="c" muted={muted} onPress={pressable ? none : undefined} accessibilityLabel="Previous set 1" text="60 × 8" />,
+    ]),
+  ),
+  BottomSheet: BOTH.flatMap((destructive) =>
+    BOTH.map((disabled): [string, ReactElement] => [
+      `item destructive ${destructive}, disabled ${disabled}`,
+      <BottomSheet key="s" title="Bench Press" onClose={none}>
+        <SheetItem label="Swap" name="Bench Press" destructive={destructive} disabled={disabled} onPress={none} />
+      </BottomSheet>,
+    ]),
+  ),
+  ReorderList: [["at rest", <ReorderList key="r" items={[{ key: "a", label: "Bench Press" }]} onMove={none} />]],
+  Snackbar: [
+    ["with its action", <Snackbar key="s" message="Set deleted" actionLabel="Undo" name="set 1" onAction={none} onDismiss={none} />],
   ],
   EmptyState: [["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />]],
 };
@@ -96,8 +120,8 @@ describe.each(Object.entries(STATES))("text of %s", (_, states) => {
 
 it("has the states of every primitive that draws text", () => {
   const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(".tsx", ""));
-  // Screen and Card hold what they are given, Icon is not text, and HeaderMenu's only text is its Buttons'.
-  expect(files.sort()).toEqual([...Object.keys(STATES), "Screen", "Card", "Icon", "HeaderMenu"].sort());
+  // Screen and Card hold what they are given, Icon and CheckButton are not text, and HeaderMenu's only text is its Buttons'.
+  expect(files.sort()).toEqual([...Object.keys(STATES), "Screen", "Card", "Icon", "CheckButton", "HeaderMenu"].sort());
 });
 
 describe("the check on rendered text", () => {

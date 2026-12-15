@@ -417,6 +417,7 @@ describe("Report a bug where there is no navigation header", () => {
         api.addSessionExercise(session.id, "Barbell_Squat");
         await renderRouter(app, { initialUrl: `/sessions/${session.id}` });
         await settle();
+        await press("Options Barbell Squat");
         await press("Demo Barbell Squat");
       },
       shows: () => expect(screen.getByRole("button", { name: "Close demo Barbell Squat" })).toBeTruthy(),
@@ -593,6 +594,8 @@ describe("Report a bug where there is no navigation header", () => {
       [
         // The header menu itself.
         "src/components/ui/HeaderMenu.tsx",
+        // A part-height sheet of one set's choices or one Exercise's actions, a tap from the menu below it, as the header menu's.
+        "src/components/ui/BottomSheet.tsx",
         // The sheets of an import's review and of an Exercise Mapping, which hold a ReportableView.
         "src/components/ImportReview.tsx",
         "src/components/ExerciseMappingsScreen.tsx",

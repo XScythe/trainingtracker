@@ -1,35 +1,29 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
-import type { PreviousPerformance, SessionExercise, SetLogEntry } from "../data/sessions";
+import { Keyboard, View } from "react-native";
+import type { DeletedSetLog, SessionExercise, SetLogEntry } from "../data/sessions";
 import { IDLE_REST_TIMER } from "../domain/rest-timer";
 import { expectedExercise } from "../domain/set-sequence";
-import type { ProgressionSuggestion } from "../domain/progression";
-import { moveBlock, moveWithinSuperset, restAppliesAfter, slotBlocks } from "../domain/superset";
+import { restAppliesAfter, slotBlocks } from "../domain/superset";
 import { useAppData } from "./AppDataProvider";
-import { ExerciseSets, NotPerformedExercise } from "./session/ExerciseSets";
+import { CardioLogRow } from "./session/CardioLogRow";
+import { ExerciseSets, NotPerformedExercise, type FocusRequest } from "./session/ExerciseSets";
+import { ReorderSheet } from "./session/ReorderSheet";
 import { RestBar } from "./session/RestBar";
-import { LogSet } from "./session/SetRow";
+import { hasSetToLog, loggedAs, NO_DRAFT, type ExerciseDraft, type ExerciseHistory, type OpenRow } from "./session/setRows";
 import { useRestTimer } from "./session/useRestTimer";
-import { EMPTY_DRAFT, type SetDraft } from "./SetLogForm";
-import { cardioLogText, exerciseNameOf } from "./sessionFormat";
+import { exerciseNameOf } from "./sessionFormat";
 import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { Snackbar } from "./ui/Snackbar";
 
 /**
  * What history says of a Session Exercise. Derived when the Exercise appears, never stored. Past Sessions are edited from History,
  * which this screen is not beneath, so it appears again, and derives again, after any such edit.
  */
-function FromHistory({
-  sessionExerciseId,
-  children,
-}: {
-  sessionExerciseId: string;
-  children: (history: { previous: PreviousPerformance | null; suggestion: ProgressionSuggestion | null }) => ReactNode;
-}) {
+function FromHistory({ sessionExerciseId, children }: { sessionExerciseId: string; children: (history: ExerciseHistory) => ReactNode }) {
   const api = useAppData();
   const [history] = useState(() => ({
     previous: api.getPreviousPerformance(sessionExerciseId),
@@ -38,11 +32,15 @@ function FromHistory({
   return children(history);
 }
 
+/** The Exercise the next set is expected on; once as many sets as prescribed are logged, one where a set added by hand leaves one to log. */
+const currentOf = (active: readonly SessionExercise[], drafts: Record<string, ExerciseDraft>) =>
+  expectedExercise(active) ?? active.find((e) => hasSetToLog(drafts[e.id] ?? NO_DRAFT)) ?? null;
+
 /**
- * The live Session: its Exercises in order, Supersets grouped, each with its Set Logs and the entry for
- * the next set. The Rest Timer and the button that logs a set sit at the bottom. The button records on the Exercise
- * the next set is expected on, so each prescribed set is one tap; choosing another, or changing its entry, takes the
- * button there for one set. Every Set Log is saved the moment it is recorded; finishing stamps the end time.
+ * The live Session: its Exercises in order, Supersets grouped, each a set table whose rows are typed and logged in place.
+ * The Rest Timer and Finish Session sit at the bottom. The ✓ of the next expected set is the screen's accent; once every
+ * prescribed set is logged, Finish Session is. Every Set Log is saved the moment it is recorded, and one deleted can be
+ * restored from the snackbar; finishing stamps the end time.
  */
 export function SessionScreen({ sessionId }: { sessionId: string }) {
   const api = useAppData();
@@ -51,8 +49,14 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
   const refresh = () => setSession(api.getSession(sessionId)!);
   const rest = useRestTimer(sessionId);
-  // Each Exercise's next-set entry, by Session Exercise, so it outlives the card being drawn somewhere else.
-  const [drafts, setDrafts] = useState<Record<string, SetDraft>>({});
+  // Each Exercise's table rows and what is typed into them, by Session Exercise, so they outlive a table drawn elsewhere.
+  const [drafts, setDrafts] = useState<Record<string, ExerciseDraft>>({});
+  const setDraft = (id: string, draft: ExerciseDraft) => setDrafts((all) => ({ ...all, [id]: draft }));
+  // Asks the next set's field to take the focus after a ✓; the row that takes it ends the request.
+  const [focus, setFocus] = useState<(FocusRequest & { exerciseId: string }) | null>(null);
+  const [reordering, setReordering] = useState(false);
+  // The Set Log deleted last, while it can still be brought back.
+  const [deleted, setDeleted] = useState<DeletedSetLog | null>(null);
   // Bodyweight and assisted sets are measured with the body weight of the Session's day, as in its Session Report.
   const [bodyWeightKg, setBodyWeightKg] = useState(() => api.getBodyWeightKg(session.startedAt));
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added. A Weigh-in recorded meanwhile counts.
@@ -74,44 +78,49 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     refresh();
   };
 
-  // The user's override of the expected sequence, until the next Set Log.
-  const [chosenId, setChosenId] = useState<string | null>(null);
-  const expected = expectedExercise(active);
-  const current = active.find((e) => e.id === chosenId) ?? expected;
-  const draftOf = (id: string) => (changes: Partial<SetDraft>) =>
-    setDrafts((all) => ({ ...all, [id]: { ...(all[id] ?? EMPTY_DRAFT), ...changes } }));
+  const current = currentOf(active, drafts);
   const record = (exercise: SessionExercise) => (entry: SetLogEntry) => {
-    setChosenId(null);
-    api.recordSetLog(exercise.id, entry);
+    const recorded = api.recordSetLog(exercise.id, entry);
     refresh();
     rest.afterSet(exercise, active);
+    return recorded;
+  };
+  const log = (exercise: SessionExercise) => (table: ExerciseDraft, row: OpenRow) => {
+    const keyboard = Keyboard.isVisible();
+    const draft = loggedAs(table, row.key, record(exercise)(row.entry).id);
+    setDraft(exercise.id, draft);
+    const logged = api.getSession(sessionId)!.exercises.filter((e) => e.status === "active");
+    const next = currentOf(logged, { ...drafts, [exercise.id]: draft });
+    setFocus(next && { exerciseId: next.id, keyboard });
   };
 
-  const moveSuperset = (slotId: string, by: -1 | 1) => {
-    const order = moveBlock(active, slotId, by);
-    if (order !== null) reorder(order);
-  };
-
-  const card = (exercise: SessionExercise) => {
-    // In a Superset, Move up and Move down reorder within it; a single Exercise moves past whole blocks.
-    const inSuperset = slotBlocks(active).some((b) => b.kind === "superset" && b.slots.some((e) => e.id === exercise.id));
+  const table = (exercise: SessionExercise) => {
     return (
       <FromHistory key={exercise.id} sessionExerciseId={exercise.id}>
         {(history) => (
           <ExerciseSets
             exercise={exercise}
             details={api.getExercise(exercise.exerciseId)}
-            previous={history.previous}
-            suggestion={history.suggestion}
+            history={history}
             profile={profile}
             unit={unit}
             bodyWeightKg={bodyWeightKg}
             showRest={restAppliesAfter(active, exercise.id)}
-            choice={active.length > 1 || !expected ? { current: exercise.id === current?.id } : null}
-            draft={drafts[exercise.id]}
-            onDraft={draftOf(exercise.id)}
-            onUse={() => setChosenId(exercise.id)}
+            draft={drafts[exercise.id] ?? NO_DRAFT}
+            onDraft={(draft) => setDraft(exercise.id, draft)}
+            current={exercise.id === current?.id}
+            focus={focus?.exerciseId === exercise.id ? focus : null}
+            onFocused={() => setFocus(null)}
             onRecord={record(exercise)}
+            onLog={log(exercise)}
+            onUpdate={(setLogId, entry) => {
+              api.updateSetLog(setLogId, entry);
+              refresh();
+            }}
+            onDelete={(setLogId) => {
+              setDeleted(api.deleteSetLog(setLogId));
+              refresh();
+            }}
             changes={
               unfinished
                 ? {
@@ -121,8 +130,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
                       api.skipSessionExercise(exercise.id);
                       refresh();
                     },
-                    moveTo: (by) => (inSuperset ? moveWithinSuperset(active, exercise.id, by) : moveBlock(active, exercise.id, by)),
-                    onMove: reorder,
+                    onReorder: active.length > 1 ? () => setReordering(true) : null,
                   }
                 : null
             }
@@ -134,8 +142,22 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
 
   // A finished Session shows no rest.
   const timer = unfinished ? rest.timer : IDLE_REST_TIMER;
-  const footer = (current || timer.status !== "idle") && (
+  const footer = (unfinished || deleted) && (
     <>
+      {deleted && (
+        <Snackbar
+          key={deleted.id}
+          message="Set deleted"
+          actionLabel="Undo"
+          name="delete set"
+          onAction={() => {
+            api.restoreSetLog(deleted);
+            setDeleted(null);
+            refresh();
+          }}
+          onDismiss={() => setDeleted(null)}
+        />
+      )}
       <RestBar
         timer={timer}
         now={rest.now}
@@ -143,38 +165,29 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         onAllowExactAlarms={rest.allowExactAlarms}
         onAdjust={rest.adjust}
         onSkip={rest.skip}
-      >
-        {current && (
-          <Text testID="log-set-target" numberOfLines={1} className="text-center font-body text-caption text-text-muted">
-            {`${exerciseNameOf(current)} · set ${current.setLogs.length + 1}`}
-          </Text>
-        )}
-      </RestBar>
-      {current && (
-        <FromHistory key={current.id} sessionExerciseId={current.id}>
-          {({ suggestion }) => (
-            <LogSet
-              exercise={current}
-              suggestion={suggestion}
-              unit={unit}
-              draft={drafts[current.id]}
-              onDraft={draftOf(current.id)}
-              onRecord={record(current)}
-            />
-          )}
-        </FromHistory>
+      />
+      {unfinished && (
+        <Button
+          variant={current ? "secondary" : "primary"}
+          size="large"
+          label="Finish Session"
+          onPress={() => {
+            api.finishSession(sessionId);
+            rest.cancelAlert();
+            router.replace({ pathname: "/sessions/[id]/report", params: { id: sessionId } });
+          }}
+        />
       )}
     </>
   );
 
   return (
-    // The footer's Rest Timer, set target and record button would leave no room above the keyboard for the set typed.
-    <Screen footer={footer} keyboardCoversFooter>
+    <Screen footer={footer}>
       <SectionHeader variant="title" title={session.title} />
       {active.length === 0 && notPerformed.length === 0 && <EmptyState icon="dumbbell" title="No Exercises yet." />}
       {slotBlocks(active).map((block) =>
         block.kind === "slot" ? (
-          card(block.slot)
+          table(block.slot)
         ) : (
           <View
             key={block.supersetId}
@@ -183,35 +196,15 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
             className="gap-2 border-l-4 border-text-muted pl-3"
           >
             <SectionHeader title="Superset" />
-            {block.slots.map(card)}
-            {unfinished && (
-              <View className="flex-row flex-wrap gap-2">
-                <Button
-                  label="Move Superset up"
-                  name={block.slots.map(exerciseNameOf).join(" + ")}
-                  disabled={moveBlock(active, block.slots[0].id, -1) === null}
-                  onPress={() => moveSuperset(block.slots[0].id, -1)}
-                />
-                <Button
-                  label="Move Superset down"
-                  name={block.slots.map(exerciseNameOf).join(" + ")}
-                  disabled={moveBlock(active, block.slots[0].id, 1) === null}
-                  onPress={() => moveSuperset(block.slots[0].id, 1)}
-                />
-              </View>
-            )}
+            {block.slots.map(table)}
           </View>
         ),
       )}
       {notPerformed.map((e) => (
         <NotPerformedExercise key={e.id} exercise={e} unit={unit} bodyWeightKg={bodyWeightKg} />
       ))}
-      {session.cardioLogs.map((log) => (
-        <Card key={log.id}>
-          <Text testID="cardio-log" className="font-body text-body text-text">
-            {cardioLogText(log, unit)}
-          </Text>
-        </Card>
+      {session.cardioLogs.map((cardio) => (
+        <CardioLogRow key={cardio.id} log={cardio} unit={unit} />
       ))}
       {unfinished && (
         <View className="gap-2">
@@ -220,16 +213,9 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
             onPress={() => router.push({ pathname: "/sessions/[id]/add-exercise", params: { id: sessionId } })}
           />
           <Button label="Add cardio" onPress={() => router.push({ pathname: "/sessions/[id]/add-cardio", params: { id: sessionId } })} />
-          <Button
-            label="Finish Session"
-            onPress={() => {
-              api.finishSession(sessionId);
-              rest.cancelAlert();
-              router.replace({ pathname: "/sessions/[id]/report", params: { id: sessionId } });
-            }}
-          />
         </View>
       )}
+      {reordering && <ReorderSheet exercises={active} onReorder={reorder} onClose={() => setReordering(false)} />}
     </Screen>
   );
 }

@@ -3,6 +3,50 @@ appId: app.trainingtracker
 # Start Next Up, record two sets, finish, see the Session Report, and see Next Up advance.
 - runFlow: subflows/start.yaml
 - runFlow: subflows/perform-session.yaml
+# A long press on a logged set opens its sheet; deleting asks nothing and can be undone.
+- longPressOn: "Logged set 2 Barbell Bench Press - Medium Grip.*"
+- scrollUntilVisible:
+    element: "Delete set 2 Barbell Bench Press - Medium Grip"
+- tapOn: "Delete set 2 Barbell Bench Press - Medium Grip"
+- assertVisible: "Set deleted"
+- takeScreenshot: session-set-deleted
+- tapOn: "Undo delete set"
+- assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · RIR 1"
+# The Exercise's ⋮ holds what is not logging a set.
+- tapOn: "Options Barbell Bench Press - Medium Grip"
+- takeScreenshot: session-exercise-menu
+- back
+# Opening the sheet put the keyboard away, so Add Exercise is in view. hideKeyboard is Android's back key: it leaves the Session
+# when no keyboard is up, so it runs only while the keyboard has pushed Add Exercise out of view.
+- runFlow:
+    when:
+      notVisible: "Add Exercise"
+    commands:
+      - hideKeyboard
+# Reorder drags an Exercise by its handle: a second Exercise, and Bench Press dragged below it.
+- scrollUntilVisible:
+    element: "Add Exercise"
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Barbell Squat"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- scrollUntilVisible:
+    element: "Options Barbell Bench Press - Medium Grip"
+    direction: UP
+- tapOn: "Options Barbell Bench Press - Medium Grip"
+- tapOn: "Reorder Barbell Bench Press - Medium Grip"
+- swipe:
+    from:
+      text: "Reorder Barbell Bench Press - Medium Grip"
+    direction: DOWN
+- assertVisible:
+    text: "Reorder Barbell Bench Press - Medium Grip"
+    below: "Reorder .*Squat.*"
+- takeScreenshot: session-reordered
+- tapOn: "Done reordering"
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"

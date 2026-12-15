@@ -20,7 +20,7 @@ export type RenderedText = {
   typeset: boolean;
 };
 
-const SIZES = ["display", "title", "heading", "body", "caption"].map((size) => `text-${size}`);
+const SIZES = ["display", "timer", "title", "heading", "row", "body", "caption"].map((size) => `text-${size}`);
 
 /** Every piece of text on screen, with what it is drawn in. Icons are not text. */
 export const renderedText = (): RenderedText[] => {

@@ -59,7 +59,7 @@ const upper: CsvSession = {
 };
 
 const HEADER =
-  "Date,Session start,Session,Workout Template,Exercise,Set,Set Type,Load Type,Side,Load (kg),Added load (kg),Assistance (kg),Reps,Seconds,Distance (km),RIR";
+  "Date,Session start,Session,Workout Template,Exercise,Set,Set Type,Load Type,Side,Load (kg),Added load (kg),Assistance (kg),Reps,Seconds,Distance (km),RIR,Note";
 
 const lines = (csv: string) => csv.split("\r\n");
 
@@ -67,12 +67,12 @@ describe("setLogsCsv", () => {
   it("writes unilateral, bodyweight and time-held Set Logs, one row each", () => {
     expect(lines(setLogsCsv([upper], "kg"))).toEqual([
       HEADER,
-      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Split Squat,1,working,external,left,22.5,,,8,,,2",
-      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Split Squat,2,working,external,right,21.25,,,7,,,0",
-      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Dip,1,warm-up,bodyweight,,,,,5,,,",
-      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Dip,2,working,bodyweight,,,10,,6,,,",
-      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Plank,1,working,time,,,,,,45,,",
-      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Plank,2,failure,time,,10,,,,30,,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Split Squat,1,working,external,left,22.5,,,8,,,2,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Split Squat,2,working,external,right,21.25,,,7,,,0,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Dip,1,warm-up,bodyweight,,,,,5,,,,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Dip,2,working,bodyweight,,,10,,6,,,,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Plank,1,working,time,,,,,,45,,,",
+      "2026-03-02,2026-03-02 18:05,Upper A,Upper A,Plank,2,failure,time,,10,,,,30,,,",
       "",
     ]);
   });
@@ -92,10 +92,10 @@ describe("setLogsCsv", () => {
       ],
     };
     expect(lines(setLogsCsv([performed(freestyle)], "lb"))).toEqual([
-      "Date,Session start,Session,Workout Template,Exercise,Set,Set Type,Load Type,Side,Load (lb),Added load (lb),Assistance (lb),Reps,Seconds,Distance (mi),RIR",
-      "2026-03-03,2026-03-03 07:00,Freestyle,,Bench,1,working,external,,100,,,8,,,",
-      "2026-03-03,2026-03-03 07:00,Freestyle,,Pull-up,1,working,assisted,,,,25,8,,,",
-      "2026-03-03,2026-03-03 07:00,Freestyle,,Sled,1,working,distance,,,,,,,1,",
+      "Date,Session start,Session,Workout Template,Exercise,Set,Set Type,Load Type,Side,Load (lb),Added load (lb),Assistance (lb),Reps,Seconds,Distance (mi),RIR,Note",
+      "2026-03-03,2026-03-03 07:00,Freestyle,,Bench,1,working,external,,100,,,8,,,,",
+      "2026-03-03,2026-03-03 07:00,Freestyle,,Pull-up,1,working,assisted,,,,25,8,,,,",
+      "2026-03-03,2026-03-03 07:00,Freestyle,,Sled,1,working,distance,,,,,,,1,,",
       "",
     ]);
   });
@@ -124,8 +124,8 @@ describe("setLogsCsv", () => {
       },
     ];
     expect(lines(setLogsCsv(history.map(performed), "kg")).slice(1, -1)).toEqual([
-      "2026-03-01,2026-03-01 09:00,Freestyle,,Hang,1,working,bodyweight,,,5,,9,,,",
-      "2026-03-08,2026-03-08 09:00,Freestyle,,Hang,1,working,time,,,,,,40,,",
+      "2026-03-01,2026-03-01 09:00,Freestyle,,Hang,1,working,bodyweight,,,5,,9,,,,",
+      "2026-03-08,2026-03-08 09:00,Freestyle,,Hang,1,working,time,,,,,,40,,,",
     ]);
   });
 
@@ -142,10 +142,24 @@ describe("setLogsCsv", () => {
     expect(setLogsCsv([performed(odd)], "kg")).toBe(
       [
         HEADER,
-        '2026-03-04,2026-03-04 12:00,"Push, ""heavy""","Push, ""heavy""",gone-1,1,working,external,,0,,,8,,,',
-        '2026-03-04,2026-03-04 12:00,"Push, ""heavy""","Push, ""heavy""","Two\nlines",1,working,external,,0,,,8,,,',
+        '2026-03-04,2026-03-04 12:00,"Push, ""heavy""","Push, ""heavy""",gone-1,1,working,external,,0,,,8,,,,',
+        '2026-03-04,2026-03-04 12:00,"Push, ""heavy""","Push, ""heavy""","Two\nlines",1,working,external,,0,,,8,,,,',
         "",
       ].join("\r\n"),
+    );
+  });
+
+  it("writes a Set Log's note in the last column, quoted where it needs it", () => {
+    const noted: CsvSession = {
+      title: "Freestyle",
+      workoutTemplateId: null,
+      startedAt: at(4, 12, 0),
+      exercises: [
+        { exerciseId: "bench", exerciseName: "Bench", loadType: "external", setLogs: [set({ loadKg: kg(60), note: 'slow, "ok"' })] },
+      ],
+    };
+    expect(lines(setLogsCsv([performed(noted)], "kg"))[1]).toBe(
+      '2026-03-04,2026-03-04 12:00,Freestyle,,Bench,1,working,external,,60,,,8,,,,"slow, ""ok"""',
     );
   });
 

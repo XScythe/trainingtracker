@@ -553,6 +553,10 @@ describe("a restore overtaken by a write", () => {
     discardSession: () => (api) => api.discardSession(api.getUnfinishedSession()!.id),
     updateSetLog: () => (api) => api.updateSetLog(logged(api).id, { ...set, loadKg: logged(api).loadKg, amount: 3 }),
     deleteSetLog: () => (api) => api.deleteSetLog(logged(api).id),
+    restoreSetLog: (before) => {
+      const deleted = before.deleteSetLog(logged(before).id);
+      return (api) => api.restoreSetLog(deleted);
+    },
     deleteSession: () => (api) => api.deleteSession(api.listSessions()[0].id),
     addWeighIn: () => (api) => api.addWeighIn({ weightKg: kg(80), recordedAt: 1_772_000_000_000 }),
     updateWeighIn: () => (api) => api.updateWeighIn(api.listWeighIns()[0].id, { weightKg: kg(79), recordedAt: 1_772_000_000_000 }),

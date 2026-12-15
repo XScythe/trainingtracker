@@ -382,7 +382,7 @@ describe("export CSV", () => {
     expect(csv).toContain("Load (lb)");
     const rows = csv.trimEnd().split("\r\n").slice(1);
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toBe("2026-03-02,2026-03-02 12:00,Freestyle,,Bench Press,1,working,external,,132.28,,,8,,,2");
+    expect(rows[0]).toBe("2026-03-02,2026-03-02 12:00,Freestyle,,Bench Press,1,working,external,,132.28,,,8,,,2,");
     expect(rows[2]).toContain("warm-up");
     expect(message()).toHaveTextContent("CSV saved.");
   });

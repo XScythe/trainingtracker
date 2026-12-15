@@ -228,6 +228,8 @@ export const setLogs = sqliteTable(
     rir: integer("rir"),
     /** The side of a unilateral Exercise's set, with its own amount and load; null for any other. */
     side: text("side").$type<Side>(),
+    /** What the user noted about the set; null when nothing. */
+    note: text("note"),
     /**
      * An imported log's row among its Session's rows in the export, from 0, and the export's Superset id: the order and
      * grouping as written, which `position` and the Session Exercises do not hold. Both null for a log recorded in the app.

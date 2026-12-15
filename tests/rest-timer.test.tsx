@@ -12,6 +12,7 @@ import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { alertRestOver, cancelRestEnd, scheduleRestEnd } from "../src/notifications/rest-notification";
 import { footerLayout } from "./support/layout";
+import { nextSet, tapLog } from "./support/set-table";
 
 jest.mock("expo-router", () => ({
   Link: () => null,
@@ -70,9 +71,10 @@ const openSession = (api: AppDataApi, sessionId: string) =>
   );
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
 const recordSet = async (name: string) => {
-  await fireEvent.changeText(screen.getByLabelText(`Load (kg) ${name}`), "40");
-  await fireEvent.changeText(screen.getByLabelText(`Reps ${name}`), "8");
-  await press(`Record set ${name}`);
+  const set = await nextSet(name);
+  await fireEvent.changeText(screen.getByLabelText(`Load (kg) ${set}`), "40");
+  await fireEvent.changeText(screen.getByLabelText(`Reps ${set}`), "8");
+  await tapLog(name);
 };
 const advance = (seconds: number) => act(() => jest.advanceTimersByTime(seconds * 1000));
 const remaining = () => screen.getByTestId("rest-timer");
@@ -175,6 +177,36 @@ describe("Rest Timer on the Session screen", () => {
     expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith("rest-timer");
   });
 
+  it("draws only the running countdown in the 40 sp number: the status that it is over is on its own scale", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openSession(api, session.id);
+    await recordSet("Bench Press");
+    const classes = () => String(remaining().props.className).split(" ");
+    expect(classes()).toContain("text-timer");
+    await advance(150);
+    expect(remaining()).toHaveTextContent("Rest over");
+    expect(classes()).not.toContain("text-timer");
+    expect(classes()).toContain("text-heading");
+  });
+
+  it.each<{ how: string; end: () => Promise<unknown> }>([
+    { how: "15 s are taken off what is left of it", end: async () => (await advance(145), press("Subtract 15 seconds")) },
+    {
+      how: "time is added and it passes too",
+      end: async () => (await press("Add 15 seconds"), advance(165)),
+    },
+    { how: "it passed long ago", end: () => advance(3600) },
+  ])("keeps the status on the heading scale when the rest is over because $how", async ({ end }) => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openSession(api, session.id);
+    await recordSet("Bench Press");
+    await end();
+    expect(remaining()).toHaveTextContent("Rest over");
+    expect(String(remaining().props.className).split(" ")).not.toContain("text-timer");
+  });
+
   it("shows the rest over once the time has passed", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
@@ -201,7 +233,7 @@ describe("Rest Timer on the Session screen", () => {
     await openSession(api, session.id);
     await recordSet("Bench Press");
     await advance(100);
-    await press("Record set Bench Press");
+    await tapLog("Bench Press");
     expect(remaining()).toHaveTextContent("Rest 2:30");
   });
 
@@ -460,7 +492,7 @@ describe("subtracting a rest to its end", () => {
     await press("Subtract 15 seconds");
     await settle();
     expect(system).toEqual({ pending: null, alerts: 1 });
-    await press("Record set Curl");
+    await tapLog("Curl");
     await first.unmount();
     await openSession(api, session.id);
     await press("Subtract 15 seconds");
@@ -574,8 +606,7 @@ describe("subtracting a rest to its end", () => {
     await openSession(api, session.id);
     await recordSet("Curl");
     await recordSet("Bench Press");
-    await fireEvent.press(screen.getByRole("radio", { name: "Log next Curl" }));
-    await press("Record set Curl");
+    await tapLog("Curl");
     await settle();
     expect(screen.queryByTestId("rest-timer")).toBeNull();
     expect(system).toEqual({ pending: null, alerts: 0 });
@@ -743,26 +774,36 @@ describe("the notification updates after something goes wrong", () => {
 
 describe("Rest Timer controls on a narrow screen", () => {
   /**
-   * The footer's Rest Timer controls by name, after checking where each is drawn: an equal share of one line between the
-   * footer's 16 dp sides and the 8 dp gaps, on every width and text size, and in the bottom third of the shortest screen
-   * (568 dp, over a 48 dp inset). footerLayout throws on a row that wraps or holds anything but equal shares.
+   * The Rest Timer's row: whether it is one line that holds the countdown and the controls alone, which keeps every control
+   * on a narrow screen without wrapping, and what is in it. Each control is then checked where it is drawn in the footer:
+   * a fixed 56 dp wide, in the bottom third of the shortest screen (568 dp, over a 48 dp inset), on every width and text
+   * size. footerLayout throws on a row that wraps or holds uneven shares.
    */
   const controls = () => {
-    const names = within(screen.getByTestId("screen-footer"))
-      .getAllByRole("button", { name: /^(Subtract 15 seconds|Add 15 seconds|Skip rest)$/ })
-      .map((button) => String(button.props.accessibilityLabel));
+    const row = screen.getByTestId("rest-timer-controls");
+    const classes: string[] = row.props.className.split(" ");
+    const buttons = within(row).getAllByRole("button");
+    const names = buttons.map((b) => String(b.props.accessibilityLabel));
     for (const name of names) {
       for (const width of [320, 360, 412]) {
         for (const fontScale of [1, 1.3, 1.6, 2]) {
           const bounds = footerLayout(name, { width, fontScale });
-          expect(bounds.width).toBe((width - 32 - 8 * (names.length - 1)) / names.length);
-          expect(bounds.height).toBe(56);
+          expect(bounds.width).toBe(56);
+          expect(bounds.height).toBe(52);
           expect(bounds.topAboveBottom + 48).toBeLessThanOrEqual(568 / 3);
         }
       }
     }
-    return names;
+    return {
+      oneLine: classes.includes("flex-row") && !classes.includes("flex-wrap"),
+      // The countdown and the controls, nothing else.
+      // internals-ok: no query says "nothing else in the row"; any other child would make this count wrong.
+      alone: row.children.length === buttons.length + 1,
+      countdownInside: within(row).queryByTestId("rest-timer") !== null,
+      buttons: names,
+    };
   };
+  const shared = (...buttons: string[]) => ({ oneLine: true, alone: true, countdownInside: true, buttons });
   const running = ["Subtract 15 seconds", "Add 15 seconds", "Skip rest"];
 
   it("share one line during a prescribed rest, a resumed one and once it is over", async () => {
@@ -770,12 +811,12 @@ describe("Rest Timer controls on a narrow screen", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     const first = await openSession(api, session.id);
     await recordSet("Bench Press");
-    expect(controls()).toEqual(running);
+    expect(controls()).toEqual(shared(...running));
     await first.unmount();
     await openSession(api, session.id);
-    expect(controls()).toEqual(running);
+    expect(controls()).toEqual(shared(...running));
     await advance(150);
-    expect(controls()).toEqual(["Skip rest"]);
+    expect(controls()).toEqual(shared("Skip rest"));
   });
 
   it("share one line during a freestyle rest", async () => {
@@ -784,7 +825,7 @@ describe("Rest Timer controls on a narrow screen", () => {
     api.addSessionExercise(session.id, "Curl");
     await openSession(api, session.id);
     await recordSet("Curl");
-    expect(controls()).toEqual(running);
+    expect(controls()).toEqual(shared(...running));
   });
 
   it("wrap for the default rest setting, at large font sizes", async () => {

@@ -17,7 +17,7 @@ export interface CsvSession {
     /** The Load Type the Set Logs were recorded under, which may not be the Exercise's now. */
     loadType: LoadType;
     /** `recordedAt` is in epoch milliseconds. */
-    setLogs: readonly (SetLogInput & { recordedAt: number })[];
+    setLogs: readonly (SetLogInput & { recordedAt: number; note?: string | null })[];
   }[];
 }
 
@@ -66,6 +66,7 @@ export function setLogsCsv(sessions: readonly CsvSession[], unit: WeightUnit): s
     "Seconds",
     `Distance (${distanceUnitFor(unit)})`,
     "RIR",
+    "Note",
   ];
   const rows = [...sessions]
     .sort((a, b) => a.startedAt - b.startedAt)
@@ -93,6 +94,7 @@ export function setLogsCsv(sessions: readonly CsvSession[], unit: WeightUnit): s
             log.measure === "seconds" ? log.amount : null,
             log.measure === "km" ? rounded(kmToDisplay(log.amount, unit), 3) : null,
             log.rir,
+            log.note ?? null,
           ];
         }),
       );

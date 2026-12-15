@@ -20,6 +20,7 @@ const logOf = (loadKg: number | null, { amount = 8, ...overrides }: Overrides = 
   loadKg: loadKg === null ? null : kg(loadKg),
   rir: null,
   side: null,
+  note: null,
   recordedAt: 1,
   ...overrides,
 });

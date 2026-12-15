@@ -35,13 +35,13 @@ appId: app.trainingtracker
       id: "session-exercise-name"
     timeout: 15000
 # The fields are pre-filled from the last Session; focusing one selects its text, so typing replaces it.
-- tapOn: "Load \\(kg\\) Barbell Bench Press - Medium Grip"
+- tapOn: "Load \\(kg\\) set 1 Barbell Bench Press - Medium Grip"
 - inputText: "65"
-- tapOn: "Reps Barbell Bench Press - Medium Grip"
+- tapOn: "Reps set 1 Barbell Bench Press - Medium Grip"
 - inputText: "8"
 - hideKeyboard
-- tapOn: "Record set Barbell Bench Press - Medium Grip"
-- assertVisible: "1. 65 kg × 8 reps · working"
+- tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
+- assertVisible: "Logged set 1 Barbell Bench Press - Medium Grip: 65 kg × 8 reps · working"
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"
