@@ -81,7 +81,7 @@ export interface WeeklyAnalytics {
 const WEEKS = 12;
 
 /** Monday 00:00 local time of the week `weeksBefore` weeks before the one `time` is in; by calendar days, so summer time never shifts it. */
-function weekStart(time: number, weeksBefore = 0): number {
+export function weekStart(time: number, weeksBefore = 0): number {
   const day = new Date(time);
   const sinceMonday = (day.getDay() + 6) % 7;
   return new Date(day.getFullYear(), day.getMonth(), day.getDate() - sinceMonday - 7 * weeksBefore).getTime();

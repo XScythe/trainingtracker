@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { programChecks, type CheckedExercise, type CheckedSlot } from "./best-practice-checks";
-import { activeTargets } from "./goal-profile-targets";
+import {
+  programChecks,
+  sessionInsights,
+  weekInsights,
+  type CheckedExercise,
+  type CheckedSession,
+  type CheckedSlot,
+} from "./best-practice-checks";
+import type { Intensity } from "./cardio-log";
+import { activeTargets, type ActiveTargets } from "./goal-profile-targets";
+import type { LoadType } from "./exercise-enrichment";
+import type { SetType } from "./set-log";
+import type { WeighInInput } from "./trend-weight";
+import { kg } from "./units";
 
 /**
  * Hypertrophy, intermediate (the approved tables): reps 6–15, 10–20 Hard Sets per muscle per week, rest 2–3 min, cardio
@@ -172,5 +184,299 @@ describe("rest of a Program", () => {
     const rest = project(slots).insights.filter((i) => i.check === "rest");
     expect(rest).toHaveLength(1);
     expect(rest[0]?.citations.map((c) => c.source)).toEqual(["Schoenfeld 2016", "ACSM 2009"]);
+  });
+});
+
+/** Monday 2 March 2026 and the days after it, at 18:00 local. */
+const day = (n: number) => new Date(2026, 2, 1 + n, 18).getTime();
+const [MONDAY, TUESDAY, WEDNESDAY] = [day(1), day(2), day(3)];
+
+type Performed = CheckedSession["exercises"][number];
+
+/** An Exercise performed with one set of each entry: reps, or [reps, Set Type]. */
+const performed = (
+  exerciseId: string,
+  reps: (number | [number, SetType])[],
+  overrides: Partial<Omit<Performed, "setLogs">> = {},
+): Performed => ({
+  exerciseId,
+  exerciseName: EXERCISES[exerciseId]?.name ?? null,
+  loadType: EXERCISES[exerciseId]?.loadType ?? "external",
+  supersetId: null,
+  prescription: { restSeconds: 150 },
+  setLogs: reps.map((entry) => {
+    const [amount, setType] = typeof entry === "number" ? [entry, "working" as const] : entry;
+    return { setType, measure: "reps" as const, amount, loadKg: kg(60), side: null };
+  }),
+  ...overrides,
+});
+
+const session = (startedAt: number, exercises: Performed[], cardio: [minutes: number, Intensity][] = []): CheckedSession => ({
+  startedAt,
+  exercises,
+  cardioLogs: cardio.map(([minutes, intensity]) => ({ durationSeconds: minutes * 60, intensity })),
+});
+
+/** `count` working sets of 10 reps. */
+const tens = (count: number) => Array.from({ length: count }, () => 10);
+
+interface Data {
+  sessions?: CheckedSession[];
+  weighIns?: WeighInInput[];
+  goal?: ActiveTargets;
+}
+const record = ({ sessions = [], weighIns = [], goal = targets }: Data) => ({ sessions, weighIns, exerciseOf, targets: goal });
+
+const week = (data: Data, now = WEDNESDAY) => weekInsights(record(data), now);
+const weekTexts = (data: Data, check: string, now = WEDNESDAY) =>
+  week(data, now)
+    .filter((i) => i.check === check)
+    .map((i) => i.text);
+const about = (data: Data, subject: string) => week(data).find((i) => i.text.startsWith(`${subject}:`));
+
+describe("Hard Sets per muscle of a week", () => {
+  it("adds up the week's Hard Sets, warm-ups left out, and says how many to add", () => {
+    const sessions = [
+      session(MONDAY, [performed("bench", [[10, "warm-up"], 10, [10, "drop"]])]),
+      session(TUESDAY, [performed("bench", [[10, "failure"]])]),
+    ];
+    expect(about({ sessions }, "chest")).toMatchObject({
+      check: "hard-sets",
+      standing: "under",
+      text: "chest: 3 Hard Sets this week, Hypertrophy target 10–20: add 7",
+    });
+  });
+
+  it("gives no Insight within the range and says how many to cut over it", () => {
+    expect(about({ sessions: [session(MONDAY, [performed("bench", tens(10))])] }, "chest")).toBeUndefined();
+    expect(about({ sessions: [session(MONDAY, [performed("bench", tens(23))])] }, "chest")?.text).toBe(
+      "chest: 23 Hard Sets this week, Hypertrophy target 10–20: cut 3",
+    );
+  });
+
+  it("counts one side of a unilateral set half and asks for whole sets", () => {
+    const oneSide = performed("curl", [10]);
+    const sessions = [session(MONDAY, [{ ...oneSide, setLogs: oneSide.setLogs.map((s) => ({ ...s, side: "left" as const })) }])];
+    expect(about({ sessions }, "biceps")?.text).toBe("biceps: 0.5 Hard Sets this week, Hypertrophy target 10–20: add 10");
+  });
+
+  it("says nothing about a week in which nothing was logged, whatever came before it", () => {
+    const lastWeek = [session(day(-5), [performed("bench", [10])])];
+    expect(week({ sessions: lastWeek })).toEqual([]);
+    expect(week({ sessions: [session(MONDAY, [performed("bench", [])])] })).toEqual([]);
+  });
+
+  it("does not call a muscle low when a performed Exercise is unknown: its muscles could be those", () => {
+    const sessions = [session(MONDAY, [performed("gone", [10]), performed("bench", tens(21))])];
+    expect(week({ sessions }).filter((i) => i.check === "hard-sets")).toMatchObject([{ standing: "over" }]);
+  });
+});
+
+describe("rep ranges of performed Sessions", () => {
+  it("counts the working and failure sets outside the range, each side of it apart, and says what to do with the load", () => {
+    const sessions = [session(MONDAY, [performed("bench", [4, [5, "failure"], 10, 18, [30, "drop"], [20, "warm-up"]])])];
+    expect(weekTexts({ sessions }, "reps")).toEqual([
+      "Bench Press: 2 of 4 sets below 6 reps, Hypertrophy target 6–15: use a lighter load",
+      "Bench Press: 1 of 4 sets above 15 reps, Hypertrophy target 6–15: use a heavier load",
+    ]);
+  });
+
+  it("gives no Insight for sets within the range", () => {
+    expect(weekTexts({ sessions: [session(MONDAY, [performed("bench", [6, 15])])] }, "reps")).toEqual([]);
+  });
+
+  it("says what an easier or harder set is by Load Type", () => {
+    const advice = (loadType: LoadType) =>
+      weekInsights(
+        {
+          ...record({ sessions: [session(MONDAY, [performed("bench", [3, 20], { loadType })])] }),
+          exerciseOf: () => exercise({ loadType }),
+        },
+        WEDNESDAY,
+      )
+        .filter((i) => i.check === "reps")
+        .map((i) => i.text.split(": ").at(-1));
+    expect(advice("bodyweight")).toEqual(["make the sets easier", "add load"]);
+    expect(advice("assisted")).toEqual(["add assistance", "use less assistance"]);
+  });
+
+  it("gives no advice from sets logged before the Exercise's Load Type changed", () => {
+    const sessions = [session(MONDAY, [performed("bench", [3], { loadType: "bodyweight" })])];
+    expect(weekTexts({ sessions }, "reps")).toEqual([]);
+    // They were still Hard Sets for the chest.
+    expect(about({ sessions }, "chest")?.text).toContain("chest: 1 Hard Set this week");
+  });
+
+  it("cites its source", () => {
+    const insight = week({ sessions: [session(MONDAY, [performed("bench", [3])])] }).find((i) => i.check === "reps");
+    expect(insight?.citations.map((c) => c.source)).toEqual(["Schoenfeld 2017a", "Lopez 2021", "ACSM 2009"]);
+  });
+});
+
+describe("rest of performed Sessions", () => {
+  const rested = (restSeconds: number, overrides: Partial<Performed> = {}) => [
+    session(MONDAY, [performed("bench", [10], { prescription: { restSeconds }, ...overrides })]),
+  ];
+
+  it("holds the rest the Rest Timer was set to against the range", () => {
+    expect(weekTexts({ sessions: rested(60) }, "rest")).toEqual(["Bench Press: rest 1:00, Hypertrophy target 2–3 min: add 1:00"]);
+    expect(weekTexts({ sessions: rested(200) }, "rest")).toEqual(["Bench Press: rest 3:20, Hypertrophy target 2–3 min: cut 0:20"]);
+    expect(weekTexts({ sessions: rested(120) }, "rest")).toEqual([]);
+  });
+
+  it("takes the rest of the week's last Session of the Exercise", () => {
+    const sessions = [...rested(60), session(TUESDAY, [performed("bench", [10])])];
+    expect(weekTexts({ sessions }, "rest")).toEqual([]);
+  });
+
+  it("says nothing without a Set Prescription, in a Superset, or for an Exercise with no Hard Set", () => {
+    expect(weekTexts({ sessions: rested(60, { prescription: null }) }, "rest")).toEqual([]);
+    expect(weekTexts({ sessions: rested(60, { supersetId: "a" }) }, "rest")).toEqual([]);
+    expect(weekTexts({ sessions: [session(MONDAY, [performed("bench", [], { prescription: { restSeconds: 60 } })])] }, "rest")).toEqual([]);
+  });
+});
+
+describe("cardio minutes of a week", () => {
+  const trained = (cardio: [number, Intensity][]) => [session(MONDAY, [performed("bench", [10])], cardio)];
+
+  it("counts moderate-equivalent minutes and says how many to add", () => {
+    // 20 moderate, 10 vigorous counted twice, 30 easy not at all.
+    const sessions = trained([
+      [20, "moderate"],
+      [10, "vigorous"],
+      [30, "easy"],
+    ]);
+    expect(about({ sessions }, "Cardio")).toMatchObject({
+      check: "cardio",
+      standing: "under",
+      text: "Cardio: 40 moderate min this week, Hypertrophy target 60–150: add 20",
+    });
+  });
+
+  it("gives no Insight within the range and says how far over it is, for information", () => {
+    expect(about({ sessions: trained([[60, "moderate"]]) }, "Cardio")).toBeUndefined();
+    expect(about({ sessions: trained([[90, "vigorous"]]) }, "Cardio")?.text).toBe(
+      "Cardio: 180 moderate min this week, Hypertrophy target 60–150: 30 over, for information",
+    );
+  });
+
+  it("counts no cardio logged in a week of training as none, and says nothing about an empty week", () => {
+    expect(about({ sessions: trained([]) }, "Cardio")?.text).toBe("Cardio: 0 moderate min this week, Hypertrophy target 60–150: add 60");
+    expect(week({})).toEqual([]);
+  });
+
+  it("cites its source and the caveat on it", () => {
+    const insight = about({ sessions: trained([]) }, "Cardio");
+    expect(insight?.citations.map((c) => c.source)).toEqual(["Schumann 2022", "Wilson 2012"]);
+    expect(insight?.note).toBe("editorial");
+  });
+});
+
+describe("Trend Weight rate", () => {
+  /** A Weigh-in a week before Monday and one on Monday, so the Trend Weight changes by their difference in a week. */
+  const weighed = (before: number, after: number): WeighInInput[] => [
+    { weightKg: kg(before), recordedAt: day(-6) },
+    { weightKg: kg(after), recordedAt: MONDAY },
+  ];
+  const trend = (before: number, after: number, goal = targets) => about({ weighIns: weighed(before, after), goal }, "Trend Weight");
+
+  it("says how much more to gain under the range, and less over it", () => {
+    expect(trend(100, 100.1)).toMatchObject({
+      check: "trend-weight",
+      standing: "under",
+      text: "Trend Weight: gaining 0.1% a week, Hypertrophy target gaining 0.25–0.5%: gain 0.15% more a week",
+    });
+    expect(trend(99, 100)).toMatchObject({
+      standing: "over",
+      text: "Trend Weight: gaining 1% a week, Hypertrophy target gaining 0.25–0.5%: gain 0.5% less a week",
+    });
+  });
+
+  it("gives no Insight within the range", () => {
+    expect(trend(99.7, 100)).toBeUndefined();
+  });
+
+  it("words a loss target in losses", () => {
+    const fatLoss = activeTargets("Fat Loss", "intermediate");
+    expect(trend(101, 100, fatLoss)?.text).toBe("Trend Weight: losing 1% a week, Fat Loss target losing 0.5–0.75%: lose 0.25% less a week");
+    expect(trend(100, 100, fatLoss)?.text).toBe(
+      "Trend Weight: steady at 0% a week, Fat Loss target losing 0.5–0.75%: lose 0.5% more a week",
+    );
+  });
+
+  it("words a holding target as a band, whose ends are already outside", () => {
+    const fitness = activeTargets("General Fitness", "intermediate");
+    expect(trend(101, 100, fitness)?.text).toBe(
+      "Trend Weight: losing 1% a week, General Fitness target between -0.25% and +0.25%: lose 0.75% less a week",
+    );
+    expect(trend(99.75, 100, fitness)?.text).toBe(
+      "Trend Weight: gaining 0.25% a week, General Fitness target between -0.25% and +0.25%: bring it inside the band",
+    );
+  });
+
+  it("is judged without any Session that week", () => {
+    expect(week({ weighIns: weighed(99, 100) }).map((i) => i.check)).toEqual(["trend-weight"]);
+  });
+
+  it("says nothing with less than a week of Weigh-ins, or none in the last week", () => {
+    expect(trend(100, 100)).toBeDefined();
+    expect(about({ weighIns: [{ weightKg: kg(100), recordedAt: MONDAY }] }, "Trend Weight")).toBeUndefined();
+    expect(week({ weighIns: weighed(99, 100) }, day(20))).toEqual([]);
+  });
+
+  it("cites its source", () => {
+    expect(trend(99, 100)?.citations.map((c) => c.source)).toEqual(["Iraki 2019", "Helms 2023"]);
+  });
+});
+
+describe("Insights of one Session", () => {
+  const data = (sessions: CheckedSession[], weighIns: WeighInInput[] = []) => record({ sessions, weighIns });
+  const textsFor = (sessions: CheckedSession[], of: CheckedSession, now = WEDNESDAY) =>
+    sessionInsights(data(sessions), of, now).map((i) => i.text);
+
+  it("counts the week up to and including it, for the muscles it trained", () => {
+    const monday = session(MONDAY, [performed("bench", tens(3)), performed("curl", [10])]);
+    const tuesday = session(TUESDAY, [performed("bench", tens(2))]);
+    const later = session(WEDNESDAY, [performed("bench", tens(4))]);
+    const texts = textsFor([later, tuesday, monday], tuesday);
+    expect(texts).toContain("chest: 5 Hard Sets this week, Hypertrophy target 10–20: add 5");
+    expect(texts.filter((t) => t.startsWith("biceps"))).toEqual([]);
+    expect(texts.filter((t) => t.startsWith("hamstrings"))).toEqual([]);
+  });
+
+  it("judges reps and rest by its own sets only", () => {
+    const monday = session(MONDAY, [performed("curl", [3], { prescription: { restSeconds: 30 } })]);
+    const tuesday = session(TUESDAY, [performed("bench", [20], { prescription: { restSeconds: 60 } })]);
+    const checked = sessionInsights(data([monday, tuesday]), tuesday, WEDNESDAY).filter((i) => i.check === "reps" || i.check === "rest");
+    expect(checked.map((i) => i.text.split(":")[0])).toEqual(["Bench Press", "Bench Press"]);
+  });
+
+  it("says that week of a Session from an earlier one, and reads no Weigh-in after its day", () => {
+    const monday = session(MONDAY, [performed("bench", [10])]);
+    const weighIns = [
+      { weightKg: kg(99), recordedAt: day(-6) },
+      { weightKg: kg(100), recordedAt: MONDAY },
+      { weightKg: kg(98), recordedAt: day(10) },
+    ];
+    const texts = sessionInsights(data([monday], weighIns), monday, day(12)).map((i) => i.text);
+    expect(texts).toContain("chest: 1 Hard Set that week, Hypertrophy target 10–20: add 9");
+    expect(texts).toContain("Cardio: 0 moderate min that week, Hypertrophy target 60–150: add 60");
+    expect(texts).toContain("Trend Weight: gaining 1% a week, Hypertrophy target gaining 0.25–0.5%: gain 0.5% less a week");
+  });
+
+  it("groups the Insights by check, Hard Sets first", () => {
+    const monday = session(MONDAY, [performed("bench", [3], { prescription: { restSeconds: 30 } })]);
+    const checks = sessionInsights(
+      data(
+        [monday],
+        [
+          { weightKg: kg(99), recordedAt: day(-6) },
+          { weightKg: kg(100), recordedAt: MONDAY },
+        ],
+      ),
+      monday,
+      WEDNESDAY,
+    ).map((i) => i.check);
+    expect(checks).toEqual(["hard-sets", "reps", "rest", "cardio", "trend-weight"]);
   });
 });
