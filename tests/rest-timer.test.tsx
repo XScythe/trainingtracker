@@ -751,6 +751,7 @@ describe("Rest Timer controls on a narrow screen", () => {
     const buttons = within(row).getAllByRole("button");
     return {
       oneLine: classes.includes("flex-row") && !classes.includes("flex-wrap"),
+      // internals-ok: Jest lays nothing out, so "each control has a share of the line" is that the row holds only the buttons.
       shares: row.children.length === buttons.length,
       countdownInside: within(row).queryByTestId("rest-timer") !== null,
       buttons: buttons.map((b) => b.props.accessibilityLabel),

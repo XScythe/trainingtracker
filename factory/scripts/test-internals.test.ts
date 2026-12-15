@@ -160,11 +160,43 @@ describe("host-node .props.children, as in #83", () => {
     ["another prop", "expect(screen.getByLabelText('x').props.value).toBe(false);"],
     ["a component's own props", "const Wrap = (props: { children: string }) => <View>{props.children}</View>;"],
     ["destructured props of a component", "const Wrap = ({ children }: { children: string }) => <View>{children}</View>;"],
-    ["children of something else", "const kids = tree.children;"],
+    ["children as a plain key", "const node = { children: 2, parent: null };"],
     ["a destructured other prop", "const { value } = node.props;"],
   ];
   test.each(others)("is not flagged: %s", (_, source) => {
     expect(problemsIn(screenTest, source)).toEqual([]);
+  });
+});
+
+describe("the rendered tree walked by hand, as in #118 and #131", () => {
+  const walks: [string, string][] = [
+    ["a parent", "const row = screen.getByText('Deadlift').parent;"],
+    ["an optional parent", "const card = screen.getByRole('switch').parent?.parent;"],
+    ["a node's children", "const [header, list] = screen.getByTestId('screen-body').children;"],
+    ["a bracket read", "const first = node['children'];"],
+    ["a count of children", "expect(row.children.length).toBe(3);"],
+    ["a JSON tree's children", "const kids = screen.toJSON()!.children;"],
+    ["a native host type", "expect(body.type).toBe('RCTScrollView');"],
+    ["a native host type in a list", "expect(['RCTSwitch']).toContain(kind);"],
+    ["a native host type in a template", "const host = node.type === `RCTView`;"],
+  ];
+  test.each(walks)("is flagged in a screen test: %s", (_, source) => {
+    expect(problemsIn(screenTest, source).length).toBeGreaterThan(0);
+    expect(problemsIn("src/components/a.test.tsx", source).length).toBeGreaterThan(0);
+    expect(problemsIn(dataTest, source)).toEqual([]);
+  });
+
+  const others: [string, string][] = [
+    ["a component's own children", "const Wrap = (props: { children: string }) => <View>{props.children}</View>;"],
+    ["a host type only named in a title", "test('draws no RCTScrollView', () => {});"],
+    ["a query by role", "expect(screen.getByRole('switch', { name: 'Unilateral' })).toBeChecked();"],
+  ];
+  test.each(others)("is not flagged: %s", (_, source) => {
+    expect(problemsIn(screenTest, source)).toEqual([]);
+  });
+
+  test("`.props.children` is reported once, by its own rule", () => {
+    expect(problemsIn(screenTest, "const n = e.props.children;")).toHaveLength(1);
   });
 });
 

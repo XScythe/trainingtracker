@@ -6,7 +6,7 @@
  * The check reads each test file with the TypeScript parser, so it decides from the program's own syntax tree and not from text:
  * a comment, a test title or a fixture string that merely contains a pattern is never flagged. The first version of this guard
  * matched how each assertion was spelled, and the next PR spelled it differently (`w.has("review-2")` in #97), so the rules
- * follow a value back to where it came from, through the file's own locals and helpers. Three rules:
+ * follow a value back to where it came from, through the file's own locals and helpers. Four rules:
  *
  * - raw table or schema read: `.from(…)` on a `.select(…)` / `.selectDistinct(…)` query, chained or held in a local; `$count`;
  *   `findMany` / `findFirst` on a `<x>.query.<table>`; the identifier `sqlite_master` or `sqlite_schema`; and SQL handed to the
@@ -17,6 +17,8 @@
  *   `REPLACE`, `CREATE`, `DROP`, `ALTER`, `BEGIN`, `COMMIT` and `ROLLBACK`; `INSERT … SELECT … FROM`, `INSERT … RETURNING` and
  *   `db.run(…)` are seeding, so they pass. A read through `db.get("SELECT …")` with a plain string is outside the rule.
  * - host-node `.props.children`: `x.props.children`, `x.props?.children`, `x.props["children"]` and `const { children } = x.props`.
+ * - rendered tree walked by hand (#118, #131): `x.parent`, `x.children` (not a component's own `props.children`) and a string that
+ *   is a native host type name (`"RCTScrollView"`, `"RCTSwitch"`).
  * - workflow step trail: `expect(<expression>)` where the expression reads a name `steps`, or, in a test that stands in for T3,
  *   reads what its fake recorded: any list a step's `name` is pushed into, and the locals, methods, getters and functions that
  *   hand back its entries, their names, count or order. What an entry carried (`.brief`, `.title`, `.data`) is not the trail.
@@ -27,7 +29,7 @@
  * `factory/repo-guards.json`, with a reason.
  *
  * Outside the rules, on purpose: SQL or a query built by a helper function, SQL in a `let` assigned later, a record kept in another
- * module or fed a name the fake does not call `name`, `.props.children` reached through a renamed variable, and every other kind
+ * module or fed a name the fake does not call `name`, `parent` or `children` destructured out of a node, and every other kind
  * of internal assertion (private functions, mock call order, hidden state), which review still judges.
  */
 import ts from "typescript";
@@ -169,10 +171,11 @@ const rawTableRead = (sf: ts.SourceFile): ts.Node[] => {
   return hits;
 };
 
+const isProps = (e: ts.Expression) =>
+  (ts.isPropertyAccessExpression(e) && e.name.text === "props") ||
+  (ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) && e.argumentExpression.text === "props");
+
 const hostChildren = (sf: ts.SourceFile): ts.Node[] => {
-  const isProps = (e: ts.Expression) =>
-    (ts.isPropertyAccessExpression(e) && e.name.text === "props") ||
-    (ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) && e.argumentExpression.text === "props");
   const hits: ts.Node[] = [];
   const visit = (n: ts.Node) => {
     if (ts.isPropertyAccessExpression(n) && n.name.text === "children" && isProps(n.expression)) hits.push(n.name);
@@ -367,6 +370,24 @@ const trailReader = (sf: ts.SourceFile): ((e: ts.Expression) => boolean) => {
   return (e) => reads(e);
 };
 
+/** A native host type name: which host component draws something is the renderer's business, not the screen's. */
+const HOST_TYPE = /^RCT[A-Z]\w*$/;
+
+/** The rendered tree walked by hand, or a host component asked for by name. `.props.children` is `hostChildren`'s. */
+const hostTree = (sf: ts.SourceFile): ts.Node[] => {
+  const hits: ts.Node[] = [];
+  const walk = (receiver: ts.Expression, key: ts.MemberName | ts.StringLiteralLike) => {
+    const own = key.text === "children" && (isProps(receiver) || (ts.isIdentifier(receiver) && receiver.text === "props"));
+    if ((key.text === "parent" || key.text === "children") && !own) hits.push(key);
+  };
+  every(sf, (n) => {
+    if (ts.isStringLiteralLike(n) && HOST_TYPE.test(n.text)) hits.push(n);
+    if (ts.isPropertyAccessExpression(n)) walk(n.expression, n.name);
+    if (ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression)) walk(n.expression, n.argumentExpression);
+  });
+  return hits;
+};
+
 const stepTrail = (sf: ts.SourceFile): ts.Node[] => {
   const onTrail = trailReader(sf);
   const hits: ts.Node[] = [];
@@ -390,6 +411,12 @@ const RULES: Rule[] = [
     appliesTo: (s) => (s.area === "src" || s.area === "tests") && s.tsx,
     find: hostChildren,
     instead: "assert rendered text with `toHaveTextContent` or a text query, so wrapping the same text in another `Text` still passes",
+  },
+  {
+    name: "rendered tree walked by hand",
+    appliesTo: (s) => (s.area === "src" || s.area === "tests") && s.tsx,
+    find: hostTree,
+    instead: "assert what the user finds (a role, label, text or testID), so another tree that renders the same screen still passes",
   },
   {
     name: "workflow step trail",
