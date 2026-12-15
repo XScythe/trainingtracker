@@ -18,6 +18,7 @@ import {
 import { activeTargets, isTrainingExperience, type ActiveTargets, type TrainingExperience } from "../domain/goal-profile-targets";
 import { and, asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
+import { starterProgram, type StarterProgram, type TrainingDays } from "../domain/starter-program";
 import { groupSuperset, normalizeSupersets, supersetsStayTogether, type SupersetAssignment } from "../domain/superset";
 import {
   applyMetadata,
@@ -162,6 +163,13 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** The first Program created becomes active. */
   createProgram(settings: ProgramSettings): Program;
   updateProgram(id: string, settings: ProgramSettings): void;
+  /**
+   * The Starter Program for a number of training days a week, from the Goal Profile, Training Experience and active Gym
+   * Profile, which must all be chosen. Nothing is saved.
+   */
+  suggestStarterProgram(trainingDays: TrainingDays): StarterProgram;
+  /** Saves what `suggestStarterProgram` suggests for those training days as a Program, and makes it the active one. */
+  createStarterProgram(trainingDays: TrainingDays): Program;
   /** Deletes its Workout Templates too; past Sessions keep their reference. Deleting the active Program leaves none active. */
   deleteProgram(id: string): void;
   /** Activates one Program, or none with `null`. */
@@ -520,6 +528,15 @@ export function createAppDataApi(
     },
     trainingExperience: experienceInUse,
   });
+  const suggestStarterProgram = (trainingDays: TrainingDays) => {
+    const goalProfile = getGoalProfile();
+    const trainingExperience = getTrainingExperience();
+    const gymProfile = getActiveGymProfile();
+    if (!goalProfile || !trainingExperience || !gymProfile) {
+      throw new RangeError("a Starter Program needs a Goal Profile, a Training Experience and a Gym Profile");
+    }
+    return starterProgram({ goalProfile, trainingExperience, trainingDays, gymProfile, exercises: allExercises() });
+  };
   return {
     ...sessions,
     ...createBackupApi(db),
@@ -539,6 +556,23 @@ export function createAppDataApi(
           .returning()
           .get(),
       );
+    },
+    suggestStarterProgram,
+    createStarterProgram(trainingDays) {
+      const { name, goalProfile, workoutTemplates } = suggestStarterProgram(trainingDays);
+      return db.transaction((tx) => {
+        tx.update(schema.programs).set({ active: false }).run();
+        const program = toProgram(
+          tx.insert(schema.programs).values({ name, goalProfile, id: randomUuid(), active: true }).returning().get(),
+        );
+        for (const [position, { name: templateName, slots }] of workoutTemplates.entries()) {
+          const template = insertWorkoutTemplateAt({ programId: program.id, name: templateName }, position, tx);
+          for (const [at, { exerciseId, loadType, prescription }] of slots.entries()) {
+            insertExerciseSlot({ workoutTemplateId: template.id, exerciseId, position: at, ...slotValues(prescription, loadType) }, tx);
+          }
+        }
+        return program;
+      });
     },
     updateProgram(id, settings) {
       const values = validProgram(settings);
