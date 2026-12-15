@@ -565,6 +565,11 @@ describe("a restore overtaken by a write", () => {
           ]),
         ),
       ),
+    createStarterProgram: (before) => {
+      before.setGoalProfile("Strength");
+      before.setTrainingExperience("beginner");
+      return (api) => api.createStarterProgram(2);
+    },
     rememberExerciseMapping: () => (api) => api.rememberExerciseMapping("lyfta", "Invented Row", "Row"),
     // The Session waiting for its name's mapping is imported once the mapping is there.
     resumeLyftaImport: (before) => {
@@ -585,7 +590,10 @@ describe("a restore overtaken by a write", () => {
 
   // A new method fails here until it is named above, or its name says it only reads.
   it("names every method of the app data API that writes", () => {
-    const writing = Object.keys(open()).filter((name) => !/^(get|list|can|suggest)[A-Z]/.test(name) && name !== "createBackup");
+    // `setPendingOnboardingStep` writes no table: a restore replaces none of what it wrote.
+    const writing = Object.keys(open()).filter(
+      (name) => !/^(get|list|can|suggest)[A-Z]/.test(name) && !["createBackup", "setPendingOnboardingStep"].includes(name),
+    );
     expect(Object.keys(writes).sort()).toEqual(writing.sort());
   });
 

@@ -290,6 +290,9 @@ describe("body weight screen", () => {
 
 describe("onboarding's first Weigh-in", () => {
   const onboard = async (api: AppDataApi, children: ReactNode = <Text>Home</Text>) => {
+    // Chosen at the steps before; the step after the Weigh-in suggests a Program from them.
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("beginner");
     await renderRouter({
       index: () => (
         <AppDataProvider api={api}>
@@ -308,6 +311,8 @@ describe("onboarding's first Weigh-in", () => {
     expect(screen.queryByText("Home")).toBeNull();
     expect(textProblems()).toEqual([]);
     await press("Skip");
+    expect(screen.getByRole("header", { name: "Starter Program" })).toBeTruthy();
+    await press("Skip");
     expect(screen.getByText("Home")).toBeTruthy();
     expect(api.listWeighIns()).toEqual([]);
   });
@@ -325,13 +330,15 @@ describe("onboarding's first Weigh-in", () => {
     await onboard(api);
     await type("Weight (lb)", "180");
     await press("Save Weigh-in");
-    expect(screen.getByText("Home")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Starter Program" })).toBeTruthy();
     expect(api.listWeighIns()[0].weightKg).toBeCloseTo(81.65, 2);
   });
 
-  it("is not asked again once there is a Gym Profile", async () => {
+  it("is not asked again once it was answered", async () => {
     const api = setup();
     await onboard(api);
+    await press("Skip");
+    await press("Skip");
     await renderRouter({
       index: () => (
         <AppDataProvider api={api}>

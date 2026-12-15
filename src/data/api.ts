@@ -18,6 +18,7 @@ import {
 import { activeTargets, isTrainingExperience, type ActiveTargets, type TrainingExperience } from "../domain/goal-profile-targets";
 import { and, asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
+import { starterProgram, type StarterProgram, type TrainingDays } from "../domain/starter-program";
 import { groupSuperset, normalizeSupersets, supersetsStayTogether, type SupersetAssignment } from "../domain/superset";
 import {
   applyMetadata,
@@ -101,6 +102,11 @@ interface SlotFacts {
   supersetId: string | null;
 }
 
+/** An onboarding step after the first Gym Profile. */
+export type PendingOnboardingStep = "weigh-in" | "starter-program";
+/** Indexed by what `user_version` holds: 0, what every database starts with, means no step is pending. */
+const PENDING_STEPS = [null, "weigh-in", "starter-program"] as const;
+
 /** The column of the approved tables that applies while the user has chosen no Training Experience. */
 const UNCHOSEN_EXPERIENCE: TrainingExperience = "intermediate";
 
@@ -162,6 +168,19 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** The first Program created becomes active. */
   createProgram(settings: ProgramSettings): Program;
   updateProgram(id: string, settings: ProgramSettings): void;
+  /**
+   * The Starter Program for a number of training days a week, from the Goal Profile, Training Experience and active Gym
+   * Profile, which must all be chosen. Nothing is saved.
+   */
+  suggestStarterProgram(trainingDays: TrainingDays): StarterProgram;
+  /**
+   * The onboarding step still to be answered, so that closing the app comes back to it. It is this install's progress, not
+   * the user's data: it is in no table and no Backup.
+   */
+  getPendingOnboardingStep(): PendingOnboardingStep | null;
+  setPendingOnboardingStep(step: PendingOnboardingStep | null): void;
+  /** Saves what `suggestStarterProgram` suggests for those training days as a Program, and makes it the active one. */
+  createStarterProgram(trainingDays: TrainingDays): Program;
   /** Deletes its Workout Templates too; past Sessions keep their reference. Deleting the active Program leaves none active. */
   deleteProgram(id: string): void;
   /** Activates one Program, or none with `null`. */
@@ -520,6 +539,15 @@ export function createAppDataApi(
     },
     trainingExperience: experienceInUse,
   });
+  const suggestStarterProgram = (trainingDays: TrainingDays) => {
+    const goalProfile = getGoalProfile();
+    const trainingExperience = getTrainingExperience();
+    const gymProfile = getActiveGymProfile();
+    if (!goalProfile || !trainingExperience || !gymProfile) {
+      throw new RangeError("a Starter Program needs a Goal Profile, a Training Experience and a Gym Profile");
+    }
+    return starterProgram({ goalProfile, trainingExperience, trainingDays, gymProfile, exercises: allExercises() });
+  };
   return {
     ...sessions,
     ...createBackupApi(db),
@@ -539,6 +567,29 @@ export function createAppDataApi(
           .returning()
           .get(),
       );
+    },
+    suggestStarterProgram,
+    getPendingOnboardingStep: () =>
+      PENDING_STEPS[db.get<{ step: number }>(sql`SELECT user_version AS step FROM pragma_user_version`).step] ?? null,
+    setPendingOnboardingStep(step) {
+      // A PRAGMA takes no bound value; the text is one of this list's indexes.
+      db.run(sql.raw(`PRAGMA user_version = ${Math.max(0, PENDING_STEPS.indexOf(step))}`));
+    },
+    createStarterProgram(trainingDays) {
+      const { name, goalProfile, workoutTemplates } = suggestStarterProgram(trainingDays);
+      return db.transaction((tx) => {
+        tx.update(schema.programs).set({ active: false }).run();
+        const program = toProgram(
+          tx.insert(schema.programs).values({ name, goalProfile, id: randomUuid(), active: true }).returning().get(),
+        );
+        for (const [position, { name: templateName, slots }] of workoutTemplates.entries()) {
+          const template = insertWorkoutTemplateAt({ programId: program.id, name: templateName }, position, tx);
+          for (const [at, { exerciseId, loadType, prescription }] of slots.entries()) {
+            insertExerciseSlot({ workoutTemplateId: template.id, exerciseId, position: at, ...slotValues(prescription, loadType) }, tx);
+          }
+        }
+        return program;
+      });
     },
     updateProgram(id, settings) {
       const values = validProgram(settings);

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ReactElement } from "react";
 import { Text, View } from "react-native";
+import { BottomSheet } from "../src/components/ui/BottomSheet";
 import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
 import { Chip } from "../src/components/ui/Chip";
@@ -26,6 +27,14 @@ const STATES: Record<string, [string, ReactElement][]> = {
       <Button key="b" variant={variant} disabled={disabled} label="Record set" onPress={none} />,
     ]),
   ),
+  BottomSheet: [
+    [
+      "with choices",
+      <BottomSheet key="s" title="Training days per week" onClose={none}>
+        <ListRow title="3 days per week" selected onPress={none} />
+      </BottomSheet>,
+    ],
+  ],
   Chip: BOTH.flatMap((selected) =>
     BOTH.map((disabled): [string, ReactElement] => [
       `selected ${selected}, disabled ${disabled}`,

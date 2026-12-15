@@ -228,7 +228,11 @@ const firstRunFlows = (): [string, unknown[]][] =>
 describe("Maestro flows on a fresh install", () => {
   it("get from each first-run screen to Home", async () => {
     const flows = firstRunFlows();
-    expect(flows.map(([file]) => file).sort()).toEqual(["keyboard-footer.yaml", path.join("subflows", "start.yaml")]);
+    expect(flows.map(([file]) => file).sort()).toEqual([
+      "keyboard-footer.yaml",
+      "starter-program.yaml",
+      path.join("subflows", "start.yaml"),
+    ]);
     for (const [file, commands] of flows) {
       await passFirstRun(commands).catch((error: Error) => {
         throw new Error(`${file}: ${error.message}`);
@@ -245,7 +249,8 @@ describe("Maestro flows on a fresh install", () => {
   const units = `- tapOn: "Continue"`;
   const goal = `- tapOn: "Hypertrophy"\n- tapOn: "Continue"`;
   const experience = `- tapOn: "Intermediate"\n- tapOn: "Continue"`;
-  const gym = `- tapOn: "Commercial gym"\n- tapOn: "Save and continue"\n- tapOn: "Skip"`;
+  const weighIn = `- tapOn: "Commercial gym"\n- tapOn: "Save and continue"\n- tapOn: "Skip"`;
+  const gym = `${weighIn}\n- tapOn: "Skip"`;
   const home = `- extendedWaitUntil:\n    visible: "Next Up"`;
   const gymWait = `- extendedWaitUntil:\n    visible: "Set up your first Gym Profile"`;
 
@@ -260,6 +265,7 @@ describe("Maestro flows on a fresh install", () => {
       [units, `- runFlow:\n    when:\n      visible: "Next Up"\n    commands:\n      - tapOn: "Hypertrophy"`, gym, home],
       '"Commercial gym" is not on screen',
     ],
+    ["no Starter Program step", [units, goal, experience, weighIn, home], '"Next Up" is not on screen'],
     ["no wait for Home", [units, goal, experience, gym], 'the flow never waits for "Next Up"'],
     ["a command it does not know", [units, "- back"], 'unknown first-run command: "back"'],
   ])("are caught with %s", async (_, steps, message) => {
