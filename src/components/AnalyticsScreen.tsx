@@ -1,12 +1,14 @@
-import { useFocusEffect } from "expo-router";
+import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { weekInsights } from "../domain/best-practice-checks";
 import { formatDuration } from "../domain/cardio-log";
 import { formatWeight, kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
+import { weeklyReview } from "../domain/weekly-review";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
+import { DeloadSuggestion } from "./DeloadSuggestion";
 import { Insights } from "./Insights";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
@@ -16,6 +18,8 @@ import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { TargetSources } from "./TargetSources";
+import { useFocusedRead } from "./useFocusedRead";
+import { weekRange } from "./week-range";
 
 const VIEWS = ["Hard Sets", "Volume", "Per Exercise", "Cardio"] as const;
 
@@ -60,27 +64,32 @@ function Note({ children }: { children: string }) {
  */
 export function AnalyticsScreen() {
   const api = useAppData();
+  const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const read = useCallback(() => {
     // Excluded Exercises too: excluding one does not undo the sets it was performed with.
     const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
     const exerciseOf = (id: string) => exercises.get(id) ?? null;
     const sessions = api.listSessions();
+    const weighIns = api.listWeighIns();
     const targets = api.getActiveTargets();
+    const now = Date.now();
+    // The Sessions are read once, for the weeks below, this week's Insights and the last week's review.
+    const review = targets && weeklyReview({ sessions, weighIns, exerciseOf, targets }, now);
     return {
+      review,
       muscles: api.getExerciseFilterOptions().muscles,
       targets,
-      insights: targets && weekInsights({ sessions, weighIns: api.listWeighIns(), exerciseOf, targets }, Date.now()),
+      insights: targets && weekInsights({ sessions, weighIns, exerciseOf, targets }, now),
       // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
-      ...weeklyAnalytics(sessions, exerciseOf, Date.now(), null),
+      ...weeklyAnalytics(sessions, exerciseOf, now, null),
     };
   }, [api]);
-  const [data, setData] = useState(read);
-  useFocusEffect(useCallback(() => setData(read()), [read]));
+  const data = useFocusedRead(read);
   const [view, setView] = useState<AnalyticsView>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
   const [openSeries, setOpenSeries] = useState<string | null>(null);
-  const { weeks, exercises, muscles, targets, insights } = data;
+  const { weeks, exercises, muscles, targets, insights, review } = data;
 
   const week = weeks[weekIndex];
   if (week === undefined) return <Screen>{null}</Screen>;
@@ -100,6 +109,11 @@ export function AnalyticsScreen() {
 
   return (
     <Screen>
+      <DeloadSuggestion suggestion={review?.deload ?? null} />
+      <ListRow icon="calendar-check-outline" title="Weekly Review" onPress={() => router.push("/weekly-review")} />
+      {review && review.insights.length > 0 && (
+        <Insights title={`Insights last week · ${weekRange(review.weekStart)}`} insights={review.insights} empty="" />
+      )}
       <Insights title="Insights this week" insights={insights} empty="No Insights this week." />
       <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
         {VIEWS.map((v) => (

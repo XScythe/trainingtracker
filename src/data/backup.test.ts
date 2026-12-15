@@ -590,9 +590,10 @@ describe("a restore overtaken by a write", () => {
 
   // A new method fails here until it is named above, or its name says it only reads.
   it("names every method of the app data API that writes", () => {
-    // `setPendingOnboardingStep` writes no table: a restore replaces none of what it wrote.
+    // `setPendingOnboardingStep` and `openWeeklyReview` write no table: a restore replaces none of what it wrote.
     const writing = Object.keys(open()).filter(
-      (name) => !/^(get|list|can|suggest)[A-Z]/.test(name) && !["createBackup", "setPendingOnboardingStep"].includes(name),
+      (name) =>
+        !/^(get|list|can|has|suggest)[A-Z]/.test(name) && !["createBackup", "setPendingOnboardingStep", "openWeeklyReview"].includes(name),
     );
     expect(Object.keys(writes).sort()).toEqual(writing.sort());
   });
