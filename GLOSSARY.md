@@ -50,7 +50,7 @@ _Avoid_: Set entry, rep log
 The role of a **Set Log**: warm-up, working, drop or failure.
 
 **Hard Set**:
-A **Set Log** whose **Set Type** is working, drop or failure; the unit of training volume.
+A **Set Log** whose **Set Type** is working, drop or failure; the unit of training volume. History and the Session Report count each **Set Log**. A count per muscle (Analytics, and what stands against a **Goal Profile**'s range) counts one side of a unilateral **Exercise** as half, so a set done on both sides counts once.
 _Avoid_: Effective set, counted set
 
 **RIR**:

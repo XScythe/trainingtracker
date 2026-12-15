@@ -11,6 +11,7 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { alertRestOver, cancelRestEnd, scheduleRestEnd } from "../src/notifications/rest-notification";
+import { footerLayout } from "./support/layout";
 import { nextSet, tapLog } from "./support/set-table";
 
 jest.mock("expo-router", () => ({
@@ -774,18 +775,32 @@ describe("the notification updates after something goes wrong", () => {
 describe("Rest Timer controls on a narrow screen", () => {
   /**
    * The Rest Timer's row: whether it is one line that holds the countdown and the controls alone, which keeps every control
-   * on a narrow screen without wrapping (live-session.test.tsx reads their bounds), and what is in it.
+   * on a narrow screen without wrapping, and what is in it. Each control is then checked where it is drawn in the footer:
+   * a fixed 56 dp wide, in the bottom third of the shortest screen (568 dp, over a 48 dp inset), on every width and text
+   * size. footerLayout throws on a row that wraps or holds uneven shares.
    */
   const controls = () => {
     const row = screen.getByTestId("rest-timer-controls");
     const classes: string[] = row.props.className.split(" ");
     const buttons = within(row).getAllByRole("button");
+    const names = buttons.map((b) => String(b.props.accessibilityLabel));
+    for (const name of names) {
+      for (const width of [320, 360, 412]) {
+        for (const fontScale of [1, 1.3, 1.6, 2]) {
+          const bounds = footerLayout(name, { width, fontScale });
+          expect(bounds.width).toBe(56);
+          expect(bounds.height).toBe(52);
+          expect(bounds.topAboveBottom + 48).toBeLessThanOrEqual(568 / 3);
+        }
+      }
+    }
     return {
       oneLine: classes.includes("flex-row") && !classes.includes("flex-wrap"),
       // The countdown and the controls, nothing else.
+      // internals-ok: no query says "nothing else in the row"; any other child would make this count wrong.
       alone: row.children.length === buttons.length + 1,
       countdownInside: within(row).queryByTestId("rest-timer") !== null,
-      buttons: buttons.map((b) => b.props.accessibilityLabel),
+      buttons: names,
     };
   };
   const shared = (...buttons: string[]) => ({ oneLine: true, alone: true, countdownInside: true, buttons });

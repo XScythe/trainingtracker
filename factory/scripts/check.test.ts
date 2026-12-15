@@ -6,7 +6,6 @@ import { describe, expect, test } from "bun:test";
 import {
   bundleNeeded,
   checkEnv,
-  factoryTests,
   fullChecksFor,
   missingInstall,
   nameStatusPaths,
@@ -34,6 +33,7 @@ const checkNames = ["lint", "typecheck", "knip", "vitest", "jest", "guards"];
 const scripts = Object.fromEntries([
   ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
   ["factory:check", "bun fake.js factory"],
+  ["factory:changed", "bun fake.js factory"],
   ["format:check", "bun fake.js format"],
   ["format:changed", "bun fake.js format"],
   ["check:migrations", "bun fake.js migrations"],
@@ -68,6 +68,7 @@ const makeRepo = () => {
   git(dir, "init", "-q", "-b", "main");
   git(dir, "add", "-A");
   git(dir, "commit", "-qm", "base");
+  git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
   return dir;
 };
 
@@ -108,46 +109,18 @@ describe("check runner CLI", () => {
     expect(result.stdout).toContain("android assets 25,851,881 bytes across 1,747 distinct assets");
   }, 60_000);
 
-  test("quick run skips lint and factory when only docs changed", () => {
+  test("quick run skips lint when only docs changed; the factory check decides for itself what to run", () => {
     const dir = makeRepo();
     fs.appendFileSync(path.join(dir, "README.md"), "more\n");
     const result = runCheck(dir, "--quick");
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["format", "guards", "jest", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["factory", "format", "guards", "jest", "typecheck", "vitest"]);
   }, 60_000);
 
   test("quick run lints changed TypeScript files", () => {
     const dir = makeRepo();
     fs.appendFileSync(path.join(dir, "a.ts"), "export const b = 1;\n");
     expect(checksRun(runCheck(dir, "--quick"))).toContain("lint");
-  }, 60_000);
-
-  const trivialTest = (imports: string) => `import { test } from "bun:test";\nimport ${JSON.stringify(imports)};\ntest("x", () => {});\n`;
-
-  test("quick run tests a changed factory script through the tests that import it", () => {
-    const dir = makeRepo();
-    fs.mkdirSync(path.join(dir, "factory/scripts"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "factory/scripts/x.ts"), "export {};\n");
-    fs.writeFileSync(path.join(dir, "factory/scripts/x.test.ts"), trivialTest("./x"));
-    const result = runCheck(dir, "--quick");
-    expect(checksRun(result)).toContain("factory");
-    expect(result.stdout + result.stderr).not.toContain("✗ factory failed");
-  }, 60_000);
-
-  test("quick run runs every factory check when the workflow file changes", () => {
-    const dir = makeRepo();
-    fs.mkdirSync(path.join(dir, "factory/workflows"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "factory/workflows/w.ts"), "export {};\n");
-    expect(checksRun(runCheck(dir, "--quick"))).toContain("factory");
-  }, 60_000);
-
-  test("quick run includes factory checks when the check runner itself changes", () => {
-    const dir = makeRepo();
-    fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
-    fs.mkdirSync(path.join(dir, "factory/scripts"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "scripts/check.ts"), "export {};\n");
-    fs.writeFileSync(path.join(dir, "factory/scripts/check.test.ts"), trivialTest("../../scripts/check"));
-    expect(checksRun(runCheck(dir, "--quick"))).toContain("factory");
   }, 60_000);
 
   test("quick run runs knip when TypeScript or package.json changed", () => {
@@ -311,29 +284,6 @@ describe("queueLocks", () => {
   });
 });
 
-describe("factoryTests", () => {
-  const tests = () => [
-    { file: "factory/scripts/a.test.ts", source: 'import { a } from "./a";' },
-    { file: "factory/scripts/lib-user.test.ts", source: 'import { print } from "./lib";' },
-    { file: "factory/scripts/runs.test.ts", source: 'const script = join(dir, "ready-tickets.ts");' },
-    { file: "factory/scripts/check.test.ts", source: 'from "../../scripts/check";' },
-    { file: "factory/scripts/pr-body-check.test.ts", source: 'from "./pr-body-check";' },
-  ];
-  test("the workflow file, an agent or factory.json runs them all", () => {
-    for (const f of ["factory/workflows/trainingtracker-factory.ts", "factory/agents/reviewer/agent.md", "factory/factory.json"])
-      expect(factoryTests([f], tests)).toBe("all");
-  });
-  test("a changed script runs the tests that import or run it, and a changed test runs itself", () => {
-    expect(factoryTests(["factory/scripts/a.ts"], tests)).toEqual(["factory/scripts/a.test.ts"]);
-    expect(factoryTests(["factory/scripts/ready-tickets.ts"], tests)).toEqual(["factory/scripts/runs.test.ts"]);
-    expect(factoryTests(["scripts/check.ts"], tests)).toEqual(["factory/scripts/check.test.ts"]);
-    expect(factoryTests(["factory/scripts/lib-user.test.ts"], tests)).toEqual(["factory/scripts/lib-user.test.ts"]);
-  });
-  test("docs, the factory README and app code run none", () => {
-    expect(factoryTests(["factory/README.md", "src/domain/units.ts", "docs/x.md"], tests)).toEqual([]);
-  });
-});
-
 describe("fullChecksFor jest", () => {
   const jest = (env: Record<string, string>) =>
     fullChecksFor(["app/index.tsx"], env)
@@ -417,6 +367,86 @@ describe("bundleNeeded", () => {
   });
 });
 
+// The full check keys its passes on a snapshot of the working tree, which must not outlive the check as Git objects.
+describe("what a check writes to Git's object store", () => {
+  test.each([[[]], [["--quick"]]])(
+    "check.ts %j leaves no working-tree blob behind",
+    (args) => {
+      const dir = makeRepo();
+      const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "check-cache-"));
+      const env = { ...isolatedEnv, TT_CHECK_NO_CACHE: "", TT_CHECK_CACHE_DIR: cacheDir };
+      const texts = ["untracked export\n", "unstaged edit\n", "nested untracked\n"] as const;
+      fs.writeFileSync(path.join(dir, "export.csv"), texts[0]);
+      fs.writeFileSync(path.join(dir, "README.md"), texts[1]);
+      fs.mkdirSync(path.join(dir, "private"));
+      fs.writeFileSync(path.join(dir, "private/export.json"), texts[2]);
+      const stored = () =>
+        texts.filter((input) => {
+          const id = execFileSync("git", ["hash-object", "--stdin"], { cwd: dir, env: isolatedEnv, input, encoding: "utf8" }).trim();
+          return spawnSync("git", ["cat-file", "-e", id], { cwd: dir, env: isolatedEnv }).status === 0;
+        });
+      expect(stored()).toEqual([]);
+      expect(spawnSync("bun", [cli, ...args], { cwd: dir, encoding: "utf8", env }).status).toBe(0);
+      expect(stored()).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+describe("a local check with no merge base with origin/main", () => {
+  const baselines: [string, (dir: string) => void][] = [
+    ["no origin/main", (dir) => git(dir, "update-ref", "-d", "refs/remotes/origin/main")],
+    [
+      "an origin/main that shares no history",
+      (dir) => {
+        const tree = git(dir, "rev-parse", "HEAD^{tree}").toString().trim();
+        git(dir, "update-ref", "refs/remotes/origin/main", git(dir, "commit-tree", tree, "-m", "unrelated").toString().trim());
+      },
+    ],
+  ];
+  /** A branch whose commit changes a bundle input, with only a doc edited since. */
+  const committed = (breakBaseline: (dir: string) => void) => {
+    const dir = makeRepo();
+    git(dir, "checkout", "-q", "-b", "feature");
+    fs.appendFileSync(path.join(dir, "a.ts"), "export const b = 1;\n");
+    git(dir, "commit", "-qam", "app change");
+    breakBaseline(dir);
+    fs.appendFileSync(path.join(dir, "README.md"), "more\n");
+    return dir;
+  };
+
+  test.each(baselines)(
+    "%s: a quick run lints and runs knip over everything",
+    (_name, breakBaseline) => {
+      const ran = checksRun(runCheck(committed(breakBaseline), "--quick"));
+      expect(ran.sort()).toEqual(["factory", "format", "guards", "jest", "knip", "lint", "typecheck", "vitest"]);
+    },
+    60_000,
+  );
+
+  test.each(baselines)(
+    "%s: a full run leaves no check out",
+    (_name, breakBaseline) => {
+      const ran = checksRun(runCheck(committed(breakBaseline)));
+      for (const name of ["bundle", "knip", "migrations", "expo-deps"]) expect(ran).toContain(name);
+    },
+    60_000,
+  );
+
+  test("an unknown change set runs every test and formats every file", () => {
+    expect(quickChecks(null).map((c) => c.command.join(" "))).toEqual([
+      "bun run lint",
+      "bun run typecheck",
+      "bun run format:check",
+      "bun run vitest run",
+      "bun run jest",
+      "bun run guards --quick",
+      "bun run knip",
+      "bun run factory:changed",
+    ]);
+  });
+});
+
 describe("nameStatusPaths", () => {
   test("keeps deleted paths and both sides of renames and copies", () => {
     expect(
@@ -454,22 +484,6 @@ describe("missingInstall", () => {
   });
 });
 
-describe("factoryTests through other scripts", () => {
-  const tests = () => [
-    { file: "factory/scripts/runs.test.ts", source: 'import { runs } from "./runs";' },
-    { file: "factory/scripts/other.test.ts", source: 'import { other } from "./other";' },
-  ];
-  const sources = () => [
-    { file: "factory/scripts/runs.ts", source: 'import { list } from "./listing";' },
-    { file: "factory/scripts/listing.ts", source: 'import { gh } from "./lib";' },
-    { file: "factory/scripts/other.ts", source: "export const other = 1;" },
-  ];
-  test("a script changes every test that reaches it through the scripts that import it", () => {
-    expect(factoryTests(["factory/scripts/lib.ts"], tests, sources)).toEqual(["factory/scripts/runs.test.ts"]);
-    expect(factoryTests(["factory/scripts/other.ts"], tests, sources)).toEqual(["factory/scripts/other.test.ts"]);
-  });
-});
-
 describe("a local full check runs each check as far as the changes reach it", () => {
   const plan = (files: string[] | null, env: Record<string, string> = {}) =>
     Object.fromEntries(fullChecksFor(files, env).map((c) => [c.name, c.command.join(" ")]));
@@ -479,12 +493,12 @@ describe("a local full check runs each check as far as the changes reach it", ()
     expect(Object.keys(plan(["app/index.tsx"], { CI: "true" }))).toEqual(everything);
     expect(plan(["app/index.tsx"], { CI: "true" }).vitest).toBe("bun run vitest run --coverage");
     expect(Object.keys(plan(null))).toEqual(everything);
-    expect(plan(null).factory).toBe("bun run factory:check");
+    expect(plan(null).factory).toBe("bun run factory:changed --all");
   });
 
-  test("an app change runs no factory, migration or dependency check, and only the unit tests it reaches", () => {
+  test("an app change runs no migration or dependency check, and only the unit and factory tests it reaches", () => {
     const p = plan(["app/index.tsx", "src/components/ui/Button.tsx", "tests/home.test.tsx"]);
-    expect(Object.keys(p)).toEqual(["lint", "typecheck", "knip", "format", "vitest", "jest", "bundle", "guards"]);
+    expect(Object.keys(p)).toEqual(["lint", "typecheck", "knip", "format", "vitest", "jest", "factory", "bundle", "guards"]);
     expect(p.vitest).toBe("bun run vitest run --changed origin/main --passWithNoTests");
   });
 
@@ -492,10 +506,9 @@ describe("a local full check runs each check as far as the changes reach it", ()
     for (const file of ["src/domain/plates.ts", "src/data/api.ts"]) expect(plan([file]).vitest).toBe("bun run vitest run --coverage");
   });
 
-  test("a factory script runs the factory tests it reaches; the workflow, config or anything unknown runs them all", () => {
-    expect(plan(["factory/scripts/check-workflows.ts"]).factory).toStartWith("bun test --timeout 60000 factory/scripts/");
-    for (const file of ["factory/workflows/trainingtracker-factory.ts", "factory/repo-guards.json", "package.json", "src/data/schema.ts"])
-      expect([file, plan([file]).factory]).toEqual([file, "bun run factory:check"]);
+  test("a local full check leaves it to the factory runner which factory tests the branch reaches", () => {
+    for (const file of ["app/index.tsx", "factory/scripts/lib.ts", "factory/workflows/trainingtracker-factory.ts", "knip.jsonc"])
+      expect([file, plan([file]).factory]).toEqual([file, "bun run factory:changed"]);
   });
 
   // Tests that start processes took over bun's 5 s default on a loaded CI runner and failed an unrelated PR (#148).
@@ -503,22 +516,16 @@ describe("a local full check runs each check as far as the changes reach it", ()
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
-    const changes = [
-      null,
-      ["package.json"],
-      ["factory/workflows/trainingtracker-factory.ts"],
-      ["factory/scripts/check-workflows.ts"],
-      ["factory/scripts/status.test.ts"],
-    ];
+    const changes = [null, ["package.json"], ["factory/workflows/trainingtracker-factory.ts"], ["factory/scripts/status.test.ts"]];
     const commands = changes.flatMap((files) => [
       ...fullChecksFor(files, { CI: "true" }),
       ...fullChecksFor(files, {}),
       ...quickChecks(files ?? ["factory/factory.json"]),
     ]);
-    const run = commands.filter((c) => c.name === "factory").map((c) => c.command.join(" "));
-    expect(run.filter((c) => c !== "bun run factory:check").length).toBeGreaterThan(0);
-    for (const command of run.map((c) => (c === "bun run factory:check" ? (pkg.scripts["factory:check"] ?? "") : c)))
-      expect(command).toStartWith("bun test --timeout 60000 factory/scripts");
+    const run = new Set(commands.filter((c) => c.name === "factory").map((c) => c.command.join(" ")));
+    expect([...run].sort()).toEqual(["bun run factory:changed", "bun run factory:changed --all", "bun run factory:check"]);
+    expect(pkg.scripts["factory:check"]).toStartWith("bun test --timeout 60000 factory/scripts");
+    expect(pkg.scripts["factory:changed"]).toBe("bun scripts/factory-tests.ts");
   });
 
   test("migrations and Expo's dependency check run only when their inputs change", () => {
@@ -526,6 +533,6 @@ describe("a local full check runs each check as far as the changes reach it", ()
     expect(plan(["src/data/schema.ts"]).migrations).toBe("bun run check:migrations");
     expect(plan(["bun.lock"])["expo-deps"]).toBe("bun run check:expo-deps");
     expect(plan(["app.json"])["expo-deps"]).toBe("bun run check:expo-deps");
-    expect(Object.keys(plan(["docs/adr/x.md"]))).toEqual(["lint", "typecheck", "format", "vitest", "jest", "guards"]);
+    expect(Object.keys(plan(["docs/adr/x.md"]))).toEqual(["lint", "typecheck", "format", "vitest", "jest", "factory", "guards"]);
   });
 });

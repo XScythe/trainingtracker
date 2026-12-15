@@ -133,7 +133,8 @@ describe("guards read what Git would commit", () => {
     const run = (...a: string[]) => spawnSync("bun", [script, ...a], { cwd: root, encoding: "utf8", env: cleanEnv() });
     expect(run("--staged").status).toBe(0);
     expect(run().status).not.toBe(0);
-  });
+    // Two bun processes: well past the default 5 s on a host running the rest of the check.
+  }, 60_000);
   test("staged-only mode never touches unstaged or untracked paths", () => {
     const { root, git, write } = repo();
     write("harmless.txt", "ok");

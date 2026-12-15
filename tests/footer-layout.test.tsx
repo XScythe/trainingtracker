@@ -62,7 +62,37 @@ describe("the reader of footer bounds", () => {
       </View>,
       "cut off",
     ],
-  ])("rejects %s", async (_what, footer, why) => {
+    ...(
+      [
+        ["a share that grows twice as fast", "flex-1 grow-[2]", undefined],
+        ["a share with another flex", "flex-1 flex-[2]", undefined],
+        ["a share with a minimum width", "flex-1 min-w-40", undefined],
+        ["a share with a width", "flex-1 basis-40", undefined],
+        ["a share with a margin of its own", "flex-1 ml-8", undefined],
+        ["a share styled to grow", "flex-1", { flexGrow: 2 }],
+        ["a share styled with a width", "flex-1", [{ minWidth: 160 }]],
+      ] as const
+    ).map(([what, className, style]) => [
+      what,
+      <View key="f" className="flex-row gap-2">
+        <View className={className} style={style}>
+          {large("Skip rest")}
+        </View>
+        {share("+15 s")}
+      </View>,
+      "uneven",
+    ]),
+    [
+      "a countdown in the controls' row",
+      <View key="f" className="flex-row gap-2">
+        <Text numberOfLines={1} className="text-caption">
+          Rest 2:30
+        </Text>
+        {share("Skip rest")}
+      </View>,
+      "does not share its width",
+    ],
+  ] as [string, ReactElement, string][])("rejects %s", async (_what, footer, why) => {
     expect(await read(footer)).toThrow(why);
   });
 

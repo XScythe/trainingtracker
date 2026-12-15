@@ -4,7 +4,8 @@ import tokens from "../../src/theme/tokens.json";
 
 // Jest runs no layout engine, and cannot measure text. So the bounds of a footer control are worked out only where text
 // measurement cannot change them: every text in or below the control is one line whose size is read from its props, and a
-// row never wraps, its children either of a fixed width or sharing equally what is left. Anything else there throws, rather than being guessed.
+// row never wraps, its children either of a fixed width or sharing equally what is left, and no class or style of a share
+// resizes it. Anything else there throws, rather than being guessed.
 // Heights come from minimum heights, line heights at the system's text size, and the gaps and paddings of the classes
 // (4 dp to a step). What is above a control cannot move it in a footer pinned to the bottom, and is not read.
 
@@ -31,16 +32,27 @@ const minHeightOf = (node: Node) => Number(StyleSheet.flatten(node.props.style a
 const childrenOf = (node: Node) => (node.children ?? []).filter((child): child is Node => typeof child !== "string");
 const isRow = (node: Node) => classesOf(node).includes("flex-row");
 
-const isShare = (node: Node) => classesOf(node).includes("flex-1");
+/** A share of the row's width: `flex-1` and no width of its own. */
+const isShare = (node: Node) => classesOf(node).includes("flex-1") && steps(node, "w") === 0;
+/** A child of a fixed width, which takes exactly that width and no more. */
+const isFixed = (node: Node) => !classesOf(node).includes("flex-1") && steps(node, "w") > 0;
 
-/** The children of a row, which must be of a fixed width or shares of the rest, so none can wrap or run off the screen. */
+/** Classes and style keys that would give one share more or less of the row than the others. A fixed width is its own. */
+const RESIZING_CLASS = /^-?(?:flex-(?!(?:1|row|col|wrap|nowrap)$)|grow-|basis-|(?:min-|max-)?w-|size-|m-|mx-|ml-|mr-|ms-|me-)/;
+const RESIZING_STYLE = /^(?:flex|flexGrow|flexBasis|width|minWidth|maxWidth|margin|marginHorizontal|margin(?:Left|Right|Start|End))$/;
+const resizes = (node: Node) =>
+  classesOf(node).some((name) => !/^w-\d+$/.test(name) && RESIZING_CLASS.test(name)) ||
+  Object.keys(StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}).some((key) => RESIZING_STYLE.test(key));
+
+/** The children of a row, which are fixed widths or equal shares of the rest, so none can wrap or run off the screen. */
 const shares = (row: Node) => {
   const children = childrenOf(row);
   if (children.length < 2) return children;
   if (classesOf(row).includes("flex-wrap")) throw new Error("a row in the footer can wrap onto a second line");
-  if (!children.every((child) => isShare(child) || steps(child, "w") > 0)) {
+  if (!children.every((child) => isShare(child) || isFixed(child))) {
     throw new Error("a row in the footer does not share its width");
   }
+  if (children.some(resizes)) throw new Error("a row in the footer has uneven shares");
   return children;
 };
 
@@ -101,9 +113,10 @@ export const footerLayout = (name: string, { width, fontScale }: { width: number
     const inside = across - 2 * steps(node, "px", "p");
     if (isRow(node)) {
       const all = shares(node);
-      const fixed = all.reduce((sum, child) => sum + steps(child, "w"), 0);
-      const share = (inside - fixed - steps(node, "gap") * (all.length - 1)) / all.filter(isShare).length;
-      const found = reach(children[at], steps(children[at], "w") || share);
+      const fixed = all.reduce((sum, child) => sum + (isFixed(child) ? steps(child, "w") : 0), 0);
+      const count = all.filter(isShare).length;
+      const share = (inside - fixed - steps(node, "gap") * (all.length - 1)) / count;
+      const found = reach(children[at], isFixed(children[at]) ? steps(children[at], "w") : share);
       // Every share is stretched to the row's height, so the control starts at the top of the row.
       return { top: heightOf(node, fontScale), width: found.width };
     }
