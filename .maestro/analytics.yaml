@@ -19,9 +19,14 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Analytics"
 - tapOn: "Analytics"
+# The week's Insights come first.
 - extendedWaitUntil:
-    visible: "Hard Sets · This week"
+    visible: "Insights this week"
     timeout: 15000
+- assertVisible: "chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8"
+- takeScreenshot: analytics-insights
+- scrollUntilVisible:
+    element: "Hard Sets · This week"
 # Two working sets of the bench press: chest is its primary muscle, shoulders and triceps are secondary. Beside each,
 # its prime-mover sets against the range of the Goal Profile chosen in onboarding.
 - scrollUntilVisible:

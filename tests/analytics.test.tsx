@@ -214,7 +214,8 @@ describe("analytics against the Goal Profile's ranges", () => {
     // What a screen reader hears says the same as the row.
     expect(screen.getByLabelText("triceps: 1. Prime-mover sets: 0 · target 10–20")).toBeTruthy();
     expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets per muscle per week/)).toBeTruthy();
-    expect(screen.getByText("Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025")).toBeTruthy();
+    // Under the week's Insights and again under the figures.
+    expect(screen.getAllByText("Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025")).toHaveLength(2);
     expect(textProblems()).toEqual([]);
   });
 

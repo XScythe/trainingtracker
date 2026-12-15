@@ -1,11 +1,13 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
+import { weekInsights } from "../domain/best-practice-checks";
 import { formatDuration } from "../domain/cardio-log";
 import { formatWeight, kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
+import { Insights } from "./Insights";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
@@ -53,7 +55,7 @@ function Note({ children }: { children: string }) {
 }
 
 /**
- * Hard Sets per muscle, volume per week and per Exercise, and cardio minutes, over the last 12 weeks. Hard Sets and
+ * This week's Insights, then Hard Sets per muscle, volume per week and per Exercise, and cardio minutes, over the last 12 weeks. Hard Sets and
  * cardio stand against the Goal Profile's ranges, each counted as its range counts them.
  */
 export function AnalyticsScreen() {
@@ -62,11 +64,15 @@ export function AnalyticsScreen() {
   const read = useCallback(() => {
     // Excluded Exercises too: excluding one does not undo the sets it was performed with.
     const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
+    const exerciseOf = (id: string) => exercises.get(id) ?? null;
+    const sessions = api.listSessions();
+    const targets = api.getActiveTargets();
     return {
       muscles: api.getExerciseFilterOptions().muscles,
-      targets: api.getActiveTargets(),
+      targets,
+      insights: targets && weekInsights({ sessions, weighIns: api.listWeighIns(), exerciseOf, targets }, Date.now()),
       // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
-      ...weeklyAnalytics(api.listSessions(), (id) => exercises.get(id) ?? null, Date.now(), null),
+      ...weeklyAnalytics(sessions, exerciseOf, Date.now(), null),
     };
   }, [api]);
   const [data, setData] = useState(read);
@@ -74,7 +80,7 @@ export function AnalyticsScreen() {
   const [view, setView] = useState<AnalyticsView>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
   const [openSeries, setOpenSeries] = useState<string | null>(null);
-  const { weeks, exercises, muscles, targets } = data;
+  const { weeks, exercises, muscles, targets, insights } = data;
 
   const week = weeks[weekIndex];
   if (week === undefined) return <Screen>{null}</Screen>;
@@ -94,6 +100,7 @@ export function AnalyticsScreen() {
 
   return (
     <Screen>
+      <Insights title="Insights this week" insights={insights} empty="No Insights this week." />
       <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
         {VIEWS.map((v) => (
           <Chip key={v} label={v} selected={v === view} onPress={() => setView(v)} />

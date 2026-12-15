@@ -181,7 +181,7 @@ export const GOAL_PROFILE_TARGETS: Record<GoalProfile, GoalProfileTargets> = {
 /** The health guideline, shown beside any cardio target below it (the document's cross-goal finding 5). */
 const CARDIO_HEALTH_MINIMUM = { minutes: 150, sources: ["WHO 2020", "Garber 2011"] as const };
 
-interface Citation {
+export interface Citation {
   /** The short form, e.g. "Schoenfeld 2017a". */
   source: string;
   /** The full reference. */
