@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import type { LoadType } from "../domain/exercise-enrichment";
@@ -58,7 +58,9 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
     const record = { sessions: api.listSessions(), weighIns: api.listWeighIns(), exerciseOf: checkedExercises(api), targets };
     return sessionInsights(record, api.getSession(sessionId)!, Date.now());
   }, [api, sessionId]);
-  const [insights] = useState(readInsights);
+  const [insights, setInsights] = useState(readInsights);
+  // Coming back from Settings shows what the settings chosen there make of the Session.
+  useFocusEffect(useCallback(() => setInsights(readInsights()), [readInsights]));
 
   return (
     <Screen

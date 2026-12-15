@@ -2,7 +2,7 @@ import { Text, View } from "react-native";
 import type { AppDataApi, Program } from "../data/api";
 import { programChecks } from "../domain/best-practice-checks";
 import { activeTargets } from "../domain/goal-profile-targets";
-import { checkedExercises, Insights } from "./Insights";
+import { checkedExercises, ChooseInSettings, Insights } from "./Insights";
 import { TargetSources } from "./TargetSources";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -21,7 +21,7 @@ export function readProgramChecks(api: AppDataApi, program: Program) {
 /** The Program's projected Hard Sets per muscle against its range, and the Insights on its rep ranges and rests. */
 export function ProgramInsights({ checks }: { checks: ReturnType<typeof readProgramChecks> }) {
   if (checks === null) {
-    return <Text className="font-body text-body text-text-muted">Choose your Training Experience in Settings to see Insights.</Text>;
+    return <ChooseInSettings missing="Choose your Training Experience in Settings to see Insights." />;
   }
   const { targets, hardSets, insights } = checks;
   return (

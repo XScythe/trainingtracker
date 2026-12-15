@@ -3,6 +3,7 @@ import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/te
 import AnalyticsRoute from "../app/analytics";
 import EditProgramRoute from "../app/programs/[id]";
 import SessionReportRoute from "../app/sessions/[id]/report";
+import SettingsRoute from "../app/settings";
 import WorkoutTemplateRoute from "../app/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -76,6 +77,7 @@ const openAt = async (api: AppDataApi, url: string) => {
       "workout-templates/[id]/index": WorkoutTemplateRoute,
       "sessions/[id]/report": SessionReportRoute,
       analytics: AnalyticsRoute,
+      settings: SettingsRoute,
     },
     { initialUrl: url },
   );
@@ -153,7 +155,7 @@ describe("Insights in the Program Builder", () => {
 });
 
 describe("Insights in the Session Report", () => {
-  it("shows what the Session and its week so far fall short of, with sources", async () => {
+  it("shows what the Session and its week fall short of, with sources", async () => {
     const { api, upper } = setup();
     const id = perform(api, upper.id, [4, 10]);
     await openAt(api, `/sessions/${id}/report`);
@@ -161,7 +163,7 @@ describe("Insights in the Session Report", () => {
     expect(screen.getByRole("header", { name: "Insights" })).toBeTruthy();
     expectTexts("insight", [
       "chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8",
-      "Bench Press: 1 of 2 sets below 6 reps, Hypertrophy target 6–15: use a lighter load",
+      "Bench Press: 1 of 2 sets below 6 reps, Hypertrophy target 6–15: aim for 6 reps or more in that set",
       "Cardio: 0 moderate min this week, Hypertrophy target 60–150: add 60",
     ]);
     expect(screen.getByText(HARD_SET_SOURCE)).toBeTruthy();
@@ -204,5 +206,48 @@ describe("Insights on the Analytics screen", () => {
     const { api } = setup();
     await openAt(api, "/analytics");
     expect(screen.getByText("No Insights this week.")).toBeTruthy();
+  });
+});
+
+describe("Insights before the Goal Profile and Training Experience are chosen", () => {
+  it.each([
+    [
+      "the Program Builder",
+      "Choose your Training Experience in Settings to see Insights.",
+      (_: string, programId: string) => `/programs/${programId}`,
+    ],
+    [
+      "the Session Report",
+      "Choose your Goal Profile and Training Experience in Settings to see Insights.",
+      (id: string) => `/sessions/${id}/report`,
+    ],
+    ["Analytics", "Choose your Goal Profile and Training Experience in Settings to see Insights.", () => "/analytics"],
+  ])("offers Settings on %s, and shows the Insights once they are chosen there", async (_, missing, url) => {
+    const { api, program, upper } = setup({ chooseGoal: false });
+    await openAt(api, url(perform(api, upper.id, [10]), program.id));
+    expect(screen.getByText(missing)).toBeTruthy();
+
+    await press("Open Settings");
+    await fireEvent.press(screen.getByRole("radio", { name: "Hypertrophy" }));
+    await fireEvent.press(screen.getByRole("radio", { name: /intermediate/i }));
+    await act(() => testRouter.back());
+
+    expect(screen.queryByText(missing)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+    expect(screen.getAllByText(/chest: \d+ Hard Sets?/).length).toBeGreaterThan(0);
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("asks only the Session Report and Analytics for a Goal Profile: the Program Builder has the Program's", async () => {
+    const { api, program, upper } = setup({ chooseGoal: false });
+    api.setTrainingExperience("intermediate");
+    await openAt(api, `/programs/${program.id}`);
+    expect(screen.getAllByTestId("projected-hard-sets").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+
+    await screen.unmount();
+    await openAt(api, `/sessions/${perform(api, upper.id, [10])}/report`);
+    await press("Open Settings");
+    expect(screen.getByRole("header", { name: "Training Experience" })).toBeTruthy();
   });
 });

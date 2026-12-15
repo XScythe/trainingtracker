@@ -1,7 +1,7 @@
-import type { LoadType, MovementPattern } from "./exercise-enrichment";
+import type { LoadType } from "./exercise-enrichment";
 import { trendWeightRate, type ActiveTargets, type Citation } from "./goal-profile-targets";
 import { isHardSet } from "./progression";
-import type { Measure } from "./set-prescription";
+import type { Measured } from "./set-prescription";
 import { dateText, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
 import { weeklyAnalytics, weekStart, type AnalyticsExercise, type AnalyticsSession, type TrainingWeek } from "./weekly-analytics";
 
@@ -47,21 +47,11 @@ export interface CheckedExercise {
   name: string;
   primaryMuscles: readonly string[];
   secondaryMuscles: readonly string[];
-  movementPattern: MovementPattern;
   loadType: LoadType;
 }
 
 /** The part of an Exercise Slot the checks read; a data-layer Exercise Slot fits. */
-export interface CheckedSlot {
-  exerciseId: string;
-  supersetId: string | null;
-  sets: number;
-  /** What `min` and `max` count. */
-  measure: Measure;
-  min: number;
-  max: number;
-  restSeconds: number;
-}
+export type CheckedSlot = { exerciseId: string; supersetId: string | null; sets: number; restSeconds: number } & Measured<"min" | "max">;
 
 export interface MuscleProjection {
   muscle: string;
@@ -107,7 +97,8 @@ function hardSetInsight(muscle: string, sets: number, when: string, targets: Act
     : insightOf("hard-sets", "over", `${found}: cut ${Math.ceil(sets - max)}`, range);
 }
 
-function plannedRepInsights(name: string, { min, max }: CheckedSlot, targets: ActiveTargets): Insight[] {
+/** `min` and `max` are a slot's rep bounds, so only for a slot that counts reps. */
+function plannedRepInsights(name: string, { min, max }: { min: number; max: number }, targets: ActiveTargets): Insight[] {
   const range = targets.reps;
   const under = min < range.min;
   const over = max > range.max;
@@ -154,52 +145,55 @@ export interface TrainingRecord {
 }
 
 /**
- * The Set Types the rep range is for. A drop set carries a set on at a lighter load, so its reps say nothing about the
- * range.
+ * The Set Types the rep range and the rest are for. A drop set carries a set on at a lighter load, so its reps say nothing
+ * about the range.
  */
-const REP_RANGE_SET_TYPES = new Set(["working", "failure"]);
-
-/** What makes a set easier (more reps) and harder, by Load Type; holds and distances count no reps. */
-const REP_ADVICE: Partial<Record<LoadType, { easier: string; harder: string }>> = {
-  external: { easier: "use a lighter load", harder: "use a heavier load" },
-  bodyweight: { easier: "make the sets easier", harder: "add load" },
-  assisted: { easier: "add assistance", harder: "use less assistance" },
-};
+const FULL_SET_TYPES = new Set(["working", "failure"]);
 
 /**
- * Sets outside the rep range, per Exercise. Sets logged under a Load Type the Exercise no longer has are left out: what
- * to change about their load would not fit the Exercise now.
+ * Sets outside the rep range, per Exercise, each side of the range with the reps to aim for in those sets. Never a change
+ * of load: whether one is needed hangs on the effort left in each set and the load it was done with, so the advice stays
+ * with what was counted. Sets logged under a Load Type the Exercise no longer has are left out.
  */
 function performedRepInsights(exercises: readonly CheckedSessionExercise[], { exerciseOf, targets }: TrainingRecord): Insight[] {
   const range = targets.reps;
-  const sets = new Map<string, { name: string; advice: { easier: string; harder: string }; reps: number[] }>();
+  const sets = new Map<string, { name: string; reps: number[] }>();
   for (const performed of exercises) {
     const exercise = exerciseOf(performed.exerciseId);
-    const advice = REP_ADVICE[performed.loadType];
-    if (!exercise || !advice || exercise.loadType !== performed.loadType) continue;
-    const reps = performed.setLogs.flatMap((s) => (s.measure === "reps" && REP_RANGE_SET_TYPES.has(s.setType) ? [s.amount] : []));
-    const entry = sets.get(performed.exerciseId) ?? { name: exercise.name, advice, reps: [] };
+    if (!exercise || exercise.loadType !== performed.loadType) continue;
+    const reps = performed.setLogs.flatMap((s) => (s.measure === "reps" && FULL_SET_TYPES.has(s.setType) ? [s.amount] : []));
+    const entry = sets.get(performed.exerciseId) ?? { name: exercise.name, reps: [] };
     entry.reps.push(...reps);
     sets.set(performed.exerciseId, entry);
   }
-  return [...sets.values()].flatMap(({ name, advice, reps }) => {
-    const found = (count: number, side: string) =>
-      `${name}: ${count} of ${reps.length} sets ${side} reps, ${targets.goalProfile} target ${rangeText(range.min, range.max)}`;
+  return [...sets.values()].flatMap(({ name, reps }) => {
+    const found = (count: number, side: string, aim: string) =>
+      `${name}: ${count} of ${reps.length} sets ${side} reps, ${targets.goalProfile} target ${rangeText(range.min, range.max)}` +
+      `: aim for ${aim} in ${count === 1 ? "that set" : "those sets"}`;
     const below = reps.filter((r) => r < range.min).length;
     const above = reps.filter((r) => r > range.max).length;
     return [
-      ...(below ? [insightOf("reps", "under", `${found(below, `below ${range.min}`)}: ${advice.easier}`, range)] : []),
-      ...(above ? [insightOf("reps", "over", `${found(above, `above ${range.max}`)}: ${advice.harder}`, range)] : []),
+      ...(below ? [insightOf("reps", "under", found(below, `below ${range.min}`, `${range.min} reps or more`), range)] : []),
+      ...(above ? [insightOf("reps", "over", found(above, `above ${range.max}`, `${range.max} reps or fewer`), range)] : []),
     ];
   });
 }
 
-/** The rest each Exercise was last performed with, a Superset's left out as for a Program. */
+/**
+ * Whether a rest fell between two of these sets: two working or failure sets of the same side. A drop set carries the set
+ * before it on without one, a warm-up's rest is not the rest the range is for, and one set of each side is one set.
+ */
+function restedBetweenSets(setLogs: CheckedSessionExercise["setLogs"]): boolean {
+  const sides = setLogs.filter((s) => FULL_SET_TYPES.has(s.setType)).map((s) => s.side);
+  return new Set(sides).size < sides.length;
+}
+
+/** The rest each Exercise was last performed with between two sets, a Superset's left out as for a Program. */
 function performedRestInsights(exercises: readonly CheckedSessionExercise[], { exerciseOf, targets }: TrainingRecord): Insight[] {
   const rests = new Map<string, { name: string; restSeconds: number }>();
   for (const { exerciseId, supersetId, prescription, setLogs } of exercises) {
     const exercise = exerciseOf(exerciseId);
-    if (!exercise || supersetId !== null || !prescription || !setLogs.some(isHardSet)) continue;
+    if (!exercise || supersetId !== null || !prescription || !restedBetweenSets(setLogs)) continue;
     rests.set(exerciseId, { name: exercise.name, restSeconds: prescription.restSeconds });
   }
   return [...rests.values()].flatMap(({ name, restSeconds }) => restInsight(name, restSeconds, targets) ?? []);
@@ -219,7 +213,11 @@ function cardioInsight(minutes: number, when: string, targets: ActiveTargets): I
     : insightOf("cardio", "over", `${found}: ${shown - max} over, for information`, range);
 }
 
-const percentText = (value: number) => `${Number(Math.abs(value).toFixed(2))}%`;
+/**
+ * A rate, or a change of one, as it reads. `trendWeightRate` rounds a rate only as far as keeps it on its side of each end,
+ * so this only drops the noise of floating-point subtraction: rounding further could show a rate as an end it is not on.
+ */
+const percentText = (value: number) => `${Number(Math.abs(value).toFixed(6))}%`;
 const signed = (value: number) => `${value > 0 ? "+" : ""}${value}%`;
 
 /**
@@ -239,7 +237,7 @@ function trendWeightInsight(weighIns: readonly WeighInInput[], at: number, targe
   const { percent, standing } = trendWeightRate(change, latest.trendKg, range);
   if (standing === "within") return null;
 
-  const { min, max } = range;
+  const { min, max, exclusive } = range;
   const rate = percent === 0 ? "steady at 0%" : `${percent < 0 ? "losing" : "gaining"} ${percentText(percent)}`;
   // A range on one side of zero reads as losses or gains; one around zero is a band.
   const [verb, wanted] =
@@ -247,18 +245,18 @@ function trendWeightInsight(weighIns: readonly WeighInInput[], at: number, targe
       ? ["lose", `losing ${Math.abs(max)}–${percentText(min)}`]
       : min >= 0
         ? ["gain", `gaining ${min}–${max}%`]
-        : [standing === "below" ? "lose" : "gain", `between ${signed(min)} and ${signed(max)}`];
-  const by = percentText(percent - (standing === "below" ? min : max));
+        : [standing === "below" ? "lose" : "gain", `above ${signed(min)} and below ${signed(max)}`];
+  const end = standing === "below" ? min : max;
   // Below the range a gain must grow but a loss must shrink, and above it the other way round.
   const more = min < 0 && max > 0 ? false : (standing === "below") === (verb === "gain");
-  const action = by === "0%" ? "bring it inside the band" : `${verb} ${by} ${more ? "more" : "less"} a week`;
-  const text = `Trend Weight: ${rate} a week, ${targets.goalProfile} target ${wanted}: ${action}`;
+  // The ends of an exclusive range are outside it, so no change that reaches one is enough: say what to stay under.
+  const action = exclusive ? `${verb} less than ${percentText(end)}` : `${verb} ${percentText(percent - end)} ${more ? "more" : "less"}`;
+  const text = `Trend Weight: ${rate} a week, ${targets.goalProfile} target ${wanted}: ${action} a week`;
   return insightOf("trend-weight", standing === "below" ? "under" : "over", text, range);
 }
 
-/** The Sessions of the week `at` is in that had started by then. */
-const weekUpTo = (sessions: readonly CheckedSession[], at: number) =>
-  sessions.filter((s) => s.startedAt <= at && weekStart(s.startedAt) === weekStart(at));
+/** The Sessions of the week `at` is in. */
+const inWeekOf = (sessions: readonly CheckedSession[], at: number) => sessions.filter((s) => weekStart(s.startedAt) === weekStart(at));
 
 /** Whether anything was logged: without it there is nothing to judge a week's training by. */
 const anyLogged = (sessions: readonly CheckedSession[]) =>
@@ -290,7 +288,9 @@ function weekTotalInsights(
 
 /** The Insights of the week `now` is in, so far. */
 export function weekInsights(record: TrainingRecord, now: number): Insight[] {
-  const sessions = weekUpTo(record.sessions, now).sort((a, b) => a.startedAt - b.startedAt);
+  const sessions = inWeekOf(record.sessions, now)
+    .filter((session) => session.startedAt <= now)
+    .sort((a, b) => a.startedAt - b.startedAt);
   const exercises = sessions.flatMap((s) => s.exercises);
   const trend = trendWeightInsight(record.weighIns, now, record.targets);
   return ordered([
@@ -308,8 +308,8 @@ export function weekInsights(record: TrainingRecord, now: number): Insight[] {
 }
 
 /**
- * The Insights of one Session, for its Session Report: its own rep ranges and rests; the Hard Sets its week had reached
- * with it, for the muscles it trained as primary ones; that week's cardio up to it; and the Trend Weight of its day.
+ * The Insights of one Session, for its Session Report: its own rep ranges and rests; the Hard Sets of its whole week, later
+ * Sessions included, for the muscles it trained as primary ones; that week's cardio; and the Trend Weight of its day.
  */
 export function sessionInsights(record: TrainingRecord, session: CheckedSession, now: number): Insight[] {
   const { startedAt, exercises } = session;
@@ -319,7 +319,7 @@ export function sessionInsights(record: TrainingRecord, session: CheckedSession,
   const when = weekStart(startedAt) === weekStart(now) ? "this week" : "that week";
   const trend = trendWeightInsight(record.weighIns, startedAt, record.targets);
   return ordered([
-    ...weekTotalInsights(weekUpTo(record.sessions, startedAt), startedAt, when, () => [...trained], record),
+    ...weekTotalInsights(inWeekOf(record.sessions, startedAt), startedAt, when, () => [...trained], record),
     ...performedRepInsights(exercises, record),
     ...performedRestInsights(exercises, record),
     ...(trend ? [trend] : []),
@@ -336,9 +336,9 @@ function ordered(insights: readonly Insight[]): Insight[] {
 /**
  * A Program's Exercise Slots, across all its Workout Templates, before it is run: the Hard Sets each muscle would get in
  * a week in which every Workout Template is done once, each with its Insight, and beside them the Insights on the
- * Program's rep ranges and rests. A cardio Exercise is
- * left out: it is logged as a Cardio Log, never as Hard Sets. While a slot's Exercise is unknown, no muscle is called low,
- * since the unknown one may train it.
+ * Program's rep ranges and rests. Every slot counts, a cardio Exercise's too: it is performed as Hard Sets, apart from
+ * any Cardio Log of the Exercise. A slot of one set has no rest between sets to judge. While a slot's Exercise is unknown,
+ * no muscle is called low, since the unknown one may train it.
  */
 export function programChecks(
   slots: readonly CheckedSlot[],
@@ -347,7 +347,7 @@ export function programChecks(
 ): { hardSets: MuscleProjection[]; insights: Insight[] } {
   const known = slots.flatMap((slot) => {
     const exercise = exerciseOf(slot.exerciseId);
-    return exercise && exercise.movementPattern !== "cardio" ? [{ slot, exercise }] : [];
+    return exercise ? [{ slot, exercise }] : [];
   });
   if (known.length === 0) return { hardSets: [], insights: [] };
   const complete = slots.every((slot) => exerciseOf(slot.exerciseId) !== null);
@@ -365,7 +365,7 @@ export function programChecks(
 
   const insights = known.flatMap(({ slot, exercise }) => {
     // In a Superset the other Exercises are done between two sets of one, so its rest is not the rest the range is for.
-    const restCounts = slot.supersetId === null;
+    const restCounts = slot.supersetId === null && slot.sets > 1;
     const rest = restCounts ? restInsight(exercise.name, slot.restSeconds, targets) : null;
     return [...(slot.measure === "reps" ? plannedRepInsights(exercise.name, slot, targets) : []), ...(rest ? [rest] : [])];
   });

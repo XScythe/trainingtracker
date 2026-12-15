@@ -1,7 +1,10 @@
+import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
 import type { AppDataApi } from "../data/api";
 import type { CheckedExercise, Insight } from "../domain/best-practice-checks";
 import { TargetSources } from "./TargetSources";
+import { Button } from "./ui/Button";
+import { EmptyState } from "./ui/EmptyState";
 import { SectionHeader } from "./ui/SectionHeader";
 
 /** The Exercises as the Best-Practice Checks read them, Excluded ones too: excluding one does not undo what was done with it. */
@@ -37,6 +40,12 @@ function InsightLines({ insights }: { insights: readonly Insight[] }) {
   });
 }
 
+/** What shows while the settings the Insights are judged by are not chosen: what is missing, and the way to choose it. */
+export function ChooseInSettings({ missing }: { missing: string }) {
+  const router = useRouter();
+  return <EmptyState title={missing} action={<Button label="Open Settings" onPress={() => router.push("/settings")} />} />;
+}
+
 /**
  * The Insights under their heading. `insights` is null while no Goal Profile and Training Experience are chosen;
  * `empty` is what to say when there are none.
@@ -46,11 +55,9 @@ export function Insights({ title, insights, empty }: { title: string; insights: 
     <View className="gap-2">
       <SectionHeader title={title} />
       {insights === null ? (
-        <Text className="font-body text-body text-text-muted">
-          Choose your Goal Profile and Training Experience in Settings to see Insights.
-        </Text>
+        <ChooseInSettings missing="Choose your Goal Profile and Training Experience in Settings to see Insights." />
       ) : insights.length === 0 ? (
-        <Text className="font-body text-body text-text-muted">{empty}</Text>
+        <EmptyState title={empty} />
       ) : (
         <InsightLines insights={insights} />
       )}
