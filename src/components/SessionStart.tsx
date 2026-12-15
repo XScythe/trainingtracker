@@ -36,6 +36,8 @@ export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string 
       variant="primary"
       size="large"
       label="Start Session"
+      // The header's title is "Start Session" too.
+      testID="start-session"
       onPress={() => openSession(api.startSession({ workoutTemplateId, gymProfileId }).id)}
     />
   );

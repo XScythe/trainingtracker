@@ -3,7 +3,8 @@ appId: app.trainingtracker
 - runFlow: subflows/start.yaml
 # Reported mid-task, from the live Session's header. Everywhere else it is a row of Settings.
 - tapOn: "Start freestyle"
-- tapOn: "Start Session"
+- tapOn:
+    id: "start-session"
 - extendedWaitUntil:
     visible: "More options"
     timeout: 15000

@@ -400,3 +400,37 @@ describe("Maestro screenshots", () => {
     ).toContain(screenshot);
   });
 });
+
+/** Every selector a flow taps, at any depth of its commands. */
+const tappedSelectors = (node: unknown): Selector[] => {
+  if (typeof node !== "object" || node === null) return [];
+  if (Array.isArray(node)) return node.flatMap(tappedSelectors);
+  const { tapOn, ...rest } = node as { tapOn?: unknown };
+  return [...(tapOn === undefined ? [] : [asSelector(tapOn)]), ...Object.values(rest).flatMap(tappedSelectors)];
+};
+
+/** Words that a screen's header title and its own button both show, so that a tap by text may land on the title. */
+const SHARED_BY_TITLE_AND_BUTTON = ["Start Session"];
+
+/** The taps of `commands` that select `words` by text: a regex for the whole text, in any case. */
+const tapsByText = (commands: unknown, words: string) =>
+  tappedSelectors(commands).filter(({ text }) => text !== undefined && new RegExp(`^(?:${text})$`, "i").test(words));
+
+describe("Maestro flows' taps", () => {
+  it.each(SHARED_BY_TITLE_AND_BUTTON)('never select "%s" by its text, which the header title shows too', (words) => {
+    const found = readFlows().flatMap(([file, flow]) => tapsByText(flow, words).map(() => file));
+    expect(found).toEqual([]);
+  });
+
+  it.each([
+    ["a string", `- tapOn: "Start Session"`, 1],
+    ["a regex", `- tapOn: "Start .*"`, 1],
+    ["another case", `- tapOn: "start session"`, 1],
+    ["a text selector", `- tapOn:\n    text: "Start Session"\n    index: 1`, 1],
+    ["inside retry", `- retry:\n    commands:\n      - tapOn: "Start Session"`, 1],
+    ["by id", `- tapOn:\n    id: "start-session"`, 0],
+    ["a Workout Template's button", `- tapOn: "Start Session Push A"`, 0],
+  ])("catch a tap on the title: %s", (_, commands, count) => {
+    expect(tapsByText(parseYaml([`appId: a\n---\n${commands}\n`]), "Start Session")).toHaveLength(count);
+  });
+});

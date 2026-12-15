@@ -20,7 +20,8 @@ appId: app.trainingtracker
     timeout: 15000
 # Next Up is now Pull A, so the second Session is freestyle: one heavier set of the same Exercise.
 - tapOn: "Start freestyle"
-- tapOn: "Start Session"
+- tapOn:
+    id: "start-session"
 - scrollUntilVisible:
     element: "Add Exercise"
 - tapOn: "Add Exercise"

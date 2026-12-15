@@ -46,10 +46,12 @@ appId: app.trainingtracker
 - assertVisible: "Push A"
 - tapOn: "Start Push A"
 - extendedWaitUntil:
-    visible: "Start Session"
+    visible:
+      id: "start-session"
     timeout: 15000
 - takeScreenshot: start-session
-- tapOn: "Start Session"
+- tapOn:
+    id: "start-session"
 - extendedWaitUntil:
     visible:
       id: "session-exercise-name"

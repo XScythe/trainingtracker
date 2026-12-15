@@ -69,6 +69,8 @@ describe("the screens around a Session, in the style guide", () => {
     const { api, upper } = setup();
     await show(api, <SessionStart workoutTemplateId={upper.id} />);
     expect(footer().getByRole("button", { name: "Start Session" })).toBeTruthy();
+    // The header's title says the same words, so a flow taps the button by its id.
+    expect(footer().getByTestId("start-session")).toBe(footer().getByRole("button", { name: "Start Session" }));
     expect(screen.getByRole("radio", { name: "Commercial gym" })).toBeChecked();
     expect(textProblems()).toEqual([]);
   });

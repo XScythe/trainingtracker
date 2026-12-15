@@ -70,9 +70,11 @@ appId: app.trainingtracker
     element: "Start Session Push A"
 - tapOn: "Start Session Push A"
 - extendedWaitUntil:
-    visible: "Start Session"
+    visible:
+      id: "start-session"
     timeout: 15000
-- tapOn: "Start Session"
+- tapOn:
+    id: "start-session"
 - extendedWaitUntil:
     visible:
       id: "session-exercise-name"
