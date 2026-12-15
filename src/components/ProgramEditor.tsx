@@ -109,7 +109,7 @@ export function ProgramEditor({ program }: { program: Program }) {
           {templates.length === 0 && <EmptyState title="No Workout Templates yet." />}
           {templates.map(row)}
           <ListRow icon="dumbbell" title="Exercise library" onPress={() => router.push("/exercises")} />
-          <SectionHeader title="Program" />
+          <SectionHeader title="Details" />
           {fields}
         </Screen>
       )}

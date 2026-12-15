@@ -313,6 +313,8 @@ describe("headers", () => {
     if (route === "(tabs)/(train)/index") seeded.api.discardSession(seeded.live);
     await open(url(seeded));
     expect(headerTitle().at(-1)).toBe(title);
+    // The header holds the title, so no heading in the content repeats it (DESIGN.md).
+    expect(screen.queryAllByRole("header", { name: title })).toEqual([]);
     // Report a bug is in the header only where a bug is met mid-task: the live Session, and an unknown address.
     const reportable = route === "(tabs)/(train)/sessions/[id]/index" || route === "+not-found";
     expect(screen.queryAllByRole("button", { name: "More options" })).toHaveLength(reportable ? 1 : 0);
