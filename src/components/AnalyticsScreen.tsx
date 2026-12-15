@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { weekInsights } from "../domain/best-practice-checks";
@@ -7,6 +7,7 @@ import { formatWeight, kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
+import { DeloadSuggestion } from "./DeloadSuggestion";
 import { Insights } from "./Insights";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
@@ -60,6 +61,7 @@ function Note({ children }: { children: string }) {
  */
 export function AnalyticsScreen() {
   const api = useAppData();
+  const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const read = useCallback(() => {
     // Excluded Exercises too: excluding one does not undo the sets it was performed with.
@@ -68,6 +70,7 @@ export function AnalyticsScreen() {
     const sessions = api.listSessions();
     const targets = api.getActiveTargets();
     return {
+      deload: api.getWeeklyReview()?.deload ?? null,
       muscles: api.getExerciseFilterOptions().muscles,
       targets,
       insights: targets && weekInsights({ sessions, weighIns: api.listWeighIns(), exerciseOf, targets }, Date.now()),
@@ -80,7 +83,7 @@ export function AnalyticsScreen() {
   const [view, setView] = useState<AnalyticsView>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
   const [openSeries, setOpenSeries] = useState<string | null>(null);
-  const { weeks, exercises, muscles, targets, insights } = data;
+  const { weeks, exercises, muscles, targets, insights, deload } = data;
 
   const week = weeks[weekIndex];
   if (week === undefined) return <Screen>{null}</Screen>;
@@ -100,6 +103,10 @@ export function AnalyticsScreen() {
 
   return (
     <Screen>
+      <DeloadSuggestion suggestion={deload} />
+      <Card>
+        <ListRow icon="calendar-check-outline" title="Weekly Review" onPress={() => router.push("/weekly-review")} />
+      </Card>
       <Insights title="Insights this week" insights={insights} empty="No Insights this week." />
       <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
         {VIEWS.map((v) => (

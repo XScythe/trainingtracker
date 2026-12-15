@@ -61,7 +61,7 @@ const perform = (api: Api, startedAt: number, sets: [number, number, number | nu
 describe("the Weekly Review of the last completed week", () => {
   it("needs a Goal Profile and a Training Experience, which its ranges come from", () => {
     const api = createAppDataApi(openTestDatabase(), [exercise("Bench Press")]);
-    perform(api as Api, at(3, 3));
+    perform(api, at(3, 3));
     expect(api.getWeeklyReview()).toBeNull();
     api.setGoalProfile("Hypertrophy");
     expect(api.getWeeklyReview()).toBeNull();
@@ -128,7 +128,7 @@ describe("a new Weekly Review", () => {
 
   it("is ready without a Goal Profile: the badge says there is a week to look at", () => {
     const api = createAppDataApi(openTestDatabase(), [exercise("Bench Press")]);
-    perform(api as Api, at(3, 3));
+    perform(api, at(3, 3));
     expect(api.hasNewWeeklyReview()).toBe(true);
   });
 

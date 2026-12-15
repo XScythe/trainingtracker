@@ -1,0 +1,12 @@
+appId: app.trainingtracker
+---
+# Open the Weekly Review from Home. A fresh install has trained no week, so it says that the last one is empty; its
+# figures and the Deload suggestion are covered by the component tests, which can set the clock.
+- runFlow: subflows/start.yaml
+- scrollUntilVisible:
+    element: "Weekly Review"
+- tapOn: "Weekly Review"
+- extendedWaitUntil:
+    visible: "Nothing logged.*"
+    timeout: 15000
+- takeScreenshot: weekly-review

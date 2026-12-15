@@ -21,6 +21,7 @@ export default function HomeScreen() {
   const [next, setNext] = useState(() => api.getNextUp());
   const [unfinished, setUnfinished] = useState(() => api.getUnfinishedSession());
   const [weighIns, setWeighIns] = useState(() => api.listWeighIns());
+  const [reviewIsNew, setReviewIsNew] = useState(() => api.hasNewWeeklyReview());
   const unit = api.getWeightUnit() ?? "kg";
   const trend = trendWeight(weighIns).at(-1);
   // Discarding deletes the Session and its Set Logs for good, so it asks first.
@@ -29,6 +30,7 @@ export default function HomeScreen() {
     setNext(api.getNextUp());
     setUnfinished(api.getUnfinishedSession());
     setWeighIns(api.listWeighIns());
+    setReviewIsNew(api.hasNewWeeklyReview());
     setConfirmingDiscard(false);
   }, [api]);
   useFocusEffect(refresh);
@@ -118,6 +120,13 @@ export default function HomeScreen() {
         <ListRow icon="dumbbell" title="Exercises" onPress={() => router.push("/exercises")} />
         <ListRow icon="map-marker-outline" title="Gym Profiles" onPress={() => router.push("/gym-profiles")} />
         <ListRow icon="history" title="History" onPress={() => router.push("/history")} />
+        <ListRow
+          icon="calendar-check-outline"
+          title="Weekly Review"
+          accessibilityLabel={reviewIsNew ? "Weekly Review, new" : "Weekly Review"}
+          trailing={reviewIsNew ? <Text className="font-strong text-caption text-info">New</Text> : undefined}
+          onPress={() => router.push("/weekly-review")}
+        />
         <ListRow icon="chart-bar" title="Analytics" onPress={() => router.push("/analytics")} />
         <ListRow icon="cog-outline" title="Settings" onPress={() => router.push("/settings")} />
       </Card>

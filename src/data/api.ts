@@ -136,12 +136,7 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** What a bug report says about the database: counts and versions, nothing the user entered. */
   getBugReportFacts(): BugReportFacts;
   /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them; the Excluded Exercises to restore are all listed, whatever the Gym Profile. */
-  listExercises(
-    filter?: LibraryFilter & {
-      activeGymProfileOnly?: boolean;
-      excluded?: boolean;
-    },
-  ): Exercise[];
+  listExercises(filter?: LibraryFilter & { activeGymProfileOnly?: boolean; excluded?: boolean }): Exercise[];
   getExercise(id: string): Exercise | null;
   getExerciseImages(id: string): ExerciseImage[];
   /** Same Pattern and Same Muscles Alternatives supported by the active Gym Profile (all when none is active), never Excluded Exercises. */
@@ -275,16 +270,7 @@ function profileValues({
   machineStackStepKg,
   machineStackMaxKg,
 }: GymProfileSettings) {
-  return {
-    name,
-    equipment,
-    barbellKg,
-    plates,
-    dumbbellIncrementKg,
-    dumbbellMaxKg,
-    machineStackStepKg,
-    machineStackMaxKg,
-  };
+  return { name, equipment, barbellKg, plates, dumbbellIncrementKg, dumbbellMaxKg, machineStackStepKg, machineStackMaxKg };
 }
 
 /** Only the metadata fields, so extra fields never reach the database. */
@@ -328,23 +314,13 @@ function validSetPrescription(prescription: SetPrescription): SetPrescription {
   const problems = setPrescriptionProblems(prescription);
   if (problems.length > 0) throw new RangeError(`invalid Set Prescription: ${problems.join(", ")}`);
   const { sets, measure, min, max: top, rir, restSeconds, loadKg } = prescription;
-  return {
-    sets,
-    ...measured(measure, { min, max: top }),
-    rir,
-    restSeconds,
-    loadKg,
-  };
+  return { sets, ...measured(measure, { min, max: top }), rir, restSeconds, loadKg };
 }
 
 function validMetadata(m: ExerciseMetadata): ExerciseMetadata {
   const problems = metadataProblems(m);
   if (problems.length > 0) throw new RangeError(`invalid Exercise: ${problems.join(", ")}`);
-  return {
-    ...metadataOf(m),
-    name: m.name.trim(),
-    requiredEquipment: requirementOf(m.requiredEquipment),
-  };
+  return { ...metadataOf(m), name: m.name.trim(), requiredEquipment: requirementOf(m.requiredEquipment) };
 }
 
 function fromCustomRow(row: typeof schema.customExercises.$inferSelect): Exercise {
@@ -411,11 +387,7 @@ export function createAppDataApi(
           photoUri: null,
         };
         const override = overrides.get(e.id);
-        return {
-          ...(override ? applyMetadata(plain, override) : plain),
-          overridden: !!override,
-          excluded: excluded.has(e.id),
-        };
+        return { ...(override ? applyMetadata(plain, override) : plain), overridden: !!override, excluded: excluded.has(e.id) };
       }),
       ...custom.map((e) => ({ ...e, excluded: excluded.has(e.id) })),
     ];
@@ -506,10 +478,7 @@ export function createAppDataApi(
     return rows.map(
       ({ id, workoutTemplateId, exerciseId, prescribedFor, sets, targetMin, targetMax, rir, restSeconds, loadKg, supersetId }) => {
         const exercise = exercises.get(exerciseId);
-        const range = measured(measureFor(prescribedFor), {
-          min: targetMin,
-          max: targetMax,
-        });
+        const range = measured(measureFor(prescribedFor), { min: targetMin, max: targetMax });
         const saved = { sets, ...range, rir, restSeconds, loadKg };
         const prescription = exercise
           ? followLoadType(saved, prescribedFor, exercise.loadType, goalProfileOf(workoutTemplateId), experience)
@@ -572,10 +541,7 @@ export function createAppDataApi(
     activeGymProfile: getActiveGymProfile,
     // kg until one is chosen, as the screens read it.
     weightUnit: () => storedWeightUnit() ?? "kg",
-    workoutTemplate: (id) => ({
-      name: findWorkoutTemplate(id).name,
-      slots: toExerciseSlots(exerciseSlotRows(id)),
-    }),
+    workoutTemplate: (id) => ({ name: findWorkoutTemplate(id).name, slots: toExerciseSlots(exerciseSlotRows(id)) }),
     setActiveGymProfile,
     exerciseSlotExists: (slotId) =>
       db.select({ id: schema.exerciseSlots.id }).from(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, slotId)).get() !== undefined,
@@ -613,13 +579,7 @@ export function createAppDataApi(
     if (!goalProfile || !trainingExperience || !gymProfile) {
       throw new RangeError("a Starter Program needs a Goal Profile, a Training Experience and a Gym Profile");
     }
-    return starterProgram({
-      goalProfile,
-      trainingExperience,
-      trainingDays,
-      gymProfile,
-      exercises: allExercises(),
-    });
+    return starterProgram({ goalProfile, trainingExperience, trainingDays, gymProfile, exercises: allExercises() });
   };
   return {
     ...sessions,
@@ -649,15 +609,7 @@ export function createAppDataApi(
     getWeeklyReview() {
       const targets = getActiveTargets();
       if (!targets) return null;
-      return weeklyReview(
-        {
-          sessions: sessions.listSessions(),
-          weighIns: weighIns.listWeighIns(),
-          exerciseOf,
-          targets,
-        },
-        Date.now(),
-      );
+      return weeklyReview({ sessions: sessions.listSessions(), weighIns: weighIns.listWeighIns(), exerciseOf, targets }, Date.now());
     },
     hasNewWeeklyReview() {
       const now = Date.now();
@@ -677,15 +629,7 @@ export function createAppDataApi(
         for (const [position, { name: templateName, slots }] of workoutTemplates.entries()) {
           const template = insertWorkoutTemplateAt({ programId: program.id, name: templateName }, position, tx);
           for (const [at, { exerciseId, loadType, prescription }] of slots.entries()) {
-            insertExerciseSlot(
-              {
-                workoutTemplateId: template.id,
-                exerciseId,
-                position: at,
-                ...slotValues(prescription, loadType),
-              },
-              tx,
-            );
+            insertExerciseSlot({ workoutTemplateId: template.id, exerciseId, position: at, ...slotValues(prescription, loadType) }, tx);
           }
         }
         return program;
@@ -762,14 +706,7 @@ export function createAppDataApi(
           return supersetIds.get(supersetId)!;
         };
         for (const { id: _slotId, ...slot } of exerciseSlotRows(id, tx)) {
-          insertExerciseSlot(
-            {
-              ...slot,
-              workoutTemplateId: copy.id,
-              supersetId: copiedSuperset(slot.supersetId),
-            },
-            tx,
-          );
+          insertExerciseSlot({ ...slot, workoutTemplateId: copy.id, supersetId: copiedSuperset(slot.supersetId) }, tx);
         }
         return copy;
       });
@@ -881,10 +818,7 @@ export function createAppDataApi(
         .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
         .all()
         .map((r) => r.workoutTemplateId!);
-      return {
-        program,
-        workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed),
-      };
+      return { program, workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed) };
     },
     listExercises({ activeGymProfileOnly, excluded = false, ...filter } = {}) {
       const matches = filterExercises(
@@ -955,24 +889,14 @@ export function createAppDataApi(
         return;
       }
       const original = bundled.find((e) => e.id === id)!;
-      const changes = metadataChanges(
-        metadataOf({
-          ...original,
-          requiredEquipment: requiredEquipmentOf(original),
-          notes: "",
-        }),
-        edited,
-      );
+      const changes = metadataChanges(metadataOf({ ...original, requiredEquipment: requiredEquipmentOf(original), notes: "" }), edited);
       if (Object.keys(changes).length === 0) {
         db.delete(schema.exerciseOverrides).where(eq(schema.exerciseOverrides.exerciseId, id)).run();
         return;
       }
       db.insert(schema.exerciseOverrides)
         .values({ exerciseId: id, metadata: changes })
-        .onConflictDoUpdate({
-          target: schema.exerciseOverrides.exerciseId,
-          set: { metadata: changes },
-        })
+        .onConflictDoUpdate({ target: schema.exerciseOverrides.exerciseId, set: { metadata: changes } })
         .run();
     },
     setExercisePhoto(id, photoUri) {
