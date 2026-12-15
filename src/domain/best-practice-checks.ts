@@ -286,8 +286,36 @@ function weekTotalInsights(
   return [...hardSets, ...(cardio ? [cardio] : [])];
 }
 
-/** The Insights of the week `now` is in, so far. */
-export function weekInsights(record: TrainingRecord, now: number): Insight[] {
+/** One muscle's prime-mover Hard Sets in a week, and where they stand against the Goal Profile's range. */
+export interface MuscleWeek {
+  muscle: string;
+  /** The Hard Sets that trained it as a primary muscle, each in full: what the range counts. */
+  sets: number;
+  /** Null for a muscle that is low while a performed Exercise is unknown, since that one may have trained it. */
+  standing: "under" | "within" | "over" | null;
+}
+
+/**
+ * The muscles of the week `at` is in, each with its prime-mover Hard Sets against the range: the major ones, and any other the
+ * week trained. None while nothing was logged that week.
+ */
+export function weekHardSets(record: TrainingRecord, at: number): MuscleWeek[] {
+  const { exerciseOf, targets } = record;
+  const sessions = inWeekOf(record.sessions, at);
+  if (!anyLogged(sessions)) return [];
+  const [week] = weeklyAnalytics(sessions, exerciseOf, at, null).weeks;
+  if (week === undefined) return [];
+  const complete = sessions.every((s) => s.exercises.every((e) => !e.setLogs.some(isHardSet) || exerciseOf(e.exerciseId) !== null));
+  const sets = new Map(week.hardSets.map((m) => [m.muscle, m.primeMoverSets]));
+  return musclesToCheck(week.hardSets.filter((m) => m.primeMoverSets > 0).map((m) => m.muscle)).map((muscle) => {
+    const count = sets.get(muscle) ?? 0;
+    const standing = hardSetInsight(muscle, count, "", targets)?.standing ?? "within";
+    return { muscle, sets: count, standing: standing === "under" && !complete ? null : standing };
+  });
+}
+
+/** The Insights of the week `now` is in, so far; `when` is how their text names that week. */
+export function weekInsights(record: TrainingRecord, now: number, when = "this week"): Insight[] {
   const sessions = inWeekOf(record.sessions, now)
     .filter((session) => session.startedAt <= now)
     .sort((a, b) => a.startedAt - b.startedAt);
@@ -297,7 +325,7 @@ export function weekInsights(record: TrainingRecord, now: number): Insight[] {
     ...weekTotalInsights(
       sessions,
       now,
-      "this week",
+      when,
       (week) => musclesToCheck(week.hardSets.filter((m) => m.primeMoverSets > 0).map((m) => m.muscle)),
       record,
     ),

@@ -100,6 +100,7 @@ For the reviewer: (1) accept `confidence` labelling in the UI; (2) accept the ex
 
 - ACSM 2009: American College of Sports Medicine. Position Stand: Progression models in resistance training for healthy adults. _Med Sci Sports Exerc_ 41(3):687-708.
 - Baz-Valle 2022: Baz-Valle E et al. A systematic review of the effects of different resistance training volumes on muscle hypertrophy. _J Hum Kinet_ 81:199-210.
+- Bell 2023: Bell L et al. Integrating deloading into strength and physique sports training programmes: an international Delphi consensus approach. _Sports Med Open_ 9:87. (Consensus of 21–34 coaches, no trial; used by the Weekly Review's Deload suggestion, not by a target.)
 - Currier 2023: Currier BS et al. Resistance training prescription for muscle strength and hypertrophy in healthy adults: a systematic review and Bayesian network meta-analysis. _Br J Sports Med_ 57:1211-1220.
 - Donnelly 2009: Donnelly JE et al. ACSM Position Stand: Appropriate physical activity intervention strategies for weight loss and prevention of weight regain for adults. _Med Sci Sports Exerc_ 41(2):459-471.
 - Garber 2011: Garber CE et al. ACSM Position Stand: Quantity and quality of exercise for developing and maintaining cardiorespiratory, musculoskeletal, and neuromotor fitness. _Med Sci Sports Exerc_ 43(7):1334-1359.
