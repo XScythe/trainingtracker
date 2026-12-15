@@ -115,6 +115,7 @@ const headerTitle = () => {
   const walk = (node: Node | string) => {
     if (typeof node === "string" || node.props["aria-hidden"] === true) return;
     if (node.type === "RNSScreenStackHeaderConfig" && node.props.hidden !== true) titles.push(node.props.title);
+    // internals-ok: the native stack draws a header's title from a prop, so no role, label or text query can see it.
     for (const child of node.children ?? []) walk(child);
   };
   for (const node of [screen.toJSON() as unknown as Node].flat()) walk(node);
