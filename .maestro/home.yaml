@@ -24,3 +24,9 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Next Up"
     timeout: 15000
+# An address no screen answers: its header still offers Report a bug.
+- openLink: "trainingtracker://nowhere/at-all"
+- extendedWaitUntil:
+    visible: "Nothing here"
+    timeout: 15000
+- takeScreenshot: not-found

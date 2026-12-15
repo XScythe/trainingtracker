@@ -1,6 +1,7 @@
 appId: app.trainingtracker
 ---
-# Finish a Session, see its Session Report, open it again from Train's past Sessions, and edit its Set Logs.
+# Finish a Session, see its Session Report, open it again from Train's past Sessions, and edit its Set Logs. Then compare it
+# with a second Session of its Workout Template.
 - runFlow: subflows/start.yaml
 - runFlow: subflows/perform-session.yaml
 - scrollUntilVisible:
@@ -54,3 +55,57 @@ appId: app.trainingtracker
     direction: UP
 - assertVisible: "Total volume 480 kg"
 - takeScreenshot: session-report-after-delete
+# A second Push A Session, so that there is one to compare with. Next Up is now Pull A: start Push A from its Program.
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+- tapOn: "Programs"
+- tapOn: "Edit Push Pull"
+- scrollUntilVisible:
+    element: "Start Session Push A"
+- tapOn: "Start Session Push A"
+- extendedWaitUntil:
+    visible: "Start Session"
+    timeout: 15000
+- tapOn: "Start Session"
+- extendedWaitUntil:
+    visible:
+      id: "session-exercise-name"
+    timeout: 15000
+# The fields are pre-filled from the first Session.
+- tapOn: "Record set Barbell Bench Press - Medium Grip"
+- scrollUntilVisible:
+    element: "Finish Session"
+- tapOn: "Finish Session"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+- tapOn: "Done"
+# Done leads back to the Program editor: pressing the tab goes to Train's first screen.
+- tapOn:
+    id: "tab-train"
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+# Compare, reached from Train: the newest past Session's Session Report.
+- scrollUntilVisible:
+    element:
+      id: "history-session"
+- tapOn:
+    id: "history-session"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Compare Push A"
+- tapOn: "Compare Push A"
+- extendedWaitUntil:
+    visible: "Compare with"
+    timeout: 15000
+- takeScreenshot: session-compare

@@ -3,12 +3,15 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import RootLayout from "../app/_layout";
+import { AnalyticsScreen } from "../src/components/AnalyticsScreen";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { OneRepMaxChart } from "../src/components/OneRepMaxChart";
 import { SettingsScreen } from "../src/components/SettingsScreen";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import { presetSettings } from "../src/domain/gym-profile";
 import { GOAL_PROFILES } from "../src/domain/program";
-import { WEIGHT_UNITS } from "../src/domain/units";
+import { kg, WEIGHT_UNITS } from "../src/domain/units";
 
 // Past its gates the root layout shows Train, as a fresh install does.
 jest.mock("expo-router", () => ({
@@ -143,7 +146,8 @@ type Command = {
   runFlow?: string | { when: { visible: string }; commands: unknown[] };
   extendedWaitUntil?: { visible: string };
   scrollUntilVisible?: { element: string };
-  tapOn?: string;
+  assertVisible?: string;
+  tapOn?: string | { id?: string };
   inputText?: string;
   takeScreenshot?: string;
 };
@@ -173,7 +177,7 @@ const passFirstRun = async (commands: unknown[]): Promise<void> => {
         train = extendedWaitUntil.visible === "Next Up";
       } else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
       else if (tapOn !== undefined) {
-        field = mustFind(tapOn);
+        field = mustFind(tapOn as string);
         await fireEvent.press(field);
       } else if (command === "eraseText" || inputText !== undefined) {
         if (!field) throw new Error("no field to type in");
@@ -275,5 +279,117 @@ describe("Maestro flows", () => {
   ])("catch what is below the first screen of Settings: %s", async (_, commands, expected) => {
     const below = await settingsBelowTheFold();
     expect(unscrolledOnSettings(parseYaml([`appId: a\n---\n${commands}\n`]), below)).toEqual(expected);
+  });
+});
+
+/** Each flow's commands, by its file name. */
+const commandsOf = () => new Map(readFlows().map(([file, flow]) => [file, (flow as unknown[])[1] as Command[]]));
+
+const DOT_CAPTION = /^(The|Each) dot is/;
+
+/** The text selectors of a flow that are for a chart's caption. */
+const captionSelectors = (commands: Command[]) =>
+  commands.flatMap(({ scrollUntilVisible, assertVisible, extendedWaitUntil }) =>
+    [scrollUntilVisible?.element, assertVisible, extendedWaitUntil?.visible].filter(
+      (selector): selector is string => typeof selector === "string" && DOT_CAPTION.test(selector),
+    ),
+  );
+
+describe("Maestro flows' chart captions", () => {
+  /** How many finished Sessions of the Exercise each flow has when it looks for the caption under its chart. */
+  const SESSIONS = { "analytics.yaml": 1, "personal-record.yaml": 2 };
+
+  it("are waited for by these flows only", () => {
+    const flows = [...commandsOf()].filter(([, commands]) => captionSelectors(commands).length > 0).map(([file]) => file);
+    expect(flows.sort()).toEqual(Object.keys(SESSIONS));
+  });
+
+  it.each(Object.entries(SESSIONS))("%s waits for the caption a chart of %i Sessions draws", async (file, count) => {
+    const points = Array.from({ length: count }, (_, i) => ({ sessionId: `s${i}`, startedAt: i * 86_400_000, kg: kg(76 + i) }));
+    await render(<OneRepMaxChart points={points} unit="kg" />);
+    const selectors = captionSelectors(commandsOf().get(file)!);
+    expect(selectors.filter((selector) => !onScreen(selector))).toEqual([]);
+  });
+
+  it("finds on Insights everything analytics.yaml looks for there, with its one Session", async () => {
+    const api = createAppDataApi(openTestDatabase());
+    api.setWeightUnit("kg");
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("intermediate");
+    api.createGymProfile({ ...presetSettings("commercial"), name: "Gym" });
+    const session = api.startSession({ workoutTemplateId: null });
+    const bench = api.addSessionExercise(session.id, "Barbell_Bench_Press_-_Medium_Grip");
+    for (let set = 0; set < 2; set++)
+      api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+    api.finishSession(session.id);
+    await render(
+      <AppDataProvider api={api}>
+        <AnalyticsScreen />
+      </AppDataProvider>,
+    );
+
+    const commands = commandsOf().get("analytics.yaml")!;
+    const opened = commands.findIndex(({ tapOn }) => typeof tapOn === "object" && tapOn.id === "tab-insights");
+    expect(opened).toBeGreaterThan(-1);
+    for (const command of commands.slice(opened + 1)) {
+      const { extendedWaitUntil, scrollUntilVisible, assertVisible, tapOn, takeScreenshot } = command;
+      if (extendedWaitUntil) mustFind(extendedWaitUntil.visible);
+      else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
+      else if (assertVisible !== undefined) mustFind(assertVisible);
+      else if (typeof tapOn === "string") await fireEvent.press(mustFind(tapOn));
+      else if (takeScreenshot === undefined) throw new Error(`unknown command: ${JSON.stringify(command)}`);
+    }
+  });
+});
+
+/** The flow and `takeScreenshot` that show each route file of the app, `_layout` files apart. */
+const SHOWN_BY: Record<string, [flow: string, screenshot: string]> = {
+  "(tabs)/(train)/index": ["home.yaml", "train"],
+  "(tabs)/(body)/body-weight": ["weigh-in.yaml", "body-weight"],
+  "(tabs)/(insights)/analytics": ["analytics.yaml", "insights"],
+  "(tabs)/(body)/weigh-ins/new": ["weigh-in.yaml", "record-weigh-in"],
+  "(tabs)/(body)/weigh-ins/[id]": ["weigh-in.yaml", "weigh-in"],
+  "(tabs)/(train)/settings": ["gym-profiles.yaml", "settings"],
+  "(tabs)/(train)/backup": ["backup.yaml", "backup-and-export"],
+  "(tabs)/(train)/import": ["lyfta-import.yaml", "lyfta-import"],
+  "(tabs)/(train)/exercise-mappings": ["lyfta-import.yaml", "exercise-mappings"],
+  "(tabs)/(train)/gym-profiles/index": ["gym-profiles.yaml", "gym-profiles"],
+  "(tabs)/(train)/gym-profiles/[id]": ["gym-profiles.yaml", "gym-profile-editor"],
+  "(tabs)/(train)/exercises/index": ["exercise-library.yaml", "exercise-library"],
+  "(tabs)/(train)/exercises/new": ["keyboard-footer.yaml", "new-custom-exercise"],
+  "(tabs)/(train)/exercises/[id]": ["exercise-library.yaml", "exercise-detail"],
+  "(tabs)/(train)/exercises/edit/[id]": ["keyboard-footer.yaml", "edit-exercise"],
+  "(tabs)/(train)/programs/index": ["program-builder.yaml", "programs"],
+  "(tabs)/(train)/programs/[id]": ["program-builder.yaml", "program-builder"],
+  "(tabs)/(train)/workout-templates/[id]/index": ["program-builder.yaml", "exercise-slots"],
+  "(tabs)/(train)/workout-templates/[id]/add-exercise": ["program-builder.yaml", "add-exercise"],
+  "(tabs)/(train)/sessions/start": [path.join("subflows", "perform-session.yaml"), "start-session"],
+  "(tabs)/(train)/sessions/[id]/index": ["session.yaml", "session-live"],
+  "(tabs)/(train)/sessions/[id]/add-exercise": ["personal-record.yaml", "add-exercise-session"],
+  "(tabs)/(train)/sessions/[id]/add-cardio": ["session.yaml", "add-cardio"],
+  "(tabs)/(train)/sessions/[id]/swap": ["session.yaml", "swap-exercise"],
+  "(tabs)/(train)/sessions/[id]/report": ["session-report.yaml", "session-report"],
+  "(tabs)/(train)/history/[id]": ["session-report.yaml", "history-session-detail"],
+  "(tabs)/(train)/history/compare/[id]": ["session-report.yaml", "session-compare"],
+  "report-bug": ["bug-report.yaml", "bug-report-screenshot"],
+  "+not-found": ["home.yaml", "not-found"],
+};
+
+describe("Maestro screenshots", () => {
+  const app = path.join(__dirname, "..", "app");
+  const routes = readdirSync(app, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".tsx") && !file.endsWith("_layout.tsx"))
+    .map((file) => file.replace(/\.tsx$/, ""));
+
+  it("name the screenshot that shows each route file", () => {
+    expect(routes.sort()).toEqual(Object.keys(SHOWN_BY).sort());
+  });
+
+  it.each(Object.entries(SHOWN_BY))("%s is taken", (_route, [flow, screenshot]) => {
+    expect(
+      commandsOf()
+        .get(flow)!
+        .map((command) => command.takeScreenshot),
+    ).toContain(screenshot);
   });
 });

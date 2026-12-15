@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
+import { recordedKinds, type RecordedKind } from "../domain/personal-records";
 import { trendWeight } from "../domain/trend-weight";
 import { formatWeight, kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
@@ -21,6 +22,22 @@ import { RateTarget, WeeklyChange } from "./WeeklyChange";
 const VIEWS = ["Hard Sets", "Volume", "Per Exercise", "Cardio"] as const;
 
 type AnalyticsView = (typeof VIEWS)[number];
+
+/** An Exercise under one Load Type, as Per Exercise lists it; `volume` is null without volume in the weeks shown. */
+interface ProgressRow extends RecordedKind {
+  volume: ExerciseVolume | null;
+}
+
+const sameKind = (a: RecordedKind, b: RecordedKind) => a.exerciseId === b.exerciseId && a.loadType === b.loadType;
+
+/** The Exercises with volume first, as the weekly view orders them, then every other one with Personal Records, by name. */
+function progressRows(volumes: readonly ExerciseVolume[], recorded: readonly RecordedKind[]): ProgressRow[] {
+  const nameOf = (kind: RecordedKind) => kind.exerciseName ?? kind.exerciseId;
+  const rest = recorded
+    .filter((kind) => !volumes.some((v) => sameKind(v, kind)))
+    .sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || a.loadType.localeCompare(b.loadType));
+  return [...volumes.map((volume) => ({ ...volume, volume })), ...rest.map((kind) => ({ ...kind, volume: null }))];
+}
 
 const dayOf = (week: TrainingWeek) => new Date(week.weekStart).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
@@ -57,8 +74,9 @@ function Note({ children }: { children: string }) {
 
 /**
  * The Trend Weight against the Goal Profile's target weekly change, then Hard Sets per muscle, volume per week and per
- * Exercise, and cardio minutes, over the last 12 weeks; an Exercise opens to its volume by week, its Estimated 1RM and its
- * Personal Records. Hard Sets and cardio stand against the Goal Profile's ranges, each counted as its range counts them.
+ * Exercise, and cardio minutes, over the last 12 weeks. Per Exercise also lists every Exercise with Personal Records and no
+ * volume in those weeks; each opens to its Estimated 1RM and Personal Records under the Load Type of its row, then its volume
+ * by week. Hard Sets and cardio stand against the Goal Profile's ranges, each counted as its range counts them.
  */
 export function AnalyticsScreen() {
   const api = useAppData();
@@ -66,21 +84,27 @@ export function AnalyticsScreen() {
   const read = useCallback(() => {
     // Excluded Exercises too: excluding one does not undo the sets it was performed with.
     const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
+    const sessions = api.listSessions();
+    // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
+    const weekly = weeklyAnalytics(sessions, (id) => exercises.get(id) ?? null, Date.now(), null);
     return {
       exerciseById: exercises,
       muscles: api.getExerciseFilterOptions().muscles,
       targets: api.getActiveTargets(),
       trend: trendWeight(api.listWeighIns()),
-      // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
-      ...weeklyAnalytics(api.listSessions(), (id) => exercises.get(id) ?? null, Date.now(), null),
+      weeks: weekly.weeks,
+      rows: progressRows(
+        weekly.exercises,
+        recordedKinds(sessions, (id) => exercises.get(id)?.loadType ?? null),
+      ),
     };
   }, [api]);
   const [data, setData] = useState(read);
   useFocusEffect(useCallback(() => setData(read()), [read]));
   const [view, setView] = useState<AnalyticsView>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
-  const [openSeries, setOpenSeries] = useState<string | null>(null);
-  const { weeks, exercises, exerciseById, muscles, targets, trend } = data;
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const { weeks, rows, exerciseById, muscles, targets, trend } = data;
 
   const week = weeks[weekIndex];
   if (week === undefined) return <Screen>{null}</Screen>;
@@ -91,11 +115,12 @@ export function AnalyticsScreen() {
   const cardioRange = targets && `${targets.cardioMinutesPerWeek.min}–${targets.cardioMinutesPerWeek.max} min`;
   const healthMinimum = targets?.cardioMinutesPerWeek.healthMinimum;
 
-  const seriesName = (series: ExerciseVolume) => {
-    const name = series.exerciseName ?? series.exerciseId;
-    return exercises.some((e) => e !== series && e.exerciseId === series.exerciseId)
-      ? `${name} · ${LOAD_TYPE_LABELS[series.loadType]}`
-      : name;
+  // With its Load Type, when the Exercise has another row to tell it from or is of another Load Type now.
+  const rowName = (row: ProgressRow) => {
+    const name = row.exerciseName ?? row.exerciseId;
+    const apart =
+      exerciseById.get(row.exerciseId)?.loadType !== row.loadType || rows.some((r) => r !== row && r.exerciseId === row.exerciseId);
+    return apart ? `${name} · ${LOAD_TYPE_LABELS[row.loadType]}` : name;
   };
 
   return (
@@ -168,37 +193,47 @@ export function AnalyticsScreen() {
       {view === "Per Exercise" && (
         // Not in a Card: an opened Exercise's progress has Cards of its own.
         <View className="gap-2">
-          <SectionHeader title="Volume per Exercise" />
-          {exercises.length === 0 && <EmptyState icon="chart-bar" title="No volume in the last 12 weeks" />}
-          {exercises.map((series) => {
-            const key = `${series.exerciseId}:${series.loadType}`;
-            const exercise = exerciseById.get(series.exerciseId);
+          <SectionHeader title="Progress per Exercise" />
+          {rows.length === 0 && (
+            <EmptyState
+              icon="chart-bar"
+              title="Nothing to show yet"
+              message="Progress comes from the Hard Sets and Cardio Log distances of finished Sessions."
+            />
+          )}
+          {rows.map((row) => {
+            const key = `${row.exerciseId}:${row.loadType}`;
+            const { volume } = row;
+            const total = volume && formatWeight(volume.totalKg, unit);
             return (
               <View key={key}>
                 <ListRow
-                  title={seriesName(series)}
-                  subtitle="Total over 12 weeks"
+                  title={rowName(row)}
+                  subtitle={volume ? "Total over 12 weeks" : "No volume in the last 12 weeks"}
                   // The row's own name hides what is inside it from a screen reader, so the total is part of the name.
-                  name={`${formatWeight(series.totalKg, unit)} ${unit} over 12 weeks`}
+                  {...(total !== null && { name: `${total} ${unit} over 12 weeks` })}
                   trailing={
-                    <View testID="exercise-total">
-                      <NumberDisplay value={formatWeight(series.totalKg, unit)} unit={unit} size="title" />
-                    </View>
+                    total !== null && (
+                      <View testID="exercise-total">
+                        <NumberDisplay value={total} unit={unit} size="title" />
+                      </View>
+                    )
                   }
-                  onPress={() => setOpenSeries(openSeries === key ? null : key)}
+                  onPress={() => setOpenRow(openRow === key ? null : key)}
                 />
-                {openSeries === key && (
+                {openRow === key && (
                   <>
-                    {exercise && <ExerciseProgress exercise={exercise} />}
-                    {weeks.map((w, i) => (
-                      <Figure
-                        key={w.weekStart}
-                        testID="exercise-week-volume"
-                        label={weekName(w, i)}
-                        value={formatWeight(series.weeklyKg[i] ?? kg(0), unit)}
-                        unit={unit}
-                      />
-                    ))}
+                    <ExerciseProgress exerciseId={row.exerciseId} loadType={row.loadType} />
+                    {volume &&
+                      weeks.map((w, i) => (
+                        <Figure
+                          key={w.weekStart}
+                          testID="exercise-week-volume"
+                          label={weekName(w, i)}
+                          value={formatWeight(volume.weeklyKg[i] ?? kg(0), unit)}
+                          unit={unit}
+                        />
+                      ))}
                   </>
                 )}
               </View>

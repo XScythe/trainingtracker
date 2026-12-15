@@ -371,6 +371,125 @@ describe("a live Session", () => {
     expect(shown.getPathname()).toBe("/");
   });
 
+  /** Each screen the live Session opens in Train's stack, by the button that opens it. */
+  const SUB_SCREENS = [
+    ["Add Exercise", "add-exercise", "Add Exercise"],
+    ["Add cardio", "add-cardio", "Add cardio"],
+    ["Swap Exercise", "swap", `Swap ${BENCH_NAME}`],
+  ] as const;
+  const OTHER_TABS = ["Body", "Insights"] as const;
+  /** Back from another tab's first screen leads to Train, as pressing its tab does. */
+  const RETURNS: [string, () => Promise<void>][] = [
+    ["its tab", () => tab("Train")],
+    ["Back", goBack],
+  ];
+
+  /** The app, opened on a live Session. */
+  const onLiveSession = async (url = "/") => {
+    const { api, template } = setup();
+    const live = api.startSession({ workoutTemplateId: template.id });
+    const shown = await open(url);
+    return { api, shown, live: `/sessions/${live.id}` };
+  };
+
+  it.each(
+    SUB_SCREENS.flatMap((screenOf) =>
+      OTHER_TABS.flatMap((other) => RETURNS.map(([way, back]) => [screenOf[0], other, way, back, screenOf] as const)),
+    ),
+  )("is returned to from %s, left for %s and come back to by %s", async (_name, other, _way, comeBack, [, route, button]) => {
+    const { shown, live } = await onLiveSession();
+    await press(button);
+    expect(shown.getPathname()).toBe(`${live}/${route}`);
+
+    await tab(other);
+    await comeBack();
+    expect(shown.getPathname()).toBe(live);
+    // Nothing of the sub-screen is left above it: Back leaves the Session for Train's first screen.
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  it.each(OTHER_TABS.flatMap((other) => RETURNS.map(([way, back]) => [other, way, back] as const)))(
+    "is returned to after being backed out of, from %s by %s",
+    async (other, _way, comeBack) => {
+      const { shown, live } = await onLiveSession();
+      await goBack();
+      expect(shown.getPathname()).toBe("/");
+
+      await tab(other);
+      await comeBack();
+      expect(shown.getPathname()).toBe(live);
+    },
+  );
+
+  it.each(["Programs", "Settings"].flatMap((left) => RETURNS.map(([way, back]) => [left, way, back] as const)))(
+    "is returned to when Train was left on %s, by %s",
+    async (left, _way, comeBack) => {
+      const { shown, live } = await onLiveSession();
+      await goBack();
+      await press(left);
+      await tab("Insights");
+      await comeBack();
+      expect(shown.getPathname()).toBe(live);
+    },
+  );
+
+  it.each(["/body-weight", "/analytics"])("is returned to when the app was opened on %s", async (url) => {
+    const { shown, live } = await onLiveSession(url);
+    expect(shown.getPathname()).toBe(url);
+    await tab("Train");
+    expect(shown.getPathname()).toBe(live);
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  it("is returned to after both other tabs, and after a screen of Body left by Back twice", async () => {
+    const { shown, live } = await onLiveSession();
+    await press("Add cardio");
+    await tab("Body");
+    await tab("Insights");
+    await tab("Train");
+    expect(shown.getPathname()).toBe(live);
+
+    await tab("Body");
+    await press("Record Weigh-in");
+    await goBack();
+    expect(shown.getPathname()).toBe("/body-weight");
+    await goBack();
+    expect(shown.getPathname()).toBe(live);
+  });
+
+  it.each(RETURNS)("keeps what was typed into the Session screen, left for another tab and come back to by %s", async (_way, comeBack) => {
+    await onLiveSession();
+    const load = () => screen.getByLabelText(`Load (kg) ${BENCH_NAME}`);
+    await fireEvent.changeText(load(), "72.5");
+    await tab("Body");
+    await comeBack();
+    expect(load()).toHaveDisplayValue("72.5");
+  });
+
+  it("leaves Back within Train as the way out, also after a bug report", async () => {
+    const { shown } = await onLiveSession();
+    await goBack();
+    await press("Settings");
+    // Report a bug is a screen over the tabs, not another tab: coming back from it moves nothing in Train.
+    await press("Report a bug");
+    expect(shown.getPathname()).toBe("/report-bug");
+    await goBack();
+    expect(shown.getPathname()).toBe("/settings");
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  it("is not reopened once it is finished elsewhere", async () => {
+    const { api, shown, live } = await onLiveSession();
+    await goBack();
+    await tab("Body");
+    api.finishSession(live.split("/").at(-1)!);
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  });
+
   it("reports a bug from its header, with the Session id replaced", async () => {
     const { api, template } = setup();
     const live = api.startSession({ workoutTemplateId: template.id });

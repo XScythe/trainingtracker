@@ -1,4 +1,4 @@
-import { usePathname, useRouter } from "expo-router";
+import { usePathname, useRouter, useSegments } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useEffect, useRef, useState } from "react";
 import { Text } from "react-native";
@@ -25,7 +25,7 @@ export default function TabsLayout() {
   const api = useAppData();
   const router = useRouter();
   const pathname = usePathname();
-  // Read once, as the app opens on Train: from then on the tab press below brings the Session back, and Back leaves it.
+  // Read once, as the app opens on Train: from then on coming back to the tab brings the Session back, and Back leaves it.
   const [takeOver] = useState(() => (pathname === "/" ? api.getUnfinishedSession()?.id : undefined));
   const taken = useRef(false);
   useEffect(() => {
@@ -33,6 +33,15 @@ export default function TabsLayout() {
     taken.current = true;
     router.push(liveSessionHref(takeOver));
   }, [takeOver, router]);
+
+  // The tab last shown, as the app opened and then as the tab navigator says.
+  const openedOn = (useSegments() as string[])[1];
+  const shownTab = useRef<string | undefined>(openedOn);
+  /** Puts the unfinished Session on top of Train: its screen there, with what was typed into it, else a new one. */
+  const showSession = (id: string, train: Route | undefined) => {
+    if (train?.state?.routes.some((r) => r.name === LIVE_SESSION_ROUTE)) router.dismissTo(liveSessionHref(id));
+    else router.push(liveSessionHref(id));
+  };
 
   return (
     <Tabs
@@ -44,21 +53,34 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors["text-muted"],
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
       }}
+      // Every tab's: the navigator tells a screen's own listeners only of the tab on show.
+      screenListeners={({ navigation }) => ({
+        // Coming to Train from another tab, by its tab or by Back. A screen over the tabs changes no tab, so it moves nothing.
+        state: () => {
+          const { routes, index }: { routes: Route[]; index: number } = navigation.getState();
+          const shown = routes[index];
+          const from = shownTab.current;
+          shownTab.current = shown?.name;
+          if (from === shown?.name || shown?.name !== "(train)") return;
+          const unfinished = api.getUnfinishedSession();
+          if (unfinished) showSession(unfinished.id, shown);
+        },
+      })}
     >
       <Tabs.Screen
         name="(train)"
         options={tab("Train", "dumbbell", "tab-train")}
         listeners={({ navigation }) => ({
+          // Pressing the tab while on it: coming from another tab is the state listener's.
           tabPress: (event) => {
             const unfinished = api.getUnfinishedSession();
-            if (!unfinished) return;
-            const tabs: Route[] = navigation.getState().routes;
-            const open = tabs.find((t) => t.name === "(train)")?.state?.routes.some((r) => r.name === LIVE_SESSION_ROUTE) ?? false;
-            // Coming from another tab, Train is as it was left, the Session in it.
-            if (open && !navigation.isFocused()) return;
+            if (!unfinished || !navigation.isFocused()) return;
             event.preventDefault();
-            if (open) router.dismissTo(liveSessionHref(unfinished.id));
-            else router.push(liveSessionHref(unfinished.id));
+            const tabs: Route[] = navigation.getState().routes;
+            showSession(
+              unfinished.id,
+              tabs.find((t) => t.name === "(train)"),
+            );
           },
         })}
       />

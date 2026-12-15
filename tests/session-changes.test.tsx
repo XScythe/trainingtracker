@@ -274,7 +274,9 @@ describe("the template option follows the Exercise Slot that can still be update
       exercise("Bench Press", "barbell", "horizontal push"),
       exercise("Dumbbell Press", "dumbbell", "horizontal push"),
     ]);
-    await openAt(api, swapPath("s1", "e1"));
+    // From the Session screen, as in the app: swapping goes back to it.
+    await openAt(api, "/sessions/s1");
+    await press("Swap Bench Press");
     const toggle = option();
     expect(toggle).toBeTruthy();
     await fireEvent(toggle!, "valueChange", true);

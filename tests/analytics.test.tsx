@@ -13,7 +13,9 @@ import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { textProblems } from "./support/rendered-text";
 import { placedText } from "./support/text-layout";
-import { kg } from "../src/domain/units";
+import { kg, km } from "../src/domain/units";
+import { LOAD_TYPES, type LoadType } from "../src/domain/exercise-enrichment";
+import { LOAD_TYPE_LABELS } from "../src/components/ExerciseEditor";
 
 jest.setTimeout(60000);
 
@@ -54,7 +56,7 @@ const setup = (unit: "kg" | "lb" = "kg") => {
     exercise("Dip", { loadType: "bodyweight" }),
     exercise("Assisted Pull-Up", { loadType: "assisted" }),
     exercise("Plank", { loadType: "time" }),
-    exercise("Carry", { loadType: "distance" }),
+    exercise("Carry", { loadType: "distance", movementPattern: "cardio" }),
   ]);
   api.setWeightUnit(unit);
   api.createGymProfile(presetSettings("home-dumbbells"));
@@ -180,11 +182,11 @@ describe("analytics", () => {
     expectTexts("muscle-hard-sets", ["chest1", "triceps0.5", "biceps0", "lats0"]);
   });
 
-  it("says there is no volume per Exercise before there is any", async () => {
+  it("says there is nothing per Exercise before there is any", async () => {
     const { api } = setup();
     await openAt(api, "/analytics");
     await choose("Per Exercise");
-    expect(screen.getByText("No volume in the last 12 weeks")).toBeTruthy();
+    expect(screen.getByText("Nothing to show yet")).toBeTruthy();
   });
 });
 
@@ -619,5 +621,145 @@ describe("analytics on a compact screen", () => {
     expectReadable();
     await choose("Cardio");
     expectReadable();
+  });
+});
+
+describe("analytics progress per Exercise, whatever the volume", () => {
+  const DAY = 86_400_000;
+  const OLD = NOW - 200 * DAY;
+
+  /** A finished freestyle Session at `at` with one Set Log, or one Cardio Log distance, of `exerciseId`. */
+  const logged = (
+    api: AppDataApi,
+    exerciseId: string,
+    set: { measure: "reps" | "seconds" | "km"; amount: number; loadKg: number | null; setType?: "working" | "warm-up" | "drop" } | "cardio",
+    at = THIS_WEEK,
+  ) => {
+    clock = at;
+    const session = api.startSession({ workoutTemplateId: null });
+    if (set === "cardio") api.addCardioLog(session.id, { exerciseId, durationSeconds: 600, distanceKm: km(2), intensity: "moderate" });
+    else {
+      const performed = api.addSessionExercise(session.id, exerciseId);
+      api.recordSetLog(performed.id, {
+        setType: set.setType ?? "working",
+        ...measured(set.measure, { amount: set.amount }),
+        loadKg: set.loadKg === null ? null : kg(set.loadKg),
+        rir: null,
+      });
+    }
+    api.finishSession(session.id);
+    clock = NOW;
+  };
+  const insights = async (api: AppDataApi) => {
+    await openAt(api, "/analytics");
+    await choose("Per Exercise");
+  };
+  const records = () => within(screen.getByTestId("personal-records"));
+
+  type Logged = Parameters<typeof logged>[2];
+  const reps = (amount: number, loadKg: number | null): Logged => ({ measure: "reps", amount, loadKg });
+
+  // Every case the volume per Exercise has no row for, and what its Personal Records say.
+  it.each([
+    ["an external set at 0 kg", "Curl", reps(8, 0), THIS_WEEK, "0 kg"],
+    ["an unweighted bodyweight set", "Dip", reps(10, null), THIS_WEEK, "10 reps"],
+    ["a bodyweight set with 0 kg added", "Dip", reps(9, 0), THIS_WEEK, "9 reps"],
+    ["an assisted set", "Assisted Pull-Up", reps(6, 20), THIS_WEEK, "Least assistance"],
+    ["an assisted set with no assistance", "Assisted Pull-Up", reps(4, 0), THIS_WEEK, "4 reps"],
+    ["a timed hold", "Plank", { measure: "seconds", amount: 45, loadKg: null }, THIS_WEEK, "Longest hold"],
+    ["a loaded timed hold", "Plank", { measure: "seconds", amount: 30, loadKg: 10 }, THIS_WEEK, "Longest hold"],
+    ["a distance set", "Carry", { measure: "km", amount: 0.4, loadKg: null }, THIS_WEEK, "Longest distance"],
+    ["a Cardio Log distance", "Carry", "cardio", THIS_WEEK, "Longest distance"],
+    ["an external set older than 12 weeks", "Curl", reps(8, 20), OLD, "Heaviest load"],
+    ["an added load older than 12 weeks", "Dip", reps(5, 10), OLD, "Heaviest added load"],
+    ["a timed hold older than 12 weeks", "Plank", { measure: "seconds", amount: 20, loadKg: null }, OLD, "Longest hold"],
+    ["a Cardio Log distance older than 12 weeks", "Carry", "cardio", OLD, "Longest distance"],
+    ["a drop set alone", "Plank", { measure: "seconds", amount: 15, loadKg: null, setType: "drop" }, THIS_WEEK, "Longest hold"],
+  ] as const)("shows the progress of %s", async (_case, name, set, at, shown) => {
+    const { api } = setup();
+    logged(api, name.replaceAll(" ", "_"), set as Logged, at);
+    await insights(api);
+    expect(screen.queryByTestId("personal-records")).toBeNull();
+    await press(name);
+    expect(records().getByText(shown)).toBeTruthy();
+    // No week has volume to list.
+    expect(screen.queryAllByTestId("exercise-week-volume")).toHaveLength(0);
+  });
+
+  it("shows the Estimated 1RM of external sets older than 12 weeks", async () => {
+    const { api } = setup();
+    logged(api, "Curl", reps(8, 20), OLD);
+    await insights(api);
+    await press("Curl");
+    expect(within(screen.getByTestId("estimated-one-rep-max")).getByTestId("one-rep-max-chart")).toBeTruthy();
+  });
+
+  it("lists the Exercises with volume first, most first, then the rest by name, an Excluded one among them", async () => {
+    const { api } = setup();
+    logged(api, "Plank", { measure: "seconds", amount: 45, loadKg: null });
+    logged(api, "Curl", reps(8, 10));
+    logged(api, "Dip", reps(10, null));
+    logged(api, "Bench_Press", reps(8, 60));
+    api.excludeExercise("Plank");
+    await insights(api);
+    expect(screen.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual([
+      "Bench Press 480 kg over 12 weeks",
+      "Curl 80 kg over 12 weeks",
+      "Dip",
+      "Plank",
+    ]);
+    await press("Plank");
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("has no row for an Exercise with nothing to show: a warm-up only", async () => {
+    const { api } = setup();
+    logged(api, "Curl", { measure: "reps", amount: 10, loadKg: 5, setType: "warm-up" });
+    await insights(api);
+    expect(screen.queryByRole("button", { name: /Curl/ })).toBeNull();
+    expect(screen.getByText("Nothing to show yet")).toBeTruthy();
+  });
+
+  // Each kind stays separate and is shown as logged: an opened row is of one Load Type from top to bottom.
+  const kinds = {
+    external: { loadType: "external", set: reps(8, 60), label: "External load", shown: "Heaviest load" },
+    bodyweight: { loadType: "bodyweight", set: reps(10, 10), label: "Bodyweight", shown: "Heaviest added load" },
+    assisted: { loadType: "assisted", set: reps(6, 20), label: "Assisted", shown: "Least assistance" },
+    time: { loadType: "time", set: { measure: "seconds", amount: 45, loadKg: null }, label: "Time", shown: "Longest hold" },
+    distance: { loadType: "distance", set: { measure: "km", amount: 0.4, loadKg: null }, label: "Distance", shown: "Longest distance" },
+  } as const;
+  const changes = LOAD_TYPES.flatMap((was) => LOAD_TYPES.filter((now) => now !== was).map((now) => [was, now] as const));
+
+  const becomes = (api: AppDataApi, id: string, loadType: LoadType) => api.updateExercise(id, { ...api.getExercise(id)!, loadType });
+  const rowOf = (loadType: LoadType) => screen.getByRole("button", { name: new RegExp(`^Curl · ${LOAD_TYPE_LABELS[loadType]}`) });
+  /** The load records and hold and distance records on show, by their labels. */
+  const recordLabels = () =>
+    Object.values(kinds)
+      .map((k) => k.shown)
+      .filter((label) => records().queryByText(label) !== null);
+
+  it.each(changes)("opens a row logged as %s as that, though the Exercise is now %s", async (was, now) => {
+    const { api } = setup();
+    becomes(api, "Curl", was);
+    logged(api, "Curl", kinds[was].set);
+    becomes(api, "Curl", now);
+    await insights(api);
+    await fireEvent.press(rowOf(was));
+    expect(recordLabels()).toEqual([kinds[was].shown]);
+    expect(screen.queryByText("No Personal Records yet")).toBeNull();
+  });
+
+  it.each(changes)("keeps a row of each kind apart, logged as %s and then as %s", async (was, now) => {
+    const { api } = setup();
+    becomes(api, "Curl", was);
+    logged(api, "Curl", kinds[was].set, LAST_WEEK);
+    becomes(api, "Curl", now);
+    logged(api, "Curl", kinds[now].set);
+    await insights(api);
+    for (const kind of [was, now]) {
+      await fireEvent.press(rowOf(kind));
+      expect(recordLabels()).toEqual([kinds[kind].shown]);
+      await fireEvent.press(rowOf(kind));
+    }
   });
 });

@@ -97,6 +97,8 @@ describe("Load Types in the Session screen", () => {
       expectTexts("set-log", [`1. ${shown} · working`]);
       expect(api.getSession(session.id)?.exercises[0].setLogs[0]).toMatchObject({ measure: "km" });
       expect(api.getSession(session.id)?.exercises[0].setLogs[0].amount).toBeCloseTo(storedKm, 3);
+      // Two routers at once warn.
+      await screen.unmount();
     }
   });
 });
@@ -325,6 +327,8 @@ describe("warm-ups for a unilateral Exercise in the Session screen", () => {
         );
         expect(twoSidedLogs.map((l) => l.side)).toEqual(twoSidedLogs.map(() => null));
         expect(screen.queryByRole("button", { name: `Warm-up ${oneSided}` })).toBeNull();
+        // Two routers at once warn.
+        await screen.unmount();
       }
     },
   );

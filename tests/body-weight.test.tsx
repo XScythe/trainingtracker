@@ -317,6 +317,8 @@ describe("onboarding's first Weigh-in", () => {
   it("is not asked again once there is a Gym Profile", async () => {
     const api = setup();
     await onboard(api);
+    // Two routers at once warn.
+    await screen.unmount();
     await renderRouter({
       index: () => (
         <AppDataProvider api={api}>
