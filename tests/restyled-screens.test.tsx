@@ -34,6 +34,7 @@ jest.mock("expo-router", () => {
     useLocalSearchParams: () => mockRoute,
     useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
     useFocusEffect: () => undefined,
+    Stack: { Screen: () => null },
   };
 });
 jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: async () => null }));
@@ -202,32 +203,54 @@ describe("Program Builder", () => {
     expectPrimary("Create Program");
   });
 
-  it("lists Programs", async () => {
+  it("lists Programs, and what a Program's ⋮ opens", async () => {
     await show(planned().api, <ProgramsScreen />);
     expect(styleProblems()).toEqual([]);
+    await press("More options Legs");
+    expect(styleProblems()).toEqual([]);
+    await press("Rename Legs");
+    expect(styleProblems()).toEqual([]);
+    expect(backgroundsOf("Save name")).toEqual(["accent"]);
   });
 
-  it("edits a Program and renames a Workout Template, with Save Program the accent action in the footer", async () => {
+  it("edits a Program, with Add Workout Template the accent action in the footer and its sheets drawn in the style guide", async () => {
     const { api, program } = planned();
     mockRoute.id = program.id;
     await show(api, <EditProgramRoute />);
     expect(styleProblems()).toEqual([]);
-    expectAccent("Save Program");
+    expectAccent("Add Workout Template");
+    await press("Add Workout Template");
+    expect(styleProblems()).toEqual([]);
+    await press("Close");
+    await press("More options Lower A");
+    expect(styleProblems()).toEqual([]);
     await press("Rename Lower A");
     expect(styleProblems()).toEqual([]);
-    expectAccent("Save Program");
-    expect(backgroundsOf("Save name")).not.toContain("accent");
+    expect(backgroundsOf("Save name")).toEqual(["accent"]);
+    await press("Close");
+    await press("Goal Profile: Strength");
+    expect(styleProblems()).toEqual([]);
   });
 
-  it.each(GOAL_PROFILES)("keeps Save Program in the footer of an empty %s Program, and while its name is blank", async (goalProfile) => {
+  it("shows the undo snackbar of a delete in the footer, above the primary action", async () => {
+    const { api, program } = planned();
+    mockRoute.id = program.id;
+    await show(api, <EditProgramRoute />);
+    await press("More options Lower A");
+    await press("Delete Lower A");
+    expect(styleProblems()).toEqual([]);
+    expectPrimary("Undo");
+    expectAccent("Add Workout Template");
+    expect(backgroundsOf("Undo")).not.toContain("accent");
+  });
+
+  it.each(GOAL_PROFILES)("keeps Add Workout Template in the footer of an empty %s Program", async (goalProfile) => {
     const api = newApi();
     mockRoute.id = api.createProgram({ name: "P", goalProfile }).id;
     await show(api, <EditProgramRoute />);
-    expectAccent("Save Program");
-    expect(within(screen.getByTestId("screen-body")).queryByRole("button", { name: "Save Program" })).toBeNull();
-    await fireEvent.changeText(screen.getByLabelText("Program name"), "  ");
+    expectAccent("Add Workout Template");
+    expect(within(screen.getByTestId("screen-body")).queryByRole("button", { name: "Add Workout Template" })).toBeNull();
     expect(styleProblems()).toEqual([]);
-    expect(within(screen.getByTestId("screen-footer")).getByRole("button", { name: "Save Program", disabled: true })).toBeTruthy();
   });
 
   it.each(["program", "workout template"])("reports an unknown %s", async (kind) => {
@@ -236,15 +259,18 @@ describe("Program Builder", () => {
     expect(styleProblems()).toEqual([]);
   });
 
-  it("edits a Workout Template's Supersets, selection and Set Prescription", async () => {
+  it("edits a Workout Template's rows, ⋮ menus, Superset and Set Prescription sheet", async () => {
     const { api, template } = planned();
     mockRoute.id = template.id;
     await show(api, <EditWorkoutTemplateRoute />);
     expect(styleProblems()).toEqual([]);
     expectPrimary("Add Exercise");
-    await press("Select Goblet Squat", "checkbox");
+    await press("More options Goblet Squat");
     expect(styleProblems()).toEqual([]);
-    await press("Edit Goblet Squat");
+    await press("Close");
+    await press("Goblet Squat");
+    expect(styleProblems()).toEqual([]);
+    expect(backgroundsOf("Save Set Prescription")).toEqual(["accent"]);
     await fireEvent.changeText(screen.getByLabelText("Sets"), "0");
     expect(styleProblems()).toEqual([]);
   });
@@ -283,6 +309,7 @@ describe("what destroys data is drawn in the danger color", () => {
 
   it("Delete, on a Program", async () => {
     await show(planned().api, <ProgramsScreen />);
+    await press("More options Legs");
     expect(colorsOf("Delete")).toEqual(["danger"]);
   });
 
@@ -290,6 +317,7 @@ describe("what destroys data is drawn in the danger color", () => {
     const { api, program } = planned();
     mockRoute.id = program.id;
     await show(api, <EditProgramRoute />);
+    await press("More options Lower A");
     expect(colorsOf("Delete")).toEqual(["danger"]);
   });
 
@@ -297,7 +325,8 @@ describe("what destroys data is drawn in the danger color", () => {
     const { api, template } = planned();
     mockRoute.id = template.id;
     await show(api, <EditWorkoutTemplateRoute />);
-    expect(colorsOf("Delete")).toEqual(["danger", "danger", "danger"]);
+    await press("More options Goblet Squat");
+    expect(colorsOf("Delete")).toEqual(["danger"]);
   });
 
   it("Delete, on a Weigh-in, and its confirmation", async () => {

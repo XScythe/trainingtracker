@@ -113,7 +113,7 @@ describe("Insights in the Program Builder", () => {
   it("follows the Exercise Slots and their rest and rep range as they are edited", async () => {
     const { api, program, upper } = setup();
     await openAt(api, `/programs/${program.id}`);
-    await press("Exercises Upper A");
+    await press("Upper A");
     const [slot] = api.listExerciseSlots(upper.id);
     await act(() => api.updateSetPrescription(slot.id, { ...slot, sets: 12, measure: "reps", min: 3, max: 5, restSeconds: 60 }));
     await act(() => testRouter.back());
@@ -130,11 +130,22 @@ describe("Insights in the Program Builder", () => {
     expect(screen.getByText("Source: Schoenfeld 2016, ACSM 2009")).toBeTruthy();
   });
 
+  it("leaves a Workout Template waiting to be deleted out of its Hard Sets, and counts it again on Undo", async () => {
+    const { api, program } = setup();
+    await openAt(api, `/programs/${program.id}`);
+    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week", { exact: false });
+    await press("More options Upper A");
+    await press("Delete Upper A");
+    expect(screen.queryByRole("header", { name: "Hard Sets per week" })).toBeNull();
+    await press("Undo");
+    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week", { exact: false });
+  });
+
   it("follows the Program's Goal Profile once it is saved, not the user's", async () => {
     const { api, program } = setup();
     await openAt(api, `/programs/${program.id}`);
+    await press("Goal Profile: Hypertrophy");
     await fireEvent.press(screen.getByRole("radio", { name: "Strength" }));
-    await press("Save Program");
     expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week, Strength target 8–14: add 5", {
       exact: true,
     });

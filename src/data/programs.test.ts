@@ -36,6 +36,62 @@ describe("Programs", () => {
     expect(() => api.updateProgram("nope", { name: "X", goalProfile: "Strength" })).toThrow(RangeError);
   });
 
+  it("duplicates a Program with its Workout Templates and Exercise Slots, inactive, named as a copy", () => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, [
+      {
+        id: "Bench",
+        name: "Bench",
+        equipment: "barbell",
+        level: null,
+        category: "strength",
+        primaryMuscles: ["chest"],
+        secondaryMuscles: [],
+        instructions: [],
+        movementPattern: "horizontal push",
+        equipmentCategories: [],
+        loadType: "external",
+        unilateral: false,
+        cues: [],
+      },
+    ]);
+    const source = api.createProgram({ name: "Upper Lower", goalProfile: "Strength" });
+    const [a, b] = ["Upper A", "Lower A"].map((n) => api.addWorkoutTemplate(source.id, n));
+    const [first, second] = [api.addExerciseSlot(a.id, "Bench"), api.addExerciseSlot(a.id, "Bench")];
+    api.updateSetPrescription(first.id, { ...first, sets: 5, loadKg: 60 as never });
+    api.groupSuperset(a.id, [first.id, second.id]);
+    api.addExerciseSlot(b.id, "Bench");
+
+    const copy = api.duplicateProgram(source.id);
+
+    expect(copy).toMatchObject({ name: "Upper Lower copy", goalProfile: "Strength", active: false });
+    expect(copy.id).not.toBe(source.id);
+    expect(api.listPrograms().map((p) => p.name)).toEqual(["Upper Lower", "Upper Lower copy"]);
+    expect(api.getActiveProgram()?.id).toBe(source.id);
+    const copied = api.listWorkoutTemplates(copy.id);
+    expect(names(copied)).toEqual(["Upper A", "Lower A"]);
+    expect(copied.map((t) => t.id)).not.toContain(a.id);
+    const [copiedSlots, otherSlots] = copied.map((t) => api.listExerciseSlots(t.id));
+    expect(copiedSlots).toMatchObject([{ sets: 5, loadKg: 60 }, { sets: 3 }]);
+    expect(otherSlots).toHaveLength(1);
+    // The copy's Superset has an id of its own, so ungrouping it leaves the original grouped.
+    expect(copiedSlots[0].supersetId).not.toBeNull();
+    expect(copiedSlots[0].supersetId).toBe(copiedSlots[1].supersetId);
+    expect(copiedSlots[0].supersetId).not.toBe(api.listExerciseSlots(a.id)[0].supersetId);
+    // The original is untouched.
+    expect(names(api.listWorkoutTemplates(source.id))).toEqual(["Upper A", "Lower A"]);
+    expect(api.listExerciseSlots(a.id)).toHaveLength(2);
+    expect(() => api.duplicateProgram("nope")).toThrow(RangeError);
+  });
+
+  it("duplicates an empty Program", () => {
+    const { api } = setup();
+    const source = api.createProgram({ name: "Empty", goalProfile: "Fat Loss" });
+    const copy = api.duplicateProgram(source.id);
+    expect(api.listWorkoutTemplates(copy.id)).toEqual([]);
+    expect(api.listPrograms().map((p) => p.name)).toEqual(["Empty", "Empty copy"]);
+  });
+
   it("keeps exactly one Program active, or none", () => {
     const { api } = setup();
     const a = api.createProgram({ name: "A", goalProfile: "Strength" });

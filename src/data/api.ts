@@ -181,6 +181,11 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   setPendingOnboardingStep(step: PendingOnboardingStep | null): void;
   /** Saves what `suggestStarterProgram` suggests for those training days as a Program, and makes it the active one. */
   createStarterProgram(trainingDays: TrainingDays): Program;
+  /**
+   * Copies a Program with its Workout Templates and Exercise Slots into a new, inactive one named "<name> copy". The
+   * Supersets of the copy have ids of their own.
+   */
+  duplicateProgram(id: string): Program;
   /** Deletes its Workout Templates too; past Sessions keep their reference. Deleting the active Program leaves none active. */
   deleteProgram(id: string): void;
   /** Activates one Program, or none with `null`. */
@@ -504,6 +509,18 @@ export function createAppDataApi(
       .values({ ...content, id: randomUuid() })
       .returning()
       .get();
+  /** Copies a Workout Template's Exercise Slots into another. The copy's Supersets get ids of their own, so editing one never touches the other's. */
+  const copyExerciseSlots = (fromId: string, toId: string, tx: Pick<AppDatabase, "select" | "insert">) => {
+    const supersetIds = new Map<string, string>();
+    const copiedSuperset = (supersetId: string | null) => {
+      if (supersetId === null) return null;
+      if (!supersetIds.has(supersetId)) supersetIds.set(supersetId, randomUuid());
+      return supersetIds.get(supersetId)!;
+    };
+    for (const { id: _slotId, ...slot } of exerciseSlotRows(fromId, tx)) {
+      insertExerciseSlot({ ...slot, workoutTemplateId: toId, supersetId: copiedSuperset(slot.supersetId) }, tx);
+    }
+  };
   /** Stores which Superset each slot is in. */
   const assignSupersets = (assignment: SupersetAssignment, tx: Pick<AppDatabase, "update"> = db) => {
     for (const [id, supersetId] of assignment) {
@@ -596,6 +613,25 @@ export function createAppDataApi(
       findProgram(id);
       db.update(schema.programs).set(values).where(eq(schema.programs.id, id)).run();
     },
+    duplicateProgram(id) {
+      const source = findProgram(id);
+      return db.transaction((tx) => {
+        const copy = toProgram(
+          tx
+            .insert(schema.programs)
+            .values({ name: `${source.name} copy`, goalProfile: source.goalProfile, id: randomUuid(), active: false })
+            .returning()
+            .get(),
+        );
+        for (const [position, template] of listWorkoutTemplates(id).entries()) {
+          const { id: _id, ...content } = findWorkoutTemplate(template.id);
+          const { position: _position, programId: _programId, ...rest } = content;
+          const copiedTemplate = insertWorkoutTemplateAt({ ...rest, programId: copy.id }, position, tx);
+          copyExerciseSlots(template.id, copiedTemplate.id, tx);
+        }
+        return copy;
+      });
+    },
     deleteProgram(id) {
       findProgram(id);
       db.transaction((tx) => {
@@ -654,16 +690,7 @@ export function createAppDataApi(
             .run();
         }
         const copy = insertWorkoutTemplateAt(content, at, tx);
-        // The copy's Supersets get ids of their own, so editing one template never touches the other's.
-        const supersetIds = new Map<string, string>();
-        const copiedSuperset = (supersetId: string | null) => {
-          if (supersetId === null) return null;
-          if (!supersetIds.has(supersetId)) supersetIds.set(supersetId, randomUuid());
-          return supersetIds.get(supersetId)!;
-        };
-        for (const { id: _slotId, ...slot } of exerciseSlotRows(id, tx)) {
-          insertExerciseSlot({ ...slot, workoutTemplateId: copy.id, supersetId: copiedSuperset(slot.supersetId) }, tx);
-        }
+        copyExerciseSlots(id, copy.id, tx);
         return copy;
       });
     },

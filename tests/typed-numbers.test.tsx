@@ -62,7 +62,7 @@ const openSlot = async (loadType: LoadType, unit: WeightUnit = "kg") => {
   api.addExerciseSlot(template.id, loadType);
   mockRoute.id = template.id;
   await show(api, <EditWorkoutTemplateRoute />);
-  await press(`Edit ${loadType}`);
+  await press(loadType);
   return { saved: () => api.listExerciseSlots(template.id)[0] };
 };
 const SAVE = "Save Set Prescription";
@@ -151,7 +151,7 @@ describe("Set Prescription form", () => {
     await type("Target load (kg)", "");
     await press(SAVE);
     expect(saved()).toMatchObject({ rir: null, loadKg: null });
-    await press("Edit external");
+    await press("external");
     const before = saved();
     for (const label of ["Sets", "Min reps", "Max reps", "Rest (seconds)"]) {
       await type(label, "");
