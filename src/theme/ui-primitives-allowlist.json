@@ -28,10 +28,6 @@
     "reason": "Not yet restyled: #99"
   },
   {
-    "path": "src/components/HistoryScreen.tsx",
-    "reason": "Not yet restyled: #100"
-  },
-  {
     "path": "src/components/ProgramEditor.tsx",
     "reason": "Not yet restyled: #99"
   },

@@ -6,6 +6,7 @@ import { ProgramForm } from "./ProgramForm";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
+import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -22,6 +23,7 @@ export function ProgramsScreen() {
   const screen = (form: ReactNode, footer: ReactNode) => (
     <Screen footer={footer}>
       {form}
+      <ListRow icon="dumbbell" title="Exercise library" onPress={() => router.push("/exercises")} />
       {programs.length === 0 && <EmptyState icon="clipboard-list-outline" title="No Programs yet." />}
       {programs.map((program) => (
         <Card key={program.id}>

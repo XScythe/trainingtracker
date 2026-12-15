@@ -2,9 +2,9 @@ import { Stack } from "expo-router";
 import { measured } from "../src/domain/set-prescription";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { BackHandler } from "react-native";
-import EditProgramRoute from "../app/programs/[id]";
-import AddExerciseRoute from "../app/workout-templates/[id]/add-exercise";
-import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import AddExerciseRoute from "../app/(tabs)/(train)/workout-templates/[id]/add-exercise";
+import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -118,7 +118,7 @@ describe("Exercise picker", () => {
     expectPicker(["Add Barbell Bench Press", "Add Dumbbell Bench Press"]);
   });
 
-  it("adds the picked Exercise as a slot with the Goal Profile's defaults, or closes on Cancel", async () => {
+  it("adds the picked Exercise as a slot with the Goal Profile's defaults", async () => {
     const { api, program, template } = setup("Strength");
     await openTemplate(api, program.id);
     expect(screen.getByText("No Exercise Slots yet.")).toBeTruthy();
@@ -126,14 +126,10 @@ describe("Exercise picker", () => {
     expect(screen).toHavePathname(`/workout-templates/${template.id}`);
     // Strength, intermediate: 3-8 reps; rest 3-5 min, midpoint 4 min.
     expectSlots(["Dumbbell Bench Press: 3 × 3–8 reps · rest 4:00"]);
-    await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen).toHavePathname(`/workout-templates/${template.id}`);
-    expectSlots(["Dumbbell Bench Press: 3 × 3–8 reps · rest 4:00"]);
     expect(api.listExerciseSlots(template.id)).toHaveLength(1);
   });
 
-  it("closes on the stack's Back, as Cancel does, and the template's Back then leaves to the Program", async () => {
+  it("closes on the stack's Back, and the template's Back then leaves to the Program", async () => {
     const { api, program, template } = setup();
     await openTemplate(api, program.id);
     await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));

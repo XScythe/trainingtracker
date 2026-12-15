@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import RootLayout from "../app/_layout";
-import HomeScreen from "../app/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { SettingsScreen } from "../src/components/SettingsScreen";
 import { createAppDataApi } from "../src/data/api";
@@ -11,16 +10,18 @@ import { openTestDatabase } from "../src/data/testing";
 import { GOAL_PROFILES } from "../src/domain/program";
 import { WEIGHT_UNITS } from "../src/domain/units";
 
-// Past its gates the root layout shows Home, as a fresh install does.
+// Past its gates the root layout shows Train, as a fresh install does.
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
+  useSegments: () => [],
+  useGlobalSearchParams: () => ({}),
   useRouter: () => ({ push: () => undefined }),
   DarkTheme: { colors: {} },
   ThemeProvider: ({ children }: { children: unknown }) => children,
   Stack: Object.assign(
     () => {
-      const Home = jest.requireActual("../app/index").default;
-      return <Home />;
+      const Train = jest.requireActual("../app/(tabs)/(train)/index").default;
+      return <Train />;
     },
     { Screen: () => null },
   ),
@@ -48,27 +49,6 @@ const parseYaml = (texts: string[]): unknown[] =>
     }),
   ) as unknown[];
 
-/** The text a command selects an element by: `tapOn: "X"` or `tapOn: { text: "X" }`. */
-const selected = (selector: unknown): unknown =>
-  typeof selector === "object" && selector !== null ? (selector as { text?: unknown }).text : selector;
-
-/**
- * The taps on one of `rows` that do not come right after a `scrollUntilVisible` for the same row, in any list of commands,
- * nested ones too. Only a row selected by its exact name is seen, not by a regex or an id.
- */
-const unscrolledTaps = (node: unknown, rows: string[]): string[] => {
-  if (typeof node !== "object" || node === null) return [];
-  const nested = Object.values(node).flatMap((child) => unscrolledTaps(child, rows));
-  if (!Array.isArray(node)) return nested;
-  const own = node.flatMap((command: { tapOn?: unknown } | null, i) => {
-    const tapped = selected(command?.tapOn);
-    const before = node[i - 1] as { scrollUntilVisible?: { element?: unknown } } | undefined;
-    const scrolled = selected(before?.scrollUntilVisible?.element);
-    return typeof tapped === "string" && rows.includes(tapped) && scrolled !== tapped ? [tapped] : [];
-  });
-  return [...own, ...nested];
-};
-
 /** Every flow and subflow, by its file name, as its two documents. */
 const readFlows = (): [string, unknown][] => {
   const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".yaml"));
@@ -88,7 +68,7 @@ const isBelow = ({ text, id }: Selector, below: BelowTheFold): boolean => {
 };
 
 /** The rows of Settings that open another screen. */
-const LEAVING = ["Backup and export", "Import from Lyfta"];
+const LEAVING = ["Gym Profiles", "Backup and export", "Import from Lyfta", "Exercise Mappings", "Report a bug"];
 
 /**
  * After a tap on Settings, each `tapOn`, `assertVisible` and `extendedWaitUntil` for something `below` the fold that
@@ -142,18 +122,6 @@ const settingsBelowTheFold = async (): Promise<BelowTheFold> => {
   };
 };
 
-/** What Home scrolls through on a fresh install; the footer is pinned and needs no scrolling. */
-const homeRows = async (): Promise<string[]> => {
-  await render(
-    <AppDataProvider api={createAppDataApi(openTestDatabase(), [])}>
-      <HomeScreen />
-    </AppDataProvider>,
-  );
-  return within(screen.getByTestId("screen-body"))
-    .getAllByRole("button")
-    .map((button) => String(button.props.accessibilityLabel));
-};
-
 /** The first element a Maestro selector would match: a regex for the whole of an accessible name or a text. */
 const onScreen = (pattern: string) => {
   const name = new RegExp(`^(?:${pattern})$`, "i");
@@ -187,22 +155,22 @@ const isLaunch = (command: unknown): boolean => {
 };
 
 /**
- * Runs a flow's commands against the app on a fresh install until it has waited for Home's "Next Up". It knows only the
+ * Runs a flow's commands against the app on a fresh install until it has waited for Train's "Next Up". It knows only the
  * commands the first-run screens have needed so far, and throws at any other.
  */
 const passFirstRun = async (commands: unknown[]): Promise<void> => {
   let field: ReturnType<typeof mustFind> | undefined;
-  let home = false;
+  let train = false;
   const run = async (list: unknown[]): Promise<void> => {
     for (const command of list) {
-      if (home) return;
+      if (train) return;
       const { runFlow, extendedWaitUntil, scrollUntilVisible, tapOn, inputText, takeScreenshot } = command as Command;
       if (isLaunch(command)) await render(<RootLayout />);
       else if (typeof runFlow === "object") {
         if (onScreen(runFlow.when.visible)) await run(runFlow.commands);
       } else if (extendedWaitUntil) {
         mustFind(extendedWaitUntil.visible);
-        home = extendedWaitUntil.visible === "Next Up";
+        train = extendedWaitUntil.visible === "Next Up";
       } else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
       else if (tapOn !== undefined) {
         field = mustFind(tapOn);
@@ -214,7 +182,7 @@ const passFirstRun = async (commands: unknown[]): Promise<void> => {
     }
   };
   await run(commands);
-  if (!home) throw new Error('the flow never waits for "Next Up"');
+  if (!train) throw new Error('the flow never waits for "Next Up"');
 };
 
 /** The commands of each flow that clears the app's data itself, and so types through the first-run screens. */
@@ -225,7 +193,7 @@ const firstRunFlows = (): [string, unknown[]][] =>
   });
 
 describe("Maestro flows on a fresh install", () => {
-  it("get from each first-run screen to Home", async () => {
+  it("get from each first-run screen to Train", async () => {
     const flows = firstRunFlows();
     expect(flows.map(([file]) => file).sort()).toEqual(["keyboard-footer.yaml", path.join("subflows", "start.yaml")]);
     for (const [file, commands] of flows) {
@@ -267,30 +235,8 @@ describe("Maestro flows on a fresh install", () => {
   });
 });
 
-// The CI emulator is 320×640 dp, so a row of Home may be below the fold, and Maestro does not scroll to what it taps.
+// The CI emulator is 320×640 dp, so a row of Settings may be below the fold, and Maestro does not scroll to what it taps.
 describe("Maestro flows", () => {
-  it("scroll to a row of Home before tapping it", async () => {
-    const rows = await homeRows();
-    expect(rows).toEqual(expect.arrayContaining(["Record Weigh-in", "Programs", "Exercises", "History", "Analytics", "Settings"]));
-    const taps = readFlows().flatMap(([file, flow]) => unscrolledTaps(flow, rows).map((row) => `${file}: ${row}`));
-    expect(taps).toEqual([]);
-  });
-
-  it.each([
-    ["no scroll", `- tapOn: "Settings"`, ["Settings"]],
-    ["unquoted", `- tapOn: Settings`, ["Settings"]],
-    ["by text", `- tapOn:\n    text: 'Settings'`, ["Settings"]],
-    ["a scroll to another row", `- scrollUntilVisible:\n    element: "History"\n- tapOn: "Settings"`, ["Settings"]],
-    ["a step between scroll and tap", `- scrollUntilVisible:\n    element: "Settings"\n- back\n- tapOn: "Settings"`, ["Settings"]],
-    ["inside runFlow", `- runFlow:\n    when:\n      visible: "Next Up"\n    commands:\n      - tapOn: "Settings"`, ["Settings"]],
-    ["inside retry", `- retry:\n    commands:\n      - back\n      - tapOn: "History"`, ["History"]],
-    ["scrolled, element by text", `- scrollUntilVisible:\n    element:\n      text: "Settings"\n- tapOn: "Settings"`, []],
-    ["not a row of Home", `- tapOn: "Start freestyle"\n- tapOn: "Exercises Push A"`, []],
-  ])("catch a tap on a row of Home: %s", async (_, commands, expected) => {
-    const rows = await homeRows();
-    expect(unscrolledTaps(parseYaml([`appId: a\n---\n${commands}\n`]), rows)).toEqual(expected);
-  });
-
   it("scroll to what is below the first screen of Settings before looking for it", async () => {
     const below = await settingsBelowTheFold();
     expect(below.texts).toEqual(expect.arrayContaining(["Training Experience", "Beginner", "Advanced", "Import from Lyfta"]));

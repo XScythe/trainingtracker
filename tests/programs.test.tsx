@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import EditProgramRoute from "../app/programs/[id]";
-import ProgramsRoute from "../app/programs/index";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import ProgramsRoute from "../app/(tabs)/(train)/programs/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";

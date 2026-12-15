@@ -1,8 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, Text, View } from "react-native";
-import { trendWeightRate, type ActiveTargets } from "../domain/goal-profile-targets";
-import { formatWeeklyChange, trendWeight, weeklyTrendChangeKg } from "../domain/trend-weight";
+import { FlatList, View } from "react-native";
+import { trendWeight } from "../domain/trend-weight";
 import { formatWeight } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { formatDate } from "./sessionFormat";
@@ -13,22 +12,8 @@ import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
-import { TargetSources } from "./TargetSources";
+import { RateTarget, WeeklyChange } from "./WeeklyChange";
 import { WeightChart } from "./WeightChart";
-
-const signedPercent = (percent: number) => `${percent > 0 ? "+" : ""}${percent}%`;
-
-/** The Goal Profile's range for the weekly change of Trend Weight, with its sources. */
-function RateTarget({ targets }: { targets: ActiveTargets }) {
-  const { min, max, exclusive, citations, note } = targets.trendWeightChangePercentPerWeek;
-  const range = exclusive ? `between ${signedPercent(min)} and ${signedPercent(max)}` : `${signedPercent(min)} to ${signedPercent(max)}`;
-  return (
-    <View className="gap-1">
-      <Text className="font-body text-body text-text">{`${targets.goalProfile} target: ${range} per week`}</Text>
-      <TargetSources citations={citations} note={note} />
-    </View>
-  );
-}
 
 /** The Trend Weight, its weekly change, the chart of Weigh-ins and the Weigh-ins themselves, newest first. */
 export function BodyWeightScreen() {
@@ -45,7 +30,6 @@ export function BodyWeightScreen() {
   );
   const trend = trendWeight(weighIns);
   const latest = trend.at(-1);
-  const weeklyChange = weeklyTrendChangeKg(trend);
   // `toReversed` is missing on the phone's runtime.
   const newestFirst = weighIns.reduceRight<typeof weighIns>((list, weighIn) => [...list, weighIn], []);
 
@@ -64,9 +48,6 @@ export function BodyWeightScreen() {
     );
   }
 
-  const rate =
-    targets && weeklyChange !== null ? trendWeightRate(weeklyChange, latest.trendKg, targets.trendWeightChangePercentPerWeek) : null;
-
   const summary = (
     <View className="gap-4 pb-2">
       <Card>
@@ -74,15 +55,7 @@ export function BodyWeightScreen() {
       </Card>
       <Card>
         <SectionHeader title="Weekly change" />
-        <Text testID="weekly-change" className="font-body text-body text-text">
-          {weeklyChange === null ? "Shown once your Weigh-ins span 7 days." : formatWeeklyChange(weeklyChange, unit)}
-        </Text>
-        {rate && (
-          <Text testID="weekly-rate" className="font-body text-body text-text">
-            {`${signedPercent(rate.percent)} of body weight per week: ${rate.standing} the target range`}
-          </Text>
-        )}
-        {targets && <RateTarget targets={targets} />}
+        <WeeklyChange trend={trend} targets={targets} unit={unit} />
       </Card>
       <Card>
         <WeightChart weighIns={weighIns} unit={unit} />

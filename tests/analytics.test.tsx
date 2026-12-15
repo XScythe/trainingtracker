@@ -1,12 +1,12 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { measured } from "../src/domain/set-prescription";
 import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
-import AnalyticsRoute from "../app/analytics";
-import HistoryCompareRoute from "../app/history/compare/[id]";
-import HistorySessionRoute from "../app/history/[id]";
-import HistoryRoute from "../app/history/index";
-import HomeScreen from "../app/index";
-import SettingsRoute from "../app/settings";
+import AnalyticsRoute from "../app/(tabs)/(insights)/analytics";
+import HistoryCompareRoute from "../app/(tabs)/(train)/history/compare/[id]";
+import HistorySessionRoute from "../app/(tabs)/(train)/history/[id]";
+import HomeScreen from "../app/(tabs)/(train)/index";
+import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
+import SettingsRoute from "../app/(tabs)/(train)/settings";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -92,7 +92,7 @@ const openAt = async (api: AppDataApi, url = "/") => {
       index: HomeScreen,
       analytics: AnalyticsRoute,
       settings: SettingsRoute,
-      "history/index": HistoryRoute,
+      "sessions/[id]/report": SessionReportRoute,
       "history/[id]": HistorySessionRoute,
       "history/compare/[id]": HistoryCompareRoute,
     },
@@ -115,7 +115,7 @@ const expectWeeks = (testID: string, first: string[], rest: (week: string) => st
 };
 
 describe("analytics", () => {
-  it("opens from home on this week's Hard Sets per muscle, untrained muscles at 0, with earlier weeks to choose", async () => {
+  it("opens on this week's Hard Sets per muscle, untrained muscles at 0, with earlier weeks to choose", async () => {
     const { api, upper } = setup();
     perform(api, upper.id, LAST_WEEK, [[60, 8]]);
     perform(api, upper.id, THIS_WEEK, [
@@ -123,10 +123,8 @@ describe("analytics", () => {
       [60, 8],
       [60, 8],
     ]);
-    await openAt(api);
-    await press("Analytics");
+    await openAt(api, "/analytics");
 
-    expect(screen).toHavePathname("/analytics");
     expect(screen.getByRole("header", { name: "Hard Sets · This week" })).toBeTruthy();
     expectTexts("muscle-hard-sets", ["chest3", "triceps1.5", "biceps0", "lats0"]);
     expect(screen.getByText(/A primary muscle counts 1, a secondary muscle 0\.5/)).toBeTruthy();
@@ -245,16 +243,13 @@ describe("analytics against the Goal Profile's ranges", () => {
   it("follows a change of Goal Profile and Training Experience in settings at once", async () => {
     const { api } = setup();
     chooses(api, "Hypertrophy");
-    await openAt(api);
-    await press("Analytics");
+    await openAt(api, "/analytics");
     expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets/)).toBeTruthy();
-    await act(async () => testRouter.back());
 
-    await press("Settings");
+    await act(async () => router.push("/settings"));
     await choose("Muscular Endurance");
     await choose("Beginner");
     await act(async () => testRouter.back());
-    await press("Analytics");
     expect(screen.getByText(/Muscular Endurance target: 4–8 prime-mover sets/)).toBeTruthy();
   });
 
@@ -269,7 +264,7 @@ describe("analytics against the Goal Profile's ranges", () => {
 });
 
 describe("comparing Sessions", () => {
-  it("is reached from history and puts two Sessions of the same Workout Template side by side", async () => {
+  it("is reached from a past Session's Session Report and puts two Sessions of the same Workout Template side by side", async () => {
     const { api, upper } = setup();
     perform(api, upper.id, LAST_WEEK, [
       [60, 8],
@@ -279,7 +274,7 @@ describe("comparing Sessions", () => {
       [62.5, 6],
       [62.5, 6],
     ]);
-    await openAt(api, "/history");
+    await openAt(api);
     await press("Open Upper A Mon, 9 Mar 2026");
     await press("Compare Upper A");
 
@@ -336,8 +331,8 @@ describe("comparing Sessions", () => {
     const freestyle = perform(api, null, THIS_WEEK, [[60, 8]]);
     perform(api, null, THIS_WEEK + 24 * 60 * MINUTE, [[60, 8]]);
     for (const id of [only, freestyle]) {
-      const { unmount } = await openAt(api, `/history/${id}`);
-      expect(screen.getByRole("button", { name: "Session Report" })).toBeTruthy();
+      const { unmount } = await openAt(api, `/sessions/${id}/report`);
+      expect(screen.getByRole("button", { name: "Edit Session" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: /^Compare/ })).toBeNull();
       await unmount();
     }

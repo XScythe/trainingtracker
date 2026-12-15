@@ -3,10 +3,10 @@ import { renderRouter } from "expo-router/testing-library";
 import { Stack } from "expo-router";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import ExerciseMappingsRoute from "../app/exercise-mappings";
-import HistoryRoute from "../app/history/index";
-import ImportRoute from "../app/import";
-import SettingsRoute from "../app/settings";
+import ExerciseMappingsRoute from "../app/(tabs)/(train)/exercise-mappings";
+import TrainRoute from "../app/(tabs)/(train)/index";
+import ImportRoute from "../app/(tabs)/(train)/import";
+import SettingsRoute from "../app/(tabs)/(train)/settings";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { lyftaDuration, lyftaSession, lyftaWorkbook, serialIn2024 } from "../src/domain/fixtures/synthetic-lyfta";
 import { createTestAppDataApi } from "../src/data/testing";
@@ -41,7 +41,7 @@ const open = async (api = createTestAppDataApi(), initialUrl = "/import") => {
     settings: SettingsRoute,
     import: ImportRoute,
     "exercise-mappings": ExerciseMappingsRoute,
-    "history/index": HistoryRoute,
+    index: TrainRoute,
   };
   await renderRouter(routes, { initialUrl });
   return api;
@@ -73,7 +73,7 @@ describe("importing from Lyfta", () => {
     expect(textProblems()).toEqual([]);
   });
 
-  it("leads to the imported Sessions in history", async () => {
+  it("leads to the imported Sessions on Train", async () => {
     await open();
     await importFile(fixture);
     await press("View history");

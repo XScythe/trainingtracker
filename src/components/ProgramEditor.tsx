@@ -7,6 +7,7 @@ import { ProgramForm } from "./ProgramForm";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
+import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { TextField } from "./ui/TextField";
@@ -107,6 +108,7 @@ export function ProgramEditor({ program }: { program: Program }) {
           </View>
           {templates.length === 0 && <EmptyState title="No Workout Templates yet." />}
           {templates.map(row)}
+          <ListRow icon="dumbbell" title="Exercise library" onPress={() => router.push("/exercises")} />
           <SectionHeader title="Program" />
           {fields}
         </Screen>

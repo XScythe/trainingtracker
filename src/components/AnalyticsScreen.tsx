@@ -2,10 +2,12 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
+import { trendWeight } from "../domain/trend-weight";
 import { formatWeight, kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
+import { ExerciseProgress } from "./ExerciseProgress";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
@@ -14,6 +16,7 @@ import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { TargetSources } from "./TargetSources";
+import { RateTarget, WeeklyChange } from "./WeeklyChange";
 
 const VIEWS = ["Hard Sets", "Volume", "Per Exercise", "Cardio"] as const;
 
@@ -53,8 +56,9 @@ function Note({ children }: { children: string }) {
 }
 
 /**
- * Hard Sets per muscle, volume per week and per Exercise, and cardio minutes, over the last 12 weeks. Hard Sets and
- * cardio stand against the Goal Profile's ranges, each counted as its range counts them.
+ * The Trend Weight against the Goal Profile's target weekly change, then Hard Sets per muscle, volume per week and per
+ * Exercise, and cardio minutes, over the last 12 weeks; an Exercise opens to its volume by week, its Estimated 1RM and its
+ * Personal Records. Hard Sets and cardio stand against the Goal Profile's ranges, each counted as its range counts them.
  */
 export function AnalyticsScreen() {
   const api = useAppData();
@@ -63,8 +67,10 @@ export function AnalyticsScreen() {
     // Excluded Exercises too: excluding one does not undo the sets it was performed with.
     const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
     return {
+      exerciseById: exercises,
       muscles: api.getExerciseFilterOptions().muscles,
       targets: api.getActiveTargets(),
+      trend: trendWeight(api.listWeighIns()),
       // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
       ...weeklyAnalytics(api.listSessions(), (id) => exercises.get(id) ?? null, Date.now(), null),
     };
@@ -74,7 +80,7 @@ export function AnalyticsScreen() {
   const [view, setView] = useState<AnalyticsView>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
   const [openSeries, setOpenSeries] = useState<string | null>(null);
-  const { weeks, exercises, muscles, targets } = data;
+  const { weeks, exercises, exerciseById, muscles, targets, trend } = data;
 
   const week = weeks[weekIndex];
   if (week === undefined) return <Screen>{null}</Screen>;
@@ -94,6 +100,19 @@ export function AnalyticsScreen() {
 
   return (
     <Screen>
+      {targets && (
+        <Card>
+          <SectionHeader title="Trend Weight" />
+          {trend.length > 0 ? (
+            <WeeklyChange trend={trend} targets={targets} unit={unit} />
+          ) : (
+            <>
+              <Text className="font-body text-body text-text-muted">No Weigh-ins yet.</Text>
+              <RateTarget targets={targets} />
+            </>
+          )}
+        </Card>
+      )}
       <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
         {VIEWS.map((v) => (
           <Chip key={v} label={v} selected={v === view} onPress={() => setView(v)} />
@@ -147,11 +166,13 @@ export function AnalyticsScreen() {
         </Card>
       )}
       {view === "Per Exercise" && (
-        <Card>
+        // Not in a Card: an opened Exercise's progress has Cards of its own.
+        <View className="gap-2">
           <SectionHeader title="Volume per Exercise" />
           {exercises.length === 0 && <EmptyState icon="chart-bar" title="No volume in the last 12 weeks" />}
           {exercises.map((series) => {
             const key = `${series.exerciseId}:${series.loadType}`;
+            const exercise = exerciseById.get(series.exerciseId);
             return (
               <View key={key}>
                 <ListRow
@@ -166,20 +187,24 @@ export function AnalyticsScreen() {
                   }
                   onPress={() => setOpenSeries(openSeries === key ? null : key)}
                 />
-                {openSeries === key &&
-                  weeks.map((w, i) => (
-                    <Figure
-                      key={w.weekStart}
-                      testID="exercise-week-volume"
-                      label={weekName(w, i)}
-                      value={formatWeight(series.weeklyKg[i] ?? kg(0), unit)}
-                      unit={unit}
-                    />
-                  ))}
+                {openSeries === key && (
+                  <>
+                    {exercise && <ExerciseProgress exercise={exercise} />}
+                    {weeks.map((w, i) => (
+                      <Figure
+                        key={w.weekStart}
+                        testID="exercise-week-volume"
+                        label={weekName(w, i)}
+                        value={formatWeight(series.weeklyKg[i] ?? kg(0), unit)}
+                        unit={unit}
+                      />
+                    ))}
+                  </>
+                )}
               </View>
             );
           })}
-        </Card>
+        </View>
       )}
       {view === "Cardio" && (
         <Card>

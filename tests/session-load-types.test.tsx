@@ -1,7 +1,7 @@
 import { router, Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import AddCardioLogRoute from "../app/sessions/[id]/add-cardio";
-import SessionRoute from "../app/sessions/[id]/index";
+import AddCardioLogRoute from "../app/(tabs)/(train)/sessions/[id]/add-cardio";
+import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { migrateToLatest, openTestDatabase } from "../src/data/testing";

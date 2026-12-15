@@ -1,9 +1,9 @@
 import { Stack } from "expo-router";
 import { measured } from "../src/domain/set-prescription";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import ExerciseDetailRoute from "../app/exercises/[id]";
-import SessionRoute from "../app/sessions/[id]/index";
-import SessionReportRoute from "../app/sessions/[id]/report";
+import ExerciseDetailRoute from "../app/(tabs)/(train)/exercises/[id]";
+import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
+import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";

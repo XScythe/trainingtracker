@@ -2,7 +2,6 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { SessionExercise, SetLog } from "../data/sessions";
-import { comparableSessions } from "../domain/session-report";
 import { useAppData } from "./AppDataProvider";
 import { SaveSetLogButton, SetLogForm, setLogText, type SetDraft, type SetLogEdit } from "./SetLogForm";
 import { cardioLogText, formatDuration, formatDate } from "./sessionFormat";
@@ -16,14 +15,12 @@ const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
 
 const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
 
-/** A past Session's Set Logs, each editable or deletable, and its Cardio Logs, with the Session Report and deleting the whole Session. */
+/** A past Session's Set Logs, each editable or deletable, and its Cardio Logs, with deleting the whole Session. */
 export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const api = useAppData();
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
-  // Which other Sessions exist cannot change from here, so history is read once.
-  const [comparable] = useState(() => comparableSessions(session, api.listSessions()).length > 0);
   // The Set Log being edited and what has been typed into it, held here as its fields and its Save are drawn apart.
   const [editing, setEditing] = useState<{ id: string; typed: Partial<SetDraft> } | null>(null);
   // Deleting a Session removes its logs for good, so it asks first.
@@ -65,15 +62,6 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
           {session.endedAt !== null && ` · ${formatDuration(session.endedAt - session.startedAt)}`}
         </Text>
       </View>
-      <Button label="Session Report" onPress={() => router.push({ pathname: "/sessions/[id]/report", params: { id: sessionId } })} />
-      {comparable && (
-        <Button
-          label="Compare"
-          name={session.title}
-          icon="compare-horizontal"
-          onPress={() => router.push({ pathname: "/history/compare/[id]", params: { id: sessionId } })}
-        />
-      )}
       {session.exercises.map((exercise) => {
         const name = nameOf(exercise);
         return (
@@ -128,7 +116,8 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
             name={session.title}
             onPress={() => {
               api.deleteSession(sessionId);
-              router.back();
+              // Its Session Report, which this was opened from, is gone with it.
+              router.dismissTo("/");
             }}
           />
           <Button label="Keep" name={session.title} onPress={() => setConfirmingDelete(false)} />

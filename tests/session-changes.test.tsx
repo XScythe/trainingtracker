@@ -1,8 +1,8 @@
 import { Stack } from "expo-router";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import AddSessionExerciseRoute from "../app/sessions/[id]/add-exercise";
-import SessionRoute from "../app/sessions/[id]/index";
-import SwapSessionExerciseRoute from "../app/sessions/[id]/swap";
+import AddSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/add-exercise";
+import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
+import SwapSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/swap";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { sql } from "drizzle-orm";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";

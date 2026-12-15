@@ -12,13 +12,13 @@ import { installErrorCapture } from "../src/components/errorLog";
 import { GoalProfileGate } from "../src/components/GoalProfileGate";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { ReportableView } from "../src/components/ReportableView";
-import { ReportBugMenu } from "../src/components/ReportBugMenu";
+import { stackScreenOptions } from "../src/components/navigation";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi } from "../src/data/api";
 import { exerciseImages } from "../src/data/exerciseImages";
 import { openAppDatabase } from "../src/data/client";
 import { configureRestNotifications } from "../src/notifications/rest-notification";
-import { colors, fonts, TITLE_SIZE } from "../src/theme";
+import { colors } from "../src/theme";
 import { appFonts } from "../src/theme/fonts";
 
 // Before anything else can fail, so that a bug report can list what did.
@@ -39,10 +39,6 @@ const navigationTheme = {
     notification: colors.danger,
   },
 };
-
-const reportBugMenu = () => <ReportBugMenu />;
-// The report is not reported from itself.
-const reportBugOptions = { title: "Report a bug", headerRight: () => null };
 
 /** @public Consumed by expo-router. */
 export default function RootLayout() {
@@ -82,13 +78,9 @@ export default function RootLayout() {
         <UnitsGate>
           <GoalProfileGate>
             <GymProfileGate>
-              <Stack
-                screenOptions={{
-                  headerTitleStyle: { fontFamily: fonts.display, fontSize: TITLE_SIZE },
-                  headerRight: reportBugMenu,
-                }}
-              >
-                <Stack.Screen name="report-bug" options={reportBugOptions} />
+              <Stack screenOptions={stackScreenOptions}>
+                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                <Stack.Screen name="report-bug" options={{ title: "Report a bug" }} />
               </Stack>
             </GymProfileGate>
           </GoalProfileGate>
