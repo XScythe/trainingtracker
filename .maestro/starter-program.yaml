@@ -1,0 +1,44 @@
+# Onboarding to an accepted Starter Program and its first Next Up. It goes through the first-run screens itself, since
+# subflows/start.yaml skips the Starter Program.
+appId: app.trainingtracker
+---
+- runFlow: subflows/launch.yaml
+- runFlow:
+    when:
+      visible: "Which units do you use\\?"
+    commands:
+      - tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "What is your Goal Profile\\?"
+    timeout: 15000
+- tapOn: "Hypertrophy"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "What is your Training Experience\\?"
+    timeout: 15000
+- tapOn: "Intermediate"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Set up your first Gym Profile"
+    timeout: 15000
+- tapOn: "Commercial gym"
+- scrollUntilVisible:
+    element: "Save and continue"
+- tapOn: "Save and continue"
+- extendedWaitUntil:
+    visible: "Your first Weigh-in"
+    timeout: 15000
+- tapOn: "Skip"
+- extendedWaitUntil:
+    visible: "Starter Program"
+    timeout: 15000
+- takeScreenshot: starter-program
+- tapOn: "4 days per week"
+- tapOn: "Accept"
+- extendedWaitUntil:
+    visible: "Next Up"
+    timeout: 15000
+- assertVisible:
+    id: "next-up"
+    text: "Upper A"
+- takeScreenshot: starter-program-next-up

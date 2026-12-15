@@ -50,7 +50,7 @@ describe("accepting a Starter Program", () => {
       })),
     );
     // Beginner Hypertrophy: 6–15 reps, rest 1.5–3 min, 6 sets a week = 3 + 3.
-    expect(slotsOf(api, program.id)[0]!.slots[0]).toEqual({
+    expect(slotsOf(api, program.id)[0].slots[0]).toEqual({
       exerciseName: "Barbell Squat",
       sets: 3,
       min: 6,

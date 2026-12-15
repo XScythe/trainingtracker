@@ -565,6 +565,11 @@ describe("a restore overtaken by a write", () => {
           ]),
         ),
       ),
+    createStarterProgram: (before) => {
+      before.setGoalProfile("Strength");
+      before.setTrainingExperience("beginner");
+      return (api) => api.createStarterProgram(2);
+    },
     rememberExerciseMapping: () => (api) => api.rememberExerciseMapping("lyfta", "Invented Row", "Row"),
     // The Session waiting for its name's mapping is imported once the mapping is there.
     resumeLyftaImport: (before) => {

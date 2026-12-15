@@ -7,11 +7,18 @@ import { supportsExercise } from "./exercise-metadata";
 import { activeTargets, TRAINING_EXPERIENCES, type TrainingExperience } from "./goal-profile-targets";
 import { GYM_PROFILE_PRESETS, presetSettings, type GymProfilePresetId } from "./gym-profile";
 import { GOAL_PROFILES, type GoalProfile } from "./program";
-import { starterProgram, TRAINING_DAYS, type StarterExercise, type StarterProgram, type TrainingDays } from "./starter-program";
+import {
+  starterProgram,
+  TRAINING_DAYS,
+  type StarterExercise,
+  type StarterProgram,
+  type TrainingDays,
+  type StarterProgramInput,
+} from "./starter-program";
 
 const EXERCISES: StarterExercise[] = library.map((e) => ({
   ...e,
-  ...(enrichments as unknown as Record<string, ExerciseEnrichment>)[e.id]!,
+  ...(enrichments as unknown as Record<string, ExerciseEnrichment>)[e.id],
   excluded: false,
 }));
 const BY_ID = new Map(EXERCISES.map((e) => [e.id, e]));
@@ -65,7 +72,7 @@ const trainable = (equipment: string[], exercises: StarterExercise[]) =>
         e.movementPattern !== "cardio" &&
         e.movementPattern !== "mobility" &&
         e.loadType !== "distance" &&
-        e.primaryMuscles.some((m) => MAJOR[group]!.includes(m)) &&
+        e.primaryMuscles.some((m) => MAJOR[group].includes(m)) &&
         supportsExercise({ equipment }, e),
     ),
   );
@@ -214,7 +221,7 @@ describe("Starter Program", () => {
   it("carries the Goal Profile, and each slot the Exercise's name and Load Type", () => {
     const program = build("commercial", "Fat Loss", "beginner", 2);
     expect(program).toMatchObject({ name: "Starter Program", goalProfile: "Fat Loss", missingMuscles: [] });
-    expect(program.workoutTemplates[0]!.slots[0]).toMatchObject({
+    expect(program.workoutTemplates[0].slots[0]).toMatchObject({
       exerciseName: "Barbell Squat",
       loadType: "external",
       prescription: { rir: null, loadKg: null },
@@ -309,12 +316,12 @@ describe("Starter Program", () => {
   });
 
   it("is the same for the same inputs, in whatever order the Exercises come", () => {
-    const input = {
+    const input: Omit<StarterProgramInput, "exercises"> = {
       goalProfile: "Hypertrophy",
       trainingExperience: "intermediate",
       trainingDays: 3,
       gymProfile: { equipment: ["kettlebells"] },
-    } as const;
+    };
     const first = starterProgram({ ...input, exercises: EXERCISES });
     expect(starterProgram({ ...input, exercises: EXERCISES })).toEqual(first);
     expect(starterProgram({ ...input, exercises: EXERCISES.toReversed() })).toEqual(first);

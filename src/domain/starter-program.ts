@@ -34,7 +34,7 @@ export interface StarterProgramInput {
   exercises: readonly StarterExercise[];
 }
 
-export interface StarterSlot {
+interface StarterSlot {
   exerciseId: string;
   exerciseName: string;
   loadType: LoadType;

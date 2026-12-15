@@ -109,6 +109,18 @@ describe("onboarding", () => {
     expect(styleProblems()).toEqual([]);
     expectPrimary("Save and continue");
   });
+
+  it("ends with a suggested Starter Program", async () => {
+    const api = newApi();
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("beginner");
+    await show(api, <GymProfileGate>{null}</GymProfileGate>);
+    await press("Commercial gym");
+    await press("Save and continue");
+    await press("Skip");
+    expect(styleProblems()).toEqual([]);
+    expectPrimary("Accept");
+  });
 });
 
 describe("Gym Profiles", () => {

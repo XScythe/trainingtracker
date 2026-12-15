@@ -40,6 +40,11 @@ appId: app.trainingtracker
           timeout: 15000
       # The first Weigh-in is optional; flows start without one.
       - tapOn: "Skip"
+      - extendedWaitUntil:
+          visible: "Starter Program"
+          timeout: 15000
+      # Flows start with no Program; starter-program.yaml takes the suggested one.
+      - tapOn: "Skip"
 - extendedWaitUntil:
     visible: "Next Up"
     timeout: 15000
