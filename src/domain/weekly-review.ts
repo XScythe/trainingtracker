@@ -23,7 +23,9 @@ export type ReviewSetLog = ReportSetLog & Pick<SetLogInput, "side" | "rir">;
 
 /** A finished Session as a Weekly Review reads it; a data-layer Session fits. */
 export interface ReviewSession extends Omit<CheckedSession, "exercises"> {
-  exercises: readonly (Omit<CheckedSession["exercises"][number], "setLogs"> & { setLogs: readonly ReviewSetLog[] })[];
+  exercises: readonly (Omit<CheckedSession["exercises"][number], "setLogs"> & {
+    setLogs: readonly ReviewSetLog[];
+  })[];
 }
 
 export interface ReviewRecord extends Omit<TrainingRecord, "sessions"> {
@@ -86,7 +88,11 @@ function performance(hard: readonly HardSet[], loadType: LoadType, bodyWeightKg:
   const sign = loadType === "assisted" ? -1 : 1;
   const load = Math.max(...hard.map((log) => sign * (log.loadKg ?? 0)));
   const amount = Math.max(...hard.filter((log) => sign * (log.loadKg ?? 0) === load).map((log) => log.amount));
-  return { oneRepMaxKg: oneRepMaxes.length === 0 ? null : (Math.max(...oneRepMaxes) as Kg), load, amount };
+  return {
+    oneRepMaxKg: oneRepMaxes.length === 0 ? null : (Math.max(...oneRepMaxes) as Kg),
+    load,
+    amount,
+  };
 }
 
 /**
@@ -150,7 +156,14 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
       const hard = session.exercises
         .filter((e) => e.exerciseId === exerciseId && e.loadType === loadType)
         .flatMap((e) => e.setLogs.filter((log) => isHardSet(log) && log.measure === measureFor(loadType)));
-      return hard.length === 0 ? [] : [{ hard, bodyWeightKg: bodyWeightKgOn(record.weighIns, session.startedAt) }];
+      return hard.length === 0
+        ? []
+        : [
+            {
+              hard,
+              bodyWeightKg: bodyWeightKgOn(record.weighIns, session.startedAt),
+            },
+          ];
     });
     const last = performed.slice(-DELOAD_RULES.sessions);
     // Judged only if the Exercise was trained in the week, which its last Session then was.
@@ -160,7 +173,15 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
     const stalled = first !== undefined && later.every((p) => !beats(p, first));
     const drift = driftingRir(last);
     return [
-      ...(stalled ? [{ check: "stall" as const, exerciseId, text: `${name}: no Estimated 1RM or rep progress in ${found}` }] : []),
+      ...(stalled
+        ? [
+            {
+              check: "stall" as const,
+              exerciseId,
+              text: `${name}: no Estimated 1RM or rep progress in ${found}`,
+            },
+          ]
+        : []),
       ...(drift
         ? [
             {
@@ -182,12 +203,24 @@ function trendOf(record: ReviewRecord, end: number) {
   recent.setDate(recent.getDate() - 7);
   if (!latest || dateText(latest.recordedAt) < dateText(recent.getTime())) return null;
   const change = weeklyTrendChangeKg(points);
-  if (change === null) return { trendKg: latest.trendKg, weeklyChangeKg: null, percent: null, standing: null };
+  if (change === null)
+    return {
+      trendKg: latest.trendKg,
+      weeklyChangeKg: null,
+      percent: null,
+      standing: null,
+    };
   const { percent, standing } = trendWeightRate(change, latest.trendKg, record.targets.trendWeightChangePercentPerWeek);
   return { trendKg: latest.trendKg, weeklyChangeKg: change, percent, standing };
 }
 
 const hasLogs = (s: ReviewSession) => s.cardioLogs.length > 0 || s.exercises.some((e) => e.setLogs.length > 0);
+
+/** Whether anything was logged in the last completed week before `now`, so that a Weekly Review has something to show. */
+export function weekWasTrained(sessions: readonly ReviewSession[], now: number): boolean {
+  const start = reviewWeekStart(now);
+  return sessions.some((s) => weekStart(s.startedAt) === start && hasLogs(s));
+}
 
 /**
  * The Weekly Review of the last completed week before `now`: Hard Sets per muscle against the range, cardio, Trend Weight and
@@ -207,10 +240,13 @@ export function weeklyReview(record: ReviewRecord, now: number): WeeklyReview {
   const { min, max } = record.targets.hardSetsPerMusclePerWeek;
   return {
     weekStart: start,
-    trained: inWeek.some(hasLogs),
+    trained: weekWasTrained(inWeek, now),
     hardSets: weekHardSets(known, end),
     range: { min, max },
-    cardio: { minutes: week?.cardioMinutes ?? 0, moderateMinutes: week?.moderateCardioMinutes ?? 0 },
+    cardio: {
+      minutes: week?.cardioMinutes ?? 0,
+      moderateMinutes: week?.moderateCardioMinutes ?? 0,
+    },
     trend: trendOf(known, end),
     insights: weekInsights(known, end, "last week"),
     deload: reasons.length === 0 ? null : { reasons, ...deloadSources() },

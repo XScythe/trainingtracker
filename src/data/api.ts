@@ -30,6 +30,7 @@ import {
   supportsExercise,
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
+import { reviewWeekStart, weeklyReview, weekWasTrained, type WeeklyReview } from "../domain/weekly-review";
 import { createBackupApi, type BackupApi } from "./backup";
 import { readBugReportFacts, type BugReportFacts } from "./bug-report";
 import { randomUuid } from "./ids";
@@ -104,8 +105,20 @@ interface SlotFacts {
 
 /** An onboarding step after the first Gym Profile. */
 export type PendingOnboardingStep = "weigh-in" | "starter-program";
-/** Indexed by what `user_version` holds: 0, what every database starts with, means no step is pending. */
+/**
+ * What the database's `user_version` holds, which is this install's progress, not the user's data: it is in no table and no
+ * Backup. The pending onboarding step is its remainder after dividing by `STATE_STEPS`, and the Weekly Review last seen the
+ * rest, as the calendar day of its Monday counted from 1970; 0 in either, what every database starts with, means none.
+ */
+const STATE_STEPS = 4;
+/** Indexed by the remainder: 0 means no step is pending. */
 const PENDING_STEPS = [null, "weigh-in", "starter-program"] as const;
+
+/** A Weekly Review's week as the number of its Monday, which never changes with a clock change or a time zone. */
+const reviewWeekNumber = (weekStart: number) => {
+  const monday = new Date(weekStart);
+  return Date.UTC(monday.getFullYear(), monday.getMonth(), monday.getDate()) / 86_400_000;
+};
 
 /** The column of the approved tables that applies while the user has chosen no Training Experience. */
 const UNCHOSEN_EXPERIENCE: TrainingExperience = "intermediate";
@@ -123,7 +136,12 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** What a bug report says about the database: counts and versions, nothing the user entered. */
   getBugReportFacts(): BugReportFacts;
   /** With `activeGymProfileOnly`, hides Exercises the active Gym Profile cannot support. Lists only Excluded Exercises with `excluded`, else none of them; the Excluded Exercises to restore are all listed, whatever the Gym Profile. */
-  listExercises(filter?: LibraryFilter & { activeGymProfileOnly?: boolean; excluded?: boolean }): Exercise[];
+  listExercises(
+    filter?: LibraryFilter & {
+      activeGymProfileOnly?: boolean;
+      excluded?: boolean;
+    },
+  ): Exercise[];
   getExercise(id: string): Exercise | null;
   getExerciseImages(id: string): ExerciseImage[];
   /** Same Pattern and Same Muscles Alternatives supported by the active Gym Profile (all when none is active), never Excluded Exercises. */
@@ -179,6 +197,15 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
    */
   getPendingOnboardingStep(): PendingOnboardingStep | null;
   setPendingOnboardingStep(step: PendingOnboardingStep | null): void;
+  /**
+   * The Weekly Review of the last completed week (Monday to Sunday, local time) from the finished Sessions and Weigh-ins; null
+   * until a Goal Profile and a Training Experience are chosen.
+   */
+  getWeeklyReview(): WeeklyReview | null;
+  /** Whether the last completed week was trained and its Weekly Review has not been opened: what the home badge shows. */
+  hasNewWeeklyReview(): boolean;
+  /** Notes that the Weekly Review of the last completed week was opened. Like the onboarding step, it is in no table and no Backup. */
+  markWeeklyReviewSeen(): void;
   /** Saves what `suggestStarterProgram` suggests for those training days as a Program, and makes it the active one. */
   createStarterProgram(trainingDays: TrainingDays): Program;
   /** Deletes its Workout Templates too; past Sessions keep their reference. Deleting the active Program leaves none active. */
@@ -248,7 +275,16 @@ function profileValues({
   machineStackStepKg,
   machineStackMaxKg,
 }: GymProfileSettings) {
-  return { name, equipment, barbellKg, plates, dumbbellIncrementKg, dumbbellMaxKg, machineStackStepKg, machineStackMaxKg };
+  return {
+    name,
+    equipment,
+    barbellKg,
+    plates,
+    dumbbellIncrementKg,
+    dumbbellMaxKg,
+    machineStackStepKg,
+    machineStackMaxKg,
+  };
 }
 
 /** Only the metadata fields, so extra fields never reach the database. */
@@ -292,13 +328,23 @@ function validSetPrescription(prescription: SetPrescription): SetPrescription {
   const problems = setPrescriptionProblems(prescription);
   if (problems.length > 0) throw new RangeError(`invalid Set Prescription: ${problems.join(", ")}`);
   const { sets, measure, min, max: top, rir, restSeconds, loadKg } = prescription;
-  return { sets, ...measured(measure, { min, max: top }), rir, restSeconds, loadKg };
+  return {
+    sets,
+    ...measured(measure, { min, max: top }),
+    rir,
+    restSeconds,
+    loadKg,
+  };
 }
 
 function validMetadata(m: ExerciseMetadata): ExerciseMetadata {
   const problems = metadataProblems(m);
   if (problems.length > 0) throw new RangeError(`invalid Exercise: ${problems.join(", ")}`);
-  return { ...metadataOf(m), name: m.name.trim(), requiredEquipment: requirementOf(m.requiredEquipment) };
+  return {
+    ...metadataOf(m),
+    name: m.name.trim(),
+    requiredEquipment: requirementOf(m.requiredEquipment),
+  };
 }
 
 function fromCustomRow(row: typeof schema.customExercises.$inferSelect): Exercise {
@@ -365,7 +411,11 @@ export function createAppDataApi(
           photoUri: null,
         };
         const override = overrides.get(e.id);
-        return { ...(override ? applyMetadata(plain, override) : plain), overridden: !!override, excluded: excluded.has(e.id) };
+        return {
+          ...(override ? applyMetadata(plain, override) : plain),
+          overridden: !!override,
+          excluded: excluded.has(e.id),
+        };
       }),
       ...custom.map((e) => ({ ...e, excluded: excluded.has(e.id) })),
     ];
@@ -456,7 +506,10 @@ export function createAppDataApi(
     return rows.map(
       ({ id, workoutTemplateId, exerciseId, prescribedFor, sets, targetMin, targetMax, rir, restSeconds, loadKg, supersetId }) => {
         const exercise = exercises.get(exerciseId);
-        const range = measured(measureFor(prescribedFor), { min: targetMin, max: targetMax });
+        const range = measured(measureFor(prescribedFor), {
+          min: targetMin,
+          max: targetMax,
+        });
         const saved = { sets, ...range, rir, restSeconds, loadKg };
         const prescription = exercise
           ? followLoadType(saved, prescribedFor, exercise.loadType, goalProfileOf(workoutTemplateId), experience)
@@ -519,7 +572,10 @@ export function createAppDataApi(
     activeGymProfile: getActiveGymProfile,
     // kg until one is chosen, as the screens read it.
     weightUnit: () => storedWeightUnit() ?? "kg",
-    workoutTemplate: (id) => ({ name: findWorkoutTemplate(id).name, slots: toExerciseSlots(exerciseSlotRows(id)) }),
+    workoutTemplate: (id) => ({
+      name: findWorkoutTemplate(id).name,
+      slots: toExerciseSlots(exerciseSlotRows(id)),
+    }),
     setActiveGymProfile,
     exerciseSlotExists: (slotId) =>
       db.select({ id: schema.exerciseSlots.id }).from(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, slotId)).get() !== undefined,
@@ -539,6 +595,17 @@ export function createAppDataApi(
     },
     trainingExperience: experienceInUse,
   });
+  const getActiveTargets = () => {
+    const goalProfile = getGoalProfile();
+    const trainingExperience = getTrainingExperience();
+    return goalProfile && trainingExperience ? activeTargets(goalProfile, trainingExperience) : null;
+  };
+  const weighIns = createWeighInApi(db);
+  /** The Exercises as the Weekly Review reads them, Excluded ones too: excluding one does not undo what was done with it. */
+  const exerciseOf = (exerciseId: string) => allExercises().find((e) => e.id === exerciseId) ?? null;
+  const readState = () => db.get<{ state: number }>(sql`SELECT user_version AS state FROM pragma_user_version`).state;
+  // A PRAGMA takes no bound value; the text is a whole number made here.
+  const writeState = (state: number) => db.run(sql.raw(`PRAGMA user_version = ${Math.trunc(state)}`));
   const suggestStarterProgram = (trainingDays: TrainingDays) => {
     const goalProfile = getGoalProfile();
     const trainingExperience = getTrainingExperience();
@@ -546,13 +613,19 @@ export function createAppDataApi(
     if (!goalProfile || !trainingExperience || !gymProfile) {
       throw new RangeError("a Starter Program needs a Goal Profile, a Training Experience and a Gym Profile");
     }
-    return starterProgram({ goalProfile, trainingExperience, trainingDays, gymProfile, exercises: allExercises() });
+    return starterProgram({
+      goalProfile,
+      trainingExperience,
+      trainingDays,
+      gymProfile,
+      exercises: allExercises(),
+    });
   };
   return {
     ...sessions,
     ...createBackupApi(db),
     ...createImportApi(db, { exercises: allExercises }),
-    ...createWeighInApi(db),
+    ...weighIns,
     getBugReportFacts: () => readBugReportFacts(db, sessions.getUnfinishedSession() !== null),
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
@@ -569,11 +642,30 @@ export function createAppDataApi(
       );
     },
     suggestStarterProgram,
-    getPendingOnboardingStep: () =>
-      PENDING_STEPS[db.get<{ step: number }>(sql`SELECT user_version AS step FROM pragma_user_version`).step] ?? null,
+    getPendingOnboardingStep: () => PENDING_STEPS[readState() % STATE_STEPS] ?? null,
     setPendingOnboardingStep(step) {
-      // A PRAGMA takes no bound value; the text is one of this list's indexes.
-      db.run(sql.raw(`PRAGMA user_version = ${Math.max(0, PENDING_STEPS.indexOf(step))}`));
+      writeState(Math.max(0, PENDING_STEPS.indexOf(step)) + STATE_STEPS * Math.floor(readState() / STATE_STEPS));
+    },
+    getWeeklyReview() {
+      const targets = getActiveTargets();
+      if (!targets) return null;
+      return weeklyReview(
+        {
+          sessions: sessions.listSessions(),
+          weighIns: weighIns.listWeighIns(),
+          exerciseOf,
+          targets,
+        },
+        Date.now(),
+      );
+    },
+    hasNewWeeklyReview() {
+      const now = Date.now();
+      const seen = Math.floor(readState() / STATE_STEPS);
+      return weekWasTrained(sessions.listSessions(), now) && seen < reviewWeekNumber(reviewWeekStart(now));
+    },
+    markWeeklyReviewSeen() {
+      writeState((readState() % STATE_STEPS) + STATE_STEPS * reviewWeekNumber(reviewWeekStart(Date.now())));
     },
     createStarterProgram(trainingDays) {
       const { name, goalProfile, workoutTemplates } = suggestStarterProgram(trainingDays);
@@ -585,7 +677,15 @@ export function createAppDataApi(
         for (const [position, { name: templateName, slots }] of workoutTemplates.entries()) {
           const template = insertWorkoutTemplateAt({ programId: program.id, name: templateName }, position, tx);
           for (const [at, { exerciseId, loadType, prescription }] of slots.entries()) {
-            insertExerciseSlot({ workoutTemplateId: template.id, exerciseId, position: at, ...slotValues(prescription, loadType) }, tx);
+            insertExerciseSlot(
+              {
+                workoutTemplateId: template.id,
+                exerciseId,
+                position: at,
+                ...slotValues(prescription, loadType),
+              },
+              tx,
+            );
           }
         }
         return program;
@@ -662,7 +762,14 @@ export function createAppDataApi(
           return supersetIds.get(supersetId)!;
         };
         for (const { id: _slotId, ...slot } of exerciseSlotRows(id, tx)) {
-          insertExerciseSlot({ ...slot, workoutTemplateId: copy.id, supersetId: copiedSuperset(slot.supersetId) }, tx);
+          insertExerciseSlot(
+            {
+              ...slot,
+              workoutTemplateId: copy.id,
+              supersetId: copiedSuperset(slot.supersetId),
+            },
+            tx,
+          );
         }
         return copy;
       });
@@ -774,7 +881,10 @@ export function createAppDataApi(
         .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
         .all()
         .map((r) => r.workoutTemplateId!);
-      return { program, workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed) };
+      return {
+        program,
+        workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed),
+      };
     },
     listExercises({ activeGymProfileOnly, excluded = false, ...filter } = {}) {
       const matches = filterExercises(
@@ -845,14 +955,24 @@ export function createAppDataApi(
         return;
       }
       const original = bundled.find((e) => e.id === id)!;
-      const changes = metadataChanges(metadataOf({ ...original, requiredEquipment: requiredEquipmentOf(original), notes: "" }), edited);
+      const changes = metadataChanges(
+        metadataOf({
+          ...original,
+          requiredEquipment: requiredEquipmentOf(original),
+          notes: "",
+        }),
+        edited,
+      );
       if (Object.keys(changes).length === 0) {
         db.delete(schema.exerciseOverrides).where(eq(schema.exerciseOverrides.exerciseId, id)).run();
         return;
       }
       db.insert(schema.exerciseOverrides)
         .values({ exerciseId: id, metadata: changes })
-        .onConflictDoUpdate({ target: schema.exerciseOverrides.exerciseId, set: { metadata: changes } })
+        .onConflictDoUpdate({
+          target: schema.exerciseOverrides.exerciseId,
+          set: { metadata: changes },
+        })
         .run();
     },
     setExercisePhoto(id, photoUri) {
@@ -882,11 +1002,7 @@ export function createAppDataApi(
       if (!isTrainingExperience(trainingExperience)) throw new RangeError(`unknown Training Experience: ${String(trainingExperience)}`);
       saveSettings({ trainingExperience });
     },
-    getActiveTargets() {
-      const goalProfile = getGoalProfile();
-      const trainingExperience = getTrainingExperience();
-      return goalProfile && trainingExperience ? activeTargets(goalProfile, trainingExperience) : null;
-    },
+    getActiveTargets,
     getDefaultRestSeconds() {
       return db.select().from(schema.settings).get()?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
     },
