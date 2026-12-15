@@ -318,6 +318,15 @@ describe("Maestro flows' chart captions", () => {
     expect(selectors.filter((selector) => !onScreen(selector))).toEqual([]);
   });
 
+  it("scrolls to the Trend Weight card of Insights: the week's Insights fill the first screen of the CI emulator", () => {
+    // Run 49548553601: `extendedWaitUntil` for "Trend Weight" timed out, the card sits below the Insights card.
+    const commands = commandsOf().get("analytics.yaml")!;
+    const waited = commands.filter(({ extendedWaitUntil }) => extendedWaitUntil?.visible === "Trend Weight");
+    const scrolled = commands.filter(({ scrollUntilVisible }) => scrollUntilVisible?.element === "Trend Weight");
+    expect(waited).toEqual([]);
+    expect(scrolled).toHaveLength(1);
+  });
+
   it("finds on Insights everything analytics.yaml looks for there, with its one Session", async () => {
     const api = createAppDataApi(openTestDatabase());
     api.setWeightUnit("kg");

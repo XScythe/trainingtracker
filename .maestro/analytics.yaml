@@ -23,10 +23,10 @@ appId: app.trainingtracker
     visible: "Insights this week"
     timeout: 15000
 - assertVisible: "chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8"
-- extendedWaitUntil:
-    visible: "Trend Weight"
-    timeout: 15000
 - takeScreenshot: insights
+# The Trend Weight card follows the week's Insights, below the first screen of the CI emulator.
+- scrollUntilVisible:
+    element: "Trend Weight"
 - scrollUntilVisible:
     element: "Hard Sets · This week"
 # Two working sets of the bench press: chest is its primary muscle, shoulders and triceps are secondary. Beside each,
