@@ -3,7 +3,8 @@ instance: claudeAgent
 model: claude-sonnet-5-5
 runtimeMode: full-access
 workspace: worktree
-timeout: 1 hour
+timeout: 3 hours
+quiet: 2 hours
 ---
 
 You are the **inventory agent** of the TrainingTracker factory, working AFK.
@@ -20,7 +21,8 @@ The round's Blocking findings (the inventory has one section for each, numbered 
 
 {{findings}}
 
-1. Check out the PR branch (`gh pr checkout`). If git refuses because the branch is already checked out in another worktree, work in that worktree instead (`git worktree list` shows where). Read the newest `<!-- factory:rework` comment on the PR (`gh pr view --comments`).
+1. {{checkout}}
+   Then read the newest `<!-- factory:rework` comment on the PR (`gh pr view --comments`).
 2. Decide from the diagnostics and the code:
    - **Only the comment is wrong or missing** (no comment, a head that is not the pushed one, a missing, repeated or extra section, a missing field, too few variants): post or edit the comment. The pushed head already fixes the findings, so make no commit and do not push.
    - **A case is still unfixed** (the comment's Found is more than its Fixed, or its command lists a case the code does not handle): fix it test first, run `bun run check:quick` while working and `bun run check` once before pushing, commit and push, then post the comment for the new head.

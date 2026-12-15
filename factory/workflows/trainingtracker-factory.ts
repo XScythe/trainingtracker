@@ -73,12 +73,31 @@ type AgentSpec = typeof AgentSpec.Type;
 // Variables a brief may leave out: `{{inventory}}` is the class-inventory step, which only a rework with a checkpoint gets.
 const OPTIONAL_VARS: Record<string, string> = { inventory: "" };
 /**
- * In every brief: the workflow takes an agent's result when its turn ends, so a command still running then (a check queued
- * behind another for the shared lock, say) counts as never run. On 2026-12-14 #144's conflict agent ended its turn with
- * `check:quick` queued and handed in an unfinished merge as `disputed`.
+ * The workflow takes an agent's result when its turn ends, so a command still running then (a check queued behind other
+ * checks for the shared lock, say) counts as never run. On 2026-12-14 #144's conflict agent ended its turn with
+ * `check:quick` queued and handed in an unfinished merge as `disputed`. Telling the agent to wait is not enough:
+ * `t3_background_wait` only registers the task and returns, so the turn still ends. An agent that may wait has `quiet:`
+ * in its frontmatter, and the agent step then asks for its result only after the thread has been idle that long (the
+ * woken turn submits); every other agent runs its commands in the foreground. The brief's rule follows from that field.
  */
 const WAIT_RULE =
-  "Never end your turn while a command you started is still running: the workflow reads your result when your turn ends. A full check can queue behind other checks for an hour, past a foreground command's time limit, so run long commands in the background and wait for each one: call `t3_background_wait` with its task id, and act on its result when it finishes. Only then submit.";
+  "A command you start can outlast your turn: a full check, or the pre-push check a push runs, can queue behind other checks for an hour, past a foreground command's time limit. Run such a command in the background and call `t3_background_wait` with its task id, then end your turn without submitting: the workflow waits for you to be woken, and you act on the command's result in the turn it wakes. Submit only when every command you started has finished.";
+const FOREGROUND_RULE =
+  "Run every command in the foreground and wait for it: the workflow reads your result when your turn ends, so a command still running then counts as never run. Never end your turn with a command running.";
+/**
+ * Step 1 of every brief that pushes to a PR branch (`{{checkout}}`). A fresh attempt starts from the PR head GitHub has,
+ * in its own worktree: an earlier agent's worktree can still hold the branch with an uncommitted merge, and checking the branch out by name
+ * there either refuses or, worked around, continues that merge.
+ */
+const CHECKOUT_RULE = [
+  "Check out the PR's current head in your own worktree, detached, never the branch by name, and never in another worktree, even one that holds this branch (an earlier agent may have left it mid-merge; it stays as it is). Push with `git push origin HEAD:refs/heads/<branch>`.",
+  "",
+  "   ```bash",
+  "   gh pr view {{prUrl}} --json headRefName --jq .headRefName   # the branch: <branch> below",
+  "   git fetch origin <branch> main",
+  "   git checkout --detach origin/<branch>",
+  "   ```",
+].join("\n");
 const loadAgent = (name: string, vars: Record<string, string | number>) =>
   readText(join(FACTORY, "agents", name, "agent.md")).pipe(
     Effect.map((text) => {
@@ -91,9 +110,10 @@ const loadAgent = (name: string, vars: Record<string, string | number>) =>
       }
       // `{{factory}}` is this checkout's factory folder, for scripts an agent runs from another worktree.
       const known: Record<string, string | number> = { ...OPTIONAL_VARS, factory: FACTORY, ...vars };
+      known.checkout = CHECKOUT_RULE.replaceAll("{{prUrl}}", String(known.prUrl ?? "{{prUrl}}"));
       const brief = match[2].replace(/\{\{(\w+)\}\}/g, (_, key) => String(known[key] ?? `{{${key}}}`));
       return {
-        brief: `${brief.trim()}\n\n${WAIT_RULE}\n\nRepository: ${PROJECT} (GitHub XScythe/trainingtracker). Skills live in factory/skills.`,
+        brief: `${brief.trim()}\n\n${meta.quiet ? WAIT_RULE : FOREGROUND_RULE}\n\nRepository: ${PROJECT} (GitHub XScythe/trainingtracker). Skills live in factory/skills.`,
         instance: meta.instance ?? "opencode",
         model: meta.model ?? "github-copilot/mai-code-2-flash",
         runtimeMode: meta.runtimeMode ?? "full-access",
@@ -723,7 +743,7 @@ const resolveConflicts = (pr: { url: string; title?: string }, tag: string, feat
       const earlier =
         notes === ""
           ? ""
-          : `\n- An earlier conflict agent on this PR stopped with these notes (start again from \`origin/main\`; its worktree may hold an uncommitted merge): ${notes}`;
+          : `\n- An earlier conflict agent on this PR stopped with these notes (start again from the PR's current head, as step 1 says; leave its worktree alone, it may hold an uncommitted merge): ${notes}`;
       const spec = yield* step(
         `${tag}-conflict-brief${suffix}`,
         { returns: AgentSpec },
