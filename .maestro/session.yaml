@@ -16,8 +16,13 @@ appId: app.trainingtracker
 - tapOn: "Options Barbell Bench Press - Medium Grip"
 - takeScreenshot: session-exercise-menu
 - back
-# Android opened the keyboard when ✓ moved the focus to the next row, and it covers the Add Exercise button: put it away.
-- hideKeyboard
+# Opening the sheet put the keyboard away, so Add Exercise is in view. hideKeyboard is Android's back key: it leaves the Session
+# when no keyboard is up, so it runs only while the keyboard has pushed Add Exercise out of view.
+- runFlow:
+    when:
+      notVisible: "Add Exercise"
+    commands:
+      - hideKeyboard
 # Reorder drags an Exercise by its handle: a second Exercise, and Bench Press dragged below it.
 - scrollUntilVisible:
     element: "Add Exercise"

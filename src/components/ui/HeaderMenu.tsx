@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal, Pressable, View } from "react-native";
+import { Keyboard, Modal, Pressable, View } from "react-native";
 import { TOUCH_TARGET } from "../../theme";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
@@ -25,7 +25,14 @@ export function HeaderMenu({ items }: { items: { label: string; onPress: () => v
   const close = () => setOpen(false);
   return (
     <>
-      <MoreButton accessibilityLabel="More options" onPress={() => setOpen(true)} />
+      <MoreButton
+        accessibilityLabel="More options"
+        onPress={() => {
+          // A focused field gets the keyboard back on Android when the menu's window closes.
+          Keyboard.dismiss();
+          setOpen(true);
+        }}
+      />
       {open && (
         <Modal transparent visible onRequestClose={close}>
           <View className="flex-1 items-end p-2">

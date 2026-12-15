@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { Keyboard } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SessionScreen } from "../src/components/SessionScreen";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -456,5 +457,38 @@ describe("haptic feedback on inserting warm-ups", () => {
     await press("Insert warm-ups Back Squat");
     expect(api.getSession(session.id)!.exercises[0].setLogs).toHaveLength(steps * perStep);
     expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([["light"]]);
+  });
+});
+
+describe("the keyboard and an options sheet", () => {
+  // Android gives a focused field the keyboard again when the sheet's window closes (journey 5's flow met it covering Add Exercise).
+  // Opening the sheet lets go of the field's focus, so nothing is left to bring it back.
+  it.each([
+    { sheet: "an Exercise's", open: () => press("Options Bench Press") },
+    { sheet: "an open set's", open: () => press("Options set 3 Bench Press") },
+    { sheet: "a logged set's", open: () => fireEvent(screen.getByRole("button", { name: /^Logged set 1 Bench Press/ }), "longPress") },
+    { sheet: "a logged set's, from its set column", open: () => press("Options set 1 Bench Press") },
+    { sheet: "another Exercise's", open: () => press("Options Fly") },
+  ])("is put away before $sheet sheet opens", async ({ open: openSheet }) => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(40), rir: null });
+    await open(api, session.id);
+    const dismiss = jest.spyOn(Keyboard, "dismiss");
+    await openSheet();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    dismiss.mockRestore();
+  });
+
+  it("is left alone by typing and by ✓", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await open(api, session.id);
+    const dismiss = jest.spyOn(Keyboard, "dismiss");
+    await type("Load (kg) set 1 Bench Press", "60");
+    await type("Reps set 1 Bench Press", "8");
+    await press("Log set 1 Bench Press");
+    expect(dismiss).not.toHaveBeenCalled();
+    dismiss.mockRestore();
   });
 });

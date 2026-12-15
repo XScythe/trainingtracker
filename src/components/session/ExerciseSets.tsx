@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Keyboard, Text, View } from "react-native";
 import type { Exercise } from "../../data/api";
 import type { SessionExercise, SetLogEntry } from "../../data/sessions";
 import type { GymProfile } from "../../domain/gym-profile";
@@ -141,6 +141,11 @@ export function ExerciseSets({
   // Worked out only while the warm-up panel is open, so typing a load with it closed does no work.
   const warmUps = helper === "warm-up" && profile && details && target.kind === "load" ? warmUpSets(profile, details, target, unit) : [];
 
+  // A focused field gets the keyboard back on Android when the sheet's window closes, over the buttons below the table.
+  const showSheet = (opened: OpenSheet) => {
+    Keyboard.dismiss();
+    setSheet(opened);
+  };
   const choose = (action: () => void) => () => {
     setSheet(null);
     action();
@@ -153,7 +158,7 @@ export function ExerciseSets({
       <SectionHeader
         testID="session-exercise-name"
         title={name}
-        action={<MoreButton accessibilityLabel={`Options ${name}`} onPress={() => setSheet({ of: "exercise" })} />}
+        action={<MoreButton accessibilityLabel={`Options ${name}`} onPress={() => showSheet({ of: "exercise" })} />}
       />
       {exercise.prescription && (
         <Text className="font-body text-caption text-text-muted">
@@ -179,7 +184,7 @@ export function ExerciseSets({
               typed={edits[row.log.id] ?? {}}
               onType={(changed) => edit(row.log, changed)}
               onBlur={() => leave(row.log.id)}
-              onOptions={() => setSheet({ of: "logged", id: row.log.id })}
+              onOptions={() => showSheet({ of: "logged", id: row.log.id })}
             />
           ) : (
             <OpenSetRow
@@ -197,7 +202,7 @@ export function ExerciseSets({
               onOptions={() => {
                 // Kept, so that the sheet stays on this row whatever it chooses.
                 onDraft(table);
-                setSheet({ of: "open", key: row.key });
+                showSheet({ of: "open", key: row.key });
               }}
             />
           ),
