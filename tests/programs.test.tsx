@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import EditProgramRoute from "../app/programs/[id]";
 import ProgramsRoute from "../app/programs/index";
+import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -260,6 +261,15 @@ describe("Program editor", () => {
     const { api } = withProgram();
     await renderWith(api, <EditProgramRoute />);
     expect(screen.getByTestId("header-title")).toHaveTextContent("Upper Lower", { exact: true });
+  });
+
+  it("shows the Workout Template's name in its header, not again in the content", async () => {
+    const { api, program } = withProgram();
+    const template = api.addWorkoutTemplate(program.id, "Upper A");
+    mockRoute.id = template.id;
+    await renderWith(api, <EditWorkoutTemplateRoute />);
+    expect(screen.getByTestId("header-title")).toHaveTextContent("Upper A", { exact: true });
+    expect(screen.getAllByText("Upper A")).toHaveLength(1);
   });
 
   it("renames the Program from its Name row, and the header follows", async () => {
