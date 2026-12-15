@@ -2,8 +2,6 @@ appId: app.trainingtracker
 ---
 - runFlow: subflows/start.yaml
 - assertVisible: "No Next Up yet.*"
-- scrollUntilVisible:
-    element: "Programs"
 - tapOn: "Programs"
 - tapOn: "New Program"
 - tapOn: "Program name"
@@ -35,6 +33,10 @@ appId: app.trainingtracker
     visible: "No Exercise Slots yet."
     timeout: 15000
 - tapOn: "Add Exercise"
+- extendedWaitUntil:
+    visible: "Search exercises"
+    timeout: 15000
+- takeScreenshot: add-exercise
 - tapOn: "Search exercises"
 # The result is picked while still typing.
 - inputText: "Barbell Bench Press - Medium"
@@ -58,6 +60,10 @@ appId: app.trainingtracker
 - takeScreenshot: exercise-slots
 - back
 - back
+- extendedWaitUntil:
+    visible: "New Program"
+    timeout: 15000
+- takeScreenshot: programs
 - back
 - extendedWaitUntil:
     visible:

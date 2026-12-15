@@ -1,6 +1,6 @@
 appId: app.trainingtracker
 ---
-# Finish a Session, then open Analytics from Home: this week's Hard Sets per muscle count it, a primary muscle
+# Finish a Session, then open the Insights tab: this week's Hard Sets per muscle count it, a primary muscle
 # in full and a secondary muscle by half.
 - runFlow: subflows/start.yaml
 - runFlow: subflows/perform-session.yaml
@@ -16,12 +16,14 @@ appId: app.trainingtracker
     visible:
       id: "next-up"
     timeout: 15000
-- scrollUntilVisible:
-    element: "Analytics"
-- tapOn: "Analytics"
+- tapOn:
+    id: "tab-insights"
 - extendedWaitUntil:
-    visible: "Hard Sets · This week"
+    visible: "Trend Weight"
     timeout: 15000
+- takeScreenshot: insights
+- scrollUntilVisible:
+    element: "Hard Sets · This week"
 # Two working sets of the bench press: chest is its primary muscle, shoulders and triceps are secondary. Beside each,
 # its prime-mover sets against the range of the Goal Profile chosen in onboarding.
 - scrollUntilVisible:
@@ -31,3 +33,14 @@ appId: app.trainingtracker
     element: "triceps: 1\\. Prime-mover sets: 0 · target 10–20"
 - assertVisible: "triceps: 1\\. Prime-mover sets: 0 · target 10–20"
 - takeScreenshot: analytics-hard-sets
+# An Exercise's Estimated 1RM and Personal Records open under its volume.
+- scrollUntilVisible:
+    element: "Per Exercise"
+    direction: UP
+- tapOn: "Per Exercise"
+- scrollUntilVisible:
+    element: "Barbell Bench Press - Medium Grip 960 kg over 12 weeks"
+- tapOn: "Barbell Bench Press - Medium Grip 960 kg over 12 weeks"
+- scrollUntilVisible:
+    element: "Each dot is one Session's highest Estimated 1RM \\(kg\\).*"
+- takeScreenshot: insights-exercise

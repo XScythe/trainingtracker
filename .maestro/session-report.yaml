@@ -1,6 +1,6 @@
 appId: app.trainingtracker
 ---
-# Finish a Session, see its Session Report, and open it from History, where its Set Logs can be edited.
+# Finish a Session, see its Session Report, open it again from Train's past Sessions, and edit its Set Logs.
 - runFlow: subflows/start.yaml
 - runFlow: subflows/perform-session.yaml
 - scrollUntilVisible:
@@ -21,24 +21,13 @@ appId: app.trainingtracker
       id: "next-up"
     timeout: 15000
 - scrollUntilVisible:
-    element: "History"
-- tapOn: "History"
-- extendedWaitUntil:
-    visible:
+    element:
       id: "history-session"
-    timeout: 15000
 - assertVisible: "Push A.*"
-- takeScreenshot: history
+- takeScreenshot: train-past-sessions
 - tapOn:
     id: "history-session"
     index: 0
-- extendedWaitUntil:
-    visible: "1. 60 kg × 8 reps · working"
-    timeout: 15000
-- assertVisible: "2. 60 kg × 8 reps · working · RIR 1"
-- takeScreenshot: history-session-detail
-# Reopen the Session Report from here: it reports the Session as saved.
-- tapOn: "Session Report"
 - extendedWaitUntil:
     visible:
       id: "report-hard-sets"
@@ -47,19 +36,21 @@ appId: app.trainingtracker
 - assertVisible: "Hard Sets 2"
 - assertVisible: "Total volume 960 kg"
 - assertVisible: "First Push A Session: nothing to compare with yet."
-- takeScreenshot: session-report-from-history
-- tapOn: "Done"
+- takeScreenshot: session-report-from-train
+- scrollUntilVisible:
+    element: "Edit Session"
+- tapOn: "Edit Session"
 - extendedWaitUntil:
-    visible: "1. 60 kg × 8 reps · working"
+    visible: "1\\. 60 kg × 8 reps · working"
     timeout: 15000
-# Deleting a Set Log changes what the reopened report says.
+- assertVisible: "2. 60 kg × 8 reps · working · RIR 1"
+- takeScreenshot: history-session-detail
+# Deleting a Set Log changes what the Session Report says.
 - tapOn: "Delete set 2 Barbell Bench Press - Medium Grip"
 - assertNotVisible: "2. 60 kg × 8 reps · working · RIR 1"
-- tapOn: "Session Report"
-- extendedWaitUntil:
-    visible:
-      id: "report-hard-sets"
-    timeout: 15000
-- assertVisible: "Hard Sets 1"
+- back
+- scrollUntilVisible:
+    element: "Hard Sets 1"
+    direction: UP
 - assertVisible: "Total volume 480 kg"
 - takeScreenshot: session-report-after-delete

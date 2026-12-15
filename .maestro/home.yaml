@@ -3,5 +3,24 @@ appId: app.trainingtracker
 - runFlow: subflows/start.yaml
 - assertVisible: "Next Up"
 - assertVisible: "Start freestyle"
-# The dark home screen, for review: CI uploads it with its shard's maestro-screenshots-<shard> artifact.
-- takeScreenshot: home-dark
+- assertVisible: "No Sessions yet."
+# The three tabs on a fresh install, for review: CI uploads them with its shard's maestro-screenshots-<shard> artifact.
+- takeScreenshot: train
+- tapOn:
+    id: "tab-body"
+- extendedWaitUntil:
+    visible: "No Weigh-ins yet"
+    timeout: 15000
+- takeScreenshot: body-empty
+- tapOn:
+    id: "tab-insights"
+- extendedWaitUntil:
+    visible: "Trend Weight"
+    timeout: 15000
+- assertVisible: "No Weigh-ins yet\\."
+- takeScreenshot: insights-empty
+- tapOn:
+    id: "tab-train"
+- extendedWaitUntil:
+    visible: "Next Up"
+    timeout: 15000
