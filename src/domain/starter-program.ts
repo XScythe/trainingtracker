@@ -1,10 +1,17 @@
-import type { LoadType, MovementPattern } from "./exercise-enrichment";
+import type { LoadType } from "./exercise-enrichment";
 import { supportsExercise } from "./exercise-metadata";
 import { activeTargets, type TrainingExperience } from "./goal-profile-targets";
 import type { GymProfileSettings } from "./gym-profile";
 import type { GoalProfile } from "./program";
 import { defaultSetPrescription, type SetPrescription } from "./set-prescription";
-import { MAJOR_MUSCLES, TEMPLATES_BY_TRAINING_DAYS, type MajorMuscle } from "./starter-program-data";
+import {
+  FULL_GYM_EQUIPMENT,
+  fullBodyDays,
+  MAJOR_MUSCLES,
+  NEEDS_FULL_GYM,
+  TEMPLATES_BY_TRAINING_DAYS,
+  type MajorMuscle,
+} from "./starter-program-data";
 
 /** How many days a week the user can ask a Starter Program for. */
 export const TRAINING_DAYS = [2, 3, 4, 5] as const;
@@ -19,9 +26,7 @@ export interface StarterExercise {
   barTags?: readonly string[];
   requiredEquipment?: readonly string[];
   primaryMuscles: readonly string[];
-  category: string;
   level: string | null;
-  movementPattern: MovementPattern;
   loadType: LoadType;
   excluded: boolean;
 }
@@ -46,7 +51,7 @@ export interface StarterProgram {
   goalProfile: GoalProfile;
   /** In rotation order, one per training day. */
   workoutTemplates: { name: string; slots: StarterSlot[] }[];
-  /** The major muscles no Exercise the Gym Profile supports has as prime mover. */
+  /** The major muscles with no choice the user can do with the Gym Profile at their Training Experience. */
   missingMuscles: MajorMuscle[];
 }
 
@@ -56,30 +61,12 @@ const FEWEST_DAYS = 2;
 /** A muscle alternates between this many Exercises, so a week repeats them and progress on each shows. */
 const EXERCISES_PER_MUSCLE = 2;
 
-const LEVELS = ["beginner", "intermediate", "expert"];
-
-/** Whether an Exercise's sets are Hard Sets worth prescribing: not a stretch, a drill or cardio. */
-const trainsStrength = (e: StarterExercise) =>
-  (e.category === "strength" || e.category === "powerlifting") &&
-  e.movementPattern !== "cardio" &&
-  e.movementPattern !== "mobility" &&
-  e.loadType !== "distance";
-
-/**
- * The Exercises to train a muscle with: the preferred ones the Gym Profile supports, else whatever else it supports,
- * the easiest first. Never an Excluded Exercise.
- */
-function exercisesFor(muscle: (typeof MAJOR_MUSCLES)[number], supported: ReadonlyMap<string, StarterExercise>): StarterExercise[] {
-  const trains = (e: StarterExercise) => e.primaryMuscles.some((m) => (muscle.muscles as readonly string[]).includes(m));
-  const preferred = muscle.preferred.flatMap((id) => {
-    const exercise = supported.get(id);
-    return exercise && trains(exercise) ? [exercise] : [];
+/** The muscle's choices the user can do, in their order. */
+function exercisesFor(muscle: (typeof MAJOR_MUSCLES)[number], usable: ReadonlyMap<string, StarterExercise>): StarterExercise[] {
+  return muscle.choices.flatMap((id) => {
+    const exercise = usable.get(id);
+    return exercise?.primaryMuscles.some((m) => (muscle.muscles as readonly string[]).includes(m)) ? [exercise] : [];
   });
-  if (preferred.length > 0) return preferred;
-  const level = (e: StarterExercise) => LEVELS.indexOf(e.level ?? "expert");
-  return [...supported.values()]
-    .filter((e) => trains(e) && trainsStrength(e))
-    .sort((a, b) => level(a) - level(b) || (a.id < b.id ? -1 : 1));
 }
 
 /**
@@ -95,8 +82,10 @@ function spread(sets: number, templates: readonly number[], turn: number): [temp
 
 /**
  * The Program suggested at onboarding: one Workout Template per training day, each major muscle trained with the fewest
- * weekly Hard Sets of the Goal Profile's range for the Training Experience, on Exercises the Gym Profile supports, with
- * the Goal Profile's rep range and rest. The same inputs always give the same Starter Program.
+ * weekly Hard Sets of the Goal Profile's range for the Training Experience, with the Goal Profile's rep range and rest.
+ * It prescribes `MAJOR_MUSCLES`' choices only, never an Excluded one, one whose Equipment or fixtures the Gym Profile
+ * lacks, or an expert one to someone not advanced; a muscle left without a choice is listed as missing, and a split with
+ * a day left with nothing to train gives way to full body days. The same inputs always give the same Starter Program.
  */
 export function starterProgram({
   goalProfile,
@@ -105,14 +94,28 @@ export function starterProgram({
   gymProfile,
   exercises,
 }: StarterProgramInput): StarterProgram {
-  const supported = new Map(exercises.filter((e) => !e.excluded && supportsExercise(gymProfile, e)).map((e) => [e.id, e]));
-  const outlines = TEMPLATES_BY_TRAINING_DAYS[trainingDays];
+  const fullGym = FULL_GYM_EQUIPMENT.every((tag) => gymProfile.equipment.includes(tag));
+  const usable = new Map(
+    exercises
+      .filter(
+        (e) =>
+          !e.excluded &&
+          supportsExercise(gymProfile, e) &&
+          (fullGym || !NEEDS_FULL_GYM.has(e.id)) &&
+          (trainingExperience === "advanced" || e.level !== "expert"),
+      )
+      .map((e) => [e.id, e]),
+  );
+  const choicesOf = new Map(MAJOR_MUSCLES.map((muscle) => [muscle.name, exercisesFor(muscle, usable).slice(0, EXERCISES_PER_MUSCLE)]));
+  const split = TEMPLATES_BY_TRAINING_DAYS[trainingDays];
+  const everyDayTrains = split.every((outline) => outline.trains.some((muscle) => choicesOf.get(muscle)!.length > 0));
+  const outlines = everyDayTrains ? split : fullBodyDays(trainingDays);
   const workoutTemplates = outlines.map((outline): StarterProgram["workoutTemplates"][number] => ({ name: outline.name, slots: [] }));
   const { min: weeklySets } = activeTargets(goalProfile, trainingExperience).hardSetsPerMusclePerWeek;
   const missingMuscles: MajorMuscle[] = [];
 
   for (const [turn, muscle] of MAJOR_MUSCLES.entries()) {
-    const choices = exercisesFor(muscle, supported).slice(0, EXERCISES_PER_MUSCLE);
+    const choices = choicesOf.get(muscle.name)!;
     if (choices.length === 0) {
       missingMuscles.push(muscle.name);
       continue;

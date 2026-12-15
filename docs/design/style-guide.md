@@ -195,6 +195,25 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 <Chip label="Delete" selected={false} onPress={remove} />;
 ```
 
+### BottomSheet
+
+A choice with more than three options (`DESIGN.md`): a `title` and its rows on `surface`, from the bottom of the screen. It is open while it is rendered; `onClose` runs on Android back and on a tap above the sheet. Show the current value as a `ListRow` that opens it, and close it on a choice.
+
+```tsx
+// Do: the value on a row, the options in the sheet it opens.
+<ListRow title="Training days per week" accessibilityLabel="Training days per week: 3" trailing={value} onPress={open} />;
+{
+  choosing && (
+    <BottomSheet title="Training days per week" onClose={close}>
+      <ListRow title="4 days per week" selected={days === 4} onPress={() => choose(4)} />
+    </BottomSheet>
+  );
+}
+
+// Don't: a row of Chips for a choice made once.
+<Chip label="4" selected={days === 4} onPress={() => choose(4)} />;
+```
+
 ### SectionHeader
 
 The heading of a section of a screen or card, with an optional action beside it; `testID` marks the title. `variant="title"` (`text-title`) is for the title of a screen or sheet; the default is `text-heading`. `align="center"` centers the title, for a step whose content is centered, such as an onboarding question.

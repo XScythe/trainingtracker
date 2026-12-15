@@ -418,9 +418,10 @@ describe("Report a bug where there is no navigation header", () => {
         await press("Commercial gym");
         await press("Save and continue");
         await press("Skip");
+        await press("Training days per week: 3");
         await fireEvent.press(screen.getByRole("radio", { name: "4 days per week" }));
       },
-      shows: () => expect(screen.getByRole("radio", { name: "4 days per week", checked: true })).toBeTruthy(),
+      shows: () => expect(screen.getByRole("button", { name: "Training days per week: 4" })).toBeTruthy(),
       route: "/first-run/starter-program",
     },
     "the demo over a live Session": {
@@ -588,6 +589,7 @@ describe("Report a bug where there is no navigation header", () => {
     // The optional first Weigh-in has no report action yet.
     await press("Skip");
     const starter = states["the Starter Program step"];
+    await press("Training days per week: 3");
     await fireEvent.press(screen.getByRole("radio", { name: "4 days per week" }));
     await reportFromHere();
     expect(preview()).toHaveTextContent(new RegExp(`Route: ${starter.route} `));
@@ -613,6 +615,8 @@ describe("Report a bug where there is no navigation header", () => {
       [
         // The header menu itself.
         "src/components/ui/HeaderMenu.tsx",
+        // A choice's bottom sheet: not full screen, and one tap or back returns to the screen, which has the action.
+        "src/components/ui/BottomSheet.tsx",
         // The sheets of an import's review and of an Exercise Mapping, which hold a ReportableView.
         "src/components/ImportReview.tsx",
         "src/components/ExerciseMappingsScreen.tsx",

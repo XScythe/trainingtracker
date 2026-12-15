@@ -102,6 +102,11 @@ interface SlotFacts {
   supersetId: string | null;
 }
 
+/** An onboarding step after the first Gym Profile. */
+export type PendingOnboardingStep = "weigh-in" | "starter-program";
+/** Indexed by what `user_version` holds: 0, what every database starts with, means no step is pending. */
+const PENDING_STEPS = [null, "weigh-in", "starter-program"] as const;
+
 /** The column of the approved tables that applies while the user has chosen no Training Experience. */
 const UNCHOSEN_EXPERIENCE: TrainingExperience = "intermediate";
 
@@ -168,6 +173,12 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
    * Profile, which must all be chosen. Nothing is saved.
    */
   suggestStarterProgram(trainingDays: TrainingDays): StarterProgram;
+  /**
+   * The onboarding step still to be answered, so that closing the app comes back to it. It is this install's progress, not
+   * the user's data: it is in no table and no Backup.
+   */
+  getPendingOnboardingStep(): PendingOnboardingStep | null;
+  setPendingOnboardingStep(step: PendingOnboardingStep | null): void;
   /** Saves what `suggestStarterProgram` suggests for those training days as a Program, and makes it the active one. */
   createStarterProgram(trainingDays: TrainingDays): Program;
   /** Deletes its Workout Templates too; past Sessions keep their reference. Deleting the active Program leaves none active. */
@@ -558,6 +569,12 @@ export function createAppDataApi(
       );
     },
     suggestStarterProgram,
+    getPendingOnboardingStep: () =>
+      PENDING_STEPS[db.get<{ step: number }>(sql`SELECT user_version AS step FROM pragma_user_version`).step] ?? null,
+    setPendingOnboardingStep(step) {
+      // A PRAGMA takes no bound value; the text is one of this list's indexes.
+      db.run(sql.raw(`PRAGMA user_version = ${Math.max(0, PENDING_STEPS.indexOf(step))}`));
+    },
     createStarterProgram(trainingDays) {
       const { name, goalProfile, workoutTemplates } = suggestStarterProgram(trainingDays);
       return db.transaction((tx) => {

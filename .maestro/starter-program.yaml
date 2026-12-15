@@ -33,6 +33,7 @@ appId: app.trainingtracker
     visible: "Starter Program"
     timeout: 15000
 - takeScreenshot: starter-program
+- tapOn: "Training days per week: 3"
 - tapOn: "4 days per week"
 - tapOn: "Accept"
 - extendedWaitUntil:

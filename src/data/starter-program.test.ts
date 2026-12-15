@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { presetSettings, type GymProfilePresetId } from "../domain/gym-profile";
 import { openTestDatabase } from "./testing";
@@ -19,6 +22,23 @@ const slotsOf = (api: ReturnType<typeof onboarded>, programId: string) =>
       .listExerciseSlots(t.id)
       .map((s) => ({ exerciseName: s.exerciseName, sets: s.sets, min: s.min, max: s.max, restSeconds: s.restSeconds })),
   }));
+
+describe("the pending onboarding step", () => {
+  it("is none for a database that never started onboarding, such as an older install's", () => {
+    expect(onboarded().getPendingOnboardingStep()).toBeNull();
+  });
+
+  it.each(["weigh-in", "starter-program", null] as const)("is still %s after the database is opened again", (step) => {
+    const directory = mkdtempSync(join(tmpdir(), "onboarding-"));
+    const file = join(directory, "app.db");
+    const api = createAppDataApi(openTestDatabase({ file }));
+    api.setPendingOnboardingStep("weigh-in");
+    api.setPendingOnboardingStep(step);
+
+    expect(createAppDataApi(openTestDatabase({ file })).getPendingOnboardingStep()).toBe(step);
+    rmSync(directory, { recursive: true });
+  });
+});
 
 describe("accepting a Starter Program", () => {
   it("makes it the active Program, with Next Up its first Workout Template", () => {
@@ -87,7 +107,7 @@ describe("suggesting a Starter Program", () => {
 
     const names = api.suggestStarterProgram(2).workoutTemplates.flatMap((t) => t.slots.map((s) => s.exerciseName));
 
-    expect(names).toContain("Incline Push-Up");
+    expect(names).toContain("Push-Up Wide");
     expect(names).not.toContain("Pushups");
     expect(names).not.toContain("Barbell Squat");
   });

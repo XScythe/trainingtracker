@@ -5,9 +5,9 @@ import { TRAINING_DAYS, type TrainingDays } from "../domain/starter-program";
 import { useAppData } from "./AppDataProvider";
 import { ReportableView } from "./ReportableView";
 import { prescriptionSummary } from "./SetPrescriptionForm";
+import { BottomSheet } from "./ui/BottomSheet";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
-import { Chip } from "./ui/Chip";
 import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
@@ -19,6 +19,7 @@ const either = (names: readonly string[]) => [names.slice(0, -1).join(", "), nam
 export function StarterProgramStep({ onDone }: { onDone: (programToEdit?: Program["id"]) => void }) {
   const api = useAppData();
   const [trainingDays, setTrainingDays] = useState<TrainingDays>(3);
+  const [choosingDays, setChoosingDays] = useState(false);
   const program = useMemo(() => api.suggestStarterProgram(trainingDays), [api, trainingDays]);
   const unit = api.getWeightUnit() ?? "kg";
 
@@ -48,20 +49,29 @@ export function StarterProgramStep({ onDone }: { onDone: (programToEdit?: Progra
       >
         <SectionHeader variant="title" align="center" title="Starter Program" />
         <Text className="text-center font-body text-body text-text-muted">{`${program.goalProfile} · ${api.getTrainingExperience()}`}</Text>
-        <View className="gap-2">
-          <Text className="text-center font-body text-body text-text">Training days per week</Text>
-          <View accessibilityRole="radiogroup" className="flex-row justify-center gap-2">
-            {TRAINING_DAYS.map((days) => (
-              <Chip
-                key={days}
-                label={String(days)}
-                accessibilityLabel={`${days} days per week`}
-                selected={days === trainingDays}
-                onPress={() => setTrainingDays(days)}
-              />
-            ))}
-          </View>
-        </View>
+        <ListRow
+          title="Training days per week"
+          accessibilityLabel={`Training days per week: ${trainingDays}`}
+          trailing={<Text className="font-strong text-body text-text">{trainingDays}</Text>}
+          onPress={() => setChoosingDays(true)}
+        />
+        {choosingDays && (
+          <BottomSheet title="Training days per week" onClose={() => setChoosingDays(false)}>
+            <View accessibilityRole="radiogroup">
+              {TRAINING_DAYS.map((days) => (
+                <ListRow
+                  key={days}
+                  title={`${days} days per week`}
+                  selected={days === trainingDays}
+                  onPress={() => {
+                    setTrainingDays(days);
+                    setChoosingDays(false);
+                  }}
+                />
+              ))}
+            </View>
+          </BottomSheet>
+        )}
         {program.missingMuscles.length > 0 && (
           <Text className="font-body text-body text-warning">{`No Exercise for ${either(program.missingMuscles)} with this Gym Profile. Choose Edit to add your own.`}</Text>
         )}

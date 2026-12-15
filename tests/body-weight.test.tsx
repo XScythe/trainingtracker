@@ -334,9 +334,11 @@ describe("onboarding's first Weigh-in", () => {
     expect(api.listWeighIns()[0].weightKg).toBeCloseTo(81.65, 2);
   });
 
-  it("is not asked again once there is a Gym Profile", async () => {
+  it("is not asked again once it was answered", async () => {
     const api = setup();
     await onboard(api);
+    await press("Skip");
+    await press("Skip");
     await renderRouter({
       index: () => (
         <AppDataProvider api={api}>
