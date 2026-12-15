@@ -214,7 +214,8 @@ describe("analytics against the Goal Profile's ranges", () => {
     // What a screen reader hears says the same as the row.
     expect(screen.getByLabelText("triceps: 1. Prime-mover sets: 0 · target 10–20")).toBeTruthy();
     expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets per muscle per week/)).toBeTruthy();
-    expect(screen.getByText("Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025")).toBeTruthy();
+    // Under the week's Insights and again under the figures.
+    expect(screen.getAllByText("Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025")).toHaveLength(2);
     expect(textProblems()).toEqual([]);
   });
 
@@ -702,7 +703,9 @@ describe("analytics progress per Exercise, whatever the volume", () => {
     logged(api, "Bench_Press", reps(8, 60));
     api.excludeExercise("Plank");
     await insights(api);
-    expect(screen.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual([
+    // Without a Goal Profile the Insights offer an "Open Settings" button first; the Exercises are the rest.
+    const buttons = screen.getAllByRole("button").map((b) => b.props.accessibilityLabel);
+    expect(buttons.filter((label) => label !== "Open Settings")).toEqual([
       "Bench Press 480 kg over 12 weeks",
       "Curl 80 kg over 12 weeks",
       "Dip",

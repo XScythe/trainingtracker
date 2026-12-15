@@ -35,6 +35,9 @@ const exercises = [ex("curl", "Dumbbell Curl", "dumbbell"), ex("squat", "Barbell
 describe("GymProfileGate", () => {
   it("creates the first Gym Profile from a preset during onboarding", async () => {
     const api = createAppDataApi(openTestDatabase(), exercises);
+    // Chosen at the step before; the Starter Program is built from them.
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("beginner");
     await render(
       <AppDataProvider api={api}>
         <GymProfileGate>
@@ -46,7 +49,8 @@ describe("GymProfileGate", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Home dumbbells" }));
     expect(screen.getByRole("checkbox", { name: "dumbbell", checked: true })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Save and continue" }));
-    // The optional first Weigh-in comes next (tests/body-weight.test.tsx).
+    // The optional first Weigh-in comes next (tests/body-weight.test.tsx), then the Starter Program (tests/starter-program.test.tsx).
+    await fireEvent.press(screen.getByRole("button", { name: "Skip" }));
     await fireEvent.press(screen.getByRole("button", { name: "Skip" }));
     expect(screen.getByText("Home")).toBeTruthy();
     expect(api.getActiveGymProfile()?.name).toBe("Home dumbbells");

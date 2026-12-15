@@ -34,6 +34,10 @@ appId: app.trainingtracker
     timeout: 15000
 - tapOn: "Skip"
 - extendedWaitUntil:
+    visible: "Starter Program"
+    timeout: 15000
+- tapOn: "Skip"
+- extendedWaitUntil:
     visible: "Next Up"
     timeout: 15000
 

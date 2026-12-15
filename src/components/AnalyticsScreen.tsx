@@ -1,6 +1,7 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
+import { weekInsights } from "../domain/best-practice-checks";
 import { formatDuration } from "../domain/cardio-log";
 import { recordedKinds, type RecordedKind } from "../domain/personal-records";
 import { trendWeight } from "../domain/trend-weight";
@@ -9,6 +10,7 @@ import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { ExerciseProgress } from "./ExerciseProgress";
+import { Insights } from "./Insights";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
@@ -73,7 +75,7 @@ function Note({ children }: { children: string }) {
 }
 
 /**
- * The Trend Weight against the Goal Profile's target weekly change, then Hard Sets per muscle, volume per week and per
+ * This week's Insights, then the Trend Weight against the Goal Profile's target weekly change, then Hard Sets per muscle, volume per week and per
  * Exercise, and cardio minutes, over the last 12 weeks. Per Exercise also lists every Exercise with Personal Records and no
  * volume in those weeks; each opens to its Estimated 1RM and Personal Records under the Load Type of its row, then its volume
  * by week. Hard Sets and cardio stand against the Goal Profile's ranges, each counted as its range counts them.
@@ -84,13 +86,16 @@ export function AnalyticsScreen() {
   const read = useCallback(() => {
     // Excluded Exercises too: excluding one does not undo the sets it was performed with.
     const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
+    const exerciseOf = (id: string) => exercises.get(id) ?? null;
     const sessions = api.listSessions();
+    const targets = api.getActiveTargets();
     // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
-    const weekly = weeklyAnalytics(sessions, (id) => exercises.get(id) ?? null, Date.now(), null);
+    const weekly = weeklyAnalytics(sessions, exerciseOf, Date.now(), null);
     return {
       exerciseById: exercises,
       muscles: api.getExerciseFilterOptions().muscles,
-      targets: api.getActiveTargets(),
+      targets,
+      insights: targets && weekInsights({ sessions, weighIns: api.listWeighIns(), exerciseOf, targets }, Date.now()),
       trend: trendWeight(api.listWeighIns()),
       weeks: weekly.weeks,
       rows: progressRows(
@@ -104,7 +109,7 @@ export function AnalyticsScreen() {
   const [view, setView] = useState<AnalyticsView>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
   const [openRow, setOpenRow] = useState<string | null>(null);
-  const { weeks, rows, exerciseById, muscles, targets, trend } = data;
+  const { weeks, rows, exerciseById, muscles, targets, trend, insights } = data;
 
   const week = weeks[weekIndex];
   if (week === undefined) return <Screen>{null}</Screen>;
@@ -125,6 +130,7 @@ export function AnalyticsScreen() {
 
   return (
     <Screen>
+      <Insights title="Insights this week" insights={insights} empty="No Insights this week." />
       {targets && (
         <Card>
           <SectionHeader title="Trend Weight" />

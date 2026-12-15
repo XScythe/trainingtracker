@@ -16,6 +16,9 @@ appId: app.trainingtracker
 - assertVisible: "Total volume 960 kg"
 - assertVisible: "First Push A Session: nothing to compare with yet."
 - takeScreenshot: session-report
+- scrollUntilVisible:
+    element: "chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8"
+- takeScreenshot: session-report-insights
 - tapOn: "Done"
 - extendedWaitUntil:
     visible:

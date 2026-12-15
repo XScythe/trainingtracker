@@ -92,7 +92,7 @@ export interface ExerciseReport {
 
 /**
  * The Session Report: duration, Hard Sets and volume, with a comparison against the previous Session. The screen puts the
- * Personal Records the Session set (`personal-records`) beside these; Insights join in a later ticket.
+ * Personal Records the Session set (`personal-records`) and its Insights (`best-practice-checks`) beside these.
  */
 export interface SessionReport {
   /** Milliseconds from start to end; null while unfinished. */

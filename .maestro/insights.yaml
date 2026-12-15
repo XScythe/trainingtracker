@@ -1,0 +1,48 @@
+appId: app.trainingtracker
+---
+# Build a Program low on one muscle and see the Insight: its projected Hard Sets per muscle against the Goal Profile's
+# range, with what to add and where the range comes from.
+- runFlow: subflows/start.yaml
+- scrollUntilVisible:
+    element: "Programs"
+- tapOn: "Programs"
+- tapOn: "New Program"
+- tapOn: "Program name"
+- inputText: "Chest Day"
+- hideKeyboard
+- tapOn: "Hypertrophy"
+- tapOn: "Create Program"
+- extendedWaitUntil:
+    visible: "Workout Templates"
+    timeout: 15000
+- tapOn: "New Workout Template name"
+- inputText: "Push A"
+- hideKeyboard
+- tapOn: "Add Workout Template"
+- scrollUntilVisible:
+    element: "Exercises Push A"
+- tapOn: "Exercises Push A"
+- extendedWaitUntil:
+    visible: "No Exercise Slots yet."
+    timeout: 15000
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Barbell Bench Press - Medium"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "exercise-slot-name"
+    timeout: 15000
+- back
+# A new Exercise Slot has 3 sets, all the chest gets in this Program.
+- scrollUntilVisible:
+    element: "chest: 3 Hard Sets a week, Hypertrophy target 10–20: add 7"
+    centerElement: true
+- assertVisible: "chest: 3 Hard Sets a week, Hypertrophy target 10–20: add 7"
+- takeScreenshot: program-builder-insights
+- scrollUntilVisible:
+    element: "Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025"
+- takeScreenshot: program-builder-insights-source

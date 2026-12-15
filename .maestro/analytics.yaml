@@ -18,6 +18,11 @@ appId: app.trainingtracker
     timeout: 15000
 - tapOn:
     id: "tab-insights"
+# The week's Insights come first.
+- extendedWaitUntil:
+    visible: "Insights this week"
+    timeout: 15000
+- assertVisible: "chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8"
 - extendedWaitUntil:
     visible: "Trend Weight"
     timeout: 15000
