@@ -1502,7 +1502,7 @@ const nightlyWorkflow = (version: number, triggered: boolean) =>
           { returns: Schema.String },
           run("sh", [
             "-c",
-            `gh issue list --state open --search "Actions storage near limit in:title" --json number --jq length | grep -qx 0 && gh issue create --title "Actions storage near limit" --label ready-for-human --body '${JSON.stringify(budget.usage).replace(/'/g, "")}' || echo exists`,
+            `gh issue list --state open --search "Actions cache near limit in:title" --json number --jq length | grep -qx 0 && gh issue create --title "Actions cache near limit" --label ready-for-human --body '${JSON.stringify(budget.usage).replace(/'/g, "")}' || echo exists`,
           ]),
         );
       }
