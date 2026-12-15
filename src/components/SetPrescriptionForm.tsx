@@ -107,7 +107,7 @@ export function prescriptionDraft(slot: ExerciseSlot, unit: WeightUnit): Prescri
 }
 
 /**
- * Edits one Exercise Slot's Set Prescription; the fields follow the Exercise's Load Type, loads in the
+ * Edits one Exercise Slot's Set Prescription, in a sheet that closes without saving; the fields follow the Exercise's Load Type, loads in the
  * user's unit. The draft is held by the caller, so it outlives the form being remounted when the slot
  * moves into or out of a Superset. Without `showRest` the rest field is hidden, and the saved rest is
  * validated and kept whatever the draft holds.
@@ -119,7 +119,6 @@ export function SetPrescriptionForm({
   onDraftChange,
   showRest = true,
   onSave,
-  onCancel,
 }: {
   slot: ExerciseSlot;
   unit: WeightUnit;
@@ -127,7 +126,6 @@ export function SetPrescriptionForm({
   onDraftChange: (draft: PrescriptionDraft) => void;
   showRest?: boolean;
   onSave: (prescription: SetPrescription) => void;
-  onCancel: () => void;
 }) {
   const initialLoad = prescriptionDraft(slot, unit).load;
   const set = (key: keyof PrescriptionDraft) => (text: string) => onDraftChange({ ...draft, [key]: text });
@@ -162,10 +160,7 @@ export function SetPrescriptionForm({
           {problem}
         </Text>
       ))}
-      <View className="flex-row flex-wrap gap-2">
-        <Button label="Save Set Prescription" disabled={problems.length > 0} onPress={() => onSave(prescription)} />
-        <Button label="Cancel" onPress={onCancel} />
-      </View>
+      <Button variant="primary" label="Save Set Prescription" disabled={problems.length > 0} onPress={() => onSave(prescription)} />
     </View>
   );
 }

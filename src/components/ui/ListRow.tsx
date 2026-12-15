@@ -19,6 +19,8 @@ export function ListRow({
   trailing,
   disabled = false,
   selected,
+  tone,
+  chevron = true,
   onPress,
 }: {
   title: string;
@@ -31,6 +33,10 @@ export function ListRow({
   trailing?: ReactNode;
   disabled?: boolean;
   selected?: boolean;
+  /** `danger` for a row that destroys data: its title in `danger`. */
+  tone?: "danger";
+  /** Without it a pressable row shows no chevron, for a row that has controls of its own beside it. */
+  chevron?: boolean;
   onPress?: ((event: GestureResponderEvent) => void) | undefined;
 }) {
   const row = "flex-row items-center gap-3 py-2";
@@ -40,7 +46,9 @@ export function ListRow({
     <>
       {leading && <Icon name={leading} color={colors[selected ? "text" : "text-muted"]} />}
       <View className="flex-1">
-        <Text className={`font-strong text-body ${disabled ? "text-text-muted" : "text-text"}`}>{title}</Text>
+        <Text className={`font-strong text-body ${disabled ? "text-text-muted" : tone === "danger" ? "text-danger" : "text-text"}`}>
+          {title}
+        </Text>
         {subtitle && <Text className="font-body text-caption text-text-muted">{subtitle}</Text>}
       </View>
       {trailing}
@@ -67,7 +75,7 @@ export function ListRow({
       className={`${row} active:opacity-80`}
     >
       {content}
-      {!choice && <Icon name="chevron-right" color={colors["text-muted"]} />}
+      {!choice && chevron && <Icon name="chevron-right" color={colors["text-muted"]} />}
     </Pressable>
   );
 }
