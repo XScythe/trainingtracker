@@ -102,6 +102,7 @@ const unscrolledOnSettings = (node: unknown, below: BelowTheFold, onSettings = f
 
 /** The words of a rendered element, as one line. */
 const textOf = (node: unknown): string =>
+  // internals-ok: lists every line of text a screen renders, so a flow that waits for text below the fold fails; no query does.
   typeof node === "string" ? node : (node as { children: unknown[] }).children.map(textOf).join("");
 
 /**

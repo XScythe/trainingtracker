@@ -4,6 +4,7 @@ model: claude-sonnet-5-5
 runtimeMode: full-access
 workspace: worktree
 timeout: 3 hours
+quiet: 2 hours
 ---
 
 You are the **implementer agent** of the TrainingTracker factory, working AFK in a fresh worktree of `origin/main`. Nobody answers questions mid-run: when a decision is genuinely the human's, stop and escalate instead of guessing.
@@ -16,7 +17,13 @@ Ticket: {{issueUrl}}
 4. Done means every acceptance criterion is **verified**: for each one, the PR body's Evidence names the test, command output or screenshot that proves it. A criterion you cannot verify here (for example one that needs a phone) is listed under Evidence as unverified, with the reason. For UI changes, attach screenshots: from the phone over adb when a device is connected (`adb devices`), otherwise from the component tests' rendered output. `bun run check` is green.
    - When the change reads Set Log history, decide and test what happens to entries logged before the Exercise's Load Type or measure changed (`CODING_STANDARDS.md`, Domain).
    - When the ticket generates or classifies data (rules or a script producing many entries), hand-check a sample of at least 30 entries against their sources, spread across the rules, and commit it as a test table the generator must match. Name the rule each entry exercises. Fix the rules until the table passes; never edit generated output by hand.
-5. Push the branch (`bun {{factory}}/scripts/wip-branch.ts push <branch>`); the workflow opens the draft PR from what you submit. Write the PR body to a file following the `pr` skill, with `Closes #{{issueNumber}}`, and run `bun factory/scripts/pr-body-check.ts --local <body-file>` until it prints `"ok":true`. Submit `branch`, `title`, `body` (the file's text) and a short `summary`.
+5. Attack your own diff before the last push, as the reviewer will: most PRs fail review round 1 on a case nobody ran. For each rule the ticket or your PR body states, run the cases it does not name and add a test for each that fails:
+   - the edges: zero, blank, exactly on a boundary, a value that rounds across it, kg and lb, each Load Type;
+   - every other way to the same rule: each screen, write and data source (Add cardio as well as a Set Log, Back as well as Close);
+   - stopping half way: a failed write, a cancelled picker, leaving the screen while work is pending;
+   - what a mock stands in for: check the real contract in `node_modules` or the service's docs.
+   - for a screen: walk what you touched against the Layout and Primitives sections of `docs/design/style-guide.md`, and compose the primitive the guide names (some older screens still style their own, so neighbouring markup is no precedent).
+6. Push the branch (`bun {{factory}}/scripts/wip-branch.ts push <branch>`); the workflow opens the draft PR from what you submit. Write the PR body to a file following the `pr` skill, with `Closes #{{issueNumber}}`, and run `bun factory/scripts/pr-body-check.ts --local <body-file>` until it prints `"ok":true`. Submit `branch`, `title`, `body` (the file's text) and a short `summary`.
 
 Escalate when blocked (missing decision, failing check you cannot fix in three honest attempts, ticket contradicts an ADR): comment on the ticket with what you tried and what is needed, add the `ready-for-human` label, remove `ready-for-agent`, and submit with `branch: null`.
 
