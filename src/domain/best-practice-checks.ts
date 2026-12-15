@@ -11,7 +11,7 @@ import { weeklyAnalytics, weekStart, type AnalyticsExercise, type AnalyticsSessi
  * none where there is not enough to judge it by.
  */
 
-export type BestPracticeCheck = "hard-sets" | "reps" | "rest" | "cardio" | "trend-weight";
+type BestPracticeCheck = "hard-sets" | "reps" | "rest" | "cardio" | "trend-weight";
 
 export interface Insight {
   check: BestPracticeCheck;
@@ -67,6 +67,8 @@ export interface MuscleProjection {
   muscle: string;
   /** Hard Sets a week for the muscle as a primary one. */
   sets: number;
+  /** The sets against the range, with what to change when `insight` says so. */
+  text: string;
   /** Null within the range. */
   insight: Insight | null;
 }
@@ -90,11 +92,16 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 const musclesToCheck = (trained: Iterable<string>): string[] => [...new Set<string>([...MAJOR_MUSCLES, ...trained])];
 
 /** `when` says which week or plan the sets are of, e.g. "a week". */
+function hardSetsFound(muscle: string, sets: number, when: string, { goalProfile, hardSetsPerMusclePerWeek }: ActiveTargets): string {
+  const { min, max } = hardSetsPerMusclePerWeek;
+  return `${muscle}: ${sets} Hard ${sets === 1 ? "Set" : "Sets"} ${when}, ${goalProfile} target ${min}–${max}`;
+}
+
 function hardSetInsight(muscle: string, sets: number, when: string, targets: ActiveTargets): Insight | null {
   const range = targets.hardSetsPerMusclePerWeek;
   const { min, max } = range;
   if (sets >= min && sets <= max) return null;
-  const found = `${muscle}: ${sets} Hard ${sets === 1 ? "Set" : "Sets"} ${when}, ${targets.goalProfile} target ${min}–${max}`;
+  const found = hardSetsFound(muscle, sets, when, targets);
   return sets < min
     ? insightOf("hard-sets", "under", `${found}: add ${Math.ceil(min - sets)}`, range)
     : insightOf("hard-sets", "over", `${found}: cut ${Math.ceil(sets - max)}`, range);
@@ -351,8 +358,9 @@ export function programChecks(
   }
   const hardSets = musclesToCheck(sets.keys()).map((muscle) => {
     const count = sets.get(muscle) ?? 0;
-    const insight = hardSetInsight(muscle, count, "a week", targets);
-    return { muscle, sets: count, insight: insight?.standing === "under" && !complete ? null : insight };
+    const found = hardSetInsight(muscle, count, "a week", targets);
+    const insight = found?.standing === "under" && !complete ? null : found;
+    return { muscle, sets: count, text: insight?.text ?? hardSetsFound(muscle, count, "a week", targets), insight };
   });
 
   const insights = known.flatMap(({ slot, exercise }) => {

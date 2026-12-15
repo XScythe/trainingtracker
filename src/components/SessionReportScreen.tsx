@@ -1,10 +1,13 @@
 import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import type { LoadType } from "../domain/exercise-enrichment";
+import { sessionInsights } from "../domain/best-practice-checks";
 import { sessionReport, type ExerciseComparison, type ExerciseReport, type Verdict } from "../domain/session-report";
 import { measureFor } from "../domain/set-prescription";
 import { formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
+import { Insights, trainingRecord } from "./Insights";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { SessionPersonalRecords } from "./SessionPersonalRecords";
 import { formatDuration, formatDate } from "./sessionFormat";
@@ -49,6 +52,11 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
   const session = api.getSession(sessionId)!;
   // Bodyweight and assisted volume use the body weight of the Session's day; before the first Weigh-in it is unknown.
   const report = sessionReport(session, api.getPreviousSession(sessionId), api.getBodyWeightKg(session.startedAt));
+  const readInsights = useCallback(() => {
+    const targets = api.getActiveTargets();
+    return targets && sessionInsights(trainingRecord(api, targets), api.getSession(sessionId)!, Date.now());
+  }, [api, sessionId]);
+  const [insights] = useState(readInsights);
 
   return (
     <Screen
@@ -85,7 +93,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
         </Card>
       ))}
       <SessionPersonalRecords sessionId={sessionId} exercises={session.exercises} cardioLogs={session.cardioLogs} />
-      {/* Insights get their own section here, below the totals, comparison and Personal Records. */}
+      <Insights title="Insights" insights={insights} empty="No Insights for this Session." />
     </Screen>
   );
 }

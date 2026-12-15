@@ -75,8 +75,18 @@ describe("Hard Sets per muscle of a Program", () => {
   });
 
   it("gives no Insight within the range, at both ends of it", () => {
-    expect(muscle("chest", [slot("bench", { sets: 10 })])).toEqual({ muscle: "chest", sets: 10, insight: null });
-    expect(muscle("chest", [slot("bench", { sets: 20 })])).toEqual({ muscle: "chest", sets: 20, insight: null });
+    expect(muscle("chest", [slot("bench", { sets: 10 })])).toEqual({
+      muscle: "chest",
+      sets: 10,
+      text: "chest: 10 Hard Sets a week, Hypertrophy target 10–20",
+      insight: null,
+    });
+    expect(muscle("chest", [slot("bench", { sets: 20 })])).toEqual({
+      muscle: "chest",
+      sets: 20,
+      text: "chest: 20 Hard Sets a week, Hypertrophy target 10–20",
+      insight: null,
+    });
   });
 
   it("says how many to cut over the range", () => {
