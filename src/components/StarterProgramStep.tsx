@@ -63,7 +63,7 @@ export function StarterProgramStep({ onDone }: { onDone: (programToEdit?: Progra
           </View>
         </View>
         {program.missingMuscles.length > 0 && (
-          <Text className="font-body text-body text-warning">{`No Exercise for ${either(program.missingMuscles)} with this Gym Profile.`}</Text>
+          <Text className="font-body text-body text-warning">{`No Exercise for ${either(program.missingMuscles)} with this Gym Profile. Choose Edit to add your own.`}</Text>
         )}
         {program.workoutTemplates.map((template) => (
           <Card key={template.name}>

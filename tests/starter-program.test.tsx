@@ -97,6 +97,7 @@ describe("the Starter Program that ends onboarding", () => {
   it("names the muscles the Gym Profile has no Exercise for", async () => {
     await onboardTo("bodyweight");
 
-    expect(screen.getByText("No Exercise for biceps or calves with this Gym Profile.")).toBeTruthy();
+    expect(screen.getByText("No Exercise for biceps or calves with this Gym Profile. Choose Edit to add your own.")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
   });
 });
