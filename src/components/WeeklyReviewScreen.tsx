@@ -1,5 +1,4 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
 import { formatWeeklyChange } from "../domain/trend-weight";
@@ -15,16 +14,11 @@ import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { useFocusedRead } from "./useFocusedRead";
+import { weekRange } from "./week-range";
 
-const day = (time: number) => new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-
-/** Monday to Sunday of the week starting `weekStart`, e.g. "2 Mar – 8 Mar". */
-function weekRange(weekStart: number): string {
-  const monday = new Date(weekStart);
-  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
-  return `${day(weekStart)} – ${day(sunday.getTime())}`;
-}
-
+/** A muscle is low while a performed Exercise is missing from the library, which may have trained it: its count is a floor, not a verdict. */
+const UNKNOWN_STANDING = "Incomplete: an Exercise is unknown";
 const STANDING_TEXT = { under: "Below target", within: "Target", over: "Above target" } as const;
 
 /** A label with its number, and under the label how it stands. One element, so a screen reader reads it as one. */
@@ -52,38 +46,44 @@ function Review({ review }: { review: WeeklyReview }) {
   const api = useAppData();
   const unit = api.getWeightUnit() ?? "kg";
   const targets = api.getActiveTargets();
-  const { hardSets, range, cardio, trend, insights, deload } = review;
+  const { trained, hardSets, range, cardio, trend, insights, deload } = review;
   const cardioRange = targets && `${targets.cardioMinutesPerWeek.min}–${targets.cardioMinutesPerWeek.max} min`;
   const [minutes = "", min] = formatDuration(Math.round(cardio.minutes * 60)).split(" ");
   const moderate = formatDuration(Math.round(cardio.moderateMinutes * 60));
+  const rangeText = `${range.min}–${range.max}`;
+  // A week with Weigh-ins alone has its Trend Weight, and what is judged from it, but no Hard Sets or cardio to show.
   return (
     <>
       <DeloadSuggestion suggestion={deload} />
-      <Insights title="Insights" insights={insights} empty="No Insights for this week." />
-      <Card>
-        <SectionHeader title="Hard Sets" />
-        {hardSets.map(({ muscle, sets, standing }) => (
-          <Figure
-            key={muscle}
-            testID="review-hard-sets"
-            label={muscle}
-            subtitle={`${STANDING_TEXT[standing ?? "within"]} ${range.min}–${range.max}`}
-            value={String(sets)}
-          />
-        ))}
-        {targets && <TargetSources {...targets.hardSetsPerMusclePerWeek} />}
-      </Card>
-      <Card>
-        <SectionHeader title="Cardio" />
-        <Figure
-          testID="review-cardio"
-          label="Cardio"
-          subtitle={`Moderate-equivalent ${moderate} · target ${cardioRange}`}
-          value={minutes}
-          unit={min}
-        />
-        {targets && <TargetSources {...targets.cardioMinutesPerWeek} />}
-      </Card>
+      {(trained || insights.length > 0) && <Insights title="Insights" insights={insights} empty="No Insights for this week." />}
+      {trained && (
+        <>
+          <Card>
+            <SectionHeader title="Hard Sets" />
+            {hardSets.map(({ muscle, sets, standing }) => (
+              <Figure
+                key={muscle}
+                testID="review-hard-sets"
+                label={muscle}
+                subtitle={standing === null ? `${UNKNOWN_STANDING} · ${rangeText}` : `${STANDING_TEXT[standing]} ${rangeText}`}
+                value={String(sets)}
+              />
+            ))}
+            {targets && <TargetSources {...targets.hardSetsPerMusclePerWeek} />}
+          </Card>
+          <Card>
+            <SectionHeader title="Cardio" />
+            <Figure
+              testID="review-cardio"
+              label="Total"
+              subtitle={`Moderate-equivalent ${moderate} · target ${cardioRange}`}
+              value={minutes}
+              unit={min}
+            />
+            {targets && <TargetSources {...targets.cardioMinutesPerWeek} />}
+          </Card>
+        </>
+      )}
       {trend && (
         <Card>
           <SectionHeader title="Body weight" />
@@ -110,15 +110,8 @@ function Review({ review }: { review: WeeklyReview }) {
  */
 export function WeeklyReviewScreen() {
   const api = useAppData();
-  const [review, setReview] = useState(() => api.getWeeklyReview());
-  useFocusEffect(
-    useCallback(() => {
-      const opened = api.getWeeklyReview();
-      setReview(opened);
-      // Without the settings that give its ranges there is no review to have seen.
-      if (opened) api.markWeeklyReviewSeen();
-    }, [api]),
-  );
+  // Reading it is opening it: a review that is ready is noted as seen, which is the one that is shown.
+  const review = useFocusedRead(useCallback(() => api.openWeeklyReview(), [api]));
   if (review === null)
     return (
       <Screen>
@@ -129,7 +122,7 @@ export function WeeklyReviewScreen() {
   return (
     <Screen>
       <SectionHeader title={range} />
-      {review.trained ? <Review review={review} /> : <EmptyState title={`Nothing logged ${range}`} />}
+      {review.ready ? <Review review={review} /> : <EmptyState title={`Nothing logged ${range}`} />}
     </Screen>
   );
 }

@@ -6,8 +6,10 @@ import type { LoadType } from "../domain/exercise-enrichment";
 import { presetSettings } from "../domain/gym-profile";
 import { measured } from "../domain/set-prescription";
 import { kg } from "../domain/units";
+import { lyftaDuration, lyftaSession, lyftaWorkbook, serialIn2024 } from "../domain/fixtures/synthetic-lyfta";
 import { createAppDataApi, type BundledExercise } from "./api";
-import { openTestDatabase } from "./testing";
+import { parseBackup, serializeBackup } from "../domain/backup";
+import { createTestAppDataApi, openTestDatabase } from "./testing";
 
 const exercise = (name: string, loadType: LoadType = "external", primaryMuscles = ["chest"]): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
@@ -25,8 +27,10 @@ const exercise = (name: string, loadType: LoadType = "external", primaryMuscles 
   cues: [],
 });
 
+const LIBRARY = [exercise("Bench Press"), exercise("Curl", "external", ["biceps"])];
+
 const setup = (file?: string) => {
-  const api = createAppDataApi(openTestDatabase(file ? { file } : {}), [exercise("Bench Press"), exercise("Curl", "external", ["biceps"])]);
+  const api = createAppDataApi(openTestDatabase(file ? { file } : {}), LIBRARY);
   api.createGymProfile(presetSettings("commercial"));
   api.setGoalProfile("Hypertrophy");
   api.setTrainingExperience("intermediate");
@@ -135,7 +139,7 @@ describe("a new Weekly Review", () => {
   it("is no longer new once seen, until the next week's review", () => {
     const api = setup();
     perform(api, at(3, 3));
-    api.markWeeklyReviewSeen();
+    api.openWeeklyReview();
     expect(api.hasNewWeeklyReview()).toBe(false);
     // The following Monday 00:00 the week of 9 March is the last one.
     perform(api, at(3, 10));
@@ -143,7 +147,7 @@ describe("a new Weekly Review", () => {
     expect(api.hasNewWeeklyReview()).toBe(false);
     vi.setSystemTime(new Date(2026, 2, 16, 0, 0).getTime());
     expect(api.hasNewWeeklyReview()).toBe(true);
-    api.markWeeklyReviewSeen();
+    api.openWeeklyReview();
     expect(api.hasNewWeeklyReview()).toBe(false);
   });
 
@@ -152,7 +156,7 @@ describe("a new Weekly Review", () => {
     const file = join(directory, "app.db");
     const api = setup(file);
     perform(api, at(3, 3));
-    api.markWeeklyReviewSeen();
+    api.openWeeklyReview();
     expect(setup(file).hasNewWeeklyReview()).toBe(false);
     rmSync(directory, { recursive: true });
   });
@@ -161,12 +165,174 @@ describe("a new Weekly Review", () => {
     const api = setup();
     perform(api, at(3, 3));
     api.setPendingOnboardingStep("starter-program");
-    api.markWeeklyReviewSeen();
+    api.openWeeklyReview();
     expect(api.getPendingOnboardingStep()).toBe("starter-program");
     api.setPendingOnboardingStep(null);
     expect(api.hasNewWeeklyReview()).toBe(false);
     api.setPendingOnboardingStep("weigh-in");
     expect(api.hasNewWeeklyReview()).toBe(false);
     expect(api.getPendingOnboardingStep()).toBe("weigh-in");
+  });
+});
+
+describe("a Weekly Review that is not ready is not seen", () => {
+  const photos = { read: async () => null, write: async (fileName: string) => fileName, remove: () => undefined };
+
+  it("is still new when a Session started last week is finished after the empty review was opened", () => {
+    const api = setup();
+    expect(api.hasNewWeeklyReview()).toBe(false);
+    expect(api.openWeeklyReview()?.ready).toBe(false);
+
+    vi.setSystemTime(at(3, 3));
+    const session = api.startSession({ workoutTemplateId: null });
+    api.recordSetLog(api.addSessionExercise(session.id, "Bench_Press").id, {
+      setType: "working",
+      ...measured("reps", { amount: 8 }),
+      loadKg: kg(60),
+      rir: null,
+    });
+    vi.setSystemTime(WEDNESDAY);
+    expect(api.hasNewWeeklyReview()).toBe(false);
+    api.finishSession(session.id);
+    expect(api.hasNewWeeklyReview()).toBe(true);
+    expect(api.openWeeklyReview()?.ready).toBe(true);
+    expect(api.hasNewWeeklyReview()).toBe(false);
+  });
+
+  it("is still new when last week's Sessions are imported after the empty review was opened", () => {
+    const api = createTestAppDataApi();
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("intermediate");
+    vi.setSystemTime(new Date(2024, 4, 8, 12).getTime());
+    expect(api.openWeeklyReview()?.ready).toBe(false);
+    const rows = lyftaSession("Push", serialIn2024(5, 1, 9), lyftaDuration(0, 30, 0), [
+      { Exercise: "Barbell Bench Press - Medium Grip", Weight: 50, Reps: 8 },
+    ]);
+    expect(api.importLyftaExport(lyftaWorkbook(rows))).toMatchObject({ imported: 1 });
+    expect(api.hasNewWeeklyReview()).toBe(true);
+  });
+
+  it("is still new when a Backup of last week's Sessions is restored after the empty review was opened", async () => {
+    const from = setup();
+    perform(from, at(3, 3));
+    const backup = parseBackup(serializeBackup(await from.createBackup(photos)));
+    const api = setup();
+    expect(api.openWeeklyReview()?.ready).toBe(false);
+    await api.restoreBackup(backup, photos);
+    expect(api.hasNewWeeklyReview()).toBe(true);
+  });
+
+  it("is seen once opened with a Weigh-in alone, and comes back with the week after", () => {
+    const api = setup();
+    api.addWeighIn({ weightKg: kg(80), recordedAt: at(3, 3, 8) });
+    expect(api.hasNewWeeklyReview()).toBe(true);
+    expect(api.openWeeklyReview()).toMatchObject({ ready: true, trained: false, trend: { trendKg: 80 } });
+    expect(api.hasNewWeeklyReview()).toBe(false);
+    vi.setSystemTime(new Date(2026, 2, 16, 0, 0).getTime());
+    expect(api.hasNewWeeklyReview()).toBe(false);
+  });
+
+  it("is of the week the clock is in when it is read, so it is new the Monday after it was seen", () => {
+    const api = setup();
+    perform(api, at(3, 3));
+    api.openWeeklyReview();
+    perform(api, at(3, 10));
+    vi.setSystemTime(new Date(2026, 2, 15, 23, 59).getTime());
+    expect(api.hasNewWeeklyReview()).toBe(false);
+    vi.setSystemTime(new Date(2026, 2, 16, 0, 0).getTime());
+    expect(api.hasNewWeeklyReview()).toBe(true);
+    expect(api.openWeeklyReview()?.weekStart).toBe(new Date(2026, 2, 9).getTime());
+    expect(api.hasNewWeeklyReview()).toBe(false);
+  });
+
+  it("needs no Goal Profile to be new, and is not seen by opening it without one", () => {
+    const api = createAppDataApi(openTestDatabase(), LIBRARY);
+    perform(api, at(3, 3));
+    expect(api.openWeeklyReview()).toBeNull();
+    expect(api.hasNewWeeklyReview()).toBe(true);
+  });
+});
+
+describe("a Weekly Review with a Weigh-in and no Session", () => {
+  const weigh = (api: Api, weights: [number, number, number][]) => {
+    for (const [weightKg, month, day] of weights) api.addWeighIn({ weightKg: kg(weightKg), recordedAt: at(month, day, 8) });
+  };
+  // [title, Weigh-ins, ready, trend, Insights]
+  const cases: [string, [number, number, number][], boolean, boolean, string[]][] = [
+    ["one recent Weigh-in", [[80, 3, 3]], true, true, []],
+    [
+      "a pair with a rate in the range",
+      [
+        [80, 2, 23],
+        [80.3, 3, 2],
+      ],
+      true,
+      true,
+      [],
+    ],
+    [
+      "a pair with a rate out of the range",
+      [
+        [80, 2, 23],
+        [83, 3, 2],
+      ],
+      true,
+      true,
+      ["trend-weight"],
+    ],
+    ["only an older Weigh-in", [[80, 2, 20]], false, false, []],
+    ["none", [], false, false, []],
+  ];
+
+  it.each(cases)("%s", (_, weights, ready, trend, insights) => {
+    const api = setup();
+    weigh(api, weights);
+    const review = api.getWeeklyReview();
+    expect(review).toMatchObject({ ready, trained: false });
+    expect(review?.trend !== null).toBe(trend);
+    expect(review?.insights.map((i) => i.check)).toEqual(insights);
+    expect(api.hasNewWeeklyReview()).toBe(ready);
+  });
+});
+
+describe("reading a Weekly Review", () => {
+  const withHistory = (older: number) => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, LIBRARY);
+    api.createGymProfile(presetSettings("commercial"));
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("intermediate");
+    for (let i = 0; i < older; i++) perform(api, at(1, 1) + i * 3_600_000 * 24, [[60, 8, null]]);
+    perform(api, at(3, 3));
+    return { api, db };
+  };
+  /** How many Sessions' Exercises `read` loaded from the database. */
+  const reading = (db: ReturnType<typeof openTestDatabase>, read: () => unknown) => {
+    const client = db.$client as unknown as { prepare: (text: string) => unknown };
+    const prepare = client.prepare.bind(client);
+    let loads = 0;
+    client.prepare = (text) => {
+      if (/from "session_exercises"/i.test(text)) loads += 1;
+      return prepare(text);
+    };
+    try {
+      read();
+    } finally {
+      client.prepare = prepare;
+    }
+    return loads;
+  };
+
+  it("loads only last week's Sessions for the badge, whatever the history", () => {
+    const small = withHistory(2);
+    const long = withHistory(40);
+    expect(reading(small.db, () => small.api.hasNewWeeklyReview())).toBe(1);
+    expect(reading(long.db, () => long.api.hasNewWeeklyReview())).toBe(1);
+  });
+
+  it("loads each Session once for the review", () => {
+    const { api, db } = withHistory(40);
+    expect(reading(db, () => api.getWeeklyReview())).toBe(41);
+    expect(reading(db, () => api.openWeeklyReview())).toBe(41);
   });
 });

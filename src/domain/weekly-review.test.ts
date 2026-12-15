@@ -307,13 +307,22 @@ describe("a Deload for stalled Exercises", () => {
 });
 
 describe("a Deload for fatigue", () => {
-  /** Progressing every Session, so that nothing stalls: 1 rep more each time. */
-  const rising = (rirs: (number | null)[]) => benchThree([[set(60, 8, rirs[0])], [set(60, 9, rirs[1])], [set(60, 10, rirs[2])]]);
+  /** The same 60 kg × 8 each Session at `rirs`, and a back-off set at 40 kg gaining a rep each time, so that nothing stalls. */
+  const rising = (rirs: (number | null)[]) =>
+    benchThree([
+      [set(60, 8, rirs[0]), set(40, 15)],
+      [set(60, 8, rirs[1]), set(40, 16)],
+      [set(60, 8, rirs[2]), set(40, 17)],
+    ]);
 
   it("is suggested when RIR drifts down at the same load over the last 3 Sessions", () => {
     const { deload } = review(rising([3, 2, 1]));
     expect(deload?.reasons).toEqual([
-      { check: "fatigue", exerciseId: "bench", text: "Bench Press: RIR down from 3 to 1 at the same load over its last 3 Sessions" },
+      {
+        check: "fatigue",
+        exerciseId: "bench",
+        text: "Bench Press: RIR down from 3 to 1 at the same load and reps over its last 3 Sessions",
+      },
     ]);
   });
 
@@ -338,10 +347,10 @@ describe("a Deload for fatigue", () => {
   });
 
   it("averages the RIR of a Session's sets at that load", () => {
-    const two = (a: number, b: number, reps: number) => [set(60, reps, a), set(60, reps, b)];
+    const two = (a: number, b: number, back: number) => [set(60, 8, a), set(60, 8, b), set(40, back)];
     // 4, 3, 2 on average, over sets that differ by Session.
-    expect(review(benchThree([two(5, 3, 8), two(4, 2, 9), two(3, 1, 10)])).deload?.reasons[0]?.text).toBe(
-      "Bench Press: RIR down from 4 to 2 at the same load over its last 3 Sessions",
+    expect(review(benchThree([two(5, 3, 15), two(4, 2, 16), two(3, 1, 17)])).deload?.reasons[0]?.text).toBe(
+      "Bench Press: RIR down from 4 to 2 at the same load and reps over its last 3 Sessions",
     );
   });
 
@@ -361,9 +370,9 @@ describe("a Deload for fatigue", () => {
 
   it("finds the load shared by 3 Sessions among others, and ignores warm-ups", () => {
     const sessions = [
-      session(at(2, 16), "bench", [set(40, 10, 5, "warm-up"), set(60, 8, 3), set(50, 10, 4)]),
-      session(at(2, 23), "bench", [set(40, 10, 1, "warm-up"), set(60, 9, 2)]),
-      session(at(3, 2), "bench", [set(40, 10, 0, "warm-up"), set(60, 10, 1)]),
+      session(at(2, 16), "bench", [set(40, 10, 5, "warm-up"), set(60, 8, 3), set(50, 10, 4), set(45, 12)]),
+      session(at(2, 23), "bench", [set(40, 10, 1, "warm-up"), set(60, 8, 2), set(45, 13)]),
+      session(at(3, 2), "bench", [set(40, 10, 0, "warm-up"), set(60, 8, 1), set(45, 14)]),
     ];
     expect(review(sessions).deload?.reasons.map((r) => r.check)).toEqual(["fatigue"]);
   });
@@ -377,5 +386,337 @@ describe("a Deload for fatigue", () => {
   it("is not suggested from fewer than 3 Sessions", () => {
     const two = [session(at(2, 23), "bench", [set(60, 8, 3)]), session(at(3, 2), "bench", [set(60, 9, 1)])];
     expect(review(two).deload).toBeNull();
+  });
+});
+
+/** The three Sessions the Deload tables below judge, the last in the review week. */
+const DAYS = [at(2, 16), at(2, 23), at(3, 2)] as const;
+/** A body weight for each of the three, weighed in that morning. */
+const bodyWeights = (kgs: readonly number[]) => DAYS.map((day, i) => ({ weightKg: kgs[i] ?? 0, recordedAt: day - 10 * 3_600_000 }));
+const sided = (side: "left" | "right", load: number, amount: number, rir: number | null) => ({ ...set(load, amount, rir), side });
+const held = (load: number | null, seconds: number, rir: number | null = null) => set(load, seconds, rir, "working", "seconds");
+
+const reasonsOf = (exerciseId: string, sets: ReviewSetLog[][], weights: readonly number[] = []) =>
+  review(
+    DAYS.map((day, i) => session(day, exerciseId, sets[i] ?? [])),
+    weights.length === 0 ? [] : bodyWeights(weights),
+  ).deload?.reasons.filter((r) => r.exerciseId === exerciseId);
+
+describe("a Deload for fatigue needs the same work at the same load", () => {
+  // [title, exercise, each Session's sets, the body weight of each, whether RIR is down over the same work]
+  const cases: [string, string, ReviewSetLog[][], number[], boolean][] = [
+    ["external: the same reps at a falling RIR", "bench", [[set(60, 8, 3)], [set(60, 8, 2)], [set(60, 8, 1)]], [], true],
+    [
+      "external: more reps as RIR falls is 11 implied reps in every Session",
+      "bench",
+      [[set(60, 8, 3)], [set(60, 9, 2)], [set(60, 10, 1)]],
+      [],
+      false,
+    ],
+    ["external: fewer reps as RIR falls is not the same work", "bench", [[set(60, 10, 3)], [set(60, 9, 2)], [set(60, 8, 1)]], [], false],
+    ["external: the last Session changed its reps", "bench", [[set(60, 8, 3)], [set(60, 8, 2)], [set(60, 9, 1)]], [], false],
+    [
+      "external: RIR observed on one side first, then the other",
+      "bench",
+      [[sided("left", 60, 8, 3)], [sided("right", 60, 8, 2)], [sided("right", 60, 8, 1)]],
+      [],
+      false,
+    ],
+    [
+      "external: one side's RIR falls while the other's rises",
+      "bench",
+      [
+        [sided("left", 60, 8, 3), sided("right", 60, 8, 1)],
+        [sided("left", 60, 8, 2), sided("right", 60, 8, 2)],
+        [sided("left", 60, 8, 1), sided("right", 60, 8, 3)],
+      ],
+      [],
+      true,
+    ],
+    ["external: no RIR in the middle Session", "bench", [[set(60, 8, 3)], [set(60, 8, null)], [set(60, 8, 1)]], [], false],
+    [
+      "bodyweight: unweighted at the same body weight",
+      "pullUp",
+      [[set(null, 8, 3)], [set(null, 8, 2)], [set(null, 8, 1)]],
+      [80, 80, 80],
+      true,
+    ],
+    [
+      "bodyweight: unweighted as the body weight rises, which is a heavier load",
+      "pullUp",
+      [[set(null, 8, 3)], [set(null, 8, 2)], [set(null, 8, 1)]],
+      [80, 81, 82],
+      false,
+    ],
+    [
+      "bodyweight: a lighter body weight with added load is the same load moved",
+      "pullUp",
+      [[set(null, 8, 3)], [set(1, 8, 2)], [set(2, 8, 1)]],
+      [80, 79, 78],
+      true,
+    ],
+    [
+      "bodyweight: added load growing at a steady body weight is a heavier load",
+      "pullUp",
+      [[set(null, 8, 3)], [set(2.5, 8, 2)], [set(5, 8, 1)]],
+      [80, 80, 80],
+      false,
+    ],
+    [
+      "bodyweight: no Weigh-in, so the load is the one entered",
+      "pullUp",
+      [[set(null, 8, 3)], [set(null, 8, 2)], [set(null, 8, 1)]],
+      [],
+      true,
+    ],
+    [
+      "assisted: the same assistance at the same body weight",
+      "assisted",
+      [[set(30, 8, 3)], [set(30, 8, 2)], [set(30, 8, 1)]],
+      [80, 80, 80],
+      true,
+    ],
+    [
+      "assisted: 50, 51 and 52 kg moved under the same assistance",
+      "assisted",
+      [[set(30, 8, 3)], [set(30, 8, 2)], [set(30, 8, 1)]],
+      [80, 81, 82],
+      false,
+    ],
+    [
+      "assisted: less assistance as the body weight falls, 50 kg moved each time",
+      "assisted",
+      [[set(30, 8, 3)], [set(29, 8, 2)], [set(28, 8, 1)]],
+      [80, 79, 78],
+      true,
+    ],
+    [
+      "assisted: less assistance at a steady body weight is a heavier load",
+      "assisted",
+      [[set(30, 8, 3)], [set(25, 8, 2)], [set(20, 8, 1)]],
+      [80, 80, 80],
+      false,
+    ],
+    ["time: the same hold at a falling RIR", "plank", [[held(null, 30, 3)], [held(null, 30, 2)], [held(null, 30, 1)]], [], true],
+    ["time: longer holds as RIR falls", "plank", [[held(null, 30, 3)], [held(null, 35, 2)], [held(null, 40, 1)]], [], false],
+    ["time: the same weighted hold at a falling RIR", "plank", [[held(10, 30, 3)], [held(10, 30, 2)], [held(10, 30, 1)]], [], true],
+    ["time: a heavier weighted hold each time", "plank", [[held(10, 30, 3)], [held(12, 30, 2)], [held(14, 30, 1)]], [], false],
+  ];
+
+  it.each(cases)("%s", (_, exerciseId, sets, weights, tired) => {
+    const fatigue = reasonsOf(exerciseId, sets, weights)?.filter((r) => r.check === "fatigue") ?? [];
+    expect(fatigue.length > 0).toBe(tired);
+  });
+
+  it("reads the work and the RIR at the shared one among others", () => {
+    const sets = (rir: number, back: number) => [set(60, 8, rir), set(60, 10, 3), set(40, back, null)];
+    const fatigue = reasonsOf("bench", [sets(3, 15), sets(2, 16), sets(1, 17)])?.filter((r) => r.check === "fatigue");
+    expect(fatigue?.map((r) => r.text)).toEqual(["Bench Press: RIR down from 3 to 1 at the same load and reps over its last 3 Sessions"]);
+  });
+});
+
+describe("a Deload for a stall counts progress at any load the Sessions share", () => {
+  const stalled = (exerciseId: string, sets: ReviewSetLog[][], weights: readonly number[] = []) =>
+    reasonsOf(exerciseId, sets, weights)?.some((r) => r.check === "stall") ?? false;
+  const flat = (...sets: ReviewSetLog[]) => [sets, sets, sets];
+  // [title, exercise, each Session's sets, the body weight of each, whether it stalled]
+  const cases: [string, string, ReviewSetLog[][], number[], boolean][] = [
+    ["external: a flat top set and a flat back-off set", "bench", flat(set(80, 8), set(60, 15)), [], true],
+    [
+      "external: a flat top set with an Estimated 1RM, a back-off set up a rep",
+      "bench",
+      [
+        [set(80, 8), set(60, 15)],
+        [set(80, 8), set(60, 15)],
+        [set(80, 8), set(60, 16)],
+      ],
+      [],
+      false,
+    ],
+    [
+      "external: a flat top set beyond 12 reps, a back-off set up a rep",
+      "bench",
+      [
+        [set(80, 15), set(60, 20)],
+        [set(80, 15), set(60, 20)],
+        [set(80, 15), set(60, 21)],
+      ],
+      [],
+      false,
+    ],
+    [
+      "external: a top set down a rep, a back-off set up a rep",
+      "bench",
+      [
+        [set(80, 8), set(60, 15)],
+        [set(80, 8), set(60, 15)],
+        [set(80, 7), set(60, 16)],
+      ],
+      [],
+      false,
+    ],
+    [
+      "external: more reps at a load only the later Session did",
+      "bench",
+      [
+        [set(80, 8), set(60, 15)],
+        [set(80, 8), set(60, 15)],
+        [set(80, 8), set(50, 20)],
+      ],
+      [],
+      true,
+    ],
+    ["external: improved in the middle and back to where it was", "bench", [[set(60, 15)], [set(60, 16)], [set(60, 15)]], [], false],
+    [
+      "bodyweight: a flat top set with added load, the unweighted back-off set up a rep",
+      "pullUp",
+      [
+        [set(10, 8), set(null, 15)],
+        [set(10, 8), set(null, 15)],
+        [set(10, 8), set(null, 16)],
+      ],
+      [],
+      false,
+    ],
+    [
+      "bodyweight: the same at a steady body weight",
+      "pullUp",
+      [
+        [set(10, 8), set(null, 15)],
+        [set(10, 8), set(null, 15)],
+        [set(10, 8), set(null, 16)],
+      ],
+      [80, 80, 80],
+      false,
+    ],
+    ["bodyweight: flat at a steady body weight", "pullUp", flat(set(10, 8), set(null, 15)), [80, 80, 80], true],
+    [
+      "assisted: a flat least assisted set, the more assisted set up a rep",
+      "assisted",
+      [
+        [set(20, 8), set(30, 15)],
+        [set(20, 8), set(30, 15)],
+        [set(20, 8), set(30, 16)],
+      ],
+      [],
+      false,
+    ],
+    [
+      "assisted: the same at a steady body weight",
+      "assisted",
+      [
+        [set(20, 8), set(30, 15)],
+        [set(20, 8), set(30, 15)],
+        [set(20, 8), set(30, 16)],
+      ],
+      [80, 80, 80],
+      false,
+    ],
+    ["assisted: flat", "assisted", flat(set(20, 8), set(30, 15)), [], true],
+    [
+      "time: a flat weighted hold, the lighter one longer",
+      "plank",
+      [
+        [held(20, 30), held(10, 60)],
+        [held(20, 30), held(10, 60)],
+        [held(20, 30), held(10, 65)],
+      ],
+      [],
+      false,
+    ],
+    ["time: flat", "plank", flat(held(20, 30), held(10, 60)), [], true],
+    ["time: the same unweighted hold, seconds up", "plank", [[held(null, 30)], [held(null, 30)], [held(null, 35)]], [], false],
+  ];
+
+  it.each(cases)("%s", (_, exerciseId, sets, weights, expected) => {
+    expect(stalled(exerciseId, sets, weights)).toBe(expected);
+  });
+});
+
+describe("a Deload needs a qualifying performance of the Exercise in the week", () => {
+  const earlier = (exerciseId: string, make: () => ReviewSetLog) =>
+    [at(2, 9), at(2, 16), at(2, 23)].map((day) => session(day, exerciseId, [make()]));
+  // How the Exercise appears in the week reviewed without a Hard Set of what it is now.
+  const variants: [string, (exerciseId: string, other: LoadType, mismatch: ReviewSetLog) => ReviewSession][] = [
+    ["a skipped slot", (id) => session(at(3, 3), id, [])],
+    ["a warm-up only", (id) => session(at(3, 3), id, [set(20, 10, null, "warm-up")])],
+    ["a Load Type it had before", (id, other) => session(at(3, 3), id, [set(60, 8)], { loadType: other })],
+    ["a set that counts something else", (id, _, mismatch) => session(at(3, 3), id, [mismatch])],
+  ];
+  const exercises: [string, () => ReviewSetLog, LoadType, ReviewSetLog][] = [
+    ["bench", () => set(60, 8), "bodyweight", held(null, 30)],
+    ["pullUp", () => set(null, 8), "external", held(null, 30)],
+    ["assisted", () => set(30, 8), "external", held(null, 30)],
+    ["plank", () => held(null, 30), "external", set(null, 8)],
+  ];
+
+  for (const [exerciseId, make, other, mismatch] of exercises) {
+    it.each(variants)(`${exerciseId} with %s in the week, and three flat Sessions before it, is not judged`, (_, variant) => {
+      expect(review([...earlier(exerciseId, make), variant(exerciseId, other, mismatch)]).deload).toBeNull();
+    });
+
+    it(`${exerciseId} with a Hard Set in the week is judged`, () => {
+      const sessions = [...earlier(exerciseId, make), session(at(3, 3), exerciseId, [make()])];
+      expect(review(sessions).deload?.reasons.map((r) => r.exerciseId)).toEqual([exerciseId]);
+    });
+  }
+
+  it("judges the last 3 Sessions it was trained in, not the empty slot after them", () => {
+    const sessions = [...earlier("bench", () => set(60, 8)), session(at(3, 3), "bench", []), session(at(3, 4), "curl", [set(20, 10)])];
+    expect(review(sessions).deload).toBeNull();
+  });
+
+  it("judges an Exercise trained in the week by its other Session of that week", () => {
+    const sessions = [...earlier("bench", () => set(60, 8)), session(at(3, 3), "bench", []), session(at(3, 5), "bench", [set(60, 8)])];
+    expect(review(sessions).deload?.reasons.map((r) => r.exerciseId)).toEqual(["bench"]);
+  });
+});
+
+describe("a Weekly Review is ready when its week was trained or has a Trend Weight", () => {
+  const weighIn = (weightKg: number, month: number, day: number) => ({ weightKg, recordedAt: at(month, day, 8) });
+  const trained = [session(at(3, 3), "bench", [set(60, 8)])];
+  // [title, Sessions, Weigh-ins, ready]
+  const cases: [string, ReviewSession[], { weightKg: number; recordedAt: number }[], boolean][] = [
+    ["nothing at all", [], [], false],
+    ["a Session without logs", [session(at(3, 3), "bench", [])], [], false],
+    ["only a Session after the week", [session(at(3, 10), "bench", [set(60, 8)])], [], false],
+    ["a Session in the week", trained, [], true],
+    ["a cardio log only", [session(at(3, 3), "bench", [], { cardio: [{ durationSeconds: 600, intensity: "easy" }] })], [], true],
+    ["one Weigh-in in the week: a Trend Weight, no rate", [], [weighIn(80, 3, 3)], true],
+    ["one Weigh-in on the Sunday", [], [weighIn(80, 3, 8)], true],
+    ["one Weigh-in a week before the end: still near it", [], [weighIn(80, 3, 1)], true],
+    ["a pair with a rate in the range", [], [weighIn(80, 2, 23), weighIn(80.3, 3, 2)], true],
+    ["a pair with a rate out of the range", [], [weighIn(80, 2, 23), weighIn(83, 3, 2)], true],
+    ["only an older Weigh-in", [], [weighIn(80, 2, 20)], false],
+    ["only a Weigh-in after the week", [], [weighIn(80, 3, 10)], false],
+    ["a Session and a Weigh-in", trained, [weighIn(80, 3, 3)], true],
+  ];
+
+  it.each(cases)("%s", (_, sessions, weighIns, ready) => {
+    expect(review(sessions, weighIns).ready).toBe(ready);
+  });
+
+  it.each(cases)("is ready whenever it has anything to show (%s)", (_, sessions, weighIns) => {
+    const { ready, trend, insights, deload, hardSets, trained: wasTrained } = review(sessions, weighIns);
+    const hasContent = trend !== null || insights.length > 0 || deload !== null || hardSets.length > 0 || wasTrained;
+    expect(ready || !hasContent).toBe(true);
+  });
+
+  it("has the Trend Weight Insight of a rate out of the range, with no Session", () => {
+    const { insights, ready } = review([], [weighIn(80, 2, 23), weighIn(83, 3, 2)]);
+    expect(ready).toBe(true);
+    expect(insights.map((i) => i.check)).toEqual(["trend-weight"]);
+  });
+});
+
+describe("a Hard Set count is of the muscles trained, and of an unknown Exercise's they say nothing", () => {
+  it("leaves the standing of every low muscle open while a performed Exercise is unknown, and decides the others", () => {
+    const sets = Array.from({ length: 10 }, () => set(60, 8));
+    const { hardSets } = review([session(at(3, 3), "bench", sets), session(at(3, 4), "mystery", [set(30, 10)])]);
+    expect(hardSets.find((m) => m.muscle === "chest")).toMatchObject({ sets: 10, standing: "within" });
+    const open = hardSets.filter((m) => m.standing === null).map((m) => m.muscle);
+    expect(open).toContain("hamstrings");
+    expect(open).not.toContain("chest");
+    expect(hardSets.filter((m) => m.sets === 0).every((m) => m.standing === null)).toBe(true);
   });
 });

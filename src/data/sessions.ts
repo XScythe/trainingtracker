@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, sql, type SQL } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { cardioLogProblems, type CardioLogInput } from "../domain/cardio-log";
@@ -173,8 +173,11 @@ export interface SessionApi {
   finishSession(id: string): void;
   /** Deletes an unfinished Session with its Set Logs and Cardio Logs. */
   discardSession(id: string): void;
-  /** Finished Sessions, newest first. */
-  listSessions(): Session[];
+  /**
+   * Finished Sessions, newest first; with `range` only those that started from `from` (inclusive) up to `before` (exclusive),
+   * so that a read of one week hydrates that week's Sessions and no others.
+   */
+  listSessions(range?: { from?: number; before?: number }): Session[];
   /** The latest finished Session of the same Workout Template that started before this one; null for the first, and for a freestyle or unknown Session. */
   getPreviousSession(id: string): Session | null;
   /** Replaces a Set Log's values, in a finished Session too; its measure, place and time stay, and its side may change. */
@@ -393,11 +396,19 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     return row;
   };
   /** Finished Sessions newest first; Sessions that started in the same millisecond keep the order they were saved in, latest first. */
-  const finishedRows = () =>
+  const finishedRows = ({ from, before }: { from?: number; before?: number } = {}) =>
     db
       .select()
       .from(schema.sessions)
-      .where(isNotNull(schema.sessions.endedAt))
+      .where(
+        and(
+          isNotNull(schema.sessions.endedAt),
+          ...[
+            from === undefined ? null : gte(schema.sessions.startedAt, from),
+            before === undefined ? null : lt(schema.sessions.startedAt, before),
+          ].filter((condition): condition is SQL => condition !== null),
+        ),
+      )
       .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
       .all();
   const findSetLog = (id: string) => {
@@ -694,9 +705,9 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       findUnfinished(id);
       removeSession(id);
     },
-    listSessions() {
+    listSessions(range) {
       const exercises = deps.exercises();
-      return finishedRows().map((row) => toSession(row, exercises));
+      return finishedRows(range).map((row) => toSession(row, exercises));
     },
     getPreviousSession(id) {
       const row = sessionRow(id);

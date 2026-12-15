@@ -1,7 +1,8 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Text } from "react-native";
 import { useAppData } from "../src/components/AppDataProvider";
+import { useOnForeground } from "../src/components/useFocusedRead";
 import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
 import { EmptyState } from "../src/components/ui/EmptyState";
@@ -22,6 +23,7 @@ export default function HomeScreen() {
   const [unfinished, setUnfinished] = useState(() => api.getUnfinishedSession());
   const [weighIns, setWeighIns] = useState(() => api.listWeighIns());
   const [reviewIsNew, setReviewIsNew] = useState(() => api.hasNewWeeklyReview());
+  const badgeIsFresh = useRef(true);
   const unit = api.getWeightUnit() ?? "kg";
   const trend = trendWeight(weighIns).at(-1);
   // Discarding deletes the Session and its Set Logs for good, so it asks first.
@@ -30,10 +32,14 @@ export default function HomeScreen() {
     setNext(api.getNextUp());
     setUnfinished(api.getUnfinishedSession());
     setWeighIns(api.listWeighIns());
-    setReviewIsNew(api.hasNewWeeklyReview());
+    // The first focus follows the first render, which read it.
+    if (!badgeIsFresh.current) setReviewIsNew(api.hasNewWeeklyReview());
+    badgeIsFresh.current = false;
     setConfirmingDiscard(false);
   }, [api]);
   useFocusEffect(refresh);
+  // Left in focus over Monday, the badge is of the week before until the app is read again.
+  useOnForeground(useCallback(() => setReviewIsNew(api.hasNewWeeklyReview()), [api]));
   const nextTemplate = next?.workoutTemplate ?? null;
   const setLogCount = unfinished?.exercises.reduce((n, e) => n + e.setLogs.length, 0) ?? 0;
 

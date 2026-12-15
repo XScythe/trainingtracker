@@ -7,6 +7,7 @@ import {
   type TrainingRecord,
 } from "./best-practice-checks";
 import { DELOAD_RULES, deloadSources, type DeloadSources } from "./deload-rules";
+import { effectiveLoadKg } from "./effective-load";
 import { setEstimatedOneRepMaxKg } from "./estimated-one-rep-max";
 import type { LoadType } from "./exercise-enrichment";
 import { trendWeightRate } from "./goal-profile-targets";
@@ -14,7 +15,7 @@ import { isHardSet } from "./progression";
 import type { ReportSetLog } from "./session-report";
 import type { SetLogInput } from "./set-log";
 import { measureFor } from "./set-prescription";
-import { bodyWeightKgOn, dateText, trendWeight, weeklyTrendChangeKg } from "./trend-weight";
+import { bodyWeightKgOn, dateText, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
 import type { Kg } from "./units";
 import { weeklyAnalytics, weekStart } from "./weekly-analytics";
 
@@ -46,8 +47,13 @@ export interface DeloadSuggestion extends DeloadSources {
 export interface WeeklyReview {
   /** Monday 00:00 local time of the week reviewed, epoch milliseconds. */
   weekStart: number;
-  /** Whether anything was logged that week: a Weekly Review of a week without is empty. */
+  /** Whether anything was logged that week. */
   trained: boolean;
+  /**
+   * Whether the review has something to show: the week was trained, or a Weigh-in near its end gives a Trend Weight. The
+   * badge on Home and the screen both go by this, and a Deload, an Insight and the Hard Sets all imply it.
+   */
+  ready: boolean;
   /** Prime-mover Hard Sets per muscle, with the range they stand against. */
   hardSets: MuscleWeek[];
   range: { min: number; max: number };
@@ -69,37 +75,68 @@ export interface WeeklyReview {
 /** The Monday 00:00 of the last completed week: the one before the week `now` is in. */
 export const reviewWeekStart = (now: number): number => weekStart(now, 1);
 
+/**
+ * A load as Sessions compare it: what the set moved in kg, where the body weight is known (a bodyweight set moves the body weight
+ * plus its added load, an assisted one the body weight less its assistance), else what was entered. `rank` grows with progress, so
+ * less assistance ranks higher. Loads of different kinds are never the same, nor ranked against each other.
+ */
+interface Load {
+  kind: "moved" | "entered";
+  rank: number;
+  key: string;
+}
+
+const rounded = (value: number) => Math.round(value * 1000) / 1000;
+
+function loadOf(log: HardSet, loadType: LoadType, bodyWeightKg: Kg | null): Load {
+  const bodyMoving = loadType === "bodyweight" || loadType === "assisted";
+  const moved = effectiveLoadKg(loadType, log.loadKg, bodyWeightKg) ?? (bodyMoving ? null : 0);
+  if (moved !== null) return { kind: "moved", rank: rounded(moved), key: `moved:${rounded(moved)}` };
+  const entered = rounded(log.loadKg ?? 0);
+  return { kind: "entered", rank: loadType === "assisted" ? -entered : entered, key: `entered:${entered}` };
+}
+
 /** What one Session did with an Exercise, as far as progress goes. */
 interface Performance {
   /** The best Estimated 1RM of its Hard Sets; null when none has one. */
   oneRepMaxKg: Kg | null;
-  /** The heaviest load (the least assistance, for an assisted Exercise), as a number that grows with progress. */
-  load: number;
-  /** The most reps (or seconds) at that load. */
-  amount: number;
+  /** The heaviest load of its Hard Sets. */
+  top: Load;
+  /** The most reps (or seconds) at each load, whatever the Estimated 1RM or the heaviest load say. */
+  amounts: Map<string, number>;
 }
 
 type HardSet = ReviewSetLog;
 
 function performance(hard: readonly HardSet[], loadType: LoadType, bodyWeightKg: Kg | null): Performance {
-  const oneRepMaxes = hard.flatMap((log) => setEstimatedOneRepMaxKg(log, loadType, bodyWeightKg) ?? []);
-  const sign = loadType === "assisted" ? -1 : 1;
-  const load = Math.max(...hard.map((log) => sign * (log.loadKg ?? 0)));
-  const amount = Math.max(...hard.filter((log) => sign * (log.loadKg ?? 0) === load).map((log) => log.amount));
-  return { oneRepMaxKg: oneRepMaxes.length === 0 ? null : (Math.max(...oneRepMaxes) as Kg), load, amount };
+  let oneRepMaxKg: Kg | null = null;
+  const amounts = new Map<string, number>();
+  let top: Load = { kind: "entered", rank: -Infinity, key: "" };
+  for (const log of hard) {
+    const estimate = setEstimatedOneRepMaxKg(log, loadType, bodyWeightKg);
+    if (estimate !== null && (oneRepMaxKg === null || estimate > oneRepMaxKg)) oneRepMaxKg = estimate;
+    const load = loadOf(log, loadType, bodyWeightKg);
+    amounts.set(load.key, Math.max(amounts.get(load.key) ?? -Infinity, log.amount));
+    if (load.rank > top.rank) top = load;
+  }
+  return { oneRepMaxKg, top, amounts };
 }
 
 /**
- * Whether `later` progressed past `earlier`: a higher Estimated 1RM, where both have one, else a heavier load, or more reps (or
- * seconds) at the same load. Beyond 12 reps there is no Estimated 1RM, so reps decide there.
+ * Whether `later` progressed past `earlier`: a higher Estimated 1RM, where both have one, else a heavier load; and, whichever
+ * of those applies, more reps (or seconds) at any load both did. Beyond 12 reps there is no Estimated 1RM, so reps decide there,
+ * and a flat top set does not hide a back-off set that improved.
  */
 function beats(later: Performance, earlier: Performance): boolean {
-  if (later.oneRepMaxKg !== null && earlier.oneRepMaxKg !== null) return later.oneRepMaxKg > earlier.oneRepMaxKg;
-  return later.load > earlier.load || (later.load === earlier.load && later.amount > earlier.amount);
+  if (later.oneRepMaxKg !== null && earlier.oneRepMaxKg !== null) {
+    if (later.oneRepMaxKg > earlier.oneRepMaxKg) return true;
+  } else if (later.top.kind === earlier.top.kind && later.top.rank > earlier.top.rank) return true;
+  return [...later.amounts].some(([key, amount]) => amount > (earlier.amounts.get(key) ?? Infinity));
 }
 
 /** One Session's Hard Sets of an Exercise, counting what the Exercise counts now. */
 interface ExerciseSession {
+  startedAt: number;
   hard: HardSet[];
   bodyWeightKg: Kg | null;
 }
@@ -107,23 +144,35 @@ interface ExerciseSession {
 const rirText = (rir: number) => String(Number(rir.toFixed(1)));
 
 /**
- * The mean RIR of each Session at each load that all of them have RIR recorded at, heaviest load first, as the first that
- * drifts down: no Session above the one before it, and `DELOAD_RULES.rirDrift` or more lost from the first to the last.
+ * The mean RIR of each Session over the same work that all of them have RIR recorded for, heaviest first, as the first that drifts
+ * down: no Session above the one before it, and `DELOAD_RULES.rirDrift` or more lost from the first to the last. The same work
+ * is the same side, the same load and the same reps (or seconds): with more reps at a lower RIR the work is more, and RIR
+ * falling over it is progress. A load is the one the set moved where the body weight is known, so that a changing body weight
+ * is a changing load, and an added load or an assistance that makes up for it the same one.
  */
-function driftingRir(sessions: readonly ExerciseSession[]): { from: number; to: number } | null {
-  const byLoad = sessions.map((s) => {
-    const loads = new Map<number, number[]>();
+function driftingRir(sessions: readonly ExerciseSession[], loadType: LoadType): { from: number; to: number } | null {
+  const ranks = new Map<string, [number, number]>();
+  const byWork = sessions.map((s) => {
+    const work = new Map<string, number[]>();
     for (const log of s.hard) {
       if (log.rir === null) continue;
-      const key = Math.round((log.loadKg ?? 0) * 1000) / 1000;
-      loads.set(key, [...(loads.get(key) ?? []), log.rir]);
+      const load = loadOf(log, loadType, s.bodyWeightKg);
+      const key = `${log.side ?? ""}|${load.key}|${rounded(log.amount)}`;
+      ranks.set(key, [load.rank, log.amount]);
+      work.set(key, [...(work.get(key) ?? []), log.rir]);
     }
-    return loads;
+    return work;
   });
-  const shared = [...(byLoad[0]?.keys() ?? [])].filter((load) => byLoad.every((loads) => loads.has(load))).sort((a, b) => b - a);
-  for (const load of shared) {
-    const means = byLoad.map((loads) => {
-      const rirs = loads.get(load) ?? [];
+  const shared = [...(byWork[0]?.keys() ?? [])]
+    .filter((key) => byWork.every((work) => work.has(key)))
+    .sort((a, b) => {
+      const [loadA = 0, amountA = 0] = ranks.get(a) ?? [];
+      const [loadB = 0, amountB = 0] = ranks.get(b) ?? [];
+      return loadB - loadA || amountB - amountA;
+    });
+  for (const key of shared) {
+    const means = byWork.map((work) => {
+      const rirs = work.get(key) ?? [];
       return rirs.reduce((sum, rir) => sum + rir, 0) / rirs.length;
     });
     const steady = means.every((mean, i) => i === 0 || mean <= (means[i - 1] ?? Infinity));
@@ -136,12 +185,13 @@ function driftingRir(sessions: readonly ExerciseSession[]): { from: number; to: 
 
 /**
  * The reasons for a Deload from the Exercises trained in the week: for each, its last `DELOAD_RULES.sessions` Sessions up to the
- * end of the week, only those it was performed in under the Load Type and measure it has now. An Exercise with fewer is not judged.
+ * end of the week, only those it was performed in under the Load Type and measure it has now, and only if the last of them is in
+ * the week: an Exercise whose Hard Sets under what it is now are all from earlier weeks was not trained in this one, whatever
+ * else of it was logged. An Exercise with fewer Sessions is not judged.
  */
 function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, record: ReviewRecord): DeloadReason[] {
   const ordered = [...sessions].sort((a, b) => a.startedAt - b.startedAt);
-  const trained = ordered.filter((s) => weekStart(s.startedAt) === weekStartAt);
-  const ids = [...new Set(trained.flatMap((s) => s.exercises.map((e) => e.exerciseId)))];
+  const ids = [...new Set(ordered.flatMap((s) => s.exercises.map((e) => e.exerciseId)))];
   return ids.flatMap((exerciseId) => {
     const exercise = record.exerciseOf(exerciseId);
     if (!exercise || exercise.loadType === "distance") return [];
@@ -150,15 +200,18 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
       const hard = session.exercises
         .filter((e) => e.exerciseId === exerciseId && e.loadType === loadType)
         .flatMap((e) => e.setLogs.filter((log) => isHardSet(log) && log.measure === measureFor(loadType)));
-      return hard.length === 0 ? [] : [{ hard, bodyWeightKg: bodyWeightKgOn(record.weighIns, session.startedAt) }];
+      return hard.length === 0
+        ? []
+        : [{ startedAt: session.startedAt, hard, bodyWeightKg: bodyWeightKgOn(record.weighIns, session.startedAt) }];
     });
     const last = performed.slice(-DELOAD_RULES.sessions);
-    // Judged only if the Exercise was trained in the week, which its last Session then was.
-    if (last.length < DELOAD_RULES.sessions) return [];
+    // Judged only if it was trained in the week, which its last Session then was.
+    const latest = last.at(-1);
+    if (last.length < DELOAD_RULES.sessions || !latest || weekStart(latest.startedAt) !== weekStartAt) return [];
     const found = `its last ${DELOAD_RULES.sessions} Sessions`;
     const [first, ...later] = last.map((s) => performance(s.hard, loadType, s.bodyWeightKg));
     const stalled = first !== undefined && later.every((p) => !beats(p, first));
-    const drift = driftingRir(last);
+    const drift = driftingRir(last, loadType);
     return [
       ...(stalled ? [{ check: "stall" as const, exerciseId, text: `${name}: no Estimated 1RM or rep progress in ${found}` }] : []),
       ...(drift
@@ -166,7 +219,7 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
             {
               check: "fatigue" as const,
               exerciseId,
-              text: `${name}: RIR down from ${rirText(drift.from)} to ${rirText(drift.to)} at the same load over ${found}`,
+              text: `${name}: RIR down from ${rirText(drift.from)} to ${rirText(drift.to)} at the same load and ${measureFor(loadType)} over ${found}`,
             },
           ]
         : []),
@@ -174,13 +227,20 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
   });
 }
 
-function trendOf(record: ReviewRecord, end: number) {
+/** The Trend Weight points up to the end of the week, or null when the latest Weigh-in is more than a week before it. */
+function recentTrendPoints(weighIns: readonly WeighInInput[], end: number) {
   const day = dateText(end);
-  const points = trendWeight(record.weighIns.filter((w) => dateText(w.recordedAt) <= day));
+  const points = trendWeight(weighIns.filter((w) => dateText(w.recordedAt) <= day));
   const latest = points.at(-1);
   const recent = new Date(end);
   recent.setDate(recent.getDate() - 7);
-  if (!latest || dateText(latest.recordedAt) < dateText(recent.getTime())) return null;
+  return latest && dateText(latest.recordedAt) >= dateText(recent.getTime()) ? points : null;
+}
+
+function trendOf(record: ReviewRecord, end: number): WeeklyReview["trend"] {
+  const points = recentTrendPoints(record.weighIns, end);
+  const latest = points?.at(-1);
+  if (!points || !latest) return null;
   const change = weeklyTrendChangeKg(points);
   if (change === null) return { trendKg: latest.trendKg, weeklyChangeKg: null, percent: null, standing: null };
   const { percent, standing } = trendWeightRate(change, latest.trendKg, record.targets.trendWeightChangePercentPerWeek);
@@ -189,10 +249,19 @@ function trendOf(record: ReviewRecord, end: number) {
 
 const hasLogs = (s: ReviewSession) => s.cardioLogs.length > 0 || s.exercises.some((e) => e.setLogs.length > 0);
 
-/** Whether anything was logged in the last completed week before `now`, so that a Weekly Review has something to show. */
-export function weekWasTrained(sessions: readonly ReviewSession[], now: number): boolean {
+/** Whether anything was logged in the last completed week before `now`. */
+function weekWasTrained(sessions: readonly ReviewSession[], now: number): boolean {
   const start = reviewWeekStart(now);
   return sessions.some((s) => weekStart(s.startedAt) === start && hasLogs(s));
+}
+
+/**
+ * Whether the last completed week before `now` has a Weekly Review to show: something was logged in it, or a Weigh-in near its
+ * end gives a Trend Weight. Everything else a review holds (Hard Sets, cardio, Insights, a Deload) comes from logged Sessions or
+ * that Trend Weight, so none of it exists without this. It needs no Goal Profile, and only the week's own Sessions.
+ */
+export function weekIsReady(sessions: readonly ReviewSession[], weighIns: readonly WeighInInput[], now: number): boolean {
+  return weekWasTrained(sessions, now) || recentTrendPoints(weighIns, weekStart(now) - 1) !== null;
 }
 
 /**
@@ -214,6 +283,7 @@ export function weeklyReview(record: ReviewRecord, now: number): WeeklyReview {
   return {
     weekStart: start,
     trained: weekWasTrained(inWeek, now),
+    ready: weekIsReady(inWeek, record.weighIns, now),
     hardSets: weekHardSets(known, end),
     range: { min, max },
     cardio: { minutes: week?.cardioMinutes ?? 0, moderateMinutes: week?.moderateCardioMinutes ?? 0 },
