@@ -67,34 +67,44 @@ export function TrainScreen() {
     </Card>
   );
 
-  const nextUp = (
-    <Card>
-      <SectionHeader title="Next Up" />
-      {next === null && (
-        <EmptyState icon="calendar-blank" title="Nothing planned" message="No Next Up yet. Create a Program to get started." />
-      )}
-      {next && next.workoutTemplate === null && (
-        <Text className="font-body text-body text-text-muted">Add a Workout Template to {next.program.name}.</Text>
-      )}
-      {next?.workoutTemplate && (
-        <>
-          <Text testID="next-up" className="font-display text-title text-text">
-            {next.workoutTemplate.name}
-          </Text>
-          <Text className="font-body text-body text-text-muted">{`${next.program.name} · ${next.program.goalProfile}`}</Text>
-        </>
-      )}
-      {nextTemplate && (
+  const freestyle = (variant: "primary" | "secondary") => (
+    <Button variant={variant} label="Start freestyle" onPress={() => router.push("/sessions/start")} />
+  );
+
+  const nextUp =
+    next && nextTemplate ? (
+      <Card>
+        <SectionHeader title="Next Up" />
+        <Text testID="next-up" className="font-display text-title text-text">
+          {nextTemplate.name}
+        </Text>
+        <Text className="font-body text-body text-text-muted">{`${next.program.name} · ${next.program.goalProfile}`}</Text>
         <Button
           variant="primary"
           label="Start"
           name={nextTemplate.name}
           onPress={() => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: nextTemplate.id } })}
         />
-      )}
-      <Button variant={nextTemplate ? "secondary" : "primary"} label="Start freestyle" onPress={() => router.push("/sessions/start")} />
-    </Card>
-  );
+        {freestyle("secondary")}
+      </Card>
+    ) : (
+      // Nothing planned: no card around an empty state, and its own button to the way out.
+      <View className="gap-2">
+        <SectionHeader title="Next Up" />
+        <EmptyState
+          title="Nothing planned"
+          message={next ? `Add a Workout Template to ${next.program.name}.` : "No Next Up yet. Create a Program to get started."}
+          action={
+            next ? (
+              <Button label="Edit Program" onPress={() => router.push({ pathname: "/programs/[id]", params: { id: next.program.id } })} />
+            ) : (
+              <Button label="Create a Program" onPress={() => router.push("/programs")} />
+            )
+          }
+        />
+        {freestyle("primary")}
+      </View>
+    );
 
   return (
     <Screen scroll={false}>

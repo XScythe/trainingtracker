@@ -400,7 +400,7 @@ describe("Insights", () => {
     setup();
     await open("/analytics");
     expect(screen.getByRole("header", { name: "Trend Weight" })).toBeTruthy();
-    expect(screen.getByText("No Weigh-ins yet.")).toBeTruthy();
+    expect(screen.getByText("No Weigh-ins yet. Record one on Body.")).toBeTruthy();
   });
 
   it("gives an Exercise's Estimated 1RM and Personal Records under its volume", async () => {

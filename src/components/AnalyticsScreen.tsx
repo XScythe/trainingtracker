@@ -107,7 +107,7 @@ export function AnalyticsScreen() {
             <WeeklyChange trend={trend} targets={targets} unit={unit} />
           ) : (
             <>
-              <Text className="font-body text-body text-text-muted">No Weigh-ins yet.</Text>
+              <Text className="font-body text-body text-text-muted">No Weigh-ins yet. Record one on Body.</Text>
               <RateTarget targets={targets} />
             </>
           )}

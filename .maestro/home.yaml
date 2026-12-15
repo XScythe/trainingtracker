@@ -17,7 +17,7 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Trend Weight"
     timeout: 15000
-- assertVisible: "No Weigh-ins yet\\."
+- assertVisible: "No Weigh-ins yet\\. Record one on Body\\."
 - takeScreenshot: insights-empty
 - tapOn:
     id: "tab-train"

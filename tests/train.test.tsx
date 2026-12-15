@@ -66,6 +66,19 @@ describe("TrainScreen", () => {
     expect(screen.getByText("Add a Workout Template to Upper Lower.")).toBeTruthy();
   });
 
+  it("offers the way out when nothing is planned: a Program to create, or one to give a Workout Template", async () => {
+    const api = createAppDataApi(openTestDatabase(), []);
+    await renderTrain(api);
+    await fireEvent.press(screen.getByRole("button", { name: "Create a Program" }));
+    expect(mockPush).toHaveBeenLastCalledWith("/programs");
+    await screen.unmount();
+
+    const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
+    await renderTrain(api);
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Program" }));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/programs/[id]", params: { id: program.id } });
+  });
+
   it("starts the Next Up, or a freestyle Session, from its card", async () => {
     const api = createAppDataApi(openTestDatabase(), []);
     const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
