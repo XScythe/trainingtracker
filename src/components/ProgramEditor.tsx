@@ -52,7 +52,7 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
       footer={
         <>
           {deletion.snackbar}
-          <Button variant="primary" label="Add Workout Template" onPress={() => setSheet({ kind: "add" })} />
+          <Button variant="primary" shape="card" label="Add Workout Template" onPress={() => setSheet({ kind: "add" })} />
         </>
       }
     >
@@ -82,7 +82,6 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
                   {
                     label: "Duplicate",
                     onPress: () => {
-                      deletion.commit();
                       api.duplicateWorkoutTemplate(template.id);
                       refresh();
                     },
@@ -106,9 +105,7 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
           ),
         }))}
         onReorder={(ids) => {
-          // A delete still waiting would leave the order short of a Workout Template.
-          deletion.commit();
-          api.reorderWorkoutTemplates(program.id, ids);
+          api.reorderWorkoutTemplates(program.id, ids, deletion.hidden);
           refresh();
         }}
       />

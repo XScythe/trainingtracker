@@ -152,6 +152,7 @@ describe("Programs screen", () => {
     expect(screen.getByRole("button", { name: "Save name", disabled: true })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Program name"), "Peak");
     await fireEvent(screen.getByTestId("bottom-sheet"), "requestClose");
+    await press("Discard changes");
     expect(screen.queryByTestId("bottom-sheet")).toBeNull();
     expect(api.getProgram(a.id)?.name).toBe("Alpha");
     await choose("Alpha", "Rename");
@@ -238,6 +239,27 @@ describe("Programs screen", () => {
       expect(screen.getByText("No Programs yet.")).toBeTruthy();
       await press("Undo");
       expectPrograms(["Beta"]);
+    });
+
+    it.each<[edit: string, run: () => Promise<unknown>, restored: string[]]>([
+      ["duplicating", () => choose("Beta", "Duplicate"), ["Alpha, active", "Beta", "Beta copy"]],
+      ["making active", () => choose("Beta", "Make active"), ["Alpha", "Beta, active"]],
+      [
+        "renaming",
+        async () => {
+          await choose("Beta", "Rename");
+          await fireEvent.changeText(screen.getByLabelText("Program name"), "Peak");
+          await press("Save name");
+        },
+        ["Alpha, active", "Peak"],
+      ],
+    ])("%s another Program keeps the Undo of a delete", async (_, run, restored) => {
+      await twoPrograms();
+      await choose("Alpha", "Delete");
+      await run();
+      expect(screen.getByText("Deleted Alpha")).toBeTruthy();
+      await press("Undo");
+      expectPrograms(restored);
     });
 
     it("lists every Program but the deleted one in order", async () => {
@@ -356,6 +378,7 @@ describe("Program editor", () => {
     await choose("Upper A", "Rename");
     await fireEvent.changeText(screen.getByLabelText("Workout Template name"), "Push");
     await fireEvent(screen.getByTestId("bottom-sheet"), "requestClose");
+    await press("Discard changes");
     expectTemplates(["Upper A"]);
     expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Upper A"]);
   });
@@ -435,13 +458,66 @@ describe("Program editor", () => {
       expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Upper A", "Lower A", "Upper B"]);
     });
 
-    it("drags while a delete waits, deleting it first so the order is of what stays", async () => {
+    type Edit = [edit: string, run: () => Promise<unknown>, shown: string[], restored: string[]];
+    const nudge = (name: string, by: "increment" | "decrement") =>
+      fireEvent(screen.getByRole("adjustable", { name: `Reorder ${name}` }), "accessibilityAction", { nativeEvent: { actionName: by } });
+    const EDITS: Edit[] = [
+      [
+        "dragging",
+        async () => {
+          await rowsLaidOut();
+          await drag("Upper A", 60);
+        },
+        ["Upper B", "Upper A"],
+        ["Upper B", "Upper A", "Lower A"],
+      ],
+      ["moving with a screen reader", () => nudge("Upper B", "decrement"), ["Upper B", "Upper A"], ["Upper B", "Upper A", "Lower A"]],
+      [
+        "duplicating",
+        () => choose("Upper A", "Duplicate"),
+        ["Upper A", "Upper A", "Upper B"],
+        ["Upper A", "Upper A", "Lower A", "Upper B"],
+      ],
+      [
+        "renaming",
+        async () => {
+          await choose("Upper B", "Rename");
+          await fireEvent.changeText(screen.getByLabelText("Workout Template name"), "Pull");
+          await press("Save name");
+        },
+        ["Upper A", "Pull"],
+        ["Upper A", "Lower A", "Pull"],
+      ],
+      [
+        "adding",
+        async () => {
+          await press("Add Workout Template");
+          await fireEvent.changeText(screen.getByLabelText("Workout Template name"), "Legs");
+          await press("Add");
+        },
+        ["Upper A", "Upper B", "Legs"],
+        ["Upper A", "Lower A", "Upper B", "Legs"],
+      ],
+      [
+        "changing the Goal Profile",
+        async () => {
+          await press("Goal Profile: Hypertrophy");
+          await fireEvent.press(screen.getByRole("radio", { name: "Strength" }));
+        },
+        ["Upper A", "Upper B"],
+        ["Upper A", "Lower A", "Upper B"],
+      ],
+    ];
+
+    it.each(EDITS)("%s while a delete waits keeps the Undo, which restores it", async (_, run, shown, restored) => {
       const { api, program } = await withThree();
       await choose("Lower A", "Delete");
-      await rowsLaidOut();
-      await drag("Upper A", 60);
-      expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Upper B", "Upper A"]);
-      expectTemplates(["Upper B", "Upper A"]);
+      await run();
+      expect(screen.getByText("Deleted Lower A")).toBeTruthy();
+      expectTemplates(shown);
+      await press("Undo");
+      expectTemplates(restored);
+      expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(restored);
     });
   });
 

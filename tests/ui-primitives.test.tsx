@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { BottomSheet } from "../src/components/ui/BottomSheet";
 import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
 import { Chip } from "../src/components/ui/Chip";
@@ -396,6 +397,27 @@ describe("ItemMenu", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByTestId("bottom-sheet")).toBeNull();
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("BottomSheet with a draft", () => {
+  it.each([
+    ["Android back", () => fireEvent(screen.getByTestId("bottom-sheet"), "requestClose")],
+    ["a tap above it", () => fireEvent.press(screen.getByRole("button", { name: "Close" }))],
+  ])("stays open on %s, and closes only on Discard changes", async (_, dismiss) => {
+    const onClose = jest.fn();
+    await render(
+      <BottomSheet title="Rename" unsaved onClose={onClose}>
+        <Text>Draft</Text>
+      </BottomSheet>,
+    );
+    expect(screen.queryByRole("button", { name: "Discard changes" })).toBeNull();
+    await dismiss();
+    await dismiss();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("Draft")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Discard changes" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

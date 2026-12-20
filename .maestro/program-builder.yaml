@@ -64,12 +64,15 @@ appId: app.trainingtracker
 - assertVisible: "Barbell Bench Press - Medium Grip"
 - assertVisible: "Pullups"
 # Strength, intermediate: 3-8 reps; rest 3-5 min, midpoint 4 min.
-- assertVisible: "3 × 3–8 reps · rest 4:00"
+- assertVisible: "3 × 3–8 · 4:00"
 - takeScreenshot: exercise-slots
 # A tap on the row opens its Set Prescription in a sheet.
 - tapOn: "Pullups"
-- assertVisible: "Save Set Prescription"
 - takeScreenshot: set-prescription-sheet
+# Save is last in the sheet's form, which is taller than the sheet: scroll to it.
+- scrollUntilVisible:
+    element: "Save Set Prescription"
+- assertVisible: "Save Set Prescription"
 - back
 # Dragging the first row's handle to the bottom of the screen puts it last, and the order stays.
 - swipe:

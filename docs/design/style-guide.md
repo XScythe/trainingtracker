@@ -71,7 +71,7 @@ Barlow Condensed (bold, tabular figures) for numbers and titles; Inter for body 
 
 - 4-point spacing grid: Tailwind's spacing scale, where `1` is 4 dp (`metro.config.js` sets a 16 dp rem).
 - Cards: 12 radius (`rounded-card`) on `surface`.
-- Pills are fully rounded (`rounded-full`).
+- Pills are fully rounded (`rounded-full`). The Program Builder has none: its Buttons and steppers take `shape="card"`, a card's corners.
 - Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (logging a set, the Rest Timer's controls) at least 56 dp (`LARGE_TOUCH_TARGET`, `Button size="large"`).
 - The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the Rest Timer's countdown, the Exercise the next set is logged on, the Rest Timer's controls and the log-set button. The controls are one row of equal shares that never wraps, with nothing but the log-set button below it, so both stay in the bottom third of a short screen.
 
@@ -117,7 +117,7 @@ Groups what belongs together on `surface`, with the 12 radius.
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 56 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 56 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 56 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 56 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). `shape="card"` draws it with a card's corners instead of a pill, as everything in the Program Builder is. For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
 
 ```tsx
 // Do
@@ -156,7 +156,7 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed.
+A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. `shape="card"` squares its steppers, as `Button`'s does. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.
@@ -168,7 +168,7 @@ A number with − and + steppers, for load, reps and other bounded values. `valu
 
 ### ListRow
 
-One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `text`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮.
+One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `text`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮. `oneLineSubtitle` keeps a summary on one line, shrunk and then cut off, for a row whose press shows it in full, as an Exercise Slot's Set Prescription is.
 
 ```tsx
 // Do
@@ -197,7 +197,7 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 ### BottomSheet
 
-A choice with more than three options (`DESIGN.md`), or a few fields: a `title` and its rows on `surface`, from the bottom of the screen. It is open while it is rendered; `onClose` runs on Android back and on a tap above the sheet. Show the current value as a `ListRow` that opens it, and close it on a choice. It stands above the open keyboard and scrolls what it holds when that is taller than the room left, so a sheet of fields keeps its action in reach: put the sheet's one `variant="primary"` Button last in it.
+A choice with more than three options (`DESIGN.md`), or a few fields: a `title` and its rows on `surface`, from the bottom of the screen. It is open while it is rendered; `onClose` runs on Android back and on a tap above the sheet. Show the current value as a `ListRow` that opens it, and close it on a choice. It stands above the open keyboard and scrolls what it holds when that is taller than the room left, so a sheet of fields keeps its action in reach: put the sheet's one `variant="primary"` Button last in it. A sheet of fields passes `unsaved` while it holds a draft: Android back and a tap above then keep the sheet and what was typed, and only its "Discard changes" closes it without saving. A choice that shows a sheet's own value opens a sheet on top of it, as rest does in the Set Prescription sheet.
 
 ```tsx
 // Do: the value on a row, the options in the sheet it opens.
@@ -237,7 +237,7 @@ The ⋮ at the end of an item's row, for what is done to that item (`DESIGN.md`,
 
 ### Snackbar
 
-One line saying what just happened with the one action that takes it back, for a delete that can be undone instead of a confirmation. It goes in the screen's `footer`, above the primary action, and `useUndoableDelete` (`src/components/useUndoableDelete.tsx`) drives it: the item is hidden at once, deleted for good when Undo's time is up, another delete starts or the screen is left, and never deleted if Undo is pressed.
+One line saying what just happened with the one action that takes it back, for a delete that can be undone instead of a confirmation. It goes in the screen's `footer`, above the primary action, and `useUndoableDelete` (`src/components/useUndoableDelete.tsx`) drives it: the item is hidden at once, deleted for good when Undo's time is up, another delete starts or the screen is left, and never deleted if Undo is pressed. Editing what stays commits nothing: the edit is made with the hidden item named (`orderKeeping` in `src/domain/superset.ts`), so Undo still brings it back.
 
 ```tsx
 // Do: above the screen's primary action.

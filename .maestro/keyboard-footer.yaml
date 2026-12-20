@@ -111,8 +111,17 @@ appId: app.trainingtracker
     timeout: 15000
 - tapOn: "Barbell Bench Press - Medium Grip"
 - tapOn: "Sets"
+- eraseText
+- inputText: "4"
+# Save is last in the sheet, which scrolls above the open keyboard.
+- scrollUntilVisible:
+    element: "Save Set Prescription"
 - takeScreenshot: keyboard-footer-set-prescription
 - tapOn: "Save Set Prescription"
+# Saved: the row under the sheet says so.
+- extendedWaitUntil:
+    visible: "4 × 3–8 · 4:00"
+    timeout: 15000
 - tapOn: "Add Exercise"
 - extendedWaitUntil:
     visible: "Search exercises"

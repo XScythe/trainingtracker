@@ -338,3 +338,49 @@ describe("Maestro flows", () => {
     expect(unscrolledOnSettings(parseYaml([`appId: a\n---\n${commands}\n`]), below)).toEqual(expected);
   });
 });
+
+/**
+ * Each `tapOn` and `assertVisible` of a sheet's action that is not reached by a `scrollUntilVisible` for it, in any list of
+ * commands, nested ones too; a `takeScreenshot` between them scrolls nothing.
+ */
+const unscrolledActions = (node: unknown, action: string): string[] => {
+  if (typeof node !== "object" || node === null) return [];
+  const nested = Object.values(node).flatMap((child) => unscrolledActions(child, action));
+  if (!Array.isArray(node)) return nested;
+  let scrolled = false;
+  const own = node.flatMap((command: { tapOn?: unknown; assertVisible?: unknown; scrollUntilVisible?: { element?: unknown } } | null) => {
+    const target = selected(command?.tapOn ?? command?.assertVisible);
+    const found = target === action && !scrolled ? [action] : [];
+    const screenshot = typeof command === "object" && command !== null && "takeScreenshot" in command;
+    if (!screenshot) scrolled = selected(command?.scrollUntilVisible?.element) === action;
+    return found;
+  });
+  return [...own, ...nested];
+};
+
+// The Set Prescription sheet shows at most 416 dp of its form on the 320×640 dp CI emulator, less over a keyboard, and its
+// Save is last in it.
+describe("Maestro flows reach the Set Prescription sheet's action", () => {
+  const SAVE = "Save Set Prescription";
+
+  it("by scrolling to it before they look for or tap it", () => {
+    const flows = readFlows();
+    const using = flows.filter(([, flow]) => JSON.stringify(flow).includes(SAVE)).map(([file]) => file);
+    expect(using.sort()).toEqual(["keyboard-footer.yaml", "program-builder.yaml"]);
+    expect(flows.flatMap(([file, flow]) => unscrolledActions(flow, SAVE).map(() => file))).toEqual([]);
+  });
+
+  const scroll = `- scrollUntilVisible:\n    element: "${SAVE}"`;
+  it.each([
+    ["a tap", `- tapOn: "${SAVE}"`, 1],
+    ["an assert", `- assertVisible: "${SAVE}"`, 1],
+    ["by text", `- tapOn:\n    text: "${SAVE}"`, 1],
+    ["a step between", `${scroll}\n- back\n- tapOn: "${SAVE}"`, 1],
+    ["a scroll to something else", `- scrollUntilVisible:\n    element: "Sets"\n- tapOn: "${SAVE}"`, 1],
+    ["inside runFlow", `- runFlow:\n    commands:\n      - tapOn: "${SAVE}"`, 1],
+    ["scrolled", `${scroll}\n- tapOn: "${SAVE}"`, 0],
+    ["scrolled, then a screenshot", `${scroll}\n- takeScreenshot: sheet\n- assertVisible: "${SAVE}"`, 0],
+  ])("catches %s", (_, commands, found) => {
+    expect(unscrolledActions(parseYaml([`appId: a\n---\n${commands}\n`]), SAVE)).toHaveLength(found);
+  });
+});

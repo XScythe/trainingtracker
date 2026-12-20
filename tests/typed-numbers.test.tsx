@@ -79,7 +79,6 @@ const WHOLE_FIELDS: [LoadType, string][] = [
   ["time", "Min seconds"],
   ["time", "Max seconds"],
   ["external", "Target RIR"],
-  ["external", "Rest (seconds)"],
 ];
 const LOAD_FIELDS: [LoadType, string][] = [
   ["external", "Target load"],
@@ -153,7 +152,7 @@ describe("Set Prescription form", () => {
     expect(saved()).toMatchObject({ rir: null, loadKg: null });
     await press("external");
     const before = saved();
-    for (const label of ["Sets", "Min reps", "Max reps", "Rest (seconds)"]) {
+    for (const label of ["Sets", "Min reps", "Max reps"]) {
       await type(label, "");
       await expectRefused(before, saved);
       await type(label, "5");
@@ -229,17 +228,7 @@ const isOff = (stepper: string) => expect(button(stepper)).toBeDisabled();
 
 /** The Set Prescription key a form field is saved to. */
 const keyOf = (label: string) =>
-  label === "Sets"
-    ? "sets"
-    : label.startsWith("Min")
-      ? "min"
-      : label.startsWith("Max")
-        ? "max"
-        : label === "Target RIR"
-          ? "rir"
-          : label === "Rest (seconds)"
-            ? "restSeconds"
-            : "loadKg";
+  label === "Sets" ? "sets" : label.startsWith("Min") ? "min" : label.startsWith("Max") ? "max" : label === "Target RIR" ? "rir" : "loadKg";
 
 /** Saves the open form: what the database then holds for the field, and why Save would refuse that. */
 const save = async (label: string, saved: () => unknown) => {
@@ -278,7 +267,6 @@ describe("Set Prescription steppers, at the end of their field", () => {
     ["distance", "Max km", "Decrease", "1"],
     ["external", "Target RIR", "Decrease", "0"],
     ["external", "Target RIR", "Increase", "5"],
-    ["external", "Rest (seconds)", "Decrease", "0"],
     ["external", "Target load (kg)", "Decrease", "0"],
     ["bodyweight", "Added load (kg)", "Decrease", "0"],
     ["assisted", "Assistance (kg)", "Decrease", "0"],
@@ -296,7 +284,6 @@ describe("Set Prescription steppers, at the end of their field", () => {
     ["external", "Max reps", "12", "15"],
     ["time", "Max seconds", "60", "75"],
     ["distance", "Max km", "2", "3.5"],
-    ["external", "Rest (seconds)", "90", "135"],
     ["external", "Target load (kg)", "20", "27.5"],
   ])("raise %s %s, which has no end, from %s to %s, which saves", async (loadType, label, start, end) => {
     const range = RANGES[loadType];
@@ -316,7 +303,6 @@ describe("Set Prescription steppers, at the end of their field", () => {
     ["distance", "Min km", "0.5"],
     ["distance", "Max km", "1"],
     ["external", "Target RIR", "0"],
-    ["external", "Rest (seconds)", "0"],
     ["external", "Target load (kg)", "0"],
     ["bodyweight", "Added load (kg)", "0"],
     ["assisted", "Assistance (kg)", "0"],

@@ -12,6 +12,7 @@ export default function AddExerciseRoute() {
   const router = useRouter();
   return (
     <ExercisePicker
+      shape="card"
       onCancel={() => router.back()}
       onPick={(exerciseId) => {
         api.addExerciseSlot(id, exerciseId);

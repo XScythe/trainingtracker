@@ -131,6 +131,71 @@ export function moveWithinSuperset(slots: readonly SupersetMember[], slotId: str
   return blocks.flatMap(blockSlots).map((s) => s.id);
 }
 
+// A delete with an Undo on offer has not happened yet: the item is still stored, and the screen does not show it. The
+// edits made meanwhile are of what shows; the three functions below keep the hidden one where Undo can bring it back.
+
+/**
+ * The whole order when the items that show are put in the order `shownIds` while `hiddenId` waits to be deleted. A hidden
+ * Exercise Slot whose Superset still shows stays in it: after the slot of it that it followed, else before the Superset.
+ * Otherwise it comes after what stood before it, the whole of that Superset, or first. Workout Templates, which have no
+ * Supersets, keep their place the same way. With nothing hidden this is `shownIds`.
+ */
+export function orderKeeping(items: readonly SupersetMember[], hiddenId: string | null, shownIds: readonly string[]): string[] {
+  const at = items.findIndex((item) => item.id === hiddenId);
+  const hidden = items[at];
+  const order = [...shownIds];
+  if (hidden === undefined) return order;
+  const supersetOf = new Map(items.map((item) => [item.id, item.supersetId]));
+  const inSuperset = (id: string | undefined, supersetId: string | null) => supersetId !== null && supersetOf.get(id!) === supersetId;
+  const partners = order.filter((id) => inSuperset(id, hidden.supersetId));
+  let to: number;
+  if (partners.length > 0) {
+    const followed = items.slice(0, at).findLast((item) => item.supersetId === hidden.supersetId);
+    to = followed ? order.indexOf(followed.id) + 1 : order.indexOf(partners[0]!);
+  } else {
+    const before = items[at - 1];
+    to = before ? 1 + Math.max(...order.flatMap((id, i) => (id === before.id || inSuperset(id, before.supersetId) ? [i] : []))) : 0;
+  }
+  order.splice(to, 0, hidden.id);
+  return order;
+}
+
+/**
+ * What grouping the shown slots `slotIds` takes while `hiddenId` waits to be deleted: the whole order to store first, and
+ * the slots to group. A hidden slot whose Superset is being grouped goes with it; any other ends up outside the new one.
+ */
+export function groupingKeeping(
+  slots: readonly SupersetMember[],
+  hiddenId: string | null,
+  slotIds: readonly string[],
+): { order: string[]; slotIds: string[] } {
+  const hidden = slots.find((s) => s.id === hiddenId);
+  const grouped = new Set(slotIds);
+  if (hidden && hidden.supersetId !== null && slots.some((s) => grouped.has(s.id) && s.supersetId === hidden.supersetId)) {
+    return { order: slots.map((s) => s.id), slotIds: [...slotIds, hidden.id] };
+  }
+  // Ordered as if already grouped, so a hidden slot between them moves past the whole group.
+  const asGrouped = slots.map((s) => (grouped.has(s.id) ? { id: s.id, supersetId: "being grouped" } : s));
+  const shownIds = slots.filter((s) => s.id !== hiddenId).map((s) => s.id);
+  return { order: orderKeeping(asGrouped, hiddenId, shownIds), slotIds: [...slotIds] };
+}
+
+/**
+ * Where a copy of slot `id` goes: right after it, in its Superset. When `hiddenId` is the only other slot of that
+ * Superset, `id` shows as a single slot, so the copy is single too and goes after the Superset.
+ */
+export function copyPlacement(
+  slots: readonly SupersetMember[],
+  id: string,
+  hiddenId: string | null,
+): { after: string; supersetId: string | null } {
+  const { block } = blockOf(slotBlocks(slots), id);
+  const members = blockSlots(block);
+  const alone = members.length > 1 && members.every((s) => s.id === id || s.id === hiddenId);
+  if (alone) return { after: members.at(-1)!.id, supersetId: null };
+  return { after: id, supersetId: block.kind === "slot" ? block.slot.supersetId : block.supersetId };
+}
+
 /** Whether every Superset's Exercise Slots are adjacent in this order. */
 export function supersetsStayTogether(slots: readonly SupersetMember[]): boolean {
   const seen = new Set<string>();

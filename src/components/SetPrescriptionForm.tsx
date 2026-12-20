@@ -1,9 +1,12 @@
-import { Text, View } from "react-native";
+import { useState } from "react";
+import { Keyboard, Text, View } from "react-native";
 import type { ExerciseSlot } from "../data/api";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { isRangeEnd, MAX_RIR, measured, setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, typedNumber, type WeightUnit } from "../domain/units";
+import { BottomSheet } from "./ui/BottomSheet";
 import { Button } from "./ui/Button";
+import { ListRow } from "./ui/ListRow";
 import { NumberField } from "./ui/NumberField";
 
 export const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "s", km: "km" };
@@ -27,6 +30,15 @@ export function loadTypeChange(slot: ExerciseSlot): string | null {
 
 export const restText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
+/** A Set Prescription's parts on one line, around the range and the rest as the caller words them. */
+function summaryLine(slot: Prescribed, unit: WeightUnit, range: string, rest: string | null): string {
+  const parts = [`${slot.sets} × ${range}`];
+  if (slot.rir !== null) parts.push(`RIR ${slot.rir}`);
+  if (rest !== null) parts.push(rest);
+  if (slot.loadKg !== null) parts.push(`${LOAD_SIGN[loadTypeOf(slot)] ?? ""}${formatWeight(slot.loadKg, unit)} ${unit}`);
+  return parts.join(" · ");
+}
+
 /**
  * One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2:30 · 60 kg". Without
  * `showRest` (a slot of a Superset before its last), the rest is left out: none follows the slot. A distance
@@ -38,11 +50,16 @@ export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest
     slot.measure === "km" && distancesFor
       ? `${formatDistanceAmount(slot.min, distancesFor)}–${formatDistanceAmount(slot.max, distancesFor)} ${distanceUnitFor(distancesFor)}`
       : `${slot.min}–${slot.max} ${MEASURE_LABEL[slot.measure]}`;
-  const parts = [`${slot.sets} × ${range}`];
-  if (slot.rir !== null) parts.push(`RIR ${slot.rir}`);
-  if (showRest) parts.push(`rest ${restText(slot.restSeconds)}`);
-  if (slot.loadKg !== null) parts.push(`${LOAD_SIGN[loadTypeOf(slot)] ?? ""}${formatWeight(slot.loadKg, unit)} ${unit}`);
-  return parts.join(" · ");
+  return summaryLine(slot, unit, range, showRest ? `rest ${restText(slot.restSeconds)}` : null);
+}
+
+/**
+ * The same, short enough for the one line of an Exercise Slot's row on a 320 dp screen, e.g. "3 × 8–12 · RIR 2 · 2:30 · 60 kg":
+ * a count of reps and a rest go unnamed.
+ */
+export function slotSummary(slot: Prescribed, unit: WeightUnit, showRest: boolean): string {
+  const range = `${slot.min}–${slot.max}${slot.measure === "reps" ? "" : ` ${MEASURE_LABEL[slot.measure]}`}`;
+  return summaryLine(slot, unit, range, showRest ? restText(slot.restSeconds) : null);
 }
 
 /** A blank optional field sets none; anything else is read as typed, for `setPrescriptionProblems` to judge. */
@@ -88,7 +105,49 @@ function Field({
   integer?: boolean;
   onChange: (text: string) => void;
 }) {
-  return <NumberField label={label} value={value} onChange={onChange} min={min} max={max} step={step} integer={integer} />;
+  return <NumberField shape="card" label={label} value={value} onChange={onChange} min={min} max={max} step={step} integer={integer} />;
+}
+
+const seconds = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
+/** The rests offered, none to ten minutes: finest where rests are told apart, the shorter ones. */
+const REST_CHOICES = [...seconds(0, 180, 15), ...seconds(210, 300, 30), ...seconds(360, 600, 60)];
+
+/**
+ * The rest as a value that opens a sheet of durations; choosing closes it. A rest of the slot's own that is not among
+ * them, saved or chosen, is offered in its place.
+ */
+function RestRow({ value, saved, onChange }: { value: number; saved: number; onChange: (restSeconds: number) => void }) {
+  const [choosing, setChoosing] = useState(false);
+  const choices = [...new Set([...REST_CHOICES, saved, value])].sort((a, b) => a - b);
+  return (
+    <>
+      <ListRow
+        title="Rest"
+        accessibilityLabel={`Rest: ${restText(value)}`}
+        trailing={<Text className="font-body text-body text-text-muted">{restText(value)}</Text>}
+        onPress={() => {
+          // The keyboard would leave the choices little room.
+          Keyboard.dismiss();
+          setChoosing(true);
+        }}
+      />
+      {choosing && (
+        <BottomSheet title="Rest" onClose={() => setChoosing(false)}>
+          {choices.map((choice) => (
+            <ListRow
+              key={choice}
+              title={restText(choice)}
+              selected={choice === value}
+              onPress={() => {
+                setChoosing(false);
+                onChange(choice);
+              }}
+            />
+          ))}
+        </BottomSheet>
+      )}
+    </>
+  );
 }
 
 /** What the user has typed into a Set Prescription form, field by field. */
@@ -106,8 +165,14 @@ export function prescriptionDraft(slot: ExerciseSlot, unit: WeightUnit): Prescri
   };
 }
 
+/** Whether a draft holds anything the slot's saved Set Prescription does not. */
+export function prescriptionChanged(slot: ExerciseSlot, unit: WeightUnit, draft: PrescriptionDraft): boolean {
+  const saved = prescriptionDraft(slot, unit);
+  return (Object.keys(saved) as (keyof PrescriptionDraft)[]).some((key) => draft[key] !== saved[key]);
+}
+
 /**
- * Edits one Exercise Slot's Set Prescription, in a sheet that closes without saving; the fields follow the Exercise's Load Type, loads in the
+ * Edits one Exercise Slot's Set Prescription, in a sheet; the fields follow the Exercise's Load Type, loads in the
  * user's unit. The draft is held by the caller, so it outlives the form being remounted when the slot
  * moves into or out of a Superset. Without `showRest` the rest field is hidden, and the saved rest is
  * validated and kept whatever the draft holds.
@@ -151,7 +216,9 @@ export function SetPrescriptionForm({
       <Field label={`Min ${slot.measure}`} value={draft.min} onChange={set("min")} {...range} {...bounds.min} />
       <Field label={`Max ${slot.measure}`} value={draft.max} onChange={set("max")} {...range} {...bounds.max} />
       <Field label="Target RIR" value={draft.rir} max={MAX_RIR} onChange={set("rir")} />
-      {showRest && <Field label="Rest (seconds)" value={draft.rest} step={15} onChange={set("rest")} />}
+      {showRest && (
+        <RestRow value={typedNumber(draft.rest)} saved={slot.restSeconds} onChange={(restSeconds) => set("rest")(String(restSeconds))} />
+      )}
       {loadLabel && (
         <Field label={`${loadLabel} (${unit})`} value={draft.load} step={unit === "kg" ? 2.5 : 5} integer={false} onChange={set("load")} />
       )}
@@ -160,7 +227,13 @@ export function SetPrescriptionForm({
           {problem}
         </Text>
       ))}
-      <Button variant="primary" label="Save Set Prescription" disabled={problems.length > 0} onPress={() => onSave(prescription)} />
+      <Button
+        variant="primary"
+        shape="card"
+        label="Save Set Prescription"
+        disabled={problems.length > 0}
+        onPress={() => onSave(prescription)}
+      />
     </View>
   );
 }

@@ -22,6 +22,16 @@ const plus = () => screen.getByRole("button", { name: "Increase Reps" });
 const minus = () => screen.getByRole("button", { name: "Decrease Reps" });
 
 describe("NumberField", () => {
+  it.each([
+    [undefined, "rounded-full"],
+    ["card", "rounded-card"],
+  ] as const)("draws both steppers %s as %s", async (shape, drawn) => {
+    await render(<NumberField shape={shape} label="Reps" value="8" onChange={() => {}} min={0} max={100} />);
+    for (const stepper of [plus(), minus()]) {
+      expect(stepper.props.className.split(" ").filter((name: string) => name.startsWith("rounded"))).toEqual([drawn]);
+    }
+  });
+
   it("steps up and down", async () => {
     await render(<Held start="8" />);
     await fireEvent.press(plus());

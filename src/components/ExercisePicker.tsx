@@ -13,7 +13,16 @@ import { TextField } from "./ui/TextField";
  * Picks an Exercise for a new Exercise Slot or a Session: by default only what the active Gym Profile supports,
  * everything with show all, and never an Excluded Exercise.
  */
-export function ExercisePicker({ onPick, onCancel }: { onPick: (exerciseId: string) => void; onCancel: () => void }) {
+export function ExercisePicker({
+  onPick,
+  onCancel,
+  shape,
+}: {
+  onPick: (exerciseId: string) => void;
+  onCancel: () => void;
+  /** Cancel's shape: the Program Builder has no pills. */
+  shape?: "pill" | "card";
+}) {
   const api = useAppData();
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -22,7 +31,7 @@ export function ExercisePicker({ onPick, onCancel }: { onPick: (exerciseId: stri
 
   return (
     <Screen scroll={false}>
-      <SectionHeader title="Add Exercise" action={<Button label="Cancel" onPress={onCancel} />} />
+      <SectionHeader title="Add Exercise" action={<Button shape={shape} label="Cancel" onPress={onCancel} />} />
       {/* The search field and switch scroll with the results, which fixed above them would leave no room over a keyboard. */}
       <FlatList
         keyboardShouldPersistTaps="handled"

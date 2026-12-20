@@ -4,7 +4,14 @@ import { Text, View } from "react-native";
 import type { ExerciseSlot, WorkoutTemplate } from "../data/api";
 import { restAppliesAfter, slotBlocks, type SlotBlock } from "../domain/superset";
 import { useAppData } from "./AppDataProvider";
-import { loadTypeChange, prescriptionDraft, prescriptionSummary, SetPrescriptionForm, type PrescriptionDraft } from "./SetPrescriptionForm";
+import {
+  loadTypeChange,
+  prescriptionChanged,
+  prescriptionDraft,
+  SetPrescriptionForm,
+  slotSummary,
+  type PrescriptionDraft,
+} from "./SetPrescriptionForm";
 import { Button } from "./ui/Button";
 import { BottomSheet } from "./ui/BottomSheet";
 import { EmptyState } from "./ui/EmptyState";
@@ -37,20 +44,19 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
   useFocusEffect(useCallback(() => setSlots(api.listExerciseSlots(template.id)), [api, template.id]));
   const visible = slots.filter((s) => s.id !== deletion.hidden);
   const blocks = slotBlocks(visible);
+  // Every edit below is of the slots that show: the one waiting to be deleted is named, so Undo still brings it back.
   const reorder = (ids: string[]) => {
-    // A delete still waiting would leave the order short of a slot.
-    deletion.commit();
-    api.reorderExerciseSlots(template.id, ids);
+    api.reorderExerciseSlots(template.id, ids, deletion.hidden);
     refresh();
   };
   const groupWithNext = (block: Block) => {
     const next = blocks[blocks.findIndex((b) => keyOf(b) === keyOf(block)) + 1];
     if (!next) return null;
     return () => {
-      deletion.commit();
       api.groupSuperset(
         template.id,
         [...slotsOf(block), ...slotsOf(next)].map((s) => s.id),
+        deletion.hidden,
       );
       refresh();
     };
@@ -64,8 +70,7 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
       {
         label: "Duplicate",
         onPress: () => {
-          deletion.commit();
-          api.duplicateExerciseSlot(slot.id);
+          api.duplicateExerciseSlot(slot.id, deletion.hidden);
           refresh();
         },
       },
@@ -87,7 +92,8 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
           <ListRow
             testID="exercise-slot"
             title={name}
-            subtitle={prescriptionSummary(slot, unit, restAppliesAfter(visible, slot.id))}
+            subtitle={slotSummary(slot, unit, restAppliesAfter(visible, slot.id))}
+            oneLineSubtitle
             chevron={false}
             onPress={() => setEditing({ slotId: slot.id, draft: null })}
           />
@@ -106,6 +112,7 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
           {deletion.snackbar}
           <Button
             variant="primary"
+            shape="card"
             label="Add Exercise"
             onPress={() => router.push({ pathname: "/workout-templates/[id]/add-exercise", params: { id: template.id } })}
           />
@@ -135,7 +142,6 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
                       {
                         label: "Ungroup",
                         onPress: () => {
-                          deletion.commit();
                           api.ungroupSuperset(template.id, block.supersetId);
                           refresh();
                         },
@@ -160,7 +166,11 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
         }}
       />
       {editing && editedSlot && (
-        <BottomSheet title={nameOf(editedSlot)} onClose={() => setEditing(null)}>
+        <BottomSheet
+          title={nameOf(editedSlot)}
+          onClose={() => setEditing(null)}
+          unsaved={editing.draft !== null && prescriptionChanged(editedSlot, unit, editing.draft)}
+        >
           <SetPrescriptionForm
             slot={editedSlot}
             unit={unit}

@@ -41,9 +41,9 @@ function InsightLines({ insights }: { insights: readonly Insight[] }) {
 }
 
 /** What shows while the settings the Insights are judged by are not chosen: what is missing, and the way to choose it. */
-export function ChooseInSettings({ missing }: { missing: string }) {
+export function ChooseInSettings({ missing, shape }: { missing: string; shape?: "pill" | "card" }) {
   const router = useRouter();
-  return <EmptyState title={missing} action={<Button label="Open Settings" onPress={() => router.push("/settings")} />} />;
+  return <EmptyState title={missing} action={<Button shape={shape} label="Open Settings" onPress={() => router.push("/settings")} />} />;
 }
 
 /**

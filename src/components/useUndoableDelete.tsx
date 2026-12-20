@@ -11,7 +11,7 @@ type Pending = { id: string; message: string; commit: () => void };
  * Deleting with an undo instead of a confirmation. `remove` hides the item (`hidden` is its id) and offers `snackbar`;
  * `commit` runs, deleting it for good, when Undo's time is up, when another delete starts, and when the screen is left or
  * loses focus, so nothing waits on a screen that is gone. Undo drops the delete: the item was never deleted. Closing the
- * app inside the time keeps the item.
+ * app inside the time keeps the item. Editing what stays does not commit: the data API's edits take the hidden item's id.
  */
 export function useUndoableDelete() {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -40,8 +40,6 @@ export function useUndoableDelete() {
   return {
     hidden: pending?.id ?? null,
     remove,
-    /** Deletes what waits for its time at once, before something else is written that the delete would invalidate. */
-    commit: () => settle(true),
     snackbar: pending && <Snackbar message={pending.message} actionLabel="Undo" onAction={() => settle(false)} />,
   };
 }

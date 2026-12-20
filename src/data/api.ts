@@ -19,7 +19,15 @@ import { activeTargets, isTrainingExperience, type ActiveTargets, type TrainingE
 import { and, asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
 import { starterProgram, type StarterProgram, type TrainingDays } from "../domain/starter-program";
-import { groupSuperset, normalizeSupersets, supersetsStayTogether, type SupersetAssignment } from "../domain/superset";
+import {
+  copyPlacement,
+  groupingKeeping,
+  groupSuperset,
+  normalizeSupersets,
+  orderKeeping,
+  supersetsStayTogether,
+  type SupersetAssignment,
+} from "../domain/superset";
 import {
   applyMetadata,
   categoriesOfRequirement,
@@ -195,8 +203,11 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** Appends a Workout Template to the end of the rotation. */
   addWorkoutTemplate(programId: string, name: string): WorkoutTemplate;
   renameWorkoutTemplate(id: string, name: string): void;
-  /** `orderedIds` must hold each of the Program's Workout Templates exactly once. */
-  reorderWorkoutTemplates(programId: string, orderedIds: string[]): void;
+  /**
+   * `orderedIds` must hold each of the Program's Workout Templates exactly once, but for `beingDeleted`: one hidden with
+   * an Undo on offer, which keeps its place.
+   */
+  reorderWorkoutTemplates(programId: string, orderedIds: string[], beingDeleted?: string | null): void;
   /** Copies everything the Workout Template holds into a new one right after it. */
   duplicateWorkoutTemplate(id: string): WorkoutTemplate;
   deleteWorkoutTemplate(id: string): void;
@@ -207,17 +218,21 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   addExerciseSlot(workoutTemplateId: string, exerciseId: string): ExerciseSlot;
   /** The prescription says what its range counts, so that a distance is `Km`; that must be what the Exercise's current Load Type counts. */
   updateSetPrescription(id: string, prescription: SetPrescription): void;
-  /** `orderedIds` must hold each of the Workout Template's Exercise Slots exactly once and keep each Superset's slots adjacent. */
-  reorderExerciseSlots(workoutTemplateId: string, orderedIds: string[]): void;
+  /**
+   * `orderedIds` must hold each of the Workout Template's Exercise Slots exactly once and keep each Superset's slots
+   * adjacent. In these three edits, `beingDeleted` names an Exercise Slot hidden with an Undo on offer: the edit is of the
+   * slots that show, and that one is kept where Undo can bring it back.
+   */
+  reorderExerciseSlots(workoutTemplateId: string, orderedIds: string[], beingDeleted?: string | null): void;
   /** Copies the Exercise Slot with its Set Prescription right after it, in the same Superset. */
-  duplicateExerciseSlot(id: string): ExerciseSlot;
+  duplicateExerciseSlot(id: string, beingDeleted?: string | null): ExerciseSlot;
   /** Deleting a slot of a two-slot Superset dissolves the Superset. */
   deleteExerciseSlot(id: string): void;
   /**
    * Groups two or more adjacent Exercise Slots into a new Superset and returns its id. The slots leave
    * any Superset they were in; a Superset left with one slot dissolves.
    */
-  groupSuperset(workoutTemplateId: string, slotIds: string[]): string;
+  groupSuperset(workoutTemplateId: string, slotIds: string[], beingDeleted?: string | null): string;
   /** Turns a Superset's slots back into single slots. */
   ungroupSuperset(workoutTemplateId: string, supersetId: string): void;
   /** The active Program's Next Up, from the Workout Templates finished Sessions followed; null without an active Program. */
@@ -521,6 +536,12 @@ export function createAppDataApi(
       insertExerciseSlot({ ...slot, workoutTemplateId: toId, supersetId: copiedSuperset(slot.supersetId) }, tx);
     }
   };
+  /** Stores the slots' order. */
+  const placeExerciseSlots = (orderedIds: string[], tx: Pick<AppDatabase, "update">) => {
+    for (const [position, id] of orderedIds.entries()) {
+      tx.update(schema.exerciseSlots).set({ position }).where(eq(schema.exerciseSlots.id, id)).run();
+    }
+  };
   /** Stores which Superset each slot is in. */
   const assignSupersets = (assignment: SupersetAssignment, tx: Pick<AppDatabase, "update"> = db) => {
     for (const [id, supersetId] of assignment) {
@@ -665,10 +686,12 @@ export function createAppDataApi(
       findWorkoutTemplate(id);
       db.update(schema.workoutTemplates).set({ name: valid }).where(eq(schema.workoutTemplates.id, id)).run();
     },
-    reorderWorkoutTemplates(programId, orderedIds) {
+    reorderWorkoutTemplates(programId, shownIds, beingDeleted = null) {
+      const templates = listWorkoutTemplates(programId).map((t) => ({ id: t.id, supersetId: null }));
+      const orderedIds = orderKeeping(templates, beingDeleted, shownIds);
       assertSameItems(
         orderedIds,
-        listWorkoutTemplates(programId).map((t) => t.id),
+        templates.map((t) => t.id),
         "Program's Workout Templates",
       );
       db.transaction((tx) => {
@@ -733,8 +756,9 @@ export function createAppDataApi(
       const values = slotValues(validSetPrescription(prescription), loadType);
       db.update(schema.exerciseSlots).set(values).where(eq(schema.exerciseSlots.id, id)).run();
     },
-    reorderExerciseSlots(workoutTemplateId, orderedIds) {
+    reorderExerciseSlots(workoutTemplateId, shownIds, beingDeleted = null) {
       const rows = exerciseSlotRows(workoutTemplateId);
+      const orderedIds = orderKeeping(rows, beingDeleted, shownIds);
       assertSameItems(
         orderedIds,
         rows.map((s) => s.id),
@@ -744,16 +768,14 @@ export function createAppDataApi(
       if (!supersetsStayTogether(orderedIds.map((id) => byId.get(id)!))) {
         throw new RangeError("a Superset's Exercise Slots must stay adjacent; reorder the Superset as a block");
       }
-      db.transaction((tx) => {
-        for (const [position, id] of orderedIds.entries()) {
-          tx.update(schema.exerciseSlots).set({ position }).where(eq(schema.exerciseSlots.id, id)).run();
-        }
-      });
+      db.transaction((tx) => placeExerciseSlots(orderedIds, tx));
     },
-    duplicateExerciseSlot(id) {
+    duplicateExerciseSlot(id, beingDeleted = null) {
       const { id: _id, ...content } = findExerciseSlot(id);
-      const siblings = exerciseSlotRows(content.workoutTemplateId).map((s) => s.id);
-      const at = siblings.indexOf(id) + 1;
+      const rows = exerciseSlotRows(content.workoutTemplateId);
+      const { after, supersetId } = copyPlacement(rows, id, beingDeleted);
+      const siblings = rows.map((s) => s.id);
+      const at = siblings.indexOf(after) + 1;
       const row = db.transaction((tx) => {
         for (const [index, siblingId] of siblings.entries()) {
           tx.update(schema.exerciseSlots)
@@ -761,7 +783,7 @@ export function createAppDataApi(
             .where(eq(schema.exerciseSlots.id, siblingId))
             .run();
         }
-        return insertExerciseSlot({ ...content, position: at }, tx);
+        return insertExerciseSlot({ ...content, supersetId, position: at }, tx);
       });
       return toExerciseSlot(row);
     },
@@ -772,7 +794,7 @@ export function createAppDataApi(
         assignSupersets(normalizeSupersets(exerciseSlotRows(workoutTemplateId, tx), randomUuid), tx);
       });
     },
-    groupSuperset(workoutTemplateId, slotIds) {
+    groupSuperset(workoutTemplateId, slotIds, beingDeleted = null) {
       findWorkoutTemplate(workoutTemplateId);
       const ids: string[] = [];
       const newId = () => {
@@ -780,8 +802,18 @@ export function createAppDataApi(
         ids.push(id);
         return id;
       };
-      const assignment = groupSuperset(exerciseSlotRows(workoutTemplateId), slotIds, newId);
-      db.transaction((tx) => assignSupersets(assignment, tx));
+      const rows = exerciseSlotRows(workoutTemplateId);
+      const grouping = groupingKeeping(rows, beingDeleted, slotIds);
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const assignment = groupSuperset(
+        grouping.order.map((id) => byId.get(id)!),
+        grouping.slotIds,
+        newId,
+      );
+      db.transaction((tx) => {
+        placeExerciseSlots(grouping.order, tx);
+        assignSupersets(assignment, tx);
+      });
       const [supersetId] = ids;
       if (supersetId === undefined) throw new Error("grouping a Superset made no Superset id");
       return supersetId;
