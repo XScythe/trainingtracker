@@ -175,9 +175,10 @@ export interface SessionApi {
   discardSession(id: string): void;
   /**
    * Finished Sessions, newest first; with `range` only those that started from `from` (inclusive) up to `before` (exclusive),
-   * so that a read of one week hydrates that week's Sessions and no others.
+   * so that a read of one week hydrates that week's Sessions and no others. A caller that already built the Exercise library
+   * passes it as `library`, so that it is not built again.
    */
-  listSessions(range?: { from?: number; before?: number }): Session[];
+  listSessions(range?: { from?: number; before?: number }, library?: ReturnType<SessionDependencies["exercises"]>): Session[];
   /** The latest finished Session of the same Workout Template that started before this one; null for the first, and for a freestyle or unknown Session. */
   getPreviousSession(id: string): Session | null;
   /** Replaces a Set Log's values, in a finished Session too; its measure, place and time stay, and its side may change. */
@@ -705,9 +706,8 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       findUnfinished(id);
       removeSession(id);
     },
-    listSessions(range) {
-      const exercises = deps.exercises();
-      return finishedRows(range).map((row) => toSession(row, exercises));
+    listSessions(range, library = deps.exercises()) {
+      return finishedRows(range).map((row) => toSession(row, library));
     },
     getPreviousSession(id) {
       const row = sessionRow(id);

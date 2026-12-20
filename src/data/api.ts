@@ -574,19 +574,18 @@ export function createAppDataApi(
     return goalProfile && trainingExperience ? activeTargets(goalProfile, trainingExperience) : null;
   };
   const weighIns = createWeighInApi(db);
-  /** The Exercises as the Weekly Review reads them, Excluded ones too: excluding one does not undo what was done with it. Built once per read. */
-  const exerciseIndex = () => {
-    const exercises = new Map(allExercises().map((e) => [e.id, e]));
-    return (exerciseId: string) => exercises.get(exerciseId) ?? null;
-  };
   const readState = () => db.get<{ state: number }>(sql`SELECT user_version AS state FROM pragma_user_version`).state;
   // A PRAGMA takes no bound value; the text is a whole number made here.
   const writeState = (state: number) => db.run(sql.raw(`PRAGMA user_version = ${Math.trunc(state)}`));
   const readWeeklyReview = () => {
     const targets = getActiveTargets();
     if (!targets) return null;
+    // The library is built once, for the Sessions and for the review. Excluding an Exercise does not undo what was done with it.
+    const library = allExercises();
+    const exercises = new Map(library.map((e) => [e.id, e]));
+    const exerciseOf = (exerciseId: string) => exercises.get(exerciseId) ?? null;
     return weeklyReview(
-      { sessions: sessions.listSessions(), weighIns: weighIns.listWeighIns(), exerciseOf: exerciseIndex(), targets },
+      { sessions: sessions.listSessions(undefined, library), weighIns: weighIns.listWeighIns(), exerciseOf, targets },
       Date.now(),
     );
   };

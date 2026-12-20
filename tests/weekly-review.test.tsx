@@ -436,6 +436,41 @@ describe("the Insights of last week", () => {
     for (const { text } of insights) expect(screen.getAllByText(text).length).toBeGreaterThan(0);
   });
 
+  it("include the rest, of a Session that followed a Workout Template", async () => {
+    const api = setup();
+    const program = api.createProgram({ name: "Push", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Push A");
+    const slot = api.addExerciseSlot(template.id, "Bench_Press");
+    api.updateSetPrescription(slot.id, { sets: 3, ...measured("reps", { min: 6, max: 15 }), rir: null, restSeconds: 30, loadKg: null });
+    clock = at(3, 3);
+    const session = api.startSession({ workoutTemplateId: template.id });
+    const [bench] = session.exercises;
+    for (let i = 0; i < 2; i++)
+      api.recordSetLog(bench!.id, { setType: "working", ...measured("reps", { amount: 8 }), loadKg: kg(60), rir: null });
+    api.finishSession(session.id);
+    clock = NOW;
+
+    const rest = api.getWeeklyReview()?.insights.find((i) => i.check === "rest");
+    expect(rest).toBeDefined();
+    await openAt(api, "/analytics");
+    expect(screen.getByText(rest!.text)).toBeTruthy();
+    await press("Weekly Review");
+    expect(screen.getAllByText(rest!.text).length).toBeGreaterThan(0);
+  });
+
+  it("show the Trend Weight Insight on Analytics for a week with Weigh-ins and no Session", async () => {
+    const api = setup();
+    weighIns(api, [
+      [80, 2, 23],
+      [83, 3, 2],
+    ]);
+    const [trend] = api.getWeeklyReview()?.insights ?? [];
+    expect(trend?.check).toBe("trend-weight");
+    await openAt(api, "/analytics");
+    expect(screen.getByRole("header", { name: "Insights last week · 2 Mar – 8 Mar" })).toBeTruthy();
+    expect(screen.getAllByText(trend!.text).length).toBeGreaterThan(0);
+  });
+
   it("are left out of Analytics for a week with none", async () => {
     const api = setup();
     await openAt(api, "/analytics");

@@ -633,6 +633,68 @@ describe("a Deload for a stall counts progress at any load the Sessions share", 
   });
 });
 
+describe("a Deload for a stall compares a load by what was entered where what was moved cannot be", () => {
+  /** A Weigh-in on the morning of each Session from the `from`th on, so that the ones before have no body weight. */
+  const weighedFrom = (from: number, kgs: readonly number[]) => bodyWeights(kgs).slice(from);
+  const stalledAt = (exerciseId: string, sets: ReviewSetLog[][], weighIns: { weightKg: number; recordedAt: number }[]) =>
+    review(
+      DAYS.map((day, i) => session(day, exerciseId, sets[i] ?? [])),
+      weighIns,
+    ).deload?.reasons.some((r) => r.check === "stall") ?? false;
+  const reps = (load: number | null, ...amounts: number[]) => amounts.map((amount) => [set(load, amount)]);
+  // [title, exercise, each Session's sets, the Weigh-ins, whether it stalled]
+  const cases: [string, string, ReviewSetLog[][], { weightKg: number; recordedAt: number }[], boolean][] = [
+    ["bodyweight: reps up, the first Session before any Weigh-in", "pullUp", reps(null, 8, 9, 10), weighedFrom(1, [80, 80, 80]), false],
+    ["bodyweight: reps up beyond 12, the same", "pullUp", reps(null, 15, 16, 17), weighedFrom(1, [80, 80, 80]), false],
+    ["bodyweight: added load up, the same", "pullUp", [[set(null, 15)], [set(5, 15)], [set(10, 15)]], weighedFrom(1, [80, 80, 80]), false],
+    ["bodyweight: flat, the same", "pullUp", reps(null, 15, 15, 15), weighedFrom(1, [80, 80, 80]), true],
+    [
+      "bodyweight: reps up beyond 12 as the body weight falls a little",
+      "pullUp",
+      reps(null, 15, 16, 17),
+      bodyWeights([80, 79.8, 79.6]),
+      false,
+    ],
+    ["bodyweight: flat beyond 12 as the body weight rises a little", "pullUp", reps(null, 15, 15, 15), bodyWeights([80, 80.2, 80.4]), true],
+    ["bodyweight: reps down beyond 12 as the body weight rises", "pullUp", reps(null, 17, 16, 15), bodyWeights([80, 80.2, 80.4]), true],
+    [
+      "bodyweight: added load making up for a lighter body",
+      "pullUp",
+      [[set(null, 15)], [set(1, 15)], [set(2, 15)]],
+      bodyWeights([80, 79, 78]),
+      true,
+    ],
+    [
+      "bodyweight: added load at a steady body weight",
+      "pullUp",
+      [[set(null, 15)], [set(5, 15)], [set(10, 15)]],
+      bodyWeights([80, 80, 80]),
+      false,
+    ],
+    ["assisted: reps up, the first Session before any Weigh-in", "assisted", reps(30, 15, 16, 17), weighedFrom(1, [80, 80, 80]), false],
+    ["assisted: less assistance, the same", "assisted", [[set(30, 15)], [set(25, 15)], [set(20, 15)]], weighedFrom(1, [80, 80, 80]), false],
+    [
+      "assisted: reps up beyond 12 as the body weight falls a little",
+      "assisted",
+      reps(30, 15, 16, 17),
+      bodyWeights([80, 79.8, 79.6]),
+      false,
+    ],
+    ["assisted: flat beyond 12 as the body weight rises", "assisted", reps(30, 15, 15, 15), bodyWeights([80, 81, 82]), true],
+    [
+      "assisted: less assistance at a steady body weight",
+      "assisted",
+      [[set(30, 15)], [set(25, 15)], [set(20, 15)]],
+      bodyWeights([80, 80, 80]),
+      false,
+    ],
+  ];
+
+  it.each(cases)("%s", (_, exerciseId, sets, weighIns, expected) => {
+    expect(stalledAt(exerciseId, sets, weighIns)).toBe(expected);
+  });
+});
+
 describe("a Deload needs a qualifying performance of the Exercise in the week", () => {
   const earlier = (exerciseId: string, make: () => ReviewSetLog) =>
     [at(2, 9), at(2, 16), at(2, 23)].map((day) => session(day, exerciseId, [make()]));
@@ -718,5 +780,25 @@ describe("a Hard Set count is of the muscles trained, and of an unknown Exercise
     expect(open).toContain("hamstrings");
     expect(open).not.toContain("chest");
     expect(hardSets.filter((m) => m.sets === 0).every((m) => m.standing === null)).toBe(true);
+  });
+
+  // How the week's other sets are logged, and what the chest (10 sets, or more) and the untrained hamstrings stand at then.
+  const chest = (count: number) =>
+    session(
+      at(3, 3),
+      "bench",
+      Array.from({ length: count }, () => set(60, 8)),
+    );
+  const unknown = (day: number, setType: SetType) => session(day, "mystery", [set(30, 10, null, setType)]);
+  const standingCases: [string, ReviewSession[], string, string | null][] = [
+    ["a count above the range stays above it", [chest(25), unknown(at(3, 4), "working")], "over", null],
+    ["a warm-up of an unknown Exercise trained nothing", [chest(10), unknown(at(3, 4), "warm-up")], "within", "under"],
+    ["an unknown Exercise of an earlier week says nothing of this one", [chest(10), unknown(at(2, 24), "working")], "within", "under"],
+  ];
+
+  it.each(standingCases)("%s", (_, sessions, chestStanding, hamstringsStanding) => {
+    const { hardSets } = review(sessions);
+    expect(hardSets.find((m) => m.muscle === "chest")?.standing).toBe(chestStanding);
+    expect(hardSets.find((m) => m.muscle === "hamstrings")?.standing).toBe(hamstringsStanding);
   });
 });

@@ -306,13 +306,13 @@ describe("reading a Weekly Review", () => {
     perform(api, at(3, 3));
     return { api, db };
   };
-  /** How many Sessions' Exercises `read` loaded from the database. */
-  const reading = (db: ReturnType<typeof openTestDatabase>, read: () => unknown) => {
+  /** How many times `read` loaded from a table: by default once for each Session whose Exercises it hydrated. */
+  const reading = (db: ReturnType<typeof openTestDatabase>, read: () => unknown, table = "session_exercises") => {
     const client = db.$client as unknown as { prepare: (text: string) => unknown };
     const prepare = client.prepare.bind(client);
     let loads = 0;
     client.prepare = (text) => {
-      if (/from "session_exercises"/i.test(text)) loads += 1;
+      if (text.toLowerCase().includes(`from "${table}"`)) loads += 1;
       return prepare(text);
     };
     try {
@@ -334,5 +334,10 @@ describe("reading a Weekly Review", () => {
     const { api, db } = withHistory(40);
     expect(reading(db, () => api.getWeeklyReview())).toBe(41);
     expect(reading(db, () => api.openWeeklyReview())).toBe(41);
+  });
+
+  it.each(["hasNewWeeklyReview", "getWeeklyReview", "openWeeklyReview"] as const)("builds the Exercise library once for %s", (read) => {
+    const { api, db } = withHistory(5);
+    expect(reading(db, () => api[read](), "custom_exercises")).toBe(1);
   });
 });

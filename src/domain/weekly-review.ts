@@ -76,14 +76,13 @@ export interface WeeklyReview {
 export const reviewWeekStart = (now: number): number => weekStart(now, 1);
 
 /**
- * A load as Sessions compare it: what the set moved in kg, where the body weight is known (a bodyweight set moves the body weight
- * plus its added load, an assisted one the body weight less its assistance), else what was entered. `rank` grows with progress, so
- * less assistance ranks higher. Loads of different kinds are never the same, nor ranked against each other.
+ * A load as Sessions compare it: as it was entered, and what the set moved in kg where that can be known (a bodyweight set moves
+ * the body weight plus its added load, an assisted one the body weight less its assistance, so neither is known without the body
+ * weight). Both grow with progress, so less assistance ranks higher.
  */
 interface Load {
-  kind: "moved" | "entered";
-  rank: number;
-  key: string;
+  entered: number;
+  moved: number | null;
 }
 
 const rounded = (value: number) => Math.round(value * 1000) / 1000;
@@ -91,9 +90,8 @@ const rounded = (value: number) => Math.round(value * 1000) / 1000;
 function loadOf(log: HardSet, loadType: LoadType, bodyWeightKg: Kg | null): Load {
   const bodyMoving = loadType === "bodyweight" || loadType === "assisted";
   const moved = effectiveLoadKg(loadType, log.loadKg, bodyWeightKg) ?? (bodyMoving ? null : 0);
-  if (moved !== null) return { kind: "moved", rank: rounded(moved), key: `moved:${rounded(moved)}` };
   const entered = rounded(log.loadKg ?? 0);
-  return { kind: "entered", rank: loadType === "assisted" ? -entered : entered, key: `entered:${entered}` };
+  return { entered: loadType === "assisted" ? -entered : entered, moved: moved === null ? null : rounded(moved) };
 }
 
 /** What one Session did with an Exercise, as far as progress goes. */
@@ -102,7 +100,7 @@ interface Performance {
   oneRepMaxKg: Kg | null;
   /** The heaviest load of its Hard Sets. */
   top: Load;
-  /** The most reps (or seconds) at each load, whatever the Estimated 1RM or the heaviest load say. */
+  /** The most reps (or seconds) at each load, entered and moved, whatever the Estimated 1RM or the heaviest load say. */
   amounts: Map<string, number>;
 }
 
@@ -111,26 +109,35 @@ type HardSet = ReviewSetLog;
 function performance(hard: readonly HardSet[], loadType: LoadType, bodyWeightKg: Kg | null): Performance {
   let oneRepMaxKg: Kg | null = null;
   const amounts = new Map<string, number>();
-  let top: Load = { kind: "entered", rank: -Infinity, key: "" };
+  const top: Load = { entered: -Infinity, moved: null };
   for (const log of hard) {
     const estimate = setEstimatedOneRepMaxKg(log, loadType, bodyWeightKg);
     if (estimate !== null && (oneRepMaxKg === null || estimate > oneRepMaxKg)) oneRepMaxKg = estimate;
-    const load = loadOf(log, loadType, bodyWeightKg);
-    amounts.set(load.key, Math.max(amounts.get(load.key) ?? -Infinity, log.amount));
-    if (load.rank > top.rank) top = load;
+    const { entered, moved } = loadOf(log, loadType, bodyWeightKg);
+    for (const key of [`entered:${entered}`, ...(moved === null ? [] : [`moved:${moved}`])])
+      amounts.set(key, Math.max(amounts.get(key) ?? -Infinity, log.amount));
+    top.entered = Math.max(top.entered, entered);
+    if (moved !== null) top.moved = Math.max(top.moved ?? -Infinity, moved);
   }
   return { oneRepMaxKg, top, amounts };
 }
 
 /**
+ * A load the lifter made heavier that also moved more, where both Sessions know what was moved: a changing body weight alone adds
+ * no load, and neither does added load (or less assistance) that only makes up for a lighter body.
+ */
+const heavier = (later: Load, earlier: Load): boolean =>
+  later.entered > earlier.entered && (later.moved === null || earlier.moved === null || later.moved > earlier.moved);
+
+/**
  * Whether `later` progressed past `earlier`: a higher Estimated 1RM, where both have one, else a heavier load; and, whichever
- * of those applies, more reps (or seconds) at any load both did. Beyond 12 reps there is no Estimated 1RM, so reps decide there,
- * and a flat top set does not hide a back-off set that improved.
+ * of those applies, more reps (or seconds) at any load both did, entered or moved. Beyond 12 reps there is no Estimated 1RM, so
+ * reps decide there, and a flat top set does not hide a back-off set that improved.
  */
 function beats(later: Performance, earlier: Performance): boolean {
   if (later.oneRepMaxKg !== null && earlier.oneRepMaxKg !== null) {
     if (later.oneRepMaxKg > earlier.oneRepMaxKg) return true;
-  } else if (later.top.kind === earlier.top.kind && later.top.rank > earlier.top.rank) return true;
+  } else if (heavier(later.top, earlier.top)) return true;
   return [...later.amounts].some(([key, amount]) => amount > (earlier.amounts.get(key) ?? Infinity));
 }
 
@@ -156,9 +163,10 @@ function driftingRir(sessions: readonly ExerciseSession[], loadType: LoadType): 
     const work = new Map<string, number[]>();
     for (const log of s.hard) {
       if (log.rir === null) continue;
-      const load = loadOf(log, loadType, s.bodyWeightKg);
-      const key = `${log.side ?? ""}|${load.key}|${rounded(log.amount)}`;
-      ranks.set(key, [load.rank, log.amount]);
+      const { entered, moved } = loadOf(log, loadType, s.bodyWeightKg);
+      const load = moved === null ? `entered:${entered}` : `moved:${moved}`;
+      const key = `${log.side ?? ""}|${load}|${rounded(log.amount)}`;
+      ranks.set(key, [moved ?? entered, log.amount]);
       work.set(key, [...(work.get(key) ?? []), log.rir]);
     }
     return work;
