@@ -163,13 +163,16 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Primary muscles quadriceps"
 - tapOn: "Primary muscles quadriceps"
-# A distance Exercise has no load column: the live Session below logs one.
+# A distance Exercise has no load column: the live Session below logs one. Load type is at the far end of a long form, and
+# Name back at its top: each scroll takes about as long as Maestro's default 20 s, so each states its own limit.
 - scrollUntilVisible:
     element: "Distance"
+    timeout: 60000
 - tapOn: "Distance"
 - scrollUntilVisible:
     element: "Name"
     direction: UP
+    timeout: 60000
 - tapOn: "Name"
 - inputText: "Mine Cart Shove"
 - tapOn: "Create Custom Exercise"

@@ -651,3 +651,37 @@ describe("Maestro flows' scrolls in a live Session", () => {
     expect(scrollsFromTheRestBar(parseYaml([`appId: a\n---\n${commands.join("\n")}\n`])[0])).toHaveLength(count);
   });
 });
+
+/** A flow's `scrollUntilVisible`s for `element`, in any of its lists, each as the timeout it states. */
+const scrollTimeouts = (node: unknown, element: string): (number | undefined)[] => {
+  if (typeof node !== "object" || node === null) return [];
+  const scroll = (node as { scrollUntilVisible?: { element?: unknown; timeout?: number } }).scrollUntilVisible;
+  const own = scroll && asSelector(scroll.element).text === element ? [scroll.timeout] : [];
+  return [...own, ...Object.values(node).flatMap((child) => scrollTimeouts(child, element))];
+};
+
+// `scrollUntilVisible` gives up after 20 s unless the flow says longer. These took more than half of that on the CI
+// emulator, each given here with its longest time in runs 50644074562 and 50648805806; "Name" passed the first at 20.1 s
+// and failed the second at 20.3 s. A scroll measured anew as slow is added here.
+describe("Maestro flows' long scrolls", () => {
+  it.each([
+    ["keyboard-footer.yaml", "Distance", 15.8],
+    ["keyboard-footer.yaml", "Name", 20.3],
+    ["exercise-library.yaml", "Same Pattern", 14.9],
+  ])("in %s to %s are given twice the %s s they have taken", (file, element, seconds) => {
+    const timeouts = scrollTimeouts(commandsOf().get(file), element);
+    expect(timeouts.length).toBeGreaterThan(0);
+    for (const timeout of timeouts) expect(timeout).toBeGreaterThanOrEqual(2 * seconds * 1000);
+  });
+
+  const scroll = (element: string, more = "") => `- scrollUntilVisible:\n    element: ${element}${more}`;
+  it.each([
+    ["no timeout stated", scroll(`"Name"`), [undefined]],
+    ["a selector by text", scroll(`\n      text: "Name"`, "\n    timeout: 60000"), [60000]],
+    ["inside retry", `- retry:\n    commands:\n      ${scroll(`"Name"`).replace(/\n/g, "\n      ")}`, [undefined]],
+    ["each of two", `${scroll(`"Name"`, "\n    timeout: 60000")}\n${scroll(`"Name"`)}`, [60000, undefined]],
+    ["another element", scroll(`"Names"`), []],
+  ])("are read with %s", (_, commands, timeouts) => {
+    expect(scrollTimeouts(parseYaml([`appId: a\n---\n${commands}\n`])[0], "Name")).toEqual(timeouts);
+  });
+});
