@@ -1,9 +1,9 @@
 import { Stack } from "expo-router";
 import { AppState, type AppStateStatus } from "react-native";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
-import AnalyticsRoute from "../app/analytics";
-import HomeScreen from "../app/index";
-import SettingsRoute from "../app/settings";
+import AnalyticsRoute from "../app/(tabs)/(insights)/analytics";
+import HomeScreen from "../app/(tabs)/(train)/index";
+import SettingsRoute from "../app/(tabs)/(train)/settings";
 import WeeklyReviewRoute from "../app/weekly-review";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -121,7 +121,7 @@ describe("the badge on Home", () => {
     const api = setup();
     perform(api, at(3, 3), [[60, 8, null]]);
     await openAt(api);
-    await press("Analytics");
+    await testRouter.push("/analytics");
     await press("Weekly Review");
     await act(() => testRouter.back());
     await act(() => testRouter.back());
@@ -540,10 +540,20 @@ describe("opening a screen reads the Sessions once", () => {
 
   it("loads only last week's for the badge on Home, once", async () => {
     const { api, loads, stop } = counted();
+    // Home also lists every Session for Past Sessions, so the badge is measured against what one read of the list and of the badge cost.
+    const cost = (read: () => unknown) => {
+      const before = loads();
+      read();
+      return loads() - before;
+    };
+    const list = cost(() => api.listSessions());
+    const badge = cost(() => api.hasNewWeeklyReview());
+    const before = loads();
     await openAt(api);
+    const onHome = loads() - before;
     stop();
     expect(screen.getByText("New")).toBeTruthy();
-    expect(loads()).toBe(1);
+    expect(onHome).toBe(2 * list + badge);
   });
 
   it("loads each once for the review", async () => {

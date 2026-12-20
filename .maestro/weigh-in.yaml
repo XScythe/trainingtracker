@@ -1,13 +1,14 @@
 appId: app.trainingtracker
 ---
-# Record a Weigh-in from Home in two taps (open, then save), and see it on the chart.
+# Record a Weigh-in from the Body tab in two taps (open, then save), and see it on the chart.
 - runFlow: subflows/start.yaml
-- scrollUntilVisible:
-    element: "Record Weigh-in"
+- tapOn:
+    id: "tab-body"
 - tapOn: "Record Weigh-in"
 - extendedWaitUntil:
     visible: "Weight \\(kg\\)"
     timeout: 15000
+- takeScreenshot: record-weigh-in
 # The field is not tapped: the keyboard is open on it already, so what is typed lands in it.
 - inputText: "80.4"
 - assertVisible: "80\\.4"
@@ -23,3 +24,11 @@ appId: app.trainingtracker
 # The Goal Profile and Training Experience chosen in onboarding set the range.
 - assertVisible: "Hypertrophy target: \\+0\\.25% to \\+0\\.5% per week"
 - takeScreenshot: body-weight
+# The Weigh-in itself, to correct or delete it.
+- scrollUntilVisible:
+    element: "80\\.4 kg Weigh-in of .*"
+- tapOn: "80\\.4 kg Weigh-in of .*"
+- extendedWaitUntil:
+    visible: "Weight \\(kg\\)"
+    timeout: 15000
+- takeScreenshot: weigh-in

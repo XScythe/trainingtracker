@@ -3,24 +3,32 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import RootLayout from "../app/_layout";
-import HomeScreen from "../app/index";
+import { AnalyticsScreen } from "../src/components/AnalyticsScreen";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { OneRepMaxChart } from "../src/components/OneRepMaxChart";
+import { ProgramEditor } from "../src/components/ProgramEditor";
+import { ProgramsScreen } from "../src/components/ProgramsScreen";
 import { SettingsScreen } from "../src/components/SettingsScreen";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import { presetSettings } from "../src/domain/gym-profile";
 import { GOAL_PROFILES } from "../src/domain/program";
-import { WEIGHT_UNITS } from "../src/domain/units";
+import { kg, WEIGHT_UNITS } from "../src/domain/units";
 
-// Past its gates the root layout shows Home, as a fresh install does.
+const mockPush = jest.fn();
+
+// Past its gates the root layout shows Train, as a fresh install does.
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
-  useRouter: () => ({ push: () => undefined }),
+  useSegments: () => [],
+  useGlobalSearchParams: () => ({}),
+  useRouter: () => ({ push: mockPush }),
   DarkTheme: { colors: {} },
   ThemeProvider: ({ children }: { children: unknown }) => children,
   Stack: Object.assign(
     () => {
-      const Home = jest.requireActual("../app/index").default;
-      return <Home />;
+      const Train = jest.requireActual("../app/(tabs)/(train)/index").default;
+      return <Train />;
     },
     { Screen: () => null },
   ),
@@ -48,27 +56,6 @@ const parseYaml = (texts: string[]): unknown[] =>
     }),
   ) as unknown[];
 
-/** The text a command selects an element by: `tapOn: "X"` or `tapOn: { text: "X" }`. */
-const selected = (selector: unknown): unknown =>
-  typeof selector === "object" && selector !== null ? (selector as { text?: unknown }).text : selector;
-
-/**
- * The taps on one of `rows` that do not come right after a `scrollUntilVisible` for the same row, in any list of commands,
- * nested ones too. Only a row selected by its exact name is seen, not by a regex or an id.
- */
-const unscrolledTaps = (node: unknown, rows: string[]): string[] => {
-  if (typeof node !== "object" || node === null) return [];
-  const nested = Object.values(node).flatMap((child) => unscrolledTaps(child, rows));
-  if (!Array.isArray(node)) return nested;
-  const own = node.flatMap((command: { tapOn?: unknown } | null, i) => {
-    const tapped = selected(command?.tapOn);
-    const before = node[i - 1] as { scrollUntilVisible?: { element?: unknown } } | undefined;
-    const scrolled = selected(before?.scrollUntilVisible?.element);
-    return typeof tapped === "string" && rows.includes(tapped) && scrolled !== tapped ? [tapped] : [];
-  });
-  return [...own, ...nested];
-};
-
 /** Every flow and subflow, by its file name, as its two documents. */
 const readFlows = (): [string, unknown][] => {
   const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".yaml"));
@@ -88,7 +75,7 @@ const isBelow = ({ text, id }: Selector, below: BelowTheFold): boolean => {
 };
 
 /** The rows of Settings that open another screen. */
-const LEAVING = ["Backup and export", "Import from Lyfta"];
+const LEAVING = ["Gym Profiles", "Backup and export", "Import from Lyfta", "Exercise Mappings", "Report a bug"];
 
 /**
  * After a tap on Settings, each `tapOn`, `assertVisible` and `extendedWaitUntil` for something `below` the fold that
@@ -143,18 +130,6 @@ const settingsBelowTheFold = async (): Promise<BelowTheFold> => {
   };
 };
 
-/** What Home scrolls through on a fresh install; the footer is pinned and needs no scrolling. */
-const homeRows = async (): Promise<string[]> => {
-  await render(
-    <AppDataProvider api={createAppDataApi(openTestDatabase(), [])}>
-      <HomeScreen />
-    </AppDataProvider>,
-  );
-  return within(screen.getByTestId("screen-body"))
-    .getAllByRole("button")
-    .map((button) => String(button.props.accessibilityLabel));
-};
-
 /** The first element a Maestro selector would match: a regex for the whole of an accessible name or a text. */
 const onScreen = (pattern: string) => {
   const name = new RegExp(`^(?:${pattern})$`, "i");
@@ -176,7 +151,8 @@ type Command = {
   runFlow?: string | { when: { visible: string }; commands: unknown[] };
   extendedWaitUntil?: { visible: string };
   scrollUntilVisible?: { element: string };
-  tapOn?: string;
+  assertVisible?: string;
+  tapOn?: string | { id?: string };
   inputText?: string;
   takeScreenshot?: string;
 };
@@ -188,25 +164,25 @@ const isLaunch = (command: unknown): boolean => {
 };
 
 /**
- * Runs a flow's commands against the app on a fresh install until it has waited for Home's "Next Up". It knows only the
+ * Runs a flow's commands against the app on a fresh install until it has waited for Train's "Next Up". It knows only the
  * commands the first-run screens have needed so far, and throws at any other.
  */
 const passFirstRun = async (commands: unknown[]): Promise<void> => {
   let field: ReturnType<typeof mustFind> | undefined;
-  let home = false;
+  let train = false;
   const run = async (list: unknown[]): Promise<void> => {
     for (const command of list) {
-      if (home) return;
+      if (train) return;
       const { runFlow, extendedWaitUntil, scrollUntilVisible, tapOn, inputText, takeScreenshot } = command as Command;
       if (isLaunch(command)) await render(<RootLayout />);
       else if (typeof runFlow === "object") {
         if (onScreen(runFlow.when.visible)) await run(runFlow.commands);
       } else if (extendedWaitUntil) {
         mustFind(extendedWaitUntil.visible);
-        home = extendedWaitUntil.visible === "Next Up";
+        train = extendedWaitUntil.visible === "Next Up";
       } else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
       else if (tapOn !== undefined) {
-        field = mustFind(tapOn);
+        field = mustFind(tapOn as string);
         await fireEvent.press(field);
       } else if (command === "eraseText" || inputText !== undefined) {
         if (!field) throw new Error("no field to type in");
@@ -215,7 +191,7 @@ const passFirstRun = async (commands: unknown[]): Promise<void> => {
     }
   };
   await run(commands);
-  if (!home) throw new Error('the flow never waits for "Next Up"');
+  if (!train) throw new Error('the flow never waits for "Next Up"');
 };
 
 /** The commands of each flow that clears the app's data itself, and so types through the first-run screens. */
@@ -226,7 +202,7 @@ const firstRunFlows = (): [string, unknown[]][] =>
   });
 
 describe("Maestro flows on a fresh install", () => {
-  it("get from each first-run screen to Home", async () => {
+  it("get from each first-run screen to Train", async () => {
     const flows = firstRunFlows();
     expect(flows.map(([file]) => file).sort()).toEqual([
       "keyboard-footer.yaml",
@@ -274,30 +250,8 @@ describe("Maestro flows on a fresh install", () => {
   });
 });
 
-// The CI emulator is 320×640 dp, so a row of Home may be below the fold, and Maestro does not scroll to what it taps.
+// The CI emulator is 320×640 dp, so a row of Settings may be below the fold, and Maestro does not scroll to what it taps.
 describe("Maestro flows", () => {
-  it("scroll to a row of Home before tapping it", async () => {
-    const rows = await homeRows();
-    expect(rows).toEqual(expect.arrayContaining(["Record Weigh-in", "Programs", "Exercises", "History", "Analytics", "Settings"]));
-    const taps = readFlows().flatMap(([file, flow]) => unscrolledTaps(flow, rows).map((row) => `${file}: ${row}`));
-    expect(taps).toEqual([]);
-  });
-
-  it.each([
-    ["no scroll", `- tapOn: "Settings"`, ["Settings"]],
-    ["unquoted", `- tapOn: Settings`, ["Settings"]],
-    ["by text", `- tapOn:\n    text: 'Settings'`, ["Settings"]],
-    ["a scroll to another row", `- scrollUntilVisible:\n    element: "History"\n- tapOn: "Settings"`, ["Settings"]],
-    ["a step between scroll and tap", `- scrollUntilVisible:\n    element: "Settings"\n- back\n- tapOn: "Settings"`, ["Settings"]],
-    ["inside runFlow", `- runFlow:\n    when:\n      visible: "Next Up"\n    commands:\n      - tapOn: "Settings"`, ["Settings"]],
-    ["inside retry", `- retry:\n    commands:\n      - back\n      - tapOn: "History"`, ["History"]],
-    ["scrolled, element by text", `- scrollUntilVisible:\n    element:\n      text: "Settings"\n- tapOn: "Settings"`, []],
-    ["not a row of Home", `- tapOn: "Start freestyle"\n- tapOn: "Exercises Push A"`, []],
-  ])("catch a tap on a row of Home: %s", async (_, commands, expected) => {
-    const rows = await homeRows();
-    expect(unscrolledTaps(parseYaml([`appId: a\n---\n${commands}\n`]), rows)).toEqual(expected);
-  });
-
   it("scroll to what is below the first screen of Settings before looking for it", async () => {
     const below = await settingsBelowTheFold();
     expect(below.texts).toEqual(expect.arrayContaining(["Training Experience", "Beginner", "Advanced", "Import from Lyfta"]));
@@ -336,5 +290,244 @@ describe("Maestro flows", () => {
   ])("catch what is below the first screen of Settings: %s", async (_, commands, expected) => {
     const below = await settingsBelowTheFold();
     expect(unscrolledOnSettings(parseYaml([`appId: a\n---\n${commands}\n`]), below)).toEqual(expected);
+  });
+});
+
+/** The text a command selects an element by: `tapOn: "X"` or `tapOn: { text: "X" }`. */
+const selected = (selector: unknown): unknown =>
+  typeof selector === "object" && selector !== null ? (selector as { text?: unknown }).text : selector;
+
+/**
+ * Each `tapOn` and `assertVisible` of a sheet's action that is not reached by a `scrollUntilVisible` for it, in any list of
+ * commands, nested ones too; a `takeScreenshot` between them scrolls nothing.
+ */
+const unscrolledActions = (node: unknown, action: string): string[] => {
+  if (typeof node !== "object" || node === null) return [];
+  const nested = Object.values(node).flatMap((child) => unscrolledActions(child, action));
+  if (!Array.isArray(node)) return nested;
+  let scrolled = false;
+  const own = node.flatMap((command: { tapOn?: unknown; assertVisible?: unknown; scrollUntilVisible?: { element?: unknown } } | null) => {
+    const target = selected(command?.tapOn ?? command?.assertVisible);
+    const found = target === action && !scrolled ? [action] : [];
+    const screenshot = typeof command === "object" && command !== null && "takeScreenshot" in command;
+    if (!screenshot) scrolled = selected(command?.scrollUntilVisible?.element) === action;
+    return found;
+  });
+  return [...own, ...nested];
+};
+
+// The Set Prescription sheet shows at most 416 dp of its form on the 320×640 dp CI emulator, less over a keyboard, and its
+// Save is last in it.
+describe("Maestro flows reach the Set Prescription sheet's action", () => {
+  const SAVE = "Save Set Prescription";
+
+  it("by scrolling to it before they look for or tap it", () => {
+    const flows = readFlows();
+    const using = flows.filter(([, flow]) => JSON.stringify(flow).includes(SAVE)).map(([file]) => file);
+    expect(using.sort()).toEqual(["keyboard-footer.yaml", "program-builder.yaml"]);
+    expect(flows.flatMap(([file, flow]) => unscrolledActions(flow, SAVE).map(() => file))).toEqual([]);
+  });
+
+  const scroll = `- scrollUntilVisible:\n    element: "${SAVE}"`;
+  it.each([
+    ["a tap", `- tapOn: "${SAVE}"`, 1],
+    ["an assert", `- assertVisible: "${SAVE}"`, 1],
+    ["by text", `- tapOn:\n    text: "${SAVE}"`, 1],
+    ["a step between", `${scroll}\n- back\n- tapOn: "${SAVE}"`, 1],
+    ["a scroll to something else", `- scrollUntilVisible:\n    element: "Sets"\n- tapOn: "${SAVE}"`, 1],
+    ["inside runFlow", `- runFlow:\n    commands:\n      - tapOn: "${SAVE}"`, 1],
+    ["scrolled", `${scroll}\n- tapOn: "${SAVE}"`, 0],
+    ["scrolled, then a screenshot", `${scroll}\n- takeScreenshot: sheet\n- assertVisible: "${SAVE}"`, 0],
+  ])("catches %s", (_, commands, found) => {
+    expect(unscrolledActions(parseYaml([`appId: a\n---\n${commands}\n`]), SAVE)).toHaveLength(found);
+  });
+});
+
+/** Each flow's commands, by its file name. */
+const commandsOf = () => new Map(readFlows().map(([file, flow]) => [file, (flow as unknown[])[1] as Command[]]));
+
+// A flow stops at its first selector that matches nothing, so CI names one of these at a time.
+describe("Maestro flows reach Start Session from Programs", () => {
+  it("session-report.yaml selects only what Programs and the Program show", async () => {
+    const commands = commandsOf().get("session-report.yaml")!;
+    const from = commands.findIndex(({ tapOn }) => tapOn === "Programs");
+    const to = commands.findIndex(({ tapOn }) => tapOn === "Start Session Push A");
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const api = createAppDataApi(openTestDatabase(), []);
+    const program = api.createProgram({ name: "Push Pull", goalProfile: "Hypertrophy" });
+    api.setActiveProgram(program.id);
+    const template = api.addWorkoutTemplate(program.id, "Push A");
+    api.addWorkoutTemplate(program.id, "Pull A");
+    const show = (element: React.ReactElement) => render(<AppDataProvider api={api}>{element}</AppDataProvider>);
+
+    // Presses what the commands tap, finding what they scroll to on the way.
+    const run = async (list: Command[]) => {
+      for (const { tapOn, scrollUntilVisible } of list) {
+        if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
+        if (typeof tapOn === "string") await fireEvent.press(mustFind(tapOn));
+      }
+    };
+    // The first tap is the Program's row, which opens the Program.
+    await show(<ProgramsScreen />);
+    await run(commands.slice(from + 1, from + 2));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/programs/[id]", params: { id: program.id } });
+    await screen.unmount();
+    await show(<ProgramEditor program={program} />);
+    await run(commands.slice(from + 2, to + 1));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/start", params: { workoutTemplateId: template.id } });
+  });
+});
+
+const DOT_CAPTION = /^(The|Each) dot is/;
+
+/** The text selectors of a flow that are for a chart's caption. */
+const captionSelectors = (commands: Command[]) =>
+  commands.flatMap(({ scrollUntilVisible, assertVisible, extendedWaitUntil }) =>
+    [scrollUntilVisible?.element, assertVisible, extendedWaitUntil?.visible].filter(
+      (selector): selector is string => typeof selector === "string" && DOT_CAPTION.test(selector),
+    ),
+  );
+
+describe("Maestro flows' chart captions", () => {
+  /** How many finished Sessions of the Exercise each flow has when it looks for the caption under its chart. */
+  const SESSIONS = { "analytics.yaml": 1, "personal-record.yaml": 2 };
+
+  it("are waited for by these flows only", () => {
+    const flows = [...commandsOf()].filter(([, commands]) => captionSelectors(commands).length > 0).map(([file]) => file);
+    expect(flows.sort()).toEqual(Object.keys(SESSIONS));
+  });
+
+  it.each(Object.entries(SESSIONS))("%s waits for the caption a chart of %i Sessions draws", async (file, count) => {
+    const points = Array.from({ length: count }, (_, i) => ({ sessionId: `s${i}`, startedAt: i * 86_400_000, kg: kg(76 + i) }));
+    await render(<OneRepMaxChart points={points} unit="kg" />);
+    const selectors = captionSelectors(commandsOf().get(file)!);
+    expect(selectors.filter((selector) => !onScreen(selector))).toEqual([]);
+  });
+
+  it("scrolls to the Trend Weight card of Insights: the week's Insights fill the first screen of the CI emulator", () => {
+    // Run 49548553601: `extendedWaitUntil` for "Trend Weight" timed out, the card sits below the Insights card.
+    const commands = commandsOf().get("analytics.yaml")!;
+    const waited = commands.filter(({ extendedWaitUntil }) => extendedWaitUntil?.visible === "Trend Weight");
+    const scrolled = commands.filter(({ scrollUntilVisible }) => scrollUntilVisible?.element === "Trend Weight");
+    expect(waited).toEqual([]);
+    expect(scrolled).toHaveLength(1);
+  });
+
+  it("finds on Insights everything analytics.yaml looks for there, with its one Session", async () => {
+    const api = createAppDataApi(openTestDatabase());
+    api.setWeightUnit("kg");
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("intermediate");
+    api.createGymProfile({ ...presetSettings("commercial"), name: "Gym" });
+    const session = api.startSession({ workoutTemplateId: null });
+    const bench = api.addSessionExercise(session.id, "Barbell_Bench_Press_-_Medium_Grip");
+    for (let set = 0; set < 2; set++)
+      api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+    api.finishSession(session.id);
+    await render(
+      <AppDataProvider api={api}>
+        <AnalyticsScreen />
+      </AppDataProvider>,
+    );
+
+    const commands = commandsOf().get("analytics.yaml")!;
+    const opened = commands.findIndex(({ tapOn }) => typeof tapOn === "object" && tapOn.id === "tab-insights");
+    expect(opened).toBeGreaterThan(-1);
+    for (const command of commands.slice(opened + 1)) {
+      const { extendedWaitUntil, scrollUntilVisible, assertVisible, tapOn, takeScreenshot } = command;
+      if (extendedWaitUntil) mustFind(extendedWaitUntil.visible);
+      else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
+      else if (assertVisible !== undefined) mustFind(assertVisible);
+      else if (typeof tapOn === "string") await fireEvent.press(mustFind(tapOn));
+      else if (takeScreenshot === undefined) throw new Error(`unknown command: ${JSON.stringify(command)}`);
+    }
+  });
+});
+
+/** The flow and `takeScreenshot` that show each route file of the app, `_layout` files apart. */
+const SHOWN_BY: Record<string, [flow: string, screenshot: string]> = {
+  "(tabs)/(train)/index": ["home.yaml", "train"],
+  "(tabs)/(body)/body-weight": ["weigh-in.yaml", "body-weight"],
+  "(tabs)/(insights)/analytics": ["analytics.yaml", "insights"],
+  "(tabs)/(body)/weigh-ins/new": ["weigh-in.yaml", "record-weigh-in"],
+  "(tabs)/(body)/weigh-ins/[id]": ["weigh-in.yaml", "weigh-in"],
+  "(tabs)/(train)/settings": ["gym-profiles.yaml", "settings"],
+  "(tabs)/(train)/backup": ["backup.yaml", "backup-and-export"],
+  "(tabs)/(train)/import": ["lyfta-import.yaml", "lyfta-import"],
+  "(tabs)/(train)/exercise-mappings": ["lyfta-import.yaml", "exercise-mappings"],
+  "(tabs)/(train)/gym-profiles/index": ["gym-profiles.yaml", "gym-profiles"],
+  "(tabs)/(train)/gym-profiles/[id]": ["gym-profiles.yaml", "gym-profile-editor"],
+  "(tabs)/(train)/exercises/index": ["exercise-library.yaml", "exercise-library"],
+  "(tabs)/(train)/exercises/new": ["keyboard-footer.yaml", "new-custom-exercise"],
+  "(tabs)/(train)/exercises/[id]": ["exercise-library.yaml", "exercise-detail"],
+  "(tabs)/(train)/exercises/edit/[id]": ["keyboard-footer.yaml", "edit-exercise"],
+  "(tabs)/(train)/programs/index": ["program-builder.yaml", "programs"],
+  "(tabs)/(train)/programs/[id]": ["program-builder.yaml", "program-builder"],
+  "(tabs)/(train)/workout-templates/[id]/index": ["program-builder.yaml", "exercise-slots"],
+  "(tabs)/(train)/workout-templates/[id]/add-exercise": ["program-builder.yaml", "add-exercise"],
+  "(tabs)/(train)/sessions/start": [path.join("subflows", "perform-session.yaml"), "start-session"],
+  "(tabs)/(train)/sessions/[id]/index": ["session.yaml", "session-live"],
+  "(tabs)/(train)/sessions/[id]/add-exercise": ["personal-record.yaml", "add-exercise-session"],
+  "(tabs)/(train)/sessions/[id]/add-cardio": ["session.yaml", "add-cardio"],
+  "(tabs)/(train)/sessions/[id]/swap": ["session.yaml", "swap-exercise"],
+  "(tabs)/(train)/sessions/[id]/report": ["session-report.yaml", "session-report"],
+  "(tabs)/(train)/history/[id]": ["session-report.yaml", "history-session-detail"],
+  "(tabs)/(train)/history/compare/[id]": ["session-report.yaml", "session-compare"],
+  "weekly-review": ["weekly-review.yaml", "weekly-review"],
+  "report-bug": ["bug-report.yaml", "bug-report-screenshot"],
+  "+not-found": ["home.yaml", "not-found"],
+};
+
+describe("Maestro screenshots", () => {
+  const app = path.join(__dirname, "..", "app");
+  const routes = readdirSync(app, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".tsx") && !file.endsWith("_layout.tsx"))
+    .map((file) => file.replace(/\.tsx$/, ""));
+
+  it("name the screenshot that shows each route file", () => {
+    expect(routes.sort()).toEqual(Object.keys(SHOWN_BY).sort());
+  });
+
+  it.each(Object.entries(SHOWN_BY))("%s is taken", (_route, [flow, screenshot]) => {
+    expect(
+      commandsOf()
+        .get(flow)!
+        .map((command) => command.takeScreenshot),
+    ).toContain(screenshot);
+  });
+});
+
+/** Every selector a flow taps, at any depth of its commands. */
+const tappedSelectors = (node: unknown): Selector[] => {
+  if (typeof node !== "object" || node === null) return [];
+  if (Array.isArray(node)) return node.flatMap(tappedSelectors);
+  const { tapOn, ...rest } = node as { tapOn?: unknown };
+  return [...(tapOn === undefined ? [] : [asSelector(tapOn)]), ...Object.values(rest).flatMap(tappedSelectors)];
+};
+
+/** Words that a screen's header title and its own button both show, so that a tap by text may land on the title. */
+const SHARED_BY_TITLE_AND_BUTTON = ["Start Session"];
+
+/** The taps of `commands` that select `words` by text: a regex for the whole text, in any case. */
+const tapsByText = (commands: unknown, words: string) =>
+  tappedSelectors(commands).filter(({ text }) => text !== undefined && new RegExp(`^(?:${text})$`, "i").test(words));
+
+describe("Maestro flows' taps", () => {
+  it.each(SHARED_BY_TITLE_AND_BUTTON)('never select "%s" by its text, which the header title shows too', (words) => {
+    const found = readFlows().flatMap(([file, flow]) => tapsByText(flow, words).map(() => file));
+    expect(found).toEqual([]);
+  });
+
+  it.each([
+    ["a string", `- tapOn: "Start Session"`, 1],
+    ["a regex", `- tapOn: "Start .*"`, 1],
+    ["another case", `- tapOn: "start session"`, 1],
+    ["a text selector", `- tapOn:\n    text: "Start Session"\n    index: 1`, 1],
+    ["inside retry", `- retry:\n    commands:\n      - tapOn: "Start Session"`, 1],
+    ["by id", `- tapOn:\n    id: "start-session"`, 0],
+    ["a Workout Template's button", `- tapOn: "Start Session Push A"`, 0],
+  ])("catch a tap on the title: %s", (_, commands, count) => {
+    expect(tapsByText(parseYaml([`appId: a\n---\n${commands}\n`]), "Start Session")).toHaveLength(count);
   });
 });

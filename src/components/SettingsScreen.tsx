@@ -5,6 +5,7 @@ import { REST_ADJUSTMENT_SECONDS } from "../domain/rest-timer";
 import { WEIGHT_UNITS } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
+import { useReportBug } from "./ReportBugMenu";
 import { restText } from "./SetPrescriptionForm";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -14,12 +15,13 @@ import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
 /**
- * The app's settings: units, Goal Profile, Training Experience, the default rest, the way to Backups, importing and Exercise Mappings.
- * Each setting is saved as it is changed.
+ * The app's settings: units, Goal Profile, Training Experience, the default rest, and the way to Gym Profiles, Backups,
+ * importing, Exercise Mappings and reporting a bug. Each setting is saved as it is changed.
  */
 export function SettingsScreen() {
   const api = useAppData();
   const router = useRouter();
+  const reportBug = useReportBug();
   const [unit, setUnit] = useState(() => api.getWeightUnit() ?? "kg");
   const [goal, setGoal] = useState(() => api.getGoalProfile());
   const [experience, setExperience] = useState(() => api.getTrainingExperience());
@@ -88,6 +90,7 @@ export function SettingsScreen() {
         </View>
       </Card>
       <Card>
+        <ListRow icon="map-marker-outline" title="Gym Profiles" onPress={() => router.push("/gym-profiles")} />
         <ListRow
           icon="content-save-outline"
           title="Backup and export"
@@ -96,6 +99,7 @@ export function SettingsScreen() {
         />
         <ListRow icon="file-upload-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />
         <ListRow icon="swap-horizontal" title="Exercise Mappings" onPress={() => router.push("/exercise-mappings")} />
+        <ListRow icon="bug-outline" title="Report a bug" onPress={() => void reportBug()} />
       </Card>
     </Screen>
   );

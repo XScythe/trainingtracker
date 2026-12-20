@@ -3,6 +3,9 @@ import { Pressable, Text, View, type GestureResponderEvent } from "react-native"
 import { colors, TOUCH_TARGET } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
+/** How far a one-line subtitle shrinks before it is cut off: further, and a caption stops being readable. */
+const SMALLEST_SUBTITLE = 0.8;
+
 /**
  * One item of a list; with `onPress` the whole row is the button. `name` completes its accessible name and
  * `accessibilityLabel` replaces it. `role="link"` is for navigation, where a `Link asChild` around the row gives it its press.
@@ -11,6 +14,7 @@ import { Icon, type IconName } from "./Icon";
 export function ListRow({
   title,
   subtitle,
+  oneLineSubtitle = false,
   name,
   accessibilityLabel,
   role = "button",
@@ -19,10 +23,14 @@ export function ListRow({
   trailing,
   disabled = false,
   selected,
+  tone,
+  chevron = true,
   onPress,
 }: {
   title: string;
   subtitle?: string | undefined;
+  /** The subtitle stays on one line, made smaller and then cut off; for one that the row's action shows in full. */
+  oneLineSubtitle?: boolean;
   name?: string;
   accessibilityLabel?: string;
   role?: "button" | "link";
@@ -31,6 +39,10 @@ export function ListRow({
   trailing?: ReactNode;
   disabled?: boolean;
   selected?: boolean;
+  /** `danger` for a row that destroys data: its title in `danger`. */
+  tone?: "danger";
+  /** Without it a pressable row shows no chevron, for a row that has controls of its own beside it. */
+  chevron?: boolean;
   onPress?: ((event: GestureResponderEvent) => void) | undefined;
 }) {
   const row = "flex-row items-center gap-3 py-2";
@@ -40,8 +52,19 @@ export function ListRow({
     <>
       {leading && <Icon name={leading} color={colors[selected ? "text" : "text-muted"]} />}
       <View className="flex-1">
-        <Text className={`font-strong text-body ${disabled ? "text-text-muted" : "text-text"}`}>{title}</Text>
-        {subtitle && <Text className="font-body text-caption text-text-muted">{subtitle}</Text>}
+        <Text className={`font-strong text-body ${disabled ? "text-text-muted" : tone === "danger" ? "text-danger" : "text-text"}`}>
+          {title}
+        </Text>
+        {subtitle && (
+          <Text
+            numberOfLines={oneLineSubtitle ? 1 : undefined}
+            adjustsFontSizeToFit={oneLineSubtitle || undefined}
+            minimumFontScale={oneLineSubtitle ? SMALLEST_SUBTITLE : undefined}
+            className="font-body text-caption text-text-muted"
+          >
+            {subtitle}
+          </Text>
+        )}
       </View>
       {trailing}
     </>
@@ -67,7 +90,7 @@ export function ListRow({
       className={`${row} active:opacity-80`}
     >
       {content}
-      {!choice && <Icon name="chevron-right" color={colors["text-muted"]} />}
+      {!choice && chevron && <Icon name="chevron-right" color={colors["text-muted"]} />}
     </Pressable>
   );
 }

@@ -80,7 +80,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
         />
       </View>
       <ExerciseImageLoop exerciseId={exercise.id} />
-      <ExerciseProgress exercise={exercise} />
+      <ExerciseProgress exerciseId={exercise.id} loadType={exercise.loadType} />
       <Card>
         <SectionHeader title="Movement pattern" />
         <Body>{exercise.movementPattern}</Body>

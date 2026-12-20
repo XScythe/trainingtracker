@@ -1,11 +1,10 @@
 import { router, Stack } from "expo-router";
 import { measured } from "../src/domain/set-prescription";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import HomeScreen from "../app/index";
-import HistorySessionRoute from "../app/history/[id]";
-import HistoryRoute from "../app/history/index";
-import SessionRoute from "../app/sessions/[id]/index";
-import SessionReportRoute from "../app/sessions/[id]/report";
+import HomeScreen from "../app/(tabs)/(train)/index";
+import HistorySessionRoute from "../app/(tabs)/(train)/history/[id]";
+import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
+import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -76,7 +75,6 @@ const openAt = async (api: AppDataApi, url = "/") => {
     {
       _layout: Layout,
       index: HomeScreen,
-      "history/index": HistoryRoute,
       "history/[id]": HistorySessionRoute,
       "sessions/[id]/index": SessionRoute,
       "sessions/[id]/report": SessionReportRoute,
@@ -273,7 +271,7 @@ describe("the Session Report across history", () => {
   });
 });
 
-describe("History", () => {
+describe("past Sessions on Train", () => {
   it("lists Sessions newest first, and opening one shows its Set Logs", async () => {
     const { api, upper, lower } = setup();
     perform(api, upper.id, [
@@ -282,42 +280,39 @@ describe("History", () => {
     ]);
     perform(api, lower.id, [[20, 12]]);
     await openAt(api);
-    await fireEvent.press(screen.getByText("History"));
-    expect(screen).toHavePathname("/history");
     const rows = screen.getAllByTestId("history-session");
     expect(rows.map((r) => r.props.accessibilityLabel)).toEqual(["Open Lower A Tue, 3 Mar 2026", "Open Upper A Mon, 2 Mar 2026"]);
 
     await fireEvent.press(rows[1]);
+    expect(screen).toHavePathname(`/sessions/${api.listSessions()[1].id}/report`);
+    await press("Edit Session");
     expect(screen.getByText("Upper A")).toBeTruthy();
     expect(screen.getByText(/Mon, 2 Mar 2026 · 52 min/)).toBeTruthy();
     expectTexts("history-exercise-name", ["Bench Press", "Plank"]);
     expectTexts("set-log", ["1. 60 kg × 8 reps · working", "2. 65 kg × 6 reps · working"]);
-    await press("Session Report");
-    expect(screen).toHavePathname(`/sessions/${api.listSessions()[1].id}/report`);
   });
 
-  it("reopens the report of the Session that was opened, not the latest, and again with what was edited since", async () => {
+  it("opens the report of the Session that was pressed, not the latest, and again with what was edited since", async () => {
     const { api, upper } = setup();
     const older = perform(api, upper.id, [
       [60, 8],
       [60, 8],
     ]);
     perform(api, upper.id, [[70, 5]]);
-    await openAt(api, "/history");
+    await openAt(api);
     await fireEvent.press(screen.getAllByTestId("history-session")[1]);
-    await press("Session Report");
     expect(screen).toHavePathname(`/sessions/${older}/report`);
     expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 960 kg");
     expect(screen.getByText("First Upper A Session: nothing to compare with yet.")).toBeTruthy();
 
-    await press("Done");
+    await press("Edit Session");
     await press("Delete set 2 Bench Press");
-    await press("Session Report");
+    await act(async () => router.back());
     expect(screen.getByTestId("report-hard-sets")).toHaveAccessibleName("Hard Sets 1");
     expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 480 kg");
   });
 
-  it("reopens a freestyle Session's report, with a repeated Exercise on one row", async () => {
+  it("opens a freestyle Session's report, with a repeated Exercise on one row", async () => {
     const { api } = setup();
     const session = api.startSession();
     for (const reps of [8, 6]) {
@@ -325,8 +320,8 @@ describe("History", () => {
       api.recordSetLog(added.id, { setType: "working", measure: "reps", amount: reps, loadKg: kg(50), rir: null });
     }
     api.finishSession(session.id);
-    await openAt(api, `/history/${session.id}`);
-    await press("Session Report");
+    await openAt(api);
+    await fireEvent.press(screen.getByTestId("history-session"));
     expect(screen.getByText("2 Hard Sets · 700 kg")).toBeTruthy();
     expect(screen.getAllByTestId("report-exercise")).toHaveLength(1);
   });
@@ -334,7 +329,7 @@ describe("History", () => {
   it("says so when there are no Sessions, and leaves out the unfinished one", async () => {
     const { api, upper } = setup();
     api.startSession({ workoutTemplateId: upper.id });
-    await openAt(api, "/history");
+    await openAt(api);
     expect(screen.getByText("No Sessions yet.")).toBeTruthy();
   });
 });
@@ -346,8 +341,9 @@ describe("editing past Sessions", () => {
       [60, 8],
       [60, 7],
     ]);
-    await openAt(api, "/history");
+    await openAt(api);
     await fireEvent.press(screen.getByTestId("history-session"));
+    await press("Edit Session");
     return { api, id, upper, lower };
   };
 
@@ -370,8 +366,9 @@ describe("editing past Sessions", () => {
     async (unit) => {
       const { api, upper } = setup(unit);
       const id = perform(api, upper.id, [[62.55, 8]]);
-      await openAt(api, "/history");
+      await openAt(api);
       await fireEvent.press(screen.getByTestId("history-session"));
+      await press("Edit Session");
       await press("Edit set 1 Bench Press");
       await fireEvent.press(screen.getByRole("radio", { name: "RIR 1 set 1 Bench Press" }));
       await press("Save set 1 Bench Press");
@@ -408,8 +405,8 @@ describe("editing past Sessions", () => {
     await press("Delete Session");
     await press("Delete Session Upper A");
     expect(api.getSession(id)).toBeNull();
-    // Back on the History list, which no longer shows it.
-    expect(screen).toHavePathname("/history");
+    // Back on Train, which no longer shows it.
+    expect(screen).toHavePathname("/");
     expect(screen.getByText("No Sessions yet.")).toBeTruthy();
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(upper.id);
   });

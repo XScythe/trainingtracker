@@ -10,18 +10,17 @@ appId: app.trainingtracker
 - tapOn: "Program name"
 - inputText: "Chest Day"
 - hideKeyboard
+- tapOn: "Goal Profile.*"
 - tapOn: "Hypertrophy"
 - tapOn: "Create Program"
 - extendedWaitUntil:
     visible: "Workout Templates"
     timeout: 15000
-- tapOn: "New Workout Template name"
-- inputText: "Push A"
-- hideKeyboard
 - tapOn: "Add Workout Template"
-- scrollUntilVisible:
-    element: "Exercises Push A"
-- tapOn: "Exercises Push A"
+- tapOn: "Workout Template name"
+- inputText: "Push A"
+- tapOn: "Add"
+- tapOn: "Push A"
 - extendedWaitUntil:
     visible: "No Exercise Slots yet."
     timeout: 15000
@@ -34,7 +33,7 @@ appId: app.trainingtracker
     index: 0
 - extendedWaitUntil:
     visible:
-      id: "exercise-slot-name"
+      id: "exercise-slot"
     timeout: 15000
 - back
 # A new Exercise Slot has 3 sets, all the chest gets in this Program.

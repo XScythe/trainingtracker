@@ -1,9 +1,12 @@
 appId: app.trainingtracker
 ---
 - runFlow: subflows/start.yaml
-- scrollUntilVisible:
-    element: "Exercises"
-- tapOn: "Exercises"
+- tapOn: "Programs"
+- extendedWaitUntil:
+    visible: "Exercise library"
+    timeout: 15000
+- takeScreenshot: programs-empty
+- tapOn: "Exercise library"
 - extendedWaitUntil:
     visible:
       id: "exercise-row"

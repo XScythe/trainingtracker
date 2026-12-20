@@ -1,10 +1,10 @@
 import { Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
-import AnalyticsRoute from "../app/analytics";
-import EditProgramRoute from "../app/programs/[id]";
-import SessionReportRoute from "../app/sessions/[id]/report";
-import SettingsRoute from "../app/settings";
-import WorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import AnalyticsRoute from "../app/(tabs)/(insights)/analytics";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
+import SettingsRoute from "../app/(tabs)/(train)/settings";
+import WorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -113,7 +113,7 @@ describe("Insights in the Program Builder", () => {
   it("follows the Exercise Slots and their rest and rep range as they are edited", async () => {
     const { api, program, upper } = setup();
     await openAt(api, `/programs/${program.id}`);
-    await press("Exercises Upper A");
+    await press("Upper A");
     const [slot] = api.listExerciseSlots(upper.id);
     await act(() => api.updateSetPrescription(slot.id, { ...slot, sets: 12, measure: "reps", min: 3, max: 5, restSeconds: 60 }));
     await act(() => testRouter.back());
@@ -130,11 +130,22 @@ describe("Insights in the Program Builder", () => {
     expect(screen.getByText("Source: Schoenfeld 2016, ACSM 2009")).toBeTruthy();
   });
 
+  it("leaves a Workout Template waiting to be deleted out of its Hard Sets, and counts it again on Undo", async () => {
+    const { api, program } = setup();
+    await openAt(api, `/programs/${program.id}`);
+    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week", { exact: false });
+    await press("More options Upper A");
+    await press("Delete Upper A");
+    expect(screen.queryByRole("header", { name: "Hard Sets per week" })).toBeNull();
+    await press("Undo");
+    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week", { exact: false });
+  });
+
   it("follows the Program's Goal Profile once it is saved, not the user's", async () => {
     const { api, program } = setup();
     await openAt(api, `/programs/${program.id}`);
+    await press("Goal Profile: Hypertrophy");
     await fireEvent.press(screen.getByRole("radio", { name: "Strength" }));
-    await press("Save Program");
     expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week, Strength target 8–14: add 5", {
       exact: true,
     });
@@ -197,7 +208,8 @@ describe("Insights on the Analytics screen", () => {
     const texts = screen.getAllByTestId("insight");
     expect(texts[0]).toHaveTextContent("chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8", { exact: true });
     expect(screen.getByText("Trend Weight: gaining 1% a week, Hypertrophy target gaining 0.25–0.5%: gain 0.5% less a week")).toBeTruthy();
-    expect(screen.getByText("Source: Iraki 2019, Helms 2023")).toBeTruthy();
+    // The Trend Weight card names the same sources under its range.
+    expect(screen.getAllByText("Source: Iraki 2019, Helms 2023").length).toBeGreaterThan(0);
     expect(screen.getByRole("header", { name: "Hard Sets · This week" })).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });

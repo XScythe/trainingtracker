@@ -76,6 +76,17 @@ describe("Button", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [undefined, "rounded-full", "rounded-card"],
+    ["pill", "rounded-full", "rounded-card"],
+    ["card", "rounded-card", "rounded-full"],
+  ] as const)("is drawn %s as %s", async (shape, has, lacks) => {
+    await render(<Button shape={shape} label="Save" onPress={() => {}} />);
+    const { className } = screen.getByRole("button", { name: "Save" }).props;
+    expect(className.split(" ")).toContain(has);
+    expect(className.split(" ")).not.toContain(lacks);
+  });
+
   it("keeps its name when it shows an icon", async () => {
     await render(<Button label="Add" icon="plus" onPress={() => {}} />);
     expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();

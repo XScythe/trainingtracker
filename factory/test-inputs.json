@@ -4,7 +4,7 @@
   },
   "factory/scripts/check-workflows.test.ts": {},
   "factory/scripts/check.test.ts": {
-    "reads": ["app/index.tsx", "drizzle", "scripts/check.ts", "src/data/api.ts", "tests/home.test.tsx", "tests/support/keyboard.tsx"]
+    "reads": ["app/_layout.tsx", "drizzle", "scripts/check.ts", "src/data/api.ts", "tests/train.test.tsx", "tests/support/keyboard.tsx"]
   },
   "factory/scripts/coverage-untracked.test.ts": {
     "reads": ["coverage"]

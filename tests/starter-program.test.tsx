@@ -1,8 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { Stack } from "expo-router";
 import { act, fireEvent as fireRouterEvent, renderRouter, testRouter } from "expo-router/testing-library";
-import HomeRoute from "../app/index";
-import ProgramRoute from "../app/programs/[id]";
+import HomeRoute from "../app/(tabs)/(train)/index";
+import ProgramRoute from "../app/(tabs)/(train)/programs/[id]";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type AppDataApi } from "../src/data/api";
@@ -106,7 +106,7 @@ describe("the Starter Program that ends onboarding", () => {
 
     expect(api.getActiveProgram()?.name).toBe("Starter Program");
     expect(screen.getByRole("header", { name: "Workout Templates" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Full Body A" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Full Body A" })).toBeTruthy();
 
     await act(async () => testRouter.back());
     expect(screen.getByTestId("next-up")).toHaveTextContent("Full Body A");

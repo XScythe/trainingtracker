@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import EditGymProfileRoute from "../app/gym-profiles/[id]";
-import GymProfilesRoute from "../app/gym-profiles/index";
+import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
+import GymProfilesRoute from "../app/(tabs)/(train)/gym-profiles/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
