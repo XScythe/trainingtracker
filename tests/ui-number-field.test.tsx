@@ -21,6 +21,15 @@ const input = () => screen.getByLabelText("Reps");
 const plus = () => screen.getByRole("button", { name: "Increase Reps" });
 const minus = () => screen.getByRole("button", { name: "Decrease Reps" });
 
+/**
+ * Whether Android keeps a drag that starts on this text field, so that the ScrollView around it never scrolls. React
+ * Native's ReactEditText keeps it while the field can scroll, and TextView measures a single-line field whose text is not
+ * left-aligned against a layout 1 MiB wide, so such a field always can. A multiline field wraps to its own width. Jest has
+ * no native view: the journey on the emulator is what runs the real one (`program-builder.yaml`, run 50584467131).
+ */
+const keepsDrag = (field: { props: { multiline?: boolean; className?: string } }) =>
+  !field.props.multiline && /(^| )text-(center|right)( |$)/.test(field.props.className ?? "");
+
 describe("NumberField", () => {
   it.each([
     [undefined, "rounded-full"],
@@ -123,6 +132,24 @@ describe("NumberField", () => {
     await render(<Held start="8" name="Back Squat" />);
     expect(screen.getByLabelText("Reps Back Squat")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Increase Reps Back Squat" })).toBeTruthy();
+  });
+
+  it.each([
+    ["a whole number", { integer: true }, "number-pad"],
+    ["a decimal", { integer: false }, "decimal-pad"],
+    ["a field with the keyboard open on arrival", { autoFocus: true, onSubmit: () => {} }, "decimal-pad"],
+  ])("leaves a drag that starts on %s to the screen around it, to scroll", async (_, props, keyboard) => {
+    await render(<NumberField label="Reps" value="8" onChange={() => {}} min={0} max={100} {...props} />);
+    expect(keepsDrag(input())).toBe(false);
+    expect(input().props.keyboardType).toBe(keyboard);
+  });
+
+  it("submits with the keyboard's done key, which types no new line", async () => {
+    const onSubmit = jest.fn();
+    await render(<NumberField label="Reps" value="8" onChange={() => {}} min={0} max={100} onSubmit={onSubmit} />);
+    expect(input().props.submitBehavior).toBe("blurAndSubmit");
+    await fireEvent(input(), "submitEditing");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("has 48 dp steppers", async () => {

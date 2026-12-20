@@ -156,7 +156,7 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. `shape="card"` squares its steppers, as `Button`'s does. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed.
+A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. `shape="card"` squares its steppers, as `Button`'s does. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed. A drag that starts on the field scrolls the sheet or screen around it: keep its input `multiline`, as a single-line centred one keeps the drag on Android.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.

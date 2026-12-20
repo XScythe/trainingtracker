@@ -102,6 +102,11 @@ export function NumberField({
           autoFocus={autoFocus}
           returnKeyType={onSubmit ? "done" : undefined}
           onSubmitEditing={onSubmit}
+          // Android keeps a drag on a single-line field whose text is centred, so a sheet or screen would not scroll from
+          // it: a multiline one wraps to its own width and lets the drag go. Return still submits and types no new line.
+          multiline
+          submitBehavior="blurAndSubmit"
+          textAlignVertical="center"
           style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
           className="flex-1 rounded-card border border-border bg-surface-raised px-3 text-center font-display text-title text-text"
         />

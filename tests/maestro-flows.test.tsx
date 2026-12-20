@@ -6,6 +6,8 @@ import RootLayout from "../app/_layout";
 import { AnalyticsScreen } from "../src/components/AnalyticsScreen";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { OneRepMaxChart } from "../src/components/OneRepMaxChart";
+import { ProgramEditor } from "../src/components/ProgramEditor";
+import { ProgramsScreen } from "../src/components/ProgramsScreen";
 import { SettingsScreen } from "../src/components/SettingsScreen";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -13,12 +15,14 @@ import { presetSettings } from "../src/domain/gym-profile";
 import { GOAL_PROFILES } from "../src/domain/program";
 import { kg, WEIGHT_UNITS } from "../src/domain/units";
 
+const mockPush = jest.fn();
+
 // Past its gates the root layout shows Train, as a fresh install does.
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   useSegments: () => [],
   useGlobalSearchParams: () => ({}),
-  useRouter: () => ({ push: () => undefined }),
+  useRouter: () => ({ push: mockPush }),
   DarkTheme: { colors: {} },
   ThemeProvider: ({ children }: { children: unknown }) => children,
   Stack: Object.assign(
@@ -341,6 +345,39 @@ describe("Maestro flows reach the Set Prescription sheet's action", () => {
 
 /** Each flow's commands, by its file name. */
 const commandsOf = () => new Map(readFlows().map(([file, flow]) => [file, (flow as unknown[])[1] as Command[]]));
+
+// A flow stops at its first selector that matches nothing, so CI names one of these at a time.
+describe("Maestro flows reach Start Session from Programs", () => {
+  it("session-report.yaml selects only what Programs and the Program show", async () => {
+    const commands = commandsOf().get("session-report.yaml")!;
+    const from = commands.findIndex(({ tapOn }) => tapOn === "Programs");
+    const to = commands.findIndex(({ tapOn }) => tapOn === "Start Session Push A");
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const api = createAppDataApi(openTestDatabase(), []);
+    const program = api.createProgram({ name: "Push Pull", goalProfile: "Hypertrophy" });
+    api.setActiveProgram(program.id);
+    const template = api.addWorkoutTemplate(program.id, "Push A");
+    api.addWorkoutTemplate(program.id, "Pull A");
+    const show = (element: React.ReactElement) => render(<AppDataProvider api={api}>{element}</AppDataProvider>);
+
+    // Presses what the commands tap, finding what they scroll to on the way.
+    const run = async (list: Command[]) => {
+      for (const { tapOn, scrollUntilVisible } of list) {
+        if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
+        if (typeof tapOn === "string") await fireEvent.press(mustFind(tapOn));
+      }
+    };
+    // The first tap is the Program's row, which opens the Program.
+    await show(<ProgramsScreen />);
+    await run(commands.slice(from + 1, from + 2));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/programs/[id]", params: { id: program.id } });
+    await screen.unmount();
+    await show(<ProgramEditor program={program} />);
+    await run(commands.slice(from + 2, to + 1));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/start", params: { workoutTemplateId: template.id } });
+  });
+});
 
 const DOT_CAPTION = /^(The|Each) dot is/;
 
