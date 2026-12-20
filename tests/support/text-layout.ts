@@ -1,10 +1,11 @@
 import { screen } from "@testing-library/react-native";
 import fs from "node:fs";
 import path from "node:path";
+import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import tokens from "../../src/theme/tokens.json";
 
-// Jest lays nothing out, so this does the part of Android's layout a row of columns needs: padding, gaps, fixed widths,
-// `flex-1` shares and content-sized children, measured with the glyph widths of the app's own font files. It reads only
+// Jest lays nothing out, so this does the part of Android's layout a row of columns needs: padding, left borders, gaps,
+// fixed and minimum widths, `flex-1` shares and content-sized children, measured with the glyph widths of the app's own font files. It reads only
 // the classes named below and assumes the default font scale.
 
 const FONT_FILES: Record<string, string> = {
@@ -66,6 +67,8 @@ export type PlacedText = {
   testID: string | undefined;
   left: number;
   width: number;
+  /** The width all of it takes on one line at full size. */
+  line: number;
   /** The width of its longest word: with less, Android breaks the word apart. */
   needs: number;
 };
@@ -78,6 +81,8 @@ const spacing = (classes: string[], prefix: string) => {
   return found ? Number(found[1]) * 4 : undefined;
 };
 
+const borderLeft = (classes: string[]) => Number(classes.map((name) => /^border-l-(\d+)$/.exec(name)).find(Boolean)?.[1] ?? 0);
+
 const elements = (node: Node) => (node.children ?? []).filter((child): child is Node => typeof child !== "string");
 
 const ownText = (node: Node) => (node.children ?? []).filter((child) => typeof child === "string").join("");
@@ -87,7 +92,12 @@ const isIcon = (node: Node) => node.props.importantForAccessibility === "no-hide
 const ICON = 24;
 
 /** The width a content-sized child takes on one line. */
-const contentWidth = (node: Node): number => {
+const contentWidth = (node: Node): number => Math.max(minWidthOf(node), naturalWidth(node));
+
+/** The least width its style holds it to, as a press target's does. */
+const minWidthOf = (node: Node) => Number(StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>)?.minWidth ?? 0);
+
+const naturalWidth = (node: Node): number => {
   if (isIcon(node)) return ICON;
   const classes = classesOf(node);
   if (node.type === "Text") return ownText(node) ? textWidth(ownText(node), classes) : 0;
@@ -104,13 +114,15 @@ export const placedText = (screenWidth: number): PlacedText[] => {
     const classes = classesOf(node);
     const id = (node.props.testID as string | undefined) ?? testID;
     const padding = spacing(classes, "px") ?? spacing(classes, "p") ?? 0;
-    const start = left + padding;
-    const inner = width - 2 * padding;
+    // The indent of a group, as a Superset's: its border (in dp, not steps of the grid) and the padding beside it.
+    const before = (spacing(classes, "pl") ?? padding) + borderLeft(classes);
+    const start = left + before;
+    const inner = width - before - padding;
     if (node.type === "Text") {
       const shown = ownText(node);
       if (shown) {
         const needs = Math.max(...shown.split(/\s+/).map((word) => textWidth(word, classes)));
-        found.push({ shown, testID: id, left: start, width: inner, needs });
+        found.push({ shown, testID: id, left: start, width: inner, line: textWidth(shown, classes), needs });
       }
       return;
     }

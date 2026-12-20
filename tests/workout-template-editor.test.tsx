@@ -12,7 +12,8 @@ import { openTestDatabase } from "../src/data/testing";
 import { LOAD_TYPES, type LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import type { GoalProfile } from "../src/domain/program";
-import { kg } from "../src/domain/units";
+import { displayToKg, kg } from "../src/domain/units";
+import { placedText } from "./support/text-layout";
 
 jest.setTimeout(60000);
 
@@ -523,7 +524,19 @@ describe("an Exercise Slot's summary, one line on its row", () => {
   const CASES = (["reps", "seconds", "km"] as const).flatMap((measure) =>
     POSITIONS.flatMap((position) => OPTIONAL.map(([named, rir, load]) => [measure, position, named, rir, load] as const)),
   );
-  const summaryOf = (summary: string) => screen.getAllByText(summary, { exact: true })[0];
+  /** The smallest a summary is drawn, against its full size, before it is cut off. */
+  const SMALLEST_SCALE = 0.8;
+  /**
+   * The summaries on screen too wide for their row on a 320 dp phone even at the smallest scale, by the shipped font's
+   * widths. That Android then shrinks one and holds it to its line is not laid out here: it shows only on a device.
+   */
+  const tooWide = () => {
+    const summaries = placedText(320).filter((t) => t.testID === "exercise-slot" && /^\d+ × /.test(t.shown));
+    expect(summaries).toHaveLength(screen.getAllByTestId("exercise-slot").length);
+    return summaries
+      .filter((t) => t.line * SMALLEST_SCALE > t.width)
+      .map((t) => `"${t.shown}" needs ${t.line * SMALLEST_SCALE} of ${t.width} dp`);
+  };
 
   it.each(CASES)("%s, %s with %s", async (measure, position, _, rir, load) => {
     const [id, range, ends] = SLOTS[measure];
@@ -543,7 +556,7 @@ describe("an Exercise Slot's summary, one line on its row", () => {
     const summary = [range, ...(rir === null ? [] : [`RIR ${rir}`]), ...rest, ...(load === null ? [] : [`${load} kg`])].join(" · ");
     const row = screen.getAllByTestId("exercise-slot")[at];
     expect(row).toHaveTextContent(new RegExp(`${summary.replaceAll(" ", "\\s")}$`));
-    expect(summaryOf(summary).props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true });
+    expect(tooWide()).toEqual([]);
     // Read in full where it is edited.
     await fireEvent.press(row);
     expect(screen.getByLabelText("Sets")).toHaveDisplayValue("3");
@@ -556,16 +569,36 @@ describe("an Exercise Slot's summary, one line on its row", () => {
     expect(loadFields).toEqual(measure === "reps" ? [load === null ? "" : String(load)] : []);
   });
 
+  // Long summaries of each kind, each on the narrowest row: the last member of a Superset.
   it.each([
-    ["a bodyweight load in lb", "Weighted_Dip", "lb", 20, "3 × 6–15 · 2:30 · +44.1 lb"],
-    ["values far wider than the row", "Dumbbell_Bench_Press", "kg", 1234567.5, "3 × 6–15 · 2:30 · 1234567.5 kg"],
-  ] as const)("keeps %s on its one line", async (_, id, unit, load, summary) => {
+    ["a heavy load in lb", "Dumbbell_Bench_Press", "lb", 5, { min: 10, max: 15 }, 225.5, "5 × 10–15 · RIR 2 · 10:00 · 225.5 lb"],
+    ["a bodyweight load in lb", "Weighted_Dip", "lb", 5, { min: 10, max: 15 }, 45.5, "5 × 10–15 · RIR 2 · 10:00 · +45.5 lb"],
+    ["a long hold", "Plank", "kg", 10, { min: 90, max: 120 }, null, "10 × 90–120 s · RIR 2 · 10:00"],
+    ["a fractional distance", "Rowing_Stationary", "kg", 10, { min: 1.25, max: 2.75 }, null, "10 × 1.25–2.75 km · RIR 2 · 10:00"],
+  ] as const)("has room for %s", async (_, id, unit, sets, ends, load, summary) => {
     const { api, template } = setup();
     api.setWeightUnit(unit);
-    const slot = api.addExerciseSlot(template.id, id);
-    api.updateSetPrescription(slot.id, { ...slot, loadKg: kg(load) });
+    const ids = [id, id].map((each) => api.addExerciseSlot(template.id, each).id);
+    api.groupSuperset(template.id, ids);
+    api.updateSetPrescription(ids[1], {
+      sets,
+      ...measured(measureOf(api.getExercise(id)!.loadType), ends),
+      rir: 2,
+      restSeconds: 600,
+      loadKg: load === null ? null : displayToKg(load, unit),
+    });
     await openAt(api, `/workout-templates/${template.id}`);
-    expect(summaryOf(summary).props).toMatchObject({ numberOfLines: 1 });
+    expect(screen.getAllByTestId("exercise-slot")[1]).toHaveTextContent(summary, { exact: false });
+    expect(tooWide()).toEqual([]);
+  });
+
+  // Without this the checks above could pass by measuring nothing.
+  it("counts a summary longer than its row as too wide", async () => {
+    const { api, template } = setup();
+    const slot = api.addExerciseSlot(template.id, "Dumbbell_Bench_Press");
+    api.updateSetPrescription(slot.id, { ...slot, loadKg: kg(123456789012345.5) });
+    await openAt(api, `/workout-templates/${template.id}`);
+    expect(tooWide()).toEqual([expect.stringContaining("123456789012345.5 kg")]);
   });
 });
 
