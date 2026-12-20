@@ -5,8 +5,8 @@ import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import tokens from "../../src/theme/tokens.json";
 
 // Jest lays nothing out, so this does the part of Android's layout a row of columns needs: padding, left borders, gaps,
-// fixed and minimum widths, `flex-1` shares and content-sized children, measured with the glyph widths of the app's own font files. It reads only
-// the classes named below and assumes the default font scale.
+// fixed and minimum widths, `flex-1` shares and content-sized children, measured with the glyph widths of the app's own
+// font files. It reads only the classes named below and `minWidth`, and assumes the default font scale.
 
 const FONT_FILES: Record<string, string> = {
   "font-display": "barlow-condensed/700Bold/BarlowCondensed_700Bold.ttf",
