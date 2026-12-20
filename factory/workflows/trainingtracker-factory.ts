@@ -1197,6 +1197,23 @@ type Merged = { merged: "auto" | "human"; risk: RiskLevel };
 
 const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String });
 
+/** A check as `pullRequests.read` lists it, from the same read of the PR that `pullRequests.wait` judges. */
+type PrCheck = { name: string; status: string; url?: string | null; required?: boolean; placeholder?: boolean };
+
+/**
+ * The checks that make `pullRequests.wait` answer `failing`, one `name: link` a line, chosen as T3's `standingOf` chooses
+ * them: no placeholders, only the required checks when any is required, then those that failed, were cancelled or need
+ * action. `gh pr checks` cannot list them: it files a cancelled job under `cancel` and a startup failure under `pending`.
+ */
+const failingChecks = (checks: ReadonlyArray<PrCheck>) => {
+  const real = checks.filter((check) => check.placeholder !== true);
+  const counted = real.some((check) => check.required === true) ? real.filter((check) => check.required === true) : real;
+  return counted
+    .filter((check) => ["failure", "cancelled", "action-required"].includes(check.status))
+    .map((check) => (check.url ? `${check.name}: ${check.url}` : check.name))
+    .join("\n");
+};
+
 /**
  * Red checks no CI fix turned green, or that the fix disputed: posts what fails and the last fix's notes on the PR and asks.
  * Returns on retry or resolved; hold, or no answer in time, labels the PR and stops the run.
@@ -1298,11 +1315,13 @@ const mergeWithRework = (
         const failing = yield* step(
           `list-failing-${pass}-${attempt}`,
           { returns: Schema.String },
-          // `gh pr checks` exits non-zero while a check fails, so `|| true` keeps its output.
-          run("sh", [
-            "-c",
-            `gh pr checks '${pr.url}' --json name,bucket,link --jq '.[] | select(.bucket == "fail") | .name + ": " + .link' || true`,
-          ]),
+          features.checksQuestion
+            ? pullRequests.read(ref).pipe(Effect.map((detail) => failingChecks(detail.checks)))
+            : // `gh pr checks` exits non-zero while a check fails, so `|| true` keeps its output.
+              run("sh", [
+                "-c",
+                `gh pr checks '${pr.url}' --json name,bucket,link --jq '.[] | select(.bucket == "fail") | .name + ": " + .link' || true`,
+              ]),
         );
         let disputed = false;
         if (attempt <= allowed) {
