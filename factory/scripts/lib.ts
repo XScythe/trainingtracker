@@ -15,7 +15,7 @@ export type FactoryConfig = {
     scorerSampleRate: number;
     retroThresholds: { reviewRoundsPerPr: number; escalatedPrs: number; pausedRuns: number; mainCiFailures: number; dailyCostUsd?: number };
   };
-  budget: { artifactBytes: number; cacheBytes: number; warnAt: number };
+  budget: { cacheBytes: number; warnAt: number };
 };
 
 export const factoryDir = join(import.meta.dir, "..");

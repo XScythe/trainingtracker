@@ -42,8 +42,8 @@ appId: app.trainingtracker
     timeout: 15000
 
 # A new Weigh-in, whose field has the keyboard open on arrival: Save Weigh-in.
-- scrollUntilVisible:
-    element: "Record Weigh-in"
+- tapOn:
+    id: "tab-body"
 - tapOn: "Record Weigh-in"
 - extendedWaitUntil:
     visible: "Weight \\(kg\\)"
@@ -53,9 +53,11 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Weekly change"
     timeout: 15000
-- back
+- tapOn:
+    id: "tab-train"
 
 # The Gym Profile editor: Save.
+- tapOn: "Settings"
 - scrollUntilVisible:
     element: "Gym Profiles"
 - tapOn: "Gym Profiles"
@@ -68,11 +70,9 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Edit Garage"
     timeout: 15000
+# To Settings, then to Train.
 - back
-
-# The new Program's form: Create Program. Then the Program editor's sheet for a new Workout Template: Add.
-- scrollUntilVisible:
-    element: "Programs"
+- back
 - tapOn: "Programs"
 - tapOn: "New Program"
 - tapOn: "Goal Profile.*"
@@ -126,7 +126,7 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Search exercises"
     timeout: 15000
-# Start again at Home, keeping the data: the Back key also answers for a keyboard that may or may not have come back.
+# Start again at Train, keeping the data: the Back key also answers for a keyboard that may or may not have come back.
 - retry:
     maxRetries: 2
     commands:
@@ -134,11 +134,8 @@ appId: app.trainingtracker
       - extendedWaitUntil:
           visible: "Next Up"
           timeout: 30000
-
-# The Exercise Library: New Custom Exercise. Then the new Custom Exercise: Create Custom Exercise.
-- scrollUntilVisible:
-    element: "Exercises"
-- tapOn: "Exercises"
+- tapOn: "Programs"
+- tapOn: "Exercise library"
 - extendedWaitUntil:
     visible:
       id: "exercise-row"
@@ -161,6 +158,7 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Create Custom Exercise"
     timeout: 15000
+- takeScreenshot: new-custom-exercise
 - scrollUntilVisible:
     element: "Primary muscles quadriceps"
 - tapOn: "Primary muscles quadriceps"
@@ -174,3 +172,12 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Custom Exercise"
     timeout: 15000
+- takeScreenshot: custom-exercise
+- scrollUntilVisible:
+    element: "Edit"
+    direction: UP
+- tapOn: "Edit"
+- extendedWaitUntil:
+    visible: "Name"
+    timeout: 15000
+- takeScreenshot: edit-exercise

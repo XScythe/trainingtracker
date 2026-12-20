@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import EditProgramRoute from "../app/programs/[id]";
-import ProgramsRoute from "../app/programs/index";
-import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import ProgramsRoute from "../app/(tabs)/(train)/programs/index";
+import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -56,7 +56,7 @@ const expectTemplates = (names: string[]) => {
 };
 /** Checks the Programs on screen, top to bottom, by the name each row shows. */
 const expectPrograms = (names: string[]) => {
-  const rows = screen.queryAllByRole("button", { name: /^(?!More options|Undo|New Program).*$/ });
+  const rows = screen.queryAllByRole("button", { name: /^(?!More options|Undo|New Program|Exercise library).*$/ });
   expect(rows).toHaveLength(names.length);
   for (const [i, name] of names.entries()) expect(rows[i]).toHaveAccessibleName(name);
 };

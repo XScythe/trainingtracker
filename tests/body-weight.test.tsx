@@ -2,10 +2,9 @@ import { Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import type { ReactNode } from "react";
 import { Text } from "react-native";
-import BodyWeightRoute from "../app/body-weight";
-import HomeScreen from "../app/index";
-import EditWeighInRoute from "../app/weigh-ins/[id]";
-import NewWeighInRoute from "../app/weigh-ins/new";
+import BodyWeightRoute from "../app/(tabs)/(body)/body-weight";
+import EditWeighInRoute from "../app/(tabs)/(body)/weigh-ins/[id]";
+import NewWeighInRoute from "../app/(tabs)/(body)/weigh-ins/new";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type AppDataApi } from "../src/data/api";
@@ -51,7 +50,7 @@ const setup = (unit: "kg" | "lb" = "kg") => {
   return api;
 };
 
-const openAt = async (api: AppDataApi, url = "/") => {
+const openAt = async (api: AppDataApi, url: string) => {
   const Layout = () => (
     <AppDataProvider api={api}>
       <Stack />
@@ -60,7 +59,6 @@ const openAt = async (api: AppDataApi, url = "/") => {
   return renderRouter(
     {
       _layout: Layout,
-      index: HomeScreen,
       "body-weight": BodyWeightRoute,
       "weigh-ins/new": NewWeighInRoute,
       "weigh-ins/[id]": EditWeighInRoute,
@@ -77,10 +75,10 @@ const expectChart = (rows: string[]) => {
   for (const [i, text] of rows.entries()) expect(screen.getAllByTestId("chart-row")[i]).toHaveTextContent(text, { exact: true });
 };
 
-describe("recording a Weigh-in from home", () => {
+describe("recording a Weigh-in from the Body tab", () => {
   it("takes two taps: open it, then save the typed weight, which is on the chart", async () => {
     const api = setup();
-    await openAt(api);
+    await openAt(api, "/body-weight");
     await press("Record Weigh-in");
     expect(screen.getByLabelText("Date (year-month-day)")).toHaveDisplayValue("2026-03-20");
     // That the keyboard is already on the weight field only a device can show: `.maestro/weigh-in.yaml` types without tapping it.
@@ -157,19 +155,6 @@ describe("recording a Weigh-in from home", () => {
     await openAt(api, "/weigh-ins/new");
     expect(screen.getByText("Last Weigh-in: 79.5 kg on Wed, 18 Mar 2026")).toBeTruthy();
     expect(textProblems()).toEqual([]);
-  });
-});
-
-describe("Home", () => {
-  it("shows the latest Trend Weight and opens the body weight screen", async () => {
-    const api = setup();
-    api.addWeighIn({ weightKg: kg(80), recordedAt: at(18) });
-    api.addWeighIn({ weightKg: kg(81), recordedAt: at(19) });
-    await openAt(api);
-    expect(screen.getByText("Trend Weight 80.5 kg")).toBeTruthy();
-    expect(textProblems()).toEqual([]);
-    await press("Body weight");
-    expect(screen).toHavePathname("/body-weight");
   });
 });
 
@@ -339,6 +324,8 @@ describe("onboarding's first Weigh-in", () => {
     await onboard(api);
     await press("Skip");
     await press("Skip");
+    // Two routers at once warn.
+    await screen.unmount();
     await renderRouter({
       index: () => (
         <AppDataProvider api={api}>

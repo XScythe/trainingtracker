@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { sessionInsights } from "../domain/best-practice-checks";
-import { sessionReport, type ExerciseComparison, type ExerciseReport, type Verdict } from "../domain/session-report";
+import { comparableSessions, sessionReport, type ExerciseComparison, type ExerciseReport, type Verdict } from "../domain/session-report";
 import { measureFor } from "../domain/set-prescription";
 import { formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
@@ -44,12 +44,18 @@ function comparisonLines(exercise: ExerciseReport, c: ExerciseComparison, unit: 
   return lines;
 }
 
-/** The Session Report of a finished Session: what it totalled and how each Exercise did against the last time. */
+/**
+ * The Session Report of a finished Session: what it totalled and how each Exercise did against the last time, with the way
+ * to comparing it and to editing it.
+ */
 export function SessionReportScreen({ sessionId }: { sessionId: string }) {
   const api = useAppData();
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
-  const session = api.getSession(sessionId)!;
+  const [session, setSession] = useState(() => api.getSession(sessionId)!);
+  // Its Set Logs can be edited from here, so it is read again on return.
+  useFocusEffect(useCallback(() => setSession((shown) => api.getSession(sessionId) ?? shown), [api, sessionId]));
+  const comparable = comparableSessions(session, api.listSessions()).length > 0;
   // Bodyweight and assisted volume use the body weight of the Session's day; before the first Weigh-in it is unknown.
   const report = sessionReport(session, api.getPreviousSession(sessionId), api.getBodyWeightKg(session.startedAt));
   const readInsights = useCallback(() => {
@@ -97,7 +103,21 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
         </Card>
       ))}
       <SessionPersonalRecords sessionId={sessionId} exercises={session.exercises} cardioLogs={session.cardioLogs} />
+      {/* Insights get their own section here, below the totals, comparison and Personal Records. */}
       <Insights title="Insights" insights={insights} empty="No Insights for this Session." />
+      {session.endedAt !== null && (
+        <View className="gap-2">
+          {comparable && (
+            <Button
+              label="Compare"
+              name={session.title}
+              icon="compare-horizontal"
+              onPress={() => router.push({ pathname: "/history/compare/[id]", params: { id: sessionId } })}
+            />
+          )}
+          <Button label="Edit Session" onPress={() => router.push({ pathname: "/history/[id]", params: { id: sessionId } })} />
+        </View>
+      )}
     </Screen>
   );
 }

@@ -84,6 +84,7 @@ export function ProgramsScreen() {
         }
       >
         {form}
+        <ListRow icon="dumbbell" title="Exercise library" onPress={() => router.push("/exercises")} />
         {shown.length === 0 && <EmptyState icon="clipboard-list-outline" title="No Programs yet." />}
         {shown.map(row)}
         {renaming && (

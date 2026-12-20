@@ -28,7 +28,7 @@ function Summary({ summary: { imported, duplicates, waitingForReview, warnings }
             A Session waiting for review has an exercise name the app does not know yet. It was not imported.
           </Text>
         )}
-        <Button label="View history" onPress={() => router.push("/history")} />
+        <Button label="View history" onPress={() => router.dismissTo("/")} />
       </Card>
       <Card>
         <SectionHeader title={`Warnings (${warnings.length})`} />

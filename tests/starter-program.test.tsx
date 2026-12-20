@@ -1,8 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { Stack } from "expo-router";
 import { act, fireEvent as fireRouterEvent, renderRouter, testRouter } from "expo-router/testing-library";
-import HomeRoute from "../app/index";
-import ProgramRoute from "../app/programs/[id]";
+import HomeRoute from "../app/(tabs)/(train)/index";
+import ProgramRoute from "../app/(tabs)/(train)/programs/[id]";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type AppDataApi } from "../src/data/api";

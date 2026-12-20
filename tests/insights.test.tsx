@@ -1,10 +1,10 @@
 import { Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
-import AnalyticsRoute from "../app/analytics";
-import EditProgramRoute from "../app/programs/[id]";
-import SessionReportRoute from "../app/sessions/[id]/report";
-import SettingsRoute from "../app/settings";
-import WorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import AnalyticsRoute from "../app/(tabs)/(insights)/analytics";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
+import SettingsRoute from "../app/(tabs)/(train)/settings";
+import WorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -208,7 +208,8 @@ describe("Insights on the Analytics screen", () => {
     const texts = screen.getAllByTestId("insight");
     expect(texts[0]).toHaveTextContent("chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8", { exact: true });
     expect(screen.getByText("Trend Weight: gaining 1% a week, Hypertrophy target gaining 0.25–0.5%: gain 0.5% less a week")).toBeTruthy();
-    expect(screen.getByText("Source: Iraki 2019, Helms 2023")).toBeTruthy();
+    // The Trend Weight card names the same sources under its range.
+    expect(screen.getAllByText("Source: Iraki 2019, Helms 2023").length).toBeGreaterThan(0);
     expect(screen.getByRole("header", { name: "Hard Sets · This week" })).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });

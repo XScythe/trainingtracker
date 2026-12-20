@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import EditProgramRoute from "../app/programs/[id]";
-import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
-import AddExerciseRoute from "../app/workout-templates/[id]/add-exercise";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
+import AddExerciseRoute from "../app/(tabs)/(train)/workout-templates/[id]/add-exercise";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ProgramsScreen } from "../src/components/ProgramsScreen";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -143,5 +143,5 @@ it("draws none in a Workout Template, its sheets or its Exercise picker", async 
   await screen.unmount();
 
   await show(api, <AddExerciseRoute />);
-  expect(state("Cancel")).toEqual(CLEAN);
+  expect(state("Search exercises")).toEqual(CLEAN);
 });

@@ -2,10 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { router, Stack } from "expo-router";
 import { act, fireEvent as fireRouterEvent, renderRouter, testRouter } from "expo-router/testing-library";
 import { Text } from "react-native";
-import HomeRoute from "../app/index";
-import ProgramsRoute from "../app/programs/index";
-import SettingsRoute from "../app/settings";
-import WorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import HomeRoute from "../app/(tabs)/(train)/index";
+import ProgramsRoute from "../app/(tabs)/(train)/programs/index";
+import SettingsRoute from "../app/(tabs)/(train)/settings";
+import WorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { GoalProfileGate } from "../src/components/GoalProfileGate";
 import { restText } from "../src/components/SetPrescriptionForm";
@@ -154,7 +154,7 @@ describe("settings", () => {
   it("changes each of them at once, and the choice is still there on return", async () => {
     const { api } = setup();
     await openApp(api, "/");
-    await tap("button", "Settings");
+    await act(async () => router.push("/settings"));
     await tap("radio", "lb");
     await tap("radio", "General Fitness");
     await tap("radio", "Advanced");
@@ -165,7 +165,7 @@ describe("settings", () => {
     expect(api.getActiveTargets()).toEqual(activeTargets("General Fitness", "advanced"));
 
     await act(async () => testRouter.back());
-    await tap("button", "Settings");
+    await act(async () => router.push("/settings"));
     expect(chosen("lb")).toBeTruthy();
     expect(chosen("General Fitness")).toBeTruthy();
     expect(chosen("Advanced")).toBeTruthy();
@@ -174,7 +174,7 @@ describe("settings", () => {
   it("shows the next screens in the new unit and offers a new Program the new Goal Profile", async () => {
     const { api, template } = setup();
     await openApp(api, "/");
-    await tap("button", "Settings");
+    await act(async () => router.push("/settings"));
     await tap("radio", "lb");
     await tap("radio", "Muscular Endurance");
     await act(async () => testRouter.back());
@@ -183,7 +183,7 @@ describe("settings", () => {
     expect(screen.getByTestId("exercise-slot")).toHaveTextContent(/· 220\.5 lb$/);
     await act(async () => testRouter.back());
 
-    await tap("button", "Programs");
+    await act(async () => router.push("/programs"));
     await tap("button", "New Program");
     expect(screen.getByRole("button", { name: "Goal Profile: Muscular Endurance" })).toBeTruthy();
   });

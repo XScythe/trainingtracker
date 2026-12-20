@@ -11,7 +11,7 @@ import { SectionHeader } from "./ui/SectionHeader";
 
 /**
  * Starts a Session from a Workout Template, or freestyle without one, at the Gym Profile chosen here
- * (the active one unless switched). While another Session is unfinished, offers to resume it instead.
+ * (the active one unless switched). While another Session is unfinished, offers to continue it instead.
  */
 export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string | null }) {
   const api = useAppData();
@@ -30,12 +30,14 @@ export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string 
     );
   }
   const action = unfinished ? (
-    <Button variant="primary" size="large" label="Resume" name={unfinished.title} onPress={() => openSession(unfinished.id)} />
+    <Button variant="primary" size="large" label="Continue" name={unfinished.title} onPress={() => openSession(unfinished.id)} />
   ) : (
     <Button
       variant="primary"
       size="large"
       label="Start Session"
+      // The header's title is "Start Session" too.
+      testID="start-session"
       onPress={() => openSession(api.startSession({ workoutTemplateId, gymProfileId }).id)}
     />
   );

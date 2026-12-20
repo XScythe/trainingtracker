@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
-import EditExerciseRoute from "../app/exercises/edit/[id]";
-import NewCustomExerciseRoute from "../app/exercises/new";
-import EditGymProfileRoute from "../app/gym-profiles/[id]";
-import HomeScreen from "../app/index";
-import EditProgramRoute from "../app/programs/[id]";
-import AddExerciseRoute from "../app/workout-templates/[id]/add-exercise";
-import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import EditExerciseRoute from "../app/(tabs)/(train)/exercises/edit/[id]";
+import NewCustomExerciseRoute from "../app/(tabs)/(train)/exercises/new";
+import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
+import TrainScreen from "../app/(tabs)/(train)/index";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import AddExerciseRoute from "../app/(tabs)/(train)/workout-templates/[id]/add-exercise";
+import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { EditWeighInScreen } from "../src/components/EditWeighInScreen";
 import { ExerciseDetailScreen } from "../src/components/ExerciseDetailScreen";
@@ -35,6 +35,8 @@ jest.mock("expo-router", () => {
     useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
     useFocusEffect: () => undefined,
     Stack: { Screen: () => null },
+    useSegments: () => [],
+    useGlobalSearchParams: () => ({}),
   };
 });
 jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: async () => null }));
@@ -353,7 +355,7 @@ describe("what destroys data is drawn in the danger color", () => {
   it("Discard, on an unfinished Session, and its confirmation", async () => {
     const { api, template } = planned();
     api.startSession({ workoutTemplateId: template.id });
-    await show(api, <HomeScreen />);
+    await show(api, <TrainScreen />);
     expect(colorsOf("Discard")).toEqual(["danger"]);
     await press("Discard Lower A");
     expect(colorsOf("Discard Session")).toEqual(["danger"]);

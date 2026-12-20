@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import EditGymProfileRoute from "../app/gym-profiles/[id]";
-import NewWeighInRoute from "../app/weigh-ins/new";
-import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
+import NewWeighInRoute from "../app/(tabs)/(body)/weigh-ins/new";
+import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";

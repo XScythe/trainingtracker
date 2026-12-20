@@ -109,8 +109,9 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
           refresh();
         }}
       />
+      <ListRow icon="dumbbell" title="Exercise library" onPress={() => router.push("/exercises")} />
       <ProgramInsights checks={checks} />
-      <SectionHeader title="Program" />
+      <SectionHeader title="Details" />
       <ListRow
         title="Name"
         accessibilityLabel={`Program name: ${program.name}`}

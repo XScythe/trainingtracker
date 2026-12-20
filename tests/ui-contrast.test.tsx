@@ -8,6 +8,7 @@ import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
 import { Chip } from "../src/components/ui/Chip";
 import { EmptyState } from "../src/components/ui/EmptyState";
+import { HeaderButton } from "../src/components/ui/HeaderButton";
 import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { NumberField } from "../src/components/ui/NumberField";
@@ -22,6 +23,7 @@ const BOTH = [false, true];
 
 /** Every state of every primitive that draws text: each value of each prop that changes a color, font or size. */
 const STATES: Record<string, [string, ReactElement][]> = {
+  HeaderButton: [["a label", <HeaderButton key="h" label="Programs" onPress={none} />]],
   Button: (["primary", "secondary", "danger"] as const).flatMap((variant) =>
     BOTH.map((disabled): [string, ReactElement] => [
       `${variant}, disabled ${disabled}`,

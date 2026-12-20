@@ -1,4 +1,4 @@
-# Every flow starts here: a fresh install, through first-run screens, to Home.
+# Every flow starts here: a fresh install, through first-run screens, to the Train tab.
 # A ticket that adds a first-run screen updates this file only.
 appId: app.trainingtracker
 ---

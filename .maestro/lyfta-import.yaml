@@ -1,16 +1,18 @@
 appId: app.trainingtracker
 ---
 # Import the synthetic Lyfta export through the system file picker, map its one unknown exercise name, and see every
-# Session in History.
+# Session on the Train tab.
 # The file must be in the phone's Downloads first (CI does this; see README.md):
 #   adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/
 - runFlow: subflows/start.yaml
-- scrollUntilVisible:
-    element: "Settings"
 - tapOn: "Settings"
 - scrollUntilVisible:
     element: "Import from Lyfta"
 - tapOn: "Import from Lyfta"
+- extendedWaitUntil:
+    visible: "Choose Lyfta export"
+    timeout: 15000
+- takeScreenshot: lyfta-import
 - tapOn: "Choose Lyfta export"
 - extendedWaitUntil:
     visible: "synthetic-lyfta-export.xlsx|Show roots"
@@ -57,12 +59,22 @@ appId: app.trainingtracker
     element: "View history"
 - tapOn: "View history"
 - extendedWaitUntil:
-    visible:
-      id: "history-session"
+    visible: "Next Up"
     timeout: 15000
-- assertVisible: "Upper Day.*"
-- assertVisible: "Legs and Cardio.*"
+- scrollUntilVisible:
+    element: "Upper Day.*"
+- scrollUntilVisible:
+    element: "Legs and Cardio.*"
 # The oldest, which waited for its name to be mapped.
 - scrollUntilVisible:
     element: "Odd Machines.*"
 - takeScreenshot: lyfta-import-history
+# The name mapped on the way, under Settings. The gear is in Train's header, above the Sessions.
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Exercise Mappings"
+- tapOn: "Exercise Mappings"
+- extendedWaitUntil:
+    visible: "Change Imaginary Sled Contraption"
+    timeout: 15000
+- takeScreenshot: exercise-mappings

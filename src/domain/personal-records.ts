@@ -93,6 +93,39 @@ function beats(now: readonly Moved[], before: readonly Moved[]): boolean {
   return exact(gain - SAME_LOAD_KG * Math.max(added, removed)) > 0;
 }
 
+/** What a Session gives to tell which Exercises have Personal Records; a finished data-layer Session fits. */
+export interface RecordedSession {
+  exercises: readonly {
+    exerciseId: string;
+    exerciseName: string | null;
+    loadType: LoadType;
+    setLogs: readonly Pick<ReportSetLog, "setType">[];
+  }[];
+  cardioLogs: readonly { exerciseId: string; exerciseName: string | null; distanceKm: Km | null }[];
+}
+
+export interface RecordedKind {
+  exerciseId: string;
+  /** The Exercise's current name; null if it no longer exists. */
+  exerciseName: string | null;
+  loadType: LoadType;
+}
+
+/**
+ * Each Exercise, under each Load Type, that has Personal Records over these Sessions: one with a Hard Set logged under it, or,
+ * for an Exercise that is a distance one now (`loadTypeNow`), a Cardio Log distance, since a Cardio Log keeps no Load Type.
+ */
+export function recordedKinds(sessions: readonly RecordedSession[], loadTypeNow: (exerciseId: string) => LoadType | null): RecordedKind[] {
+  const kinds = new Map<string, RecordedKind>();
+  const add = ({ exerciseId, exerciseName }: Omit<RecordedKind, "loadType">, loadType: LoadType) =>
+    kinds.set(JSON.stringify([exerciseId, loadType]), { exerciseId, exerciseName, loadType });
+  for (const { exercises, cardioLogs } of sessions) {
+    for (const performed of exercises) if (performed.setLogs.some(isHardSet)) add(performed, performed.loadType);
+    for (const log of cardioLogs) if (log.distanceKm !== null && loadTypeNow(log.exerciseId) === "distance") add(log, "distance");
+  }
+  return [...kinds.values()];
+}
+
 /** The Session's rows of one Exercise together, in the order Sessions first appear. Rows of another Load Type are left out. */
 function sessionsOf(history: readonly ExercisePerformance[], loadType: LoadType) {
   const sessions = new Map<string, ExercisePerformance>();

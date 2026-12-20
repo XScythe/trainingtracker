@@ -9,7 +9,6 @@ import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
-import { SectionHeader } from "./ui/SectionHeader";
 import { TextField } from "./ui/TextField";
 
 /** How many matching cardio Exercises are listed at once; searching narrows them. */
@@ -57,7 +56,6 @@ export function AddCardioLogScreen({ sessionId }: { sessionId: string }) {
         />
       }
     >
-      <SectionHeader variant="title" title="Add cardio" action={<Button label="Cancel" onPress={() => router.back()} />} />
       <TextField label="Search cardio exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
       <View className="flex-row flex-wrap gap-2">
         {listed.map((e) => (
