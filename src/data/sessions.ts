@@ -24,6 +24,8 @@ export type SetLog = SetLogInput & SavedSetLog;
 /** What a Set Log holds once saved, beside what was entered. */
 interface SavedSetLog {
   id: string;
+  /** Its place in its Session Exercise's set table, from 0: the order Set Logs read in, whenever each was recorded. */
+  place: number;
   /** What the user noted about the set; null when nothing. */
   note: string | null;
   /** Epoch milliseconds. */
@@ -47,7 +49,7 @@ export interface CardioLog extends CardioLogInput {
   source?: SourceRow;
 }
 
-/** One Exercise performed in a Session, with its Set Logs in the order they were recorded. */
+/** One Exercise performed in a Session, with its Set Logs in the order of its set table. */
 export interface SessionExercise {
   id: string;
   exerciseId: string;
@@ -103,7 +105,7 @@ export interface PreviousPerformance {
   sessionId: string;
   /** Epoch milliseconds. */
   startedAt: number;
-  /** Its Hard Sets (no warm-ups), row by row in the order the rows were added, each row's in the order they were recorded. */
+  /** Its Hard Sets (no warm-ups), row by row in the order the rows were added, each row's in the order of its set table. */
   sets: PreviousSet[];
 }
 
@@ -189,9 +191,11 @@ export interface SessionApi {
   getPreviousSession(id: string): Session | null;
   /** Replaces a Set Log's values, in a finished Session too; its measure, place and time stay, and its side may change. */
   updateSetLog(id: string, entry: SetLogEntry): SetLog;
+  /** Keeps where Set Logs now stand in their set tables. Only their order changes, never when they were recorded. */
+  placeSetLogs(places: readonly { id: string; place: number }[]): void;
   /** Deletes one Set Log, in a finished Session too, and returns it for `restoreSetLog`. */
   deleteSetLog(id: string): DeletedSetLog;
-  /** Puts a deleted Set Log back as it was, before any recorded since; its Session Exercise must still exist. */
+  /** Puts a deleted Set Log back as it was, in its place; its Session Exercise must still exist. */
   restoreSetLog(deleted: DeletedSetLog): void;
   /** Deletes a Session, finished or not, with its Exercises, Set Logs and Cardio Logs. */
   deleteSession(id: string): void;
@@ -259,8 +263,8 @@ const sourceOf = ({ sourceOrdinal, sourceSupersetId }: { sourceOrdinal: number |
 
 export function createSessionApi(db: Database, deps: SessionDependencies, now: () => number = () => Date.now()): SessionApi {
   const toSetLog = (row: typeof schema.setLogs.$inferSelect): SetLog => {
-    const { id, setType, measure, amount, loadKg, rir, side, note, recordedAt } = row;
-    return { id, setType, ...measured(measure, { amount }), loadKg, rir, side, note, recordedAt, ...sourceOf(row) };
+    const { id, position: place, setType, measure, amount, loadKg, rir, side, note, recordedAt } = row;
+    return { id, place, setType, ...measured(measure, { amount }), loadKg, rir, side, note, recordedAt, ...sourceOf(row) };
   };
   /**
    * The Exercise Slot a Session Exercise can still update, or null: the one place that decides it, for what the swap
@@ -746,6 +750,13 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       const changes = note === undefined ? input : { ...input, note: noteOf(note) };
       return toSetLog(db.update(schema.setLogs).set(changes).where(eq(schema.setLogs.id, id)).returning().get());
     },
+    placeSetLogs(places) {
+      db.transaction((tx) => {
+        for (const { id, place } of places) {
+          tx.update(schema.setLogs).set({ position: place }).where(eq(schema.setLogs.id, id)).run();
+        }
+      });
+    },
     deleteSetLog(id) {
       const { log } = findSetLog(id);
       db.delete(schema.setLogs).where(eq(schema.setLogs.id, id)).run();
@@ -760,7 +771,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
           .where(eq(schema.setLogs.sessionExerciseId, deleted.sessionExerciseId))
           .all()
           .filter((l) => l.position >= deleted.position);
-        // A set recorded since may hold its place: it and any after it move along.
+        // Another may hold its place by now: that one and any after it move along.
         if (fromItsPlace.some((l) => l.position === deleted.position)) {
           for (const { id, position } of fromItsPlace) {
             tx.update(schema.setLogs)

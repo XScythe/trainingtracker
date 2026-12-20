@@ -35,6 +35,7 @@ export function RestBar({
 }) {
   if (timer.status === "idle") return null;
   const running = timer.status === "running";
+  const time = running ? restText(restRemainingSeconds(timer, now)) : "";
   return (
     <>
       {running && alertMayBeLate && (
@@ -44,22 +45,20 @@ export function RestBar({
         </View>
       )}
       <View testID="rest-timer-controls" className="flex-row items-center gap-2">
+        {/*
+          One size alone: Android gives a line the line height of a smaller text nested in it, which cuts off the digits. Beside
+          three controls at 320 dp there is room for no word before them, and under one for none above: the name says it.
+        */}
         <Text
           testID="rest-timer"
+          accessibilityLabel={running ? `Rest ${time}` : undefined}
           numberOfLines={1}
           adjustsFontSizeToFit
           maxFontSizeMultiplier={1.2}
           style={{ fontVariant: ["tabular-nums"] }}
           className={`flex-1 font-display text-text ${running ? "text-timer" : "text-heading"}`}
         >
-          {running ? (
-            <>
-              <Text className="font-body text-caption text-text-muted">Rest </Text>
-              {restText(restRemainingSeconds(timer, now))}
-            </>
-          ) : (
-            "Rest over"
-          )}
+          {running ? time : "Rest over"}
         </Text>
         {running && (
           <>

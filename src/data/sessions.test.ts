@@ -862,3 +862,27 @@ describe("undoing the deletion of a Set Log", () => {
     expect(() => api.restoreSetLog(again)).toThrow("no Session Exercise");
   });
 });
+
+describe("the place of a Set Log in its set table", () => {
+  it("is the order the Set Logs read in, and changes nothing else of them", () => {
+    const api = createAppDataApi(openTestDatabase(), library);
+    const session = api.startSession();
+    const bench = api.addSessionExercise(session.id, "Bench_Press");
+    const record = (amount: number) =>
+      api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount, loadKg: kg(60), rir: null });
+    const [first, second] = [record(1), record(2)];
+    expect([first.place, second.place]).toEqual([0, 1]);
+
+    api.placeSetLogs([
+      { id: first.id, place: 2 },
+      { id: second.id, place: 0 },
+    ]);
+
+    expect(api.getSession(session.id)!.exercises[0].setLogs).toEqual([
+      { ...second, place: 0 },
+      { ...first, place: 2 },
+    ]);
+    // A set recorded next comes after the last place.
+    expect(record(3).place).toBe(3);
+  });
+});

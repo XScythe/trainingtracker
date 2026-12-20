@@ -38,13 +38,15 @@ appId: app.trainingtracker
     direction: UP
 - tapOn: "Options Barbell Bench Press - Medium Grip"
 - tapOn: "Reorder Barbell Bench Press - Medium Grip"
+# Android adds a handle's place to its accessible name, which tells the old order from the new one.
 - swipe:
     from:
-      text: "Reorder Barbell Bench Press - Medium Grip"
+      text: "Reorder Barbell Bench Press - Medium Grip, 1 of 2"
     direction: DOWN
+    duration: 800
 - assertVisible:
-    text: "Reorder Barbell Bench Press - Medium Grip"
-    below: "Reorder .*Squat.*"
+    text: "Reorder Barbell Bench Press - Medium Grip, 2 of 2"
+    below: "Reorder Barbell Squat, 1 of 2"
 - takeScreenshot: session-reordered
 - tapOn: "Done reordering"
 # The unfinished Session is what Train is: coming back from another tab, and opening the app again, land on it.

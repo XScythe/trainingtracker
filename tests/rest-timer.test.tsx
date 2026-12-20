@@ -135,9 +135,9 @@ describe("Rest Timer on the Session screen", () => {
     expect(screen.queryByTestId("rest-timer")).toBeNull();
 
     await recordSet("Bench Press");
-    expect(remaining()).toHaveTextContent("Rest 2:30");
+    expect(remaining()).toHaveTextContent("2:30");
     await advance(30);
-    expect(remaining()).toHaveTextContent("Rest 2:00");
+    expect(remaining()).toHaveTextContent("2:00");
   });
 
   it("schedules a notification for when the rest ends, in a channel that vibrates and plays a sound", async () => {
@@ -160,11 +160,11 @@ describe("Rest Timer on the Session screen", () => {
     await recordSet("Bench Press");
 
     await press("Add 15 seconds");
-    expect(remaining()).toHaveTextContent("Rest 2:45");
+    expect(remaining()).toHaveTextContent("2:45");
     expect(scheduled).toHaveBeenLastCalledWith(expect.objectContaining({ trigger: expect.objectContaining({ date: START + 165_000 }) }));
     await press("Subtract 15 seconds");
     await press("Subtract 15 seconds");
-    expect(remaining()).toHaveTextContent("Rest 2:15");
+    expect(remaining()).toHaveTextContent("2:15");
     expect(scheduled).toHaveBeenLastCalledWith(expect.objectContaining({ trigger: expect.objectContaining({ date: START + 135_000 }) }));
   });
 
@@ -236,7 +236,7 @@ describe("Rest Timer on the Session screen", () => {
     await recordSet("Bench Press");
     await advance(100);
     await tapLog("Bench Press");
-    expect(remaining()).toHaveTextContent("Rest 2:30");
+    expect(remaining()).toHaveTextContent("2:30");
   });
 
   it("shows the correct remaining time when the app is reopened mid-rest", async () => {
@@ -248,9 +248,9 @@ describe("Rest Timer on the Session screen", () => {
 
     jest.setSystemTime(START + 60_000);
     await openSession(api, session.id);
-    expect(remaining()).toHaveTextContent("Rest 1:30");
+    expect(remaining()).toHaveTextContent("1:30");
     await advance(30);
-    expect(remaining()).toHaveTextContent("Rest 1:00");
+    expect(remaining()).toHaveTextContent("1:00");
   });
 
   it("reopens to a finished rest when the time passed while the app was closed", async () => {
@@ -276,7 +276,7 @@ describe("Rest Timer on the Session screen", () => {
     expect(screen.queryByTestId("rest-timer")).toBeNull();
     expect(scheduled).not.toHaveBeenCalled();
     await recordSet("Fly");
-    expect(remaining()).toHaveTextContent("Rest 2:30");
+    expect(remaining()).toHaveTextContent("2:30");
   });
 
   it("uses the default rest from settings for a freestyle Exercise", async () => {
@@ -286,7 +286,7 @@ describe("Rest Timer on the Session screen", () => {
     api.addSessionExercise(session.id, "Fly");
     await openSession(api, session.id);
     await recordSet("Fly");
-    expect(remaining()).toHaveTextContent("Rest 0:45");
+    expect(remaining()).toHaveTextContent("0:45");
   });
 
   it("clears the rest when the Session is finished", async () => {
@@ -344,7 +344,7 @@ describe("exact alarms", () => {
     await openSession(api, session.id);
     await recordSet("Bench Press");
     await settle();
-    expect(remaining()).toHaveTextContent("Rest 2:30");
+    expect(remaining()).toHaveTextContent("2:30");
     expect(notice()).toBeNull();
   });
 
@@ -451,7 +451,7 @@ describe("exact alarms", () => {
     await openSession(api, session.id);
     await recordSet("Bench Press");
     await settle();
-    expect(remaining()).toHaveTextContent("Rest 2:30");
+    expect(remaining()).toHaveTextContent("2:30");
     expect(system.pending).toBe(START + 150_000);
     expect(notice()).toBeNull();
     warn.mockRestore();

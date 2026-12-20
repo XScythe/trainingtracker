@@ -43,7 +43,11 @@ export function openSets(exercise: SequencedExercise, lastTime: number): (Side |
     const count = planned === undefined ? Math.max(1, lastTime - hard) : Math.max(0, planned - hard);
     return Array.from({ length: count }, () => null);
   }
-  const last = exercise.setLogs.findLast((l) => l.side !== null)?.side;
+  // The latest recorded, not the last in the list, which is in the set table's order.
+  const last = exercise.setLogs
+    .filter((l) => l.side !== null)
+    .sort((a, b) => a.recordedAt - b.recordedAt)
+    .at(-1)?.side;
   let side: Side = last ? otherSide(last) : "left";
   // Without a Set Prescription `lastTime` counts single sides, as its Set Logs do.
   const unsided = hard - left - right;

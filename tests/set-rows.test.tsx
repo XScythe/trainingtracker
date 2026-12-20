@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { Keyboard } from "react-native";
 import type { LoadType } from "../src/domain/exercise-enrichment";
-import { focuses, typeOnKeyboard } from "./support/focus";
+import { focusedField, installPhone, keyboardIsUp, settle, tapField, typeOnKeyboard } from "./support/focus";
 import { accented } from "./support/set-table";
 import { choose, expectTable, field, fill, logLongPress, openLift, press, rowCount, type } from "./support/set-rows";
 
@@ -18,8 +18,8 @@ jest.mock("../src/notifications/rest-notification", () => ({
 jest.setTimeout(60000);
 
 beforeEach(() => {
-  focuses.length = 0;
   jest.restoreAllMocks();
+  installPhone();
 });
 
 const del = async (number: number) => {
@@ -294,29 +294,78 @@ describe("warm-ups inserted by the helper", () => {
 });
 
 describe("focus after ✓", () => {
-  const keyboardUp = (up: boolean) => jest.spyOn(Keyboard, "isVisible").mockReturnValue(up);
-
-  it.each([true, false])("goes once to the next row, opening the keyboard only if it was up (%s)", async (up) => {
-    await three();
-    keyboardUp(up);
-    await press("Log set 1 Lift");
-    expect(focuses).toEqual([{ field: "Load (kg) set 2 Lift", opensKeyboard: up }]);
+  /** Types on the keyboard and reads it back from the row it must have landed in. */
+  const expectTypingInto = async (label: string) => {
     await typeOnKeyboard("77");
-    expect(field("Load (kg) set 2 Lift")).toHaveDisplayValue("77");
+    expect(field(label)).toHaveDisplayValue("77");
+  };
+  /** ✓, and the frames after it. */
+  const log = async (number: number) => {
+    await press(`Log set ${number} Lift`);
+    await settle();
+  };
+  /** The keyboard put away, as the back key does it, which leaves no field focused. */
+  const putAway = () => act(() => Keyboard.dismiss());
+
+  it.each([true, false])("goes to the next row, with the keyboard left as it was (up: %s)", async (up) => {
+    await three();
+    installPhone({ keyboardUp: up });
+    await log(1);
+    expect(keyboardIsUp()).toBe(up);
+    await expectTypingInto("Load (kg) set 2 Lift");
   });
 
   it("goes to the earlier row still to log when a later one was logged", async () => {
     await three();
-    keyboardUp(true);
-    await press("Log set 2 Lift");
-    expect(focuses).toEqual([{ field: "Load (kg) set 1 Lift", opensKeyboard: true }]);
+    await log(2);
+    await typeOnKeyboard("77");
+    expect(field("Load (kg) set 1 Lift")).toHaveDisplayValue("77");
   });
 
-  it("goes to the reps of a row without a load column", async () => {
+  it.each([true, false])("goes to the distance of a row without a load column (keyboard up: %s)", async (up) => {
     await openLift({ loadType: "distance" });
     await type("Distance (km) set 1 Lift", "2");
+    installPhone({ keyboardUp: up });
+    await log(1);
+    expect(keyboardIsUp()).toBe(up);
+    await expectTypingInto("Distance (km) set 2 Lift");
+  });
+
+  it("brings the keyboard up again for a tap on a field it moved to with the keyboard away", async () => {
+    await three();
+    await log(1);
+    await tapField("Load (kg) set 2 Lift");
+    expect(keyboardIsUp()).toBe(true);
+    await expectTypingInto("Load (kg) set 2 Lift");
+  });
+
+  it("goes to the set a freestyle Exercise gains, with the keyboard away", async () => {
+    await openLift({ sets: null });
+    await fill([1, "31", "1"]);
+    await log(1);
+    expect(keyboardIsUp()).toBe(false);
+    await expectTypingInto("Load (kg) set 2 Lift");
+  });
+
+  it("goes to the last of two quick ✓, with the keyboard away", async () => {
+    await three();
     await press("Log set 1 Lift");
-    expect(focuses.map((f) => f.field)).toEqual(["Distance (km) set 2 Lift"]);
+    await log(2);
+    expect(keyboardIsUp()).toBe(false);
+    await expectTypingInto("Load (kg) set 3 Lift");
+  });
+
+  it("leaves the keyboard as it was at each ✓", async () => {
+    await three();
+    await log(1);
+    expect(keyboardIsUp()).toBe(false);
+    await tapField("Reps set 2 Lift");
+    await log(2);
+    expect(keyboardIsUp()).toBe(true);
+    await expectTypingInto("Load (kg) set 3 Lift");
+    await putAway();
+    await log(3);
+    expect(keyboardIsUp()).toBe(false);
   });
 
   it.each([
@@ -326,17 +375,15 @@ describe("focus after ✓", () => {
     { after: "the deletion is undone", act: async () => (await del(1), press("Undo")) },
     { after: "a row is added", act: () => press("+ Add set Lift") },
     { after: "another row's Set Type changes", act: () => choose(2, "Drop") },
-    {
-      after: "the Exercise is skipped",
-      act: async () => (await press("Options Lift"), press("Skip Lift")),
-    },
+    { after: "the Exercise is skipped", act: async () => (await press("Options Lift"), press("Skip Lift")) },
   ])("is not given again after $after", async ({ act: change }) => {
     await three();
-    keyboardUp(true);
-    await press("Log set 1 Lift");
+    await log(1);
+    await putAway();
     await change();
-    await act(async () => undefined);
-    expect(focuses).toHaveLength(1);
+    await settle();
+    expect(focusedField()).toBeNull();
+    expect(keyboardIsUp()).toBe(false);
   });
 
   it.each([
@@ -352,20 +399,38 @@ describe("focus after ✓", () => {
   ])("is not given to another Exercise once the one logged is $how", async ({ act: change }) => {
     await openLift({ sets: null, other: true });
     await fill([1, "31", "1"]);
-    keyboardUp(true);
-    await press("Log set 1 Lift");
+    await log(1);
+    await putAway();
     await change();
-    await act(async () => undefined);
-    expect(focuses.map((f) => f.field)).toEqual(["Load (kg) set 2 Lift"]);
+    await settle();
+    expect(focusedField()).toBeNull();
   });
 
   it("is not saved up for later when the last prescribed set is logged", async () => {
     await openLift({ sets: 1 });
     await fill([1, "31", "1"]);
-    keyboardUp(true);
-    await press("Log set 1 Lift");
+    await log(1);
     await press("+ Add set Lift");
-    expect(focuses).toEqual([]);
+    await settle();
+    expect(focusedField()).toBeNull();
+  });
+
+  it("goes to the other member of a Superset", async () => {
+    await openLift({ superset: true });
+    await fill([1, "31", "1"]);
+    await log(1);
+    expect(keyboardIsUp()).toBe(false);
+    await typeOnKeyboard("77");
+    expect(field("Load (kg) set 1 Other")).toHaveDisplayValue("77");
+  });
+
+  it("goes to the other side of a unilateral set", async () => {
+    await openLift({ unilateral: true });
+    await fill([1, "31", "1"]);
+    await log(1);
+    expect(keyboardIsUp()).toBe(false);
+    expect(screen.getByRole("button", { name: "Options set 2 Lift" })).toHaveTextContent("1 R", { exact: true });
+    await expectTypingInto("Load (kg) set 2 Lift");
   });
 });
 
@@ -428,32 +493,5 @@ describe("the same rules in other places", () => {
     expect(rowCount()).toBe(4);
     expect(await offersRemove(4)).toBe(true);
     expect(await offersRemove(3)).toBe(false);
-  });
-
-  it("asks for the keyboard as it was at each ✓", async () => {
-    await three();
-    const visible = jest.spyOn(Keyboard, "isVisible").mockReturnValue(false);
-    await press("Log set 1 Lift");
-    visible.mockReturnValue(true);
-    await press("Log set 2 Lift");
-    expect(focuses).toEqual([
-      { field: "Load (kg) set 2 Lift", opensKeyboard: false },
-      { field: "Load (kg) set 3 Lift", opensKeyboard: true },
-    ]);
-  });
-
-  it("moves focus to the other member of a Superset", async () => {
-    await openLift({ superset: true });
-    await fill([1, "31", "1"]);
-    await press("Log set 1 Lift");
-    expect(focuses.map((f) => f.field)).toEqual(["Load (kg) set 1 Other"]);
-  });
-
-  it("moves focus to the other side of a unilateral set", async () => {
-    await openLift({ unilateral: true });
-    await fill([1, "31", "1"]);
-    await press("Log set 1 Lift");
-    expect(focuses.map((f) => f.field)).toEqual(["Load (kg) set 2 Lift"]);
-    expect(screen.getByRole("button", { name: "Options set 2 Lift" })).toHaveTextContent("1 R", { exact: true });
   });
 });

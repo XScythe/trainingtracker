@@ -1,5 +1,4 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
-import { Keyboard } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SessionScreen } from "../src/components/SessionScreen";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -8,11 +7,13 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { canAlertOnTime } from "../src/notifications/rest-notification";
+import { focusedField, installPhone, keyboardIsUp, settle, tapField, typeOnKeyboard } from "./support/focus";
 import { footerLayout } from "./support/layout";
 import { textProblems } from "./support/rendered-text";
 import { kg } from "../src/domain/units";
 import { accented, chooseExercise, expectNames, reorder } from "./support/set-table";
 
+jest.mock("react-native/Libraries/Components/TextInput/TextInput", () => require("./support/focus").focusableTextInput());
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
@@ -158,7 +159,8 @@ describe("the live Session in thumb reach", () => {
     await type("Reps set 1 Bench Press", "8");
     await press(LOG);
 
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("Rest 2:30");
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2:30", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveAccessibleName("Rest 2:30");
     expect(footer().getByTestId("rest-timer").props.className).toContain("text-timer");
     expect(footer().getByRole("button", { name: "Add 15 seconds" })).toHaveTextContent("+15");
     expect(footer().getByRole("button", { name: "Subtract 15 seconds" })).toHaveTextContent("−15");
@@ -461,34 +463,45 @@ describe("haptic feedback on inserting warm-ups", () => {
 });
 
 describe("the keyboard and an options sheet", () => {
+  beforeEach(() => installPhone());
+  afterEach(() => jest.restoreAllMocks());
+
   // Android gives a focused field the keyboard again when the sheet's window closes (journey 5's flow met it covering Add Exercise).
   // Opening the sheet lets go of the field's focus, so nothing is left to bring it back.
   it.each([
-    { sheet: "an Exercise's", open: () => press("Options Bench Press") },
-    { sheet: "an open set's", open: () => press("Options set 3 Bench Press") },
-    { sheet: "a logged set's", open: () => fireEvent(screen.getByRole("button", { name: /^Logged set 1 Bench Press/ }), "longPress") },
-    { sheet: "a logged set's, from its set column", open: () => press("Options set 1 Bench Press") },
-    { sheet: "another Exercise's", open: () => press("Options Fly") },
-  ])("is put away before $sheet sheet opens", async ({ open: openSheet }) => {
+    { sheet: "an Exercise's", open: () => press("Options Bench Press"), close: "Close" },
+    { sheet: "an open set's", open: () => press("Options set 3 Bench Press"), close: "Done set 3 Bench Press" },
+    {
+      sheet: "a logged set's",
+      open: () => fireEvent(screen.getByRole("button", { name: /^Logged set 1 Bench Press/ }), "longPress"),
+      close: "Done set 1 Bench Press",
+    },
+    { sheet: "a logged set's, from its set column", open: () => press("Options set 1 Bench Press"), close: "Done set 1 Bench Press" },
+    { sheet: "another Exercise's", open: () => press("Options Fly"), close: "Close" },
+  ])("is away once $sheet sheet has opened and closed", async ({ open: openSheet, close }) => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(40), rir: null });
     await open(api, session.id);
-    const dismiss = jest.spyOn(Keyboard, "dismiss");
+    await tapField("Load (kg) set 2 Bench Press");
     await openSheet();
-    expect(dismiss).toHaveBeenCalledTimes(1);
-    dismiss.mockRestore();
+    await press(close);
+    await settle();
+    expect(keyboardIsUp()).toBe(false);
+    expect(focusedField()).toBeNull();
   });
 
-  it("is left alone by typing and by ✓", async () => {
+  it("stays up through typing and ✓, and types into the next set", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await open(api, session.id);
-    const dismiss = jest.spyOn(Keyboard, "dismiss");
-    await type("Load (kg) set 1 Bench Press", "60");
-    await type("Reps set 1 Bench Press", "8");
+    await tapField("Load (kg) set 1 Bench Press");
+    await typeOnKeyboard("60");
+    await tapField("Reps set 1 Bench Press");
+    await typeOnKeyboard("8");
     await press("Log set 1 Bench Press");
-    expect(dismiss).not.toHaveBeenCalled();
-    dismiss.mockRestore();
+    expect(keyboardIsUp()).toBe(true);
+    await typeOnKeyboard("62");
+    expect(screen.getByLabelText("Load (kg) set 2 Bench Press")).toHaveDisplayValue("62");
   });
 });

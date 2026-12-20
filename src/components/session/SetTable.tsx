@@ -250,7 +250,17 @@ export function OpenSetRow({
     onFocused();
   });
   useEffect(() => {
-    if (focus) takeFocus();
+    if (!focus) return;
+    if (focus.keyboard) {
+      takeFocus();
+      return;
+    }
+    // Android runs a focus command before the prop updates of its own frame, so the field still shows the keyboard for one
+    // issued now. The second frame comes after the one that told it not to.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => takeFocus());
+    });
+    return () => cancelAnimationFrame(frame);
   }, [focus]);
   // Read by the field as it takes the focus, then true again, so that a tap on it brings the keyboard up.
   const softKeyboard = focus?.keyboard !== false;

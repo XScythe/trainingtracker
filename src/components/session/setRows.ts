@@ -55,9 +55,36 @@ function sideAfter(table: ExerciseDraft, logs: readonly SetLog[]): Side {
 }
 
 /**
+ * The rows of a table drawn again: each Set Log's in its saved place, the rows still to log around them. Those of a
+ * unilateral Exercise take turns from the left as the table reads, as far as each side has rows left.
+ */
+function inSavedPlaces(rows: readonly TableRow[], logs: readonly SetLog[]): ExerciseDraft {
+  const placed = rows.filter((row) => row.logId === null);
+  const sides = placed.flatMap((row) => row.side ?? []);
+  // By place, so that each insertion leaves those before it where they are.
+  for (const log of logs)
+    placed.splice(
+      log.place,
+      0,
+      rows.find((row) => row.logId === log.id)!,
+    );
+  let previous: Side | null = null;
+  return placed.map((row) => {
+    if (row.logId !== null || row.side === null) {
+      previous = row.side ?? previous;
+      return row;
+    }
+    const turn = sides.indexOf(previous ? otherSide(previous) : "left");
+    const [side = row.side] = sides.splice(Math.max(0, turn), 1);
+    previous = side;
+    return { ...row, side };
+  });
+}
+
+/**
  * The table's rows now: those of `draft` in their places; a row for each Set Log that is in none, before the first still
- * to log; and as many rows still to log as the Set Prescription leaves (on each side). Only a row nothing was typed into
- * goes on its own, the last first; a row that is needed goes to the end.
+ * to log, or in its saved place when there is no draft; and as many rows still to log as the Set Prescription leaves (on
+ * each side). Only a row nothing was typed into goes on its own, the last first; a row that is needed goes to the end.
  */
 function tableRows(exercise: SessionExercise, lastTime: number, draft: ExerciseDraft): ExerciseDraft {
   const { setLogs, unilateral } = exercise;
@@ -86,7 +113,7 @@ function tableRows(exercise: SessionExercise, lastTime: number, draft: ExerciseD
   }
   const kept = rows.filter((row) => !gone.has(row));
   for (const side of wanted) kept.push(open(key++, unilateral && !bySide ? sideAfter(kept, setLogs) : side, false));
-  return kept;
+  return draft.length === 0 ? inSavedPlaces(kept, setLogs) : kept;
 }
 
 /** `changes` typed into the row. */
@@ -186,20 +213,23 @@ export function previousCell(previous: PreviousSet, exercise: SessionExercise, u
 
 /** The Hard Set just logged, on `side` when one was: what a set with nothing else to start from repeats. */
 function justLogged(logs: readonly SetLog[], side: Side | null): SetLog | null {
-  const hard = logs.filter(isHardSet);
+  // By the time each was recorded: the table's order, which `logs` is in, is not the order of logging.
+  const hard = logs.filter(isHardSet).sort((a, b) => a.recordedAt - b.recordedAt);
   return hard.findLast((l) => l.side === side) ?? hard.at(-1) ?? null;
 }
 
 /**
  * The rows of a Session Exercise's set table, as they read: each Set Log, and each set still to log filled from the
  * Progression Suggestion, else the previous set at its position, else the set just logged. `table` is `draft` brought up to
- * date, which a change to the table starts from.
+ * date, which a change to the table starts from. `typedLogs` are the Set Logs as they read while one is being edited,
+ * which is what the set just logged is taken from.
  */
 export function setRows(
   exercise: SessionExercise,
   { previous, suggestion }: ExerciseHistory,
   draft: ExerciseDraft,
   unit: WeightUnit,
+  typedLogs: readonly SetLog[] = exercise.setLogs,
 ): { table: ExerciseDraft; rows: (LoggedRow | OpenRow)[] } {
   const { loadType, measure, unilateral } = exercise;
   const lastTime = previous?.sets ?? [];
@@ -229,7 +259,7 @@ export function setRows(
     const prefill = setPrefill({
       suggestion,
       previous: row.previous ?? null,
-      justLogged: justLogged(exercise.setLogs, side),
+      justLogged: justLogged(typedLogs, side),
       loadType,
       measure,
     });

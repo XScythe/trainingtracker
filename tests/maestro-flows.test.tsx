@@ -8,6 +8,7 @@ import { AppDataProvider } from "../src/components/AppDataProvider";
 import { OneRepMaxChart } from "../src/components/OneRepMaxChart";
 import { ProgramEditor } from "../src/components/ProgramEditor";
 import { ProgramsScreen } from "../src/components/ProgramsScreen";
+import { ReorderSheet } from "../src/components/session/ReorderSheet";
 import { SettingsScreen } from "../src/components/SettingsScreen";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -529,5 +530,63 @@ describe("Maestro flows' taps", () => {
     ["a Workout Template's button", `- tapOn: "Start Session Push A"`, 0],
   ])("catch a tap on the title: %s", (_, commands, count) => {
     expect(tapsByText(parseYaml([`appId: a\n---\n${commands}\n`]), "Start Session")).toHaveLength(count);
+  });
+});
+
+/** What a drag and the check after it select, of a flow's commands. */
+type Drag = { from: string; moved: string; below: string };
+
+const dragOf = (commands: Command[]): Drag => {
+  const at = commands.findIndex((command) => JSON.stringify(command).includes('{"swipe":{"from":{"text":"Reorder '));
+  const { swipe } = commands[at] as { swipe: { from: { text: string } } };
+  const { assertVisible } = commands[at + 1] as unknown as { assertVisible: { text: string; below: string } };
+  return { from: swipe.from.text, moved: assertVisible.text, below: assertVisible.below };
+};
+
+// Android names an adjustable handle by its label and then its value: "Reorder X, 1 of 2" (run 50630788826, journey 5).
+describe("Maestro flows' reorder drag", () => {
+  const [bench, squat] = ["Barbell Bench Press - Medium Grip", "Barbell Squat"];
+
+  /** The handles' names as Android gives them, with the Exercises in this order. */
+  const handles = async (...names: string[]) => {
+    const exercises = names.map((name) => ({ id: name, exerciseId: name, exerciseName: name, supersetId: null }));
+    await render(<ReorderSheet exercises={exercises as never} onReorder={() => undefined} onClose={() => undefined} />);
+    const found = screen.getAllByTestId("reorder-handle").map((handle) => {
+      const { accessibilityLabel, accessibilityValue } = handle.props as {
+        accessibilityLabel: string;
+        accessibilityValue: { text: string };
+      };
+      return `${accessibilityLabel}, ${accessibilityValue.text}`;
+    });
+    await screen.unmount();
+    return found;
+  };
+  const matches = (pattern: string, name: string) => new RegExp(`^(?:${pattern})$`, "i").test(name);
+  /** What is wrong with a drag of the first of the two Exercises below the second; nothing when it selects both orders. */
+  const wrong = async ({ from, moved, below }: Drag) => {
+    const before = await handles(bench, squat);
+    const after = await handles(squat, bench);
+    return [
+      before.filter((name) => matches(from, name)).length === 1 ? null : "the drag's handle",
+      after.some((name) => matches(moved, name)) ? null : "the moved handle",
+      // A check that holds before the drag too would pass with nothing moved.
+      before.some((name) => matches(moved, name)) ? "a check that holds with nothing moved" : null,
+      after.some((name) => matches(below, name)) ? null : "the handle above it",
+    ].filter(Boolean);
+  };
+
+  it("session.yaml selects the handles before and after, so that only a changed order passes", async () => {
+    expect(await wrong(dragOf(commandsOf().get("session.yaml")!))).toEqual([]);
+  });
+
+  const right: Drag = { from: `Reorder ${bench}, 1 of 2`, moved: `Reorder ${bench}, 2 of 2`, below: `Reorder ${squat}, 1 of 2` };
+  it.each<[string, Partial<Drag>, string[]]>([
+    ["a handle without its place", { from: `Reorder ${bench}` }, ["the drag's handle"]],
+    ["a moved handle without its place", { moved: `Reorder ${bench}` }, ["the moved handle"]],
+    ["a moved handle by any place", { moved: `Reorder ${bench}.*` }, ["a check that holds with nothing moved"]],
+    ["the old place after the move", { moved: `Reorder ${bench}, 1 of 2` }, ["the moved handle", "a check that holds with nothing moved"]],
+    ["the other handle by its old place", { below: `Reorder ${squat}, 2 of 2` }, ["the handle above it"]],
+  ])("catches %s", async (_, change, expected) => {
+    expect(await wrong({ ...right, ...change })).toEqual(expected);
   });
 });

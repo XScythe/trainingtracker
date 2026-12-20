@@ -56,9 +56,16 @@ const shares = (row: Node) => {
   return children;
 };
 
+const sizeOf = (node: Node) => Object.entries(tokens.fontSize).find(([name]) => classesOf(node).includes(`text-${name}`));
+
+/** A text inside a line that names a size of its own, at any depth. */
+const nestsASize = (node: Node): boolean => childrenOf(node).some((child) => sizeOf(child) !== undefined || nestsASize(child));
+
 const textHeight = (node: Node, fontScale: number) => {
   if (node.props.numberOfLines !== 1) throw new Error("a text in the footer can wrap onto a second line");
-  const size = Object.entries(tokens.fontSize).find(([name]) => classesOf(node).includes(`text-${name}`));
+  // Android gives the whole line the line height of a size nested in it, which cuts off a bigger one.
+  if (nestsASize(node)) throw new Error("a text in the footer has two sizes on one line, which clips the bigger one");
+  const size = sizeOf(node);
   if (!size) throw new Error("a text in the footer has no size of the type scale");
   return Number.parseInt(size[1][1], 10) * Math.min(fontScale, node.props.maxFontSizeMultiplier || fontScale);
 };

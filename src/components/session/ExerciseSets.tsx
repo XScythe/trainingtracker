@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Keyboard, Text, View } from "react-native";
 import type { Exercise } from "../../data/api";
 import type { SessionExercise, SetLogEntry } from "../../data/sessions";
@@ -74,6 +74,9 @@ export function ExerciseSets({
   onRecord,
   onLog,
   onUpdate,
+  onHold,
+  onCommit,
+  onPlace,
   onDelete,
   changes,
 }: {
@@ -98,6 +101,12 @@ export function ExerciseSets({
   /** Logs an open row of the table, which then is that Set Log. */
   onLog: (table: ExerciseDraft, row: OpenRow) => void;
   onUpdate: (setLogId: string, entry: SetLogEntry) => void;
+  /** What a field of a Set Log now reads, to be saved once the edit is completed; null while it cannot be saved. */
+  onHold: (setLogId: string, entry: SetLogEntry | null) => void;
+  /** Saves what is held: an edit has been completed. */
+  onCommit: () => void;
+  /** Keeps where Set Logs now stand in the table. */
+  onPlace: (places: { id: string; place: number }[]) => void;
   onDelete: (setLogId: string) => void;
   /** Swap, skip and move, for an unfinished Session; null when the plan can no longer change. */
   changes: PlanChanges | null;
@@ -106,12 +115,9 @@ export function ExerciseSets({
   const [sheet, setSheet] = useState<OpenSheet>(null);
   const [helper, setHelper] = useState<"plates" | "warm-up" | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
-  // What has been typed over a Set Log and not yet left, by Set Log; each valid change of it is saved at once.
+  // What has been typed over a Set Log and not yet left, by Set Log. A field is saved once it is left, if what it then
+  // reads can be; a choice made in the set's sheet is saved as it is made.
   const [edits, setEdits] = useState<Record<string, Partial<SetDraft> & { note?: string }>>({});
-  const { table, rows } = setRows(exercise, history, draft, unit);
-  const logged = rows.filter((row): row is LoggedRow => row.kind === "logged");
-  const open = rows.filter((row): row is OpenRow => row.kind === "open");
-
   const editOf = (log: SessionExercise["setLogs"][number], typed: Partial<SetDraft> & { note?: string }) =>
     editedSetLog({
       name,
@@ -121,15 +127,40 @@ export function ExerciseSets({
       initial: log,
       typed,
     });
+  // The next set repeats what a Set Log being edited will hold.
+  const typedLogs = exercise.setLogs.map((log) => {
+    const typed = edits[log.id];
+    if (!typed) return log;
+    const { entry, problems } = editOf(log, typed);
+    return problems.length === 0 ? { ...log, ...entry } : log;
+  });
+  const { table, rows } = setRows(exercise, history, draft, unit, typedLogs);
+  const logged = rows.filter((row): row is LoggedRow => row.kind === "logged");
+  const open = rows.filter((row): row is OpenRow => row.kind === "open");
+
+  /** Takes `changed` over the Set Log, and returns the Set Log it then stands for; null while it cannot be saved. */
   const edit = (log: SessionExercise["setLogs"][number], changed: Partial<SetDraft> & { note?: string }) => {
     const typed = { ...edits[log.id], ...changed };
     setEdits({ ...edits, [log.id]: typed });
     const { entry, problems } = editOf(log, typed);
     // The rows as they read now are kept before the Set Log changes, so that none moves with it.
     onDraft(table);
-    if (problems.length === 0) onUpdate(log.id, typed.note === undefined ? entry : { ...entry, note: typed.note });
+    if (problems.length > 0) return null;
+    return typed.note === undefined ? entry : { ...entry, note: typed.note };
+  };
+  const chooseLogged = (log: SessionExercise["setLogs"][number], changed: Partial<SetDraft> & { note?: string }) => {
+    const entry = edit(log, changed);
+    if (entry) onUpdate(log.id, entry);
   };
   const leave = (id: string) => setEdits((all) => Object.fromEntries(Object.entries(all).filter(([other]) => other !== id)));
+
+  // Where the table shows each Set Log is where it stays: kept whenever a row is logged, taken away or put in.
+  const moved = logged.filter((row) => row.log.place !== row.number - 1).map((row) => ({ id: row.log.id, place: row.number - 1 }));
+  const movedKey = moved.map(({ id, place }) => `${id}:${place}`).join();
+  const keepPlaces = useEffectEvent(() => onPlace(moved));
+  useEffect(() => {
+    if (movedKey) keepPlaces();
+  }, [movedKey]);
 
   const draftRow = (key: number, changed: RowDraft) => onDraft(typeInto(table, key, changed));
 
@@ -145,6 +176,9 @@ export function ExerciseSets({
   // A focused field gets the keyboard back on Android when the sheet's window closes, over the buttons below the table.
   const showSheet = (opened: OpenSheet) => {
     Keyboard.dismiss();
+    // Opening a sheet leaves whatever field was being edited.
+    onCommit();
+    setEdits({});
     setSheet(opened);
   };
   const choose = (action: () => void) => () => {
@@ -183,8 +217,11 @@ export function ExerciseSets({
               unit={unit}
               bodyWeightKg={bodyWeightKg}
               typed={edits[row.log.id] ?? {}}
-              onType={(changed) => edit(row.log, changed)}
-              onBlur={() => leave(row.log.id)}
+              onType={(changed) => onHold(row.log.id, edit(row.log, changed))}
+              onBlur={() => {
+                onCommit();
+                leave(row.log.id);
+              }}
               onOptions={() => showSheet({ of: "logged", id: row.log.id })}
             />
           ) : (
@@ -287,7 +324,7 @@ export function ExerciseSets({
           {...editOf(loggedSheet.log, edits[loggedSheet.log.id] ?? {}).draft}
           note={edits[loggedSheet.log.id]?.note ?? loggedSheet.log.note ?? ""}
           problems={edits[loggedSheet.log.id] && editOf(loggedSheet.log, edits[loggedSheet.log.id]!).problems}
-          onChange={(changed) => edit(loggedSheet.log, changed)}
+          onChange={(changed) => chooseLogged(loggedSheet.log, changed)}
           remove={{
             label: "Delete set",
             onPress: () => {

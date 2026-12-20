@@ -553,6 +553,7 @@ describe("a restore overtaken by a write", () => {
     finishSession: () => (api) => api.finishSession(api.getUnfinishedSession()!.id),
     discardSession: () => (api) => api.discardSession(api.getUnfinishedSession()!.id),
     updateSetLog: () => (api) => api.updateSetLog(logged(api).id, { ...set, loadKg: logged(api).loadKg, amount: 3 }),
+    placeSetLogs: () => (api) => api.placeSetLogs([{ id: logged(api).id, place: 4 }]),
     deleteSetLog: () => (api) => api.deleteSetLog(logged(api).id),
     restoreSetLog: (before) => {
       const deleted = before.deleteSetLog(logged(before).id);

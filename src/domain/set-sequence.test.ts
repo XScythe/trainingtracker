@@ -17,6 +17,52 @@ const after = (exercises: SequencedExercise[], ...logged: string[]): SequencedEx
     return all.map((e) => (e.id === id ? { ...e, setLogs: [...e.setLogs, { setType, side, recordedAt: at }] } : e));
   }, exercises);
 
+describe("the sides of a unilateral Exercise's sets still to log", () => {
+  /** Set Logs as a set table lists them, which is not the order they were recorded in. */
+  const listed = (...logs: [side: Side, recordedAt: number][]): SequencedExercise => ({
+    ...exercise("A", { unilateral: true }),
+    setLogs: logs.map(([side, recordedAt]) => ({ setType: "working", side, recordedAt })),
+  });
+
+  it.each([
+    {
+      listedAs: "the latest first",
+      logs: [
+        ["right", 2],
+        ["left", 1],
+      ] as const,
+      starts: "left",
+    },
+    {
+      listedAs: "the latest last",
+      logs: [
+        ["left", 1],
+        ["right", 2],
+      ] as const,
+      starts: "left",
+    },
+    {
+      listedAs: "the latest in the middle",
+      logs: [
+        ["right", 1],
+        ["left", 3],
+        ["right", 2],
+      ] as const,
+      starts: "right",
+    },
+    {
+      listedAs: "two of the same millisecond, the later listed counting",
+      logs: [
+        ["left", 1],
+        ["right", 1],
+      ] as const,
+      starts: "left",
+    },
+  ])("start after the side recorded last, with $listedAs", ({ logs, starts }) => {
+    expect(openSets(listed(...logs.map((log) => [...log] as [Side, number])), 0)[0]).toBe(starts);
+  });
+});
+
 const next = (exercises: SequencedExercise[]) => expectedExercise(exercises)?.id ?? null;
 /** What is expected before each set, when every set is recorded where it is expected. */
 const walk = (exercises: SequencedExercise[], sideOf: (id: string, done: number) => string = (id) => id) => {

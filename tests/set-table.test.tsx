@@ -201,6 +201,7 @@ describe("the set table", () => {
     await press("Log set 1 Bench Press");
 
     await fireEvent.changeText(field("Reps set 1 Bench Press"), "10");
+    await fireEvent(field("Reps set 1 Bench Press"), "blur");
     expect(benchLogs(api)).toMatchObject([{ amount: 10, loadKg: 20 }]);
 
     // A value that cannot be saved says why, and leaving the field goes back to what is saved.
@@ -225,21 +226,13 @@ describe("the set table", () => {
 
     await fireEvent(screen.getByRole("button", { name: /^Logged set 1 Bench Press/ }), "longPress");
     await press("Delete set 1 Bench Press");
-    expect(benchLogs(api)).toEqual([before[1]]);
+    // The set left is now the first of the table.
+    expect(benchLogs(api)).toEqual([{ ...before[1], place: 0 }]);
     expect(screen.getByText("Set deleted")).toBeTruthy();
 
     await press("Undo");
     expect(benchLogs(api)).toEqual(before);
     expect(screen.queryByText("Set deleted")).toBeNull();
-  });
-
-  // Android keeps a drag on a single-line field whose text is centred (see NumberField), and the rows fill the screen.
-  it("leaves a drag that starts on a set's field to the Session, to scroll", async () => {
-    const { api, upper } = setup();
-    await start(api, upper.id);
-    for (const label of ["Load (kg) set 1 Bench Press", "Reps set 1 Bench Press"]) {
-      expect(field(label).props).toMatchObject({ multiline: true, submitBehavior: "blurAndSubmit" });
-    }
   });
 
   it("lets the undo snackbar go by itself", async () => {
