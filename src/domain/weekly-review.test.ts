@@ -206,7 +206,7 @@ describe("a Deload for stalled Exercises", () => {
     expect(review(benchThree([[set(60, 8)], [set(60, 7)], [set(57.5, 8)]])).deload).not.toBeNull();
   });
 
-  it("is judged from each Session's best set, not its last", () => {
+  it("is not judged from each Session's last set alone", () => {
     const sets = [set(60, 8), set(50, 12)];
     expect(review(benchThree([sets, sets, sets])).deload).not.toBeNull();
     expect(review(benchThree([sets, sets, [set(60, 9), set(50, 8)]])).deload).toBeNull();
@@ -630,6 +630,99 @@ describe("a Deload for a stall counts progress at any load the Sessions share", 
 
   it.each(cases)("%s", (_, exerciseId, sets, weights, expected) => {
     expect(stalled(exerciseId, sets, weights)).toBe(expected);
+  });
+});
+
+describe("a Deload for a stall compares every Hard Set at a shared load, side by side and set by set", () => {
+  /** A Load Type as the variants below are logged under it: `heavy` a set at its heavier load, `light` one at its lighter. */
+  interface Kind {
+    exerciseId: string;
+    heavy: (amount: number) => ReviewSetLog;
+    light: (amount: number) => ReviewSetLog;
+    weights: readonly number[];
+  }
+  const kinds: [string, Kind][] = [
+    ["external", { exerciseId: "bench", heavy: (n) => set(80, n), light: (n) => set(60, n), weights: [] }],
+    ["bodyweight", { exerciseId: "pullUp", heavy: (n) => set(10, n), light: (n) => set(null, n), weights: [80, 80, 80] }],
+    ["bodyweight without a Weigh-in", { exerciseId: "pullUp", heavy: (n) => set(10, n), light: (n) => set(null, n), weights: [] }],
+    ["assisted", { exerciseId: "assisted", heavy: (n) => set(20, n), light: (n) => set(30, n), weights: [80, 80, 80] }],
+    [
+      "bodyweight as the body weight falls",
+      { exerciseId: "pullUp", heavy: (n) => set(10, n), light: (n) => set(null, n), weights: [82, 81, 80] },
+    ],
+    [
+      "assisted as the body weight falls",
+      { exerciseId: "assisted", heavy: (n) => set(20, n), light: (n) => set(30, n), weights: [82, 81, 80] },
+    ],
+    ["time-held", { exerciseId: "plank", heavy: (n) => held(20, n), light: (n) => held(10, n), weights: [] }],
+  ];
+
+  type Sets = (kind: Kind) => ReviewSetLog[];
+  /** Sets at the lighter load: `amounts` in the order they were done. */
+  const straight =
+    (...amounts: number[]): Sets =>
+    (kind) =>
+      amounts.map(kind.light);
+  /** A held set at the heavier load, then the lighter ones. */
+  const backOff =
+    (...amounts: number[]): Sets =>
+    (kind) => [kind.heavy(8), ...amounts.map(kind.light)];
+  const on = (side: "left" | "right", sets: ReviewSetLog[]) => sets.map((log) => ({ ...log, side }));
+  /** A unilateral Exercise: the left side's amounts and the right side's, at the lighter load. */
+  const sides =
+    (left: number[], right: number[]): Sets =>
+    (kind) => [...on("left", left.map(kind.light)), ...on("right", right.map(kind.light))];
+
+  // [title, the three Sessions, whether it stalled]
+  const variants: [string, [Sets, Sets, Sets], boolean][] = [
+    ["later sets up while the first stays flat", [straight(12, 10, 9), straight(12, 11, 10), straight(12, 12, 12)], false],
+    ["only the last set up, in the last Session", [straight(12, 10, 9), straight(12, 10, 9), straight(12, 10, 10)], false],
+    ["later sets up in the middle Session only", [straight(12, 10, 9), straight(12, 11, 9), straight(12, 10, 9)], false],
+    ["a later back-off set up under a heavier set", [backOff(15, 12), backOff(15, 13), backOff(15, 15)], false],
+    ["reps traded between sets, the lower one up", [straight(12, 10), straight(12, 10), straight(11, 11)], false],
+    ["fewer sets, the best one up", [straight(10, 8), straight(10, 8), straight(11)], false],
+    ["a set added that beats the second best", [straight(10, 8), straight(10, 8), straight(10, 8, 10)], false],
+    ["a set added at the same load and reps: volume, not reps", [straight(10, 10), straight(10, 10, 10), straight(10, 10, 10, 10)], true],
+    ["a lower set added", [straight(10, 10), straight(10, 10), straight(10, 10, 8)], true],
+    ["a set dropped, the rest the same", [straight(10, 10, 10), straight(10, 10), straight(10)], true],
+    ["the same sets in another order", [straight(12, 10, 9), straight(9, 12, 10), straight(10, 9, 12)], true],
+    ["every set flat", [straight(12, 10, 9), straight(12, 10, 9), straight(12, 10, 9)], true],
+    ["every set flat or down", [straight(12, 10, 9), straight(12, 10, 8), straight(11, 10, 9)], true],
+    ["a warm-up up", [straight(10), straight(10), (k) => [k.light(10), { ...k.light(20), setType: "warm-up" }]], true],
+    ["left up while right stays higher", [sides([8], [10]), sides([9], [10]), sides([10], [10])], false],
+    ["right up while left stays higher", [sides([10], [8]), sides([10], [8]), sides([10], [9])], false],
+    ["a later set of one side up", [sides([10, 8], [10, 10]), sides([10, 8], [10, 10]), sides([10, 9], [10, 10])], false],
+    ["one side up while the other goes down", [sides([10], [10]), sides([10], [10]), sides([11], [7])], false],
+    ["both sides flat", [sides([8], [10]), sides([8], [10]), sides([8], [10])], true],
+    ["one side flat, the other down", [sides([8], [10]), sides([8], [9]), sides([8], [9])], true],
+    ["a set added on one side at the same reps", [sides([10], [10]), sides([10, 10], [10]), sides([10, 10], [10])], true],
+    ["a side only the later Sessions did", [sides([8], []), sides([8], []), sides([8], [12])], true],
+    ["sets without a side, then more reps per side", [straight(8), straight(8), sides([9], [8])], false],
+    ["sets without a side, then the same reps per side", [straight(8), straight(8), sides([8], [8])], true],
+    ["sides, then more reps without one", [sides([8], [8]), sides([8], [8]), straight(9)], false],
+    ["sides, then the same reps without one", [sides([8], [9]), sides([8], [9]), straight(8)], true],
+  ];
+
+  describe.each(kinds)("%s", (_, kind) => {
+    it.each(variants)("%s", (__, sessions, expected) => {
+      const sets = sessions.map((of) => of(kind));
+      expect(reasonsOf(kind.exerciseId, sets, kind.weights)?.some((r) => r.check === "stall") ?? false).toBe(expected);
+    });
+  });
+
+  it.each([
+    ["a heavier load", sided("left", 40, 8, null), sided("left", 42.5, 8, null)],
+    ["a higher Estimated 1RM at a lighter load", sided("left", 40, 6, null), sided("left", 37.5, 10, null)],
+  ])("external: %s on one side is progress while the other side lifts more", (_, before, after) => {
+    const right = sided("right", 50, 8, null);
+    const stalls = (last: ReviewSetLog) =>
+      reasonsOf("bench", [
+        [before, right],
+        [before, right],
+        [last, right],
+      ])?.some((r) => r.check === "stall") ?? false;
+    expect(stalls(after)).toBe(false);
+    expect(stalls(before)).toBe(true);
   });
 });
 

@@ -94,32 +94,50 @@ function loadOf(log: HardSet, loadType: LoadType, bodyWeightKg: Kg | null): Load
   return { entered: loadType === "assisted" ? -entered : entered, moved: moved === null ? null : rounded(moved) };
 }
 
-/** What one Session did with an Exercise, as far as progress goes. */
+/** What one Session did with one side of an Exercise, or with all of an Exercise that has no sides, as far as progress goes. */
 interface Performance {
   /** The best Estimated 1RM of its Hard Sets; null when none has one. */
   oneRepMaxKg: Kg | null;
   /** The heaviest load of its Hard Sets. */
   top: Load;
-  /** The most reps (or seconds) at each load, entered and moved, whatever the Estimated 1RM or the heaviest load say. */
-  amounts: Map<string, number>;
+  /** The reps (or seconds) of every Hard Set at each load, entered and moved, the most first. */
+  amounts: Map<string, number[]>;
 }
 
 type HardSet = ReviewSetLog;
 
 function performance(hard: readonly HardSet[], loadType: LoadType, bodyWeightKg: Kg | null): Performance {
   let oneRepMaxKg: Kg | null = null;
-  const amounts = new Map<string, number>();
+  const amounts = new Map<string, number[]>();
   const top: Load = { entered: -Infinity, moved: null };
   for (const log of hard) {
     const estimate = setEstimatedOneRepMaxKg(log, loadType, bodyWeightKg);
     if (estimate !== null && (oneRepMaxKg === null || estimate > oneRepMaxKg)) oneRepMaxKg = estimate;
     const { entered, moved } = loadOf(log, loadType, bodyWeightKg);
     for (const key of [`entered:${entered}`, ...(moved === null ? [] : [`moved:${moved}`])])
-      amounts.set(key, Math.max(amounts.get(key) ?? -Infinity, log.amount));
+      amounts.set(key, [...(amounts.get(key) ?? []), log.amount]);
     top.entered = Math.max(top.entered, entered);
     if (moved !== null) top.moved = Math.max(top.moved ?? -Infinity, moved);
   }
+  for (const atLoad of amounts.values()) atLoad.sort((a, b) => b - a);
   return { oneRepMaxKg, top, amounts };
+}
+
+/** A Session's `Performance` of each side it logged; one under null for sets without a side. */
+type Performances = Map<ReviewSetLog["side"], Performance>;
+
+function performances(hard: readonly HardSet[], loadType: LoadType, bodyWeightKg: Kg | null): Performances {
+  const sides = new Set(hard.map((log) => log.side));
+  return new Map(
+    [...sides].map((side) => [
+      side,
+      performance(
+        hard.filter((log) => log.side === side),
+        loadType,
+        bodyWeightKg,
+      ),
+    ]),
+  );
 }
 
 /**
@@ -131,14 +149,31 @@ const heavier = (later: Load, earlier: Load): boolean =>
 
 /**
  * Whether `later` progressed past `earlier`: a higher Estimated 1RM, where both have one, else a heavier load; and, whichever
- * of those applies, more reps (or seconds) at any load both did, entered or moved. Beyond 12 reps there is no Estimated 1RM, so
- * reps decide there, and a flat top set does not hide a back-off set that improved.
+ * of those applies, more reps (or seconds) in any set at a load both did, entered or moved. The sets at a load are compared by
+ * rank, the best with the best, the second best with the second best and so on, so the order they were done in does not count,
+ * and a set with none to compare it with (one added at the same reps, say) is more volume, not more reps. Beyond 12 reps there
+ * is no Estimated 1RM, so reps decide there.
  */
 function beats(later: Performance, earlier: Performance): boolean {
   if (later.oneRepMaxKg !== null && earlier.oneRepMaxKg !== null) {
     if (later.oneRepMaxKg > earlier.oneRepMaxKg) return true;
   } else if (heavier(later.top, earlier.top)) return true;
-  return [...later.amounts].some(([key, amount]) => amount > (earlier.amounts.get(key) ?? Infinity));
+  return [...later.amounts].some(([load, amounts]) => {
+    const before = earlier.amounts.get(load) ?? [];
+    return amounts.some((amount, rank) => amount > (before[rank] ?? Infinity));
+  });
+}
+
+/**
+ * Whether any side of `later` progressed past the same side of `earlier`. Sets without a side (an import records none) are
+ * compared with each side of a Session that has them.
+ */
+function progressed(later: Performances, earlier: Performances): boolean {
+  return [...later].some(([side, p]) => {
+    const same = earlier.get(side) ?? earlier.get(null);
+    const before = same ? [same] : side === null ? [...earlier.values()] : [];
+    return before.some((q) => beats(p, q));
+  });
 }
 
 /** One Session's Hard Sets of an Exercise, counting what the Exercise counts now. */
@@ -217,8 +252,8 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
     const latest = last.at(-1);
     if (last.length < DELOAD_RULES.sessions || !latest || weekStart(latest.startedAt) !== weekStartAt) return [];
     const found = `its last ${DELOAD_RULES.sessions} Sessions`;
-    const [first, ...later] = last.map((s) => performance(s.hard, loadType, s.bodyWeightKg));
-    const stalled = first !== undefined && later.every((p) => !beats(p, first));
+    const [first, ...later] = last.map((s) => performances(s.hard, loadType, s.bodyWeightKg));
+    const stalled = first !== undefined && later.every((p) => !progressed(p, first));
     const drift = driftingRir(last, loadType);
     return [
       ...(stalled ? [{ check: "stall" as const, exerciseId, text: `${name}: no Estimated 1RM or rep progress in ${found}` }] : []),
