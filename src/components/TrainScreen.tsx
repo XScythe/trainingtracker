@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { FlatList, Text, View } from "react-native";
 import { hardSetCount } from "../domain/session-report";
 import { cancelRestEnd } from "../notifications/rest-notification";
@@ -7,6 +7,7 @@ import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
 import { liveSessionHref } from "./liveSession";
 import { formatDate } from "./sessionFormat";
+import { useOnForeground } from "./useFocusedRead";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
@@ -25,15 +26,22 @@ export function TrainScreen() {
   const [next, setNext] = useState(() => api.getNextUp());
   const [unfinished, setUnfinished] = useState(() => api.getUnfinishedSession());
   const [sessions, setSessions] = useState(() => api.listSessions());
+  const [reviewIsNew, setReviewIsNew] = useState(() => api.hasNewWeeklyReview());
+  const badgeIsFresh = useRef(true);
   // Discarding deletes the Session and its Set Logs for good, so it asks first.
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const refresh = useCallback(() => {
     setNext(api.getNextUp());
     setUnfinished(api.getUnfinishedSession());
     setSessions(api.listSessions());
+    // The first focus follows the first render, which read it.
+    if (!badgeIsFresh.current) setReviewIsNew(api.hasNewWeeklyReview());
+    badgeIsFresh.current = false;
     setConfirmingDiscard(false);
   }, [api]);
   useFocusEffect(refresh);
+  // Left in focus over Monday, the badge is of the week before until the app is read again.
+  useOnForeground(useCallback(() => setReviewIsNew(api.hasNewWeeklyReview()), [api]));
   const nextTemplate = next?.workoutTemplate ?? null;
   const setLogCount = unfinished?.exercises.reduce((n, e) => n + e.setLogs.length, 0) ?? 0;
 
@@ -115,6 +123,15 @@ export function TrainScreen() {
         ListHeaderComponent={
           <View className="gap-4">
             {resume ?? nextUp}
+            <Card>
+              <ListRow
+                icon="calendar-check-outline"
+                title="Weekly Review"
+                accessibilityLabel={reviewIsNew ? "Weekly Review, new" : "Weekly Review"}
+                trailing={reviewIsNew ? <Text className="font-strong text-caption text-info">New</Text> : undefined}
+                onPress={() => router.push("/weekly-review")}
+              />
+            </Card>
             {sessions.length > 0 && <SectionHeader title="Past Sessions" />}
           </View>
         }

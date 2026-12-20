@@ -703,9 +703,10 @@ describe("analytics progress per Exercise, whatever the volume", () => {
     logged(api, "Bench_Press", reps(8, 60));
     api.excludeExercise("Plank");
     await insights(api);
-    // Without a Goal Profile the Insights offer an "Open Settings" button first; the Exercises are the rest.
+    // Without a Goal Profile the Insights offer an "Open Settings" button first, and the Weekly Review row sits above them; the
+    // Exercises are the rest.
     const buttons = screen.getAllByRole("button").map((b) => b.props.accessibilityLabel);
-    expect(buttons.filter((label) => label !== "Open Settings")).toEqual([
+    expect(buttons.filter((label) => label !== "Open Settings" && label !== "Weekly Review")).toEqual([
       "Bench Press 480 kg over 12 weeks",
       "Curl 80 kg over 12 weeks",
       "Dip",

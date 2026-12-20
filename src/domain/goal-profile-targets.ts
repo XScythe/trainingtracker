@@ -20,6 +20,8 @@ const SOURCES = {
     "American College of Sports Medicine. Position Stand: Progression models in resistance training for healthy adults. Med Sci Sports Exerc 41(3):687-708.",
   "Baz-Valle 2022":
     "Baz-Valle E et al. A systematic review of the effects of different resistance training volumes on muscle hypertrophy. J Hum Kinet 81:199-210.",
+  "Bell 2023":
+    "Bell L et al. Integrating deloading into strength and physique sports training programmes: an international Delphi consensus approach. Sports Med Open 9:87.",
   "Currier 2023":
     "Currier BS et al. Resistance training prescription for muscle strength and hypertrophy in healthy adults: a systematic review and Bayesian network meta-analysis. Br J Sports Med 57:1211-1220.",
   "Donnelly 2009":
@@ -211,7 +213,7 @@ export interface ActiveTargets {
   trendWeightChangePercentPerWeek: ActiveTarget & { exclusive: boolean };
 }
 
-const citationsOf = (sources: readonly Source[]): Citation[] => sources.map((source) => ({ source, reference: SOURCES[source] }));
+export const citationsOf = (sources: readonly Source[]): Citation[] => sources.map((source) => ({ source, reference: SOURCES[source] }));
 
 /** The targets of a Goal Profile scaled by Training Experience, each with its citations. */
 export function activeTargets(goalProfile: GoalProfile, trainingExperience: TrainingExperience): ActiveTargets {

@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { weekInsights } from "../domain/best-practice-checks";
@@ -7,7 +7,9 @@ import { recordedKinds, type RecordedKind } from "../domain/personal-records";
 import { trendWeight } from "../domain/trend-weight";
 import { formatWeight, kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
+import { weeklyReview } from "../domain/weekly-review";
 import { useAppData } from "./AppDataProvider";
+import { DeloadSuggestion } from "./DeloadSuggestion";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { ExerciseProgress } from "./ExerciseProgress";
 import { Insights } from "./Insights";
@@ -20,6 +22,8 @@ import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { TargetSources } from "./TargetSources";
 import { RateTarget, WeeklyChange } from "./WeeklyChange";
+import { useFocusedRead } from "./useFocusedRead";
+import { weekRange } from "./week-range";
 
 const VIEWS = ["Hard Sets", "Volume", "Per Exercise", "Cardio"] as const;
 
@@ -82,21 +86,27 @@ function Note({ children }: { children: string }) {
  */
 export function AnalyticsScreen() {
   const api = useAppData();
+  const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const read = useCallback(() => {
     // Excluded Exercises too: excluding one does not undo the sets it was performed with.
     const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
     const exerciseOf = (id: string) => exercises.get(id) ?? null;
     const sessions = api.listSessions();
+    const weighIns = api.listWeighIns();
     const targets = api.getActiveTargets();
+    const now = Date.now();
+    // The Sessions are read once, for the weeks below, this week's Insights and the last week's review.
+    const review = targets && weeklyReview({ sessions, weighIns, exerciseOf, targets }, now);
     // Body weight is unknown until Weigh-ins exist, so bodyweight volume counts the added load only.
-    const weekly = weeklyAnalytics(sessions, exerciseOf, Date.now(), null);
+    const weekly = weeklyAnalytics(sessions, exerciseOf, now, null);
     return {
+      review,
       exerciseById: exercises,
       muscles: api.getExerciseFilterOptions().muscles,
       targets,
-      insights: targets && weekInsights({ sessions, weighIns: api.listWeighIns(), exerciseOf, targets }, Date.now()),
-      trend: trendWeight(api.listWeighIns()),
+      insights: targets && weekInsights({ sessions, weighIns, exerciseOf, targets }, now),
+      trend: trendWeight(weighIns),
       weeks: weekly.weeks,
       rows: progressRows(
         weekly.exercises,
@@ -104,12 +114,11 @@ export function AnalyticsScreen() {
       ),
     };
   }, [api]);
-  const [data, setData] = useState(read);
-  useFocusEffect(useCallback(() => setData(read()), [read]));
+  const data = useFocusedRead(read);
   const [view, setView] = useState<AnalyticsView>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
   const [openRow, setOpenRow] = useState<string | null>(null);
-  const { weeks, rows, exerciseById, muscles, targets, trend, insights } = data;
+  const { weeks, rows, exerciseById, muscles, targets, trend, insights, review } = data;
 
   const week = weeks[weekIndex];
   if (week === undefined) return <Screen>{null}</Screen>;
@@ -130,6 +139,11 @@ export function AnalyticsScreen() {
 
   return (
     <Screen>
+      <DeloadSuggestion suggestion={review?.deload ?? null} />
+      <ListRow icon="calendar-check-outline" title="Weekly Review" onPress={() => router.push("/weekly-review")} />
+      {review && review.insights.length > 0 && (
+        <Insights title={`Insights last week · ${weekRange(review.weekStart)}`} insights={review.insights} empty="" />
+      )}
       <Insights title="Insights this week" insights={insights} empty="No Insights this week." />
       {targets && (
         <Card>

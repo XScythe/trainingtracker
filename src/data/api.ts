@@ -38,6 +38,8 @@ import {
   supportsExercise,
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
+import { reviewWeekStart, weekIsReady, weeklyReview, type WeeklyReview } from "../domain/weekly-review";
+import { weekStart } from "../domain/weekly-analytics";
 import { createBackupApi, type BackupApi } from "./backup";
 import { readBugReportFacts, type BugReportFacts } from "./bug-report";
 import { randomUuid } from "./ids";
@@ -112,8 +114,20 @@ interface SlotFacts {
 
 /** An onboarding step after the first Gym Profile. */
 export type PendingOnboardingStep = "weigh-in" | "starter-program";
-/** Indexed by what `user_version` holds: 0, what every database starts with, means no step is pending. */
+/**
+ * What the database's `user_version` holds, which is this install's progress, not the user's data: it is in no table and no
+ * Backup. The pending onboarding step is its remainder after dividing by `STATE_STEPS`, and the Weekly Review last seen the
+ * rest, as the calendar day of its Monday counted from 1970; 0 in either, what every database starts with, means none.
+ */
+const STATE_STEPS = 4;
+/** Indexed by the remainder: 0 means no step is pending. */
 const PENDING_STEPS = [null, "weigh-in", "starter-program"] as const;
+
+/** A Weekly Review's week as the number of its Monday, which never changes with a clock change or a time zone. */
+const reviewWeekNumber = (startedAt: number) => {
+  const monday = new Date(startedAt);
+  return Date.UTC(monday.getFullYear(), monday.getMonth(), monday.getDate()) / 86_400_000;
+};
 
 /** The column of the approved tables that applies while the user has chosen no Training Experience. */
 const UNCHOSEN_EXPERIENCE: TrainingExperience = "intermediate";
@@ -187,6 +201,21 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
    */
   getPendingOnboardingStep(): PendingOnboardingStep | null;
   setPendingOnboardingStep(step: PendingOnboardingStep | null): void;
+  /**
+   * The Weekly Review of the last completed week (Monday to Sunday, local time) from the finished Sessions and Weigh-ins; null
+   * until a Goal Profile and a Training Experience are chosen.
+   */
+  getWeeklyReview(): WeeklyReview | null;
+  /**
+   * Whether the last completed week has a Weekly Review to show (`WeeklyReview.ready`) that has not been opened: what the home
+   * badge shows. It reads only that week's Sessions.
+   */
+  hasNewWeeklyReview(): boolean;
+  /**
+   * `getWeeklyReview`, noting that the one it returns was seen if it is ready: an empty week is not seen, so the review stays
+   * new for when Sessions are added to it later. Like the onboarding step, what was seen is in no table and no Backup.
+   */
+  openWeeklyReview(): WeeklyReview | null;
   /** Saves what `suggestStarterProgram` suggests for those training days as a Program, and makes it the active one. */
   createStarterProgram(trainingDays: TrainingDays): Program;
   /**
@@ -577,6 +606,27 @@ export function createAppDataApi(
     },
     trainingExperience: experienceInUse,
   });
+  const getActiveTargets = () => {
+    const goalProfile = getGoalProfile();
+    const trainingExperience = getTrainingExperience();
+    return goalProfile && trainingExperience ? activeTargets(goalProfile, trainingExperience) : null;
+  };
+  const weighIns = createWeighInApi(db);
+  const readState = () => db.get<{ state: number }>(sql`SELECT user_version AS state FROM pragma_user_version`).state;
+  // A PRAGMA takes no bound value; the text is a whole number made here.
+  const writeState = (state: number) => db.run(sql.raw(`PRAGMA user_version = ${Math.trunc(state)}`));
+  const readWeeklyReview = () => {
+    const targets = getActiveTargets();
+    if (!targets) return null;
+    // The library is built once, for the Sessions and for the review. Excluding an Exercise does not undo what was done with it.
+    const library = allExercises();
+    const exercises = new Map(library.map((e) => [e.id, e]));
+    const exerciseOf = (exerciseId: string) => exercises.get(exerciseId) ?? null;
+    return weeklyReview(
+      { sessions: sessions.listSessions(undefined, library), weighIns: weighIns.listWeighIns(), exerciseOf, targets },
+      Date.now(),
+    );
+  };
   const suggestStarterProgram = (trainingDays: TrainingDays) => {
     const goalProfile = getGoalProfile();
     const trainingExperience = getTrainingExperience();
@@ -590,7 +640,7 @@ export function createAppDataApi(
     ...sessions,
     ...createBackupApi(db),
     ...createImportApi(db, { exercises: allExercises }),
-    ...createWeighInApi(db),
+    ...weighIns,
     getBugReportFacts: () => readBugReportFacts(db, sessions.getUnfinishedSession() !== null),
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
@@ -607,11 +657,21 @@ export function createAppDataApi(
       );
     },
     suggestStarterProgram,
-    getPendingOnboardingStep: () =>
-      PENDING_STEPS[db.get<{ step: number }>(sql`SELECT user_version AS step FROM pragma_user_version`).step] ?? null,
+    getPendingOnboardingStep: () => PENDING_STEPS[readState() % STATE_STEPS] ?? null,
     setPendingOnboardingStep(step) {
-      // A PRAGMA takes no bound value; the text is one of this list's indexes.
-      db.run(sql.raw(`PRAGMA user_version = ${Math.max(0, PENDING_STEPS.indexOf(step))}`));
+      writeState(Math.max(0, PENDING_STEPS.indexOf(step)) + STATE_STEPS * Math.floor(readState() / STATE_STEPS));
+    },
+    getWeeklyReview: readWeeklyReview,
+    hasNewWeeklyReview() {
+      const now = Date.now();
+      const week = reviewWeekStart(now);
+      const lastWeek = sessions.listSessions({ from: week, before: weekStart(now) });
+      return weekIsReady(lastWeek, weighIns.listWeighIns(), now) && Math.floor(readState() / STATE_STEPS) < reviewWeekNumber(week);
+    },
+    openWeeklyReview() {
+      const review = readWeeklyReview();
+      if (review?.ready) writeState((readState() % STATE_STEPS) + STATE_STEPS * reviewWeekNumber(review.weekStart));
+      return review;
     },
     createStarterProgram(trainingDays) {
       const { name, goalProfile, workoutTemplates } = suggestStarterProgram(trainingDays);
@@ -941,11 +1001,7 @@ export function createAppDataApi(
       if (!isTrainingExperience(trainingExperience)) throw new RangeError(`unknown Training Experience: ${String(trainingExperience)}`);
       saveSettings({ trainingExperience });
     },
-    getActiveTargets() {
-      const goalProfile = getGoalProfile();
-      const trainingExperience = getTrainingExperience();
-      return goalProfile && trainingExperience ? activeTargets(goalProfile, trainingExperience) : null;
-    },
+    getActiveTargets,
     getDefaultRestSeconds() {
       return db.select().from(schema.settings).get()?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
     },

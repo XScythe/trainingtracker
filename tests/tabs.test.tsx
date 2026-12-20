@@ -282,6 +282,7 @@ const TITLES: Record<string, { url: (seed: Seed) => string; title: string | ((se
   "(tabs)/(train)/sessions/[id]/report": { url: (s) => `/sessions/${s.done}/report`, title: "Session Report" },
   "(tabs)/(train)/history/[id]": { url: (s) => `/history/${s.done}`, title: "Edit Session" },
   "(tabs)/(train)/history/compare/[id]": { url: (s) => `/history/compare/${s.done}`, title: "Compare Sessions" },
+  "weekly-review": { url: () => "/weekly-review", title: "Weekly Review" },
   "report-bug": { url: () => "/report-bug", title: "Report a bug" },
   "+not-found": { url: () => "/nowhere/at-all", title: "Not found" },
 };

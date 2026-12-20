@@ -474,6 +474,7 @@ const SHOWN_BY: Record<string, [flow: string, screenshot: string]> = {
   "(tabs)/(train)/sessions/[id]/report": ["session-report.yaml", "session-report"],
   "(tabs)/(train)/history/[id]": ["session-report.yaml", "history-session-detail"],
   "(tabs)/(train)/history/compare/[id]": ["session-report.yaml", "session-compare"],
+  "weekly-review": ["weekly-review.yaml", "weekly-review"],
   "report-bug": ["bug-report.yaml", "bug-report-screenshot"],
   "+not-found": ["home.yaml", "not-found"],
 };
