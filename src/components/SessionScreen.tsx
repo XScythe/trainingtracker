@@ -48,7 +48,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
-  const refresh = () => setSession(api.getSession(sessionId)!);
+  const refresh = useCallback(() => setSession(api.getSession(sessionId)!), [api, sessionId]);
   const rest = useRestTimer(sessionId);
   // Edits of logged sets that can be saved, by Set Log: written once completed, never keystroke by keystroke, so that one
   // that ends in something that cannot be saved leaves the Set Log as it was.
@@ -57,23 +57,21 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     if (entry) held.current.set(setLogId, entry);
     else held.current.delete(setLogId);
   };
-  /** Saves what is held; false with nothing to save. */
-  const saveHeld = useCallback(() => {
+  /** Saves what is held and reads the Session again, as the next edit of a Set Log is built from what was read. */
+  const commit = useCallback(() => {
+    if (held.current.size === 0) return;
     const edits = [...held.current];
     held.current.clear();
     for (const [setLogId, entry] of edits) api.updateSetLog(setLogId, entry);
-    return edits.length > 0;
-  }, [api]);
-  const commit = () => {
-    if (saveHeld()) refresh();
-  };
+    refresh();
+  }, [api, refresh]);
   // A field still focused is not left when the app goes to the background, so its edit is completed here.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") saveHeld();
+      if (state !== "active") commit();
     });
     return () => subscription.remove();
-  }, [saveHeld]);
+  }, [commit]);
   // Each Exercise's table rows and what is typed into them, by Session Exercise, so they outlive a table drawn elsewhere.
   const [drafts, setDrafts] = useState<Record<string, ExerciseDraft>>({});
   const setDraft = (id: string, draft: ExerciseDraft) => setDrafts((all) => ({ ...all, [id]: draft }));
@@ -96,8 +94,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
       setSession(current);
       setBodyWeightKg(api.getBodyWeightKg(current.startedAt));
       // Leaving the screen, for another one or for good, completes an edit whose field was never left.
-      return () => void saveHeld();
-    }, [api, sessionId, saveHeld]),
+      return () => commit();
+    }, [api, sessionId, commit]),
   );
 
   const profile = api.getActiveGymProfile();
@@ -209,7 +207,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
           size="large"
           label="Finish Session"
           onPress={() => {
-            saveHeld();
+            commit();
             api.finishSession(sessionId);
             rest.cancelAlert();
             router.replace({ pathname: "/sessions/[id]/report", params: { id: sessionId } });

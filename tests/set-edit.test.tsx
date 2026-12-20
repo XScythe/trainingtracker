@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import type { LoadType } from "../src/domain/exercise-enrichment";
-import { field, fill, openLift, press, type } from "./support/set-rows";
+import { choose, field, fill, openLift, press, type } from "./support/set-rows";
 
 /** What leaving the screen runs: the cleanup of the screen's focus effect. */
 let mockLeave: (() => void) | undefined;
@@ -67,17 +67,19 @@ describe.each(FIELDS)("the $label of a logged $loadType set", ({ loadType, label
   });
 });
 
-describe("a finished edit that never left its field", () => {
-  const appState = () => {
-    let change: ((state: AppStateStatus) => void)[] = [];
-    jest.spyOn(AppState, "addEventListener").mockImplementation((_, listener) => {
-      change.push(listener as (state: AppStateStatus) => void);
-      return { remove: () => (change = change.filter((l) => l !== listener)) } as never;
-    });
-    return (state: AppStateStatus) => {
-      for (const listener of change) listener(state);
-    };
+/** Stands in for the app's state changes; returns what sends one. */
+const appState = () => {
+  let change: ((state: AppStateStatus) => void)[] = [];
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_, listener) => {
+    change.push(listener as (state: AppStateStatus) => void);
+    return { remove: () => (change = change.filter((l) => l !== listener)) } as never;
+  });
+  return (state: AppStateStatus) => {
+    for (const listener of change) listener(state);
   };
+};
+
+describe("a finished edit that never left its field", () => {
   afterEach(() => jest.restoreAllMocks());
 
   it.each<{ when: string; leave: () => unknown }>([
@@ -143,5 +145,113 @@ describe("a finished edit that never left its field", () => {
     expect(field("Reps set 2 Lift")).toHaveDisplayValue("12");
     await type("Reps set 1 Lift", "");
     expect(field("Reps set 2 Lift")).toHaveDisplayValue("8");
+  });
+});
+
+/** A valid edit of a logged row's field, saved by the app going to the background and then coming back. */
+const editThenReturn = async (loadType: LoadType, name: string, away: AppStateStatus[] = ["background"]) => {
+  const change = appState();
+  const opened = await logged(loadType);
+  await type(name, "12");
+  for (const state of away) await act(() => change(state));
+  await act(() => change("active"));
+  return { ...opened, change };
+};
+
+/** The screen stays in use after the app comes back, so it has to read what the background saved. */
+describe.each(FIELDS)("the $label of a logged $loadType set, after the app was in the background", ({ loadType, label, key }) => {
+  const name = `${label} set 1 Lift`;
+  afterEach(() => jest.restoreAllMocks());
+
+  it("reads the saved value once the field is left", async () => {
+    await editThenReturn(loadType, name);
+    await fireEvent(field(name), "blur");
+    expect(field(name)).toHaveDisplayValue("12");
+  });
+
+  it("keeps it when a Set Type is chosen next", async () => {
+    const { saved } = await editThenReturn(loadType, name);
+    await fireEvent(field(name), "blur");
+    await choose(1, "Drop");
+    expect(saved()).toMatchObject({ [key]: 12, setType: "drop" });
+  });
+});
+
+/** Each field with the other one of its row; a distance row has only one. */
+const PAIRS = FIELDS.flatMap((edited) =>
+  FIELDS.filter((other) => other.loadType === edited.loadType && other.key !== edited.key).map((other) => ({
+    loadType: edited.loadType,
+    edited,
+    other,
+  })),
+);
+
+describe.each(PAIRS)("a logged $loadType set's $edited.label, then its $other.label", ({ loadType, edited, other }) => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("keeps the edit the background saved", async () => {
+    const name = `${edited.label} set 1 Lift`;
+    const otherName = `${other.label} set 1 Lift`;
+    const { saved } = await editThenReturn(loadType, name);
+    await fireEvent(field(name), "blur");
+    await type(otherName, "30");
+    await fireEvent(field(otherName), "blur");
+    expect(saved()).toMatchObject({ [edited.key]: 12, [other.key]: 30 });
+  });
+});
+
+describe("carrying on after the app was in the background", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each<{ when: string; away: AppStateStatus[] }>([
+    { when: "only inactive", away: ["inactive"] },
+    { when: "inactive, then in the background", away: ["inactive", "background"] },
+  ])("keeps it when the app was $when", async ({ away }) => {
+    const { saved } = await editThenReturn("external", "Reps set 1 Lift", away);
+    await fireEvent(field("Reps set 1 Lift"), "blur");
+    expect(field("Reps set 1 Lift")).toHaveDisplayValue("12");
+    expect(saved().amount).toBe(12);
+  });
+
+  it("keeps it when the field was not left before the set's sheet chooses an RIR", async () => {
+    const { saved } = await editThenReturn("external", "Reps set 1 Lift");
+    await choose(1, "RIR 2");
+    expect(saved()).toMatchObject({ amount: 12, rir: 2 });
+  });
+
+  it("reads what was saved when more typing in the same field ends invalid", async () => {
+    const { saved } = await editThenReturn("external", "Reps set 1 Lift");
+    await type("Reps set 1 Lift", "");
+    await fireEvent(field("Reps set 1 Lift"), "blur");
+    expect(field("Reps set 1 Lift")).toHaveDisplayValue("12");
+    expect(saved().amount).toBe(12);
+  });
+
+  it("keeps both edits when the app goes away twice, once from each field", async () => {
+    const { saved, change } = await editThenReturn("external", "Reps set 1 Lift");
+    await fireEvent(field("Reps set 1 Lift"), "blur");
+    await type("Load (kg) set 1 Lift", "25");
+    await act(() => change("background"));
+    await act(() => change("active"));
+    await fireEvent(field("Load (kg) set 1 Lift"), "blur");
+    expect(field("Load (kg) set 1 Lift")).toHaveDisplayValue("25");
+    expect(field("Reps set 1 Lift")).toHaveDisplayValue("12");
+    expect(saved()).toMatchObject({ loadKg: 25, amount: 12 });
+  });
+
+  it("reads it when the field was never left before another set is logged", async () => {
+    const { saved } = await editThenReturn("external", "Reps set 1 Lift");
+    await press("Log set 2 Lift");
+    expect(field("Reps set 1 Lift")).toHaveDisplayValue("12");
+    expect(saved().amount).toBe(12);
+  });
+
+  it("keeps it when the screen was left and the field is left afterwards", async () => {
+    const { saved } = await logged("external");
+    await type("Reps set 1 Lift", "12");
+    await act(() => mockLeave!());
+    await fireEvent(field("Reps set 1 Lift"), "blur");
+    await choose(1, "Drop");
+    expect(saved()).toMatchObject({ amount: 12, setType: "drop" });
   });
 });
