@@ -486,6 +486,7 @@ describe("a restore overtaken by a write", () => {
     setActiveGymProfile: () => (api) => api.setActiveGymProfile(inactiveProfile(api).id),
     createProgram: () => (api) => api.createProgram({ name: "New", goalProfile: "Strength" }),
     updateProgram: () => (api) => api.updateProgram(program(api).id, { name: "Renamed", goalProfile: "Strength" }),
+    duplicateProgram: () => (api) => api.duplicateProgram(program(api).id),
     deleteProgram: () => (api) => api.deleteProgram(program(api).id),
     setActiveProgram: () => (api) => api.setActiveProgram(null),
     addWorkoutTemplate: () => (api) => api.addWorkoutTemplate(program(api).id, "Upper B"),

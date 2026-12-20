@@ -65,9 +65,10 @@ appId: app.trainingtracker
       id: "next-up"
     timeout: 15000
 - tapOn: "Programs"
-- tapOn: "Edit Push Pull"
+- tapOn: "Push Pull, active"
 - scrollUntilVisible:
-    element: "Start Session Push A"
+    element: "More options Push A"
+- tapOn: "More options Push A"
 - tapOn: "Start Session Push A"
 - extendedWaitUntil:
     visible:

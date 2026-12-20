@@ -106,7 +106,7 @@ describe("the Starter Program that ends onboarding", () => {
 
     expect(api.getActiveProgram()?.name).toBe("Starter Program");
     expect(screen.getByRole("header", { name: "Workout Templates" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Full Body A" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Full Body A" })).toBeTruthy();
 
     await act(async () => testRouter.back());
     expect(screen.getByTestId("next-up")).toHaveTextContent("Full Body A");

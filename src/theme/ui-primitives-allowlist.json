@@ -28,10 +28,6 @@
     "reason": "Not yet restyled: #99"
   },
   {
-    "path": "src/components/ProgramEditor.tsx",
-    "reason": "Not yet restyled: #99"
-  },
-  {
     "path": "src/components/ProgramForm.tsx",
     "reason": "Not yet restyled: #99"
   },
@@ -40,15 +36,7 @@
     "reason": "Not yet restyled: #100"
   },
   {
-    "path": "src/components/SetPrescriptionForm.tsx",
-    "reason": "Not yet restyled: #99"
-  },
-  {
     "path": "src/components/UnitsGate.tsx",
-    "reason": "Not yet restyled: #99"
-  },
-  {
-    "path": "src/components/WorkoutTemplateEditor.tsx",
     "reason": "Not yet restyled: #99"
   }
 ]

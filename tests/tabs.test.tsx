@@ -193,7 +193,8 @@ describe("every screen from the tabs, in at most one header action and one row",
     await press("Exercise library");
     expect(shown.getPathname()).toBe("/exercises");
     await goBack();
-    await press(`Edit ${program.name}`);
+    // A Program's row opens its Program editor, which lists the Exercise library too.
+    await press(`${program.name}, active`);
     await press("Exercise library");
     expect(shown.getPathname()).toBe("/exercises");
   });
@@ -243,7 +244,7 @@ describe("every screen from the tabs, in at most one header action and one row",
 });
 
 /** Every route file, its address for the seeded records, and the title its header gives. */
-const TITLES: Record<string, { url: (seed: Seed) => string; title: string }> = {
+const TITLES: Record<string, { url: (seed: Seed) => string; title: string | ((seed: Seed) => string) }> = {
   "(tabs)/(train)/index": { url: () => "/", title: "Train" },
   "(tabs)/(body)/body-weight": { url: () => "/body-weight", title: "Body" },
   "(tabs)/(insights)/analytics": { url: () => "/analytics", title: "Insights" },
@@ -260,8 +261,12 @@ const TITLES: Record<string, { url: (seed: Seed) => string; title: string }> = {
   "(tabs)/(train)/exercises/[id]": { url: () => `/exercises/${BENCH}`, title: "Exercise" },
   "(tabs)/(train)/exercises/edit/[id]": { url: () => `/exercises/edit/${BENCH}`, title: "Edit Exercise" },
   "(tabs)/(train)/programs/index": { url: () => "/programs", title: "Programs" },
-  "(tabs)/(train)/programs/[id]": { url: (s) => `/programs/${s.program}`, title: "Program" },
-  "(tabs)/(train)/workout-templates/[id]/index": { url: (s) => `/workout-templates/${s.template}`, title: "Workout Template" },
+  // A Program and a Workout Template title their header with their own name, and the Name row shows it too.
+  "(tabs)/(train)/programs/[id]": { url: (s) => `/programs/${s.program}`, title: (s) => s.api.getProgram(s.program)!.name },
+  "(tabs)/(train)/workout-templates/[id]/index": {
+    url: (s) => `/workout-templates/${s.template}`,
+    title: (s) => s.api.getWorkoutTemplate(s.template)!.name,
+  },
   "(tabs)/(train)/workout-templates/[id]/add-exercise": {
     url: (s) => `/workout-templates/${s.template}/add-exercise`,
     title: "Add Exercise",
@@ -308,8 +313,9 @@ describe("headers", () => {
     expect(routes.sort()).toEqual(Object.keys(TITLES).sort());
   });
 
-  it.each(Object.entries(TITLES))("%s has its human title, not its route", async (route, { url, title }) => {
+  it.each(Object.entries(TITLES))("%s has its human title, not its route", async (route, { url, title: expected }) => {
     const seeded = seed();
+    const title = typeof expected === "string" ? expected : expected(seeded);
     // With a live Session, Train opens on it instead.
     if (route === "(tabs)/(train)/index") seeded.api.discardSession(seeded.live);
     await open(url(seeded));

@@ -13,6 +13,7 @@ import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { NumberField } from "../src/components/ui/NumberField";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
+import { Snackbar } from "../src/components/ui/Snackbar";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
 import { renderedText, textProblems } from "./support/rendered-text";
@@ -48,12 +49,15 @@ const STATES: Record<string, [string, ReactElement][]> = {
       `disabled ${disabled}, pressable ${pressable}`,
       <ListRow key="l" disabled={disabled} onPress={pressable ? none : undefined} title="Back Squat" subtitle="Barbell" />,
     ]),
-  ).concat(
-    BOTH.map((selected): [string, ReactElement] => [
-      `selected ${selected}`,
-      <ListRow key="l" selected={selected} onPress={none} title="Back Squat" subtitle="Barbell" />,
-    ]),
-  ),
+  )
+    .concat(
+      BOTH.map((selected): [string, ReactElement] => [
+        `selected ${selected}`,
+        <ListRow key="l" selected={selected} onPress={none} title="Back Squat" subtitle="Barbell" />,
+      ]),
+    )
+    .concat([["danger", <ListRow key="l" tone="danger" chevron={false} onPress={none} title="Delete" />]]),
+  Snackbar: [["with Undo", <Snackbar key="s" message="Deleted Upper A" actionLabel="Undo" onAction={none} />]],
   TextField: BOTH.flatMap((editable) =>
     BOTH.flatMap((error) =>
       ["Upper A", ""].map((value): [string, ReactElement] => [
@@ -107,8 +111,9 @@ describe.each(Object.entries(STATES))("text of %s", (_, states) => {
 
 it("has the states of every primitive that draws text", () => {
   const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(".tsx", ""));
-  // Screen and Card hold what they are given, Icon is not text, and HeaderMenu's only text is its Buttons'.
-  expect(files.sort()).toEqual([...Object.keys(STATES), "Screen", "Card", "Icon", "HeaderMenu"].sort());
+  // Screen and Card hold what they are given, Icon is not text, HeaderMenu's only text is its Buttons', ItemMenu's is a
+  // BottomSheet's ListRows and ReorderList draws only a handle.
+  expect(files.sort()).toEqual([...Object.keys(STATES), "Screen", "Card", "Icon", "HeaderMenu", "ItemMenu", "ReorderList"].sort());
 });
 
 describe("the check on rendered text", () => {

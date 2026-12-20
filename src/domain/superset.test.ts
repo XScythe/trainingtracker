@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   groupSuperset,
+  copyPlacement,
+  groupingKeeping,
   moveBlock,
+  orderKeeping,
   moveWithinSuperset,
   normalizeSupersets,
   restAppliesAfter,
@@ -199,5 +202,40 @@ describe("Supersets staying together", () => {
 describe("a selection that names an Exercise Slot twice", () => {
   it("cannot be grouped, though its other slots could", () => {
     expect(supersetGroupProblem(slots("a", "b", "c"), ["a", "b", "a"])).toBe("An Exercise Slot is selected twice.");
+  });
+});
+
+describe("edits while an Exercise Slot waits to be deleted", () => {
+  it("puts the shown order in place as it is with nothing hidden, or with what is hidden elsewhere", () => {
+    expect(orderKeeping(slots("a", "b"), null, ["b", "a"])).toEqual(["b", "a"]);
+    expect(orderKeeping(slots("a", "b"), "z", ["b", "a"])).toEqual(["b", "a"]);
+  });
+
+  it("keeps a hidden single slot after what it followed, the whole of its Superset, or first", () => {
+    expect(orderKeeping(slots("a", "h", "b"), "h", ["b", "a"])).toEqual(["b", "a", "h"]);
+    expect(orderKeeping(slots("h", "a", "b"), "h", ["b", "a"])).toEqual(["h", "b", "a"]);
+    expect(orderKeeping(slots("a:s", "b:s", "h", "c"), "h", ["c", "b", "a"])).toEqual(["c", "b", "a", "h"]);
+  });
+
+  it("keeps a hidden slot in its Superset, after the slot of it that it followed, else before it", () => {
+    expect(orderKeeping(slots("a:s", "h:s", "b:s", "c"), "h", ["c", "b", "a"])).toEqual(["c", "b", "a", "h"]);
+    expect(orderKeeping(slots("h:s", "a:s", "b:s", "c"), "h", ["c", "b", "a"])).toEqual(["c", "h", "b", "a"]);
+    expect(orderKeeping(slots("x", "a:s", "h:s"), "h", ["a", "x"])).toEqual(["a", "h", "x"]);
+  });
+
+  it("groups a hidden slot with its own Superset, and moves any other out of the new one", () => {
+    expect(groupingKeeping(slots("a:s", "h:s", "b"), "h", ["a", "b"])).toEqual({ order: ["a", "h", "b"], slotIds: ["a", "b", "h"] });
+    expect(groupingKeeping(slots("a", "h", "b", "c"), "h", ["a", "b"])).toEqual({ order: ["a", "b", "h", "c"], slotIds: ["a", "b"] });
+    expect(groupingKeeping(slots("h", "a", "b"), "h", ["a", "b"])).toEqual({ order: ["h", "a", "b"], slotIds: ["a", "b"] });
+    expect(groupingKeeping(slots("a", "b"), null, ["a", "b"])).toEqual({ order: ["a", "b"], slotIds: ["a", "b"] });
+  });
+
+  it("places a copy after its slot in the same Superset, unless that shows as a single slot", () => {
+    expect(copyPlacement(slots("a", "b"), "a", null)).toEqual({ after: "a", supersetId: null });
+    expect(copyPlacement(slots("a:s", "b:s"), "a", null)).toEqual({ after: "a", supersetId: "s" });
+    expect(copyPlacement(slots("a:s", "h:s", "b:s"), "a", "h")).toEqual({ after: "a", supersetId: "s" });
+    expect(copyPlacement(slots("a:s", "h:s"), "a", "h")).toEqual({ after: "h", supersetId: null });
+    expect(copyPlacement(slots("h:s", "a:s"), "a", "h")).toEqual({ after: "a", supersetId: null });
+    expect(copyPlacement(slots("a", "h"), "a", "h")).toEqual({ after: "a", supersetId: null });
   });
 });

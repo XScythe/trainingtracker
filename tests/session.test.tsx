@@ -284,6 +284,7 @@ describe("starting, finishing and resuming", () => {
   it("starts any Workout Template from its Program", async () => {
     const { api, program, lower } = setup();
     await openAt(api, `/programs/${program.id}`);
+    await press("More options Lower A");
     await press("Start Session Lower A");
     await press("Start Session");
     expectExerciseNames(["Plank"]);

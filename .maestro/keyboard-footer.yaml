@@ -73,10 +73,9 @@ appId: app.trainingtracker
 # To Settings, then to Train.
 - back
 - back
-
-# The new Program's form: Create Program. Then the Program editor: Save Program.
 - tapOn: "Programs"
 - tapOn: "New Program"
+- tapOn: "Goal Profile.*"
 - tapOn: "Strength"
 - tapOn: "Program name"
 - inputText: "Legs"
@@ -84,25 +83,17 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Workout Templates"
     timeout: 15000
-- scrollUntilVisible:
-    element: "Program name"
-- tapOn: "Program name"
-- inputText: " B"
+- tapOn: "Add Workout Template"
+- tapOn: "Workout Template name"
+- inputText: "Lower A"
 - takeScreenshot: keyboard-footer-program
-- tapOn: "Save Program"
-- hideKeyboard
-- back
+- tapOn: "Add"
 - extendedWaitUntil:
-    visible: "Edit Legs B"
+    visible: "Lower A"
     timeout: 15000
 
-# The Workout Template editor, a Set Prescription open: Add Exercise.
-- tapOn: "Edit Legs B"
-- tapOn: "New Workout Template name"
-- inputText: "Lower A"
-- tapOn: "Add Workout Template"
-- hideKeyboard
-- tapOn: "Exercises Lower A"
+# The Workout Template editor, a Set Prescription sheet open: Save Set Prescription.
+- tapOn: "Lower A"
 - extendedWaitUntil:
     visible: "No Exercise Slots yet."
     timeout: 15000
@@ -116,10 +107,21 @@ appId: app.trainingtracker
     index: 0
 - extendedWaitUntil:
     visible:
-      id: "exercise-slot-name"
+      id: "exercise-slot"
     timeout: 15000
-- tapOn: "Edit Barbell Bench Press - Medium Grip"
+- tapOn: "Barbell Bench Press - Medium Grip"
 - tapOn: "Sets"
+- eraseText
+- inputText: "4"
+# Save is last in the sheet, which scrolls above the open keyboard.
+- scrollUntilVisible:
+    element: "Save Set Prescription"
+- takeScreenshot: keyboard-footer-set-prescription
+- tapOn: "Save Set Prescription"
+# Saved: the row under the sheet says so.
+- extendedWaitUntil:
+    visible: "4 × 3–8 · 4:00"
+    timeout: 15000
 - tapOn: "Add Exercise"
 - extendedWaitUntil:
     visible: "Search exercises"
@@ -132,8 +134,6 @@ appId: app.trainingtracker
       - extendedWaitUntil:
           visible: "Next Up"
           timeout: 30000
-
-# The Exercise Library: New Custom Exercise. Then the new Custom Exercise: Create Custom Exercise.
 - tapOn: "Programs"
 - tapOn: "Exercise library"
 - extendedWaitUntil:

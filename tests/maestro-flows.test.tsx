@@ -6,6 +6,8 @@ import RootLayout from "../app/_layout";
 import { AnalyticsScreen } from "../src/components/AnalyticsScreen";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { OneRepMaxChart } from "../src/components/OneRepMaxChart";
+import { ProgramEditor } from "../src/components/ProgramEditor";
+import { ProgramsScreen } from "../src/components/ProgramsScreen";
 import { SettingsScreen } from "../src/components/SettingsScreen";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -13,12 +15,14 @@ import { presetSettings } from "../src/domain/gym-profile";
 import { GOAL_PROFILES } from "../src/domain/program";
 import { kg, WEIGHT_UNITS } from "../src/domain/units";
 
+const mockPush = jest.fn();
+
 // Past its gates the root layout shows Train, as a fresh install does.
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   useSegments: () => [],
   useGlobalSearchParams: () => ({}),
-  useRouter: () => ({ push: () => undefined }),
+  useRouter: () => ({ push: mockPush }),
   DarkTheme: { colors: {} },
   ThemeProvider: ({ children }: { children: unknown }) => children,
   Stack: Object.assign(
@@ -289,8 +293,91 @@ describe("Maestro flows", () => {
   });
 });
 
+/** The text a command selects an element by: `tapOn: "X"` or `tapOn: { text: "X" }`. */
+const selected = (selector: unknown): unknown =>
+  typeof selector === "object" && selector !== null ? (selector as { text?: unknown }).text : selector;
+
+/**
+ * Each `tapOn` and `assertVisible` of a sheet's action that is not reached by a `scrollUntilVisible` for it, in any list of
+ * commands, nested ones too; a `takeScreenshot` between them scrolls nothing.
+ */
+const unscrolledActions = (node: unknown, action: string): string[] => {
+  if (typeof node !== "object" || node === null) return [];
+  const nested = Object.values(node).flatMap((child) => unscrolledActions(child, action));
+  if (!Array.isArray(node)) return nested;
+  let scrolled = false;
+  const own = node.flatMap((command: { tapOn?: unknown; assertVisible?: unknown; scrollUntilVisible?: { element?: unknown } } | null) => {
+    const target = selected(command?.tapOn ?? command?.assertVisible);
+    const found = target === action && !scrolled ? [action] : [];
+    const screenshot = typeof command === "object" && command !== null && "takeScreenshot" in command;
+    if (!screenshot) scrolled = selected(command?.scrollUntilVisible?.element) === action;
+    return found;
+  });
+  return [...own, ...nested];
+};
+
+// The Set Prescription sheet shows at most 416 dp of its form on the 320×640 dp CI emulator, less over a keyboard, and its
+// Save is last in it.
+describe("Maestro flows reach the Set Prescription sheet's action", () => {
+  const SAVE = "Save Set Prescription";
+
+  it("by scrolling to it before they look for or tap it", () => {
+    const flows = readFlows();
+    const using = flows.filter(([, flow]) => JSON.stringify(flow).includes(SAVE)).map(([file]) => file);
+    expect(using.sort()).toEqual(["keyboard-footer.yaml", "program-builder.yaml"]);
+    expect(flows.flatMap(([file, flow]) => unscrolledActions(flow, SAVE).map(() => file))).toEqual([]);
+  });
+
+  const scroll = `- scrollUntilVisible:\n    element: "${SAVE}"`;
+  it.each([
+    ["a tap", `- tapOn: "${SAVE}"`, 1],
+    ["an assert", `- assertVisible: "${SAVE}"`, 1],
+    ["by text", `- tapOn:\n    text: "${SAVE}"`, 1],
+    ["a step between", `${scroll}\n- back\n- tapOn: "${SAVE}"`, 1],
+    ["a scroll to something else", `- scrollUntilVisible:\n    element: "Sets"\n- tapOn: "${SAVE}"`, 1],
+    ["inside runFlow", `- runFlow:\n    commands:\n      - tapOn: "${SAVE}"`, 1],
+    ["scrolled", `${scroll}\n- tapOn: "${SAVE}"`, 0],
+    ["scrolled, then a screenshot", `${scroll}\n- takeScreenshot: sheet\n- assertVisible: "${SAVE}"`, 0],
+  ])("catches %s", (_, commands, found) => {
+    expect(unscrolledActions(parseYaml([`appId: a\n---\n${commands}\n`]), SAVE)).toHaveLength(found);
+  });
+});
+
 /** Each flow's commands, by its file name. */
 const commandsOf = () => new Map(readFlows().map(([file, flow]) => [file, (flow as unknown[])[1] as Command[]]));
+
+// A flow stops at its first selector that matches nothing, so CI names one of these at a time.
+describe("Maestro flows reach Start Session from Programs", () => {
+  it("session-report.yaml selects only what Programs and the Program show", async () => {
+    const commands = commandsOf().get("session-report.yaml")!;
+    const from = commands.findIndex(({ tapOn }) => tapOn === "Programs");
+    const to = commands.findIndex(({ tapOn }) => tapOn === "Start Session Push A");
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const api = createAppDataApi(openTestDatabase(), []);
+    const program = api.createProgram({ name: "Push Pull", goalProfile: "Hypertrophy" });
+    api.setActiveProgram(program.id);
+    const template = api.addWorkoutTemplate(program.id, "Push A");
+    api.addWorkoutTemplate(program.id, "Pull A");
+    const show = (element: React.ReactElement) => render(<AppDataProvider api={api}>{element}</AppDataProvider>);
+
+    // Presses what the commands tap, finding what they scroll to on the way.
+    const run = async (list: Command[]) => {
+      for (const { tapOn, scrollUntilVisible } of list) {
+        if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
+        if (typeof tapOn === "string") await fireEvent.press(mustFind(tapOn));
+      }
+    };
+    // The first tap is the Program's row, which opens the Program.
+    await show(<ProgramsScreen />);
+    await run(commands.slice(from + 1, from + 2));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/programs/[id]", params: { id: program.id } });
+    await screen.unmount();
+    await show(<ProgramEditor program={program} />);
+    await run(commands.slice(from + 2, to + 1));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/start", params: { workoutTemplateId: template.id } });
+  });
+});
 
 const DOT_CAPTION = /^(The|Each) dot is/;
 
