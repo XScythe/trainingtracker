@@ -590,3 +590,64 @@ describe("Maestro flows' reorder drag", () => {
     expect(await wrong({ ...right, ...change })).toEqual(expected);
   });
 });
+
+const KEYBOARD_PACKAGE = "com.google.android.inputmethod.latin:id/";
+
+/** The ids of the keyboard's own views that `node` selects. */
+const keyboardIds = (node: unknown): string[] => {
+  if (typeof node === "string") return node.startsWith(KEYBOARD_PACKAGE) ? [node.slice(KEYBOARD_PACKAGE.length)] : [];
+  return typeof node === "object" && node !== null ? Object.values(node).flatMap(keyboardIds) : [];
+};
+
+// A keyboard the flows cannot find fails `assertVisible`, and makes `assertNotVisible` pass with the keyboard up. The CI
+// emulator's Gboard draws its keys in `keyboard_holder` and has no `input_area` (run 50644074562, journeys 2 to 5).
+describe("Maestro flows' keyboard", () => {
+  it("is looked for by the view the CI emulator's keyboard draws", () => {
+    const ids = readFlows().flatMap(([, flow]) => keyboardIds(flow));
+    expect([...new Set(ids)]).toEqual(["keyboard_holder"]);
+  });
+});
+
+/**
+ * The `scrollUntilVisible`s of a flow run with the keyboard up and a rest running: both are read from the flow's own
+ * commands, a set's field or `hideKeyboard` for the one, a ✓ or "Skip rest" for the other.
+ */
+const scrollsFromTheRestBar = (commands: unknown): string[] => {
+  let keyboard = false;
+  let resting = false;
+  const walk = (node: unknown): string[] => {
+    if (node === "hideKeyboard") keyboard = false;
+    if (typeof node !== "object" || node === null) return [];
+    if (Array.isArray(node)) return node.flatMap(walk);
+    const { tapOn, scrollUntilVisible, ...nested } = node as { tapOn?: unknown; scrollUntilVisible?: { element?: unknown } };
+    const tapped = tapOn === undefined ? "" : (asSelector(tapOn).text ?? "");
+    if (/^(Load|Reps|Time|Distance)\b.* set \d/.test(tapped)) keyboard = true;
+    if (/^Log set \d/.test(tapped)) resting = true;
+    if (tapped === "Skip rest") resting = false;
+    const found = scrollUntilVisible && keyboard && resting ? [asSelector(scrollUntilVisible.element).text ?? "an id"] : [];
+    return [...found, ...Object.values(nested).flatMap(walk)];
+  };
+  return walk(commands);
+};
+
+// `scrollUntilVisible` swipes from the screen's centre. On the CI emulator (320×640 dp) the keyboard lifts the footer until
+// the Rest Bar is there, and nothing scrolls (run 50644074562, journey 1): such a flow drags inside the list instead.
+describe("Maestro flows' scrolls in a live Session", () => {
+  it("never start on the Rest Bar", () => {
+    const found = [...commandsOf()].flatMap(([file, commands]) => scrollsFromTheRestBar(commands).map((to) => `${file}: ${to}`));
+    expect(found).toEqual([]);
+  });
+
+  const field = `- tapOn: "Load \\\\(kg\\\\) set 1 Squat"`;
+  const scroll = `- scrollUntilVisible:\n    element: "Log set 2 Squat"`;
+  it.each([
+    ["the keyboard up and a rest running", [field, `- tapOn: "Log set 1 Squat"`, scroll], 1],
+    ["a distance field", [`- tapOn: "Distance \\\\(km\\\\) set 1 Run"`, `- tapOn: "Log set 1 Run"`, scroll], 1],
+    ["inside retry", [field, `- tapOn: "Log set 1 Squat"`, `- retry:\n    commands:\n      ${scroll.replace(/\n/g, "\n      ")}`], 1],
+    ["the keyboard away", [field, `- tapOn: "Log set 1 Squat"`, "- hideKeyboard", scroll], 0],
+    ["the rest skipped", [field, `- tapOn: "Log set 1 Squat"`, `- tapOn: "Skip rest"`, scroll], 0],
+    ["no rest yet", [field, scroll], 0],
+  ])("are told apart with %s", (_, commands, count) => {
+    expect(scrollsFromTheRestBar(parseYaml([`appId: a\n---\n${commands.join("\n")}\n`])[0])).toHaveLength(count);
+  });
+});

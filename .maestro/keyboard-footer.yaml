@@ -232,9 +232,11 @@ appId: app.trainingtracker
       text: "Reps set 2 Barbell Bench Press - Medium Grip"
     direction: UP
 - assertNotVisible: "Options Barbell Bench Press - Medium Grip"
-- scrollUntilVisible:
-    element: "Log set 2 Barbell Bench Press - Medium Grip"
-    direction: UP
+# Back up by a drag inside the list: the screen's centre, where scrollUntilVisible swipes from, is now on the Rest Bar.
+- swipe:
+    start: "50%, 20%"
+    end: "50%, 46%"
+    duration: 800
 - tapOn: "Add 15 seconds"
 - tapOn: "Log set 2 Barbell Bench Press - Medium Grip"
 - assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 62.5 kg × 8 reps · working"
@@ -250,7 +252,7 @@ appId: app.trainingtracker
 - tapOn: "Log set 3 Barbell Bench Press - Medium Grip"
 - waitForAnimationToEnd
 - assertNotVisible:
-    id: "com.google.android.inputmethod.latin:id/input_area"
+    id: "com.google.android.inputmethod.latin:id/keyboard_holder"
 - assertVisible: "Logged set 3 Barbell Bench Press - Medium Grip: 65 kg × 8 reps · working"
 - takeScreenshot: keyboard-footer-focus-without-keyboard
 - inputText: "67.5"
@@ -273,19 +275,19 @@ appId: app.trainingtracker
 # A tap on a field brings the keyboard up.
 - tapOn: "Distance \\(km\\) set 1 Mine Cart Shove"
 - assertVisible:
-    id: "com.google.android.inputmethod.latin:id/input_area"
+    id: "com.google.android.inputmethod.latin:id/keyboard_holder"
 - inputText: "2"
 - tapOn: "Log set 1 Mine Cart Shove"
 - inputText: "3"
 - assertVisible:
-    id: "com.google.android.inputmethod.latin:id/input_area"
+    id: "com.google.android.inputmethod.latin:id/keyboard_holder"
 - hideKeyboard
 - scrollUntilVisible:
     element: "Log set 2 Mine Cart Shove"
 - tapOn: "Log set 2 Mine Cart Shove"
 - waitForAnimationToEnd
 - assertNotVisible:
-    id: "com.google.android.inputmethod.latin:id/input_area"
+    id: "com.google.android.inputmethod.latin:id/keyboard_holder"
 - assertVisible: "Logged set 2 Mine Cart Shove: 3 km · working"
 - inputText: "4"
 - scrollUntilVisible:
