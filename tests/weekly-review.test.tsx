@@ -446,7 +446,7 @@ describe("the Insights of last week", () => {
     const session = api.startSession({ workoutTemplateId: template.id });
     const [bench] = session.exercises;
     for (let i = 0; i < 2; i++)
-      api.recordSetLog(bench!.id, { setType: "working", ...measured("reps", { amount: 8 }), loadKg: kg(60), rir: null });
+      api.recordSetLog(bench.id, { setType: "working", ...measured("reps", { amount: 8 }), loadKg: kg(60), rir: null });
     api.finishSession(session.id);
     clock = NOW;
 
@@ -468,7 +468,7 @@ describe("the Insights of last week", () => {
     expect(trend?.check).toBe("trend-weight");
     await openAt(api, "/analytics");
     expect(screen.getByRole("header", { name: "Insights last week · 2 Mar – 8 Mar" })).toBeTruthy();
-    expect(screen.getAllByText(trend!.text).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(trend.text).length).toBeGreaterThan(0);
   });
 
   it("are left out of Analytics for a week with none", async () => {
