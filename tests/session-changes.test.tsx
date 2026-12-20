@@ -1,8 +1,8 @@
 import { Stack } from "expo-router";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import AddSessionExerciseRoute from "../app/sessions/[id]/add-exercise";
-import SessionRoute from "../app/sessions/[id]/index";
-import SwapSessionExerciseRoute from "../app/sessions/[id]/swap";
+import AddSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/add-exercise";
+import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
+import SwapSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/swap";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { sql } from "drizzle-orm";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -10,7 +10,7 @@ import { migrateToLatest, openTestDatabase, seedAtOldVersion } from "../src/data
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
-import { chooseExercise, movesOf, offers, reorder } from "./support/set-table";
+import { chooseExercise, offers, reorder } from "./support/set-table";
 
 jest.setTimeout(60000);
 
@@ -182,8 +182,9 @@ describe("changing the plan mid-Session", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
     // The first has nowhere up to go, the last nowhere down.
-    expect(await movesOf("Bench Press")).toEqual(["Move down"]);
-    expect(await movesOf("Pec Deck")).toEqual(["Move up"]);
+    await reorder("Move up", "Bench Press");
+    await reorder("Move down", "Pec Deck");
+    expect(names()).toEqual(["Bench Press", "Fly", "Pec Deck"]);
     await reorder("Move down", "Bench Press");
     expect(names()).toEqual(["Fly", "Bench Press", "Pec Deck"]);
     await reorder("Move up", "Pec Deck");
@@ -200,7 +201,9 @@ describe("changing the plan mid-Session", () => {
     api.groupSuperset(upper.id, [bench.id, fly.id]);
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    expect(await movesOf("Bench Press")).toEqual(["Move down"]);
+    // It is the first of its Superset, which nothing leaves.
+    await reorder("Move up", "Bench Press");
+    expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Bench Press + Fly");
     await reorder("Move down", "Bench Press");
     expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Fly + Bench Press");
     await reorder("Move down", "Fly", "Fly + Bench Press");
@@ -335,7 +338,9 @@ describe("the template option follows the Exercise Slot that can still be update
       exercise("Bench Press", "barbell", "horizontal push"),
       exercise("Dumbbell Press", "dumbbell", "horizontal push"),
     ]);
-    await openAt(api, swapPath("s1", "e1"));
+    // From the Session screen, as in the app: swapping goes back to it.
+    await openAt(api, "/sessions/s1");
+    await chooseExercise("Swap", "Bench Press");
     const toggle = option();
     expect(toggle).toBeTruthy();
     await fireEvent(toggle!, "valueChange", true);
@@ -460,7 +465,7 @@ it("leaves a skipped Exercise out of the Reorder sheet, and drags the others aro
   await chooseExercise("Skip", "Fly");
   await chooseExercise("Reorder", "Bench Press");
   expect(screen.queryByLabelText("Reorder Fly")).toBeNull();
-  await fireEvent(screen.getByLabelText("Reorder Bench Press"), "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
+  await fireEvent(screen.getByLabelText("Reorder Bench Press"), "accessibilityAction", { nativeEvent: { actionName: "increment" } });
   expect(names()).toEqual(["Pec Deck", "Bench Press"]);
 });
 

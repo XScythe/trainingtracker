@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Keyboard, View } from "react-native";
 import type { DeletedSetLog, SessionExercise, SetLogEntry } from "../data/sessions";
 import { IDLE_REST_TIMER } from "../domain/rest-timer";
@@ -18,6 +18,7 @@ import { EmptyState } from "./ui/EmptyState";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { Snackbar } from "./ui/Snackbar";
+import { UNDO_MS } from "./useUndoableDelete";
 
 /**
  * What history says of a Session Exercise. Derived when the Exercise appears, never stored. Past Sessions are edited from History,
@@ -57,6 +58,11 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const [reordering, setReordering] = useState(false);
   // The Set Log deleted last, while it can still be brought back.
   const [deleted, setDeleted] = useState<DeletedSetLog | null>(null);
+  useEffect(() => {
+    if (!deleted) return;
+    const id = setTimeout(() => setDeleted(null), UNDO_MS);
+    return () => clearTimeout(id);
+  }, [deleted]);
   // Bodyweight and assisted sets are measured with the body weight of the Session's day, as in its Session Report.
   const [bodyWeightKg, setBodyWeightKg] = useState(() => api.getBodyWeightKg(session.startedAt));
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added. A Weigh-in recorded meanwhile counts.
@@ -146,16 +152,13 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     <>
       {deleted && (
         <Snackbar
-          key={deleted.id}
           message="Set deleted"
           actionLabel="Undo"
-          name="delete set"
           onAction={() => {
             api.restoreSetLog(deleted);
             setDeleted(null);
             refresh();
           }}
-          onDismiss={() => setDeleted(null)}
         />
       )}
       <RestBar
@@ -183,7 +186,6 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
 
   return (
     <Screen footer={footer}>
-      <SectionHeader variant="title" title={session.title} />
       {active.length === 0 && notPerformed.length === 0 && <EmptyState icon="dumbbell" title="No Exercises yet." />}
       {slotBlocks(active).map((block) =>
         block.kind === "slot" ? (

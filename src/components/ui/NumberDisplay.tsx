@@ -41,6 +41,11 @@ function TypedNumber({
       showSoftInputOnFocus={softKeyboard}
       keyboardType="decimal-pad"
       underlineColorAndroid="transparent"
+      // Android keeps a drag on a single-line field whose text is centred, so the screen would not scroll from it: multiline, as
+      // NumberField's is. Return still submits and types no new line.
+      multiline
+      submitBehavior="blurAndSubmit"
+      textAlignVertical="center"
       style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
       className={className}
     />

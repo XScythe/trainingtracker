@@ -3,8 +3,6 @@
 appId: app.trainingtracker
 ---
 - runFlow: subflows/start.yaml
-- scrollUntilVisible:
-    element: "Settings"
 - tapOn: "Settings"
 - extendedWaitUntil:
     visible: "Goal Profile"
@@ -33,8 +31,6 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Next Up"
     timeout: 30000
-- scrollUntilVisible:
-    element: "Settings"
 - tapOn: "Settings"
 - extendedWaitUntil:
     visible:

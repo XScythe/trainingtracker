@@ -67,7 +67,7 @@ describe("a row keeps its place, its values and its side", () => {
       steps: async () => {
         await press("Log set 2 Lift");
         await del(2);
-        await press("Undo delete set");
+        await press("Undo");
       },
       rows: ["1 31×1", "2 32×2 ✓", "3 33×3"],
     },
@@ -77,7 +77,7 @@ describe("a row keeps its place, its values and its side", () => {
         await press("Log set 2 Lift");
         await del(2);
         await fill([3, "39", "9"]);
-        await press("Undo delete set");
+        await press("Undo");
       },
       rows: ["1 31×1", "2 32×2 ✓", "3 33×3", "4 39×9"],
     },
@@ -323,7 +323,7 @@ describe("focus after ✓", () => {
     { after: "the logged set's Set Type changes", act: () => choose(1, "Warm-up") },
     { after: "it changes back", act: async () => (await choose(1, "Warm-up"), choose(1, "Working")) },
     { after: "the logged set is deleted", act: () => del(1) },
-    { after: "the deletion is undone", act: async () => (await del(1), press("Undo delete set")) },
+    { after: "the deletion is undone", act: async () => (await del(1), press("Undo")) },
     { after: "a row is added", act: () => press("+ Add set Lift") },
     { after: "another row's Set Type changes", act: () => choose(2, "Drop") },
     {
@@ -346,7 +346,7 @@ describe("focus after ✓", () => {
       act: async () => {
         await press("Options Lift");
         await press("Reorder Lift");
-        await fireEvent(screen.getByLabelText("Reorder Lift"), "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
+        await fireEvent(screen.getByLabelText("Reorder Lift"), "accessibilityAction", { nativeEvent: { actionName: "increment" } });
       },
     },
   ])("is not given to another Exercise once the one logged is $how", async ({ act: change }) => {
@@ -376,7 +376,7 @@ describe("the same rules in other places", () => {
     await press("Log set 3 Lift");
     await del(1);
     await del(2);
-    await press("Undo delete set");
+    await press("Undo");
     // The set deleted first stays deleted; its place is made up for at the end.
     expect(rowCount()).toBe(3);
     expectTable(["1 32×2", "2 33×3 ✓", "3 33×3"]);
@@ -415,7 +415,7 @@ describe("the same rules in other places", () => {
     await press("Log set 2 Lift");
     await del(2);
     expectTable(["1 ×"]);
-    await press("Undo delete set");
+    await press("Undo");
     expect(rowCount()).toBe(2);
     expectTable(["1 ×", "W 15×5 ✓"]);
   });

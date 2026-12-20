@@ -10,7 +10,7 @@ appId: app.trainingtracker
 - tapOn: "Delete set 2 Barbell Bench Press - Medium Grip"
 - assertVisible: "Set deleted"
 - takeScreenshot: session-set-deleted
-- tapOn: "Undo delete set"
+- tapOn: "Undo"
 - assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · RIR 1"
 # The Exercise's ⋮ holds what is not logging a set.
 - tapOn: "Options Barbell Bench Press - Medium Grip"
@@ -47,6 +47,47 @@ appId: app.trainingtracker
     below: "Reorder .*Squat.*"
 - takeScreenshot: session-reordered
 - tapOn: "Done reordering"
+# The unfinished Session is what Train is: coming back from another tab, and opening the app again, land on it.
+- tapOn:
+    id: "tab-body"
+- extendedWaitUntil:
+    visible: "Record Weigh-in"
+    timeout: 15000
+- tapOn:
+    id: "tab-train"
+- extendedWaitUntil:
+    visible:
+      id: "session-exercise-name"
+    timeout: 15000
+# Bench Press is now the second Exercise.
+- scrollUntilVisible:
+    element: "Logged set 1 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working"
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible:
+            id: "session-exercise-name"
+          timeout: 30000
+- takeScreenshot: session-live
+- scrollUntilVisible:
+    element: "Options Barbell Bench Press - Medium Grip"
+- tapOn: "Options Barbell Bench Press - Medium Grip"
+- tapOn: "Swap Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible: "Also update the Workout Template"
+    timeout: 15000
+- takeScreenshot: swap-exercise
+- back
+- scrollUntilVisible:
+    element: "Add cardio"
+- tapOn: "Add cardio"
+- extendedWaitUntil:
+    visible: "Search cardio exercises"
+    timeout: 15000
+- takeScreenshot: add-cardio
+- back
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"

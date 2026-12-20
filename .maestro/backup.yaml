@@ -2,9 +2,7 @@ appId: app.trainingtracker
 ---
 # Export a Backup, as far as Android's "save as" picker with the suggested file name.
 - runFlow: subflows/start.yaml
-- scrollUntilVisible:
-    element: "Settings.*"
-- tapOn: "Settings.*"
+- tapOn: "Settings"
 # Settings opens at its top, on the units.
 - extendedWaitUntil:
     visible: "Units"

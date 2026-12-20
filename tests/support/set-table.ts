@@ -33,24 +33,16 @@ export const chooseExercise = async (action: string, exercise: string, target = 
 /** Moves `target` one place from the Exercise's ⋮ Reorder sheet, as a screen reader does from its drag handle. */
 export const reorder = async (action: "Move up" | "Move down", exercise: string, target = exercise) => {
   await chooseExercise("Reorder", exercise);
-  const actionName = action === "Move up" ? "moveUp" : "moveDown";
+  const actionName = action === "Move up" ? "decrement" : "increment";
   await fireEvent(screen.getByLabelText(`Reorder ${target}`), "accessibilityAction", { nativeEvent: { actionName } });
   await fireEvent.press(screen.getByRole("button", { name: "Done reordering" }));
-};
-
-/** The reordering a screen reader is offered for `target`, from the Exercise's ⋮ Reorder sheet; the sheet is closed again. */
-export const movesOf = async (exercise: string, target = exercise) => {
-  await chooseExercise("Reorder", exercise);
-  const actions = screen.getByLabelText(`Reorder ${target}`).props.accessibilityActions as { label: string }[];
-  await fireEvent.press(screen.getByRole("button", { name: "Done reordering" }));
-  return actions.map((action) => action.label);
 };
 
 /** Whether the Exercise's ⋮ offers `action`; the menu is closed again. */
 export const offers = async (action: string, exercise: string) => {
   await fireEvent.press(screen.getByRole("button", { name: `Options ${exercise}` }));
   const offered = screen.queryByRole("button", { name: `${action} ${exercise}` }) !== null;
-  await fireEvent.press(screen.getByRole("button", { name: "Close sheet" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Close" }));
   return offered;
 };
 

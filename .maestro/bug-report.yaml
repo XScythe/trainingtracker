@@ -1,11 +1,12 @@
 appId: app.trainingtracker
 ---
 - runFlow: subflows/start.yaml
-- scrollUntilVisible:
-    element: "Exercises"
-- tapOn: "Exercises"
+# Reported mid-task, from the live Session's header. Everywhere else it is a row of Settings.
+- tapOn: "Start freestyle"
+- tapOn:
+    id: "start-session"
 - extendedWaitUntil:
-    visible: "Search exercises"
+    visible: "More options"
     timeout: 15000
 - tapOn: "More options"
 - tapOn: "Report a bug"
@@ -15,7 +16,7 @@ appId: app.trainingtracker
 # By id: the label above the field shows the same words and would not take the focus.
 - tapOn:
     id: "bug-description"
-- inputText: "The search field loses focus"
+- inputText: "The Rest Timer stops"
 - hideKeyboard
 - scrollUntilVisible:
     element: "Screenshot of the screen being reported"
@@ -24,7 +25,7 @@ appId: app.trainingtracker
 - takeScreenshot: bug-report-screenshot
 # The preview is one block of text holding the whole issue body. The flow stops here, before leaving the app.
 - scrollUntilVisible:
-    element: "(?s).*The search field loses focus.*## App state.*Route: /exercises.*"
+    element: "(?s).*The Rest Timer stops.*## App state.*Route: /sessions/.*"
     direction: DOWN
     # The block can be taller than the screen.
     visibilityPercentage: 20

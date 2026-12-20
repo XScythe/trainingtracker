@@ -51,7 +51,6 @@
     }
   },
   "budget": {
-    "artifactBytes": 524288000,
     "cacheBytes": 10737418240,
     "warnAt": 0.8
   }

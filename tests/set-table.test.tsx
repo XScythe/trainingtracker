@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import HistorySessionRoute from "../app/history/[id]";
-import SessionRoute from "../app/sessions/[id]/index";
+import HistorySessionRoute from "../app/(tabs)/(train)/history/[id]";
+import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -228,9 +228,18 @@ describe("the set table", () => {
     expect(benchLogs(api)).toEqual([before[1]]);
     expect(screen.getByText("Set deleted")).toBeTruthy();
 
-    await press("Undo delete set");
+    await press("Undo");
     expect(benchLogs(api)).toEqual(before);
     expect(screen.queryByText("Set deleted")).toBeNull();
+  });
+
+  // Android keeps a drag on a single-line field whose text is centred (see NumberField), and the rows fill the screen.
+  it("leaves a drag that starts on a set's field to the Session, to scroll", async () => {
+    const { api, upper } = setup();
+    await start(api, upper.id);
+    for (const label of ["Load (kg) set 1 Bench Press", "Reps set 1 Bench Press"]) {
+      expect(field(label).props).toMatchObject({ multiline: true, submitBehavior: "blurAndSubmit" });
+    }
   });
 
   it("lets the undo snackbar go by itself", async () => {

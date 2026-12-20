@@ -35,12 +35,16 @@ appId: app.trainingtracker
     timeout: 15000
 - tapOn: "Skip"
 - extendedWaitUntil:
+    visible: "Starter Program"
+    timeout: 15000
+- tapOn: "Skip"
+- extendedWaitUntil:
     visible: "Next Up"
     timeout: 15000
 
 # A new Weigh-in, whose field has the keyboard open on arrival: Save Weigh-in.
-- scrollUntilVisible:
-    element: "Record Weigh-in"
+- tapOn:
+    id: "tab-body"
 - tapOn: "Record Weigh-in"
 - extendedWaitUntil:
     visible: "Weight \\(kg\\)"
@@ -50,9 +54,11 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Weekly change"
     timeout: 15000
-- back
+- tapOn:
+    id: "tab-train"
 
 # The Gym Profile editor: Save.
+- tapOn: "Settings"
 - scrollUntilVisible:
     element: "Gym Profiles"
 - tapOn: "Gym Profiles"
@@ -65,13 +71,12 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Edit Garage"
     timeout: 15000
+# To Settings, then to Train.
 - back
-
-# The new Program's form: Create Program. Then the Program editor: Save Program.
-- scrollUntilVisible:
-    element: "Programs"
+- back
 - tapOn: "Programs"
 - tapOn: "New Program"
+- tapOn: "Goal Profile.*"
 - tapOn: "Strength"
 - tapOn: "Program name"
 - inputText: "Legs"
@@ -79,25 +84,17 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Workout Templates"
     timeout: 15000
-- scrollUntilVisible:
-    element: "Program name"
-- tapOn: "Program name"
-- inputText: " B"
+- tapOn: "Add Workout Template"
+- tapOn: "Workout Template name"
+- inputText: "Lower A"
 - takeScreenshot: keyboard-footer-program
-- tapOn: "Save Program"
-- hideKeyboard
-- back
+- tapOn: "Add"
 - extendedWaitUntil:
-    visible: "Edit Legs B"
+    visible: "Lower A"
     timeout: 15000
 
-# The Workout Template editor, a Set Prescription open: Add Exercise.
-- tapOn: "Edit Legs B"
-- tapOn: "New Workout Template name"
-- inputText: "Lower A"
-- tapOn: "Add Workout Template"
-- hideKeyboard
-- tapOn: "Exercises Lower A"
+# The Workout Template editor, a Set Prescription sheet open: Save Set Prescription.
+- tapOn: "Lower A"
 - extendedWaitUntil:
     visible: "No Exercise Slots yet."
     timeout: 15000
@@ -111,15 +108,26 @@ appId: app.trainingtracker
     index: 0
 - extendedWaitUntil:
     visible:
-      id: "exercise-slot-name"
+      id: "exercise-slot"
     timeout: 15000
-- tapOn: "Edit Barbell Bench Press - Medium Grip"
+- tapOn: "Barbell Bench Press - Medium Grip"
 - tapOn: "Sets"
+- eraseText
+- inputText: "4"
+# Save is last in the sheet, which scrolls above the open keyboard.
+- scrollUntilVisible:
+    element: "Save Set Prescription"
+- takeScreenshot: keyboard-footer-set-prescription
+- tapOn: "Save Set Prescription"
+# Saved: the row under the sheet says so.
+- extendedWaitUntil:
+    visible: "4 × 3–8 · 4:00"
+    timeout: 15000
 - tapOn: "Add Exercise"
 - extendedWaitUntil:
     visible: "Search exercises"
     timeout: 15000
-# Start again at Home, keeping the data: the Back key also answers for a keyboard that may or may not have come back.
+# Start again at Train, keeping the data: the Back key also answers for a keyboard that may or may not have come back.
 - retry:
     maxRetries: 2
     commands:
@@ -127,11 +135,8 @@ appId: app.trainingtracker
       - extendedWaitUntil:
           visible: "Next Up"
           timeout: 30000
-
-# The Exercise Library: New Custom Exercise. Then the new Custom Exercise: Create Custom Exercise.
-- scrollUntilVisible:
-    element: "Exercises"
-- tapOn: "Exercises"
+- tapOn: "Programs"
+- tapOn: "Exercise library"
 - extendedWaitUntil:
     visible:
       id: "exercise-row"
@@ -154,6 +159,7 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Create Custom Exercise"
     timeout: 15000
+- takeScreenshot: new-custom-exercise
 - scrollUntilVisible:
     element: "Primary muscles quadriceps"
 - tapOn: "Primary muscles quadriceps"
@@ -167,8 +173,17 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Custom Exercise"
     timeout: 15000
+- takeScreenshot: custom-exercise
+- scrollUntilVisible:
+    element: "Edit"
+    direction: UP
+- tapOn: "Edit"
+- extendedWaitUntil:
+    visible: "Name"
+    timeout: 15000
+- takeScreenshot: edit-exercise
 
-# A live Session, typed and logged with the keyboard up: the Lower A built above, three sets of Bench Press. ✓ starts the
+# A live Session, typed and logged with the keyboard up: the Lower A built above, four sets of Bench Press. ✓ starts the
 # rest and moves the focus to the next set's load, so what is typed next lands there without a tap; that row, the Rest Bar
 # and Finish Session all stay above the keyboard. No keyboard is hidden until the step that says so.
 - retry:
@@ -181,7 +196,12 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Start Lower A"
 - tapOn: "Start Lower A"
-- tapOn: "Start Session"
+- extendedWaitUntil:
+    visible:
+      id: "start-session"
+    timeout: 15000
+- tapOn:
+    id: "start-session"
 - extendedWaitUntil:
     visible:
       id: "session-exercise-name"
@@ -210,9 +230,6 @@ appId: app.trainingtracker
 - assertVisible: "Log set 3 Barbell Bench Press - Medium Grip"
 # With the keyboard away, ✓ moves the focus on without bringing it up, and a tap on a field still does.
 - hideKeyboard
-- scrollUntilVisible:
-    element: "\\+ Add set Barbell Bench Press - Medium Grip"
-- tapOn: "\\+ Add set Barbell Bench Press - Medium Grip"
 - scrollUntilVisible:
     element: "Log set 3 Barbell Bench Press - Medium Grip"
     direction: UP

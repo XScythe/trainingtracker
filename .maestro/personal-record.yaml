@@ -20,10 +20,15 @@ appId: app.trainingtracker
     timeout: 15000
 # Next Up is now Pull A, so the second Session is freestyle: one heavier set of the same Exercise.
 - tapOn: "Start freestyle"
-- tapOn: "Start Session"
+- tapOn:
+    id: "start-session"
 - scrollUntilVisible:
     element: "Add Exercise"
 - tapOn: "Add Exercise"
+- extendedWaitUntil:
+    visible: "Search exercises"
+    timeout: 15000
+- takeScreenshot: add-exercise-session
 - tapOn: "Search exercises"
 - inputText: "Barbell Bench Press - Medium"
 - hideKeyboard
@@ -62,9 +67,8 @@ appId: app.trainingtracker
       id: "next-up"
     timeout: 15000
 # The Exercise's detail: the Estimated 1RM over both Sessions and the records.
-- scrollUntilVisible:
-    element: "Exercises"
-- tapOn: "Exercises"
+- tapOn: "Programs"
+- tapOn: "Exercise library"
 - tapOn: "Search exercises"
 - inputText: "Barbell Bench Press - Medium"
 - hideKeyboard

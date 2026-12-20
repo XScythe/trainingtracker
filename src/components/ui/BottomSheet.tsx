@@ -1,63 +1,60 @@
-import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { TOUCH_TARGET } from "../../theme";
+import { colors } from "../../theme";
 import { useKeyboardHeight } from "../useKeyboardHeight";
+import { Button } from "./Button";
 import { SectionHeader } from "./SectionHeader";
 
 /**
- * What opens over a screen from the bottom: the choices of one thing, named by `title`. The back button and a tap above it
- * close it, and it stands above the open keyboard. Mount it only while it is open.
+ * A sheet from the bottom of the screen, for a choice with more than three options or a few fields. Android back or a tap
+ * above it closes it. What it holds scrolls when it is taller than the room above the open keyboard.
+ *
+ * `unsaved` says it holds a draft: Android back and a tap above then keep the sheet and what was typed, and offer
+ * "Discard changes", which alone calls `onClose` without saving.
  */
-export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function BottomSheet({
+  title,
+  onClose,
+  unsaved = false,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  unsaved?: boolean;
+  children: ReactNode;
+}) {
   const keyboardHeight = useKeyboardHeight();
+  const { height } = useWindowDimensions();
+  const [asked, setAsked] = useState(false);
+  // A draft taken back asks nothing, and the next one is not asked about until a dismissal.
+  if (asked && !unsaved) setAsked(false);
+  const dismiss = () => (unsaved ? setAsked(true) : onClose());
   return (
-    <Modal transparent visible animationType="slide" onRequestClose={onClose}>
-      <View className="flex-1 justify-end" style={{ paddingBottom: keyboardHeight }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close sheet" onPress={onClose} className="flex-1 bg-bg opacity-60" />
-        <SafeAreaView edges={["bottom"]} style={{ maxHeight: "85%" }}>
-          <ScrollView
-            className="grow-0 rounded-t-card border-t border-border bg-surface"
-            contentContainerClassName="gap-3 p-4"
-            keyboardShouldPersistTaps="handled"
-          >
+    <Modal testID="bottom-sheet" transparent visible animationType="slide" onRequestClose={dismiss}>
+      <View className="flex-1 justify-end">
+        {/* Behind the sheet: a tap anywhere else closes it. */}
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={dismiss} className="absolute inset-0" />
+        <SafeAreaView edges={["right", "bottom", "left"]} style={{ backgroundColor: colors.surface, marginBottom: keyboardHeight }}>
+          <View className="gap-2 border-t border-border p-4">
             <SectionHeader title={title} />
-            {children}
-          </ScrollView>
+            {/* Above what scrolls, so it is seen however far that is scrolled. */}
+            {asked && unsaved && (
+              <View accessibilityLiveRegion="polite" className="flex-row items-center justify-between gap-2">
+                <Text className="flex-1 font-body text-body text-text">Unsaved changes.</Text>
+                <Button variant="danger" shape="card" label="Discard changes" onPress={onClose} />
+              </View>
+            )}
+            <ScrollView
+              style={{ maxHeight: Math.max(160, height * 0.8 - keyboardHeight - 96) }}
+              contentContainerClassName="gap-2"
+              keyboardShouldPersistTaps="handled"
+            >
+              {children}
+            </ScrollView>
+          </View>
         </SafeAreaView>
       </View>
     </Modal>
-  );
-}
-
-/**
- * One action of a menu sheet: a plain row. `name` completes its accessible name; `destructive` paints it `danger`, and it
- * goes last.
- */
-export function SheetItem({
-  label,
-  name,
-  destructive = false,
-  disabled = false,
-  onPress,
-}: {
-  label: string;
-  name: string;
-  destructive?: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label} ${name}`}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={{ minHeight: TOUCH_TARGET }}
-      className="justify-center rounded-card active:opacity-80"
-    >
-      <Text className={`font-strong text-body ${disabled ? "text-text-muted" : destructive ? "text-danger" : "text-text"}`}>{label}</Text>
-    </Pressable>
   );
 }

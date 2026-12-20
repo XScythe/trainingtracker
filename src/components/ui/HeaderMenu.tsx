@@ -12,7 +12,7 @@ export function MoreButton({ accessibilityLabel, onPress }: { accessibilityLabel
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
-      className="items-center justify-center rounded-full active:opacity-80"
+      className="items-center justify-center active:opacity-80"
     >
       <Icon name="dots-vertical" />
     </Pressable>

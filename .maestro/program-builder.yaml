@@ -2,39 +2,51 @@ appId: app.trainingtracker
 ---
 - runFlow: subflows/start.yaml
 - assertVisible: "No Next Up yet.*"
-- scrollUntilVisible:
-    element: "Programs"
 - tapOn: "Programs"
+- takeScreenshot: programs-empty
 - tapOn: "New Program"
 - tapOn: "Program name"
 - inputText: "Upper Lower"
 - hideKeyboard
+- tapOn: "Goal Profile.*"
+- takeScreenshot: goal-profile-sheet
 - tapOn: "Strength"
+- takeScreenshot: program-form
 - tapOn: "Create Program"
 - extendedWaitUntil:
     visible: "Workout Templates"
     timeout: 15000
-- tapOn: "New Workout Template name"
+# Two Workout Templates, each added from a sheet that asks for its name.
+- tapOn: "Add Workout Template"
+- tapOn: "Workout Template name"
 - inputText: "Upper A"
-- hideKeyboard
+- tapOn: "Add"
 - tapOn: "Add Workout Template"
-- tapOn: "New Workout Template name"
+- tapOn: "Workout Template name"
 - inputText: "Lower A"
-- hideKeyboard
-- tapOn: "Add Workout Template"
-# The second Workout Template starts below Save Program's footer on a small screen.
-- scrollUntilVisible:
-    element: "Lower A"
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Lower A"
+    timeout: 15000
 - takeScreenshot: program-builder
-- scrollUntilVisible:
-    element: "Exercises Upper A"
-    direction: UP
+# Delete shows an undo snackbar, and Undo brings the Workout Template back.
+- tapOn: "More options Lower A"
+- takeScreenshot: program-builder-menu
+- tapOn: "Delete Lower A"
+- assertVisible: "Deleted Lower A"
+- takeScreenshot: program-builder-undo
+- tapOn: "Undo"
+- assertVisible: "Lower A"
 # Two Exercise Slots in Upper A, picked from the library the active Gym Profile supports.
-- tapOn: "Exercises Upper A"
+- tapOn: "Upper A"
 - extendedWaitUntil:
     visible: "No Exercise Slots yet."
     timeout: 15000
 - tapOn: "Add Exercise"
+- extendedWaitUntil:
+    visible: "Search exercises"
+    timeout: 15000
+- takeScreenshot: add-exercise
 - tapOn: "Search exercises"
 # The result is picked while still typing.
 - inputText: "Barbell Bench Press - Medium"
@@ -43,7 +55,7 @@ appId: app.trainingtracker
     index: 0
 - extendedWaitUntil:
     visible:
-      id: "exercise-slot-name"
+      id: "exercise-slot"
     timeout: 15000
 - tapOn: "Add Exercise"
 - tapOn: "Search exercises"
@@ -54,10 +66,38 @@ appId: app.trainingtracker
 - assertVisible: "Barbell Bench Press - Medium Grip"
 - assertVisible: "Pullups"
 # Strength, intermediate: 3-8 reps; rest 3-5 min, midpoint 4 min.
-- assertVisible: "3 × 3–8 reps · rest 4:00"
+- assertVisible: "3 × 3–8 · 4:00"
 - takeScreenshot: exercise-slots
+# A tap on the row opens its Set Prescription in a sheet.
+- tapOn: "Pullups"
+- takeScreenshot: set-prescription-sheet
+# Save is last in the sheet's form, which is taller than the sheet: scroll to it.
+- scrollUntilVisible:
+    element: "Save Set Prescription"
+- assertVisible: "Save Set Prescription"
+- back
+# Dragging the first row's handle to the bottom of the screen puts it last, and the order stays.
+- swipe:
+    from:
+      id: "reorder-handle"
+      index: 0
+    direction: DOWN
+    duration: 800
+- assertVisible:
+    text: "Barbell Bench Press - Medium Grip"
+    below: "Pullups"
+- takeScreenshot: exercise-slots-reordered
+- back
+- tapOn: "Upper A"
+- assertVisible:
+    text: "Barbell Bench Press - Medium Grip"
+    below: "Pullups"
 - back
 - back
+- extendedWaitUntil:
+    visible: "New Program"
+    timeout: 15000
+- takeScreenshot: programs
 - back
 - extendedWaitUntil:
     visible:

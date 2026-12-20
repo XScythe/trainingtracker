@@ -73,7 +73,7 @@ Barlow Condensed (bold, tabular figures) for numbers and titles; Inter for body 
 
 - 4-point spacing grid: Tailwind's spacing scale, where `1` is 4 dp (`metro.config.js` sets a 16 dp rem).
 - Cards: 12 radius (`rounded-card`) on `surface`.
-- Pills are fully rounded (`rounded-full`).
+- Pills are fully rounded (`rounded-full`). The Program Builder has none: its Buttons and steppers take `shape="card"`, a card's corners.
 - Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (a set's ✓, the Rest Timer's controls, the bottom action) at least 52 dp (`LARGE_TOUCH_TARGET`, `CheckButton`, `Button size="large"`). A list or set row looks 44 dp high (`ROW_HEIGHT`) inside a 48 dp press area. A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 8 dp between what shows.
 - The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the undo snackbar while there is one, the Rest Timer as one slim row (the countdown, then −15, +15 and Skip) and Finish Session. The row never wraps and only Finish Session is below it, so both stay in the bottom third of a short screen.
 - A live Session draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is the ✓ of the set expected next; once every prescribed set is logged, it is Finish Session.
@@ -84,7 +84,7 @@ A light haptic impact (`expo-haptics`) on primary actions and on whatever logs s
 
 ## Icons
 
-One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it. The exceptions are the ⋮ (`MoreButton`, `HeaderMenu`), Android's own sign for more actions, and a set row's ✓.
+One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it. The exceptions are the ⋮ (`MoreButton`, `HeaderMenu`, `ItemMenu`), Android's own sign for more actions, the gear in the navigation header that opens Settings, its sign for settings, and a set row's ✓.
 
 ## Charts
 
@@ -120,7 +120,7 @@ Groups what belongs together on `surface`, with the 12 radius.
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 52 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 52 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 52 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 52 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). `shape="card"` draws it with a card's corners instead of a pill, as everything in the Program Builder is. For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
 
 ```tsx
 // Do
@@ -165,42 +165,6 @@ One short cell of a set table, such as the set column or the previous set: a but
 <CellButton muted text="60 × 8" accessibilityLabel="Previous set 1 Bench Press: 60 kg × 8 reps" onPress={copy} />
 ```
 
-### BottomSheet
-
-What opens from the bottom for the choices of one thing: a set's Set Type, RIR and note, or an Exercise's actions. It stands above the keyboard; the back button and a tap above it close it. Mount it only while open. `SheetItem` is one action as a plain row, `destructive` ones last.
-
-```tsx
-// Do
-<BottomSheet title="Bench Press" onClose={close}>
-  <SheetItem label="Swap" name="Bench Press" onPress={swap} />
-</BottomSheet>
-
-// Don't: a row of buttons or chips on the screen for what is used now and then.
-```
-
-### ReorderList
-
-A list put in order by dragging: each row has a handle with a 52 dp press area; the row follows the finger and the others make room. To a screen reader the handle offers Move up and Move down. It goes in a `BottomSheet` opened from a ⋮ (Reorder), never as step buttons on the screen or in the menu.
-
-```tsx
-// Do
-<ReorderList items={exercises.map((e) => ({ key: e.id, label: e.name }))} onMove={(id, to) => moveTo(id, to)} />
-
-// Don't: Move up and Move down buttons.
-<SheetItem label="Move up" name={name} onPress={up} />
-```
-
-### Snackbar
-
-Says what was just done and offers to undo it, then goes by itself, above the bottom action. Use it instead of a confirm dialog for what can be restored.
-
-```tsx
-// Do
-<Snackbar key={deleted.id} message="Set deleted" actionLabel="Undo" name="delete set" onAction={restore} onDismiss={forget} />
-
-// Don't: "Are you sure?" before deleting one set.
-```
-
 ### TextField
 
 A labelled single-line or multi-line text input. The label is its accessible name; `error` shows below it. Takes `TextInput`'s props.
@@ -215,7 +179,7 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed.
+A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. `shape="card"` squares its steppers, as `Button`'s does. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed. A drag that starts on the field scrolls the sheet or screen around it: keep its input `multiline`, as a single-line centred one keeps the drag on Android.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.
@@ -227,7 +191,7 @@ A number with − and + steppers, for load, reps and other bounded values. `valu
 
 ### ListRow
 
-One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `text`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises.
+One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `text`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮. `oneLineSubtitle` keeps a summary on one line, shrunk and then cut off, for a row whose press shows it in full, as an Exercise Slot's Set Prescription is.
 
 ```tsx
 // Do
@@ -252,6 +216,73 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 // Don't: a Chip as an action.
 <Chip label="Delete" selected={false} onPress={remove} />;
+```
+
+### BottomSheet
+
+A choice with more than three options (`DESIGN.md`), or a few fields: a `title` and its rows on `surface`, from the bottom of the screen. It is open while it is rendered; `onClose` runs on Android back and on a tap above the sheet. Show the current value as a `ListRow` that opens it, and close it on a choice. It stands above the open keyboard and scrolls what it holds when that is taller than the room left, so a sheet of fields keeps its action in reach: put the sheet's one `variant="primary"` Button last in it. A sheet of fields passes `unsaved` while it holds a draft: Android back and a tap above then keep the sheet and what was typed, and only its "Discard changes" closes it without saving. A choice that shows a sheet's own value opens a sheet on top of it, as rest does in the Set Prescription sheet.
+
+```tsx
+// Do: the value on a row, the options in the sheet it opens.
+<ListRow title="Training days per week" accessibilityLabel="Training days per week: 3" trailing={value} onPress={open} />;
+{
+  choosing && (
+    <BottomSheet title="Training days per week" onClose={close}>
+      <ListRow title="4 days per week" selected={days === 4} onPress={() => choose(4)} />
+    </BottomSheet>
+  );
+}
+
+// Don't: a row of Chips for a choice made once.
+<Chip label="4" selected={days === 4} onPress={() => choose(4)} />;
+```
+
+### ItemMenu
+
+The ⋮ at the end of an item's row, for what is done to that item (`DESIGN.md`, Secondary actions): rename, duplicate, delete. The entries open as a `BottomSheet` titled with the item's `name`, each a `ListRow` whose accessible name ends with it ("Delete Upper A"); the destructive entry goes last, with `danger: true`. Put it beside a row, never under it.
+
+```tsx
+// Do: the row, then its menu, delete last.
+<View className="flex-row items-center">
+  <ListRow title={template.name} onPress={open} chevron={false} />
+  <ItemMenu
+    name={template.name}
+    items={[
+      { label: "Rename", onPress: rename },
+      { label: "Delete", danger: true, onPress: remove },
+    ]}
+  />
+</View>
+
+// Don't: a row of Buttons under the item.
+<View className="flex-row gap-2"><Button label="Rename" onPress={rename} /><Button variant="danger" label="Delete" onPress={remove} /></View>
+```
+
+### Snackbar
+
+One line saying what just happened with the one action that takes it back, for a delete that can be undone instead of a confirmation. It goes in the screen's `footer`, above the primary action, and `useUndoableDelete` (`src/components/useUndoableDelete.tsx`) drives it: the item is hidden at once, deleted for good when Undo's time is up, another delete starts or the screen is left, and never deleted if Undo is pressed. A live Session instead deletes a Set Log at once, because the rows around it are logged against what is saved, and Undo restores it; the snackbar shows for the same time (`UNDO_MS`). Editing what stays commits nothing: the edit is made with the hidden item named (`orderKeeping` in `src/domain/superset.ts`), so Undo still brings it back.
+
+```tsx
+// Do: above the screen's primary action.
+<Screen footer={<>{deletion.snackbar}<Button variant="primary" label="Add Exercise" onPress={add} /></>}>…</Screen>
+
+// Don't: a confirmation dialog for what can be restored.
+<Button variant="danger" label="Really delete?" onPress={remove} />
+```
+
+### ReorderList
+
+Rows that are reordered by dragging their handle, instead of Move up and Move down buttons. Each item gives its `key`, a `label` for the handle's accessible name ("Reorder Bench Press") and `render`, which receives the handle to place at the start of the row. `onReorder` gets the new order of the keys on release. The handle is an adjustable control: a screen reader moves the row with its increment and decrement actions. Lists inside lists work (the slots of a Superset inside the list of blocks).
+
+```tsx
+// Do: the handle at the start of the row.
+<ReorderList
+  items={templates.map((t) => ({ key: t.id, label: t.name, render: (handle) => <View className="flex-row items-center">{handle}<ListRow title={t.name} /></View> }))}
+  onReorder={(ids) => api.reorderWorkoutTemplates(programId, ids)}
+/>
+
+// Don't: buttons that move a row.
+<Button label="Move up" name={t.name} onPress={() => up(t.id)} />
 ```
 
 ### SectionHeader
@@ -292,12 +323,25 @@ What a list or screen shows when it has nothing: what is missing and, when there
 <Text className="font-body text-text-muted">Nothing here.</Text>
 ```
 
-### HeaderMenu
+### HeaderButton
 
-The navigation header's ⋮ menu, for actions that belong to no one screen's content, such as reporting a bug. The root layout gives it to every screen as `headerRight`; each item is a secondary Button.
+An action in the navigation header that opens another part of the app, as Train's Programs and Settings do. It shows its label; with `icon` it shows the icon alone and the label is its accessible name, which only the Settings gear does.
 
 ```tsx
-// Do: one menu, from the root layout.
+// Do
+<HeaderButton label="Programs" onPress={openPrograms} />
+<HeaderButton label="Settings" icon="cog-outline" onPress={openSettings} />
+
+// Don't: an action on this screen's content; it belongs on the screen.
+<HeaderButton label="Record set" onPress={record} />
+```
+
+### HeaderMenu
+
+The navigation header's ⋮ menu, for actions about the whole screen, such as reporting a bug. Report a bug is in the header only where a bug is met mid-task, on the live Session, and on the not-found screen, which has no way to Settings; everywhere else it is a row of Settings. Each item is a secondary Button.
+
+```tsx
+// Do
 <HeaderMenu items={[{ label: "Report a bug", onPress: report }]} />
 
 // Don't: a screen's own actions in the header; they belong on the screen.

@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import NewCustomExerciseRoute from "../app/exercises/new";
-import EditGymProfileRoute from "../app/gym-profiles/[id]";
-import EditProgramRoute from "../app/programs/[id]";
-import AddExerciseRoute from "../app/workout-templates/[id]/add-exercise";
-import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
-import ProgramsRoute from "../app/programs/index";
+import NewCustomExerciseRoute from "../app/(tabs)/(train)/exercises/new";
+import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import AddExerciseRoute from "../app/(tabs)/(train)/workout-templates/[id]/add-exercise";
+import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
+import ProgramsRoute from "../app/(tabs)/(train)/programs/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
@@ -27,6 +27,7 @@ jest.mock("expo-router", () => {
     useLocalSearchParams: () => mockRoute,
     useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
     useFocusEffect: () => undefined,
+    Stack: { Screen: () => null },
   };
 });
 jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: async () => null }));
@@ -58,42 +59,42 @@ describe("Taps with the keyboard open", () => {
     await renderWith(api, <ProgramsRoute />);
     await fireEvent.press(screen.getByRole("button", { name: "New Program" }));
     await typeWithKeyboardOpen(screen.getByLabelText("Program name"), "Upper Lower");
+    await fireEvent.press(screen.getByRole("button", { name: "Goal Profile: Hypertrophy" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Strength" }));
     await fireEvent.press(screen.getByRole("button", { name: "Create Program" }));
     expect(api.listPrograms()).toMatchObject([{ name: "Upper Lower", goalProfile: "Strength" }]);
   });
 
-  it("reach the Goal Profile and Save Program in the Program editor", async () => {
+  it("reach the Name row and the Goal Profile in the Program editor", async () => {
     const api = newApi();
     const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
     mockRoute.id = program.id;
     await renderWith(api, <EditProgramRoute />);
+    await fireEvent.press(screen.getByRole("button", { name: "Program name: Upper Lower" }));
     await typeWithKeyboardOpen(screen.getByLabelText("Program name"), "Peaking");
+    await fireEvent.press(screen.getByRole("button", { name: "Save name" }));
+    await closeKeyboard();
+    await fireEvent.press(screen.getByRole("button", { name: "Goal Profile: Hypertrophy" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Fat Loss" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Save Program" }));
     expect(api.getProgram(program.id)).toMatchObject({ name: "Peaking", goalProfile: "Fat Loss" });
   });
 
-  it("reach Add Workout Template, Save name and Cancel in the Program editor", async () => {
+  it("reach Add Workout Template, Add and Save name in the Program editor", async () => {
     const api = newApi();
     const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
     mockRoute.id = program.id;
     await renderWith(api, <EditProgramRoute />);
-    await typeWithKeyboardOpen(screen.getByLabelText("New Workout Template name"), "Upper A");
     await fireEvent.press(screen.getByRole("button", { name: "Add Workout Template" }));
+    await typeWithKeyboardOpen(screen.getByLabelText("Workout Template name"), "Upper A");
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
     expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Upper A"]);
 
     await closeKeyboard();
+    await fireEvent.press(screen.getByRole("button", { name: "More options Upper A" }));
     await fireEvent.press(screen.getByRole("button", { name: "Rename Upper A" }));
     await typeWithKeyboardOpen(screen.getByLabelText("Workout Template name"), "Push");
     await fireEvent.press(screen.getByRole("button", { name: "Save name" }));
     expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Push"]);
-
-    await closeKeyboard();
-    await fireEvent.press(screen.getByRole("button", { name: "Rename Push" }));
-    await typeWithKeyboardOpen(screen.getByLabelText("Workout Template name"), "Pull");
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Rename Push" })).toBeTruthy();
   });
 
   it("reach the filter chips and result rows in the Exercise Library", async () => {
@@ -135,7 +136,7 @@ describe("Taps with the keyboard open", () => {
     await closeKeyboard();
     await screen.unmount();
     await renderWith(api, <EditWorkoutTemplateRoute />);
-    await fireEvent.press(screen.getByRole("button", { name: "Edit Barbell Squat" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Barbell Squat" }));
     await typeWithKeyboardOpen(screen.getByLabelText("Sets"), "5");
     await fireEvent.press(screen.getByRole("button", { name: "Save Set Prescription" }));
     expect(api.listExerciseSlots(template.id)).toMatchObject([{ exerciseId: "squat", sets: 5 }]);

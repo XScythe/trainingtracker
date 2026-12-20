@@ -1,12 +1,12 @@
 import { Stack } from "expo-router";
 import { measured } from "../src/domain/set-prescription";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import HomeScreen from "../app/index";
-import EditProgramRoute from "../app/programs/[id]";
-import AddSessionExerciseRoute from "../app/sessions/[id]/add-exercise";
-import SessionRoute from "../app/sessions/[id]/index";
-import SessionReportRoute from "../app/sessions/[id]/report";
-import StartSessionRoute from "../app/sessions/start";
+import HomeScreen from "../app/(tabs)/(train)/index";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import AddSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/add-exercise";
+import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
+import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
+import StartSessionRoute from "../app/(tabs)/(train)/sessions/start";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -96,7 +96,6 @@ describe("Session screen", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
-    expect(screen.getByText("Upper A")).toBeTruthy();
     expectExerciseNames(["Bench Press", "Fly"]);
     expect(screen.getAllByText("3 × 6–15 reps · rest 2:30")).toHaveLength(2);
 
@@ -261,20 +260,20 @@ describe("Session screen", () => {
 });
 
 describe("starting, finishing and resuming", () => {
-  it("starts Next Up from Home, records two sets, finishes, and Next Up advances", async () => {
+  it("starts Next Up from Train, records two sets, finishes, and Next Up advances", async () => {
     const { api } = setup();
     await openAt(api);
     expect(screen.getByTestId("next-up")).toHaveTextContent("Upper A");
     await press("Start Upper A");
     await press("Start Session");
-    expect(screen.getByText("Upper A")).toBeTruthy();
+    expectExerciseNames(["Bench Press", "Fly"]);
     await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "60");
     await fireEvent.changeText(nextField("Reps", "Bench Press"), "10");
     await tapLog("Bench Press");
     await tapLog("Bench Press");
     expectSetLogs(["1. 60 kg × 10 reps · working", "2. 60 kg × 10 reps · working"]);
     await press("Finish Session");
-    // Finishing opens the Session Report; Done goes back to Home, where Next Up has advanced.
+    // Finishing opens the Session Report; Done goes back to Train, where Next Up has advanced.
     expect(screen).toHavePathname(`/sessions/${api.listSessions()[0].id}/report`);
     await press("Done");
     expect(screen).toHavePathname("/");
@@ -285,9 +284,9 @@ describe("starting, finishing and resuming", () => {
   it("starts any Workout Template from its Program", async () => {
     const { api, program, lower } = setup();
     await openAt(api, `/programs/${program.id}`);
+    await press("More options Lower A");
     await press("Start Session Lower A");
     await press("Start Session");
-    expect(screen.getByText("Lower A")).toBeTruthy();
     expectExerciseNames(["Plank"]);
     expect(api.getUnfinishedSession()?.workoutTemplateId).toBe(lower.id);
   });
@@ -308,7 +307,6 @@ describe("starting, finishing and resuming", () => {
     await openAt(api);
     await press("Start freestyle");
     await press("Start Session");
-    expect(screen.getByText("Freestyle")).toBeTruthy();
     expect(screen.getByText("No Exercises yet.")).toBeTruthy();
     await press("Add Exercise");
     await press("Add Plank");
@@ -318,14 +316,14 @@ describe("starting, finishing and resuming", () => {
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toHaveLength(1);
   });
 
-  it("offers the unfinished Session for resume on launch, or to discard it", async () => {
+  it("offers to continue the unfinished Session on launch, or to discard it", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 9, loadKg: kg(60), rir: 1 });
     await openAt(api);
     expect(screen.getByText("Unfinished Session")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start Upper A" })).toBeNull();
-    await press("Resume Upper A");
+    await press("Continue Upper A");
     expect(screen).toHavePathname(`/sessions/${session.id}`);
     expectSetLogs(["1. 60 kg × 9 reps · working · RIR 1"]);
   });
@@ -346,7 +344,7 @@ describe("starting, finishing and resuming", () => {
         return api.getSession(session.id)!;
       },
     ],
-  ])("asks before discarding a Session started from %s; keeping it keeps its Set Logs for resume", async (_route, title, start) => {
+  ])("asks before discarding a Session started from %s; keeping it keeps its Set Logs to continue", async (_route, title, start) => {
     const { api, upper, lower } = setup();
     const session = start(api, { upper: upper.id, lower: lower.id });
     const first = session.exercises[0];
@@ -364,7 +362,7 @@ describe("starting, finishing and resuming", () => {
     await press(`Keep ${title}`);
     expect(screen.queryByText(/This cannot be undone/)).toBeNull();
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toHaveLength(1);
-    await press(`Resume ${title}`);
+    await press(`Continue ${title}`);
     expect(screen).toHavePathname(`/sessions/${session.id}`);
     expect(screen.getAllByTestId("set-log")).toHaveLength(1);
   });
@@ -401,7 +399,7 @@ describe("starting, finishing and resuming", () => {
     const session = api.startSession();
     await openAt(api, `/sessions/start?workoutTemplateId=${lower.id}`);
     expect(screen.getByText("Finish or discard the unfinished Session first.")).toBeTruthy();
-    await press("Resume Freestyle");
+    await press("Continue Freestyle");
     expect(screen).toHavePathname(`/sessions/${session.id}`);
   });
 });

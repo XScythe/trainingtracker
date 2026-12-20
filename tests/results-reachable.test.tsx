@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { DeviceEventEmitter } from "react-native";
-import EditExerciseRoute from "../app/exercises/edit/[id]";
-import NewCustomExerciseRoute from "../app/exercises/new";
-import EditGymProfileRoute from "../app/gym-profiles/[id]";
-import EditProgramRoute from "../app/programs/[id]";
-import NewWeighInRoute from "../app/weigh-ins/new";
-import EditWorkoutTemplateRoute from "../app/workout-templates/[id]/index";
+import EditExerciseRoute from "../app/(tabs)/(train)/exercises/edit/[id]";
+import NewCustomExerciseRoute from "../app/(tabs)/(train)/exercises/new";
+import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
+import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import NewWeighInRoute from "../app/(tabs)/(body)/weigh-ins/new";
+import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AddCardioLogScreen } from "../src/components/AddCardioLogScreen";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { BugReportScreen } from "../src/components/BugReportScreen";
@@ -118,16 +118,6 @@ const FOOTERS: Case[] = [
     action: "Create Program",
   },
   {
-    name: "Program editor",
-    open: () => {
-      const { api, program } = planned();
-      mockRoute.id = program.id;
-      return show(api, <EditProgramRoute />);
-    },
-    field: "Program name",
-    action: "Save Program",
-  },
-  {
     name: "new Custom Exercise",
     open: () => show(newApi(), <NewCustomExerciseRoute />),
     field: "Name",
@@ -162,17 +152,6 @@ const FOOTERS: Case[] = [
     },
     field: "Name",
     action: "Save and continue",
-  },
-  {
-    name: "Workout Template editor, a Set Prescription open",
-    open: async () => {
-      const { api, template } = planned();
-      mockRoute.id = template.id;
-      await show(api, <EditWorkoutTemplateRoute />);
-      await press("Edit Barbell Squat");
-    },
-    field: "Sets",
-    action: "Add Exercise",
   },
   {
     name: "new Weigh-in",
@@ -229,6 +208,62 @@ describe.each(FOOTERS)("$name with the keyboard over it", ({ open, field, action
   });
 });
 
+// What the Program Builder asks for is typed into a sheet. Jest lays nothing out, so what is checked here is that what is
+// typed is submitted by the sheet's action whatever the keyboard does; that the action is then on screen to be tapped is
+// for the emulator: `.maestro/keyboard-footer.yaml`.
+const SHEETS = [
+  {
+    name: "Program editor, a name sheet",
+    open: async () => {
+      const { api, program } = planned();
+      mockRoute.id = program.id;
+      await show(api, <EditProgramRoute />);
+      await press("Add Workout Template");
+      return () => api.listWorkoutTemplates(program.id).map((t) => t.name);
+    },
+    field: "Workout Template name",
+    typed: "Upper A",
+    action: "Add",
+    saved: ["Lower A", "Upper A"],
+  },
+  {
+    name: "Workout Template editor, a Set Prescription sheet",
+    open: async () => {
+      const { api, template } = planned();
+      mockRoute.id = template.id;
+      await show(api, <EditWorkoutTemplateRoute />);
+      await press("Barbell Squat");
+      return () => api.listExerciseSlots(template.id).map((s) => String(s.sets));
+    },
+    field: "Sets",
+    typed: "5",
+    action: "Save Set Prescription",
+    saved: ["5"],
+  },
+];
+/** What the keyboard does between the sheet opening and its action being pressed. */
+const KEYBOARDS: [state: string, before: number[], after: (number | null)[]][] = [
+  ["hidden", [], []],
+  ["open", [], [235]],
+  ["grown, as for an emoji panel", [], [235, 300]],
+  ["hidden again", [], [235, 300, null]],
+  ["up before the sheet", [235], []],
+];
+const SHEET_CASES = SHEETS.flatMap((sheet) => KEYBOARDS.map(([state, before, after]) => ({ ...sheet, state, before, after })));
+
+describe.each(SHEET_CASES)("$name, keyboard $state", ({ open, field, typed, action, saved, before, after }) => {
+  it("submits what is typed and closes", async () => {
+    for (const height of before) await keyboard("keyboardDidShow", height);
+    const stored = await open();
+    await type(field, typed);
+    for (const height of after) await keyboard(height === null ? "keyboardDidHide" : "keyboardDidShow", height ?? 0);
+    expect(screen.getByLabelText(field)).toHaveDisplayValue(typed);
+    await press(action);
+    expect(screen.queryByTestId("bottom-sheet")).toBeNull();
+    expect(stored()).toEqual(saved);
+  });
+});
+
 describe("the live Session", () => {
   // The sets are typed in the table itself, so the screen ends above the keyboard like any other, its slim footer with it.
   it("ends above the keyboard, Finish Session with it", async () => {
@@ -270,7 +305,7 @@ describe("Exercise Library with the keyboard open", () => {
 describe("Exercise picker with the keyboard open", () => {
   it("ends above the keyboard and picks a single result", async () => {
     const onPick = jest.fn();
-    await show(newApi(), <ExercisePicker onPick={onPick} onCancel={() => {}} />);
+    await show(newApi(), <ExercisePicker onPick={onPick} />);
     expect(root()).toHaveStyle(room(0));
     await type("Search exercises", "hack");
     await keyboard("keyboardDidShow", 235);

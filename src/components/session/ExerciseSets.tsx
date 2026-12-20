@@ -12,9 +12,10 @@ import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "../SessionHelpers"
 import { editedSetLog, setLogText, type SetDraft } from "../SetLogForm";
 import { prescriptionSummary } from "../SetPrescriptionForm";
 import { exerciseNameOf } from "../sessionFormat";
-import { BottomSheet, SheetItem } from "../ui/BottomSheet";
+import { BottomSheet } from "../ui/BottomSheet";
 import { Button } from "../ui/Button";
 import { MoreButton } from "../ui/HeaderMenu";
+import { ListRow } from "../ui/ListRow";
 import { SectionHeader } from "../ui/SectionHeader";
 import { SetSheet } from "./SetSheet";
 import { EffectiveLoad, LoggedSetRow, OpenSetRow, SetTableHeading } from "./SetTable";
@@ -233,21 +234,34 @@ export function ExerciseSets({
       {sheet?.of === "exercise" && (
         <BottomSheet title={name} onClose={() => setSheet(null)}>
           <View>
-            {details && <SheetItem label="Demo" name={name} onPress={choose(() => setDemoOpen(true))} />}
-            {hasPlates && <SheetItem label="Plates" name={name} onPress={choose(() => setHelper(helper === "plates" ? null : "plates"))} />}
+            {details && <ListRow chevron={false} title="Demo" name={name} onPress={choose(() => setDemoOpen(true))} />}
+            {hasPlates && (
+              <ListRow
+                chevron={false}
+                title="Plates"
+                name={name}
+                onPress={choose(() => setHelper(helper === "plates" ? null : "plates"))}
+              />
+            )}
             {canWarmUp && (
-              <SheetItem label="Warm-up" name={name} onPress={choose(() => setHelper(helper === "warm-up" ? null : "warm-up"))} />
+              <ListRow
+                chevron={false}
+                title="Warm-up"
+                name={name}
+                onPress={choose(() => setHelper(helper === "warm-up" ? null : "warm-up"))}
+              />
             )}
             {changes && (
               <>
-                <SheetItem label="Swap" name={name} onPress={choose(changes.onSwap)} />
-                <SheetItem
-                  label="Reorder"
+                <ListRow chevron={false} title="Swap" name={name} onPress={choose(changes.onSwap)} />
+                <ListRow
+                  chevron={false}
+                  title="Reorder"
                   name={name}
                   disabled={changes.onReorder === null}
                   onPress={choose(() => changes.onReorder?.())}
                 />
-                <SheetItem label="Skip" name={name} onPress={choose(changes.onSkip)} />
+                <ListRow chevron={false} title="Skip" name={name} onPress={choose(changes.onSkip)} />
               </>
             )}
           </View>

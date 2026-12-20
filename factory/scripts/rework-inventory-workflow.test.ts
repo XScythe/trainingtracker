@@ -4,7 +4,7 @@
 // question says. The agent briefs are the real files, rendered by the workflow's own loader, and every agent reply is
 // decoded with Effect's own Schema against the `returns` the workflow asked for, as T3 does.
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
@@ -80,10 +80,19 @@ type Scenario = {
     string,
     { outcome: "pushed" | "left" | "failed"; resolved: string[]; left: string[]; previous?: string; head?: string; edited?: boolean }
   >;
+  /** What each conflict agent answers, in order; past the list, fixed. */
+  conflictFix?: { outcome: "fixed" | "disputed" | "unfinished"; notes?: string }[];
   /** What the review of a merged head answers; passes when unlisted. */
   mergedVerdict?: "fail";
   /** A real PR in Git: the commands that tell one head's edits from another's run in it, and the next push moves it on. */
   pr?: ReturnType<typeof prRepo>;
+  /**
+   * How long the command an agent backgrounds runs on after its turn. An agent whose brief names `t3_background_wait`
+   * yields like that, as Claude does: the call only registers the task.
+   */
+  commandMs?: number;
+  /** The first PR-body check fails, so a body-fix agent runs. */
+  bodyFailsOnce?: boolean;
 };
 type Event = {
   kind: "step" | "agent" | "ask";
@@ -108,7 +117,18 @@ class World {
   commands: Call[] = [];
   checkCalls = 0;
   riskCalls = 0;
+  conflictCalls = 0;
+  /** The bodies of the PR comments posted through T3's pull-request comment. */
+  posted: string[] = [];
+  /** Each agent's brief, in the order they were handed work. */
+  briefs: string[] = [];
+  /** Each question asked: its title, choices and data. */
+  questions: { title: string; choices?: string[]; data?: Record<string, unknown> }[] = [];
   ciFailed = false;
+  bodyFailed = false;
+  /** Agents that ended a turn with a command running, and those among them asked for a result before it finished. */
+  yielded: string[] = [];
+  askedEarly: string[] = [];
   /** The head merge-main.ts pushed, and the head GitHub reports: the old one until the run has waited for the new one. */
   pushed = "";
   reported = "";
@@ -157,7 +177,7 @@ const headOf = (round: number) => String(round).repeat(40);
 
 const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
   const { scenario } = world;
-  if (name.startsWith("load-") || name.endsWith("-conflict-brief")) {
+  if (name.startsWith("load-") || /-conflict-brief(-\d+)?$/.test(name)) {
     const loaded = effect.run() as { brief: string };
     world.events.push({ kind: "step", name, brief: loaded.brief });
     return loaded;
@@ -198,7 +218,11 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
     return "merged";
   }
   if (name.endsWith("-merged-size")) return JSON.stringify(scenario.size ?? { light: false });
-  if (name.startsWith("body-check-")) return JSON.stringify({ ok: true, problems: [] });
+  if (name.startsWith("body-check-")) {
+    const ok = !scenario.bodyFailsOnce || world.bodyFailed;
+    world.bodyFailed = true;
+    return JSON.stringify({ ok, problems: ok ? [] : ["no Evidence section"] });
+  }
   if (name.startsWith("paused-")) return false;
   if (name.endsWith("-mergeable")) return scenario.conflicting?.includes(name) ? "CONFLICTING" : "MERGEABLE";
   if (name.endsWith("-merge-main")) {
@@ -211,6 +235,16 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
     return JSON.stringify(merged);
   }
   if (name.endsWith("-merge-main-comment")) return undefined;
+  if (/-conflict-comment(-\d+)?$/.test(name)) return effect.run();
+  if (/-conflict-(escalate|hold-label)(-\d+)?$/.test(name)) {
+    return answeringCommands(
+      (call) => {
+        world.commands.push(call);
+        return "ok";
+      },
+      () => effect.run(),
+    );
+  }
   if (scenario.pr && name.startsWith("pr-edits-")) {
     return answeringCommands(scenario.pr.run, () => effect.run());
   }
@@ -238,7 +272,20 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
   throw new Error(`unexpected step ${name}`);
 };
 
-type AgentOptions = { brief?: string; returns?: unknown };
+type AgentOptions = { brief?: string; returns?: unknown; quiet?: string; timeout?: string };
+
+const duration = (text: string) => {
+  const [, count, unit] = /^(\d+) (minute|hour)s?$/.exec(text)!;
+  return Number(count) * (unit === "hour" ? 3_600_000 : 60_000);
+};
+/**
+ * T3's agent step when a turn ends with no result and a command still running (`WorkflowAgentThreads.result` in the
+ * installed 0.1.17 nightly): without `quiet` the thread is asked for its result at once; with it, the step waits that long
+ * for a later turn (the one the finished command wakes) to submit. `timeout` bounds the whole step either way. Returns
+ * whether the result is demanded while the command still runs.
+ */
+const demandedEarly = (options: AgentOptions, commandMs: number) =>
+  commandMs > (options.quiet ? duration(options.quiet) : 0) || commandMs >= duration(options.timeout!);
 
 /** What the agent answers, decoded as T3 decodes it: a reply the workflow's schema refuses fails the run. */
 const answer = (options: AgentOptions, reply: unknown) => ({
@@ -250,7 +297,17 @@ const agentResult = (name: string, options: AgentOptions): unknown => {
   world.events.push({ kind: "agent", name, brief: options.brief });
   world.places.push({ what: "agent", held: world.holding });
   world.sent.push(roleOf(options.brief!));
+  world.briefs.push(options.brief!);
   const round = Number(/\d+/.exec(name)?.[0]);
+  if (scenario.commandMs !== undefined && options.brief!.includes("t3_background_wait")) {
+    const role = roleOf(options.brief!);
+    world.yielded.push(role);
+    if (demandedEarly(options, scenario.commandMs)) {
+      world.askedEarly.push(role);
+      // #144: asked with its check still queued, the conflict agent handed in an unfinished merge as disputed.
+      if (/-conflict-fix(-\d+)?$/.test(name)) return answer(options, { outcome: "disputed", notes: "the check is still queued" });
+    }
+  }
   if (/^review-\d+(@merge-.+)?$/.test(name)) {
     // `verdicts` are the first review's; a review of a merged head passes.
     const verdict = name.includes("@") ? (scenario.mergedVerdict ?? "pass") : (scenario.verdicts?.[round - 1] ?? "pass");
@@ -260,11 +317,17 @@ const agentResult = (name: string, options: AgentOptions): unknown => {
     return answer(options, { notes: "", ...(scenario.rework?.[round - 1] ?? { outcome: "fixed" }) });
   if (name.startsWith("inventory-fix-")) return answer(options, { notes: "", ...(scenario.retry ?? { outcome: "fixed" }) });
   if (/^risk-\d+$/.test(name)) return answer(options, { level: scenario.risk?.[world.riskCalls++] ?? "low" });
-  if (name.endsWith("-conflict-fix") || name.startsWith("feedback-rework-")) {
+  if (/-conflict-fix(-\d+)?$/.test(name)) {
+    const reply = scenario.conflictFix?.[world.conflictCalls++] ?? { outcome: "fixed" };
+    if (reply.outcome === "fixed") scenario.pr?.advance();
+    return answer(options, { notes: "", ...reply });
+  }
+  if (name.startsWith("feedback-rework-")) {
     scenario.pr?.advance();
     return answer(options, { outcome: "fixed", notes: "" });
   }
   if (name.startsWith("insisted-rework-")) return answer(options, { notes: "", ...(scenario.insisted ?? { outcome: "fixed" }) });
+  if (name.startsWith("body-fix-")) return answer(options, { outcome: "fixed", notes: "" });
   if (name.startsWith("check-fix-")) {
     world.ciFailed = false;
     return answer(options, { outcome: "fixed", notes: "" });
@@ -276,6 +339,7 @@ const askResult = (name: string, options: { title: string; choices?: string[]; d
   world.events.push({ kind: "ask", name, title: options.title, choices: options.choices, data: options.data });
   world.places.push({ what: "question", held: world.holding });
   world.sent.push("question");
+  world.questions.push({ title: options.title, choices: options.choices, data: options.data });
   return some(world.scenario.answers?.[name] ?? { choice: "merge" });
 };
 const waitResult = (name: string) => {
@@ -310,8 +374,14 @@ const T3Fake = {
       }
     }),
   pullRequests: new Proxy(
-    { wait: (name: string) => new Eff(() => waitResult(name)) },
-    { get: (target, key) => (key in target ? target[key as "wait"] : anything) },
+    {
+      wait: (name: string) => new Eff(() => waitResult(name)),
+      comment: (_target: unknown, body: string) =>
+        new Eff(() => {
+          world.posted.push(body);
+        }),
+    },
+    { get: (target, key) => (key in target ? target[key as "wait" | "comment"] : anything) },
   ),
   stop: (reason: string) =>
     new Eff(() => {
@@ -1184,4 +1254,346 @@ describe("a conflict merge-main.ts resolves", () => {
     const w = await runWorkflow(version(name, v), { ...merged("pre-ready") });
     expect(w.sent).toEqual(["review", LIGHT_REWORK, "risk", "question", "merged"]);
   });
+});
+
+// v18 (tt-rereview v17): a conflict the agent leaves asks a human, with the agent's notes on the PR, instead of v17's silent
+// label and stopped run. An agent whose turn ended before it pushed gets one more go first.
+describe("a conflict no agent resolved", () => {
+  const LIGHT_REWORK = "light rework";
+  const AT_MERGE = "merge-1";
+  const conflict = (conflictFix: Scenario["conflictFix"], answers: Scenario["answers"] = {}): Scenario => ({
+    conflicting: [`${AT_MERGE}-mergeable`],
+    conflictFix,
+    answers,
+  });
+  const NOTES = "Resolved package.json; scripts/check.ts needs a decision on which runner picks the factory tests.";
+  const question = (w: World) => w.questions.find((q) => q.choices?.includes("resolved"));
+  const lightBriefs = (w: World) => w.briefs.filter((b) => roleOf(b) === LIGHT_REWORK);
+  const stopReason = (run: Promise<World>) =>
+    run.then(
+      () => "",
+      (error: Error) => error.message,
+    );
+
+  test.each(NAMES)("%s: an unfinished agent gets one more go, told where the first one stopped", async (name) => {
+    const w = await runWorkflow(newest(name), conflict([{ outcome: "unfinished", notes: NOTES }]));
+    expect(w.handoffs.filter((r) => r === LIGHT_REWORK)).toHaveLength(2);
+    expect(lightBriefs(w)[1]).toContain(NOTES);
+    expect(question(w)).toBeUndefined();
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  test.each(NAMES)("%s: a disputed conflict posts the agent's notes and asks retry, resolved or hold", async (name) => {
+    const w = await runWorkflow(
+      newest(name),
+      conflict([{ outcome: "disputed", notes: NOTES }], { [`${AT_MERGE}-conflict-question`]: { choice: "resolved" } }),
+    );
+    expect(question(w)?.choices).toEqual(["retry", "resolved", "hold"]);
+    expect(question(w)?.data).toEqual({ pr: PR_URL, notes: NOTES });
+    const posted = w.posted.find((body) => body.includes("factory:conflict-unresolved"));
+    expect(posted).toContain(NOTES);
+    for (const choice of ["**retry**", "**resolved**", "**hold**", "t3 workflow start tt-rereview"]) expect(posted).toContain(choice);
+    // resolved: the human pushed the merge, so no agent runs again and the run goes on to the merge.
+    expect(w.handoffs.filter((r) => r === LIGHT_REWORK)).toHaveLength(1);
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  test.each(NAMES)("%s: retry hands the human's reason to a fresh agent", async (name) => {
+    const w = await runWorkflow(
+      newest(name),
+      conflict([{ outcome: "disputed", notes: NOTES }], {
+        [`${AT_MERGE}-conflict-question`]: { choice: "retry", reason: "keep the branch's runner" },
+      }),
+    );
+    const briefs = lightBriefs(w);
+    expect(briefs).toHaveLength(2);
+    expect(briefs[1]).toContain("Human guidance: keep the branch's runner");
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  test.each(NAMES)("%s: a second unfinished agent is asked about, not retried again", async (name) => {
+    const w = await runWorkflow(
+      newest(name),
+      conflict(
+        [
+          { outcome: "unfinished", notes: NOTES },
+          { outcome: "unfinished", notes: NOTES },
+        ],
+        { [`${AT_MERGE}-conflict-question-2`]: { choice: "resolved" } },
+      ),
+    );
+    expect(w.handoffs.filter((r) => r === LIGHT_REWORK)).toHaveLength(2);
+    expect(question(w)?.title).toContain("did not finish");
+  });
+
+  test.each(NAMES)("%s: hold labels the PR for a human and stops", async (name) => {
+    const scenario = conflict([{ outcome: "disputed", notes: NOTES }], { [`${AT_MERGE}-conflict-question`]: { choice: "hold" } });
+    expect(await stopReason(runWorkflow(newest(name), scenario))).toBe("stopped: held: conflicts with main");
+    expect(world.commands.map((c) => c.args.join(" "))).toContain(`pr edit ${PR_URL} --add-label ready-for-human`);
+  });
+
+  test.each([
+    ["tt-review", 17],
+    ["tt-rereview", 16],
+  ] as const)("%s v%i labels the PR and stops without a question, as before", async (name, v) => {
+    expect(await stopReason(runWorkflow(version(name, v), conflict([{ outcome: "disputed", notes: NOTES }])))).toBe(
+      "stopped: rework could not resolve conflicts with main",
+    );
+    expect(question(world)).toBeUndefined();
+    expect(world.commands.map((c) => c.args.join(" "))).toContain(`pr edit ${PR_URL} --add-label ready-for-human`);
+  });
+});
+
+// #144's conflict agent ended its turn with its check still queued, and the workflow took that as its answer. A brief
+// alone cannot prevent it: `t3_background_wait` returns at once, so the step itself has to wait for the wake (`quiet`).
+/** Claude stops a background command after 7,200,000 ms and wakes the agent: no command it waits for runs longer. */
+const LONGEST_COMMAND = 2 * 3_600_000;
+
+describe("an agent that ends its turn while its check runs", () => {
+  // Between them these reach every agent a review run can start; `roles` are those that wait for commands.
+  const REACHING: [string, Scenario, string[]][] = [
+    ["a review rework", { verdicts: ["fail", "pass"] }, ["rework"]],
+    ["an inventory repair", { verdicts: ["fail", "pass"], checks: [incomplete(), { ok: true }] }, ["rework", "rework inventory"]],
+    [
+      "a rework a human insisted on",
+      { verdicts: ["fail", "pass"], rework: [DISPUTED], answers: { "disputed-1": { choice: "rework", reason: "do it" } } },
+      ["rework"],
+    ],
+    ["a CI fix", { failingChecksOnce: true }, ["rework"]],
+    ["a rework from the merge question", { answers: { "ask-merge-1": { choice: "rework", reason: "rename it" } } }, ["rework"]],
+    ["a PR body fix", { bodyFailsOnce: true }, ["light rework"]],
+    ["a conflict before ready", { conflicting: ["pre-ready-mergeable"] }, ["light rework"]],
+    ["a conflict after CI", { conflicting: ["pass-1-mergeable"] }, ["light rework"]],
+    ["a conflict at the merge", { conflicting: ["merge-1-mergeable"] }, ["light rework"]],
+  ];
+
+  describe.each(CURRENT)("%s v%i", (name, v) => {
+    test.each(REACHING)("%s is not asked for a result before its command finishes", async (_what, scenario, roles) => {
+      const w = await runWorkflow(version(name, v), { ...scenario, commandMs: LONGEST_COMMAND });
+      expect(w.askedEarly).toEqual([]);
+      for (const role of roles) expect(w.yielded.join(", ")).toContain(role.split(" ")[0]);
+      expect(w.yielded.length).toBeGreaterThan(0);
+      expect(w.sent.at(-1)).toBe("merged");
+    });
+  });
+
+  test.each(NAMES)("%s: the reviewer and the risk agent are told to stay in their turn, not to yield", async (name) => {
+    const w = await runWorkflow(newest(name), {});
+    expect(w.briefs.length).toBeGreaterThan(1);
+    for (const brief of w.briefs) {
+      expect(brief).toContain("Run every command in the foreground");
+      expect(brief).not.toContain("t3_background_wait");
+    }
+  });
+
+  const AGENTS_DIR = join(factoryDir, "agents");
+  const frontmatter = (agent: string) => {
+    const head = /^---\n([\s\S]*?)\n---/.exec(readFileSync(join(AGENTS_DIR, agent, "agent.md"), "utf8"))![1];
+    return Object.fromEntries(head.split("\n").map((line) => line.split(": "))) as Record<string, string>;
+  };
+  const AGENTS = readdirSync(AGENTS_DIR).sort();
+  const text = (agent: string) => readFileSync(join(AGENTS_DIR, agent, "agent.md"), "utf8");
+  /** An agent that runs the full check or pushes (which runs it) has a command that can outlast its turn. */
+  const runsLongCommands = (agent: string) => /bun run check:quick`|wip-branch\.ts push/.test(text(agent));
+  const WAITING = AGENTS.filter(runsLongCommands);
+
+  test("the agents that run long commands are these", () => {
+    expect(WAITING).toEqual(["implementer", "rework", "rework-human", "rework-inventory", "rework-light"]);
+  });
+
+  test.each(WAITING)("%s waits for the longest command, on Claude, within a timeout that leaves an hour of work around it", (agent) => {
+    const meta = frontmatter(agent);
+    expect(meta.instance).toBe("claudeAgent");
+    expect(duration(meta.quiet)).toBeGreaterThanOrEqual(LONGEST_COMMAND);
+    expect(duration(meta.timeout)).toBeGreaterThanOrEqual(duration(meta.quiet) + 3_600_000);
+  });
+
+  test.each(AGENTS.filter((agent) => !runsLongCommands(agent)))(
+    "%s has no quiet period and runs its commands in the foreground",
+    (agent) => {
+      expect(frontmatter(agent).quiet).toBeUndefined();
+    },
+  );
+});
+
+// A conflict agent that stops early leaves the PR branch checked out, often mid-merge, in its own worktree. The next one
+// runs the commands of its brief in a fresh worktree, as T3 starts it, against real Git.
+describe("a conflict agent after an earlier attempt", () => {
+  const BRANCH = "factory/issue-7-thing";
+  const FAKE_GH = `#!/bin/sh
+case "$1 $2" in
+  "pr view") echo "$FAKE_BRANCH" ;;
+  "pr checkout") git checkout "$FAKE_BRANCH" ;;
+  *) exit 1 ;;
+esac
+`;
+
+  function repo() {
+    const dir = mkdtempSync(join(tmpdir(), "tt-conflict-"));
+    // Hooks export GIT_DIR and friends; the fixture must not inherit them.
+    const env = {
+      ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
+      GIT_AUTHOR_NAME: "t",
+      GIT_AUTHOR_EMAIL: "t@example.com",
+      GIT_COMMITTER_NAME: "t",
+      GIT_COMMITTER_EMAIL: "t@example.com",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_SYSTEM: "/dev/null",
+      GIT_EDITOR: "true",
+      FAKE_BRANCH: BRANCH,
+      PATH: `${dir}:${process.env.PATH}`,
+    };
+    const sh = (cwd: string, command: string) => {
+      const result = Bun.spawnSync(["sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe", env });
+      return { ok: result.exitCode === 0, out: result.stdout.toString().trim(), err: result.stderr.toString() };
+    };
+    const run = (cwd: string, command: string) => {
+      const result = sh(cwd, command);
+      if (!result.ok) throw new Error(`${command}: ${result.err}${result.out}`);
+      return result.out;
+    };
+    writeFileSync(join(dir, "gh"), FAKE_GH);
+    chmodSync(join(dir, "gh"), 0o755);
+    const origin = join(dir, "origin.git");
+    const root = join(dir, "root");
+    run(dir, `git init -q --bare -b main ${origin} && git clone -q ${origin} ${root}`);
+    const commit = (cwd: string, file: string, text: string) => {
+      writeFileSync(join(cwd, file), text);
+      run(cwd, `git add -A && git commit -qm change`);
+    };
+    commit(root, "a.txt", "base\n");
+    run(root, `git push -q origin HEAD:main && git checkout -q -b ${BRANCH}`);
+    commit(root, "a.txt", "branch\n");
+    run(root, `git push -q origin ${BRANCH} && git checkout -q main`);
+    commit(root, "a.txt", "main\n");
+    run(root, `git push -q origin main`);
+    const worktree = (name: string, ref: string) => {
+      const path = join(dir, name);
+      run(root, `git worktree add -q ${path} ${ref}`);
+      return path;
+    };
+    /** Someone else moves the PR head on GitHub. */
+    const pushToBranch = () => {
+      const other = join(dir, "other");
+      run(dir, `git clone -q -b ${BRANCH} ${origin} ${other}`);
+      commit(other, "b.txt", "pushed meanwhile\n");
+      run(other, `git push -q origin ${BRANCH}`);
+    };
+    return { dir, root, origin, sh, run, worktree, pushToBranch, commit };
+  }
+  type Repo = ReturnType<typeof repo>;
+
+  /** What the first attempt left in its worktree, which holds the branch unless it says otherwise. */
+  const LEFT: [string, (r: Repo, first: string) => void][] = [
+    ["a half-made merge", (r, first) => expect(r.sh(first, "git merge origin/main").ok).toBe(false)],
+    [
+      "a merge it committed but never pushed",
+      (r, first) => {
+        r.sh(first, "git merge origin/main");
+        r.commit(first, "a.txt", "half resolved\n");
+      },
+    ],
+    ["edits with no merge", (_r, first) => writeFileSync(join(first, "a.txt"), "edited\n")],
+    ["a stopped rebase", (r, first) => expect(r.sh(first, "git rebase origin/main").ok).toBe(false)],
+    ["nothing, its worktree removed", (r, first) => void r.run(r.root, `git worktree remove ${first}`)],
+  ];
+
+  /** The commands of the brief's checkout step: its shell block, else the `gh pr checkout` it names. */
+  const checkoutCommands = (brief: string) => {
+    const step =
+      brief.split("Check out the PR's current head")[1]?.split(/^2\. /m)[0] ?? brief.split("Check out the PR branch")[1].split(/^2\. /m)[0];
+    const block = /```bash\n([\s\S]*?)```/.exec(step);
+    if (!block) return [...step.matchAll(/`(gh pr checkout)`/g)].map((m) => `${m[1]} 1`);
+    return block[1]
+      .split("\n")
+      .map((line) => line.replace(/\s+#.*$/, "").trim())
+      .filter(Boolean);
+  };
+  const pushCommand = (brief: string) => /`(git push [^`]*)`/.exec(brief)?.[1] ?? "git push";
+
+  function freshAttempt(brief: string, leave: (r: Repo, first: string) => void) {
+    const r = repo();
+    try {
+      const first = r.worktree("first", BRANCH);
+      leave(r, first);
+      const state = () => (readdirSync(r.dir).includes("first") ? r.run(first, "git rev-parse HEAD && git status") : "removed");
+      const before = state();
+      r.pushToBranch();
+      const second = r.worktree("second", "--detach origin/main");
+      let branch = "";
+      for (const [index, command] of checkoutCommands(brief).entries()) {
+        const out = r.run(second, command.replaceAll("<branch>", branch));
+        if (index === 0) branch = out;
+      }
+      const head = () => r.run(r.origin, `git rev-parse ${BRANCH}`);
+      expect(r.run(second, "git rev-parse HEAD")).toBe(head());
+      expect(r.run(second, "git status --porcelain")).toBe("");
+      expect(r.sh(second, "git merge origin/main").ok).toBe(false);
+      r.commit(second, "a.txt", "branch and main\n");
+      r.run(second, pushCommand(brief).replaceAll("<branch>", branch));
+      expect(head()).toBe(r.run(second, "git rev-parse HEAD"));
+      expect(state()).toBe(before);
+    } finally {
+      rmSync(r.dir, { recursive: true, force: true });
+    }
+  }
+
+  /** The second conflict agent's brief, by each way there is a second one. */
+  const retryBrief = async (name: string, tag: string, outcome: "unfinished" | "disputed") => {
+    const w = await runWorkflow(newest(name), {
+      conflicting: [`${tag}-mergeable`],
+      conflictFix: [{ outcome, notes: "left mid-merge" }],
+      answers: { [`${tag}-conflict-question`]: { choice: "retry" } },
+    });
+    const briefs = w.briefs.filter((b) => roleOf(b) === "light rework");
+    expect(briefs).toHaveLength(2);
+    return { first: briefs[0], second: briefs[1] };
+  };
+
+  const PATHS = NAMES.flatMap((name) =>
+    ["pre-ready", "pass-1", "merge-1"].flatMap((tag) =>
+      (["unfinished", "disputed"] as const).map((outcome) => [name, tag, outcome] as const),
+    ),
+  );
+
+  test.each(PATHS)(
+    "%s %s after %s: the retry merges and pushes from the remote head, leaving the old checkout alone",
+    async (name, tag, outcome) => {
+      const { first, second } = await retryBrief(name, tag, outcome);
+      for (const brief of [first, second]) freshAttempt(brief, LEFT[0][1]);
+    },
+    60_000,
+  );
+
+  test.each(LEFT.slice(1))(
+    "the same when the first attempt left %s",
+    async (_what, leave) => {
+      freshAttempt((await retryBrief("tt-review", "merge-1", "unfinished")).second, leave);
+    },
+    60_000,
+  );
+  // Every agent that pushes to a PR branch starts the same way, whichever step starts it: rework, the one a human insisted
+  // on, the inventory agent and the light one.
+  test("every agent that pushes to the PR branch starts from the remote head in its own checkout", async () => {
+    const scenarios: Scenario[] = [
+      { verdicts: ["fail", "pass"] },
+      { verdicts: ["fail", "pass"], checks: [incomplete(), { ok: true }] },
+      { verdicts: ["fail", "pass"], rework: [DISPUTED], answers: { "disputed-1": { choice: "rework", reason: "do it" } } },
+      { bodyFailsOnce: true },
+    ];
+    const kinds = new Map<string, string>();
+    for (const scenario of scenarios) {
+      const w = await runWorkflow(newest("tt-review"), scenario);
+      for (const brief of w.briefs) {
+        const role = roleOf(brief);
+        if (role === "review" || role === "risk") continue;
+        kinds.set(`${role}${brief.includes("Break your own fix") ? "" : " (short)"}`, brief);
+      }
+    }
+    expect([...kinds.keys()].sort()).toEqual(["inventory (short)", "light rework (short)", "rework", "rework (short)"]);
+    for (const brief of kinds.values()) {
+      expect(brief).not.toContain("gh pr checkout");
+      freshAttempt(brief, LEFT[0][1]);
+    }
+  }, 120_000);
 });

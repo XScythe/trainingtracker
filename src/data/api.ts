@@ -18,7 +18,16 @@ import {
 import { activeTargets, isTrainingExperience, type ActiveTargets, type TrainingExperience } from "../domain/goal-profile-targets";
 import { and, asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
-import { groupSuperset, normalizeSupersets, supersetsStayTogether, type SupersetAssignment } from "../domain/superset";
+import { starterProgram, type StarterProgram, type TrainingDays } from "../domain/starter-program";
+import {
+  copyPlacement,
+  groupingKeeping,
+  groupSuperset,
+  normalizeSupersets,
+  orderKeeping,
+  supersetsStayTogether,
+  type SupersetAssignment,
+} from "../domain/superset";
 import {
   applyMetadata,
   categoriesOfRequirement,
@@ -29,6 +38,8 @@ import {
   supportsExercise,
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
+import { reviewWeekStart, weekIsReady, weeklyReview, type WeeklyReview } from "../domain/weekly-review";
+import { weekStart } from "../domain/weekly-analytics";
 import { createBackupApi, type BackupApi } from "./backup";
 import { readBugReportFacts, type BugReportFacts } from "./bug-report";
 import { randomUuid } from "./ids";
@@ -101,6 +112,23 @@ interface SlotFacts {
   supersetId: string | null;
 }
 
+/** An onboarding step after the first Gym Profile. */
+export type PendingOnboardingStep = "weigh-in" | "starter-program";
+/**
+ * What the database's `user_version` holds, which is this install's progress, not the user's data: it is in no table and no
+ * Backup. The pending onboarding step is its remainder after dividing by `STATE_STEPS`, and the Weekly Review last seen the
+ * rest, as the calendar day of its Monday counted from 1970; 0 in either, what every database starts with, means none.
+ */
+const STATE_STEPS = 4;
+/** Indexed by the remainder: 0 means no step is pending. */
+const PENDING_STEPS = [null, "weigh-in", "starter-program"] as const;
+
+/** A Weekly Review's week as the number of its Monday, which never changes with a clock change or a time zone. */
+const reviewWeekNumber = (startedAt: number) => {
+  const monday = new Date(startedAt);
+  return Date.UTC(monday.getFullYear(), monday.getMonth(), monday.getDate()) / 86_400_000;
+};
+
 /** The column of the approved tables that applies while the user has chosen no Training Experience. */
 const UNCHOSEN_EXPERIENCE: TrainingExperience = "intermediate";
 
@@ -162,6 +190,39 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** The first Program created becomes active. */
   createProgram(settings: ProgramSettings): Program;
   updateProgram(id: string, settings: ProgramSettings): void;
+  /**
+   * The Starter Program for a number of training days a week, from the Goal Profile, Training Experience and active Gym
+   * Profile, which must all be chosen. Nothing is saved.
+   */
+  suggestStarterProgram(trainingDays: TrainingDays): StarterProgram;
+  /**
+   * The onboarding step still to be answered, so that closing the app comes back to it. It is this install's progress, not
+   * the user's data: it is in no table and no Backup.
+   */
+  getPendingOnboardingStep(): PendingOnboardingStep | null;
+  setPendingOnboardingStep(step: PendingOnboardingStep | null): void;
+  /**
+   * The Weekly Review of the last completed week (Monday to Sunday, local time) from the finished Sessions and Weigh-ins; null
+   * until a Goal Profile and a Training Experience are chosen.
+   */
+  getWeeklyReview(): WeeklyReview | null;
+  /**
+   * Whether the last completed week has a Weekly Review to show (`WeeklyReview.ready`) that has not been opened: what the home
+   * badge shows. It reads only that week's Sessions.
+   */
+  hasNewWeeklyReview(): boolean;
+  /**
+   * `getWeeklyReview`, noting that the one it returns was seen if it is ready: an empty week is not seen, so the review stays
+   * new for when Sessions are added to it later. Like the onboarding step, what was seen is in no table and no Backup.
+   */
+  openWeeklyReview(): WeeklyReview | null;
+  /** Saves what `suggestStarterProgram` suggests for those training days as a Program, and makes it the active one. */
+  createStarterProgram(trainingDays: TrainingDays): Program;
+  /**
+   * Copies a Program with its Workout Templates and Exercise Slots into a new, inactive one named "<name> copy". The
+   * Supersets of the copy have ids of their own.
+   */
+  duplicateProgram(id: string): Program;
   /** Deletes its Workout Templates too; past Sessions keep their reference. Deleting the active Program leaves none active. */
   deleteProgram(id: string): void;
   /** Activates one Program, or none with `null`. */
@@ -171,8 +232,11 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** Appends a Workout Template to the end of the rotation. */
   addWorkoutTemplate(programId: string, name: string): WorkoutTemplate;
   renameWorkoutTemplate(id: string, name: string): void;
-  /** `orderedIds` must hold each of the Program's Workout Templates exactly once. */
-  reorderWorkoutTemplates(programId: string, orderedIds: string[]): void;
+  /**
+   * `orderedIds` must hold each of the Program's Workout Templates exactly once, but for `beingDeleted`: one hidden with
+   * an Undo on offer, which keeps its place.
+   */
+  reorderWorkoutTemplates(programId: string, orderedIds: string[], beingDeleted?: string | null): void;
   /** Copies everything the Workout Template holds into a new one right after it. */
   duplicateWorkoutTemplate(id: string): WorkoutTemplate;
   deleteWorkoutTemplate(id: string): void;
@@ -183,17 +247,21 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   addExerciseSlot(workoutTemplateId: string, exerciseId: string): ExerciseSlot;
   /** The prescription says what its range counts, so that a distance is `Km`; that must be what the Exercise's current Load Type counts. */
   updateSetPrescription(id: string, prescription: SetPrescription): void;
-  /** `orderedIds` must hold each of the Workout Template's Exercise Slots exactly once and keep each Superset's slots adjacent. */
-  reorderExerciseSlots(workoutTemplateId: string, orderedIds: string[]): void;
+  /**
+   * `orderedIds` must hold each of the Workout Template's Exercise Slots exactly once and keep each Superset's slots
+   * adjacent. In these three edits, `beingDeleted` names an Exercise Slot hidden with an Undo on offer: the edit is of the
+   * slots that show, and that one is kept where Undo can bring it back.
+   */
+  reorderExerciseSlots(workoutTemplateId: string, orderedIds: string[], beingDeleted?: string | null): void;
   /** Copies the Exercise Slot with its Set Prescription right after it, in the same Superset. */
-  duplicateExerciseSlot(id: string): ExerciseSlot;
+  duplicateExerciseSlot(id: string, beingDeleted?: string | null): ExerciseSlot;
   /** Deleting a slot of a two-slot Superset dissolves the Superset. */
   deleteExerciseSlot(id: string): void;
   /**
    * Groups two or more adjacent Exercise Slots into a new Superset and returns its id. The slots leave
    * any Superset they were in; a Superset left with one slot dissolves.
    */
-  groupSuperset(workoutTemplateId: string, slotIds: string[]): string;
+  groupSuperset(workoutTemplateId: string, slotIds: string[], beingDeleted?: string | null): string;
   /** Turns a Superset's slots back into single slots. */
   ungroupSuperset(workoutTemplateId: string, supersetId: string): void;
   /** The active Program's Next Up, from the Workout Templates finished Sessions followed; null without an active Program. */
@@ -485,6 +553,24 @@ export function createAppDataApi(
       .values({ ...content, id: randomUuid() })
       .returning()
       .get();
+  /** Copies a Workout Template's Exercise Slots into another. The copy's Supersets get ids of their own, so editing one never touches the other's. */
+  const copyExerciseSlots = (fromId: string, toId: string, tx: Pick<AppDatabase, "select" | "insert">) => {
+    const supersetIds = new Map<string, string>();
+    const copiedSuperset = (supersetId: string | null) => {
+      if (supersetId === null) return null;
+      if (!supersetIds.has(supersetId)) supersetIds.set(supersetId, randomUuid());
+      return supersetIds.get(supersetId)!;
+    };
+    for (const { id: _slotId, ...slot } of exerciseSlotRows(fromId, tx)) {
+      insertExerciseSlot({ ...slot, workoutTemplateId: toId, supersetId: copiedSuperset(slot.supersetId) }, tx);
+    }
+  };
+  /** Stores the slots' order. */
+  const placeExerciseSlots = (orderedIds: string[], tx: Pick<AppDatabase, "update">) => {
+    for (const [position, id] of orderedIds.entries()) {
+      tx.update(schema.exerciseSlots).set({ position }).where(eq(schema.exerciseSlots.id, id)).run();
+    }
+  };
   /** Stores which Superset each slot is in. */
   const assignSupersets = (assignment: SupersetAssignment, tx: Pick<AppDatabase, "update"> = db) => {
     for (const [id, supersetId] of assignment) {
@@ -520,11 +606,41 @@ export function createAppDataApi(
     },
     trainingExperience: experienceInUse,
   });
+  const getActiveTargets = () => {
+    const goalProfile = getGoalProfile();
+    const trainingExperience = getTrainingExperience();
+    return goalProfile && trainingExperience ? activeTargets(goalProfile, trainingExperience) : null;
+  };
+  const weighIns = createWeighInApi(db);
+  const readState = () => db.get<{ state: number }>(sql`SELECT user_version AS state FROM pragma_user_version`).state;
+  // A PRAGMA takes no bound value; the text is a whole number made here.
+  const writeState = (state: number) => db.run(sql.raw(`PRAGMA user_version = ${Math.trunc(state)}`));
+  const readWeeklyReview = () => {
+    const targets = getActiveTargets();
+    if (!targets) return null;
+    // The library is built once, for the Sessions and for the review. Excluding an Exercise does not undo what was done with it.
+    const library = allExercises();
+    const exercises = new Map(library.map((e) => [e.id, e]));
+    const exerciseOf = (exerciseId: string) => exercises.get(exerciseId) ?? null;
+    return weeklyReview(
+      { sessions: sessions.listSessions(undefined, library), weighIns: weighIns.listWeighIns(), exerciseOf, targets },
+      Date.now(),
+    );
+  };
+  const suggestStarterProgram = (trainingDays: TrainingDays) => {
+    const goalProfile = getGoalProfile();
+    const trainingExperience = getTrainingExperience();
+    const gymProfile = getActiveGymProfile();
+    if (!goalProfile || !trainingExperience || !gymProfile) {
+      throw new RangeError("a Starter Program needs a Goal Profile, a Training Experience and a Gym Profile");
+    }
+    return starterProgram({ goalProfile, trainingExperience, trainingDays, gymProfile, exercises: allExercises() });
+  };
   return {
     ...sessions,
     ...createBackupApi(db),
     ...createImportApi(db, { exercises: allExercises }),
-    ...createWeighInApi(db),
+    ...weighIns,
     getBugReportFacts: () => readBugReportFacts(db, sessions.getUnfinishedSession() !== null),
     listPrograms,
     getProgram: (id) => listPrograms().find((p) => p.id === id) ?? null,
@@ -540,10 +656,62 @@ export function createAppDataApi(
           .get(),
       );
     },
+    suggestStarterProgram,
+    getPendingOnboardingStep: () => PENDING_STEPS[readState() % STATE_STEPS] ?? null,
+    setPendingOnboardingStep(step) {
+      writeState(Math.max(0, PENDING_STEPS.indexOf(step)) + STATE_STEPS * Math.floor(readState() / STATE_STEPS));
+    },
+    getWeeklyReview: readWeeklyReview,
+    hasNewWeeklyReview() {
+      const now = Date.now();
+      const week = reviewWeekStart(now);
+      const lastWeek = sessions.listSessions({ from: week, before: weekStart(now) });
+      return weekIsReady(lastWeek, weighIns.listWeighIns(), now) && Math.floor(readState() / STATE_STEPS) < reviewWeekNumber(week);
+    },
+    openWeeklyReview() {
+      const review = readWeeklyReview();
+      if (review?.ready) writeState((readState() % STATE_STEPS) + STATE_STEPS * reviewWeekNumber(review.weekStart));
+      return review;
+    },
+    createStarterProgram(trainingDays) {
+      const { name, goalProfile, workoutTemplates } = suggestStarterProgram(trainingDays);
+      return db.transaction((tx) => {
+        tx.update(schema.programs).set({ active: false }).run();
+        const program = toProgram(
+          tx.insert(schema.programs).values({ name, goalProfile, id: randomUuid(), active: true }).returning().get(),
+        );
+        for (const [position, { name: templateName, slots }] of workoutTemplates.entries()) {
+          const template = insertWorkoutTemplateAt({ programId: program.id, name: templateName }, position, tx);
+          for (const [at, { exerciseId, loadType, prescription }] of slots.entries()) {
+            insertExerciseSlot({ workoutTemplateId: template.id, exerciseId, position: at, ...slotValues(prescription, loadType) }, tx);
+          }
+        }
+        return program;
+      });
+    },
     updateProgram(id, settings) {
       const values = validProgram(settings);
       findProgram(id);
       db.update(schema.programs).set(values).where(eq(schema.programs.id, id)).run();
+    },
+    duplicateProgram(id) {
+      const source = findProgram(id);
+      return db.transaction((tx) => {
+        const copy = toProgram(
+          tx
+            .insert(schema.programs)
+            .values({ name: `${source.name} copy`, goalProfile: source.goalProfile, id: randomUuid(), active: false })
+            .returning()
+            .get(),
+        );
+        for (const [position, template] of listWorkoutTemplates(id).entries()) {
+          const { id: _id, ...content } = findWorkoutTemplate(template.id);
+          const { position: _position, programId: _programId, ...rest } = content;
+          const copiedTemplate = insertWorkoutTemplateAt({ ...rest, programId: copy.id }, position, tx);
+          copyExerciseSlots(template.id, copiedTemplate.id, tx);
+        }
+        return copy;
+      });
     },
     deleteProgram(id) {
       findProgram(id);
@@ -578,10 +746,12 @@ export function createAppDataApi(
       findWorkoutTemplate(id);
       db.update(schema.workoutTemplates).set({ name: valid }).where(eq(schema.workoutTemplates.id, id)).run();
     },
-    reorderWorkoutTemplates(programId, orderedIds) {
+    reorderWorkoutTemplates(programId, shownIds, beingDeleted = null) {
+      const templates = listWorkoutTemplates(programId).map((t) => ({ id: t.id, supersetId: null }));
+      const orderedIds = orderKeeping(templates, beingDeleted, shownIds);
       assertSameItems(
         orderedIds,
-        listWorkoutTemplates(programId).map((t) => t.id),
+        templates.map((t) => t.id),
         "Program's Workout Templates",
       );
       db.transaction((tx) => {
@@ -603,16 +773,7 @@ export function createAppDataApi(
             .run();
         }
         const copy = insertWorkoutTemplateAt(content, at, tx);
-        // The copy's Supersets get ids of their own, so editing one template never touches the other's.
-        const supersetIds = new Map<string, string>();
-        const copiedSuperset = (supersetId: string | null) => {
-          if (supersetId === null) return null;
-          if (!supersetIds.has(supersetId)) supersetIds.set(supersetId, randomUuid());
-          return supersetIds.get(supersetId)!;
-        };
-        for (const { id: _slotId, ...slot } of exerciseSlotRows(id, tx)) {
-          insertExerciseSlot({ ...slot, workoutTemplateId: copy.id, supersetId: copiedSuperset(slot.supersetId) }, tx);
-        }
+        copyExerciseSlots(id, copy.id, tx);
         return copy;
       });
     },
@@ -655,8 +816,9 @@ export function createAppDataApi(
       const values = slotValues(validSetPrescription(prescription), loadType);
       db.update(schema.exerciseSlots).set(values).where(eq(schema.exerciseSlots.id, id)).run();
     },
-    reorderExerciseSlots(workoutTemplateId, orderedIds) {
+    reorderExerciseSlots(workoutTemplateId, shownIds, beingDeleted = null) {
       const rows = exerciseSlotRows(workoutTemplateId);
+      const orderedIds = orderKeeping(rows, beingDeleted, shownIds);
       assertSameItems(
         orderedIds,
         rows.map((s) => s.id),
@@ -666,16 +828,14 @@ export function createAppDataApi(
       if (!supersetsStayTogether(orderedIds.map((id) => byId.get(id)!))) {
         throw new RangeError("a Superset's Exercise Slots must stay adjacent; reorder the Superset as a block");
       }
-      db.transaction((tx) => {
-        for (const [position, id] of orderedIds.entries()) {
-          tx.update(schema.exerciseSlots).set({ position }).where(eq(schema.exerciseSlots.id, id)).run();
-        }
-      });
+      db.transaction((tx) => placeExerciseSlots(orderedIds, tx));
     },
-    duplicateExerciseSlot(id) {
+    duplicateExerciseSlot(id, beingDeleted = null) {
       const { id: _id, ...content } = findExerciseSlot(id);
-      const siblings = exerciseSlotRows(content.workoutTemplateId).map((s) => s.id);
-      const at = siblings.indexOf(id) + 1;
+      const rows = exerciseSlotRows(content.workoutTemplateId);
+      const { after, supersetId } = copyPlacement(rows, id, beingDeleted);
+      const siblings = rows.map((s) => s.id);
+      const at = siblings.indexOf(after) + 1;
       const row = db.transaction((tx) => {
         for (const [index, siblingId] of siblings.entries()) {
           tx.update(schema.exerciseSlots)
@@ -683,7 +843,7 @@ export function createAppDataApi(
             .where(eq(schema.exerciseSlots.id, siblingId))
             .run();
         }
-        return insertExerciseSlot({ ...content, position: at }, tx);
+        return insertExerciseSlot({ ...content, supersetId, position: at }, tx);
       });
       return toExerciseSlot(row);
     },
@@ -694,7 +854,7 @@ export function createAppDataApi(
         assignSupersets(normalizeSupersets(exerciseSlotRows(workoutTemplateId, tx), randomUuid), tx);
       });
     },
-    groupSuperset(workoutTemplateId, slotIds) {
+    groupSuperset(workoutTemplateId, slotIds, beingDeleted = null) {
       findWorkoutTemplate(workoutTemplateId);
       const ids: string[] = [];
       const newId = () => {
@@ -702,8 +862,18 @@ export function createAppDataApi(
         ids.push(id);
         return id;
       };
-      const assignment = groupSuperset(exerciseSlotRows(workoutTemplateId), slotIds, newId);
-      db.transaction((tx) => assignSupersets(assignment, tx));
+      const rows = exerciseSlotRows(workoutTemplateId);
+      const grouping = groupingKeeping(rows, beingDeleted, slotIds);
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const assignment = groupSuperset(
+        grouping.order.map((id) => byId.get(id)!),
+        grouping.slotIds,
+        newId,
+      );
+      db.transaction((tx) => {
+        placeExerciseSlots(grouping.order, tx);
+        assignSupersets(assignment, tx);
+      });
       const [supersetId] = ids;
       if (supersetId === undefined) throw new Error("grouping a Superset made no Superset id");
       return supersetId;
@@ -831,11 +1001,7 @@ export function createAppDataApi(
       if (!isTrainingExperience(trainingExperience)) throw new RangeError(`unknown Training Experience: ${String(trainingExperience)}`);
       saveSettings({ trainingExperience });
     },
-    getActiveTargets() {
-      const goalProfile = getGoalProfile();
-      const trainingExperience = getTrainingExperience();
-      return goalProfile && trainingExperience ? activeTargets(goalProfile, trainingExperience) : null;
-    },
+    getActiveTargets,
     getDefaultRestSeconds() {
       return db.select().from(schema.settings).get()?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
     },
