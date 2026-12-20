@@ -564,6 +564,11 @@ type ReviewFeatures = {
    * silent `ready-for-human` label and stopped run, which named no way back.
    */
   conflictQuestion?: boolean;
+  /**
+   * v19 (rereview v18): checks the CI fixes leave red, or that a CI fix disputes, are posted on the PR and asked about the
+   * same way (retry, resolved or hold), instead of v18's silent label and stopped run (#154 sat five days).
+   */
+  checksQuestion?: boolean;
 };
 const REVIEW_POOL = "tt-review";
 const REVIEW_PLACES = 2;
@@ -573,7 +578,11 @@ const REVIEW_PLACES = 2;
  */
 const placed = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => within(REVIEW_POOL, { limit: REVIEW_PLACES }, effect);
 const ESCALATION_CHOICES = ["rework", "skip-review", "hold"];
-const CONFLICT_CHOICES = ["retry", "resolved", "hold"];
+/** What a human answers when the agents cannot get a PR past a conflict or red checks. */
+const UNBLOCK_CHOICES = ["retry", "resolved", "hold"];
+/** How a held PR goes on; `<first>` is what the human does before. */
+const RESUME_REVIEW =
+  'To pick it up later, <first>, and start a review again with `t3 workflow start tt-rereview --key pr/<n>/<attempt> --input \'{"url":"<pr url>","title":"<title>"}\'`.';
 const CONFLICT_FINDING =
   "- The PR conflicts with `main`. Merge `origin/main` into the branch and resolve the conflicts, keeping both sides' intent. Never hand-merge `bun.lock`: take main's and run `bun install` to regenerate it. Run the full check, commit the merge and push.";
 const DISPUTE_CHOICES = ["accept-dispute", "rework", "skip-review", "hold"];
@@ -795,14 +804,14 @@ const resolveConflicts = (pr: { url: string; title?: string }, tag: string, feat
             "",
             "- **retry**: a fresh agent merges `main` again; what you write as the reason guides it.",
             "- **resolved**: you merged `main` into the branch and pushed; the run checks for conflicts again and goes on.",
-            '- **hold**: the run stops and the PR gets `ready-for-human`. To pick it up later, resolve the conflict, push, and start a review again with `t3 workflow start tt-rereview --key pr/<n>/<attempt> --input \'{"url":"<pr url>","title":"<title>"}\'`.',
+            `- **hold**: the run stops and the PR gets \`ready-for-human\`. ${RESUME_REVIEW.replace("<first>", "resolve the conflict, push")}`,
           ].join("\n"),
         ),
       );
       const answer = yield* ask(`${tag}-conflict-question${suffix}`, {
         kind: "escalation",
         title: `"${pr.title ?? pr.url}" conflicts with main and the conflict agent ${what} (its notes are on the PR). retry (a fresh agent; your reason guides it), resolved (you pushed the merge yourself), or hold?`,
-        choices: CONFLICT_CHOICES,
+        choices: UNBLOCK_CHOICES,
         data: { pr: pr.url, notes },
         timeout: "14 days",
       });
@@ -1188,6 +1197,52 @@ type Merged = { merged: "auto" | "human"; risk: RiskLevel };
 
 const reworkResult = Schema.Struct({ outcome: Schema.Literals(["fixed", "disputed"]), notes: Schema.String });
 
+/**
+ * Red checks no CI fix turned green, or that the fix disputed: posts what fails and the last fix's notes on the PR and asks.
+ * Returns on retry or resolved; hold, or no answer in time, labels the PR and stops the run.
+ */
+const askAboutRedChecks = (pr: ReviewedPr, at: string, red: { failing: string; notes: string; disputed: boolean }) =>
+  Effect.gen(function* () {
+    const what = red.disputed ? "the CI fix says the fault is not the PR's or needs your decision" : "the CI fixes did not turn them green";
+    yield* step(
+      `red-checks-comment-${at}`,
+      { returns: Schema.Void },
+      pullRequests.comment(
+        { project: PROJECT, url: pr.url },
+        [
+          `<!-- factory:red-checks ${at} -->`,
+          `Checks fail on this PR and ${what}:`,
+          "",
+          red.failing || "(`gh pr checks` lists them)",
+          "",
+          ...(red.notes === "" ? [] : ["The last CI fix's notes:", "", ...red.notes.split("\n").map((line) => `> ${line}`), ""]),
+          "The review run is waiting for your answer to its question (T3: Needs you):",
+          "",
+          "- **retry**: a fresh agent fixes the checks; what you write as the reason guides it.",
+          "- **resolved**: you pushed a fix or ran the checks again; the run waits for them and goes on once they are green.",
+          `- **hold**: the run stops and the PR gets \`ready-for-human\`. ${RESUME_REVIEW.replace("<first>", "fix the checks, push")}`,
+        ].join("\n"),
+      ),
+    );
+    const answer = yield* ask(`red-checks-question-${at}`, {
+      kind: "escalation",
+      title: `Checks fail on "${pr.title}" and ${what} (details are on the PR). retry (a fresh agent; your reason guides it), resolved (you pushed a fix or ran them again), or hold?`,
+      choices: UNBLOCK_CHOICES,
+      data: { pr: pr.url, failing: red.failing, notes: red.notes },
+      timeout: "14 days",
+    });
+    const choice = Option.isNone(answer) ? "hold" : answer.value.choice;
+    if (choice === "hold") {
+      yield* step(
+        `red-checks-hold-label-${at}`,
+        { returns: Schema.String },
+        run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+      );
+      return yield* stop("held: checks failing");
+    }
+    return { choice, guidance: Option.isSome(answer) ? (answer.value.reason?.trim() ?? "") : "" };
+  });
+
 // Each pass: wait for checks, send red ones to rework, resolve a conflict with main, rate the risk, then merge or ask.
 // The human can answer `rework` with a reason: it goes to a rework agent and the pass starts again.
 // `review.passed` is false when a human skipped review or a light review's findings were never re-reviewed.
@@ -1226,8 +1281,20 @@ const mergeWithRework = (
       let standing = yield* pullRequests.wait(`await-checks-${pass}`, ref, { until: "checks", timeout: "3 hours" });
       if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
 
-      // A red check goes back to rework before anyone is asked to merge.
-      for (let attempt = 1; standing.value.checks === "failing" && attempt <= CHECK_FIX_ATTEMPTS; attempt++) {
+      // A red check goes back to rework before anyone is asked to merge. With `checksQuestion`, checks no fix turned green are
+      // asked about: each retry allows one more fix, and the question comes back while they stay red.
+      let allowed = CHECK_FIX_ATTEMPTS;
+      let guidance = "";
+      let notes = "";
+      for (let attempt = 1; standing.value.checks === "failing"; attempt++) {
+        if (attempt > allowed && !features.checksQuestion) {
+          yield* step(
+            `escalate-red-checks-${pass}`,
+            { returns: Schema.String },
+            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+          );
+          return yield* stop("checks still failing after the CI fixes");
+        }
         const failing = yield* step(
           `list-failing-${pass}-${attempt}`,
           { returns: Schema.String },
@@ -1237,35 +1304,39 @@ const mergeWithRework = (
             `gh pr checks '${pr.url}' --json name,bucket,link --jq '.[] | select(.bucket == "fail") | .name + ": " + .link' || true`,
           ]),
         );
-        const fixSpec = yield* step(
-          `load-check-fix-${pass}-${attempt}`,
-          { returns: AgentSpec },
-          loadAgent("rework", {
-            prUrl: pr.url,
-            round: `CI ${pass}.${attempt}`,
-            findings: `- These CI checks fail. Read their logs (\`gh run view <run-id> --log-failed\`), find the cause and fix it:\n${failing || "  (run `gh pr checks` to list them)"}`,
-          }),
-        );
-        const fix = yield* placed(agent(`check-fix-${pass}-${attempt}`, { ...agentOptions(fixSpec), returns: reworkResult }));
-        if (fix.value.outcome === "disputed") {
-          yield* step(
-            `escalate-check-dispute-${pass}`,
-            { returns: Schema.String },
-            run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+        let disputed = false;
+        if (attempt <= allowed) {
+          const earlier = features.checksQuestion && notes !== "" ? `\n- The CI fix before this one left these notes: ${notes}` : "";
+          const fixSpec = yield* step(
+            `load-check-fix-${pass}-${attempt}`,
+            { returns: AgentSpec },
+            loadAgent("rework", {
+              prUrl: pr.url,
+              round: `CI ${pass}.${attempt}`,
+              findings: `- These CI checks fail. Read their logs (\`gh run view <run-id> --log-failed\`), find the cause and fix it:\n${failing || "  (run `gh pr checks` to list them)"}${guidance === "" ? "" : `\n- Human guidance: ${guidance}`}${earlier}`,
+            }),
           );
-          return yield* stop("rework disputed a failing check");
+          const fix = yield* placed(agent(`check-fix-${pass}-${attempt}`, { ...agentOptions(fixSpec), returns: reworkResult }));
+          notes = fix.value.notes;
+          disputed = fix.value.outcome === "disputed";
+          if (disputed && !features.checksQuestion) {
+            yield* step(
+              `escalate-check-dispute-${pass}`,
+              { returns: Schema.String },
+              run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
+            );
+            return yield* stop("rework disputed a failing check");
+          }
+        }
+        if (disputed || attempt > allowed) {
+          const answer = yield* askAboutRedChecks(pr, `${pass}-${attempt}`, { failing, notes, disputed });
+          // An answer to retry allows one more fix; after resolved, checks still red are asked about, not fixed.
+          allowed = answer.choice === "retry" ? attempt + 1 : attempt;
+          guidance = answer.guidance;
+          if (answer.choice === "retry") continue;
         }
         standing = yield* pullRequests.wait(`recheck-${pass}-${attempt}`, ref, { until: "checks", timeout: "3 hours" });
         if (Option.isNone(standing) || standing.value.state !== "open") return yield* stop("PR no longer open");
-      }
-
-      if (standing.value.checks === "failing") {
-        yield* step(
-          `escalate-red-checks-${pass}`,
-          { returns: Schema.String },
-          run("gh", ["pr", "edit", pr.url, "--add-label", "ready-for-human"]),
-        );
-        return yield* stop("checks still failing after the CI fixes");
       }
 
       // The head this pass asks about: still docs only, or reviewed like any other PR before anyone is asked.
@@ -1472,10 +1543,12 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 // runs); delete it once `t3 workflow list` shows none of its runs still open.
 reviewWorkflow(16, {}, false);
 reviewWorkflow(17, { mechanicalMerge: true }, false);
-reviewWorkflow(18, { mechanicalMerge: true, conflictQuestion: true }, true);
+reviewWorkflow(18, { mechanicalMerge: true, conflictQuestion: true }, false);
+reviewWorkflow(19, { mechanicalMerge: true, conflictQuestion: true, checksQuestion: true }, true);
 rereviewWorkflow(15, {});
 rereviewWorkflow(16, { mechanicalMerge: true });
 rereviewWorkflow(17, { mechanicalMerge: true, conflictQuestion: true });
+rereviewWorkflow(18, { mechanicalMerge: true, conflictQuestion: true, checksQuestion: true });
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 

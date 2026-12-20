@@ -66,6 +66,10 @@ type Scenario = {
   maxRounds?: number;
   answers?: Record<string, { choice: string; reason?: string }>;
   failingChecksOnce?: boolean;
+  /** What each CI wait finds, in order; past the list, passing. */
+  checkRuns?: ("failing" | "passing")[];
+  /** What each CI fix answers, in order; past the list, fixed. */
+  checkFix?: { outcome: "fixed" | "disputed"; notes?: string }[];
   /** What each risk agent answers, in order; past the list, low. */
   risk?: ("low" | "medium" | "high")[];
   /** The conflict checks (`<tag>-mergeable`) that find the PR conflicting with main. */
@@ -118,6 +122,8 @@ class World {
   checkCalls = 0;
   riskCalls = 0;
   conflictCalls = 0;
+  checkWaits = 0;
+  checkFixes = 0;
   /** The bodies of the PR comments posted through T3's pull-request comment. */
   posted: string[] = [];
   /** Each agent's brief, in the order they were handed work. */
@@ -235,8 +241,8 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
     return JSON.stringify(merged);
   }
   if (name.endsWith("-merge-main-comment")) return undefined;
-  if (/-conflict-comment(-\d+)?$/.test(name)) return effect.run();
-  if (/-conflict-(escalate|hold-label)(-\d+)?$/.test(name)) {
+  if (/-conflict-comment(-\d+)?$/.test(name) || name.startsWith("red-checks-comment-")) return effect.run();
+  if (/-conflict-(escalate|hold-label)(-\d+)?$|^(red-checks-hold-label|escalate-red-checks|escalate-check-dispute)-/.test(name)) {
     return answeringCommands(
       (call) => {
         world.commands.push(call);
@@ -330,7 +336,7 @@ const agentResult = (name: string, options: AgentOptions): unknown => {
   if (name.startsWith("body-fix-")) return answer(options, { outcome: "fixed", notes: "" });
   if (name.startsWith("check-fix-")) {
     world.ciFailed = false;
-    return answer(options, { outcome: "fixed", notes: "" });
+    return answer(options, { notes: "", ...(scenario.checkFix?.[world.checkFixes++] ?? { outcome: "fixed" }) });
   }
   throw new Error(`unexpected agent ${name}`);
 };
@@ -345,7 +351,8 @@ const askResult = (name: string, options: { title: string; choices?: string[]; d
 const waitResult = (name: string) => {
   world.events.push({ kind: "step", name });
   world.places.push({ what: "checks", held: world.holding });
-  const failing = world.scenario.failingChecksOnce === true && name === "await-checks-1";
+  const listed = world.scenario.checkRuns?.[world.checkWaits++];
+  const failing = listed ? listed === "failing" : world.scenario.failingChecksOnce === true && name === "await-checks-1";
   if (failing) world.ciFailed = true;
   return some({ state: "open", checks: failing ? "failing" : "passing" });
 };
@@ -1341,6 +1348,104 @@ describe("a conflict no agent resolved", () => {
     );
     expect(question(world)).toBeUndefined();
     expect(world.commands.map((c) => c.args.join(" "))).toContain(`pr edit ${PR_URL} --add-label ready-for-human`);
+  });
+});
+
+// v19 (tt-rereview v18): #154's run stopped on red checks without asking anyone, and the PR sat for five days.
+describe("checks no CI fix turned green", () => {
+  const NOTES = "keyboard-footer still cannot find + Add set; the flow may be at fault.";
+  const LABEL = `pr edit ${PR_URL} --add-label ready-for-human`;
+  const question = (w: World) => w.questions.filter((q) => q.choices?.includes("resolved"));
+  const fixBriefs = (w: World) => w.briefs.filter((b) => b.includes("These CI checks fail"));
+  const labelled = (w: World) => w.commands.some((c) => c.args.join(" ") === LABEL);
+  const stopReason = (run: Promise<World>) =>
+    run.then(
+      () => "",
+      (error: Error) => error.message,
+    );
+  const RED = ["failing", "failing", "failing"] as const;
+  const red = (more: Partial<Scenario>): Scenario => ({
+    checkRuns: [...RED],
+    checkFix: [{ outcome: "fixed" }, { outcome: "fixed", notes: NOTES }],
+    ...more,
+  });
+
+  test.each(NAMES)("%s: posts what fails with the last notes, asks, and goes on once a human turned them green", async (name) => {
+    const w = await runWorkflow(newest(name), red({ answers: { "red-checks-question-1-3": { choice: "resolved" } } }));
+    expect(question(w)).toHaveLength(1);
+    expect(question(w)[0].choices).toEqual(["retry", "resolved", "hold"]);
+    expect(question(w)[0].data).toEqual({ pr: PR_URL, failing: "check: https://example.com", notes: NOTES });
+    const posted = w.posted.find((body) => body.includes("factory:red-checks"));
+    for (const part of ["check: https://example.com", NOTES, "**retry**", "**resolved**", "**hold**", "t3 workflow start tt-rereview"])
+      expect(posted).toContain(part);
+    expect(posted).not.toContain("<first>");
+    expect(fixBriefs(w)).toHaveLength(2);
+    expect(labelled(w)).toBe(false);
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  test.each(NAMES)("%s: resolved with checks still red asks again and starts no agent", async (name) => {
+    const w = await runWorkflow(
+      newest(name),
+      red({
+        checkRuns: [...RED, "failing"],
+        answers: { "red-checks-question-1-3": { choice: "resolved" }, "red-checks-question-1-4": { choice: "resolved" } },
+      }),
+    );
+    expect(question(w)).toHaveLength(2);
+    expect(fixBriefs(w)).toHaveLength(2);
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  test.each(NAMES)("%s: retry gives a fresh agent the human's reason and the earlier notes, once", async (name) => {
+    const w = await runWorkflow(
+      newest(name),
+      red({
+        checkRuns: [...RED, "failing"],
+        answers: {
+          "red-checks-question-1-3": { choice: "retry", reason: "the flow is wrong, not the app" },
+          "red-checks-question-1-5": { choice: "resolved" },
+        },
+      }),
+    );
+    expect(fixBriefs(w)).toHaveLength(3);
+    expect(fixBriefs(w)[2]).toContain("Human guidance: the flow is wrong, not the app");
+    expect(fixBriefs(w)[2]).toContain(NOTES);
+    // The retry left them red: asked again, not fixed again.
+    expect(question(w)).toHaveLength(2);
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  test.each(NAMES)("%s: a CI fix that disputes the check is asked about at once, and a retry follows the answer", async (name) => {
+    const w = await runWorkflow(newest(name), {
+      checkRuns: ["failing"],
+      checkFix: [{ outcome: "disputed", notes: NOTES }],
+      answers: { "red-checks-question-1-1": { choice: "retry", reason: "fix it here" } },
+    });
+    expect(question(w)).toHaveLength(1);
+    expect(question(w)[0].title).toContain("needs your decision");
+    expect(fixBriefs(w)).toHaveLength(2);
+    expect(fixBriefs(w)[1]).toContain("Human guidance: fix it here");
+    expect(w.sent.at(-1)).toBe("merged");
+  });
+
+  test.each(NAMES)("%s: hold labels the PR for a human and stops", async (name) => {
+    const scenario = red({ answers: { "red-checks-question-1-3": { choice: "hold" } } });
+    expect(await stopReason(runWorkflow(newest(name), scenario))).toBe("stopped: held: checks failing");
+    expect(labelled(world)).toBe(true);
+  });
+
+  test.each([
+    ["tt-review", 18],
+    ["tt-rereview", 17],
+  ] as const)("%s v%i labels the PR and stops without a question, as before", async (name, v) => {
+    expect(await stopReason(runWorkflow(version(name, v), red({})))).toBe("stopped: checks still failing after the CI fixes");
+    expect(question(world)).toEqual([]);
+    expect(labelled(world)).toBe(true);
+    const disputed: Scenario = { checkRuns: ["failing"], checkFix: [{ outcome: "disputed", notes: NOTES }] };
+    expect(await stopReason(runWorkflow(version(name, v), disputed))).toBe("stopped: rework disputed a failing check");
+    expect(question(world)).toEqual([]);
+    expect(labelled(world)).toBe(true);
   });
 });
 
