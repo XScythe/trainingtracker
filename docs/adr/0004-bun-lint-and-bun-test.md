@@ -14,7 +14,7 @@ The unit tests keep their `"vitest"` imports. `bun test` runs them natively, and
 
 - The unit tests run on two `--parallel` workers. That takes about 19 s with coverage, down from 31 s. Two matches Jest's `maxWorkers`, because parallel agents share this host. Their lcov report is identical, file for file, to a serial run.
 - The pre-commit lint is `bun lint --staged --fix`. It finds the staged files and stages its fixes again, so lefthook no longer passes `{staged_files}` or sets `stage_fixed`.
-- `factory/scripts/pr-edits.ts` pairs lines with `Bun.diff.hunks` (no context) in place of `git diff --no-index` over two temporary files. Bun's diff takes the same number of edits as Git's pinned Myers diff, but it does not always align them the same way: in a fuzz of 400 random edits, 18 came out as different hunks. `carries()` still rebuilds the new head line for line, so a different alignment can only make a PR's edits be rated again, never be called the same when they are not.
+- `factory/scripts/pr-edits.ts` pairs lines with `Bun.diff.hunks` (no context) in place of `git diff --no-index` over two temporary files. Bun's diff does not always align edits the way Git's pinned Myers diff does: in a fuzz of 400 random edits, 18 came out as different hunks. `carries()` still rebuilds the new head line for line, so a different alignment should only make a PR's edits be rated again, not count as the same when they are not.
 
 ## Considered Options
 
