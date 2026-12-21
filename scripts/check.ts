@@ -170,7 +170,8 @@ const KNIP_INPUTS = /\.(js|jsx|ts|tsx|mjs|cjs|mts)$|^(package\.json|knip\.jsonc)
  */
 export const fullChecksFor = (files: string[] | null, env: Record<string, string | undefined> = process.env): Check[] => {
   const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
-  if (env.CI === "true") return checks;
+  // CI runs one of them in a job of its own (check.yml), as all of them together keep its four cores busy.
+  if (env.CI === "true") return checks.filter((c) => c.name !== env.TT_CHECK_SKIP);
   // No change set, or none Git can name (a branch at main's tip): run everything, as `bundleNeeded` does.
   if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c.name === "factory" ? allFactory : c));
   const jest = files.every(jestGraphCovers) ? affectedJest : allJest;
