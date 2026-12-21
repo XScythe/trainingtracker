@@ -517,7 +517,9 @@ describe("a local full check runs each check as far as the changes reach it", ()
     const { jobs } = Bun.YAML.parse(fs.readFileSync(file, "utf8")) as { jobs: Record<string, Job> };
     const steps = Object.values(jobs).flatMap((job) => job.steps);
     const ran = steps.flatMap(({ run, env }) =>
-      run === "bun run check" ? fullChecksFor(null, { CI: "true", ...env }).map((c) => c.command.join(" ")) : (run ?? []),
+      run === "bun run check"
+        ? fullChecksFor(null, { CI: "true", ...env }).map((c) => c.command.join(" "))
+        : (run?.replace(" --maxWorkers=4", "") ?? []),
     );
     const every = fullChecksFor(null, { CI: "true" }).map((c) => c.command.join(" "));
     expect(ran.sort()).toEqual(every.sort());

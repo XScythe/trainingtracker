@@ -23,8 +23,18 @@ jobs:
       - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
       - run: bun run check
         env:
-          TT_CHECK_SKIP: factory # the job below
-  # The factory's tests start thousands of processes: beside the other checks they made each other slow.
+          TT_CHECK_SKIP: factory jest # the jobs below
+  # The two slowest checks, each with a machine to itself: beside the others, all of them waited for the same four cores.
+  jest:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
+      # jest.config.js sets two workers for the shared agent host; here nothing else runs.
+      - run: bun run jest --coverage --maxWorkers=4
   factory:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
