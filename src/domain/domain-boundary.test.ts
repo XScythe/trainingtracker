@@ -22,7 +22,7 @@ const fixture = (code: string, ext = "ts") => {
 let diagnostics: Diagnostic[] | undefined;
 const lintAll = () => {
   if (diagnostics) return diagnostics;
-  const r = spawnSync("bun", ["run", "oxlint", "-c", ".oxlintrc.json", "--no-ignore", "--format", "json", ...fixtures], {
+  const r = spawnSync("bun", ["lint", "--no-script", "-c", ".oxlintrc.json", "--no-ignore", "--format", "json", ...fixtures], {
     cwd: root,
     encoding: "utf8",
   });
@@ -78,13 +78,13 @@ describe("domain layer import boundary", () => {
       expect(git.status).toBe(0);
       for (const f of [...fixtures, fixtureDir]) expect(git.stdout).not.toContain(rel(f));
       expect(git.stdout).not.toContain(".boundary-fixture-");
-      const listed = run(["run", "oxlint", "--type-aware", "--debug=files", "src/domain"]);
+      const listed = run(["lint", "--no-script", "--type-aware", "--list-files", "src/domain"]);
       expect(listed.status).toBe(0);
-      const listedFiles = (listed.stdout + listed.stderr).split("\n").map((l) => l.trim());
+      const listedFiles = (listed.stdout + listed.stderr).split("\n").map((l) => (l.trim() ? rel(l.trim()) : ""));
       expect(listedFiles).toContain("src/domain/domain-boundary.test.ts");
       for (const f of fixtures) expect(listedFiles).not.toContain(rel(f));
 
-      const lint = run(["run", "oxlint", "--type-aware", "--format", "json", "src/domain"]);
+      const lint = run(["lint", "--no-script", "--type-aware", "--format", "json", "src/domain"]);
       const lintDiagnostics = (JSON.parse(lint.stdout) as { diagnostics: Diagnostic[] }).diagnostics;
       expect(lintDiagnostics.filter((d) => d.filename.includes(".boundary-fixture-"))).toEqual([]);
 

@@ -6,12 +6,12 @@ import { quickChecks } from "../../scripts/check";
 
 const root = path.join(__dirname, "..", "..");
 
-// Files that match the lintable extensions but that .oxlintrc.json ignores. A batch holding only these must not fail.
+// Files that match the lintable extensions but that .oxlintrc.json ignores (`bun lint` reads it). A batch holding only these must not fail.
 const ignoredOnly = ["drizzle/migrations.js"];
 
 const run = (command: string[]) => spawnSync(command[0], command.slice(1), { cwd: root, encoding: "utf8" });
 
-describe("lint commands given only Oxlint-ignored files", () => {
+describe("lint commands given only lint-ignored files", () => {
   it("quick lint passes", () => {
     const lint = quickChecks(ignoredOnly).find((c) => c.name === "lint");
     expect(lint).toBeDefined();

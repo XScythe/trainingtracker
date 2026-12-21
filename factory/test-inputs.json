@@ -50,8 +50,7 @@
       "knip.jsonc",
       "scripts",
       "tests/support/shared-cache-transformer.js",
-      "tsconfig.test.json",
-      "vitest.config.mts"
+      "tsconfig.test.json"
     ],
     "names": true
   },

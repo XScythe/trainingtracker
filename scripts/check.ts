@@ -42,7 +42,7 @@ export const fullChecks: Check[] = [
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
   { name: "knip", command: ["bun", "run", "knip"] },
   { name: "format", command: ["bun", "run", "format:check"] },
-  { name: "vitest", command: ["bun", "run", "vitest", "run", "--coverage"] },
+  { name: "unit", command: ["bun", "run", "test:coverage"] },
   { name: "jest", command: ["bun", "run", "jest", "--coverage"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
   { name: "migrations", command: ["bun", "run", "check:migrations"] },
@@ -147,14 +147,14 @@ const affectedJest: Check = {
   command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
 };
 
-// The unit tests' coverage gates are on src/domain and src/data (vitest.config.mts): a change there runs them all with
-// coverage, so a gate a change breaks fails before the push and not in CI.
-const VITEST_GATED = /^src\/(domain|data)\//;
-const vitestGraphCovers = (file: string) =>
-  OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && !VITEST_GATED.test(file) && fs.existsSync(file));
-const affectedVitest: Check = {
-  name: "vitest",
-  command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
+// The unit tests' coverage gates are on src/domain and src/data (scripts/coverage-gates.ts): a change there runs them all
+// with coverage, so a gate a change breaks fails before the push and not in CI.
+const UNIT_GATED = /^src\/(domain|data)\//;
+const unitGraphCovers = (file: string) =>
+  OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && !UNIT_GATED.test(file) && fs.existsSync(file));
+const affectedUnit: Check = {
+  name: "unit",
+  command: ["bun", "run", "test:unit", "--changed=origin/main", "--pass-with-no-tests"],
 };
 
 // The inputs of the checks that look at one corner of the repo: a local full check whose changes miss them skips them.
@@ -174,10 +174,10 @@ export const fullChecksFor = (files: string[] | null, env: Record<string, string
   // No change set, or none Git can name (a branch at main's tip): run everything, as `bundleNeeded` does.
   if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c.name === "factory" ? allFactory : c));
   const jest = files.every(jestGraphCovers) ? affectedJest : allJest;
-  const vitest = files.every(vitestGraphCovers) ? affectedVitest : null;
+  const unit = files.every(unitGraphCovers) ? affectedUnit : null;
   return checks.flatMap((c): Check[] => {
     if (c.name === "jest") return [jest];
-    if (c.name === "vitest") return [vitest ?? c];
+    if (c.name === "unit") return [unit ?? c];
     if (c.name === "factory") return [reachedFactory];
     if (c.name === "migrations") return files.some((f) => MIGRATION_INPUTS.test(f)) ? [c] : [];
     if (c.name === "expo-deps") return files.some((f) => EXPO_DEP_INPUTS.test(f)) ? [c] : [];
@@ -194,11 +194,11 @@ export const quickChecks = (files: string[] | null): Check[] => {
   else if (lintable.length > 0)
     checks.push({
       name: "lint",
-      command: ["bun", "run", "oxlint", "--type-aware", "--no-error-on-unmatched-pattern", ...lintable],
+      command: ["bun", "run", "lint", "--no-error-on-unmatched-pattern", ...lintable],
     });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
   checks.push({ name: "format", command: ["bun", "run", files ? "format:changed" : "format:check"] });
-  checks.push(files ? affectedVitest : { name: "vitest", command: ["bun", "run", "vitest", "run"] });
+  checks.push(files ? affectedUnit : { name: "unit", command: ["bun", "run", "test:unit"] });
   checks.push(files ? affectedJest : allJest);
   checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
   // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.

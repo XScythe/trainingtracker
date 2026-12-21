@@ -29,9 +29,11 @@ if (fs.existsSync("fail-" + name)) {
 }
 `;
 
-const checkNames = ["lint", "typecheck", "knip", "vitest", "jest", "guards"];
+const checkNames = ["lint", "typecheck", "knip", "jest", "guards"];
 const scripts = Object.fromEntries([
   ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
+  ["test:unit", "bun fake.js unit"],
+  ["test:coverage", "bun fake.js unit"],
   ["factory:check", "bun fake.js factory"],
   ["factory:changed", "bun fake.js factory"],
   ["format:check", "bun fake.js format"],
@@ -101,7 +103,7 @@ describe("check runner CLI", () => {
       "lint",
       "migrations",
       "typecheck",
-      "vitest",
+      "unit",
     ]);
     expect(result.stdout).toContain("check ok");
     expect(result.stdout).not.toContain("ran");
@@ -114,7 +116,7 @@ describe("check runner CLI", () => {
     fs.appendFileSync(path.join(dir, "README.md"), "more\n");
     const result = runCheck(dir, "--quick");
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["factory", "format", "guards", "jest", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["factory", "format", "guards", "jest", "typecheck", "unit"]);
   }, 60_000);
 
   test("quick run lints changed TypeScript files", () => {
@@ -419,7 +421,7 @@ describe("a local check with no merge base with origin/main", () => {
     "%s: a quick run lints and runs knip over everything",
     (_name, breakBaseline) => {
       const ran = checksRun(runCheck(committed(breakBaseline), "--quick"));
-      expect(ran.sort()).toEqual(["factory", "format", "guards", "jest", "knip", "lint", "typecheck", "vitest"]);
+      expect(ran.sort()).toEqual(["factory", "format", "guards", "jest", "knip", "lint", "typecheck", "unit"]);
     },
     60_000,
   );
@@ -438,7 +440,7 @@ describe("a local check with no merge base with origin/main", () => {
       "bun run lint",
       "bun run typecheck",
       "bun run format:check",
-      "bun run vitest run",
+      "bun run test:unit",
       "bun run jest",
       "bun run guards --quick",
       "bun run knip",
@@ -487,23 +489,23 @@ describe("missingInstall", () => {
 describe("a local full check runs each check as far as the changes reach it", () => {
   const plan = (files: string[] | null, env: Record<string, string> = {}) =>
     Object.fromEntries(fullChecksFor(files, env).map((c) => [c.name, c.command.join(" ")]));
-  const everything = ["lint", "typecheck", "knip", "format", "vitest", "jest", "factory", "migrations", "expo-deps", "bundle", "guards"];
+  const everything = ["lint", "typecheck", "knip", "format", "unit", "jest", "factory", "migrations", "expo-deps", "bundle", "guards"];
 
   test("CI and an unknown change set run every check in full", () => {
     expect(Object.keys(plan(["app/_layout.tsx"], { CI: "true" }))).toEqual(everything);
-    expect(plan(["app/_layout.tsx"], { CI: "true" }).vitest).toBe("bun run vitest run --coverage");
+    expect(plan(["app/_layout.tsx"], { CI: "true" }).unit).toBe("bun run test:coverage");
     expect(Object.keys(plan(null))).toEqual(everything);
     expect(plan(null).factory).toBe("bun run factory:changed --all");
   });
 
   test("an app change runs no migration or dependency check, and only the unit and factory tests it reaches", () => {
     const p = plan(["app/_layout.tsx", "src/components/ui/Button.tsx", "tests/train.test.tsx"]);
-    expect(Object.keys(p)).toEqual(["lint", "typecheck", "knip", "format", "vitest", "jest", "factory", "bundle", "guards"]);
-    expect(p.vitest).toBe("bun run vitest run --changed origin/main --passWithNoTests");
+    expect(Object.keys(p)).toEqual(["lint", "typecheck", "knip", "format", "unit", "jest", "factory", "bundle", "guards"]);
+    expect(p.unit).toBe("bun run test:unit --changed=origin/main --pass-with-no-tests");
   });
 
   test("a change under a coverage gate runs every unit test with coverage", () => {
-    for (const file of ["src/domain/plates.ts", "src/data/api.ts"]) expect(plan([file]).vitest).toBe("bun run vitest run --coverage");
+    for (const file of ["src/domain/plates.ts", "src/data/api.ts"]) expect(plan([file]).unit).toBe("bun run test:coverage");
   });
 
   test("a local full check leaves it to the factory runner which factory tests the branch reaches", () => {
@@ -524,7 +526,7 @@ describe("a local full check runs each check as far as the changes reach it", ()
     ]);
     const run = new Set(commands.filter((c) => c.name === "factory").map((c) => c.command.join(" ")));
     expect([...run].sort()).toEqual(["bun run factory:changed", "bun run factory:changed --all", "bun run factory:check"]);
-    expect(pkg.scripts["factory:check"]).toStartWith("bun test --timeout 60000 factory/scripts");
+    expect(pkg.scripts["factory:check"]).toStartWith("bun test --timeout 60000 ./factory/scripts");
     expect(pkg.scripts["factory:changed"]).toBe("bun scripts/factory-tests.ts");
   });
 
@@ -533,6 +535,6 @@ describe("a local full check runs each check as far as the changes reach it", ()
     expect(plan(["src/data/schema.ts"]).migrations).toBe("bun run check:migrations");
     expect(plan(["bun.lock"])["expo-deps"]).toBe("bun run check:expo-deps");
     expect(plan(["app.json"])["expo-deps"]).toBe("bun run check:expo-deps");
-    expect(Object.keys(plan(["docs/adr/x.md"]))).toEqual(["lint", "typecheck", "format", "vitest", "jest", "factory", "guards"]);
+    expect(Object.keys(plan(["docs/adr/x.md"]))).toEqual(["lint", "typecheck", "format", "unit", "jest", "factory", "guards"]);
   });
 });

@@ -21,7 +21,7 @@ type Commits = { base: string; head: string };
 /** Git's output as bytes, one character each, so no byte is lost or merged on the way through a string. */
 function git(cwd: string, args: string[], okExit = [0]): string {
   const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (!okExit.includes(result.exitCode)) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
+  if (result.exitCode === null || !okExit.includes(result.exitCode)) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
   return result.stdout.toString("latin1");
 }
 
