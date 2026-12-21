@@ -524,7 +524,7 @@ describe("a local full check runs each check as far as the changes reach it", ()
     ]);
     const run = new Set(commands.filter((c) => c.name === "factory").map((c) => c.command.join(" ")));
     expect([...run].sort()).toEqual(["bun run factory:changed", "bun run factory:changed --all", "bun run factory:check"]);
-    expect(pkg.scripts["factory:check"]).toStartWith("bun test --timeout 60000 factory/scripts");
+    expect(pkg.scripts["factory:check"]).toMatch(/^bun test (?:--\S+ )*--timeout 60000 factory\/scripts /);
     expect(pkg.scripts["factory:changed"]).toBe("bun scripts/factory-tests.ts");
   });
 

@@ -2,7 +2,7 @@
 // recorded last run). By default the files the branch's changes reach, skipping each that already passed with the same
 // inputs, on any branch or worktree of this machine; what a file's inputs are, and the copy of the repository it runs
 // in, are scripts/factory-inputs.ts's. Then the workflow file's own check (check-workflows.ts) runs.
-// CI runs `bun run factory:check` (every file, in one process, uncached) instead.
+// CI runs `bun run factory:check` (every file, four at a time, uncached) instead.
 // Usage: bun scripts/factory-tests.ts [--all | <test file>...]   TT_CHECK_NO_CACHE=1 skips none.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -73,10 +73,12 @@ const buildCopy = ({ root, listing, env: snapshot }: Source, { isInput, names }:
   );
 };
 
-const bunTest = (file: string, cwd: string): Promise<{ code: number; output: string }> =>
+/** Runs one file in `cwd`, with `temp` as its temporary folder: what the test leaves there goes when the caller removes it. */
+const bunTest = (file: string, cwd: string, temp: string): Promise<{ code: number; output: string }> =>
   new Promise((resolve) => {
     let output = "";
-    const child = spawn(process.execPath, [...FACTORY_TEST_ARGS, `./${file}`], { cwd, env: checkEnv() as NodeJS.ProcessEnv });
+    const env = checkEnv({ ...process.env, TMPDIR: temp }) as NodeJS.ProcessEnv;
+    const child = spawn(process.execPath, [...FACTORY_TEST_ARGS, `./${file}`], { cwd, env });
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
     child.on("error", (e) => resolve({ code: 127, output: String(e) }));
@@ -85,15 +87,19 @@ const bunTest = (file: string, cwd: string): Promise<{ code: number; output: str
 
 const runTest = async (planned: Planned, source: Source | null): Promise<Run> => {
   const start = Date.now();
-  if (!planned.copy || !source) return { ...planned, ...(await bunTest(planned.file, process.cwd())), ms: Date.now() - start };
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "tt-factory-"));
+  const scratch = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "tt-factory-"));
+  const temp = path.join(scratch, "tmp");
+  fs.mkdirSync(temp);
   try {
+    if (!planned.copy || !source) return { ...planned, ...(await bunTest(planned.file, process.cwd(), temp)), ms: Date.now() - start };
+    const dir = path.join(scratch, "repo");
+    fs.mkdirSync(dir);
     buildCopy(source, planned.copy, dir);
-    const run = await bunTest(planned.file, dir);
+    const run = await bunTest(planned.file, dir, temp);
     const hint = `(ran in a copy of the repository holding only its inputs in ${TABLE}: a file it cannot find belongs there)`;
     return { ...planned, code: run.code, output: run.code === 0 ? run.output : `${run.output}\n${hint}`, ms: Date.now() - start };
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true });
   }
 };
 

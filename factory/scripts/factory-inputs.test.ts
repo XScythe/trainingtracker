@@ -363,6 +363,21 @@ describe("the runner", () => {
     expect(repo.run(["--all"])).toMatchObject({ code: 1, passed: 2, ran: 1 });
   });
 
+  test.each<[string, Entry | undefined]>([
+    ["in its copy", {}],
+    ["in the checkout", { live: true }],
+  ])("a test that runs %s leaves nothing in the temporary folder, passing or failing", (_where, entry) => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "factory-left-"));
+    dirs.push(temp);
+    const leaves = (end: string) => ({
+      source: testFile(`fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "left-"));\n${end}`),
+      entry,
+    });
+    const repo = makeRepo({ passes: leaves(""), fails: leaves("expect(1).toBe(2);") });
+    expect(repo.run(["--all"], { TMPDIR: temp })).toMatchObject({ code: 1, ran: 2 });
+    expect(fs.readdirSync(temp)).toEqual([]);
+  });
+
   test("runs only the files it is given, and refuses one that is not a factory test", () => {
     const repo = fixture();
     expect(repo.run(["factory/scripts/script.test.ts"])).toMatchObject({ code: 0, reached: 1, ran: 1 });
