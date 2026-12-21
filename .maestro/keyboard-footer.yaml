@@ -1,6 +1,7 @@
 # Android draws the keyboard over the app without resizing it, so each screen ends above it: every footer action under a
 # field is tapped here while still typing, and each step after it sees what the action did. No keyboard is hidden before
-# such a tap. The same journey taps the drawn switch of a switch row, which only the row may answer.
+# such a tap. The same journey taps the drawn switch of a switch row, which only the row may answer, and ends in a live
+# Session, logged set by set.
 appId: app.trainingtracker
 ---
 - runFlow: subflows/launch.yaml
@@ -162,9 +163,16 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Primary muscles quadriceps"
 - tapOn: "Primary muscles quadriceps"
+# A distance Exercise has no load column: the live Session below logs one. Load type is at the far end of a long form, and
+# Name back at its top: each scroll takes about as long as Maestro's default 20 s, so each states its own limit.
+- scrollUntilVisible:
+    element: "Distance"
+    timeout: 60000
+- tapOn: "Distance"
 - scrollUntilVisible:
     element: "Name"
     direction: UP
+    timeout: 60000
 - tapOn: "Name"
 - inputText: "Mine Cart Shove"
 - tapOn: "Create Custom Exercise"
@@ -181,3 +189,121 @@ appId: app.trainingtracker
     visible: "Name"
     timeout: 15000
 - takeScreenshot: edit-exercise
+
+# A live Session, typed and logged with the keyboard up: the Lower A built above, four sets of Bench Press. ✓ starts the
+# rest and moves the focus to the next set's load, so what is typed next lands there without a tap; that row, the Rest Bar
+# and Finish Session all stay above the keyboard. No keyboard is hidden until the step that says so.
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: "Next Up"
+          timeout: 30000
+- scrollUntilVisible:
+    element: "Start Lower A"
+- tapOn: "Start Lower A"
+- extendedWaitUntil:
+    visible:
+      id: "start-session"
+    timeout: 15000
+- tapOn:
+    id: "start-session"
+- extendedWaitUntil:
+    visible:
+      id: "session-exercise-name"
+    timeout: 15000
+- tapOn: "Load \\(kg\\) set 1 Barbell Bench Press - Medium Grip"
+- inputText: "60"
+- tapOn: "Reps set 1 Barbell Bench Press - Medium Grip"
+- inputText: "8"
+- tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible:
+      id: "rest-timer"
+    timeout: 15000
+# Set 2's load has the focus, its text selected: this replaces it.
+- inputText: "62.5"
+- assertVisible: "Log set 2 Barbell Bench Press - Medium Grip"
+- assertVisible: "Add 15 seconds"
+- assertVisible: "Finish Session"
+- takeScreenshot: keyboard-footer-live-session
+# A swipe that starts on a number field scrolls the Session: the Exercise's header leaves the screen.
+- assertVisible: "Options Barbell Bench Press - Medium Grip"
+- swipe:
+    from:
+      text: "Reps set 2 Barbell Bench Press - Medium Grip"
+    direction: UP
+- assertNotVisible: "Options Barbell Bench Press - Medium Grip"
+# Back up by a drag inside the list: the screen's centre, where scrollUntilVisible swipes from, is now on the Rest Bar.
+- swipe:
+    start: "50%, 20%"
+    end: "50%, 46%"
+    duration: 800
+- tapOn: "Add 15 seconds"
+- tapOn: "Log set 2 Barbell Bench Press - Medium Grip"
+- assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 62.5 kg × 8 reps · working"
+# Set 3's load has the focus now.
+- inputText: "65"
+- tapOn: "Skip rest"
+- assertVisible: "Log set 3 Barbell Bench Press - Medium Grip"
+# With the keyboard away, ✓ moves the focus on without bringing it up: what is typed next lands in set 4's load.
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Log set 3 Barbell Bench Press - Medium Grip"
+    direction: UP
+- tapOn: "Log set 3 Barbell Bench Press - Medium Grip"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "com.google.android.inputmethod.latin:id/keyboard_holder"
+- assertVisible: "Logged set 3 Barbell Bench Press - Medium Grip: 65 kg × 8 reps · working"
+- takeScreenshot: keyboard-footer-focus-without-keyboard
+- inputText: "67.5"
+- scrollUntilVisible:
+    element: "Log set 4 Barbell Bench Press - Medium Grip"
+- tapOn: "Log set 4 Barbell Bench Press - Medium Grip"
+- assertVisible: "Logged set 4 Barbell Bench Press - Medium Grip: 67.5 kg × 8 reps · working"
+# A row with an amount alone, the distance Exercise made above: the same, with the keyboard up and away.
+- scrollUntilVisible:
+    element: "Add Exercise"
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Mine Cart Shove"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- scrollUntilVisible:
+    element: "Log set 1 Mine Cart Shove"
+# A tap on a field brings the keyboard up.
+- tapOn: "Distance \\(km\\) set 1 Mine Cart Shove"
+- assertVisible:
+    id: "com.google.android.inputmethod.latin:id/keyboard_holder"
+- inputText: "2"
+- tapOn: "Log set 1 Mine Cart Shove"
+- inputText: "3"
+- assertVisible:
+    id: "com.google.android.inputmethod.latin:id/keyboard_holder"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Log set 2 Mine Cart Shove"
+- tapOn: "Log set 2 Mine Cart Shove"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "com.google.android.inputmethod.latin:id/keyboard_holder"
+- assertVisible: "Logged set 2 Mine Cart Shove: 3 km · working"
+- inputText: "4"
+- scrollUntilVisible:
+    element: "Log set 3 Mine Cart Shove"
+- tapOn: "Log set 3 Mine Cart Shove"
+- assertVisible: "Logged set 3 Mine Cart Shove: 4 km · working"
+# Finish Session, tapped while still typing.
+- scrollUntilVisible:
+    element: "Distance \\(km\\) set 4 Mine Cart Shove"
+- tapOn: "Distance \\(km\\) set 4 Mine Cart Shove"
+- inputText: "5"
+- tapOn: "Finish Session"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000

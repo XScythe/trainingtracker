@@ -773,3 +773,116 @@ describe("migrating to the Rest Timer schema", () => {
     expect(resumed?.exercises[0].setLogs).toMatchObject([{ amount: 8, loadKg: 60, rir: 2 }]);
   });
 });
+
+describe("a Set Log's note", () => {
+  const recorded = () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench] = session.exercises;
+    const logs = () => api.getSession(session.id)!.exercises[0].setLogs;
+    return { api, bench, logs };
+  };
+  const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+
+  it("is saved trimmed, and is null when none or only spaces were typed", () => {
+    const { api, bench, logs } = recorded();
+    api.recordSetLog(bench.id, { ...set, note: "  left shoulder tight  " });
+    api.recordSetLog(bench.id, set);
+    api.recordSetLog(bench.id, { ...set, note: "   " });
+    expect(logs().map((l) => l.note)).toEqual(["left shoulder tight", null, null]);
+  });
+
+  it("stays when a Set Log is edited without one, and changes or goes when one is given", () => {
+    const { api, bench, logs } = recorded();
+    const log = api.recordSetLog(bench.id, { ...set, note: "slow" });
+    api.updateSetLog(log.id, { ...set, amount: 9 });
+    expect(logs()[0]).toMatchObject({ amount: 9, note: "slow" });
+    api.updateSetLog(log.id, { ...set, note: "fast" });
+    expect(logs()[0]?.note).toBe("fast");
+    api.updateSetLog(log.id, { ...set, note: "" });
+    expect(logs()[0]?.note).toBeNull();
+  });
+
+  it("is added to a database holding Set Logs without rewriting them", () => {
+    // The last schema before notes.
+    const db = openTestDatabase({ version: 13 });
+    db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at, ended_at) VALUES ('s1', NULL, 'Freestyle', 1000, 2000)`);
+    db.run(sql`INSERT INTO session_exercises (id, session_id, position, exercise_id, load_type)
+      VALUES ('e1', 's1', 0, 'Bench_Press', 'external')`);
+    db.run(sql`INSERT INTO set_logs (id, session_exercise_id, position, set_type, measure, amount, load_kg, rir, recorded_at)
+      VALUES ('l1', 'e1', 0, 'working', 'reps', 8, 60, 2, 1500)`);
+    migrateToLatest(db);
+    const api = createAppDataApi(db, library);
+    expect(api.getSession("s1")?.exercises[0].setLogs).toMatchObject([
+      { id: "l1", setType: "working", amount: 8, loadKg: 60, rir: 2, recordedAt: 1500, note: null },
+    ]);
+  });
+});
+
+describe("undoing the deletion of a Set Log", () => {
+  const logged = () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench] = session.exercises;
+    const record = (amount: number) =>
+      api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount, loadKg: kg(60), rir: 1, note: `${amount}` });
+    const logs = () => api.getSession(session.id)!.exercises[0].setLogs;
+    return { api, session, record, logs };
+  };
+
+  it("restores the Set Log as it was, in its place", () => {
+    const { api, record, logs } = logged();
+    for (const amount of [8, 7, 6]) record(amount);
+    const before = logs();
+    const deleted = api.deleteSetLog(before[1].id);
+    expect(logs().map((l) => l.amount)).toEqual([8, 6]);
+    api.restoreSetLog(deleted);
+    expect(logs()).toEqual(before);
+  });
+
+  it("puts the last one back before a set recorded since", () => {
+    const { api, record, logs } = logged();
+    record(8);
+    const last = record(7);
+    const deleted = api.deleteSetLog(last.id);
+    record(5);
+    api.restoreSetLog(deleted);
+    expect(logs().map((l) => l.amount)).toEqual([8, 7, 5]);
+  });
+
+  it("works in a finished Session, and fails once its Session is gone", () => {
+    const { api, session, record, logs } = logged();
+    const log = record(8);
+    api.finishSession(session.id);
+    const deleted = api.deleteSetLog(log.id);
+    api.restoreSetLog(deleted);
+    expect(logs()).toHaveLength(1);
+    const again = api.deleteSetLog(log.id);
+    api.deleteSession(session.id);
+    expect(() => api.restoreSetLog(again)).toThrow("no Session Exercise");
+  });
+});
+
+describe("the place of a Set Log in its set table", () => {
+  it("is the order the Set Logs read in, and changes nothing else of them", () => {
+    const api = createAppDataApi(openTestDatabase(), library);
+    const session = api.startSession();
+    const bench = api.addSessionExercise(session.id, "Bench_Press");
+    const record = (amount: number) =>
+      api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount, loadKg: kg(60), rir: null });
+    const [first, second] = [record(1), record(2)];
+    expect([first.place, second.place]).toEqual([0, 1]);
+
+    api.placeSetLogs([
+      { id: first.id, place: 2 },
+      { id: second.id, place: 0 },
+    ]);
+
+    expect(api.getSession(session.id)!.exercises[0].setLogs).toEqual([
+      { ...second, place: 0 },
+      { ...first, place: 2 },
+    ]);
+    // A set recorded next comes after the last place.
+    expect(record(3).place).toBe(3);
+  });
+});

@@ -11,8 +11,8 @@ const LOOKS = {
 /** `card` has a card's corners: what an action looks like where `DESIGN.md` leaves pills out. */
 const SHAPES = { pill: "rounded-full", card: "rounded-card" };
 const DISABLED = { box: "bg-surface-raised", label: "text-text-subtle", color: colors["text-subtle"] };
-/** How far the system's text size grows a large button's label: further, and the button grows past its 56 dp. */
-const LARGE_LABEL_MAX_SCALE = 1.6;
+/** How far the system's text size grows a large button's label: further, and the button grows past its 52 dp. */
+const LARGE_LABEL_MAX_SCALE = 1.5;
 
 type Press = (event: GestureResponderEvent) => void;
 
@@ -21,7 +21,7 @@ type Press = (event: GestureResponderEvent) => void;
  * button that logs sets; `danger` destroys data.
  * `name` completes the accessible name with what it acts on, e.g. "Discard Upper A";
  * `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is for what is pressed mid-set:
- * its label stays on one line, shrinking to fit, so the button is 56 dp at any width and text size. `shape="card"` is for a
+ * its label stays on one line, shrinking to fit, so the button is 52 dp at any width and text size. `shape="card"` is for a
  * screen restyled to have no pills, as the Program Builder is. `role="link"` is for
  * navigation, where a `Link asChild` around the button gives it its press. `testID` is for a button whose words a header title
  * shows too, which a flow could not tell apart by text.

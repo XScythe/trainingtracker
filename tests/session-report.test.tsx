@@ -419,8 +419,8 @@ describe("editing past Sessions", () => {
     await press("Delete set 2 Bench Press");
     const next = api.startSession({ workoutTemplateId: upper.id });
     await act(async () => router.push(`/sessions/${next.id}`));
-    expect(screen.getByLabelText("Load (kg) Bench Press")).toHaveDisplayValue("50");
-    expect(screen.getByLabelText("Reps Bench Press")).toHaveDisplayValue("9");
+    expect(screen.getByLabelText("Load (kg) set 1 Bench Press")).toHaveDisplayValue("50");
+    expect(screen.getByLabelText("Reps set 1 Bench Press")).toHaveDisplayValue("9");
   });
 
   it("shows the logs of a freestyle Session, holds and distances included", async () => {

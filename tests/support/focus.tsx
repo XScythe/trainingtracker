@@ -1,0 +1,92 @@
+import { createElement, useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { Keyboard } from "react-native";
+
+type Props = {
+  ref?: Ref<unknown>;
+  accessibilityLabel?: string;
+  showSoftInputOnFocus?: boolean;
+  onFocus?: () => void;
+  onBlur?: () => void;
+};
+
+/** A field with the focus, by its accessible name, and what leaving it runs. */
+type Field = { label: string; blur: () => void };
+
+/** The phone as far as typing goes: the field that has the focus, and whether the keyboard is up. */
+const device: { field: Field | null; keyboardUp: boolean } = { field: null, keyboardUp: false };
+
+const focusOn = (field: Field) => {
+  if (device.field && device.field.label !== field.label) device.field.blur();
+  device.field = field;
+};
+
+export const focusedField = () => device.field?.label ?? null;
+export const keyboardIsUp = () => device.keyboardUp;
+
+/** A phone with nothing focused and its keyboard up or down; React Native's Keyboard answers for it. */
+export const installPhone = ({ keyboardUp = false } = {}) => {
+  device.field = null;
+  device.keyboardUp = keyboardUp;
+  jest.spyOn(Keyboard, "isVisible").mockImplementation(() => device.keyboardUp);
+  // As React Native does: the focused field is left, and the keyboard goes with it.
+  jest.spyOn(Keyboard, "dismiss").mockImplementation(() => {
+    device.field?.blur();
+    device.field = null;
+    device.keyboardUp = false;
+  });
+};
+
+/** Lets the frames pass that a focus may wait for. */
+export const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+
+/** The user taps a field: it takes the focus and the keyboard comes up. */
+export const tapField = async (label: string) => {
+  const blur = () => (screen.queryByLabelText(label)?.props as Props | undefined)?.onBlur?.();
+  await act(() => focusOn({ label, blur }));
+  device.keyboardUp = true;
+  await fireEvent(screen.getByLabelText(label), "focus");
+};
+
+/** What the user types now, into the field that has the focus. */
+export const typeOnKeyboard = async (text: string) => {
+  await settle();
+  if (!device.field) throw new Error("no field has the focus");
+  await fireEvent.changeText(screen.getByLabelText(device.field.label), text);
+};
+
+/**
+ * React Native's TextInput as far as focus goes, which the preset's mock leaves out: `focus()` focuses the field. As on
+ * Android, a focus command runs before the prop updates of its own frame, so a `showSoftInputOnFocus` that has just changed
+ * is not read until the next one.
+ */
+function FocusableTextInput({ ref, ...props }: Props) {
+  const latest = useRef<Props>(props);
+  /** What the native field holds; a field drawn anew holds what it was drawn with. */
+  const showsKeyboard = useRef(props.showSoftInputOnFocus);
+  const own = useRef<Field | null>(null);
+  useEffect(() => {
+    latest.current = props;
+    requestAnimationFrame(() => {
+      showsKeyboard.current = props.showSoftInputOnFocus;
+    });
+  });
+  // A field taken off the screen has no focus to keep.
+  useEffect(
+    () => () => {
+      if (device.field === own.current) device.field = null;
+    },
+    [],
+  );
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      own.current = { label: String(latest.current.accessibilityLabel), blur: () => latest.current.onBlur?.() };
+      focusOn(own.current);
+      if (showsKeyboard.current !== false) device.keyboardUp = true;
+      latest.current.onFocus?.();
+    },
+  }));
+  return createElement("TextInput", props);
+}
+
+export const focusableTextInput = () => ({ __esModule: true, default: FocusableTextInput });

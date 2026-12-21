@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { Pressable } from "react-native";
-import { TOUCH_TARGET } from "../../theme";
 import { BottomSheet } from "./BottomSheet";
-import { Icon } from "./Icon";
+import { MoreButton } from "./HeaderMenu";
 import { ListRow } from "./ListRow";
 
 export type ItemMenuItem = { label: string; onPress: () => void; danger?: boolean };
@@ -17,15 +15,7 @@ export function ItemMenu({ name, items }: { name: string; items: ItemMenuItem[] 
   const close = () => setOpen(false);
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`More options ${name}`}
-        onPress={() => setOpen(true)}
-        style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
-        className="items-center justify-center active:opacity-80"
-      >
-        <Icon name="dots-vertical" />
-      </Pressable>
+      <MoreButton accessibilityLabel={`More options ${name}`} onPress={() => setOpen(true)} />
       {open && (
         <BottomSheet title={name} onClose={close}>
           {items.map((item) => (

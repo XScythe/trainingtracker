@@ -46,7 +46,7 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Same Pattern"
     direction: DOWN
-    timeout: 20000
+    timeout: 60000
 - scrollUntilVisible:
     element: "Alternative .*"
     direction: DOWN

@@ -265,9 +265,8 @@ describe.each(SHEET_CASES)("$name, keyboard $state", ({ open, field, typed, acti
 });
 
 describe("the live Session", () => {
-  // Its footer (Rest Timer, set target and record button) is too tall to stand above the keyboard on a short screen: it
-  // stays behind the keyboard, as before.
-  it("keeps its footer under the keyboard", async () => {
+  // The sets are typed in the table itself, so the screen ends above the keyboard like any other, its slim footer with it.
+  it("ends above the keyboard, Finish Session with it", async () => {
     const api = newApi();
     const { template } = (() => {
       const program = api.createProgram({ name: "Legs", goalProfile: "Strength" });
@@ -277,7 +276,8 @@ describe("the live Session", () => {
     })();
     await show(api, <SessionScreen sessionId={api.startSession({ workoutTemplateId: template.id }).id} />);
     await keyboard("keyboardDidShow", 235);
-    expect(root()).toHaveStyle(room(0));
+    expect(root()).toHaveStyle(room(235));
+    expect(within(screen.getByTestId("screen-footer")).getByRole("button", { name: "Finish Session" })).toBeTruthy();
   });
 });
 
