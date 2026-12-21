@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { quickChecks } from "../../scripts/check";
@@ -22,10 +23,27 @@ describe("lint commands given only lint-ignored files", () => {
 
   it("staged lint in lefthook.yml passes", () => {
     const yml = readFileSync(path.join(root, "lefthook.yml"), "utf8");
-    const cmd = /name: lint staged\n(?:.*\n)*?\s+run: (.*\{staged_files\}.*)/.exec(yml)?.[1];
+    const cmd = /name: lint staged\n(?:.*\n)*?\s+run: (.*--staged.*)/.exec(yml)?.[1];
     expect(cmd).toBeDefined();
-    const r = run(["bash", "-c", cmd!.replace("{staged_files}", ignoredOnly.join(" "))]);
-    expect(r.status).toBe(0);
+    // A scratch repository with the real config, holding only ignored files staged.
+    const dir = mkdtempSync(path.join(tmpdir(), "staged-lint-"));
+    try {
+      const inDir = (command: string[]) => spawnSync(command[0], command.slice(1), { cwd: dir, encoding: "utf8" });
+      expect(inDir(["git", "init", "-q"]).status).toBe(0);
+      copyFileSync(path.join(root, ".oxlintrc.json"), path.join(dir, ".oxlintrc.json"));
+      symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"));
+      writeFileSync(path.join(dir, "package.json"), "{}\n");
+      for (const file of ignoredOnly) {
+        mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
+        writeFileSync(path.join(dir, file), "export const a = 1\n");
+      }
+      expect(inDir(["git", "add", ...ignoredOnly]).status).toBe(0);
+      const r = inDir(["bash", "-c", cmd!]);
+      expect(r.stdout + r.stderr).not.toContain("error");
+      expect(r.status).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 60_000);
 });
 

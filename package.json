@@ -25,8 +25,8 @@
     "factory:check": "bun test --timeout 60000 ./factory/scripts && bun factory/scripts/check-workflows.ts",
     "factory:changed": "bun scripts/factory-tests.ts",
     "prepare": "node scripts/install-hooks.js && (bash scripts/setup-tools.sh || echo 'setup-tools failed; bun run guards retries it')",
-    "test:coverage": "bun test --timeout 30000 --coverage && bun scripts/coverage-gates.ts",
-    "test:unit": "bun test --timeout 30000"
+    "test:coverage": "bun test --timeout 30000 --parallel=2 --coverage && bun scripts/coverage-gates.ts",
+    "test:unit": "bun test --timeout 30000 --parallel=2"
   },
   "trustedDependencies": [],
   "dependencies": {
