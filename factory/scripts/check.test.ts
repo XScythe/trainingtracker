@@ -19,6 +19,7 @@ const cli = path.resolve(__dirname, "../../scripts/check.ts");
 const fake = `const fs = require("node:fs");
 const name = process.argv[2];
 console.log(name + " ran");
+if (fs.existsSync("record-args")) fs.writeFileSync("args-" + name, process.argv.slice(3).join(" "));
 if (name === "bundle") {
   console.log("summary: android bundle 5,170,488 bytes (1 bundle)");
   console.log("summary: android assets 25,851,881 bytes across 1,747 distinct assets");
@@ -37,7 +38,6 @@ const scripts = Object.fromEntries([
   ["factory:check", "bun fake.js factory"],
   ["factory:changed", "bun fake.js factory"],
   ["format:check", "bun fake.js format"],
-  ["format:changed", "bun fake.js format"],
   ["check:migrations", "bun fake.js migrations"],
   ["check:expo-deps", "bun fake.js expo-deps"],
   ["check:bundle", "bun fake.js bundle"],
@@ -123,6 +123,24 @@ describe("check runner CLI", () => {
     const dir = makeRepo();
     fs.appendFileSync(path.join(dir, "a.ts"), "export const b = 1;\n");
     expect(checksRun(runCheck(dir, "--quick"))).toContain("lint");
+  }, 60_000);
+
+  test("once main moves on, a quick run still scopes Bun's --changed to the merge base", () => {
+    const dir = makeRepo();
+    const base = git(dir, "rev-parse", "HEAD").toString().trim();
+    git(dir, "checkout", "-qb", "feature");
+    fs.appendFileSync(path.join(dir, "a.ts"), "export const b = 1;\n");
+    git(dir, "commit", "-qam", "feature");
+    git(dir, "checkout", "-q", "--detach", base);
+    fs.writeFileSync(path.join(dir, "main.ts"), "export {};\n");
+    git(dir, "add", "main.ts");
+    git(dir, "commit", "-qm", "main moves on");
+    git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+    git(dir, "checkout", "-q", "feature");
+    fs.writeFileSync(path.join(dir, "record-args"), "");
+    expect(runCheck(dir, "--quick").status).toBe(0);
+    for (const name of ["lint", "format", "unit"])
+      expect([name, fs.readFileSync(path.join(dir, `args-${name}`), "utf8")]).toEqual([name, expect.stringContaining(`--changed=${base}`)]);
   }, 60_000);
 
   test("quick run runs knip when TypeScript or package.json changed", () => {
@@ -502,6 +520,26 @@ describe("a local full check runs each check as far as the changes reach it", ()
     const p = plan(["app/_layout.tsx", "src/components/ui/Button.tsx", "tests/train.test.tsx"]);
     expect(Object.keys(p)).toEqual(["lint", "typecheck", "knip", "format", "unit", "jest", "factory", "bundle", "guards"]);
     expect(p.unit).toBe("bun run test:unit --changed=origin/main --pass-with-no-tests");
+  });
+
+  // Bun's `--changed=<ref>` diffs against the ref itself, so `origin/main` would also take in what main changed since the
+  // branch left it. Every Bun `--changed` a scoped check passes is the merge base it is given.
+  test("scoped lint, format and unit tests compare with the merge base", () => {
+    const base = "0123abcd";
+    const files = ["src/components/ui/Button.tsx"];
+    const quick = Object.fromEntries(quickChecks(files, base).map((c) => [c.name, c.command.join(" ")]));
+    expect(quick.lint).toBe(`bun run lint --changed=${base}`);
+    expect(quick.format).toBe(`bun run format:check --changed=${base}`);
+    expect(quick.unit).toBe(`bun run test:unit --changed=${base} --pass-with-no-tests`);
+    expect(
+      fullChecksFor(files, {}, base)
+        .find((c) => c.name === "unit")
+        ?.command.join(" "),
+    ).toBe(`bun run test:unit --changed=${base} --pass-with-no-tests`);
+    const changed = [...quickChecks(files, base), ...fullChecksFor(files, {}, base)].flatMap((c) =>
+      c.command.filter((a) => a.startsWith("--changed=")),
+    );
+    expect(new Set(changed)).toEqual(new Set([`--changed=${base}`]));
   });
 
   test("a change under a coverage gate runs every unit test with coverage", () => {

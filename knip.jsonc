@@ -29,8 +29,6 @@
     "@types/react-test-renderer",
     // Run by git hooks (lefthook.yml), not imported.
     "lefthook",
-    // Loaded by `bun lint` as a JS plugin (.oxlintrc.json jsPlugins), not imported; knip only reads that config for oxlint.
-    "eslint-plugin-react-hooks",
   ],
   // System tools, not npm packages.
   "ignoreBinaries": ["flock", "ionice"],

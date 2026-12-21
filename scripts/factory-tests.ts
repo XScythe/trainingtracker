@@ -48,7 +48,7 @@ const buildCopy = ({ root, listing, env: snapshot }: Source, { isInput, names }:
     fs.mkdirSync(path.join(dir, mode === SUBMODULE ? file : path.dirname(file)), { recursive: true });
     if (mode !== SUBMODULE) fs.writeFileSync(path.join(dir, file), "");
   }
-  const env: NodeJS.ProcessEnv = { ...(checkEnv() as NodeJS.ProcessEnv), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+  const env: NodeJS.ProcessEnv = { ...checkEnv(), GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
   git(dir, ["init", "-q", "--template=", "-b", "main"], env);
   if (fs.existsSync(path.join(root, "node_modules"))) {
     fs.symlinkSync(path.resolve(root, "node_modules"), path.join(dir, "node_modules"));
@@ -76,7 +76,7 @@ const buildCopy = ({ root, listing, env: snapshot }: Source, { isInput, names }:
 const bunTest = (file: string, cwd: string): Promise<{ code: number; output: string }> =>
   new Promise((resolve) => {
     let output = "";
-    const child = spawn(process.execPath, [...FACTORY_TEST_ARGS, `./${file}`], { cwd, env: checkEnv() as NodeJS.ProcessEnv });
+    const child = spawn(process.execPath, [...FACTORY_TEST_ARGS, `./${file}`], { cwd, env: checkEnv() });
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
     child.on("error", (e) => resolve({ code: 127, output: String(e) }));

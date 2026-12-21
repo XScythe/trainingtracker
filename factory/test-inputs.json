@@ -23,7 +23,7 @@
     "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
   },
   "factory/scripts/install-hooks.test.ts": {
-    "reads": ["scripts/install-hooks.js"]
+    "reads": ["scripts/install-hooks.ts"]
   },
   "factory/scripts/knip-gate.test.ts": {
     "reads": ["knip.jsonc"]

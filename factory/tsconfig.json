@@ -9,6 +9,6 @@
     "skipLibCheck": true,
     "types": ["bun"]
   },
-  "include": ["**/*.ts", "../scripts/**/*.ts"],
+  "include": ["**/*.ts"],
   "exclude": ["workflows"]
 }

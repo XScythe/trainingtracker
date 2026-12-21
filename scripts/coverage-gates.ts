@@ -4,13 +4,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-// The root tsconfig, which also checks this file, has no Bun types: the APIs used here.
-declare const Bun: {
-  Transpiler: new (options: { loader: "ts" }) => { transformSync(source: string): string };
-  TOML: { parse(text: string): unknown };
-  Glob: new (pattern: string) => { match(file: string): boolean; scanSync(cwd: string): Iterable<string> };
-};
-
 export type Gate = { glob: string; lines: number; functions: number };
 
 export const COVERAGE_GATES: Gate[] = [
@@ -63,7 +56,7 @@ export const gateFailures = (covered: FileCoverage[], gated: (glob: string) => s
 };
 
 if (import.meta.main) {
-  const root = path.resolve(__dirname, "..");
+  const root = path.resolve(import.meta.dir, "..");
   const { test } = Bun.TOML.parse(fs.readFileSync(path.join(root, "bunfig.toml"), "utf8")) as { test: { coverageDir: string } };
   const report = path.join(root, test.coverageDir, "lcov.info");
   if (!fs.existsSync(report)) {

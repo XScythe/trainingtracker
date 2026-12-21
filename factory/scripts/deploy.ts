@@ -16,8 +16,6 @@ holdReconcileLock();
 const FILE = join(readConfig().project, "factory", "workflows", "trainingtracker-factory.ts");
 const LINK = WORKFLOW_LINK;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** The workflows T3 reported in its newest "Workflows registered" event after `sinceMs`, or null. */
 function registeredSince(sinceMs: number): string[] | null {
   const last = lastRegistered();
@@ -29,11 +27,11 @@ const missing = (registered: string[]) => expected.filter((tag) => !registered.i
 
 const started = Date.now();
 rmSync(LINK, { force: true });
-await sleep(6000);
+await Bun.sleep(6000);
 symlinkSync(FILE, LINK);
 let registered: string[] | null = null;
 for (let waited = 0; waited < 60_000 && registered === null; waited += 2000) {
-  await sleep(2000);
+  await Bun.sleep(2000);
   registered = registeredSince(started);
 }
 const gap = registered === null ? expected : missing(registered);

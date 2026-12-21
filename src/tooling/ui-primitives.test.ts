@@ -24,7 +24,7 @@ const guard = (files: Record<string, string>, allow: { path: string; reason: str
   const r = spawnSync("bun", [path.join(root, "scripts/ui-primitives.ts")], {
     cwd: dir,
     encoding: "utf8",
-    env: checkEnv() as NodeJS.ProcessEnv,
+    env: checkEnv(),
   });
   return { status: r.status, output: `${r.stdout}${r.stderr}` };
 };

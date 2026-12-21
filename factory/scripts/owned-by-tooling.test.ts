@@ -117,7 +117,7 @@ const typecheckClaims = (): Claims => {
     return { ...parent, ...config.compilerOptions };
   };
   const projects = [...read("package.json").matchAll(/bun check --no-script(?: -p ([^\s"]+))?/g)].map((m) => m[1] ?? "tsconfig.json");
-  expect(projects).toEqual(["tsconfig.json", "tsconfig.test.json", "factory/tsconfig.json"]);
+  expect(projects).toEqual(["tsconfig.json", "tsconfig.test.json", "factory/tsconfig.json", "scripts/tsconfig.json"]);
   const configs = projects.map((p) => ({ dir: path.posix.dirname(p), config: json<Tsconfig>(p) }));
   const [app, tests] = projects.map(options);
   const projectDirs = configs.map((c) => c.dir).filter((d) => d !== ".");

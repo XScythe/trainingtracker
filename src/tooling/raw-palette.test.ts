@@ -27,7 +27,7 @@ const checkout = (files: Record<string, string>) => {
 };
 
 const run = (cwd: string, args: string[]) => {
-  const r = spawnSync("bun", args, { cwd, encoding: "utf8", env: checkEnv() as NodeJS.ProcessEnv });
+  const r = spawnSync("bun", args, { cwd, encoding: "utf8", env: checkEnv() });
   return { status: r.status, output: `${r.stdout}${r.stderr}` };
 };
 
@@ -45,7 +45,7 @@ const guards = (files: Record<string, string>, args: string[] = []) => {
     fs.mkdirSync(path.dirname(path.join(dir, shared)), { recursive: true });
     fs.symlinkSync(path.join(root, shared), path.join(dir, shared));
   }
-  expect(spawnSync("git", ["init", "-q"], { cwd: dir, env: checkEnv() as NodeJS.ProcessEnv }).status).toBe(0);
+  expect(spawnSync("git", ["init", "-q"], { cwd: dir, env: checkEnv() }).status).toBe(0);
   const bin = path.join(dir, ".git/tools/bin");
   fs.mkdirSync(bin, { recursive: true });
   for (const tool of ["gitleaks", "actionlint", "zizmor"]) fs.writeFileSync(path.join(bin, tool), "#!/bin/sh\nexit 0\n", { mode: 0o755 });

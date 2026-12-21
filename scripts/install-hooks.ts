@@ -1,9 +1,9 @@
-const { execFileSync } = require("node:child_process");
-const fs = require("node:fs");
-const path = require("node:path");
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 
-const run = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
-const tryRun = (...args) => {
+const run = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const tryRun = (...args: string[]) => {
   try {
     return run(...args);
   } catch {
@@ -11,7 +11,8 @@ const tryRun = (...args) => {
   }
 };
 
-const isGeneratedByLefthook = (content, name) => content.includes("call_lefthook()") && content.includes(`call_lefthook run "${name}"`);
+const isGeneratedByLefthook = (content: string, name: string) =>
+  content.includes("call_lefthook()") && content.includes(`call_lefthook run "${name}"`);
 
 if (!tryRun("rev-parse", "--git-dir")) process.exit(0);
 
@@ -45,10 +46,10 @@ try {
       process.exit(0);
     }
   }
-  const lefthook = path.resolve(__dirname, "../node_modules/.bin/lefthook");
+  const lefthook = path.resolve(import.meta.dir, "../node_modules/.bin/lefthook");
   execFileSync(lefthook, hooksPath ? ["install", "--force"] : ["install"], { stdio: "inherit" });
   const active = path.join(hooksDir, "pre-push");
   if (!fs.existsSync(active)) throw new Error(`no pre-push hook at ${active} after install`);
 } catch (error) {
-  console.warn(`install-hooks: could not install lefthook hooks: ${error.message}`);
+  console.warn(`install-hooks: could not install lefthook hooks: ${error instanceof Error ? error.message : String(error)}`);
 }
