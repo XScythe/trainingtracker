@@ -1,0 +1,63 @@
+diff --git a/entity.cjs b/entity.cjs
+index f29518acaca7b22011184d0efe7c0e8961c4f8d8..0b8d52aab62afaf7d3add402b945a0c6648e1855 100644
+--- a/entity.cjs
++++ b/entity.cjs
+@@ -25,7 +25,27 @@ __export(entity_exports, {
+ module.exports = __toCommonJS(entity_exports);
+ const entityKind = Symbol.for("drizzle:entityKind");
+ const hasOwnEntityKind = Symbol.for("drizzle:hasOwnEntityKind");
++// TrainingTracker: the answer depends only on the value's prototype and the type, and Drizzle asks thousands of times per query.
++const answers = /* @__PURE__ */ new WeakMap();
+ function is(value, type) {
++  if (!value || typeof value !== "object") {
++    return false;
++  }
++  const proto = Object.getPrototypeOf(value);
++  if (proto === null) {
++    return walk(value, type);
++  }
++  let known = answers.get(proto);
++  if (known === undefined) {
++    answers.set(proto, known = /* @__PURE__ */ new Map());
++  }
++  let answer = known.get(type);
++  if (answer === undefined) {
++    known.set(type, answer = walk(value, type));
++  }
++  return answer;
++}
++function walk(value, type) {
+   if (!value || typeof value !== "object") {
+     return false;
+   }
+diff --git a/entity.js b/entity.js
+index d940b54e243fc7cc9046c5411e47781d37a2b451..3d917ba3323802a5430bf102b3f3a3d3857c807c 100644
+--- a/entity.js
++++ b/entity.js
+@@ -1,6 +1,26 @@
+ const entityKind = Symbol.for("drizzle:entityKind");
+ const hasOwnEntityKind = Symbol.for("drizzle:hasOwnEntityKind");
++// TrainingTracker: the answer depends only on the value's prototype and the type, and Drizzle asks thousands of times per query.
++const answers = /* @__PURE__ */ new WeakMap();
+ function is(value, type) {
++  if (!value || typeof value !== "object") {
++    return false;
++  }
++  const proto = Object.getPrototypeOf(value);
++  if (proto === null) {
++    return walk(value, type);
++  }
++  let known = answers.get(proto);
++  if (known === undefined) {
++    answers.set(proto, known = /* @__PURE__ */ new Map());
++  }
++  let answer = known.get(type);
++  if (answer === undefined) {
++    known.set(type, answer = walk(value, type));
++  }
++  return answer;
++}
++function walk(value, type) {
+   if (!value || typeof value !== "object") {
+     return false;
+   }

@@ -85,9 +85,26 @@ const bunTest = (file: string, cwd: string, temp: string): Promise<{ code: numbe
     child.on("close", (code) => resolve({ code: code ?? 1, output }));
   });
 
+const MEMORY = "/dev/shm";
+/**
+ * Where the tests' scratch repositories go: in memory where there is room, as Git waits for the disk on most writes (a
+ * quarter of the Git-heavy tests' CPU time on the factory's host). A folder the caller chose with TMPDIR is kept.
+ */
+const scratchRoot = () => {
+  try {
+    const { bavail, bsize } = fs.statfsSync(MEMORY);
+    fs.accessSync(MEMORY, fs.constants.W_OK);
+    if (!process.env.TMPDIR && os.freemem() > ROOM && bavail * bsize > ROOM) return MEMORY;
+  } catch {
+    // No memory file system here.
+  }
+  return fs.realpathSync(os.tmpdir());
+};
+const ROOM = 2 ** 30;
+
 const runTest = async (planned: Planned, source: Source | null): Promise<Run> => {
   const start = Date.now();
-  const scratch = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "tt-factory-"));
+  const scratch = fs.mkdtempSync(path.join(scratchRoot(), "tt-factory-"));
   const temp = path.join(scratch, "tmp");
   fs.mkdirSync(temp);
   try {

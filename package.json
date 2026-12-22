@@ -90,5 +90,8 @@
     "react-test-renderer": "19",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
+  },
+  "patchedDependencies": {
+    "drizzle-orm@0.45.4": "patches/drizzle-orm@0.45.4.patch"
   }
 }
