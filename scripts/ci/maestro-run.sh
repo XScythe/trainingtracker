@@ -8,4 +8,10 @@ mapfile -t flows <<< "$FLOWS"
 mkdir -p maestro-out
 # The report format is what makes a single flow run like several: without it Maestro takes its single-flow path, which
 # prints no [Passed]/[Failed] line.
-maestro test "${flows[@]}" --format junit --output maestro-out/report.xml --test-output-dir maestro-out 2>&1 | tee maestro.log
+failed=0
+adb logcat -G 16M || true # the default 256 KB holds less than one flow
+maestro test "${flows[@]}" --format junit --output maestro-out/report.xml --test-output-dir maestro-out 2>&1 | tee maestro.log || failed=$?
+# What Android and the app logged can say why a step failed when the screenshot does not: a keyboard request that was
+# ignored, a crash. The emulator is gone once this script ends.
+if [[ $failed -ne 0 ]]; then adb logcat -d -v time > maestro-out/logcat.txt || true; fi
+exit "$failed"
