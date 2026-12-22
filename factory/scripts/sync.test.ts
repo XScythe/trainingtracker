@@ -155,8 +155,10 @@ describe("sync.ts", () => {
     const r = await finish(sync(s.env, s.root));
     expect(r.out).toBe("pulled; deploy scheduled");
     const log = join(s.dir, "deploys.log");
-    for (let i = 0; i < 100 && !existsSync(log); i++) await Bun.sleep(50);
-    expect(readFileSync(log, "utf8")).toBe("deployed\n");
+    // The shell creates the file before it writes the line, so wait for the line, not the file.
+    const deploys = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
+    for (let i = 0; i < 100 && deploys() === ""; i++) await Bun.sleep(50);
+    expect(deploys()).toBe("deployed\n");
   }, 30_000);
 });
 

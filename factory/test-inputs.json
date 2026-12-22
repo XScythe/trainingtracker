@@ -4,8 +4,17 @@
   },
   "factory/scripts/check-workflows.test.ts": {},
   "factory/scripts/check.test.ts": {
-    "reads": ["app/_layout.tsx", "drizzle", "scripts/check.ts", "src/data/api.ts", "tests/train.test.tsx", "tests/support/keyboard.tsx"]
+    "reads": [
+      ".github/workflows/check.yml",
+      "app/_layout.tsx",
+      "drizzle",
+      "scripts/check.ts",
+      "src/data/api.ts",
+      "tests/train.test.tsx",
+      "tests/support/keyboard.tsx"
+    ]
   },
+  "factory/scripts/clean-files.test.ts": {},
   "factory/scripts/coverage-untracked.test.ts": {
     "reads": ["coverage"]
   },
@@ -23,7 +32,7 @@
     "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
   },
   "factory/scripts/install-hooks.test.ts": {
-    "reads": ["scripts/install-hooks.js"]
+    "reads": ["scripts/install-hooks.ts"]
   },
   "factory/scripts/knip-gate.test.ts": {
     "reads": ["knip.jsonc"]
@@ -32,6 +41,10 @@
     "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
   },
   "factory/scripts/live-implementers.test.ts": {},
+  "factory/scripts/maestro-shards.test.ts": {
+    "reads": [".github/workflows/maestro.yml", ".maestro", "scripts/ci"]
+  },
+  "factory/scripts/merge-main.test.ts": {},
   "factory/scripts/migration-order.test.ts": {},
   "factory/scripts/migration-recovery.test.ts": {},
   "factory/scripts/mutation-issue.test.ts": {},
@@ -45,13 +58,13 @@
     "reads": [
       ".oxlintrc.json",
       "CODING_STANDARDS.md",
+      "docs/agents/owned-by-tooling.md",
       "factory/repo-guards.json",
       "jest.config.js",
       "knip.jsonc",
       "scripts",
       "tests/support/shared-cache-transformer.js",
-      "tsconfig.test.json",
-      "vitest.config.mts"
+      "tsconfig.test.json"
     ],
     "names": true
   },
@@ -61,9 +74,18 @@
   },
   "factory/scripts/pr-guard.test.ts": {},
   "factory/scripts/prune-caches.test.ts": {},
+  "factory/scripts/push.test.ts": {
+    "reads": ["scripts/push.ts"]
+  },
+  "factory/scripts/reached-tests.test.ts": {
+    "reads": ["scripts/reached-tests.ts"]
+  },
   "factory/scripts/ready-tickets.test.ts": {},
   "factory/scripts/reap-sweeps.test.ts": {
     "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+  },
+  "factory/scripts/red-main-issue.test.ts": {
+    "reads": [".github/workflows"]
   },
   "factory/scripts/repo-guards.test.ts": {},
   "factory/scripts/resume-limited.test.ts": {

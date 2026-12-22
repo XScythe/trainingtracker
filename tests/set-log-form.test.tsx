@@ -15,11 +15,13 @@ type Overrides = Partial<Omit<SetLog, "measure" | "amount">> & { amount?: number
 
 const logOf = (loadKg: number | null, { amount = 8, ...overrides }: Overrides = {}, loadType: LoadType = "external"): SetLog => ({
   id: "log-1",
+  place: 0,
   setType: "working",
   ...measured(measureFor(loadType), { amount }),
   loadKg: loadKg === null ? null : kg(loadKg),
   rir: null,
   side: null,
+  note: null,
   recordedAt: 1,
   ...overrides,
 });

@@ -8,7 +8,16 @@ ignorePatterns = [
   ".agents/**",
   ".opencode/**",
   "docs/adr/**",
+  "docs/agents/owned-by-tooling.md",
   "assets/free-exercise-db/**",
   "assets/exercise-enrichment.json",
   "src/data/exerciseImages.ts",
 ]
+
+# `bun test`: the Domain and Data unit tests under src/. The screen tests (tests/**/*.test.tsx) need React Native's
+# Babel transform and run under Jest; the factory tests are named by path (`bun run factory:check`). [test] has no
+# timeout key, so the scripts pass `--timeout 30000`.
+[test]
+root = "src"
+coverageReporter = ["text", "lcov"]
+coverageDir = "coverage/unit"

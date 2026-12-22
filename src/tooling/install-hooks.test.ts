@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const script = path.resolve(__dirname, "../../scripts/install-hooks.js");
+const script = path.resolve(__dirname, "../../scripts/install-hooks.ts");
 
 // Isolate fixtures from the developer's global and system git config (e.g. a global core.hooksPath), and from the
 // GIT_DIR/GIT_INDEX_FILE a git hook sets: inherited, they make `git init` and `git config` below write to the real repo.
@@ -17,7 +17,7 @@ const makeRepo = () => {
   execFileSync("git", ["init", "-q"], { cwd: dir, env });
   return dir;
 };
-const install = (cwd: string) => spawnSync("node", [script], { cwd, env, encoding: "utf8" });
+const install = (cwd: string) => spawnSync("bun", [script], { cwd, env, encoding: "utf8" });
 
 describe("install-hooks", () => {
   it("installs lefthook pre-commit and pre-push hooks into a fresh repo", () => {
@@ -32,7 +32,7 @@ describe("install-hooks", () => {
     const repo = makeRepo();
     const globalConfig = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gitcfg-")), "config");
     fs.writeFileSync(globalConfig, "[core]\n\thooksPath = /nonexistent/shared-hooks\n");
-    const result = spawnSync("node", [script], { cwd: repo, env: { ...env, GIT_CONFIG_GLOBAL: globalConfig }, encoding: "utf8" });
+    const result = spawnSync("bun", [script], { cwd: repo, env: { ...env, GIT_CONFIG_GLOBAL: globalConfig }, encoding: "utf8" });
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("core.hooksPath is set");
   });

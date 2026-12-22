@@ -38,10 +38,12 @@ describe("the guards a run needs", () => {
   const never = ["repo-guards", "gitleaks", "actionlint", "zizmor"];
   const plus = (...scans: string[]) => all.filter((n) => never.includes(n) || scans.includes(n));
 
-  test("a full run, or a quick one that cannot list the changes or finds none, runs every guard", () => {
-    expect(names(false, ["docs/x.md"])).toEqual(all);
-    expect(names(true, null)).toEqual(all);
-    expect(names(true, [])).toEqual(all);
+  // CI passes null: it scans everything.
+  test("a run that cannot list the changes, or finds none, runs every guard", () => {
+    for (const quick of [true, false]) {
+      expect(names(quick, null)).toEqual(all);
+      expect(names(quick, [])).toEqual(all);
+    }
   });
 
   // Each scan's inputs: the folders it walks, its allowlist, its own modules, the config it loads and what that loads,
@@ -77,8 +79,8 @@ describe("the guards a run needs", () => {
     ["zizmor.yml", []],
     ["zizmor.yaml", []],
     [".shellcheckrc", []],
-  ])("a quick run with %s changed", (file, scans) => {
-    expect(names(true, [file])).toEqual(plus(...scans));
+  ])("a local run with %s changed", (file, scans) => {
+    for (const quick of [true, false]) expect(names(quick, [file])).toEqual(plus(...scans));
   });
 });
 
@@ -87,7 +89,8 @@ describe("the guards a run needs", () => {
 describe("guards --quick takes every change, not only the staged ones", () => {
   const cli = path.resolve(import.meta.dir, "../../scripts/guards.ts");
   const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
-  for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY"])
+  // `CI` too: with it set the CLI scans everything, and these are local runs.
+  for (const name of ["CI", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY"])
     delete (env as Record<string, string | undefined>)[name];
   const scans = ["raw-palette", "ui-primitives", "glossary-words"];
 

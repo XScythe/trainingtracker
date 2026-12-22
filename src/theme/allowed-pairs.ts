@@ -1,3 +1,4 @@
+// test-inputs: docs/design
 // For tests: the style guide's table of allowed text and background pairs, and the color each class stands for.
 import fs from "node:fs";
 import path from "node:path";
@@ -36,7 +37,7 @@ export const tokenOf = (classes: string[], prefix: "text" | "bg"): string | unde
 
 /** The guide's "large": `heading` size and up in the display font. */
 export const isLarge = (classes: string[]): boolean =>
-  classes.includes("font-display") && ["text-heading", "text-title", "text-display"].some((size) => classes.includes(size));
+  classes.includes("font-display") && ["text-heading", "text-title", "text-timer", "text-display"].some((size) => classes.includes(size));
 
 export const allows = (text: string, background: string, large: boolean): boolean =>
   pairs.some((pair) => pair.text === text && pair.background === background && (pair.sizes === "any" || large));

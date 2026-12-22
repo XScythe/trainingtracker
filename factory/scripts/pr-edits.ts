@@ -7,13 +7,10 @@
 // of the new head is exactly the new base with the rated edits applied to the lines they were made on. Context is not
 // compared, so main may change the lines around an edit. Rated again, although the edit may well be the same:
 //   - main changed a line the PR replaces or deletes, or the lines on both sides of an insertion;
-//   - Git cannot say which of repeated lines is the original (its alignment of the two bases, read from the top and
-//     from the bottom, disagrees);
+//   - the line diff (`Bun.diff`) cannot say which of repeated lines is the original (its alignment of the two bases, read
+//     from the top and from the bottom, disagrees);
 //   - main changed a file the PR adds or deletes, or a symlink or submodule the PR changes (a rename by the PR is both);
 //   - main renamed a file the PR edits.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { gh, print, readConfig } from "./lib";
 
 type Commits = { base: string; head: string };
@@ -21,7 +18,7 @@ type Commits = { base: string; head: string };
 /** Git's output as bytes, one character each, so no byte is lost or merged on the way through a string. */
 function git(cwd: string, args: string[], okExit = [0]): string {
   const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (!okExit.includes(result.exitCode)) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
+  if (result.exitCode === null || !okExit.includes(result.exitCode)) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
   return result.stdout.toString("latin1");
 }
 
@@ -45,39 +42,17 @@ const linesOf = (content: string): string[] => (content === "" ? [] : content.sp
 type Hunk = { start: number; end: number; toStart: number; toEnd: number };
 
 function hunks(from: string[], to: string[]): Hunk[] {
-  const dir = mkdtempSync(join(tmpdir(), "tt-edits-"));
-  try {
-    writeFileSync(join(dir, "from"), from.join(""), "latin1");
-    writeFileSync(join(dir, "to"), to.join(""), "latin1");
-    // Every option that moves a hunk is pinned, so the host's Git config cannot. Exit 1 means the files differ.
-    const options = [
-      "--no-index",
-      "--text",
-      "--unified=0",
-      "--inter-hunk-context=0",
-      "--diff-algorithm=myers",
-      "--no-indent-heuristic",
-      "--no-color",
-      "--no-ext-diff",
-      "--no-textconv",
-    ];
-    // Every option that moves a hunk is pinned, so the host's Git config cannot. Exit 1 means the files differ.
-    const out = git(dir, ["-c", "core.autocrlf=false", "diff", ...options, "from", "to"], [0, 1]);
-    return out.split("\n").flatMap((line) => {
-      const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-      if (!header) return [];
-      const [a, b, c, d] = header.slice(1).map((n) => (n === undefined ? 1 : Number(n)));
-      // An empty range names the line before it; any other names its first line, counting from 1.
-      const start = b === 0 ? a : a - 1;
-      const toStart = d === 0 ? c : c - 1;
-      return [{ start, end: start + b, toStart, toEnd: toStart + d }];
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  // Bun.diff splits lines where linesOf does, after each "\n", and a hunk's oldStart and newStart count from 1 whether
+  // or not its range is empty. With no context, changes that an unchanged line separates stay separate hunks.
+  return Bun.diff.hunks(from.join(""), to.join(""), { context: 0 }).map((h) => ({
+    start: h.oldStart - 1,
+    end: h.oldStart - 1 + h.oldLines,
+    toStart: h.newStart - 1,
+    toEnd: h.newStart - 1 + h.newLines,
+  }));
 }
 
-/** For each line of `from` that Git pairs with a line of `to`: which one. */
+/** For each line of `from` that the diff pairs with a line of `to`: which one. */
 function pairs(from: string[], to: string[]): Map<number, number> {
   const paired = new Map<number, number>();
   let i = 0;

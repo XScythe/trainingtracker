@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SIDES, type SetType, type Side } from "./set-log";
-import { expectedExercise, type SequencedExercise } from "./set-sequence";
+import { expectedExercise, openSets, type SequencedExercise } from "./set-sequence";
 
 /** An Exercise of a Session with a Set Prescription of `sets`; `sets: null` for one added freestyle. */
 const exercise = (
@@ -16,6 +16,52 @@ const after = (exercises: SequencedExercise[], ...logged: string[]): SequencedEx
     const setType = (marks.find((m) => m !== "left" && m !== "right") ?? "working") as SetType;
     return all.map((e) => (e.id === id ? { ...e, setLogs: [...e.setLogs, { setType, side, recordedAt: at }] } : e));
   }, exercises);
+
+describe("the sides of a unilateral Exercise's sets still to log", () => {
+  /** Set Logs as a set table lists them, which is not the order they were recorded in. */
+  const listed = (...logs: [side: Side, recordedAt: number][]): SequencedExercise => ({
+    ...exercise("A", { unilateral: true }),
+    setLogs: logs.map(([side, recordedAt]) => ({ setType: "working", side, recordedAt })),
+  });
+
+  it.each([
+    {
+      listedAs: "the latest first",
+      logs: [
+        ["right", 2],
+        ["left", 1],
+      ] as const,
+      starts: "left",
+    },
+    {
+      listedAs: "the latest last",
+      logs: [
+        ["left", 1],
+        ["right", 2],
+      ] as const,
+      starts: "left",
+    },
+    {
+      listedAs: "the latest in the middle",
+      logs: [
+        ["right", 1],
+        ["left", 3],
+        ["right", 2],
+      ] as const,
+      starts: "right",
+    },
+    {
+      listedAs: "two of the same millisecond, the later listed counting",
+      logs: [
+        ["left", 1],
+        ["right", 1],
+      ] as const,
+      starts: "left",
+    },
+  ])("start after the side recorded last, with $listedAs", ({ logs, starts }) => {
+    expect(openSets(listed(...logs.map((log) => [...log] as [Side, number])), 0)[0]).toBe(starts);
+  });
+});
 
 const next = (exercises: SequencedExercise[]) => expectedExercise(exercises)?.id ?? null;
 /** What is expected before each set, when every set is recorded where it is expected. */
@@ -110,5 +156,38 @@ describe("the Exercise the next set of a Session is expected on", () => {
   it("expects nothing when there is no Exercise, or every prescription is done", () => {
     expect(next([])).toBeNull();
     expect(next(after([exercise("A", { sets: 1 })], "A"))).toBeNull();
+  });
+});
+
+describe("the sets a Session Exercise still has to log", () => {
+  const open = (e: SequencedExercise, { lastTime = 0, logged = [] as string[] } = {}) => openSets(after([e], ...logged)[0], lastTime);
+
+  it("is what the Set Prescription leaves, which warm-ups do not use up", () => {
+    expect(open(exercise("A"))).toEqual([null, null, null]);
+    expect(open(exercise("A"), { logged: ["A:warm-up", "A", "A:failure"] })).toEqual([null]);
+    expect(open(exercise("A", { sets: 1 }), { logged: ["A", "A"] })).toEqual([]);
+  });
+
+  it("is, without a Set Prescription, as many as last time, and never none", () => {
+    const free = exercise("A", { sets: null });
+    expect(open(free)).toEqual([null]);
+    expect(open(free, { lastTime: 3 })).toEqual([null, null, null]);
+    expect(open(free, { lastTime: 3, logged: ["A:warm-up", "A"] })).toEqual([null, null]);
+    expect(open(free, { lastTime: 1, logged: ["A", "A"] })).toEqual([null]);
+  });
+
+  it("is both sides of each set of a unilateral Exercise, taking turns from the side after the one just done", () => {
+    const one = exercise("A", { sets: 2, unilateral: true });
+    expect(open(one)).toEqual(["left", "right", "left", "right"]);
+    expect(open(one, { logged: ["A:left"] })).toEqual(["right", "left", "right"]);
+    expect(open(one, { logged: ["A:right"] })).toEqual(["left", "right", "left"]);
+    expect(open(one, { logged: ["A:left", "A:left"] })).toEqual(["right", "right"]);
+    // A set from before sides were recorded counts for both.
+    expect(open(one, { logged: ["A"] })).toEqual(["left", "right"]);
+    expect(open(one, { logged: ["A:left", "A:right", "A:left", "A:right"] })).toEqual([]);
+  });
+
+  it("takes turns without a Set Prescription too", () => {
+    expect(open(exercise("A", { sets: null, unilateral: true }), { lastTime: 2, logged: ["A:left"] })).toEqual(["right"]);
   });
 });

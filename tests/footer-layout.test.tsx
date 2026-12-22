@@ -82,6 +82,29 @@ describe("the reader of footer bounds", () => {
       </View>,
       "uneven",
     ]),
+    ...(
+      [
+        ["a smaller label on the countdown's line", "text-caption", false],
+        ["a smaller label two texts down", "text-caption", true],
+        ["a bigger number on a label's line", "text-display", false],
+      ] as const
+    ).map(([what, size, deeper]) => [
+      what,
+      <View key="f" className="flex-row gap-2">
+        <Text numberOfLines={1} className="flex-1 text-timer">
+          {deeper ? (
+            <Text>
+              <Text className={size}>Rest </Text>
+            </Text>
+          ) : (
+            <Text className={size}>Rest </Text>
+          )}
+          2:30
+        </Text>
+        <View className="w-14">{large("Skip rest")}</View>
+      </View>,
+      "two sizes on one line",
+    ]),
     [
       "a countdown in the controls' row",
       <View key="f" className="flex-row gap-2">
@@ -118,6 +141,6 @@ describe("the reader of footer bounds", () => {
         {large("Record set")}
       </View>,
     );
-    expect(row()).toEqual({ minHeight: 56, height: 56, width: (320 - 32 - 16) / 3, topAboveBottom: 16 + 56 + 8 + 56 });
+    expect(row()).toEqual({ minHeight: 52, height: 52, width: (320 - 32 - 16) / 3, topAboveBottom: 16 + 52 + 8 + 52 });
   });
 });

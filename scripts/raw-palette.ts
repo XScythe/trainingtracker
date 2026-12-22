@@ -64,7 +64,8 @@ export const rawColorClasses = (file: string, source: string): { name: string; l
   return found;
 };
 
-const rawPaletteProblems = (root: string): string[] => {
+/** What the guard refuses in the checkout at `root`, one line each. */
+export const rawPaletteProblems = (root: string): string[] => {
   const listPath = path.join(root, ALLOWLIST);
   const allowlist = (fs.existsSync(listPath) ? JSON.parse(fs.readFileSync(listPath, "utf8")) : []) as { path: string; reason: string }[];
   const problems = allowlist.filter((e) => !e.reason?.trim()).map((e) => `${ALLOWLIST}: the entry ${e.path} needs a reason`);

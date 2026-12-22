@@ -1,3 +1,4 @@
+// test-inputs: docs/design
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -59,8 +60,10 @@ describe("Tailwind theme", () => {
   });
 
   it("has the type scale", () => {
-    const scale = Object.fromEntries(["display", "title", "heading", "body", "caption"].map((name) => [name, theme.fontSize[name][0]]));
-    expect(scale).toEqual({ display: "56px", title: "28px", heading: "20px", body: "16px", caption: "13px" });
+    const scale = Object.fromEntries(
+      ["display", "timer", "title", "heading", "row", "body", "caption"].map((name) => [name, theme.fontSize[name][0]]),
+    );
+    expect(scale).toEqual({ display: "56px", timer: "40px", title: "28px", heading: "20px", row: "17px", body: "16px", caption: "13px" });
   });
 
   it("gives cards a 12 radius", () => {

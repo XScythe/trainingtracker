@@ -38,6 +38,7 @@
  * pattern or built from parts, and every other kind of internal assertion (private functions, mock call order, hidden state), which review still judges.
  */
 import ts from "typescript";
+import type { CleanFiles } from "../../scripts/clean-files";
 
 export type TestInternalsAllowlist = { testInternalsAllowlist?: { path: string; reason: string }[] };
 export type TestFile = { path: string; text: () => string };
@@ -737,7 +738,8 @@ const markerLines = (sf: ts.SourceFile): Set<number> => {
   return lines;
 };
 
-export const checkTestInternals = (files: TestFile[], allowlist: TestInternalsAllowlist = {}): string[] => {
+/** `clean` holds the files an earlier run found nothing in; they are not parsed again. */
+export const checkTestInternals = (files: TestFile[], allowlist: TestInternalsAllowlist = {}, clean?: CleanFiles): string[] => {
   const problems: string[] = [];
   const legacy = new Map((allowlist.testInternalsAllowlist ?? []).map((e) => [e.path, e.reason]));
   for (const [file, reason] of legacy) if (!reason.trim()) problems.push(`test-internals allowlist entry ${file} needs a reason`);
@@ -747,11 +749,15 @@ export const checkTestInternals = (files: TestFile[], allowlist: TestInternalsAl
     if (!scope || legacy.get(file)?.trim()) continue;
     const rules = RULES.filter((r) => r.appliesTo(scope));
     if (rules.length === 0) continue;
-    const sf = ts.createSourceFile(file, f.text(), ts.ScriptTarget.Latest, true, scope.tsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-    const markers = markerLines(sf);
+    const text = f.text();
+    if (clean?.has(file, text)) continue;
+    const before = problems.length;
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scope.tsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    let markers: Set<number> | undefined;
     for (const rule of rules) {
       for (const node of rule.find(sf)) {
         const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line;
+        markers ??= markerLines(sf);
         if (markers.has(line) || markers.has(line - 1)) continue;
         problems.push(
           `${file}:${line + 1} tests must not assert on internals (${rule.name}): ${rule.instead}. ` +
@@ -759,6 +765,7 @@ export const checkTestInternals = (files: TestFile[], allowlist: TestInternalsAl
         );
       }
     }
+    if (problems.length === before) clean?.add(file, text);
   }
   return [...new Set(problems)];
 };

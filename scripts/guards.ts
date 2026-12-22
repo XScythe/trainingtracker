@@ -2,11 +2,9 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mainBase } from "./check";
+import { installTools, toolBinDir } from "./setup-tools";
 
-export const toolBinDir = (cwd: string): string => {
-  const r = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
-  return r.status === 0 ? path.join(r.stdout.trim(), "tools/bin") : path.join(cwd, ".tools/bin");
-};
+export { toolBinDir };
 
 const binDir = toolBinDir(process.cwd());
 const tool = (name: string) => (fs.existsSync(path.join(binDir, name)) ? path.join(binDir, name) : name);
@@ -52,18 +50,13 @@ const guardCommands = (quick = false): Guard[] => [
 const EVERY_SCAN = /(^|\/)(package\.json|tsconfig\.json|bunfig\.toml)$|^bun\.lock$|^scripts\/guards\.ts$/;
 
 /**
- * The guards a run needs. A full run (`bun run guards`, the full check, CI) runs them all. A quick run (the pre-commit
- * hook and `check:quick`) skips each source scan that reads none of the changed paths: it cannot answer differently
+ * The guards a run needs. CI runs them all. Any other run (the commit and push hooks, `check:quick`, `bun run guards`)
+ * skips each source scan that reads none of the changed paths: it cannot answer differently
  * from main. Unknown changes, or none, run them all.
  */
 export const guardsFor = (quick: boolean, changed: string[] | null): Guard[] =>
   guardCommands(quick).filter(
-    (g) =>
-      !quick ||
-      changed === null ||
-      changed.length === 0 ||
-      !g.reads ||
-      changed.some((f) => EVERY_SCAN.test(f) || (g.reads as RegExp).test(f)),
+    (g) => changed === null || changed.length === 0 || !g.reads || changed.some((f) => EVERY_SCAN.test(f) || (g.reads as RegExp).test(f)),
   );
 
 /**
@@ -93,17 +86,17 @@ const runGuard = (g: Guard): Promise<string | null> =>
     const child = spawn(program, args);
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
-    child.on("error", (e) => resolve(`✗ ${g.name}: ${e.message}. Run scripts/setup-tools.sh`));
+    child.on("error", (e) => resolve(`✗ ${g.name}: ${e.message}. Run: bun run setup-tools`));
     child.on("close", (code) => resolve(code === 0 ? null : `✗ ${g.name} failed\n${output}`));
   });
 
 if (import.meta.main) {
   if (!["gitleaks", "actionlint", "zizmor"].every((n) => fs.existsSync(path.join(binDir, n)))) {
-    spawnSync("bash", [path.resolve(__dirname, "setup-tools.sh")], { stdio: "inherit" });
+    await installTools(binDir).catch((e: unknown) => console.error(`setup-tools: ${e instanceof Error ? e.message : String(e)}`));
   }
   const quick = process.argv.includes("--quick");
   // Each guard is its own process reading the repo; they run side by side.
-  const failures = (await Promise.all(guardsFor(quick, quick ? changedPaths() : null).map(runGuard))).filter((f) => f !== null);
+  const failures = (await Promise.all(guardsFor(quick, process.env.CI ? null : changedPaths()).map(runGuard))).filter((f) => f !== null);
   for (const f of failures) console.error(f);
   process.exit(failures.length > 0 ? 1 : 0);
 }

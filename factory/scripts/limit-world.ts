@@ -107,6 +107,8 @@ echo "$(cat "$d/pr-$n" 2>/dev/null || echo OPEN) $n"
   writeFileSync(join(dir, "sets"), "");
   const database = join(dir, "userdata", "statev2.sqlite");
   const db = new Database(database);
+  // Nothing here has to survive a power cut: waiting for the disk took 20 ms a write, and minutes a test file.
+  db.exec("pragma synchronous = off");
   db.exec(
     "create table orchestration_v2_projection_messages (message_id text primary key, thread_id text, run_id text, role text, created_at text, payload_json text)",
   );

@@ -34,13 +34,9 @@ export function parseTimings(log: string): Timings {
   return timings;
 }
 
-/** Bun's YAML parser; the app's tsconfig does not load Bun's types, and the script only runs under Bun. */
-const parseYaml = (text: string): unknown =>
-  (globalThis as unknown as { Bun: { YAML: { parse(text: string): unknown } } }).Bun.YAML.parse(text);
-
 /** A flow file's commands: the document after its header, or the whole file when it is only a list. */
 function commandsOf(file: string, read: (file: string) => string): unknown[] {
-  const parsed = parseYaml(read(file));
+  const parsed: unknown = Bun.YAML.parse(read(file));
   if (!Array.isArray(parsed)) return [];
   const last: unknown = parsed.at(-1);
   // A header and a list parse as two documents; a bare list parses as the list itself.

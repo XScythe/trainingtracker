@@ -1,3 +1,4 @@
+// test-inputs: .maestro app
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -8,6 +9,7 @@ import { AppDataProvider } from "../src/components/AppDataProvider";
 import { OneRepMaxChart } from "../src/components/OneRepMaxChart";
 import { ProgramEditor } from "../src/components/ProgramEditor";
 import { ProgramsScreen } from "../src/components/ProgramsScreen";
+import { ReorderSheet } from "../src/components/session/ReorderSheet";
 import { SettingsScreen } from "../src/components/SettingsScreen";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -529,5 +531,158 @@ describe("Maestro flows' taps", () => {
     ["a Workout Template's button", `- tapOn: "Start Session Push A"`, 0],
   ])("catch a tap on the title: %s", (_, commands, count) => {
     expect(tapsByText(parseYaml([`appId: a\n---\n${commands}\n`]), "Start Session")).toHaveLength(count);
+  });
+});
+
+/** What a drag and the check after it select, of a flow's commands. */
+type Drag = { from: string; moved: string; below: string };
+
+const dragOf = (commands: Command[]): Drag => {
+  const at = commands.findIndex((command) => JSON.stringify(command).includes('{"swipe":{"from":{"text":"Reorder '));
+  const { swipe } = commands[at] as { swipe: { from: { text: string } } };
+  const { assertVisible } = commands[at + 1] as unknown as { assertVisible: { text: string; below: string } };
+  return { from: swipe.from.text, moved: assertVisible.text, below: assertVisible.below };
+};
+
+// Android names an adjustable handle by its label and then its value: "Reorder X, 1 of 2" (run 50630788826, journey 5).
+describe("Maestro flows' reorder drag", () => {
+  const [bench, squat] = ["Barbell Bench Press - Medium Grip", "Barbell Squat"];
+
+  /** The handles' names as Android gives them, with the Exercises in this order. */
+  const handles = async (...names: string[]) => {
+    const exercises = names.map((name) => ({ id: name, exerciseId: name, exerciseName: name, supersetId: null }));
+    await render(<ReorderSheet exercises={exercises as never} onReorder={() => undefined} onClose={() => undefined} />);
+    const found = screen.getAllByTestId("reorder-handle").map((handle) => {
+      const { accessibilityLabel, accessibilityValue } = handle.props as {
+        accessibilityLabel: string;
+        accessibilityValue: { text: string };
+      };
+      return `${accessibilityLabel}, ${accessibilityValue.text}`;
+    });
+    await screen.unmount();
+    return found;
+  };
+  const matches = (pattern: string, name: string) => new RegExp(`^(?:${pattern})$`, "i").test(name);
+  /** What is wrong with a drag of the first of the two Exercises below the second; nothing when it selects both orders. */
+  const wrong = async ({ from, moved, below }: Drag) => {
+    const before = await handles(bench, squat);
+    const after = await handles(squat, bench);
+    return [
+      before.filter((name) => matches(from, name)).length === 1 ? null : "the drag's handle",
+      after.some((name) => matches(moved, name)) ? null : "the moved handle",
+      // A check that holds before the drag too would pass with nothing moved.
+      before.some((name) => matches(moved, name)) ? "a check that holds with nothing moved" : null,
+      after.some((name) => matches(below, name)) ? null : "the handle above it",
+    ].filter(Boolean);
+  };
+
+  it("session.yaml selects the handles before and after, so that only a changed order passes", async () => {
+    expect(await wrong(dragOf(commandsOf().get("session.yaml")!))).toEqual([]);
+  });
+
+  const right: Drag = { from: `Reorder ${bench}, 1 of 2`, moved: `Reorder ${bench}, 2 of 2`, below: `Reorder ${squat}, 1 of 2` };
+  it.each<[string, Partial<Drag>, string[]]>([
+    ["a handle without its place", { from: `Reorder ${bench}` }, ["the drag's handle"]],
+    ["a moved handle without its place", { moved: `Reorder ${bench}` }, ["the moved handle"]],
+    ["a moved handle by any place", { moved: `Reorder ${bench}.*` }, ["a check that holds with nothing moved"]],
+    ["the old place after the move", { moved: `Reorder ${bench}, 1 of 2` }, ["the moved handle", "a check that holds with nothing moved"]],
+    ["the other handle by its old place", { below: `Reorder ${squat}, 2 of 2` }, ["the handle above it"]],
+  ])("catches %s", async (_, change, expected) => {
+    expect(await wrong({ ...right, ...change })).toEqual(expected);
+  });
+});
+
+const KEYBOARD_PACKAGE = "com.google.android.inputmethod.latin:id/";
+
+/** The ids of the keyboard's own views that `node` selects. */
+const keyboardIds = (node: unknown): string[] => {
+  if (typeof node === "string") return node.startsWith(KEYBOARD_PACKAGE) ? [node.slice(KEYBOARD_PACKAGE.length)] : [];
+  return typeof node === "object" && node !== null ? Object.values(node).flatMap(keyboardIds) : [];
+};
+
+// A keyboard the flows cannot find fails `assertVisible`, and makes `assertNotVisible` pass with the keyboard up. The CI
+// emulator's Gboard draws its keys in `keyboard_holder` and has no `input_area` (run 50644074562, journeys 2 to 5).
+describe("Maestro flows' keyboard", () => {
+  it("is looked for by the view the CI emulator's keyboard draws", () => {
+    const ids = readFlows().flatMap(([, flow]) => keyboardIds(flow));
+    expect([...new Set(ids)]).toEqual(["keyboard_holder"]);
+  });
+});
+
+/**
+ * The `scrollUntilVisible`s of a flow run with the keyboard up and a rest running: both are read from the flow's own
+ * commands, a set's field or `hideKeyboard` for the one, a ✓ or "Skip rest" for the other.
+ */
+const scrollsFromTheRestBar = (commands: unknown): string[] => {
+  let keyboard = false;
+  let resting = false;
+  const walk = (node: unknown): string[] => {
+    if (node === "hideKeyboard") keyboard = false;
+    if (typeof node !== "object" || node === null) return [];
+    if (Array.isArray(node)) return node.flatMap(walk);
+    const { tapOn, scrollUntilVisible, ...nested } = node as { tapOn?: unknown; scrollUntilVisible?: { element?: unknown } };
+    const tapped = tapOn === undefined ? "" : (asSelector(tapOn).text ?? "");
+    if (/^(Load|Reps|Time|Distance)\b.* set \d/.test(tapped)) keyboard = true;
+    if (/^Log set \d/.test(tapped)) resting = true;
+    if (tapped === "Skip rest") resting = false;
+    const found = scrollUntilVisible && keyboard && resting ? [asSelector(scrollUntilVisible.element).text ?? "an id"] : [];
+    return [...found, ...Object.values(nested).flatMap(walk)];
+  };
+  return walk(commands);
+};
+
+// `scrollUntilVisible` swipes from the screen's centre. On the CI emulator (320×640 dp) the keyboard lifts the footer until
+// the Rest Bar is there, and nothing scrolls (run 50644074562, journey 1): such a flow drags inside the list instead.
+describe("Maestro flows' scrolls in a live Session", () => {
+  it("never start on the Rest Bar", () => {
+    const found = [...commandsOf()].flatMap(([file, commands]) => scrollsFromTheRestBar(commands).map((to) => `${file}: ${to}`));
+    expect(found).toEqual([]);
+  });
+
+  const field = `- tapOn: "Load \\\\(kg\\\\) set 1 Squat"`;
+  const scroll = `- scrollUntilVisible:\n    element: "Log set 2 Squat"`;
+  it.each([
+    ["the keyboard up and a rest running", [field, `- tapOn: "Log set 1 Squat"`, scroll], 1],
+    ["a distance field", [`- tapOn: "Distance \\\\(km\\\\) set 1 Run"`, `- tapOn: "Log set 1 Run"`, scroll], 1],
+    ["inside retry", [field, `- tapOn: "Log set 1 Squat"`, `- retry:\n    commands:\n      ${scroll.replace(/\n/g, "\n      ")}`], 1],
+    ["the keyboard away", [field, `- tapOn: "Log set 1 Squat"`, "- hideKeyboard", scroll], 0],
+    ["the rest skipped", [field, `- tapOn: "Log set 1 Squat"`, `- tapOn: "Skip rest"`, scroll], 0],
+    ["no rest yet", [field, scroll], 0],
+  ])("are told apart with %s", (_, commands, count) => {
+    expect(scrollsFromTheRestBar(parseYaml([`appId: a\n---\n${commands.join("\n")}\n`])[0])).toHaveLength(count);
+  });
+});
+
+/** A flow's `scrollUntilVisible`s for `element`, in any of its lists, each as the timeout it states. */
+const scrollTimeouts = (node: unknown, element: string): (number | undefined)[] => {
+  if (typeof node !== "object" || node === null) return [];
+  const scroll = (node as { scrollUntilVisible?: { element?: unknown; timeout?: number } }).scrollUntilVisible;
+  const own = scroll && asSelector(scroll.element).text === element ? [scroll.timeout] : [];
+  return [...own, ...Object.values(node).flatMap((child) => scrollTimeouts(child, element))];
+};
+
+// `scrollUntilVisible` gives up after 20 s unless the flow says longer. These took more than half of that on the CI
+// emulator, each given here with its longest time in runs 50644074562 and 50648805806; "Name" passed the first at 20.1 s
+// and failed the second at 20.3 s. A scroll measured anew as slow is added here.
+describe("Maestro flows' long scrolls", () => {
+  it.each([
+    ["keyboard-footer.yaml", "Distance", 15.8],
+    ["keyboard-footer.yaml", "Name", 20.3],
+    ["exercise-library.yaml", "Same Pattern", 14.9],
+  ])("in %s to %s are given twice the %s s they have taken", (file, element, seconds) => {
+    const timeouts = scrollTimeouts(commandsOf().get(file), element);
+    expect(timeouts.length).toBeGreaterThan(0);
+    for (const timeout of timeouts) expect(timeout).toBeGreaterThanOrEqual(2 * seconds * 1000);
+  });
+
+  const scroll = (element: string, more = "") => `- scrollUntilVisible:\n    element: ${element}${more}`;
+  it.each([
+    ["no timeout stated", scroll(`"Name"`), [undefined]],
+    ["a selector by text", scroll(`\n      text: "Name"`, "\n    timeout: 60000"), [60000]],
+    ["inside retry", `- retry:\n    commands:\n      ${scroll(`"Name"`).replace(/\n/g, "\n      ")}`, [undefined]],
+    ["each of two", `${scroll(`"Name"`, "\n    timeout: 60000")}\n${scroll(`"Name"`)}`, [60000, undefined]],
+    ["another element", scroll(`"Names"`), []],
+  ])("are read with %s", (_, commands, timeouts) => {
+    expect(scrollTimeouts(parseYaml([`appId: a\n---\n${commands}\n`])[0], "Name")).toEqual(timeouts);
   });
 });

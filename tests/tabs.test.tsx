@@ -1,3 +1,4 @@
+// test-inputs: app
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
@@ -379,11 +380,11 @@ describe("a live Session", () => {
     expect(shown.getPathname()).toBe("/");
   });
 
-  /** Each screen the live Session opens in Train's stack, by the button that opens it. */
+  /** Each screen the live Session opens in Train's stack, by the buttons that open it. */
   const SUB_SCREENS = [
-    ["Add Exercise", "add-exercise", "Add Exercise"],
-    ["Add cardio", "add-cardio", "Add cardio"],
-    ["Swap Exercise", "swap", `Swap ${BENCH_NAME}`],
+    ["Add Exercise", "add-exercise", ["Add Exercise"]],
+    ["Add cardio", "add-cardio", ["Add cardio"]],
+    ["Swap Exercise", "swap", [`Options ${BENCH_NAME}`, `Swap ${BENCH_NAME}`]],
   ] as const;
   const OTHER_TABS = ["Body", "Insights"] as const;
   /** Back from another tab's first screen leads to Train, as pressing its tab does. */
@@ -404,9 +405,9 @@ describe("a live Session", () => {
     SUB_SCREENS.flatMap((screenOf) =>
       OTHER_TABS.flatMap((other) => RETURNS.map(([way, back]) => [screenOf[0], other, way, back, screenOf] as const)),
     ),
-  )("is returned to from %s, left for %s and come back to by %s", async (_name, other, _way, comeBack, [, route, button]) => {
+  )("is returned to from %s, left for %s and come back to by %s", async (_name, other, _way, comeBack, [, route, buttons]) => {
     const { shown, live } = await onLiveSession();
-    await press(button);
+    for (const button of buttons) await press(button);
     expect(shown.getPathname()).toBe(`${live}/${route}`);
 
     await tab(other);
@@ -469,7 +470,7 @@ describe("a live Session", () => {
 
   it.each(RETURNS)("keeps what was typed into the Session screen, left for another tab and come back to by %s", async (_way, comeBack) => {
     await onLiveSession();
-    const load = () => screen.getByLabelText(`Load (kg) ${BENCH_NAME}`);
+    const load = () => screen.getByLabelText(`Load (kg) set 1 ${BENCH_NAME}`);
     await fireEvent.changeText(load(), "72.5");
     await tab("Body");
     await comeBack();

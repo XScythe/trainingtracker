@@ -75,7 +75,9 @@ const makeRepo = (tests: Fixture, files: Record<string, string> = {}) => {
       ran: count(/(\d+) ran/),
     };
   };
-  return { dir, write, remove, git, run };
+  /** The time in ms each test took in its last run, which the next run is ordered by. */
+  const timings = path.join(cache, "factory-timings.json");
+  return { dir, write, remove, git, run, timings };
 };
 
 /** One listed test per input kind, each passing on the base. */
@@ -155,9 +157,6 @@ describe("the factory tests a change reaches", () => {
     "tsconfig.json",
     "bunfig.toml",
     ".gitignore",
-    "factory/factory.json",
-    "factory/agents/x/agent.md",
-    "factory/workflows/w.ts",
     // Files that change what another file means, at any depth.
     "app/.gitignore",
     ".gitattributes",
@@ -170,6 +169,22 @@ describe("the factory tests a change reaches", () => {
     const json = file.endsWith("package.json") ? '{"name":"fixture","private":true,"version":"2"}' : "{}\n\n";
     repo.write(file, /\.(json|lock)$/.test(file) ? json : "# x\n");
     expect(repo.run()).toMatchObject({ code: 0, reached: 3, passed: 0, ran: 3 });
+  });
+
+  test.each<[string, string, Record<string, string>]>([
+    ["factory/factory.json", 'import { path } from "./lib";', { "factory/scripts/lib.ts": 'export const path = "../factory.json";\n' }],
+    ["factory/agents/x/agent.md", 'const dir = ["..", "agents"].join("/");', {}],
+    ["factory/workflows/w.ts", 'const dir = ["..", "workflows"].join("/");', {}],
+  ])("%s reaches the tests that reach a file naming it, and no other", (file, naming, helpers) => {
+    const repo = makeRepo(
+      { names: { source: testFile("", naming), entry: {} }, other: { source: testFile(""), entry: {} } },
+      {
+        ...helpers,
+        [file]: "{}\n",
+      },
+    );
+    repo.write(file, "{ }\n");
+    expect(repo.run()).toMatchObject({ code: 0, reached: 1, ran: 1 });
   });
 
   // bun.lock names these but does not hash them: an edit changes what is installed and leaves the lockfile alone.
@@ -363,6 +378,21 @@ describe("the runner", () => {
     expect(repo.run(["--all"])).toMatchObject({ code: 1, passed: 2, ran: 1 });
   });
 
+  test.each<[string, Entry | undefined]>([
+    ["in its copy", {}],
+    ["in the checkout", { live: true }],
+  ])("a test that runs %s leaves nothing in the temporary folder, passing or failing", (_where, entry) => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "factory-left-"));
+    dirs.push(temp);
+    const leaves = (end: string) => ({
+      source: testFile(`fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "left-"));\n${end}`),
+      entry,
+    });
+    const repo = makeRepo({ passes: leaves(""), fails: leaves("expect(1).toBe(2);") });
+    expect(repo.run(["--all"], { TMPDIR: temp })).toMatchObject({ code: 1, ran: 2 });
+    expect(fs.readdirSync(temp)).toEqual([]);
+  });
+
   test("runs only the files it is given, and refuses one that is not a factory test", () => {
     const repo = fixture();
     expect(repo.run(["factory/scripts/script.test.ts"])).toMatchObject({ code: 0, reached: 1, ran: 1 });
@@ -372,14 +402,20 @@ describe("the runner", () => {
   test("runs at most TT_FACTORY_WORKERS files at once, and the slowest of the last run first", () => {
     const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "factory-log-")), "log");
     dirs.push(path.dirname(log));
-    const timed = (name: string, ms: number) =>
+    // Told to meet, a file waits for a second one to start, so how fast a loaded host starts each decides nothing.
+    const logged = (name: string) =>
       testFile(
-        `const at = (e) => fs.appendFileSync(${JSON.stringify(log)}, e + " ${name}\\n");\nat("start");\nBun.sleepSync(${ms});\nat("end");`,
+        `const at = (e) => fs.appendFileSync(${JSON.stringify(log)}, e + " ${name}\\n");
+const started = () => fs.readFileSync(${JSON.stringify(log)}, "utf8").split("start").length - 1;
+at("start");
+for (let i = 0; process.env.MEET && started() < 2 && i < 600; i++) Bun.sleepSync(50);
+Bun.sleepSync(300);
+at("end");`,
       );
     const repo = makeRepo({
-      a: { source: timed("a", 50), entry: {} },
-      b: { source: timed("b", 1500), entry: {} },
-      c: { source: timed("c", 700), entry: {} },
+      a: { source: logged("a"), entry: {} },
+      b: { source: logged("b"), entry: {} },
+      c: { source: logged("c"), entry: {} },
     });
     const starts = () => {
       let running = 0;
@@ -394,8 +430,14 @@ describe("the runner", () => {
       fs.rmSync(log);
       return { most, order };
     };
-    repo.run(["--all"], { TT_FACTORY_WORKERS: "2" });
+    const file = (name: string) => `factory/scripts/${name}.test.ts`;
+    repo.run(["--all"], { TT_FACTORY_WORKERS: "2", MEET: "1" });
     expect(starts().most).toBe(2);
+    const recorded: Record<string, number> = JSON.parse(fs.readFileSync(repo.timings, "utf8"));
+    expect(Object.keys(recorded).sort()).toEqual(["a", "b", "c"].map(file));
+    // Every file slept 300 ms, so a time that was measured is at least that.
+    expect(Math.min(...Object.values(recorded))).toBeGreaterThanOrEqual(300);
+    fs.writeFileSync(repo.timings, JSON.stringify({ [file("a")]: 1000, [file("b")]: 3000, [file("c")]: 2000 }));
     repo.run(["--all"], { TT_FACTORY_WORKERS: "1", TT_CHECK_NO_CACHE: "1" });
     expect(starts()).toEqual({ most: 1, order: ["b", "c", "a"] });
   });

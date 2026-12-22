@@ -1,3 +1,4 @@
+// test-inputs: src/components/ui
 import { render } from "@testing-library/react-native";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { Text, View } from "react-native";
 import { BottomSheet } from "../src/components/ui/BottomSheet";
 import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
+import { CellButton } from "../src/components/ui/CellButton";
 import { Chip } from "../src/components/ui/Chip";
 import { EmptyState } from "../src/components/ui/EmptyState";
 import { HeaderButton } from "../src/components/ui/HeaderButton";
@@ -80,10 +82,12 @@ const STATES: Record<string, [string, ReactElement][]> = {
       ),
     )
     .concat(
-      (["display", "title"] as const).map((size): [string, ReactElement] => [
-        `${size}, typed into`,
-        <NumberDisplay key="d" size={size} label="Load (kg)" value="100" onChangeText={none} />,
-      ]),
+      (["display", "title", "row"] as const).flatMap((size) =>
+        BOTH.map((muted): [string, ReactElement] => [
+          `${size}, typed into, muted ${muted}`,
+          <NumberDisplay key="d" size={size} muted={muted} label="Load (kg)" value="100" onChangeText={none} />,
+        ]),
+      ),
     ),
   SwitchRow: BOTH.map((value): [string, ReactElement] => [
     `on ${value}`,
@@ -93,6 +97,12 @@ const STATES: Record<string, [string, ReactElement][]> = {
     ["heading", <SectionHeader key="s" title="Next Up" />],
     ["title", <SectionHeader key="s" variant="title" title="Upper A" />],
   ],
+  CellButton: BOTH.flatMap((muted) =>
+    BOTH.map((pressable): [string, ReactElement] => [
+      `muted ${muted}, pressable ${pressable}`,
+      <CellButton key="c" muted={muted} onPress={pressable ? none : undefined} accessibilityLabel="Previous set 1" text="60 × 8" />,
+    ]),
+  ),
   EmptyState: [["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />]],
 };
 
@@ -111,9 +121,11 @@ describe.each(Object.entries(STATES))("text of %s", (_, states) => {
 
 it("has the states of every primitive that draws text", () => {
   const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(".tsx", ""));
-  // Screen and Card hold what they are given, Icon is not text, HeaderMenu's only text is its Buttons', ItemMenu's is a
-  // BottomSheet's ListRows and ReorderList draws only a handle.
-  expect(files.sort()).toEqual([...Object.keys(STATES), "Screen", "Card", "Icon", "HeaderMenu", "ItemMenu", "ReorderList"].sort());
+  // Screen and Card hold what they are given, Icon and CheckButton are not text, HeaderMenu's only text is its Buttons',
+  // ItemMenu's is a BottomSheet's ListRows and ReorderList draws only a handle.
+  expect(files.sort()).toEqual(
+    [...Object.keys(STATES), "Screen", "Card", "Icon", "CheckButton", "HeaderMenu", "ItemMenu", "ReorderList"].sort(),
+  );
 });
 
 describe("the check on rendered text", () => {

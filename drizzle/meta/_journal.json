@@ -92,6 +92,13 @@
       "when": 1797204906491,
       "tag": "0012_goal_profile_training_experience",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797287042554,
+      "tag": "0013_set_log_note",
+      "breakpoints": true
     }
   ]
 }

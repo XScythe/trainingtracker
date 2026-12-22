@@ -1,3 +1,4 @@
+// test-inputs: assets
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { EquipmentCategory, LoadType } from "./exercise-enrichment";

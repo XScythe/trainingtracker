@@ -7,7 +7,8 @@
 // root checkout or touches the link while this one re-links and waits.
 import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEPLOYED_STAMP, factoryDir, holdReconcileLock, lastRegistered, readConfig, WORKFLOW_LINK } from "./lib";
+import { DEPLOYED_STAMP, factoryDir, holdReconcileLock, lastRegistered, readConfig } from "./lib";
+import { WORKFLOW_LINK } from "./workflow-link";
 import { loadWorkflowFile } from "./workflow-load";
 
 holdReconcileLock();
@@ -15,8 +16,6 @@ holdReconcileLock();
 // Always the root checkout: T3 resolves the link once per process, so pointing it anywhere else never reloads.
 const FILE = join(readConfig().project, "factory", "workflows", "trainingtracker-factory.ts");
 const LINK = WORKFLOW_LINK;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The workflows T3 reported in its newest "Workflows registered" event after `sinceMs`, or null. */
 function registeredSince(sinceMs: number): string[] | null {
@@ -29,11 +28,11 @@ const missing = (registered: string[]) => expected.filter((tag) => !registered.i
 
 const started = Date.now();
 rmSync(LINK, { force: true });
-await sleep(6000);
+await Bun.sleep(6000);
 symlinkSync(FILE, LINK);
 let registered: string[] | null = null;
 for (let waited = 0; waited < 60_000 && registered === null; waited += 2000) {
-  await sleep(2000);
+  await Bun.sleep(2000);
   registered = registeredSince(started);
 }
 const gap = registered === null ? expected : missing(registered);

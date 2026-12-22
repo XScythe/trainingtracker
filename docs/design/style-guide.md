@@ -31,7 +31,7 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 
 ### Allowed text and background pairs
 
-Every pair meets WCAG AA: 4.5:1 for body text, 3:1 for large text. `src/theme/theme.test.ts` reads this table and computes each ratio, so a new pair goes here first. "large" means `heading` size and up in the display font.
+Every pair meets WCAG AA: 4.5:1 for body text, 3:1 for large text. `src/theme/theme.test.ts` reads this table and computes each ratio, so a new pair goes here first. "large" means `heading` size and up in the display font (`heading`, `title`, `timer`, `display`).
 
 A disabled control gets no exception: its body text and its read-only values are `text-muted`, never `text-subtle`. `bg` on `text-muted` is a disabled, selected Chip.
 
@@ -59,29 +59,32 @@ Barlow Condensed (bold, tabular figures) for numbers and titles; Inter for body 
 | `font-body`    | Inter Regular         |
 | `font-strong`  | Inter Semi Bold       |
 
-| Size           | dp  | Use                                                       |
-| -------------- | --- | --------------------------------------------------------- |
-| `text-display` | 56  | Load, reps and the Rest Timer countdown in a live Session |
-| `text-title`   | 28  | Screen titles, key numbers                                |
-| `text-heading` | 20  | Section and card headings                                 |
-| `text-body`    | 16  | Everything read                                           |
-| `text-caption` | 13  | Labels and metadata                                       |
+| Size           | dp  | Use                                      |
+| -------------- | --- | ---------------------------------------- |
+| `text-display` | 56  | One number that is all a screen is about |
+| `text-timer`   | 40  | The Rest Timer's countdown               |
+| `text-title`   | 28  | Screen titles, key numbers               |
+| `text-heading` | 20  | Section and card headings                |
+| `text-row`     | 17  | The numbers of a set table's row         |
+| `text-body`    | 16  | Everything read                          |
+| `text-caption` | 13  | Labels and metadata                      |
 
 ## Layout
 
 - 4-point spacing grid: Tailwind's spacing scale, where `1` is 4 dp (`metro.config.js` sets a 16 dp rem).
 - Cards: 12 radius (`rounded-card`) on `surface`.
 - Pills are fully rounded (`rounded-full`). The Program Builder has none: its Buttons and steppers take `shape="card"`, a card's corners.
-- Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (logging a set, the Rest Timer's controls) at least 56 dp (`LARGE_TOUCH_TARGET`, `Button size="large"`).
-- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the Rest Timer's countdown, the Exercise the next set is logged on, the Rest Timer's controls and the log-set button. The controls are one row of equal shares that never wraps, with nothing but the log-set button below it, so both stay in the bottom third of a short screen.
+- Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (a set's ✓, the Rest Timer's controls, the bottom action) at least 52 dp (`LARGE_TOUCH_TARGET`, `CheckButton`, `Button size="large"`). A list or set row looks 44 dp high (`ROW_HEIGHT`) inside a 48 dp press area. A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 8 dp between what shows.
+- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the undo snackbar while there is one, the Rest Timer as one slim row (the countdown, then −15, +15 and Skip) and Finish Session. The row never wraps and only Finish Session is below it, so both stay in the bottom third of a short screen.
+- A live Session draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is the ✓ of the set expected next; once every prescribed set is logged, it is Finish Session.
 
 ## Feedback
 
-A light haptic impact (`expo-haptics`) on primary actions and on whatever logs sets, such as inserting warm-ups. `Button variant="primary"` does it, and `haptic` asks it of another Button; don't call haptics from screens. No decorative animation.
+A light haptic impact (`expo-haptics`) on primary actions and on whatever logs sets, such as inserting warm-ups. `CheckButton` and `Button variant="primary"` do it, and `haptic` asks it of another Button; don't call haptics from screens. No decorative animation.
 
 ## Icons
 
-One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it. The exceptions are in the navigation header: `HeaderMenu`'s ⋮, Android's own sign for more actions, and the gear that opens Settings, its sign for settings.
+One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it. The exceptions are the ⋮ (`MoreButton`, `HeaderMenu`, `ItemMenu`), Android's own sign for more actions, the gear in the navigation header that opens Settings, its sign for settings, and a set row's ✓.
 
 ## Charts
 
@@ -93,7 +96,7 @@ All in `src/components/ui/`. Screens compose them; a screen that needs something
 
 ### Screen
 
-The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. Pass `scroll={false}` when the content scrolls itself (a `FlatList`), `topInset` when there is no navigation header, and `keyboardCoversFooter` only for a footer too tall to stand above the keyboard, as the live Session's is.
+The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. Pass `scroll={false}` when the content scrolls itself (a `FlatList`) and `topInset` when there is no navigation header.
 
 ```tsx
 // Do: the primary action in the footer.
@@ -117,7 +120,7 @@ Groups what belongs together on `surface`, with the 12 radius.
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 56 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 56 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). `shape="card"` draws it with a card's corners instead of a pill, as everything in the Program Builder is. For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 52 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 52 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). `shape="card"` draws it with a card's corners instead of a pill, as everything in the Program Builder is. For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
 
 ```tsx
 // Do
@@ -130,7 +133,7 @@ An action with a visible label. `variant="primary"` (the default is `secondary`)
 
 ### NumberDisplay
 
-A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for load and reps in a live Session, `size="title"` for summaries; `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it. With `onChangeText` the number is typed straight into, as a set's load and reps are; `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
+A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for the one number of a screen, `size="title"` for summaries, `size="row"` for a number in a set table's row (a 44 dp box in a 48 dp press area; the column says what it is, so `label` is only its accessible name, and `muted` dims a logged set's); `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it. With `onChangeText` the number is typed straight into, as a set's load and reps are (`onBlur` says the field was left); `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
 
 ```tsx
 // Do
@@ -140,6 +143,26 @@ A number to be read at a glance, in the display font with tabular figures, with 
 
 // Don't: highlight an ordinary number, or set a number in body text.
 <NumberDisplay label="Load" value="100" highlight />
+```
+
+### CheckButton
+
+The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open` for any other still to log, `logged` once saved (filled, and only a long press does anything). A light haptic on press, a 44 dp box with a 52 dp press area.
+
+```tsx
+// Do
+<CheckButton state="next" accessibilityLabel="Log set 1 Bench Press" onPress={log} />
+
+// Don't: a second accent ✓ on the same screen.
+```
+
+### CellButton
+
+One short cell of a set table, such as the set column or the previous set: a button 48 dp high and as wide as its column with `onPress` or `onLongPress`, plain text without. `muted` for what is not typed this time.
+
+```tsx
+// Do
+<CellButton muted text="60 × 8" accessibilityLabel="Previous set 1 Bench Press: 60 kg × 8 reps" onPress={copy} />
 ```
 
 ### TextField
@@ -237,7 +260,7 @@ The ⋮ at the end of an item's row, for what is done to that item (`DESIGN.md`,
 
 ### Snackbar
 
-One line saying what just happened with the one action that takes it back, for a delete that can be undone instead of a confirmation. It goes in the screen's `footer`, above the primary action, and `useUndoableDelete` (`src/components/useUndoableDelete.tsx`) drives it: the item is hidden at once, deleted for good when Undo's time is up, another delete starts or the screen is left, and never deleted if Undo is pressed. Editing what stays commits nothing: the edit is made with the hidden item named (`orderKeeping` in `src/domain/superset.ts`), so Undo still brings it back.
+One line saying what just happened with the one action that takes it back, for a delete that can be undone instead of a confirmation. It goes in the screen's `footer`, above the primary action, and `useUndoableDelete` (`src/components/useUndoableDelete.tsx`) drives it: the item is hidden at once, deleted for good when Undo's time is up, another delete starts or the screen is left, and never deleted if Undo is pressed. A live Session instead deletes a Set Log at once, because the rows around it are logged against what is saved, and Undo restores it; the snackbar shows for the same time (`UNDO_MS`). Editing what stays commits nothing: the edit is made with the hidden item named (`orderKeeping` in `src/domain/superset.ts`), so Undo still brings it back.
 
 ```tsx
 // Do: above the screen's primary action.
@@ -324,6 +347,8 @@ The navigation header's ⋮ menu, for actions about the whole screen, such as re
 // Don't: a screen's own actions in the header; they belong on the screen.
 <HeaderMenu items={[{ label: "Record set", onPress: record }]} />
 ```
+
+`MoreButton`, from the same file, is the ⋮ for one thing's actions, such as an Exercise's in a live Session; they open in a `BottomSheet`.
 
 ## Screens not yet restyled
 

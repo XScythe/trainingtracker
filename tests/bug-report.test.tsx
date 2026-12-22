@@ -1,3 +1,4 @@
+// test-inputs: app src/components tests/fixtures
 import { renderRouter } from "expo-router/testing-library";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import fs from "node:fs";
@@ -411,6 +412,7 @@ describe("Report a bug where there is no navigation header", () => {
         api.addSessionExercise(session.id, "Barbell_Squat");
         await renderRouter(app, { initialUrl: `/sessions/${session.id}` });
         await settle();
+        await press("Options Barbell Squat");
         await press("Demo Barbell Squat");
       },
       shows: () => expect(screen.getByRole("button", { name: "Close demo Barbell Squat" })).toBeTruthy(),

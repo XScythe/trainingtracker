@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "bun:test";
 import { checkEnv, fullChecks } from "../../scripts/check";
+import { COVERAGE_EXCLUDE, COVERAGE_GATES } from "../../scripts/coverage-gates";
 import { gitleaksScope } from "../../scripts/guards";
 import { schemaDifferences, schemaFromJournal } from "../../scripts/migration-schema";
 import { checkWorkflowSource } from "./check-workflows";
@@ -16,11 +17,11 @@ const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
 const json = <T>(file: string): T => JSON.parse(read(file)) as T;
 const scratch = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 
-/** The `## Owned by tooling` section of CODING_STANDARDS.md, up to the next `## ` heading. */
+/** The `## Owned by tooling` section of docs/agents/owned-by-tooling.md, up to the next `## ` heading. */
 const ownedSection = (): string => {
-  const text = read("CODING_STANDARDS.md");
+  const text = read("docs/agents/owned-by-tooling.md");
   const match = text.match(/^## Owned by tooling\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
-  if (!match?.[1]) throw new Error("CODING_STANDARDS.md has no `## Owned by tooling` section");
+  if (!match?.[1]) throw new Error("docs/agents/owned-by-tooling.md has no `## Owned by tooling` section");
   return match[1];
 };
 
@@ -72,7 +73,7 @@ const lintClaims = (): Claims => {
     notOwned: [...ticked(rules.filter((r) => level(r) === "off")), ...ticked(config.ignorePatterns)],
   };
 
-  // Run oxlint, type-aware, with the real domain override and switch rule over probe lines in src/domain/.
+  // Run `bun lint`, type-aware, with the real domain override and switch rule over probe lines in src/domain/.
   const probes: [code: string, phrase: string][] = [
     ['import { a } from "react";', "static imports"],
     ['export { b } from "expo-router";', "re-exports"],
@@ -97,9 +98,9 @@ const lintClaims = (): Claims => {
     fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true }, include: ["src"] }));
     fs.mkdirSync(path.join(dir, "src/domain"), { recursive: true });
     fs.writeFileSync(path.join(dir, "src/domain/probe.ts"), probes.map(([code]) => code).join("\n") + "\n");
-    const r = spawnSync(path.join(root, "node_modules/.bin/oxlint"), ["--type-aware", "-f", "unix", "src"], { cwd: dir, encoding: "utf8" });
+    const r = spawnSync("bun", ["lint", "--no-script", "--type-aware", "-f", "unix", "src"], { cwd: dir, encoding: "utf8" });
     const flagged = new Set([...r.stdout.matchAll(/probe\.ts:(\d+):/g)].map((m) => Number(m[1])));
-    if (flagged.size === 0) throw new Error(`the lint probe flagged nothing; oxlint said:\n${r.stdout}${r.stderr}`);
+    if (flagged.size === 0) throw new Error(`the lint probe flagged nothing; bun lint said:\n${r.stdout}${r.stderr}`);
     return merge(fromConfig, ...probes.map(([, phrase], i) => claim(flagged.has(i + 1), phrase)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -116,7 +117,7 @@ const typecheckClaims = (): Claims => {
     return { ...parent, ...config.compilerOptions };
   };
   const projects = [...read("package.json").matchAll(/bun check --no-script(?: -p ([^\s"]+))?/g)].map((m) => m[1] ?? "tsconfig.json");
-  expect(projects).toEqual(["tsconfig.json", "tsconfig.test.json", "factory/tsconfig.json"]);
+  expect(projects).toEqual(["tsconfig.json", "tsconfig.test.json", "factory/tsconfig.json", "scripts/tsconfig.json"]);
   const configs = projects.map((p) => ({ dir: path.posix.dirname(p), config: json<Tsconfig>(p) }));
   const [app, tests] = projects.map(options);
   const projectDirs = configs.map((c) => c.dir).filter((d) => d !== ".");
@@ -186,27 +187,15 @@ const gate = (thresholds: Record<string, number>) =>
     .map(([metric, value]) => `${value}% ${metric}`)
     .join(", ");
 
-const vitestClaims = async (): Promise<Claims> => {
-  type Coverage = { include: string[]; exclude?: string[]; perFile?: boolean; thresholds: Record<string, Record<string, number>> };
-  const { default: config } = (await import(path.join(root, "vitest.config.mts"))) as {
-    default: { test: { include: string[]; coverage: Coverage } };
-  };
-  const { include, coverage } = config.test;
-  const thresholds = Object.values(coverage.thresholds);
-  // Tracked files the coverage globs name but its excludes drop: the row must not count them as measured.
-  const tracked = trackedFiles();
-  const dropped = (coverage.exclude ?? []).filter((g) => tracked.some((f) => matches(coverage.include, f) && matches([g], f)));
+const unitClaims = (): Claims => {
+  const { test: config } = Bun.TOML.parse(read("bunfig.toml")) as { test: { root: string } };
   return {
-    owns: [
-      ...ticked(include),
-      ...ticked(coverage.include),
-      ...Object.entries(coverage.thresholds).map(([glob, t]) => `\`${glob}\`: ${gate(t)}`),
-    ],
+    owns: [`\`root = "${config.root}"\``, ...COVERAGE_GATES.map((g) => `\`${g.glob}\`: ${g.lines}% lines, ${g.functions}% functions`)],
     notOwned: [
-      ...missingMetrics(thresholds),
-      ...(coverage.perFile ? [] : ["per-file"]),
-      ...(coverage.include.some((g) => g.includes("tsx")) ? [] : ["`.tsx` files"]),
-      ...dropped.map((g) => `coverage of the files its \`coverage.exclude\` drops: \`${g}\``),
+      ...missingMetrics(COVERAGE_GATES.map(({ lines, functions }) => ({ lines, functions }))),
+      "per-file",
+      ...(COVERAGE_GATES.some((g) => g.glob.includes("tsx")) ? [] : ["`.tsx` files"]),
+      ...ticked(COVERAGE_EXCLUDE),
     ],
   };
 };
@@ -875,7 +864,7 @@ const claimsFor: Record<string, () => Claims | Promise<Claims>> = {
   typecheck: typecheckClaims,
   knip: knipClaims,
   format: formatClaims,
-  vitest: vitestClaims,
+  unit: unitClaims,
   jest: jestClaims,
   factory: factoryClaims,
   migrations: migrationsClaims,
@@ -892,7 +881,7 @@ const resolvedCommand = (command: string[]): string => {
   return script ? [script, ...args].join(" ") : [name, ...args].join(" ");
 };
 
-describe("CODING_STANDARDS.md Owned by tooling", () => {
+describe("docs/agents/owned-by-tooling.md", () => {
   test("lists exactly the checks `bun run check` runs, once each", () => {
     const listed = tableRows(ownedSection()).map((r) => r.check);
     expect(listed.toSorted()).toEqual(fullChecks.map((c) => c.name).toSorted());
@@ -1043,4 +1032,11 @@ describe("agent briefs", () => {
       expect(brief).toContain("`bun run check`");
     },
   );
+});
+
+test("every factory test has its inputs listed: one that has none runs again on every check", () => {
+  const listed = Object.keys(JSON.parse(fs.readFileSync(path.join(import.meta.dir, "../test-inputs.json"), "utf8")) as object);
+  const tests = fs.readdirSync(import.meta.dir).filter((f) => f.endsWith(".test.ts"));
+  expect(tests.length).toBeGreaterThan(40);
+  expect(tests.map((f) => `factory/scripts/${f}`).filter((f) => !listed.includes(f))).toEqual([]);
 });

@@ -1,0 +1,281 @@
+import type { PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../../data/sessions";
+import { isHardSet, isSameKind, setPrefill, storedSetOf, type ProgressionSuggestion, type StoredSet } from "../../domain/progression";
+import { setLogProblems, type Side, type SetType } from "../../domain/set-log";
+import { measured } from "../../domain/set-prescription";
+import { openSets, otherSide } from "../../domain/set-sequence";
+import { distanceUnitFor, formatDistance, formatWeight, type WeightUnit } from "../../domain/units";
+import { amountText, loadAndAmountText, setLogEntryOf } from "../SetLogForm";
+import { LOAD_SIGN } from "../SetPrescriptionForm";
+
+/** What the user changed on a set still to log; what they left alone keeps following the prefill. */
+export interface RowDraft {
+  load?: string | undefined;
+  amount?: string | undefined;
+  setType?: SetType;
+  rir?: number | null;
+  side?: Side | null;
+  note?: string;
+  /** A previous set tapped into the row: its exact load and amount, until typed over. */
+  copied?: StoredSet;
+}
+
+/**
+ * A row of a set table for as long as the Session screen is up: a set still to log, then the Set Log it became, in the same
+ * place. What is typed and the side stay with the row, whatever happens to the rows around it.
+ */
+export interface TableRow {
+  key: number;
+  /** The Set Log it became; null while still to log. A deleted one keeps the row, unseen, for the undo. */
+  logId: string | null;
+  /** Added by hand: beside the sets the Set Prescription counts, whatever its Set Type. */
+  added: boolean;
+  /** The side it was made for, until the user chooses the other; null for an Exercise that is not unilateral. */
+  side: Side | null;
+  typed: RowDraft;
+  /** More than the Set Prescription asks for now, but typed into, so it stays until taken away. */
+  surplus?: boolean;
+}
+
+/** An Exercise's rows in the order they read; empty until something on the screen has changed. */
+export type ExerciseDraft = readonly TableRow[];
+
+export const NO_DRAFT: ExerciseDraft = [];
+
+const sideOf = (row: TableRow) => row.typed.side ?? row.side;
+const isTouched = (row: TableRow) => Object.keys(row.typed).length > 0;
+const nextKey = (table: ExerciseDraft) => 1 + Math.max(0, ...table.map((row) => row.key));
+const open = (key: number, side: Side | null, added: boolean): TableRow => ({ key, logId: null, added, side, typed: {} });
+
+/** The side a row made after `table` takes: the other one than the side of the last row that reads. */
+function sideAfter(table: ExerciseDraft, logs: readonly SetLog[]): Side {
+  // A deleted Set Log's row does not read, and gives no side.
+  const sides = table.map((row) => (row.logId === null ? sideOf(row) : logs.find((log) => log.id === row.logId)?.side));
+  const last = sides.findLast(Boolean);
+  return last ? otherSide(last) : "left";
+}
+
+/**
+ * The rows of a table drawn again: each Set Log's in its saved place, the rows still to log around them. Those of a
+ * unilateral Exercise take turns from the left as the table reads, as far as each side has rows left.
+ */
+function inSavedPlaces(rows: readonly TableRow[], logs: readonly SetLog[]): ExerciseDraft {
+  const placed = rows.filter((row) => row.logId === null);
+  const sides = placed.flatMap((row) => row.side ?? []);
+  // By place, so that each insertion leaves those before it where they are.
+  for (const log of logs)
+    placed.splice(
+      log.place,
+      0,
+      rows.find((row) => row.logId === log.id)!,
+    );
+  let previous: Side | null = null;
+  return placed.map((row) => {
+    if (row.logId !== null || row.side === null) {
+      previous = row.side ?? previous;
+      return row;
+    }
+    const turn = sides.indexOf(previous ? otherSide(previous) : "left");
+    const [side = row.side] = sides.splice(Math.max(0, turn), 1);
+    previous = side;
+    return { ...row, side };
+  });
+}
+
+/**
+ * The table's rows now: those of `draft` in their places; a row for each Set Log that is in none, before the first still
+ * to log, or in its saved place when there is no draft; and as many rows still to log as the Set Prescription leaves (on
+ * each side). Only a row nothing was typed into goes on its own, the last first; a row that is needed goes to the end.
+ */
+function tableRows(exercise: SessionExercise, lastTime: number, draft: ExerciseDraft): ExerciseDraft {
+  const { setLogs, unilateral } = exercise;
+  let key = nextKey(draft);
+  const inRows = new Set(draft.map((row) => row.logId));
+  const firstOpen = draft.findIndex((row) => row.logId === null);
+  const at = firstOpen < 0 ? draft.length : firstOpen;
+  const fresh = setLogs
+    .filter((log) => !inRows.has(log.id))
+    .map((log): TableRow => ({ key: key++, logId: log.id, added: false, side: log.side, typed: {} }));
+  const rows = [...draft.slice(0, at), ...fresh, ...draft.slice(at)].map((row): TableRow => ({ ...row, surplus: false }));
+
+  // The Set Prescription counts its own sets: those logged on rows added by hand are beside them.
+  const beside = new Set(rows.filter((row) => row.added).map((row) => row.logId));
+  const wanted = openSets({ ...exercise, setLogs: setLogs.filter((log) => !beside.has(log.id)) }, lastTime);
+  // Without a Set Prescription a unilateral Exercise's sets are counted, whichever their sides.
+  const bySide = exercise.prescription !== null;
+  // A warm-up takes no place among the sets prescribed.
+  const planned = rows.filter((row) => row.logId === null && !row.added && row.typed.setType !== "warm-up");
+  const gone = new Set<TableRow>();
+  for (const row of [...planned.filter(isTouched), ...planned.filter((r) => !isTouched(r))]) {
+    const place = bySide ? wanted.indexOf(sideOf(row)) : wanted.length > 0 ? 0 : -1;
+    if (place >= 0) wanted.splice(place, 1);
+    else if (isTouched(row)) row.surplus = true;
+    else gone.add(row);
+  }
+  const kept = rows.filter((row) => !gone.has(row));
+  for (const side of wanted) kept.push(open(key++, unilateral && !bySide ? sideAfter(kept, setLogs) : side, false));
+  return draft.length === 0 ? inSavedPlaces(kept, setLogs) : kept;
+}
+
+/** `changes` typed into the row. */
+export const typeInto = (table: ExerciseDraft, key: number, changes: RowDraft): ExerciseDraft =>
+  table.map((row) => (row.key === key ? { ...row, typed: { ...row.typed, ...changes } } : row));
+
+/** A set added by hand, at the end. */
+export const addRow = (table: ExerciseDraft, exercise: SessionExercise): ExerciseDraft => [
+  ...table,
+  open(nextKey(table), exercise.unilateral ? sideAfter(table, exercise.setLogs) : null, true),
+];
+
+export const removeRow = (table: ExerciseDraft, key: number): ExerciseDraft => table.filter((row) => row.key !== key);
+
+/** The row, now the Set Log `logId`. */
+export const loggedAs = (table: ExerciseDraft, key: number, logId: string): ExerciseDraft =>
+  table.map((row) => (row.key === key ? { ...row, logId, typed: {} } : row));
+
+/**
+ * Whether the user added a set and a set is still to log: the added one, or, when it was logged first, a prescribed one.
+ */
+export const hasSetToLog = (draft: ExerciseDraft) => draft.some((row) => row.added) && draft.some((row) => row.logId === null);
+
+/** What history says of a Session Exercise: its last performance, and what to aim for now. */
+export interface ExerciseHistory {
+  previous: PreviousPerformance | null;
+  suggestion: ProgressionSuggestion | null;
+}
+
+interface Row {
+  /** Its place in the table, from 1, warm-ups included. */
+  number: number;
+  /** What the set column shows: the Set Type's letter, or the Hard Set's number, and the side of a unilateral Exercise. */
+  label: string;
+  /** Last Session's Hard Set at the same position among Hard Sets; none for a warm-up. */
+  previous: PreviousSet | undefined;
+}
+
+export interface LoggedRow extends Row {
+  kind: "logged";
+  log: SessionExercise["setLogs"][number];
+}
+
+export interface OpenRow extends Row {
+  kind: "open";
+  /** The `TableRow` it is. */
+  key: number;
+  side: Side | null;
+  setType: SetType;
+  rir: number | null;
+  note: string;
+  /** The load and amount fields as they read now. */
+  load: string;
+  amount: string;
+  /** The Set Log the row stands for, and why it cannot be logged yet. */
+  entry: SetLogEntry;
+  problems: string[];
+  /** Added by hand, or one too many, so it can be taken away again. */
+  removable: boolean;
+}
+
+const TYPE_LETTER: Partial<Record<SetType, string>> = { "warm-up": "W", drop: "D", failure: "F" };
+const SIDE_LETTER: Record<Side, string> = { left: "L", right: "R" };
+
+/** The set column: a Hard Set is numbered, on its own side for a unilateral Exercise. */
+function labelOf(setType: SetType, side: Side | null, before: readonly { setType: SetType; side: Side | null }[]): string {
+  const number = 1 + before.filter((s) => isHardSet(s) && s.side === side).length;
+  const label = TYPE_LETTER[setType] ?? String(number);
+  return side ? `${label} ${SIDE_LETTER[side]}` : label;
+}
+
+/** A previous set in full, as recorded, under the Load Type it was performed with, e.g. "60 kg × 8 reps · RIR 2". */
+export function previousText(previous: PreviousSet, unit: WeightUnit): string {
+  const parts = [loadAndAmountText(previous, previous.loadType, unit)];
+  if (previous.side !== null) parts.push(previous.side);
+  if (previous.setType !== "working") parts.push(previous.setType);
+  if (previous.rir !== null) parts.push(`RIR ${previous.rir}`);
+  return parts.join(" · ");
+}
+
+/**
+ * The PREVIOUS column: short under columns that say what the numbers are, e.g. "60 × 8"; with its units when it was measured
+ * another way than the Exercise's sets are now.
+ */
+export function previousCell(previous: PreviousSet, exercise: SessionExercise, unit: WeightUnit): string {
+  if (!isSameKind(previous, exercise)) return loadAndAmountText(previous, previous.loadType, unit);
+  const { loadKg, amount, measure, loadType, side } = previous;
+  const amountOf = measure === "km" ? formatDistance(amount, unit) : measure === "seconds" ? `${amount} s` : String(amount);
+  const shown =
+    loadKg === null
+      ? measure === "reps"
+        ? `${amount} reps`
+        : amountOf
+      : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(loadKg, unit)} × ${amountOf}`;
+  return side ? `${shown} ${SIDE_LETTER[side]}` : shown;
+}
+
+/** The Hard Set just logged, on `side` when one was: what a set with nothing else to start from repeats. */
+function justLogged(logs: readonly SetLog[], side: Side | null): SetLog | null {
+  // By the time each was recorded: the table's order, which `logs` is in, is not the order of logging.
+  const hard = logs.filter(isHardSet).sort((a, b) => a.recordedAt - b.recordedAt);
+  return hard.findLast((l) => l.side === side) ?? hard.at(-1) ?? null;
+}
+
+/**
+ * The rows of a Session Exercise's set table, as they read: each Set Log, and each set still to log filled from the
+ * Progression Suggestion, else the previous set at its position, else the set just logged. `table` is `draft` brought up to
+ * date, which a change to the table starts from. `typedLogs` are the Set Logs as they read while one is being edited,
+ * which is what the set just logged is taken from.
+ */
+export function setRows(
+  exercise: SessionExercise,
+  { previous, suggestion }: ExerciseHistory,
+  draft: ExerciseDraft,
+  unit: WeightUnit,
+  typedLogs: readonly SetLog[] = exercise.setLogs,
+): { table: ExerciseDraft; rows: (LoggedRow | OpenRow)[] } {
+  const { loadType, measure, unilateral } = exercise;
+  const lastTime = previous?.sets ?? [];
+  const table = tableRows(exercise, lastTime.length, draft);
+  const logs = new Map(exercise.setLogs.map((log) => [log.id, log]));
+  const before: { setType: SetType; side: Side | null }[] = [];
+  const place = (setType: SetType, side: Side | null) => {
+    const position = before.filter(isHardSet).length;
+    const row: Row = {
+      number: before.length + 1,
+      label: labelOf(setType, side, before),
+      previous: isHardSet({ setType }) ? lastTime[position] : undefined,
+    };
+    before.push({ setType, side });
+    return row;
+  };
+
+  const rows = table.flatMap((tableRow): (LoggedRow | OpenRow)[] => {
+    const { key, logId, added, typed, surplus = false } = tableRow;
+    if (logId !== null) {
+      const log = logs.get(logId);
+      return log ? [{ ...place(log.setType, log.side), kind: "logged", log }] : [];
+    }
+    const setType = typed.setType ?? "working";
+    const side = unilateral ? (sideOf(tableRow) ?? "left") : null;
+    const row = place(setType, side);
+    const prefill = setPrefill({
+      suggestion,
+      previous: row.previous ?? null,
+      justLogged: justLogged(typedLogs, side),
+      loadType,
+      measure,
+    });
+    const source = typed.copied ?? prefill;
+    const counted = source && storedSetOf(source);
+    const load = typed.load ?? (source?.loadKg == null ? "" : formatWeight(source.loadKg, unit));
+    const amount = typed.amount ?? (counted ? amountText(counted, unit) : "");
+    const rir = typed.rir ?? null;
+    const note = typed.note ?? "";
+    const read = setLogEntryOf({ load, amount, setType, rir, side }, loadType, measure, unit, source?.loadKg ?? null, unilateral);
+    // An untouched amount records what it was filled from, not its rounded display.
+    const filled = typed.amount === undefined && counted ? measured(counted.measure, { amount: counted.amount }) : null;
+    const entry = { ...read, ...filled, note };
+    const problems = setLogProblems({ ...entry, side: entry.side ?? null }, loadType, unilateral, distanceUnitFor(unit));
+    const removable = added || surplus;
+    return [{ ...row, kind: "open", key, side, setType, rir, note, load, amount, entry, problems, removable }];
+  });
+  return { table, rows };
+}

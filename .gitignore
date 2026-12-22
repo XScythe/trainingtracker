@@ -24,3 +24,6 @@ coverage/
 # Stryker (mutation testing): sandbox and reports
 .stryker-tmp/
 reports/
+
+# bun check -i (Bun 1.5) writes these next to each tsconfig.json.
+*.tsbuildinfo
