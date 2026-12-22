@@ -249,14 +249,23 @@ export function OpenSetRow({
     input.current?.focus();
     onFocused();
   });
+  // Android runs a focus command before the frame that draws a new field, and answers its call for the keyboard with none
+  // while the field it replaced takes the keyboard away: a row a ✓ has just added waits as the one below does.
+  const drawn = useRef(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      drawn.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   useEffect(() => {
     if (!focus) return;
-    if (focus.keyboard) {
+    if (focus.keyboard && drawn.current) {
       takeFocus();
       return;
     }
-    // Android runs a focus command before the prop updates of its own frame, so the field still shows the keyboard for one
-    // issued now. The second frame comes after the one that told it not to.
+    // Android also runs a focus command before the prop updates of its own frame, so the field still shows the keyboard for
+    // one issued now. The second frame comes after the one that told it not to.
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => takeFocus());
     });
