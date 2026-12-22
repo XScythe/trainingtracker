@@ -29,6 +29,13 @@ TrainingTracker: a personal, local-first Android app (Expo, React, TypeScript, B
 
 `DESIGN.md` (what a screen is for and leaves out) and `docs/design/style-guide.md` (tokens, layout, primitives) are binding for any change to a screen, a primitive or text the user reads.
 
-Such a change also loads the `antislop` skill with `antislop-ui`, `antislop-layoutmobile` and `antislop-human` (and `antislop-copywriting` for copy), in **during** mode. This line is the mode choice, so never ask the mode question: factory agents run AFK. Skip its web-only rules (pages, Core Web Vitals, hover) and say so in the Delivery Gate. `expo-design-system` covers tokens and reusable primitives.
+Load the `antislop` skills on demand: when a change alters how a screen looks, how it is laid out or what it says. A behaviour or data fix that alters none of these needs none. Read `antislop` (the core) first, then only the ones the change touches:
+
+- `antislop-ui`: color, components, motion
+- `antislop-layoutmobile`: sizes, grids, overflow, tap targets
+- `antislop-human`: contrast, states, labels, the keyboard
+- `antislop-copywriting`: text the user reads
+
+Use **during** mode. This line is the mode choice, so never ask the mode question: factory agents run AFK. Skip the web-only rules (pages, Core Web Vitals, hover) and say so in the Delivery Gate. `expo-design-system` covers tokens and reusable primitives.
 
 `docs/agents/ui-evidence.md` says what evidence the Delivery Gate takes, with and without a device. Where the skills differ from it, it wins.
