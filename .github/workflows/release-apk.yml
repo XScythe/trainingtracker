@@ -26,11 +26,11 @@ jobs:
             ~/.gradle/wrapper/dists
           key: gradle-v3-none
           restore-keys: gradle-v3-
+      - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
       - name: Tag matches app version
         run: |
-          version=$(node -p "require('./app.json').expo.version")
+          version=$(bun -p "require('./app.json').expo.version")
           test "${GITHUB_REF_NAME}" = "v${version}" || { echo "Tag ${GITHUB_REF_NAME} does not match app.json version ${version}"; exit 1; }
-      - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
       - run: bunx expo prebuild --platform android --no-install
       - run: ./gradlew assembleRelease --no-daemon
         working-directory: android

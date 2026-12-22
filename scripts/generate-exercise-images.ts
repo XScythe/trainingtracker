@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import sharp from "sharp";
 
-const root = path.join(__dirname, "..");
+const root = path.join(import.meta.dir, "..");
 const imagesDir = path.join(root, "assets", "free-exercise-db", "images");
 
 const MAX_WIDTH = 400;
@@ -12,12 +11,12 @@ const JPEG_QUALITY = 60;
 // or below MAX_WIDTH are already encoded and are left untouched, so re-running never recompresses.
 async function reencode(file: string) {
   const input = readFileSync(file);
-  const { width } = await sharp(input).metadata();
-  if (width === undefined || width <= MAX_WIDTH) return;
-  const output = await sharp(input)
-    .resize({ width: MAX_WIDTH, withoutEnlargement: true })
-    .jpeg({ quality: JPEG_QUALITY, mozjpeg: true })
-    .toBuffer();
+  const { width } = await new Bun.Image(input).metadata();
+  if (width <= MAX_WIDTH) return;
+  const output = await new Bun.Image(input)
+    .resize(MAX_WIDTH, undefined, { withoutEnlargement: true })
+    .jpeg({ quality: JPEG_QUALITY })
+    .bytes();
   if (output.length < input.length) writeFileSync(file, output);
 }
 

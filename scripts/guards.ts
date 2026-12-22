@@ -2,11 +2,9 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mainBase } from "./check";
+import { installTools, toolBinDir } from "./setup-tools";
 
-export const toolBinDir = (cwd: string): string => {
-  const r = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
-  return r.status === 0 ? path.join(r.stdout.trim(), "tools/bin") : path.join(cwd, ".tools/bin");
-};
+export { toolBinDir };
 
 const binDir = toolBinDir(process.cwd());
 const tool = (name: string) => (fs.existsSync(path.join(binDir, name)) ? path.join(binDir, name) : name);
@@ -93,13 +91,13 @@ const runGuard = (g: Guard): Promise<string | null> =>
     const child = spawn(program, args);
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
-    child.on("error", (e) => resolve(`✗ ${g.name}: ${e.message}. Run scripts/setup-tools.sh`));
+    child.on("error", (e) => resolve(`✗ ${g.name}: ${e.message}. Run: bun run setup-tools`));
     child.on("close", (code) => resolve(code === 0 ? null : `✗ ${g.name} failed\n${output}`));
   });
 
 if (import.meta.main) {
   if (!["gitleaks", "actionlint", "zizmor"].every((n) => fs.existsSync(path.join(binDir, n)))) {
-    spawnSync("bash", [path.resolve(__dirname, "setup-tools.sh")], { stdio: "inherit" });
+    await installTools(binDir).catch((e: unknown) => console.error(`setup-tools: ${e instanceof Error ? e.message : String(e)}`));
   }
   const quick = process.argv.includes("--quick");
   // Each guard is its own process reading the repo; they run side by side.

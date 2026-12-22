@@ -44,7 +44,7 @@ const guard = (files: Record<string, string>, setup?: (dir: string) => void) => 
   const r = spawnSync("bun", [path.join(root, "scripts/glossary-words.ts")], {
     cwd: dir,
     encoding: "utf8",
-    env: checkEnv() as NodeJS.ProcessEnv,
+    env: checkEnv(),
   });
   return { status: r.status, output: `${r.stdout}${r.stderr}` };
 };
@@ -65,7 +65,7 @@ describe("the glossary words guard", () => {
         "tests/new.ts": "export const circuitId = 1;\n",
       },
       (dir) => {
-        const git = (...args: string[]) => spawnSync("git", args, { cwd: dir, env: checkEnv() as NodeJS.ProcessEnv });
+        const git = (...args: string[]) => spawnSync("git", args, { cwd: dir, env: checkEnv() });
         git("init", "-q");
         git("add", "src/domain/tracked.ts");
       },

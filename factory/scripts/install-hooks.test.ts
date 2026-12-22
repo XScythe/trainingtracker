@@ -17,7 +17,7 @@ const makeCheckout = (hooksPath?: string) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "install-hooks-"));
   git(dir, "init", "-q");
   fs.mkdirSync(path.join(dir, "scripts"));
-  fs.copyFileSync(path.join(root, "scripts/install-hooks.js"), path.join(dir, "scripts/install-hooks.js"));
+  fs.copyFileSync(path.join(root, "scripts/install-hooks.ts"), path.join(dir, "scripts/install-hooks.ts"));
   fs.symlinkSync(path.join(root, "node_modules"), path.join(dir, "node_modules"));
   fs.writeFileSync(path.join(dir, "lefthook.yml"), "pre-push:\n  jobs:\n    - name: probe\n      run: echo PRE_PUSH_RAN\n");
   git(dir, "add", "-A");
@@ -26,7 +26,7 @@ const makeCheckout = (hooksPath?: string) => {
   return dir;
 };
 
-const install = (dir: string) => spawnSync("node", ["scripts/install-hooks.js"], { cwd: dir, encoding: "utf8", env });
+const install = (dir: string) => spawnSync("bun", [path.join(dir, "scripts/install-hooks.ts")], { cwd: dir, encoding: "utf8", env });
 const activeHook = (dir: string) => path.resolve(dir, git(dir, "rev-parse", "--git-path", "hooks/pre-push"));
 const runHook = (dir: string) => {
   const r = spawnSync("git", ["hook", "run", "pre-push"], { cwd: dir, encoding: "utf8", env });

@@ -1,18 +1,10 @@
 import { defineConfig } from "vitest/config";
 
+// Only for Stryker (stryker.config.json): its vitest runner measures which tests reach each mutant, which no runner for
+// `bun test` does. The unit tests themselves run on `bun test` (bunfig.toml [test]).
 export default defineConfig({
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/domain/**/*.test.ts"],
     testTimeout: 30000,
-    coverage: {
-      provider: "v8",
-      include: ["src/domain/**/*.ts", "src/data/**/*.ts"],
-      exclude: ["**/*.test.ts"],
-      reporter: ["text-summary", "text"],
-      thresholds: {
-        "src/domain/**": { lines: 90, branches: 90 },
-        "src/data/**": { lines: 80, branches: 80 },
-      },
-    },
   },
 });

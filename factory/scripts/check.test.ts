@@ -19,6 +19,7 @@ const cli = path.resolve(__dirname, "../../scripts/check.ts");
 const fake = `const fs = require("node:fs");
 const name = process.argv[2];
 console.log(name + " ran");
+if (fs.existsSync("record-args")) fs.writeFileSync("args-" + name, process.argv.slice(3).join(" "));
 if (name === "bundle") {
   console.log("summary: android bundle 5,170,488 bytes (1 bundle)");
   console.log("summary: android assets 25,851,881 bytes across 1,747 distinct assets");
@@ -29,13 +30,14 @@ if (fs.existsSync("fail-" + name)) {
 }
 `;
 
-const checkNames = ["lint", "typecheck", "knip", "vitest", "jest", "guards"];
+const checkNames = ["lint", "typecheck", "knip", "jest", "guards"];
 const scripts = Object.fromEntries([
   ...checkNames.map((n) => [n, `bun fake.js ${n}`]),
+  ["test:unit", "bun fake.js unit"],
+  ["test:coverage", "bun fake.js unit"],
   ["factory:check", "bun fake.js factory"],
   ["factory:changed", "bun fake.js factory"],
   ["format:check", "bun fake.js format"],
-  ["format:changed", "bun fake.js format"],
   ["check:migrations", "bun fake.js migrations"],
   ["check:expo-deps", "bun fake.js expo-deps"],
   ["check:bundle", "bun fake.js bundle"],
@@ -101,7 +103,7 @@ describe("check runner CLI", () => {
       "lint",
       "migrations",
       "typecheck",
-      "vitest",
+      "unit",
     ]);
     expect(result.stdout).toContain("check ok");
     expect(result.stdout).not.toContain("ran");
@@ -114,13 +116,31 @@ describe("check runner CLI", () => {
     fs.appendFileSync(path.join(dir, "README.md"), "more\n");
     const result = runCheck(dir, "--quick");
     expect(result.status).toBe(0);
-    expect(checksRun(result).sort()).toEqual(["factory", "format", "guards", "jest", "typecheck", "vitest"]);
+    expect(checksRun(result).sort()).toEqual(["factory", "format", "guards", "jest", "typecheck", "unit"]);
   }, 60_000);
 
   test("quick run lints changed TypeScript files", () => {
     const dir = makeRepo();
     fs.appendFileSync(path.join(dir, "a.ts"), "export const b = 1;\n");
     expect(checksRun(runCheck(dir, "--quick"))).toContain("lint");
+  }, 60_000);
+
+  test("once main moves on, a quick run still scopes Bun's --changed to the merge base", () => {
+    const dir = makeRepo();
+    const base = git(dir, "rev-parse", "HEAD").toString().trim();
+    git(dir, "checkout", "-qb", "feature");
+    fs.appendFileSync(path.join(dir, "a.ts"), "export const b = 1;\n");
+    git(dir, "commit", "-qam", "feature");
+    git(dir, "checkout", "-q", "--detach", base);
+    fs.writeFileSync(path.join(dir, "main.ts"), "export {};\n");
+    git(dir, "add", "main.ts");
+    git(dir, "commit", "-qm", "main moves on");
+    git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+    git(dir, "checkout", "-q", "feature");
+    fs.writeFileSync(path.join(dir, "record-args"), "");
+    expect(runCheck(dir, "--quick").status).toBe(0);
+    for (const name of ["lint", "format", "unit"])
+      expect([name, fs.readFileSync(path.join(dir, `args-${name}`), "utf8")]).toEqual([name, expect.stringContaining(`--changed=${base}`)]);
   }, 60_000);
 
   test("quick run runs knip when TypeScript or package.json changed", () => {
@@ -419,7 +439,7 @@ describe("a local check with no merge base with origin/main", () => {
     "%s: a quick run lints and runs knip over everything",
     (_name, breakBaseline) => {
       const ran = checksRun(runCheck(committed(breakBaseline), "--quick"));
-      expect(ran.sort()).toEqual(["factory", "format", "guards", "jest", "knip", "lint", "typecheck", "vitest"]);
+      expect(ran.sort()).toEqual(["factory", "format", "guards", "jest", "knip", "lint", "typecheck", "unit"]);
     },
     60_000,
   );
@@ -438,7 +458,7 @@ describe("a local check with no merge base with origin/main", () => {
       "bun run lint",
       "bun run typecheck",
       "bun run format:check",
-      "bun run vitest run",
+      "bun run test:unit",
       "bun run jest",
       "bun run guards --quick",
       "bun run knip",
@@ -487,23 +507,43 @@ describe("missingInstall", () => {
 describe("a local full check runs each check as far as the changes reach it", () => {
   const plan = (files: string[] | null, env: Record<string, string> = {}) =>
     Object.fromEntries(fullChecksFor(files, env).map((c) => [c.name, c.command.join(" ")]));
-  const everything = ["lint", "typecheck", "knip", "format", "vitest", "jest", "factory", "migrations", "expo-deps", "bundle", "guards"];
+  const everything = ["lint", "typecheck", "knip", "format", "unit", "jest", "factory", "migrations", "expo-deps", "bundle", "guards"];
 
   test("CI and an unknown change set run every check in full", () => {
     expect(Object.keys(plan(["app/_layout.tsx"], { CI: "true" }))).toEqual(everything);
-    expect(plan(["app/_layout.tsx"], { CI: "true" }).vitest).toBe("bun run vitest run --coverage");
+    expect(plan(["app/_layout.tsx"], { CI: "true" }).unit).toBe("bun run test:coverage");
     expect(Object.keys(plan(null))).toEqual(everything);
     expect(plan(null).factory).toBe("bun run factory:changed --all");
   });
 
   test("an app change runs no migration or dependency check, and only the unit and factory tests it reaches", () => {
     const p = plan(["app/_layout.tsx", "src/components/ui/Button.tsx", "tests/train.test.tsx"]);
-    expect(Object.keys(p)).toEqual(["lint", "typecheck", "knip", "format", "vitest", "jest", "factory", "bundle", "guards"]);
-    expect(p.vitest).toBe("bun run vitest run --changed origin/main --passWithNoTests");
+    expect(Object.keys(p)).toEqual(["lint", "typecheck", "knip", "format", "unit", "jest", "factory", "bundle", "guards"]);
+    expect(p.unit).toBe("bun run test:unit --changed=origin/main --pass-with-no-tests");
+  });
+
+  // Bun's `--changed=<ref>` diffs against the ref itself, so `origin/main` would also take in what main changed since the
+  // branch left it. Every Bun `--changed` a scoped check passes is the merge base it is given.
+  test("scoped lint, format and unit tests compare with the merge base", () => {
+    const base = "0123abcd";
+    const files = ["src/components/ui/Button.tsx"];
+    const quick = Object.fromEntries(quickChecks(files, base).map((c) => [c.name, c.command.join(" ")]));
+    expect(quick.lint).toBe(`bun run lint --changed=${base}`);
+    expect(quick.format).toBe(`bun run format:check --changed=${base}`);
+    expect(quick.unit).toBe(`bun run test:unit --changed=${base} --pass-with-no-tests`);
+    expect(
+      fullChecksFor(files, {}, base)
+        .find((c) => c.name === "unit")
+        ?.command.join(" "),
+    ).toBe(`bun run test:unit --changed=${base} --pass-with-no-tests`);
+    const changed = [...quickChecks(files, base), ...fullChecksFor(files, {}, base)].flatMap((c) =>
+      c.command.filter((a) => a.startsWith("--changed=")),
+    );
+    expect(new Set(changed)).toEqual(new Set([`--changed=${base}`]));
   });
 
   test("a change under a coverage gate runs every unit test with coverage", () => {
-    for (const file of ["src/domain/plates.ts", "src/data/api.ts"]) expect(plan([file]).vitest).toBe("bun run vitest run --coverage");
+    for (const file of ["src/domain/plates.ts", "src/data/api.ts"]) expect(plan([file]).unit).toBe("bun run test:coverage");
   });
 
   test("a local full check leaves it to the factory runner which factory tests the branch reaches", () => {
@@ -524,7 +564,7 @@ describe("a local full check runs each check as far as the changes reach it", ()
     ]);
     const run = new Set(commands.filter((c) => c.name === "factory").map((c) => c.command.join(" ")));
     expect([...run].sort()).toEqual(["bun run factory:changed", "bun run factory:changed --all", "bun run factory:check"]);
-    expect(pkg.scripts["factory:check"]).toStartWith("bun test --timeout 60000 factory/scripts");
+    expect(pkg.scripts["factory:check"]).toStartWith("bun test --timeout 60000 ./factory/scripts");
     expect(pkg.scripts["factory:changed"]).toBe("bun scripts/factory-tests.ts");
   });
 
@@ -533,6 +573,6 @@ describe("a local full check runs each check as far as the changes reach it", ()
     expect(plan(["src/data/schema.ts"]).migrations).toBe("bun run check:migrations");
     expect(plan(["bun.lock"])["expo-deps"]).toBe("bun run check:expo-deps");
     expect(plan(["app.json"])["expo-deps"]).toBe("bun run check:expo-deps");
-    expect(Object.keys(plan(["docs/adr/x.md"]))).toEqual(["lint", "typecheck", "format", "vitest", "jest", "factory", "guards"]);
+    expect(Object.keys(plan(["docs/adr/x.md"]))).toEqual(["lint", "typecheck", "format", "unit", "jest", "factory", "guards"]);
   });
 });
