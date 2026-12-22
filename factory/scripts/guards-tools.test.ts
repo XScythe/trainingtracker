@@ -89,7 +89,8 @@ describe("the guards a run needs", () => {
 describe("guards --quick takes every change, not only the staged ones", () => {
   const cli = path.resolve(import.meta.dir, "../../scripts/guards.ts");
   const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
-  for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY"])
+  // `CI` too: with it set the CLI scans everything, and these are local runs.
+  for (const name of ["CI", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY"])
     delete (env as Record<string, string | undefined>)[name];
   const scans = ["raw-palette", "ui-primitives", "glossary-words"];
 
