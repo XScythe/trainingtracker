@@ -7,6 +7,7 @@ TrainingTracker: a personal, local-first Android app (Expo, React, TypeScript, B
 - Use `bun` for every install and script.
 - `bun run check:quick` while working: lint, typecheck and the tests your change reaches.
 - `bun run check` before pushing. The pre-push hook runs it too, and skips what already passed.
+- `bun run push [<branch>]` instead of `git push`: it exits non-zero unless `origin` has the commit.
 - One test file: `bun test src/domain/<name>.test.ts` (the `"vitest"` imports run on Bun), or `bun run jest tests/<name>.test.tsx` for a screen.
 - `rg`, not `grep`: a hook rejects `grep`. `fd`, `ast-grep`, `dust` and `hyperfine` are installed too (`docs/agents/tools.md`).
 

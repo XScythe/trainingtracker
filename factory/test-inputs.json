@@ -74,12 +74,18 @@
   },
   "factory/scripts/pr-guard.test.ts": {},
   "factory/scripts/prune-caches.test.ts": {},
+  "factory/scripts/push.test.ts": {
+    "reads": ["scripts/push.ts"]
+  },
   "factory/scripts/reached-tests.test.ts": {
     "reads": ["scripts/reached-tests.ts"]
   },
   "factory/scripts/ready-tickets.test.ts": {},
   "factory/scripts/reap-sweeps.test.ts": {
     "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+  },
+  "factory/scripts/red-main-issue.test.ts": {
+    "reads": [".github/workflows"]
   },
   "factory/scripts/repo-guards.test.ts": {},
   "factory/scripts/resume-limited.test.ts": {
