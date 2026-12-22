@@ -50,7 +50,7 @@ This section states what the newest version of each workflow does. Why a rule ex
 
 ### How much runs at once
 
-- One implementation at a time (`maxParallelImplementations: 1`), for the host's 6 cores and 12 GB and for the Claude subscription. No ticket starts while the host is overloaded (`host.ts`: 1-minute load over twice the cores, or under 1 GB of RAM available).
+- Two implementations at a time (`maxParallelImplementations: 2`), for the host's 6 cores and 12 GB and for the Claude subscription. No ticket starts while the host is overloaded (`host.ts`: 1-minute load over twice the cores, or under 1 GB of RAM available).
 - Two review-side agents at a time: each review, rework, CI-fix, conflict and risk agent holds one of two places in the `tt-review` pool, only while it works. A run waiting on CI or on an answer holds none.
 - A ticket whose implement runs fail in a row backs off (`ready-tickets.ts`): the wait doubles from 10 minutes up to 4 hours.
 - Dispatch is started by events: a merge, an implement run ending (`tt-wake`, a minute later), a usage-limit reset and `pause.ts off`. Its hourly tick backs these up, for a ticket a human labels `ready-for-agent`.
