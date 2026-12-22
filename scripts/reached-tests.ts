@@ -164,8 +164,13 @@ const main = async (name: string, all: boolean): Promise<number> => {
       fs.mkdirSync(dir, { recursive: true });
       for (const t of todo) if (result.passed.includes(t.file)) fs.writeFileSync(passFile(t.key), "");
     }
+    // A failed unit run does not say which files passed.
+    const failed =
+      result.code !== 0 && (result.passed.length > 0 || todo.length === 1)
+        ? todo.map((t) => t.file).filter((f) => !result.passed.includes(f))
+        : [];
     console.log(
-      `summary: ${name} tests: ${reached.length} of ${tests.length} files reached, ${reached.length - todo.length} passed before with the same inputs, ${todo.length} ran`,
+      `summary: ${name} tests: ${reached.length} of ${tests.length} files reached, ${reached.length - todo.length} passed before with the same inputs, ${todo.length} ran${failed.length > 0 ? `, failed: ${failed.join(" ")}` : ""}`,
     );
     return result.code;
   } finally {

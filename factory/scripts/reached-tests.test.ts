@@ -65,7 +65,9 @@ const makeRepo = () => {
       encoding: "utf8",
     });
     const ran = fs.existsSync(path.join(dir, ".git/ran")) ? fs.readFileSync(path.join(dir, ".git/ran"), "utf8").trim() : "";
+    const failed = /^summary: .*, failed: (.+)$/m.exec(r.stdout)?.[1];
     return {
+      ...(failed && { failed }),
       code: r.status,
       ran: ran
         .split(" ")
@@ -131,11 +133,12 @@ describe("what passed before", () => {
     expect(repo.run()).toEqual({ code: 0, ran: ["mock", "reader"] });
   });
 
-  test("a failed screen run records the files Jest says passed", () => {
+  test("a failed screen run records the files Jest says passed, and its summary names the others", () => {
     const repo = makeRepo();
     repo.write("src/a.ts", "export const a = 2;\n");
-    expect(repo.run("screen")).toEqual({ code: 1, ran: ["fails", "passes"] });
-    expect(repo.run("screen")).toEqual({ code: 1, ran: ["fails"] });
+    const failed = "tests/fails.test.tsx";
+    expect(repo.run("screen")).toEqual({ code: 1, ran: ["fails", "passes"], failed });
+    expect(repo.run("screen")).toEqual({ code: 1, ran: ["fails"], failed });
   });
 });
 
