@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { checkEnv } from "../../scripts/check";
+import { cleanFiles, type CleanFiles } from "../../scripts/clean-files";
 import { checkTestInternals, isTestFile, type TestInternalsAllowlist } from "./test-internals";
 
 export type Allowlist = { sizeAllowlist: { path: string; reason: string }[] } & TestInternalsAllowlist;
@@ -138,7 +139,7 @@ const snapshot = (root: string, stagedOnly = false): Snapshot => {
 };
 
 /** `stagedOnly` audits just what a commit would contain (pre-commit); otherwise working copies are audited too. */
-export const runGuards = (root: string, stagedOnly = false): string[] => {
+export const runGuards = (root: string, stagedOnly = false, clean?: CleanFiles): string[] => {
   const { staged, working, allowlist, workingAllowlist } = snapshot(root, stagedOnly);
   const audits: [FileInfo[], Allowlist][] = stagedOnly
     ? [[staged, allowlist]]
@@ -152,13 +153,16 @@ export const runGuards = (root: string, stagedOnly = false): string[] => {
     ...checkTestInternals(
       files.filter((f): f is FileInfo & { text: () => string } => f.text !== undefined),
       list,
+      clean,
     ),
   ]);
   return [...new Set(problems)];
 };
 
 if (import.meta.main) {
-  const problems = runGuards(process.cwd(), process.argv.includes("--staged"));
+  const rules = fs.readFileSync(path.join(import.meta.dir, "test-internals.ts"), "utf8");
+  const clean = cleanFiles("test-internals", [rules]);
+  const problems = runGuards(process.cwd(), process.argv.includes("--staged"), clean);
   if (problems.length > 0) {
     console.error(problems.map((p) => `✗ ${p}`).join("\n"));
     process.exit(1);

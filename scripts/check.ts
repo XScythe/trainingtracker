@@ -90,10 +90,8 @@ const changedFiles = (mergeBase: string | null): string[] | null => {
   ];
 };
 
-const gitFields = (...args: string[]): string[] | null => {
-  const r = spawnSync("git", ["-c", "core.quotePath=false", ...args, "-z"], {
-    encoding: "utf8",
-  });
+const gitFields = (cwd: string, ...args: string[]): string[] | null => {
+  const r = spawnSync("git", ["-c", "core.quotePath=false", ...args, "-z"], { cwd, encoding: "utf8" });
   return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : null;
 };
 
@@ -110,50 +108,34 @@ export const nameStatusPaths = (fields: string[]): string[] => {
 
 /**
  * Every path the branch and the working tree touch since the merge base: what exists now, what was deleted, and where a
- * rename came from. Null when Git cannot say, so the caller builds rather than guesses.
+ * rename came from. Null when Git cannot say, so the caller runs everything rather than guesses.
  */
-const touchedPaths = (mergeBase: string | null): string[] | null => {
+export const touchedPaths = (mergeBase: string | null, cwd = process.cwd()): string[] | null => {
   if (!mergeBase) return null;
-  const diff = gitFields("diff", "--name-status", "-M", mergeBase);
-  const untracked = gitFields("ls-files", "--others", "--exclude-standard");
+  const diff = gitFields(cwd, "diff", "--name-status", "-M", mergeBase);
+  const untracked = gitFields(cwd, "ls-files", "--others", "--exclude-standard");
   return diff && untracked ? [...new Set([...nameStatusPaths(diff), ...untracked])] : null;
 };
 
-// Files that never reach the Android bundle. A full check whose changes are all of these skips the bundle step (about
-// two minutes); anything else, no detected changes, or main in CI builds it.
+// Files that never reach the Android bundle. CI skips the bundle step for a PR whose changes are all of these; anything
+// else, no detected changes, or main builds it. A local check never does: it costs two minutes of every core, and in the
+// 180 local checks that ran it in December 2026 it failed none.
 const OUTSIDE_BUNDLE = /^(factory\/|docs\/|\.github\/|\.maestro\/|\.claude\/)|\.md$/;
 
 export const bundleNeeded = (files: string[], env: Record<string, string | undefined> = process.env): boolean =>
   env.GITHUB_REF === "refs/heads/main" || files.length === 0 || !files.every((f) => OUTSIDE_BUNDLE.test(f));
 
-// The screen tests cost about 250 CPU-seconds in full. On this shared host the full check runs only the ones the
-// branch's changes reach, without the coverage gates; CI runs all of them with coverage.
-//
-// "Reach" is Jest's import graph, so it is trusted only for source files under app/, src/ and tests/ that still exist,
-// and for files no screen test reads (OUTSIDE_BUNDLE). Any other touched path (migrations the tests read from disk,
-// config, the lockfile, the transformer, a deleted module) or an unknown change set runs every screen test.
-const IN_JEST_GRAPH = /^(app|src|tests)\/.+\.tsx?$/;
-
-const jestGraphCovers = (file: string) => OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && fs.existsSync(file));
-
-const allJest: Check = { name: "jest", command: ["bun", "run", "jest"] };
-// A local check's factory tests are the ones scripts/factory-tests.ts finds the branch reaches, or all of them.
-const reachedFactory: Check = { name: "factory", command: ["bun", "run", "factory:changed"] };
-const allFactory: Check = { name: "factory", command: ["bun", "run", "factory:changed", "--all"] };
-const affectedJest: Check = {
-  name: "jest",
-  command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
+// A local check runs the test files the branch reaches and that have not passed with the same inputs: scripts/reached-tests.ts
+// and scripts/factory-tests.ts decide which. CI runs them all, with the coverage gates. `all`: what the branch changed is
+// unknown, so every file counts as reached.
+const localTests = (all: boolean): Check[] => {
+  const flag = all ? ["--all"] : [];
+  return [
+    { name: "unit", command: ["bun", "run", "test:reached", "unit", ...flag] },
+    { name: "jest", command: ["bun", "run", "test:reached", "screen", ...flag] },
+    { name: "factory", command: ["bun", "run", "factory:changed", ...flag] },
+  ];
 };
-
-// The unit tests' coverage gates are on src/domain and src/data (scripts/coverage-gates.ts): a change there runs them all
-// with coverage, so a gate a change breaks fails before the push and not in CI.
-const UNIT_GATED = /^src\/(domain|data)\//;
-const unitGraphCovers = (file: string) =>
-  OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && !UNIT_GATED.test(file) && fs.existsSync(file));
-const affectedUnit = (base: string): Check => ({
-  name: "unit",
-  command: ["bun", "run", "test:unit", `--changed=${base}`, "--pass-with-no-tests"],
-});
 
 // The inputs of the checks that look at one corner of the repo: a local full check whose changes miss them skips them.
 const MIGRATION_INPUTS =
@@ -161,7 +143,7 @@ const MIGRATION_INPUTS =
 const EXPO_DEP_INPUTS = /^(package\.json|bun\.lock|app\.json|app\.config\.\w+)$/;
 const KNIP_INPUTS = /\.(js|jsx|ts|tsx|mjs|cjs|mts)$|^(package\.json|knip\.jsonc)$/;
 
-// `base` is what Bun's `--changed=<ref>` (lint, format, unit) compares with. Bun diffs against the ref itself, so
+// `base` is what Bun's `--changed=<ref>` (a quick check's lint and format) compares with. Bun diffs against the ref itself, so
 // `origin/main` would also pick up what main changed since the branch left it; main() passes the merge base (`mainBase`).
 
 /**
@@ -169,25 +151,20 @@ const KNIP_INPUTS = /\.(js|jsx|ts|tsx|mjs|cjs|mts)$|^(package\.json|knip\.jsonc)
  * the branch's changes reach it: CI still runs all of it, with coverage, before anything merges. An unknown or empty
  * change set runs everything.
  */
-export const fullChecksFor = (
-  files: string[] | null,
-  env: Record<string, string | undefined> = process.env,
-  base = "origin/main",
-): Check[] => {
-  const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
-  if (env.CI === "true") return checks;
-  // No change set, or none Git can name (a branch at main's tip): run everything, as `bundleNeeded` does.
-  if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c.name === "factory" ? allFactory : c));
-  const jest = files.every(jestGraphCovers) ? affectedJest : allJest;
-  const unit = files.every(unitGraphCovers) ? affectedUnit(base) : null;
-  return checks.flatMap((c): Check[] => {
-    if (c.name === "jest") return [jest];
-    if (c.name === "unit") return [unit ?? c];
-    if (c.name === "factory") return [reachedFactory];
-    if (c.name === "migrations") return files.some((f) => MIGRATION_INPUTS.test(f)) ? [c] : [];
-    if (c.name === "expo-deps") return files.some((f) => EXPO_DEP_INPUTS.test(f)) ? [c] : [];
-    if (c.name === "knip") return files.some((f) => KNIP_INPUTS.test(f)) ? [c] : [];
-    return [c];
+export const fullChecksFor = (files: string[] | null, env: Record<string, string | undefined> = process.env): Check[] => {
+  if (env.CI === "true") {
+    const elsewhere = env.TT_CHECK_SKIP?.split(" ") ?? [];
+    return fullChecks.filter((c) => !elsewhere.includes(c.name) && (c.name !== "bundle" || files === null || bundleNeeded(files, env)));
+  }
+  const all = files === null || files.length === 0;
+  const tests = new Map(localTests(all).map((c) => [c.name, c]));
+  const reached = (inputs: RegExp) => all || files.some((f) => inputs.test(f));
+  return fullChecks.flatMap((c): Check[] => {
+    if (c.name === "bundle") return [];
+    if (c.name === "migrations") return reached(MIGRATION_INPUTS) ? [c] : [];
+    if (c.name === "expo-deps") return reached(EXPO_DEP_INPUTS) ? [c] : [];
+    if (c.name === "knip") return reached(KNIP_INPUTS) ? [c] : [];
+    return [tests.get(c.name) ?? c];
   });
 };
 
@@ -199,15 +176,13 @@ export const quickChecks = (files: string[] | null, base = "origin/main"): Check
   // `bun lint --changed` picks the files itself: changed, staged, unstaged and untracked, less what .oxlintrc.json ignores.
   else if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "lint", `--changed=${base}`] });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
-  checks.push({ name: "format", command: ["bun", "run", "format:check", ...(files ? [`--changed=${base}`] : [])] });
-  checks.push(files ? affectedUnit(base) : { name: "unit", command: ["bun", "run", "test:unit"] });
-  checks.push(files ? affectedJest : allJest);
+  // Formats the changed files rather than failing on them, as the commit hook does.
+  checks.push({ name: "format", command: files ? ["bun", "run", "format", `--changed=${base}`] : ["bun", "run", "format:check"] });
   checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
   // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.
   if (files === null || lintable.length > 0 || files.some((f) => f === "package.json" || f === "knip.jsonc"))
     checks.push({ name: "knip", command: ["bun", "run", "knip"] });
-  checks.push(reachedFactory);
-  return checks;
+  return [...checks, ...localTests(files === null)];
 };
 
 const capOutput = (output: string, maxLines = OUTPUT_CAP_LINES): string => {
@@ -237,7 +212,7 @@ const runCheck = (check: Check): Promise<CheckResult> =>
     child.on("close", (code) => resolve({ ...check, code: code ?? 1, output, ms: Date.now() - start }));
   });
 
-const report = (results: CheckResult[], totalMs: number): { text: string; ok: boolean } => {
+const report = (results: CheckResult[], totalMs: number, notRun: Check[] = []): { text: string; ok: boolean } => {
   const failed = results.filter((r) => r.code !== 0);
   const parts: string[] = [];
   for (const r of failed) {
@@ -252,6 +227,7 @@ const report = (results: CheckResult[], totalMs: number): { text: string; ok: bo
       : [],
   );
   if (summaries.length > 0) parts.push(summaries.join("\n"));
+  if (notRun.length > 0) parts.push(`Not run until those pass: ${notRun.map((c) => c.name).join(", ")}`);
   const timings = results.map((r) => `${r.name} ${r.ms === 0 ? "cached" : `${(r.ms / 1000).toFixed(1)}s`}`).join(", ");
   const status = failed.length === 0 ? "check ok" : `check FAILED (${failed.map((r) => r.name).join(", ")})`;
   parts.push(`${status} in ${(totalMs / 1000).toFixed(1)}s (${timings})`);
@@ -280,11 +256,12 @@ const treeKey = (): string | null => {
 
 const CACHE_DIR = process.env.TT_CHECK_CACHE_DIR ?? path.join(os.tmpdir(), "trainingtracker-check-cache");
 // gitleaks scans commits, not only the tree, so guards always runs. The factory tests read Git state the tree does not
-// hold (the index, origin/main), and keep their own cache (scripts/factory-tests.ts).
-const UNCACHED = new Set(["guards", "factory"]);
+// hold (the index, origin/main). Each kind of test keeps a cache of its own, by file.
+const TESTS = new Set(["unit", "jest", "factory"]);
+const UNCACHED = new Set(["guards", ...TESTS]);
 const CACHE_DAYS = 7;
 
-/** Where a passed full check of this tree is recorded; the command is part of the key, so a changed check reruns. */
+/** Where a passed check of this tree is recorded; the command is part of the key, so a changed check reruns. */
 const cacheFile = (tree: string, check: Check): string =>
   path.join(
     CACHE_DIR,
@@ -300,8 +277,8 @@ const pruneCache = () => {
 };
 
 /**
- * A full check skips each check that already passed on this exact tree (outside CI): a push after a fix reruns only
- * what failed, and a rework round or a second push of the same commit reruns nothing. TT_CHECK_NO_CACHE=1 runs all.
+ * A local check skips each step that already passed on this exact tree: a push after a quick check reruns only what that
+ * one ran in part, and a second push of the same commit next to nothing. TT_CHECK_NO_CACHE=1 runs all.
  */
 const runCached = async (checks: Check[], tree: string | null): Promise<CheckResult[]> => {
   if (tree === null) return Promise.all(checks.map(runCheck));
@@ -327,59 +304,81 @@ const runCached = async (checks: Check[], tree: string | null): Promise<CheckRes
   );
 };
 
-const main = async (quick: boolean) => {
-  const base = mainBase();
-  const checks = quick
-    ? quickChecks(changedFiles(base), base ?? undefined)
-    : fullChecksFor(touchedPaths(base), process.env, base ?? undefined);
-  const start = Date.now();
-  const cache = !quick && !process.env.CI && !process.env.TT_CHECK_NO_CACHE;
-  const results = await runCached(checks, cache ? treeKey() : null);
-  const { text, ok } = report(results, Date.now() - start);
-  (ok ? console.log : console.error)(text);
-  return ok ? 0 : 1;
-};
-
-type Locks = [string, ...string[]];
-const CHECK_LOCK = path.join(os.tmpdir(), "trainingtracker-check.lock");
-const quickLock = (slot: number) => path.join(os.tmpdir(), `trainingtracker-check-quick-${slot}.lock`);
-const QUICK_LOCKS: Locks = [quickLock(1), quickLock(2)];
+/**
+ * How many heavy steps run at once on this machine, over every check of every worktree: each of the three test suites, and
+ * the cheap checks of one run together, is a step of two to four processes, and the host has six cores. Agents working in
+ * parallel share these places step by step, so none waits for another's whole check, and a run whose steps all passed
+ * before waits for nothing.
+ */
+const PLACES = 3;
 const BUSY = 75;
 
-/**
- * Parallel agents on one machine each run checks; run together they starve each other until tests time out. Full
- * checks therefore take turns on a machine-wide flock, and quick checks share two slots. CI does not queue.
- * Returns the lock files to try in order (the first is waited on when all are busy).
- */
-export const queueLocks = (
-  args: string[],
+const tryPlace = (file: string): Promise<(() => void) | null> =>
+  new Promise((resolve) => {
+    // The lock lives as long as `cat`, which ends when `release` closes its input or this process goes away.
+    const holder = spawn("flock", ["-n", "-E", String(BUSY), file, "sh", "-c", "echo held; exec cat"], {
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    holder.stdout.once("data", () => resolve(() => holder.stdin.end()));
+    holder.on("close", () => resolve(null));
+  });
+
+let toldToWait = false;
+/** Waits for one of the machine's places, runs `step` in it and gives it back. In CI, or without flock, runs it at once. */
+export const inPlace = async <T>(
+  step: () => Promise<T>,
   env: Record<string, string | undefined> = process.env,
-  hasFlock = spawnSync("flock", ["--version"]).status === 0,
-): Locks | null => {
-  if (env.CI || env.TT_CHECK_LOCKED || !hasFlock) return null;
-  return args.includes("--quick") ? QUICK_LOCKS : [CHECK_LOCK];
+  { places = PLACES, dir = os.tmpdir() } = {},
+): Promise<T> => {
+  if (env.CI || env.TT_CHECK_LOCKED || spawnSync("flock", ["--version"]).status !== 0) return step();
+  for (;;) {
+    for (let place = 1; place <= places; place++) {
+      const release = await tryPlace(path.join(dir, `trainingtracker-check-place-${place}.lock`));
+      if (!release) continue;
+      try {
+        return await step();
+      } finally {
+        release();
+      }
+    }
+    if (!toldToWait) console.log("check: other checks are using this machine; waiting for a place");
+    toldToWait = true;
+    await new Promise((resolve) => setTimeout(resolve, 1000 + Math.random() * 1000));
+  }
 };
 
-/** The command that runs this check again holding `lock`. */
-export const queueCommand = (lock: string, argv = process.argv): [string, ...string[]] => [
-  "flock",
-  "-E",
-  String(BUSY),
-  lock,
-  process.execPath,
-  ...argv.slice(1),
-];
+/**
+ * In CI every check runs at once. Locally the cheap ones run first, and the tests only once those pass: most failed checks
+ * fail on lint, format, types or knip, and fixing that changes the files the tests ran on.
+ */
+const runLocal = async (checks: Check[]): Promise<{ results: CheckResult[]; notRun: Check[] }> => {
+  const tree = process.env.TT_CHECK_NO_CACHE ? null : treeKey();
+  const cheap = checks.filter((c) => !TESTS.has(c.name));
+  const tests = checks.filter((c) => TESTS.has(c.name));
+  const results = await inPlace(() => runCached(cheap, tree));
+  if (results.some((r) => r.code !== 0)) return { results, notRun: tests };
+  return { results: [...results, ...(await Promise.all(tests.map((c) => inPlace(() => runCheck(c)))))], notRun: [] };
+};
 
-const runQueued = (locks: Locks): number => {
-  const env = { ...process.env, TT_CHECK_LOCKED: "1" };
-  for (const lock of locks) {
-    const [cmd, ...rest] = queueCommand(lock);
-    const tried = spawnSync(cmd, ["-n", ...rest], { stdio: "inherit", env });
-    if (tried.status !== BUSY) return tried.status ?? 1;
+const main = async (quick: boolean) => {
+  const base = mainBase();
+  const start = Date.now();
+  if (process.env.CI) {
+    const results = await Promise.all(
+      (quick ? quickChecks(changedFiles(base), base ?? undefined) : fullChecksFor(touchedPaths(base))).map(runCheck),
+    );
+    const { text, ok } = report(results, Date.now() - start);
+    (ok ? console.log : console.error)(text);
+    return ok ? 0 : 1;
   }
-  console.log("check: other checks are running on this machine; waiting for one to finish");
-  const [cmd, ...rest] = queueCommand(locks[0]);
-  return spawnSync(cmd, rest, { stdio: "inherit", env }).status ?? 1;
+  const checks = quick ? quickChecks(changedFiles(base), base ?? undefined) : fullChecksFor(touchedPaths(base));
+  // Formatting writes the files the other steps read, so a quick check does it before them.
+  const format = quick ? checks.filter((c) => c.name === "format") : [];
+  const formatted = await Promise.all(format.map(runCheck));
+  const { results, notRun } = await runLocal(checks.filter((c) => !format.includes(c)));
+  const { text, ok } = report([...formatted, ...results], Date.now() - start, notRun);
+  (ok ? console.log : console.error)(text);
+  return ok ? 0 : 1;
 };
 
 /**
@@ -412,6 +411,5 @@ if (import.meta.main) {
     process.exit(1);
   }
   lowerPriority();
-  const locks = queueLocks(process.argv.slice(2));
-  process.exit(locks ? runQueued(locks) : await main(process.argv.includes("--quick")));
+  process.exit(await main(process.argv.includes("--quick")));
 }

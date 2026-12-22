@@ -1,3 +1,4 @@
+// test-inputs: none
 import { screen } from "@testing-library/react-native";
 import fs from "node:fs";
 import path from "node:path";

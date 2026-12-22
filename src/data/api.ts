@@ -381,6 +381,20 @@ function withEnrichment(e: (typeof bundledExercises)[number]): BundledExercise {
   return { ...e, ...enrichment };
 }
 
+/** A bundled Exercise as the library shows it: with the user's changes to it applied. */
+function fromBundled(e: BundledExercise, override: Partial<ExerciseMetadata> | undefined, excluded: boolean): Exercise {
+  const plain: Exercise = {
+    ...e,
+    requiredEquipment: requiredEquipmentOf(e),
+    custom: false,
+    overridden: false,
+    excluded: false,
+    notes: "",
+    photoUri: null,
+  };
+  return { ...(override ? applyMetadata(plain, override) : plain), overridden: !!override, excluded };
+}
+
 export function createAppDataApi(
   db: AppDatabase,
   bundled: BundledExercise[] = bundledExercises.map((e) => withEnrichment(e)),
@@ -403,24 +417,24 @@ export function createAppDataApi(
     );
     const custom = db.select().from(schema.customExercises).orderBy(asc(schema.customExercises.name)).all().map(fromCustomRow);
     return [
-      ...bundled.map((e) => {
-        const plain: Exercise = {
-          ...e,
-          requiredEquipment: requiredEquipmentOf(e),
-          custom: false,
-          overridden: false,
-          excluded: false,
-          notes: "",
-          photoUri: null,
-        };
-        const override = overrides.get(e.id);
-        return { ...(override ? applyMetadata(plain, override) : plain), overridden: !!override, excluded: excluded.has(e.id) };
-      }),
+      ...bundled.map((e) => fromBundled(e, overrides.get(e.id), excluded.has(e.id))),
       ...custom.map((e) => ({ ...e, excluded: excluded.has(e.id) })),
     ];
   };
+  const bundledById = new Map(bundled.map((e) => [e.id, e]));
+  /** One Exercise by its id, without building the whole library: screens ask for one on every render. */
+  const exerciseById = (id: string): Exercise | undefined => {
+    const { excludedExercises, exerciseOverrides, customExercises } = schema;
+    const excluded = db.select().from(excludedExercises).where(eq(excludedExercises.exerciseId, id)).get() !== undefined;
+    const entry = bundledById.get(id);
+    if (entry) {
+      return fromBundled(entry, db.select().from(exerciseOverrides).where(eq(exerciseOverrides.exerciseId, id)).get()?.metadata, excluded);
+    }
+    const custom = db.select().from(customExercises).where(eq(customExercises.id, id)).get();
+    return custom && { ...fromCustomRow(custom), excluded };
+  };
   const findExercise = (id: string) => {
-    const exercise = allExercises().find((e) => e.id === id);
+    const exercise = exerciseById(id);
     if (!exercise) throw new RangeError(`no Exercise ${id}`);
     return exercise;
   };
@@ -809,7 +823,7 @@ export function createAppDataApi(
     },
     updateSetPrescription(id, prescription) {
       const { exerciseId, prescribedFor } = findExerciseSlot(id);
-      const loadType = allExercises().find((e) => e.id === exerciseId)?.loadType ?? prescribedFor;
+      const loadType = exerciseById(exerciseId)?.loadType ?? prescribedFor;
       if (prescription.measure !== measureFor(loadType)) {
         throw new RangeError(`invalid Set Prescription: it counts ${measureFor(loadType)}, not ${prescription.measure}`);
       }
@@ -927,7 +941,7 @@ export function createAppDataApi(
         }
       });
     },
-    getExercise: (id) => allExercises().find((e) => e.id === id) ?? null,
+    getExercise: (id) => exerciseById(id) ?? null,
     getAlternatives(id) {
       const exercises = allExercises();
       const exercise = exercises.find((e) => e.id === id);
@@ -983,7 +997,7 @@ export function createAppDataApi(
       db.delete(schema.exerciseOverrides).where(eq(schema.exerciseOverrides.exerciseId, id)).run();
     },
     getExerciseImages(id) {
-      const photo = allExercises().find((e) => e.id === id)?.photoUri;
+      const photo = exerciseById(id)?.photoUri;
       return photo ? [{ uri: photo }] : (images[id] ?? []);
     },
     getExerciseFilterOptions: () => libraryFilterOptions(allExercises()),

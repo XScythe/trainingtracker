@@ -1,11 +1,9 @@
 # Shell tools
 
-Installed on the agent host (`~/.local/bin`). Prefer them over the classic tool in the left column.
+Installed on the agent host (`~/.local/bin`).
 
-| Instead of                  | Use         | Notes                                                                                                                                                                                                                                                                      |
-| --------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `grep`                      | `rg`        | **Enforced** by a Claude Code hook (`.claude/hooks/shell-tools.ts`). Same pattern and flags (`-n -i -l -c -v -o -w -F`); extended regex by default; recursive and `.gitignore`-aware without flags. In pipes too: `git log \| rg fix`. List files: `rg --files -g '*.ts'`. |
-| `find` by name              | `fd`        | `fd sessions src` (regex), `fd -e ts -t f`, `fd -g '*.test.ts'`. Skips hidden and `.gitignore`d files unless `-H` / `-I`.                                                                                                                                                  |
-| grep or sed for code shapes | `ast-grep`  | Structural search and rewrite on TypeScript: `ast-grep -p 'useState($A)' -l tsx`, `ast-grep -p 'console.log($$$)' -r '' -U`. Use it to find every instance of a review finding's class.                                                                                    |
-| `du`                        | `dust`      | `dust -d 2 ~/.t3/worktrees` sorts by size; much faster than `du -sh` over many worktrees.                                                                                                                                                                                  |
-| timing by hand              | `hyperfine` | `hyperfine 'bun run typecheck' 'bun run lint'` for repeatable timings with warm-up and variance.                                                                                                                                                                           |
+- `rg` in place of `grep`, **enforced** by a hook (`.claude/hooks/shell-tools.ts`), in pipes too: `git log | rg fix`. `rg --files -g '*.ts'` lists files.
+- `fd` finds files by name: `fd sessions src`, `fd -e ts -t f`. It skips hidden and ignored files without `-H` / `-I`.
+- `ast-grep` searches and rewrites code by shape: `ast-grep -p 'console.log($$$)' -r '' -U -l tsx`. Good for finding every instance of a review finding's class.
+- `dust -d 2 <dir>` sizes folders, much faster than `du` over many worktrees.
+- `hyperfine 'bun run typecheck'` times a command. The host's CPU speed varies a lot, so compare the fastest runs, not the averages.

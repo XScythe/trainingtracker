@@ -17,11 +17,11 @@ const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
 const json = <T>(file: string): T => JSON.parse(read(file)) as T;
 const scratch = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 
-/** The `## Owned by tooling` section of CODING_STANDARDS.md, up to the next `## ` heading. */
+/** The `## Owned by tooling` section of docs/agents/owned-by-tooling.md, up to the next `## ` heading. */
 const ownedSection = (): string => {
-  const text = read("CODING_STANDARDS.md");
+  const text = read("docs/agents/owned-by-tooling.md");
   const match = text.match(/^## Owned by tooling\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
-  if (!match?.[1]) throw new Error("CODING_STANDARDS.md has no `## Owned by tooling` section");
+  if (!match?.[1]) throw new Error("docs/agents/owned-by-tooling.md has no `## Owned by tooling` section");
   return match[1];
 };
 
@@ -881,7 +881,7 @@ const resolvedCommand = (command: string[]): string => {
   return script ? [script, ...args].join(" ") : [name, ...args].join(" ");
 };
 
-describe("CODING_STANDARDS.md Owned by tooling", () => {
+describe("docs/agents/owned-by-tooling.md", () => {
   test("lists exactly the checks `bun run check` runs, once each", () => {
     const listed = tableRows(ownedSection()).map((r) => r.check);
     expect(listed.toSorted()).toEqual(fullChecks.map((c) => c.name).toSorted());
@@ -1032,4 +1032,11 @@ describe("agent briefs", () => {
       expect(brief).toContain("`bun run check`");
     },
   );
+});
+
+test("every factory test has its inputs listed: one that has none runs again on every check", () => {
+  const listed = Object.keys(JSON.parse(fs.readFileSync(path.join(import.meta.dir, "../test-inputs.json"), "utf8")) as object);
+  const tests = fs.readdirSync(import.meta.dir).filter((f) => f.endsWith(".test.ts"));
+  expect(tests.length).toBeGreaterThan(40);
+  expect(tests.map((f) => `factory/scripts/${f}`).filter((f) => !listed.includes(f))).toEqual([]);
 });
