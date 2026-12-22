@@ -9,11 +9,23 @@ import * as schema from "./schema";
 
 const migrationsFolder = path.join(__dirname, "..", "..", "drizzle");
 
+/** An empty database at the latest version, as bytes: running every migration for each test took 40% of the unit tests' time. */
+let latest: Buffer | undefined;
+
 /**
  * SQLite with the real migrations applied (all of them, or only the first `version`): in memory, or in
  * `file` so a test can close the database and open it again.
  */
 export function openTestDatabase(options: { version?: number; file?: string } = {}) {
+  if (options.version === undefined && options.file === undefined) {
+    if (!latest) {
+      const migrated = new Database(":memory:");
+      migrate(drizzle(migrated), { migrationsFolder });
+      latest = migrated.serialize();
+      migrated.close();
+    }
+    return drizzle(new Database(latest), { schema });
+  }
   const db = drizzle(new Database(options.file ?? ":memory:"), { schema });
   const migrations = readMigrationFiles({ migrationsFolder });
   const version = options.version ?? migrations.length;

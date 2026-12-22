@@ -10,7 +10,8 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CmdResult, DEPLOYED_STAMP, factoryDir, lastRegistered, print, readConfig, runIn, WORKFLOW_LINK } from "./lib";
+import { type CmdResult, DEPLOYED_STAMP, factoryDir, lastRegistered, print, readConfig, runIn } from "./lib";
+import { WORKFLOW_LINK } from "./workflow-link";
 import { type HostState, isLiveFactoryThread, processesIn, readHost, type ThreadRow } from "./host";
 import { loadWorkflowFile } from "./workflow-load";
 

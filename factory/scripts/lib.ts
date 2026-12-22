@@ -21,8 +21,6 @@ export type FactoryConfig = {
 export const factoryDir = join(import.meta.dir, "..");
 /** Written by deploy.ts after T3 registers the workflow file: its git blob hash, time and versions. */
 export const DEPLOYED_STAMP = join(homedir(), ".t3", "tt-deployed.json");
-/** The workflow file's link in T3's watched folder. */
-export const WORKFLOW_LINK = join(homedir(), ".t3", "workflows", "trainingtracker-factory.ts");
 /**
  * One lock for everything that changes the root checkout or the T3 link: post-merge syncs, the nightly, deploy.ts.
  * Held with flock(1), so it is released when its holder dies.

@@ -4,7 +4,7 @@
 // CPU-seconds cold against 86 warm.
 //
 // The key covers the checkout-relative path, the source, the Babel config, jest-expo's Babel options, the jest config
-// with rootDir taken out, bun.lock (so a worktree on other dependency versions keeps its own entries) and this file.
+// with rootDir and the settings that only pick or report tests taken out, bun.lock (so a worktree on other dependency versions keeps its own entries) and this file.
 // Coverage-instrumented transforms keep babel-jest's per-checkout key: istanbul embeds the absolute path in them.
 //
 // Both keys also cover the files babel.config.js inlines into a module (drizzle/migrations.js carries its SQL): the
@@ -24,6 +24,18 @@ const read = (file) => {
 };
 
 const portable = (text, rootDir) => String(text).split(rootDir).join("<rootDir>");
+
+/** Settings that say which tests run and how they report, not what a file is transformed to: `--verbose` recompiled everything. */
+const TEST_SETTINGS = new Set([
+  "verbose",
+  "testTimeout",
+  "testMatch",
+  "testRegex",
+  "testPathIgnorePatterns",
+  "setupFiles",
+  "setupFilesAfterEnv",
+]);
+const transforming = (name, value) => (TEST_SETTINGS.has(name) ? undefined : value);
 
 const inlinedExtensions = (rootDir) => {
   const file = path.join(rootDir, "babel.config.js");
@@ -67,7 +79,7 @@ module.exports = {
         .update("\0")
         .update(portable(JSON.stringify(babelOptions), config.rootDir))
         .update("\0")
-        .update(portable(configString, config.rootDir))
+        .update(portable(JSON.stringify(JSON.parse(configString), transforming), config.rootDir))
         .digest("hex");
       shared.set(config.rootDir, digest);
       return digest;

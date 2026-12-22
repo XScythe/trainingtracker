@@ -493,3 +493,19 @@ describe("migration to Excluded Exercises, Custom Exercises and overrides", () =
     expect(api.getExercise(created.id)?.custom).toBe(true);
   });
 });
+
+describe("One Exercise by its id", () => {
+  it("is the same as its row in the library, whatever was changed", () => {
+    const api = createAppDataApi(openTestDatabase(), library());
+    const kept = api.createCustomExercise({ ...custom(), photoUri: null });
+    const excluded = api.createCustomExercise({ ...custom({ name: "Sled Push" }), photoUri: null });
+    api.updateExercise("curl", { ...api.getExercise("curl")!, name: "Dumbbell Curl", requiredEquipment: ["dumbbell", "flat bench"] });
+    api.updateExercise("squat", { ...api.getExercise("squat")!, unilateral: true });
+    for (const id of ["cable curl", "squat", excluded.id]) api.excludeExercise(id);
+
+    const rows = [...api.listExercises(), ...api.listExercises({ excluded: true })];
+    expect(new Set(ids(rows))).toEqual(new Set(["curl", "cable curl", "hammer curl", "squat", kept.id, excluded.id]));
+    for (const row of rows) expect(api.getExercise(row.id)).toEqual(row);
+    expect(api.getExercise("no such Exercise")).toBeNull();
+  });
+});

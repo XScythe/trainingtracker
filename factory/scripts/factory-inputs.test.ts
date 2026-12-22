@@ -157,9 +157,6 @@ describe("the factory tests a change reaches", () => {
     "tsconfig.json",
     "bunfig.toml",
     ".gitignore",
-    "factory/factory.json",
-    "factory/agents/x/agent.md",
-    "factory/workflows/w.ts",
     // Files that change what another file means, at any depth.
     "app/.gitignore",
     ".gitattributes",
@@ -172,6 +169,22 @@ describe("the factory tests a change reaches", () => {
     const json = file.endsWith("package.json") ? '{"name":"fixture","private":true,"version":"2"}' : "{}\n\n";
     repo.write(file, /\.(json|lock)$/.test(file) ? json : "# x\n");
     expect(repo.run()).toMatchObject({ code: 0, reached: 3, passed: 0, ran: 3 });
+  });
+
+  test.each<[string, string, Record<string, string>]>([
+    ["factory/factory.json", 'import { path } from "./lib";', { "factory/scripts/lib.ts": 'export const path = "../factory.json";\n' }],
+    ["factory/agents/x/agent.md", 'const dir = ["..", "agents"].join("/");', {}],
+    ["factory/workflows/w.ts", 'const dir = ["..", "workflows"].join("/");', {}],
+  ])("%s reaches the tests that reach a file naming it, and no other", (file, naming, helpers) => {
+    const repo = makeRepo(
+      { names: { source: testFile("", naming), entry: {} }, other: { source: testFile(""), entry: {} } },
+      {
+        ...helpers,
+        [file]: "{}\n",
+      },
+    );
+    repo.write(file, "{ }\n");
+    expect(repo.run()).toMatchObject({ code: 0, reached: 1, ran: 1 });
   });
 
   // bun.lock names these but does not hash them: an edit changes what is installed and leaves the lockfile alone.
@@ -363,6 +376,21 @@ describe("the runner", () => {
     repo.write("knip.jsonc", "{ }");
     expect(repo.run(["--all"])).toMatchObject({ code: 1, passed: 2, ran: 1 });
     expect(repo.run(["--all"])).toMatchObject({ code: 1, passed: 2, ran: 1 });
+  });
+
+  test.each<[string, Entry | undefined]>([
+    ["in its copy", {}],
+    ["in the checkout", { live: true }],
+  ])("a test that runs %s leaves nothing in the temporary folder, passing or failing", (_where, entry) => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "factory-left-"));
+    dirs.push(temp);
+    const leaves = (end: string) => ({
+      source: testFile(`fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "left-"));\n${end}`),
+      entry,
+    });
+    const repo = makeRepo({ passes: leaves(""), fails: leaves("expect(1).toBe(2);") });
+    expect(repo.run(["--all"], { TMPDIR: temp })).toMatchObject({ code: 1, ran: 2 });
+    expect(fs.readdirSync(temp)).toEqual([]);
   });
 
   test("runs only the files it is given, and refuses one that is not a factory test", () => {

@@ -22,3 +22,26 @@ jobs:
           fetch-depth: 0 # gitleaks scans every commit, so the history must be complete
       - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
       - run: bun run check
+        env:
+          TT_CHECK_SKIP: factory jest # the jobs below
+  # The two slowest checks, each with a machine to itself: beside the others, all of them waited for the same four cores.
+  jest:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
+      # jest.config.js sets two workers for the shared agent host; here nothing else runs.
+      - run: bun run jest --coverage --maxWorkers=4
+  factory:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # some tests read origin/main and the history
+      - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
+      - run: bun run factory:check

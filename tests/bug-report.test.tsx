@@ -1,3 +1,4 @@
+// test-inputs: app src/components tests/fixtures
 import { renderRouter } from "expo-router/testing-library";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import fs from "node:fs";

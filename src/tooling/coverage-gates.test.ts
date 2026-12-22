@@ -1,3 +1,4 @@
+// test-inputs: none
 import { describe, expect, it } from "vitest";
 import { COVERAGE_GATES, gateFailures, parseLcov, unloaded } from "../../scripts/coverage-gates";
 

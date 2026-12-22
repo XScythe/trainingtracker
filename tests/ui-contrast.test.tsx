@@ -1,3 +1,4 @@
+// test-inputs: src/components/ui
 import { render } from "@testing-library/react-native";
 import fs from "node:fs";
 import path from "node:path";

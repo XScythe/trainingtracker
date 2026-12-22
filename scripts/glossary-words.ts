@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
+import { cleanFiles } from "./clean-files";
 import { sourceFiles } from "./source-files";
 
 const SCANNED = ["app", "src", "tests"];
@@ -146,10 +147,16 @@ export const avoidedNames = (
 
 const glossaryProblems = (root: string): string[] => {
   if (!fs.existsSync(path.join(root, GLOSSARY))) return [];
-  const glossary = glossaryWords(fs.readFileSync(path.join(root, GLOSSARY), "utf8"));
+  const markdown = fs.readFileSync(path.join(root, GLOSSARY), "utf8");
+  const glossary = glossaryWords(markdown);
+  const clean = cleanFiles("glossary-words", [markdown, fs.readFileSync(import.meta.path, "utf8")]);
   const problems: string[] = [];
   for (const file of sourceFiles(root, SCANNED)) {
-    for (const { name, phrase, line } of avoidedNames(file, fs.readFileSync(path.join(root, file), "utf8"), glossary)) {
+    const source = fs.readFileSync(path.join(root, file), "utf8");
+    if (clean?.has(file, source)) continue;
+    const found = avoidedNames(file, source, glossary);
+    if (found.length === 0) clean?.add(file, source);
+    for (const { name, phrase, line } of found) {
       problems.push(
         `${file}:${line} \`${name}\` says "${phrase}", which ${GLOSSARY} lists under _Avoid_: name it with the glossary's term`,
       );

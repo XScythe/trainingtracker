@@ -7,7 +7,8 @@
 // root checkout or touches the link while this one re-links and waits.
 import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEPLOYED_STAMP, factoryDir, holdReconcileLock, lastRegistered, readConfig, WORKFLOW_LINK } from "./lib";
+import { DEPLOYED_STAMP, factoryDir, holdReconcileLock, lastRegistered, readConfig } from "./lib";
+import { WORKFLOW_LINK } from "./workflow-link";
 import { loadWorkflowFile } from "./workflow-load";
 
 holdReconcileLock();

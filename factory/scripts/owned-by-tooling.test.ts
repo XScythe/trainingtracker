@@ -1033,3 +1033,10 @@ describe("agent briefs", () => {
     },
   );
 });
+
+test("every factory test has its inputs listed: one that has none runs again on every check", () => {
+  const listed = Object.keys(JSON.parse(fs.readFileSync(path.join(import.meta.dir, "../test-inputs.json"), "utf8")) as object);
+  const tests = fs.readdirSync(import.meta.dir).filter((f) => f.endsWith(".test.ts"));
+  expect(tests.length).toBeGreaterThan(40);
+  expect(tests.map((f) => `factory/scripts/${f}`).filter((f) => !listed.includes(f))).toEqual([]);
+});

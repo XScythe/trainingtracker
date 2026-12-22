@@ -50,18 +50,13 @@ const guardCommands = (quick = false): Guard[] => [
 const EVERY_SCAN = /(^|\/)(package\.json|tsconfig\.json|bunfig\.toml)$|^bun\.lock$|^scripts\/guards\.ts$/;
 
 /**
- * The guards a run needs. A full run (`bun run guards`, the full check, CI) runs them all. A quick run (the pre-commit
- * hook and `check:quick`) skips each source scan that reads none of the changed paths: it cannot answer differently
+ * The guards a run needs. CI runs them all. Any other run (the commit and push hooks, `check:quick`, `bun run guards`)
+ * skips each source scan that reads none of the changed paths: it cannot answer differently
  * from main. Unknown changes, or none, run them all.
  */
 export const guardsFor = (quick: boolean, changed: string[] | null): Guard[] =>
   guardCommands(quick).filter(
-    (g) =>
-      !quick ||
-      changed === null ||
-      changed.length === 0 ||
-      !g.reads ||
-      changed.some((f) => EVERY_SCAN.test(f) || (g.reads as RegExp).test(f)),
+    (g) => changed === null || changed.length === 0 || !g.reads || changed.some((f) => EVERY_SCAN.test(f) || (g.reads as RegExp).test(f)),
   );
 
 /**
@@ -101,7 +96,7 @@ if (import.meta.main) {
   }
   const quick = process.argv.includes("--quick");
   // Each guard is its own process reading the repo; they run side by side.
-  const failures = (await Promise.all(guardsFor(quick, quick ? changedPaths() : null).map(runGuard))).filter((f) => f !== null);
+  const failures = (await Promise.all(guardsFor(quick, process.env.CI ? null : changedPaths()).map(runGuard))).filter((f) => f !== null);
   for (const f of failures) console.error(f);
   process.exit(failures.length > 0 ? 1 : 0);
 }
