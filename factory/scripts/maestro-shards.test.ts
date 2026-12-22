@@ -186,7 +186,13 @@ if [[ $format ]]; then echo "<testsuites/>" > "$output" || exit 1; fi
 exit $status
 `;
 
-/** A checkout-shaped folder: the repo's scripts, a fake maestro, and either the real flows or the given files. */
+const FAKE_ADB = `#!/usr/bin/env bash
+[[ "$*" == "logcat -d -v time" ]] || exit 0
+echo "12-21 14:13:50.123 W/InputMethodManager( 4242): Ignoring showSoftInput() as view is not served."
+echo "12-21 14:13:50.200 W/Wifi( 1): another app"
+`;
+
+/** A checkout-shaped folder: the repo's scripts, a fake maestro and adb, and either the real flows or the given files. */
 function workspace(files?: Record<string, string>) {
   const dir = mkdtempSync(path.join(tmpdir(), "maestro-shards-"));
   temporary.push(dir);
@@ -199,6 +205,9 @@ function workspace(files?: Record<string, string>) {
   mkdirSync(path.join(dir, "bin"));
   writeFileSync(path.join(dir, "bin", "maestro"), FAKE_MAESTRO);
   chmodSync(path.join(dir, "bin", "maestro"), 0o755);
+  // The device's log; the real adb would wait for a device.
+  writeFileSync(path.join(dir, "bin", "adb"), FAKE_ADB);
+  chmodSync(path.join(dir, "bin", "adb"), 0o755);
   return dir;
 }
 
@@ -376,6 +385,8 @@ describe("a shard's records", () => {
     const summary = failureSummary(dir, entry.shard);
     expect(summary).toContain(`[Failed] ${name} `);
     expect(summary).not.toContain("No flow failed");
+    expect(summary).toContain("W/InputMethodManager: Ignoring showSoftInput()");
+    expect(summary).not.toContain("another app");
   }
 
   test.each(realFlows)("%s alone in its shard records its timing and its failure", (file) => {
