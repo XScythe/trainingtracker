@@ -14,6 +14,7 @@
       "tests/support/keyboard.tsx"
     ]
   },
+  "factory/scripts/clean-files.test.ts": {},
   "factory/scripts/coverage-untracked.test.ts": {
     "reads": ["coverage"]
   },
