@@ -99,10 +99,21 @@ describe("the unit tests a change reaches", () => {
     ["src/unused.ts", ["reader"]],
     ["drizzle/0000.sql", EVERY],
     ["babel.config.js", EVERY],
+    ["bunfig.toml", EVERY],
+    ["knip.jsonc", ["reader"]],
+    [".oxlintrc.json", ["reader"]],
   ])("a change to %s", (file, reached) => {
     const repo = makeRepo();
-    repo.write(file, "// changed\n");
+    repo.write(file, file.endsWith(".toml") ? "\n" : "// changed\n");
     expect(repo.run()).toEqual({ code: 0, ran: reached });
+  });
+
+  test("bunfig.toml configures the unit tests, not the screen tests", () => {
+    const repo = makeRepo();
+    repo.write("bunfig.toml", "# changed\n");
+    expect(repo.run("screen").ran).toEqual([]);
+    repo.write("babel.config.js", "// changed\n");
+    expect(repo.run("screen").ran).toEqual(["fails", "passes"]);
   });
 
   test("a deleted or renamed import reaches its importer", () => {

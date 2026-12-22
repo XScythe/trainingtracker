@@ -19,6 +19,8 @@ import { baseListing, type Listing, workingListing } from "./factory-inputs";
 type Outcome = { code: number; passed: string[] };
 type Suite = {
   tests: RegExp;
+  /** A shared config file the runner does not read. */
+  unread?: string;
   /** What else decides a result: the runtime's version. */
   runtime: () => string;
   /** Runs `files`, showing their output, and names those that passed. `scratch` is a folder of its own. */
@@ -47,6 +49,7 @@ const jestPassed = (report: string): string[] => {
 const SUITES: Record<string, Suite> = {
   screen: {
     tests: /^tests\/.+\.test\.tsx$/,
+    unread: "bunfig.toml",
     runtime: () => `node ${spawnSync("node", ["--version"], { encoding: "utf8" }).stdout}`,
     run: async (files, scratch) => {
       const report = path.join(scratch, "jest.json");
@@ -70,7 +73,8 @@ const CODE = /\.[cm]?[jt]sx?$/;
 /** Source files count only for the tests that reach them. */
 const SOURCE = /^(app|src|tests)\/.+\.tsx?$/;
 /** Files no test is configured by; one that reads them does so as READS_FILES or by a quoted path. */
-const APART = /^(factory|docs|scripts|\.github|\.maestro|\.claude)\/|\.md$/;
+const APART =
+  /^(factory|docs|scripts|\.github|\.maestro|\.claude|\.opencode)\/|\.md$|^(\.oxlintrc\.json|knip\.jsonc|lefthook\.yml|stryker\.config\.json|vitest\.config\.mts)$/;
 const SHARED = (file: string) => !SOURCE.test(file) && !APART.test(file);
 const READS_FILES = /["'](?:node:)?(?:fs|fs\/promises|child_process)["']|\bBun\.(?:file|spawn|spawnSync|Glob|\$)/;
 const RELATIVE = /(["'`])(\.{1,2}(?:\/[^"'`\n]*)?)\1/g;
@@ -88,7 +92,7 @@ const DECLARES = /^\/\/ test-inputs: (.+)$/m;
 type Scan = { paths: string[]; reads: string[] | null; declared: boolean };
 
 /** Which paths decide the result of `test`: a predicate, as a path that appears or goes away counts too. */
-const inputsOf = (test: string, listing: Listing, scan: (file: string) => Scan): ((file: string) => boolean) => {
+const inputsOf = (test: string, listing: Listing, scan: (file: string) => Scan, unread?: string): ((file: string) => boolean) => {
   const found = new Set([test]);
   const folders: string[] = [];
   const answers = scan(test).declared;
@@ -104,7 +108,7 @@ const inputsOf = (test: string, listing: Listing, scan: (file: string) => Scan):
       if (listing.has(candidate)) queue.push(candidate);
     }
   }
-  return (file) => found.has(file) || SHARED(file) || folders.some((at) => file === at || file.startsWith(`${at}/`));
+  return (file) => found.has(file) || (SHARED(file) && file !== unread) || folders.some((at) => file === at || file.startsWith(`${at}/`));
 };
 
 const scanSource = (file: string, source: string): Scan => {
@@ -143,7 +147,7 @@ const main = async (name: string, all: boolean): Promise<number> => {
     const runtime = suite.runtime();
     const tests = [...listing].filter(([file, { blob }]) => blob !== "" && suite.tests.test(file)).map(([file]) => file);
     const reached = tests.flatMap((file) => {
-      const isInput = inputsOf(file, listing, scan);
+      const isInput = inputsOf(file, listing, scan, suite.unread);
       const state = stateOf(listing, isInput);
       if (base && stateOf(base, isInput) === state) return [];
       const key = new Bun.CryptoHasher("sha256").update([KEY_VERSION, name, runtime, file, state].join("\0")).digest("hex");
