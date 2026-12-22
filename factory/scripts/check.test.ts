@@ -467,10 +467,12 @@ describe("a local full check runs each check as far as the changes reach it", ()
   });
 
   test("CI runs every full check: what one job of check.yml skips, another runs", () => {
-    type Job = { steps: { run?: string; env?: Record<string, string> }[] };
+    type Job = { if?: string; steps: { run?: string; env?: Record<string, string> }[] };
     const file = path.resolve(__dirname, "../../.github/workflows/check.yml");
     const { jobs } = Bun.YAML.parse(fs.readFileSync(file, "utf8")) as { jobs: Record<string, Job> };
-    const steps = Object.values(jobs).flatMap((job) => job.steps);
+    // A job that runs only after a failure reports it; it checks nothing.
+    const checking = Object.values(jobs).filter((job) => !job.if?.includes("failure()"));
+    const steps = checking.flatMap((job) => job.steps);
     const ran = steps.flatMap(({ run, env }) =>
       run === "bun run check"
         ? fullChecksFor(null, { CI: "true", ...env }).map((c) => c.command.join(" "))
