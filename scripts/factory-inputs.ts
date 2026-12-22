@@ -14,15 +14,9 @@
 // environment variables, HOME, .git/info/exclude), ignored files, and a test that passes when a file it looks for is
 // missing, which its entry has to list.
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { mainBase, scratchObjects } from "./check";
-
-// The root tsconfig, which also checks this file, has no Bun types: the one API used here.
-declare const Bun: {
-  Transpiler: new (options: { loader: "js" | "ts" | "tsx" }) => { scanImports(source: string): { path: string }[] };
-};
 
 export type Declared = { reads?: string[]; names?: boolean; live?: boolean };
 export const TABLE = "factory/test-inputs.json";
@@ -178,7 +172,7 @@ export const copyState = (listing: Listing, isInput: (file: string) => boolean, 
 
 /** The key a pass of `test` is recorded under. */
 export const passKey = (test: string, state: string, bun = process.versions.bun ?? ""): string =>
-  createHash("sha256").update(`${KEY_VERSION}\0${bun}\0${test}\0${state}`).digest("hex").slice(0, 40);
+  new Bun.CryptoHasher("sha256").update(`${KEY_VERSION}\0${bun}\0${test}\0${state}`).digest("hex").slice(0, 40);
 
 /** factory/test-inputs.json; none when the repository has none, so that every test runs in the checkout. */
 export const declaredInputs = (root: string): Record<string, Declared> => {

@@ -3,10 +3,9 @@ pre-commit:
     # Formats only what is staged and stages it again; files with unstaged edits too are reported, not rewritten.
     - name: format staged
       run: bun fmt --no-script --staged
+    # Lints and fixes what is staged and stages the fixes again, like `bun fmt --staged`.
     - name: lint staged
-      glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts}"
-      run: bun run oxlint --fix --no-error-on-unmatched-pattern {staged_files}
-      stage_fixed: true
+      run: bun lint --no-script --staged --fix
 
     - name: secrets and repo guards
       run: bun run guards --quick

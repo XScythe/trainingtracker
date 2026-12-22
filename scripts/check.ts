@@ -1,5 +1,4 @@
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,7 +33,8 @@ export const checkEnv = (env: Record<string, string | undefined> = process.env, 
     FORCE_COLOR: "0",
   };
   for (const name of drop) delete clean[name];
-  return clean;
+  // Typed for spawn(): Expo's globals, which the test project loads, make NODE_ENV required.
+  return clean as NodeJS.ProcessEnv;
 };
 
 export const fullChecks: Check[] = [
@@ -42,7 +42,7 @@ export const fullChecks: Check[] = [
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
   { name: "knip", command: ["bun", "run", "knip"] },
   { name: "format", command: ["bun", "run", "format:check"] },
-  { name: "vitest", command: ["bun", "run", "vitest", "run", "--coverage"] },
+  { name: "unit", command: ["bun", "run", "test:coverage"] },
   { name: "jest", command: ["bun", "run", "jest", "--coverage"] },
   { name: "factory", command: ["bun", "run", "factory:check"] },
   { name: "migrations", command: ["bun", "run", "check:migrations"] },
@@ -80,8 +80,7 @@ const gitLines = (...args: string[]) => {
 };
 
 /** What a quick check is scoped to; null when the branch cannot be compared with main. */
-const changedFiles = (): string[] | null => {
-  const mergeBase = mainBase();
+const changedFiles = (mergeBase: string | null): string[] | null => {
   if (!mergeBase) return null;
   return [
     ...new Set([
@@ -113,8 +112,7 @@ export const nameStatusPaths = (fields: string[]): string[] => {
  * Every path the branch and the working tree touch since the merge base: what exists now, what was deleted, and where a
  * rename came from. Null when Git cannot say, so the caller builds rather than guesses.
  */
-const touchedPaths = (): string[] | null => {
-  const mergeBase = mainBase();
+const touchedPaths = (mergeBase: string | null): string[] | null => {
   if (!mergeBase) return null;
   const diff = gitFields("diff", "--name-status", "-M", mergeBase);
   const untracked = gitFields("ls-files", "--others", "--exclude-standard");
@@ -147,15 +145,15 @@ const affectedJest: Check = {
   command: ["bun", "run", "jest", "--changedSince=origin/main", "--passWithNoTests"],
 };
 
-// The unit tests' coverage gates are on src/domain and src/data (vitest.config.mts): a change there runs them all with
-// coverage, so a gate a change breaks fails before the push and not in CI.
-const VITEST_GATED = /^src\/(domain|data)\//;
-const vitestGraphCovers = (file: string) =>
-  OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && !VITEST_GATED.test(file) && fs.existsSync(file));
-const affectedVitest: Check = {
-  name: "vitest",
-  command: ["bun", "run", "vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
-};
+// The unit tests' coverage gates are on src/domain and src/data (scripts/coverage-gates.ts): a change there runs them all
+// with coverage, so a gate a change breaks fails before the push and not in CI.
+const UNIT_GATED = /^src\/(domain|data)\//;
+const unitGraphCovers = (file: string) =>
+  OUTSIDE_BUNDLE.test(file) || (IN_JEST_GRAPH.test(file) && !UNIT_GATED.test(file) && fs.existsSync(file));
+const affectedUnit = (base: string): Check => ({
+  name: "unit",
+  command: ["bun", "run", "test:unit", `--changed=${base}`, "--pass-with-no-tests"],
+});
 
 // The inputs of the checks that look at one corner of the repo: a local full check whose changes miss them skips them.
 const MIGRATION_INPUTS =
@@ -163,21 +161,28 @@ const MIGRATION_INPUTS =
 const EXPO_DEP_INPUTS = /^(package\.json|bun\.lock|app\.json|app\.config\.\w+)$/;
 const KNIP_INPUTS = /\.(js|jsx|ts|tsx|mjs|cjs|mts)$|^(package\.json|knip\.jsonc)$/;
 
+// `base` is what Bun's `--changed=<ref>` (lint, format, unit) compares with. Bun diffs against the ref itself, so
+// `origin/main` would also pick up what main changed since the branch left it; main() passes the merge base (`mainBase`).
+
 /**
  * A full check runs every check in CI. Locally (the pre-push hook on this shared host) each check runs only as far as
  * the branch's changes reach it: CI still runs all of it, with coverage, before anything merges. An unknown or empty
  * change set runs everything.
  */
-export const fullChecksFor = (files: string[] | null, env: Record<string, string | undefined> = process.env): Check[] => {
+export const fullChecksFor = (
+  files: string[] | null,
+  env: Record<string, string | undefined> = process.env,
+  base = "origin/main",
+): Check[] => {
   const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
   if (env.CI === "true") return checks;
   // No change set, or none Git can name (a branch at main's tip): run everything, as `bundleNeeded` does.
   if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c.name === "factory" ? allFactory : c));
   const jest = files.every(jestGraphCovers) ? affectedJest : allJest;
-  const vitest = files.every(vitestGraphCovers) ? affectedVitest : null;
+  const unit = files.every(unitGraphCovers) ? affectedUnit(base) : null;
   return checks.flatMap((c): Check[] => {
     if (c.name === "jest") return [jest];
-    if (c.name === "vitest") return [vitest ?? c];
+    if (c.name === "unit") return [unit ?? c];
     if (c.name === "factory") return [reachedFactory];
     if (c.name === "migrations") return files.some((f) => MIGRATION_INPUTS.test(f)) ? [c] : [];
     if (c.name === "expo-deps") return files.some((f) => EXPO_DEP_INPUTS.test(f)) ? [c] : [];
@@ -187,18 +192,15 @@ export const fullChecksFor = (files: string[] | null, env: Record<string, string
 };
 
 /** Null `files`: what the branch changed is unknown, so every step runs over everything. */
-export const quickChecks = (files: string[] | null): Check[] => {
+export const quickChecks = (files: string[] | null, base = "origin/main"): Check[] => {
   const lintable = files?.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/.test(f)) ?? [];
   const checks: Check[] = [];
   if (files === null) checks.push({ name: "lint", command: ["bun", "run", "lint"] });
-  else if (lintable.length > 0)
-    checks.push({
-      name: "lint",
-      command: ["bun", "run", "oxlint", "--type-aware", "--no-error-on-unmatched-pattern", ...lintable],
-    });
+  // `bun lint --changed` picks the files itself: changed, staged, unstaged and untracked, less what .oxlintrc.json ignores.
+  else if (lintable.length > 0) checks.push({ name: "lint", command: ["bun", "run", "lint", `--changed=${base}`] });
   checks.push({ name: "typecheck", command: ["bun", "run", "typecheck"] });
-  checks.push({ name: "format", command: ["bun", "run", files ? "format:changed" : "format:check"] });
-  checks.push(files ? affectedVitest : { name: "vitest", command: ["bun", "run", "vitest", "run"] });
+  checks.push({ name: "format", command: ["bun", "run", "format:check", ...(files ? [`--changed=${base}`] : [])] });
+  checks.push(files ? affectedUnit(base) : { name: "unit", command: ["bun", "run", "test:unit"] });
   checks.push(files ? affectedJest : allJest);
   checks.push({ name: "guards", command: ["bun", "run", "guards", "--quick"] });
   // knip (about 15 s) finds what a scoped lint cannot: an export, file, dependency or binary left unused or unlisted.
@@ -220,7 +222,7 @@ const runCheck = (check: Check): Promise<CheckResult> =>
     let output = "";
     const [program = "", ...args] = check.command;
     const child = spawn(program, args, {
-      env: checkEnv() as NodeJS.ProcessEnv,
+      env: checkEnv(),
     });
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
@@ -263,7 +265,7 @@ const report = (results: CheckResult[], totalMs: number): { text: string; ok: bo
 const treeKey = (): string | null => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "trainingtracker-check-tree-"));
   try {
-    const index = { ...(checkEnv() as NodeJS.ProcessEnv), GIT_INDEX_FILE: path.join(scratch, "index") };
+    const index = { ...checkEnv(), GIT_INDEX_FILE: path.join(scratch, "index") };
     const env = scratchObjects(process.cwd(), scratch, index);
     const git = (...args: string[]) => spawnSync("git", args, { env, encoding: "utf8" });
     if (git("read-tree", "HEAD").status !== 0 || git("add", "-A").status !== 0) return null;
@@ -284,7 +286,10 @@ const CACHE_DAYS = 7;
 
 /** Where a passed full check of this tree is recorded; the command is part of the key, so a changed check reruns. */
 const cacheFile = (tree: string, check: Check): string =>
-  path.join(CACHE_DIR, `${tree}-${check.name}-${createHash("sha256").update(check.command.join("\0")).digest("hex").slice(0, 12)}.ok`);
+  path.join(
+    CACHE_DIR,
+    `${tree}-${check.name}-${new Bun.CryptoHasher("sha256").update(check.command.join("\0")).digest("hex").slice(0, 12)}.ok`,
+  );
 
 const pruneCache = () => {
   const cutoff = Date.now() - CACHE_DAYS * 86_400_000;
@@ -323,7 +328,10 @@ const runCached = async (checks: Check[], tree: string | null): Promise<CheckRes
 };
 
 const main = async (quick: boolean) => {
-  const checks = quick ? quickChecks(changedFiles()) : fullChecksFor(touchedPaths());
+  const base = mainBase();
+  const checks = quick
+    ? quickChecks(changedFiles(base), base ?? undefined)
+    : fullChecksFor(touchedPaths(base), process.env, base ?? undefined);
   const start = Date.now();
   const cache = !quick && !process.env.CI && !process.env.TT_CHECK_NO_CACHE;
   const results = await runCached(checks, cache ? treeKey() : null);

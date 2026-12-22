@@ -299,7 +299,7 @@ const must = (step: Step, what: string): string => {
 /** Git's output as it wrote it, or null when it failed with an exit code outside `okExit`. */
 function output(cwd: string, args: string[], okExit = [0]): Uint8Array | null {
   const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  return okExit.includes(result.exitCode) ? result.stdout : null;
+  return result.exitCode !== null && okExit.includes(result.exitCode) ? result.stdout : null;
 }
 
 /** The text of a blob, or null when it is missing, not UTF-8 or binary. */

@@ -1,5 +1,7 @@
 # TypeScript 7, Oxlint and `bun fmt` as the toolchain
 
+Superseded in part by ADR 0004: `bun lint` now runs this `.oxlintrc.json` in place of Oxlint, and `bun test` runs the unit tests.
+
 We type check with the native TypeScript 7 compiler through `bun check` (`bun check --no-script`, also for `factory/`), lint with Oxlint, and format with `bun fmt`, configured in `bunfig.toml`. These are native tools, so `bun run check` stays cheap enough to run before every push and keeps CI minutes and reviewer tokens down.
 
 Oxlint runs with the type-aware backend (`oxlint-tsgolint`), correctness and suspicious categories as errors, the type-aware `typescript/*` rules, react, import, unicorn, vitest and jest rules, and the React Compiler rules from `eslint-plugin-react-hooks` loaded as a JS plugin. It lints `factory/` too. The pure-domain boundary (`src/domain/` imports no React, Expo, Drizzle or data API) is an `no-restricted-imports` override in `.oxlintrc.json`, proven by `src/domain/domain-boundary.test.ts`.
