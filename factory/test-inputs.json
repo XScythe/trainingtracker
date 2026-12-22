@@ -41,6 +41,10 @@
     "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
   },
   "factory/scripts/live-implementers.test.ts": {},
+  "factory/scripts/maestro-shards.test.ts": {
+    "reads": [".github/workflows/maestro.yml", ".maestro", "scripts/ci"]
+  },
+  "factory/scripts/merge-main.test.ts": {},
   "factory/scripts/migration-order.test.ts": {},
   "factory/scripts/migration-recovery.test.ts": {},
   "factory/scripts/mutation-issue.test.ts": {},
