@@ -21,7 +21,7 @@
     "check:quick": "bun scripts/check.ts --quick",
     "guards": "bun scripts/guards.ts",
     "setup-tools": "bun scripts/setup-tools.ts",
-    "factory:check": "bun test --timeout 60000 ./factory/scripts && bun factory/scripts/check-workflows.ts",
+    "factory:check": "bun test --parallel=4 --timeout 60000 ./factory/scripts && bun factory/scripts/check-workflows.ts",
     "factory:changed": "bun scripts/factory-tests.ts",
     "prepare": "bun scripts/install-hooks.ts && (bun scripts/setup-tools.ts || echo 'setup-tools failed; bun run guards retries it')",
     "test:coverage": "bun test --timeout 30000 --parallel=2 --coverage && bun scripts/coverage-gates.ts",

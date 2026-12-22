@@ -175,7 +175,9 @@ export const fullChecksFor = (
   base = "origin/main",
 ): Check[] => {
   const checks = files === null || bundleNeeded(files, env) ? fullChecks : fullChecks.filter((c) => c.name !== "bundle");
-  if (env.CI === "true") return checks;
+  // CI runs the slowest in jobs of their own (check.yml), as all of them together keep its four cores busy.
+  const elsewhere = env.TT_CHECK_SKIP?.split(" ") ?? [];
+  if (env.CI === "true") return checks.filter((c) => !elsewhere.includes(c.name));
   // No change set, or none Git can name (a branch at main's tip): run everything, as `bundleNeeded` does.
   if (files === null || files.length === 0) return checks.map((c) => (c.name === "jest" ? allJest : c.name === "factory" ? allFactory : c));
   const jest = files.every(jestGraphCovers) ? affectedJest : allJest;

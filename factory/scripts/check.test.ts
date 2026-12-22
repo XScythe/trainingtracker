@@ -551,6 +551,20 @@ describe("a local full check runs each check as far as the changes reach it", ()
       expect([file, plan([file]).factory]).toEqual([file, "bun run factory:changed"]);
   });
 
+  test("CI runs every full check: what one job of check.yml skips, another runs", () => {
+    type Job = { steps: { run?: string; env?: Record<string, string> }[] };
+    const file = path.resolve(__dirname, "../../.github/workflows/check.yml");
+    const { jobs } = Bun.YAML.parse(fs.readFileSync(file, "utf8")) as { jobs: Record<string, Job> };
+    const steps = Object.values(jobs).flatMap((job) => job.steps);
+    const ran = steps.flatMap(({ run, env }) =>
+      run === "bun run check"
+        ? fullChecksFor(null, { CI: "true", ...env }).map((c) => c.command.join(" "))
+        : (run?.replace(" --maxWorkers=4", "") ?? []),
+    );
+    const every = fullChecksFor(null, { CI: "true" }).map((c) => c.command.join(" "));
+    expect(ran.sort()).toEqual(every.sort());
+  });
+
   // Tests that start processes took over bun's 5 s default on a loaded CI runner and failed an unrelated PR (#148).
   test("every way a check runs factory tests gives each test more than bun's 5 s default", () => {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")) as {
@@ -564,7 +578,7 @@ describe("a local full check runs each check as far as the changes reach it", ()
     ]);
     const run = new Set(commands.filter((c) => c.name === "factory").map((c) => c.command.join(" ")));
     expect([...run].sort()).toEqual(["bun run factory:changed", "bun run factory:changed --all", "bun run factory:check"]);
-    expect(pkg.scripts["factory:check"]).toStartWith("bun test --timeout 60000 ./factory/scripts");
+    expect(pkg.scripts["factory:check"]).toMatch(/^bun test (?:--\S+ )*--timeout 60000 \.\/factory\/scripts /);
     expect(pkg.scripts["factory:changed"]).toBe("bun scripts/factory-tests.ts");
   });
 

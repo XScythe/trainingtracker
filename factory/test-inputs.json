@@ -4,7 +4,15 @@
   },
   "factory/scripts/check-workflows.test.ts": {},
   "factory/scripts/check.test.ts": {
-    "reads": ["app/_layout.tsx", "drizzle", "scripts/check.ts", "src/data/api.ts", "tests/train.test.tsx", "tests/support/keyboard.tsx"]
+    "reads": [
+      ".github/workflows/check.yml",
+      "app/_layout.tsx",
+      "drizzle",
+      "scripts/check.ts",
+      "src/data/api.ts",
+      "tests/train.test.tsx",
+      "tests/support/keyboard.tsx"
+    ]
   },
   "factory/scripts/coverage-untracked.test.ts": {
     "reads": ["coverage"]
