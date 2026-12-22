@@ -1,3 +1,4 @@
+// test-inputs: scripts factory/scripts GLOSSARY.md
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -5,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkEnv } from "../../scripts/check";
-import { rawColorClasses } from "../../scripts/raw-palette";
+import { rawColorClasses, rawPaletteProblems } from "../../scripts/raw-palette";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(__dirname, "../..");
@@ -31,9 +32,11 @@ const run = (cwd: string, args: string[]) => {
   return { status: r.status, output: `${r.stdout}${r.stderr}` };
 };
 
-/** Runs the raw palette guard alone over a scratch checkout holding `files`. */
-const guard = (files: Record<string, string>, allow: { path: string; reason: string }[] = []) =>
-  run(checkout({ [ALLOWLIST]: JSON.stringify(allow), ...files }), [path.join(root, "scripts/raw-palette.ts")]);
+/** What the raw palette guard alone finds in a scratch checkout holding `files`; the tests of `bun run guards` run it as a process. */
+const guard = (files: Record<string, string>, allow: { path: string; reason: string }[] = []) => {
+  const problems = rawPaletteProblems(checkout({ [ALLOWLIST]: JSON.stringify(allow), ...files }));
+  return { status: problems.length > 0 ? 1 : 0, output: problems.join("\n") };
+};
 
 /**
  * Runs `bun run guards` itself in a scratch checkout holding `files`, with this repository's package.json and scripts.

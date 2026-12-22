@@ -1,3 +1,4 @@
+// test-inputs: none
 import fs from "node:fs";
 import { measured, type Measure } from "../domain/set-prescription";
 import os from "node:os";

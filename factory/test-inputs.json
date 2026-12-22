@@ -68,6 +68,9 @@
   },
   "factory/scripts/pr-guard.test.ts": {},
   "factory/scripts/prune-caches.test.ts": {},
+  "factory/scripts/reached-tests.test.ts": {
+    "reads": ["scripts/reached-tests.ts"]
+  },
   "factory/scripts/ready-tickets.test.ts": {},
   "factory/scripts/reap-sweeps.test.ts": {
     "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]

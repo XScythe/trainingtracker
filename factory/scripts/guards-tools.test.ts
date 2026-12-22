@@ -38,10 +38,12 @@ describe("the guards a run needs", () => {
   const never = ["repo-guards", "gitleaks", "actionlint", "zizmor"];
   const plus = (...scans: string[]) => all.filter((n) => never.includes(n) || scans.includes(n));
 
-  test("a full run, or a quick one that cannot list the changes or finds none, runs every guard", () => {
-    expect(names(false, ["docs/x.md"])).toEqual(all);
-    expect(names(true, null)).toEqual(all);
-    expect(names(true, [])).toEqual(all);
+  // CI passes null: it scans everything.
+  test("a run that cannot list the changes, or finds none, runs every guard", () => {
+    for (const quick of [true, false]) {
+      expect(names(quick, null)).toEqual(all);
+      expect(names(quick, [])).toEqual(all);
+    }
   });
 
   // Each scan's inputs: the folders it walks, its allowlist, its own modules, the config it loads and what that loads,
@@ -77,8 +79,8 @@ describe("the guards a run needs", () => {
     ["zizmor.yml", []],
     ["zizmor.yaml", []],
     [".shellcheckrc", []],
-  ])("a quick run with %s changed", (file, scans) => {
-    expect(names(true, [file])).toEqual(plus(...scans));
+  ])("a local run with %s changed", (file, scans) => {
+    for (const quick of [true, false]) expect(names(quick, [file])).toEqual(plus(...scans));
   });
 });
 

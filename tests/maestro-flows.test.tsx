@@ -1,3 +1,4 @@
+// test-inputs: .maestro app
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";

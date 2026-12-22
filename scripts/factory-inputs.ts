@@ -2,7 +2,8 @@
 // that already passed with the same inputs (scripts/factory-tests.ts).
 //
 // A test listed in factory/test-inputs.json runs in a copy of the repository that holds its inputs and nothing else:
-// itself, the paths its entry `reads` (a folder stands for everything under it), GLOBAL_INPUTS, every GOVERNING file,
+// itself, the paths its entry `reads` (a folder stands for everything under it), GLOBAL_INPUTS, every GOVERNING file, the
+// NAMED_INPUTS a file among them names,
 // and every file those import. The copy is built from the blobs its key is made of, it tracks the same files as the
 // real checkout, and it is compared with the same selection at the merge base. So a file outside the list cannot have
 // decided a recorded pass: the test does not find it. `"names": true` also puts every other file there, empty, for a
@@ -22,14 +23,16 @@ export type Declared = { reads?: string[]; names?: boolean; live?: boolean };
 export const TABLE = "factory/test-inputs.json";
 
 /** Inputs of every listed test. */
-const GLOBAL_INPUTS = [
-  TABLE,
-  "factory/factory.json",
-  "factory/workflows",
-  "factory/agents",
-  "bun.lock",
-  "scripts/factory-inputs.ts",
-  "scripts/factory-tests.ts",
+const GLOBAL_INPUTS = [TABLE, "bun.lock", "scripts/factory-inputs.ts", "scripts/factory-tests.ts"];
+
+/**
+ * Inputs of every listed test that reaches a file naming them, whether or not its entry lists them: scripts build these
+ * paths from parts and tests check whatever they find there, so a missing one could go unnoticed.
+ */
+const NAMED_INPUTS: [string, RegExp][] = [
+  ["factory/factory.json", /factory\.json/],
+  ["factory/workflows", /factory\/workflows|["'`]workflows["'`](?!:)|trainingtracker-factory/],
+  ["factory/agents", /factory\/agents|["'`]agents["'`]|agent\.md/],
 ];
 
 /** Files that change what Git or Bun make of other files, wherever they sit: inputs of every listed test. */
@@ -53,7 +56,7 @@ const localDependencies = (root: string): string[] => {
 };
 
 /** Part of every key: a change to how keys are made, or to what a pass means, starts over. */
-const KEY_VERSION = "3";
+const KEY_VERSION = "4";
 
 /**
  * One path of a tree: its mode and blob (none when Git tracks it and the working tree lacks it), and whether Git tracks
@@ -111,6 +114,8 @@ export const baseListing = (root: string): Listing | null => {
 };
 
 const CODE = /\.[cm]?[jt]sx?$/;
+/** What can name an input: code, and the shell scripts tests run. */
+const SCRIPT = /\.(?:[cm]?[jt]sx?|sh)$/;
 const RESOLVED_AS = ["", ".ts", ".tsx", ".js", ".json", "/index.ts", "/index.tsx", "/index.js"];
 
 /** Every path a relative import of `file` may resolve to: one that appears or disappears changes what is imported. */
@@ -128,16 +133,25 @@ const imported = (file: string, source: string): string[] => {
     .flatMap((i) => RESOLVED_AS.map((end) => path.posix.join(path.posix.dirname(file), i.path) + end));
 };
 
-/** Which paths are inputs of `test`: what its entry reads, GLOBAL_INPUTS, and what those files import. */
+/** Which paths are inputs of `test`: what its entry reads, GLOBAL_INPUTS, what those files import, and the NAMED_INPUTS any of them names. */
 export const inputsOf = (test: string, declared: Declared, now: Listing, root: string): ((file: string) => boolean) => {
   const roots = [test, ...(declared.reads ?? []), ...GLOBAL_INPUTS, ...localDependencies(root)].map((r) => r.replace(/\/+$/, ""));
   const listed = (file: string) => GOVERNING.test(file) || roots.some((r) => file === r || file.startsWith(`${r}/`));
   const found = new Set<string>();
   const queue = [...now.keys()].filter(listed);
+  const unnamed = new Map(NAMED_INPUTS);
   for (let file = queue.pop(); file; file = queue.pop()) {
     // Regular files the working tree has: not a link, a submodule, or a tracked path that is now missing or a folder.
-    if (!CODE.test(file) || !now.get(file)?.mode.startsWith("100")) continue;
-    for (const candidate of importsOf(root, file)) {
+    if (!SCRIPT.test(file) || !now.get(file)?.mode.startsWith("100")) continue;
+    const { imports, source } = scan(root, file);
+    for (const [input, names] of unnamed) {
+      // The runner names them for every test's sake, not for this one's.
+      if (GLOBAL_INPUTS.includes(file) || !names.test(source)) continue;
+      unnamed.delete(input);
+      roots.push(input);
+      queue.push(...[...now.keys()].filter((f) => f === input || f.startsWith(`${input}/`)));
+    }
+    for (const candidate of imports) {
       if (found.has(candidate) || listed(candidate)) continue;
       found.add(candidate);
       if (now.has(candidate)) queue.push(candidate);
@@ -146,12 +160,14 @@ export const inputsOf = (test: string, declared: Declared, now: Listing, root: s
   return (file) => listed(file) || found.has(file);
 };
 
-const scanned = new Map<string, string[]>();
-const importsOf = (root: string, file: string): string[] => {
+type Scan = { imports: string[]; source: string };
+const scanned = new Map<string, Scan>();
+const scan = (root: string, file: string): Scan => {
   const key = path.join(root, file);
   let found = scanned.get(key);
   if (!found) {
-    found = fs.existsSync(key) ? imported(file, fs.readFileSync(key, "utf8")) : [];
+    const source = fs.existsSync(key) ? fs.readFileSync(key, "utf8") : "";
+    found = { imports: CODE.test(file) ? imported(file, source) : [], source };
     scanned.set(key, found);
   }
   return found;

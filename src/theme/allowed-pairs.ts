@@ -1,3 +1,4 @@
+// test-inputs: docs/design
 // For tests: the style guide's table of allowed text and background pairs, and the color each class stands for.
 import fs from "node:fs";
 import path from "node:path";

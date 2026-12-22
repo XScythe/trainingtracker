@@ -25,6 +25,7 @@
     "factory:changed": "bun scripts/factory-tests.ts",
     "prepare": "bun scripts/install-hooks.ts && (bun scripts/setup-tools.ts || echo 'setup-tools failed; bun run guards retries it')",
     "test:coverage": "bun test --timeout 30000 --parallel=2 --coverage && bun scripts/coverage-gates.ts",
+    "test:reached": "bun scripts/reached-tests.ts",
     "test:unit": "bun test --timeout 30000 --parallel=2"
   },
   "trustedDependencies": [],

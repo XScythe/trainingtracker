@@ -24,8 +24,8 @@ TrainingTracker: a personal, local-first Android app (Expo + React + TypeScript 
 
 ## Checks
 
-- `bun run check:quick`: the inner loop while working (lint, typecheck and tests scoped to files changed against `origin/main`).
-- `bun run check`: the full parallel suite; run it before pushing. Hooks (lefthook, installed by `bun install`) lint staged files on commit and run it on push.
+- `bun run check:quick`: the inner loop while working. It formats what you changed, runs the cheap checks, and once those pass the tests your changes reach that have not passed with the same inputs.
+- `bun run check`: the same with every cheap check in full; run it before pushing. CI runs every test, the coverage gates and the Android bundle. Hooks (lefthook, installed by `bun install`) lint staged files on commit and run it on push.
 
 ## UI work
 
