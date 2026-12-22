@@ -8,6 +8,7 @@ ignorePatterns = [
   ".agents/**",
   ".opencode/**",
   "docs/adr/**",
+  "docs/agents/owned-by-tooling.md",
   "assets/free-exercise-db/**",
   "assets/exercise-enrichment.json",
   "src/data/exerciseImages.ts",

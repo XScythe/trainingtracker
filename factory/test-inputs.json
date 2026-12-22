@@ -58,6 +58,7 @@
     "reads": [
       ".oxlintrc.json",
       "CODING_STANDARDS.md",
+      "docs/agents/owned-by-tooling.md",
       "factory/repo-guards.json",
       "jest.config.js",
       "knip.jsonc",
