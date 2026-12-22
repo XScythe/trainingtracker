@@ -331,6 +331,22 @@ describe("focus after ✓", () => {
     await expectTypingInto("Distance (km) set 2 Lift");
   });
 
+  it.each([
+    { kind: "load", options: { sets: null }, label: "Load (kg) set 2 Lift" },
+    { kind: "distance", options: { sets: null, loadType: "distance" }, label: "Distance (km) set 2 Lift" },
+  ] as const)("keeps the keyboard up for the $kind row a freestyle Exercise gains", async ({ options, label }) => {
+    await openLift(options);
+    await tapField(label.replace("set 2", "set 1"));
+    await typeOnKeyboard("2");
+    if (options.loadType === undefined) {
+      await tapField("Reps set 1 Lift");
+      await typeOnKeyboard("5");
+    }
+    await log(1);
+    expect(keyboardIsUp()).toBe(true);
+    await expectTypingInto(label);
+  });
+
   it("brings the keyboard up again for a tap on a field it moved to with the keyboard away", async () => {
     await three();
     await log(1);
