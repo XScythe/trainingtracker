@@ -58,23 +58,34 @@ export const typeOnKeyboard = async (text: string) => {
 /**
  * React Native's TextInput as far as focus goes, which the preset's mock leaves out: `focus()` focuses the field. As on
  * Android, a focus command runs before the prop updates of its own frame, so a `showSoftInputOnFocus` that has just changed
- * is not read until the next one.
+ * is not read until the next one; and a field drawn in that frame takes the focus but not the keyboard, which then goes
+ * away with the focused field it replaced.
  */
 function FocusableTextInput({ ref, ...props }: Props) {
   const latest = useRef<Props>(props);
   /** What the native field holds; a field drawn anew holds what it was drawn with. */
   const showsKeyboard = useRef(props.showSoftInputOnFocus);
   const own = useRef<Field | null>(null);
+  /** Whether a frame has drawn the native field, so that Android answers its call for the keyboard. */
+  const drawn = useRef(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      drawn.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   useEffect(() => {
     latest.current = props;
     requestAnimationFrame(() => {
       showsKeyboard.current = props.showSoftInputOnFocus;
     });
   });
-  // A field taken off the screen has no focus to keep.
+  // A field taken off the screen has no focus to keep, and the keyboard goes with it.
   useEffect(
     () => () => {
-      if (device.field === own.current) device.field = null;
+      if (device.field?.label !== String(latest.current.accessibilityLabel)) return;
+      device.field = null;
+      device.keyboardUp = false;
     },
     [],
   );
@@ -82,7 +93,7 @@ function FocusableTextInput({ ref, ...props }: Props) {
     focus: () => {
       own.current = { label: String(latest.current.accessibilityLabel), blur: () => latest.current.onBlur?.() };
       focusOn(own.current);
-      if (showsKeyboard.current !== false) device.keyboardUp = true;
+      if (showsKeyboard.current !== false && drawn.current) device.keyboardUp = true;
       latest.current.onFocus?.();
     },
   }));

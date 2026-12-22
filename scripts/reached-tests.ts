@@ -88,7 +88,7 @@ const DECLARES = /^\/\/ test-inputs: (.+)$/m;
 type Scan = { paths: string[]; reads: string[] | null; declared: boolean };
 
 /** Which paths decide the result of `test`: a predicate, as a path that appears or goes away counts too. */
-export const inputsOf = (test: string, listing: Listing, scan: (file: string) => Scan): ((file: string) => boolean) => {
+const inputsOf = (test: string, listing: Listing, scan: (file: string) => Scan): ((file: string) => boolean) => {
   const found = new Set([test]);
   const folders: string[] = [];
   const answers = scan(test).declared;
@@ -107,7 +107,7 @@ export const inputsOf = (test: string, listing: Listing, scan: (file: string) =>
   return (file) => found.has(file) || SHARED(file) || folders.some((at) => file === at || file.startsWith(`${at}/`));
 };
 
-export const scanSource = (file: string, source: string): Scan => {
+const scanSource = (file: string, source: string): Scan => {
   const paths = [...source.matchAll(RELATIVE)].flatMap(([, , to = ""]) =>
     RESOLVED_AS.map((end) => path.posix.join(path.posix.dirname(file), to) + end),
   );
