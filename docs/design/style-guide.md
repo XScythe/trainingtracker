@@ -14,18 +14,18 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 
 | Token            | Value     | Use                                                           |
 | ---------------- | --------- | ------------------------------------------------------------- |
-| `bg`             | `#0B0D10` | Screen background                                             |
-| `surface`        | `#15181D` | Cards, navigation header                                      |
-| `surface-raised` | `#1E2228` | Controls on a card: secondary buttons, fields, steppers       |
-| `border`         | `#2A2F37` | Dividers and outlines                                         |
-| `text`           | `#F4F6F8` | Primary text; fill of a selected Chip                         |
-| `text-muted`     | `#9AA3AE` | Labels, secondary text, previous performance                  |
-| `text-subtle`    | `#6B7480` | Large text only (a disabled Button's label); disabled icons   |
-| `accent`         | `#C6F432` | The one primary action per screen, Personal Records, progress |
-| `on-accent`      | `#0B0D10` | Text and icons on `accent`                                    |
-| `danger`         | `#FF5A5F` | Destructive actions and errors                                |
-| `warning`        | `#FFB020` | Something needs attention, e.g. an unfinished Session         |
-| `info`           | `#5AB0FF` | Neutral information                                           |
+| `bg`             | `#0F1211` | Screen background                                             |
+| `surface`        | `#171B1A` | Cards, navigation header                                      |
+| `surface-raised` | `#212625` | Controls on a card: secondary buttons, fields, steppers       |
+| `border`         | `#323A37` | Dividers and outlines                                         |
+| `text`           | `#ECEFEC` | Primary text; fill of a selected Chip                         |
+| `text-muted`     | `#A0A9A4` | Labels, secondary text, previous performance                  |
+| `text-subtle`    | `#737D78` | Large text only (a disabled Button's label); disabled icons   |
+| `accent`         | `#8FB996` | The one primary action per screen, Personal Records, progress |
+| `on-accent`      | `#0F1211` | Text and icons on `accent`                                    |
+| `danger`         | `#E5847E` | Destructive actions and errors                                |
+| `warning`        | `#D9AC66` | Something needs attention, e.g. an unfinished Session         |
+| `info`           | `#8AB2D0` | Neutral information                                           |
 
 `accent` marks the one primary action per screen, Personal Records and progress. It is never decoration: not for links, selection or headings.
 

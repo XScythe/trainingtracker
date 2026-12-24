@@ -9,7 +9,7 @@ Dial: ENERGY 1 / RHYTHM 1 / MOTION 1
 A gym notebook, not a dashboard. The reference is Hevy or Strong: one person, mid-workout, sweaty thumb, glancing at the phone between sets. The app answers "what do I lift next, and what did I lift last time", logs a set in one tap, and gets out of the way.
 
 - **Small and dense.** Show more of the workout, not more decoration. Many sets fit on one screen.
-- **Quiet.** Dark, flat, few containers. Colour only where it means something: `accent` for the one primary action, a Personal Record, progress.
+- **Quiet.** Dark, flat, few containers. The palette is muted: charcoal with a slight green cast and a sage `accent`, no neon and nothing fully saturated, so the screen does not glare in a dim gym. Colour only where it means something: `accent` for the one primary action, a Personal Record, progress.
 - **Obvious.** Each screen has one job, stated by its title. Nothing to learn, nothing to configure before the first Session.
 
 ## Density
