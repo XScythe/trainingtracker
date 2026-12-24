@@ -262,6 +262,18 @@ describe("Programs screen", () => {
       expectPrograms(restored);
     });
 
+    it("makes a Program active when it is created right after the only one was deleted", async () => {
+      const api = newApi();
+      api.createProgram({ name: "Alpha", goalProfile: "Strength" });
+      await renderWith(api, <ProgramsRoute />);
+      await choose("Alpha", "Delete");
+      await press("New Program");
+      await fireEvent.changeText(screen.getByLabelText("Program name"), "Beta");
+      await press("Create Program");
+      expect(api.listPrograms().map((p) => p.name)).toEqual(["Beta"]);
+      expect(api.getActiveProgram()?.name).toBe("Beta");
+    });
+
     it("lists every Program but the deleted one in order", async () => {
       await twoPrograms();
       await choose("Alpha", "Delete");

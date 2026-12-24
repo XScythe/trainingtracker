@@ -111,6 +111,8 @@ export function ProgramsScreen() {
       initial={{ name: "", goalProfile: api.getGoalProfile() ?? "Hypertrophy" }}
       submitLabel="Create Program"
       onSubmit={(settings) => {
+        // The first Program becomes the active one, and one whose delete still offers Undo is not there to be first.
+        deletion.commit();
         const created = api.createProgram(settings);
         setAdding(false);
         refresh();
