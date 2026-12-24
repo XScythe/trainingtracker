@@ -477,6 +477,39 @@ describe("editing past Sessions", () => {
   });
 });
 
+describe("the Session Report's comparison in lb", () => {
+  it("calls two loads that read the same the same", async () => {
+    const { api, upper } = setup("lb");
+    // 20 kg from the plates, then the 44.1 lb it reads as, typed.
+    perform(api, upper.id, [[20, 8]]);
+    const id = perform(api, upper.id, [[44.1 / 2.2046226218, 8]]);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen).toHavePathname(`/sessions/${id}/report`);
+    expectTexts("report-comparison", ["Load 44.1 lb, same as 44.1 lb", "Reps 8, same as 8"]);
+  });
+
+  it("gives distances in miles, to two decimal places", async () => {
+    const api = createAppDataApi(openTestDatabase(), [exercise("Run", "distance")]);
+    api.setWeightUnit("lb");
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const template = api.addWorkoutTemplate(api.createProgram({ name: "Cardio", goalProfile: "Hypertrophy" }).id, "Runs");
+    api.addExerciseSlot(template.id, "Run");
+    const run = (miles: number) => {
+      const session = api.startSession({ workoutTemplateId: template.id });
+      const amount = km(miles * 1.609344);
+      api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "km", amount, loadKg: null, rir: null });
+      clock += 24 * 60 * MINUTE;
+      api.finishSession(session.id);
+      return session.id;
+    };
+    run(1.5);
+    const further = run(2);
+    await openAt(api, `/sessions/${further}/report`);
+    expect(screen).toHavePathname(`/sessions/${further}/report`);
+    expectTexts("report-comparison", ["mi 2, better than 1.5"]);
+  });
+});
+
 describe("the Session Report's body weight", () => {
   const DAY = 24 * 60 * MINUTE;
   const toBodyweight = (api: AppDataApi) =>
