@@ -234,20 +234,25 @@ function driftingRir(sessions: readonly ExerciseSession[], loadType: LoadType): 
  */
 function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, record: ReviewRecord): DeloadReason[] {
   const ordered = [...sessions].sort((a, b) => a.startedAt - b.startedAt);
-  const ids = [...new Set(ordered.flatMap((s) => s.exercises.map((e) => e.exerciseId)))];
+  // Only an Exercise of the week can be judged, so the years before it are walked for those alone, and no further than needed.
+  const inWeek = new Set(
+    ordered.filter((s) => weekStart(s.startedAt) === weekStartAt).flatMap((s) => s.exercises.map((e) => e.exerciseId)),
+  );
+  const ids = [...new Set(ordered.flatMap((s) => s.exercises.map((e) => e.exerciseId)))].filter((id) => inWeek.has(id));
   return ids.flatMap((exerciseId) => {
     const exercise = record.exerciseOf(exerciseId);
     if (!exercise || exercise.loadType === "distance") return [];
     const { loadType, name } = exercise;
-    const performed = ordered.flatMap((session): ExerciseSession[] => {
+    const last: ExerciseSession[] = [];
+    for (let i = ordered.length - 1; i >= 0 && last.length < DELOAD_RULES.sessions; i--) {
+      const session = ordered[i]!;
       const hard = session.exercises
         .filter((e) => e.exerciseId === exerciseId && e.loadType === loadType)
         .flatMap((e) => e.setLogs.filter((log) => isHardSet(log) && log.measure === measureFor(loadType)));
-      return hard.length === 0
-        ? []
-        : [{ startedAt: session.startedAt, hard, bodyWeightKg: bodyWeightKgOn(record.weighIns, session.startedAt) }];
-    });
-    const last = performed.slice(-DELOAD_RULES.sessions);
+      if (hard.length > 0) {
+        last.unshift({ startedAt: session.startedAt, hard, bodyWeightKg: bodyWeightKgOn(record.weighIns, session.startedAt) });
+      }
+    }
     // Judged only if it was trained in the week, which its last Session then was.
     const latest = last.at(-1);
     if (last.length < DELOAD_RULES.sessions || !latest || weekStart(latest.startedAt) !== weekStartAt) return [];

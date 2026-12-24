@@ -46,7 +46,8 @@ function latestOfEachDay<T extends WeighInInput>(weighIns: readonly T[]): Map<nu
 export function trendWeight(weighIns: readonly WeighInInput[]): TrendWeightPoint[] {
   const days = [...latestOfEachDay(weighIns)];
   return days.map(([day, { recordedAt, weightKg }], i) => {
-    const window = days.slice(0, i + 1).filter(([other]) => other > day - TREND_DAYS);
+    // One entry a day, so no more than the last `TREND_DAYS` entries can be in the average.
+    const window = days.slice(Math.max(0, i + 1 - TREND_DAYS), i + 1).filter(([other]) => other > day - TREND_DAYS);
     const total = window.reduce((sum, [, other]) => sum + other.weightKg, 0);
     return { recordedAt, weightKg, trendKg: kg(total / window.length) };
   });
