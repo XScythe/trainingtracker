@@ -31,7 +31,7 @@ export function BodyWeightScreen() {
   const trend = trendWeight(weighIns);
   const latest = trend.at(-1);
   // `toReversed` is missing on the phone's runtime.
-  const newestFirst = weighIns.reduceRight<typeof weighIns>((list, weighIn) => [...list, weighIn], []);
+  const newestFirst = weighIns.map((_, i) => weighIns[weighIns.length - 1 - i]!);
 
   const footer = <Button variant="primary" label="Record Weigh-in" onPress={() => router.push("/weigh-ins/new")} />;
   if (!latest) {

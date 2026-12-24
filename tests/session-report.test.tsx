@@ -477,6 +477,34 @@ describe("editing past Sessions", () => {
   });
 });
 
+describe("a report on a long history", () => {
+  /** How many Sessions were read as lists while `run` ran. */
+  const listedWhile = async (api: AppDataApi, run: () => Promise<unknown>) => {
+    const list = jest.spyOn(api, "listSessions");
+    await run();
+    return list.mock.results.flatMap((result) => result.value as unknown[]).length;
+  };
+
+  it("reads the Sessions of its week, not all there are, and still offers Compare", async () => {
+    const { api, upper } = setup();
+    api.setGoalProfile("Hypertrophy");
+    const ids = Array.from({ length: 30 }, () => {
+      clock += 6 * 24 * 60 * MINUTE;
+      return perform(api, upper.id, [[60, 8]]);
+    });
+    expect(await listedWhile(api, () => openAt(api, `/sessions/${ids[29]}/report`))).toBeLessThan(10);
+    expect(screen.getByRole("button", { name: `Compare ${api.getSession(ids[29])!.title}` })).toBeTruthy();
+  });
+
+  it("offers Compare on the first Session of a Workout Template once there is a later one", async () => {
+    const { api, upper } = setup();
+    const first = perform(api, upper.id, [[60, 8]]);
+    perform(api, upper.id, [[60, 8]]);
+    await openAt(api, `/sessions/${first}/report`);
+    expect(screen.getByRole("button", { name: `Compare ${api.getSession(first)!.title}` })).toBeTruthy();
+  });
+});
+
 describe("the Session Report's comparison in lb", () => {
   it("calls two loads that read the same the same", async () => {
     const { api, upper } = setup("lb");

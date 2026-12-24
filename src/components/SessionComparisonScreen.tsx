@@ -67,8 +67,11 @@ function measuredLines(row: ComparisonRow, unit: WeightUnit): Measured[] {
 export function SessionComparisonScreen({ sessionId }: { sessionId: string }) {
   const api = useAppData();
   const unit = api.getWeightUnit() ?? "kg";
-  const session = api.getSession(sessionId)!;
-  const others = comparableSessions(session, api.listSessions());
+  // Read once: choosing another Session to compare with changes none of them.
+  const [{ session, others }] = useState(() => {
+    const shown = api.getSession(sessionId)!;
+    return { session: shown, others: comparableSessions(shown, api.listSessions()) };
+  });
   // The one before it; the first of its template has none, so the one after it.
   const [otherId, setOtherId] = useState(() => api.getPreviousSession(sessionId)?.id ?? others.at(-1)?.id);
   const other = others.find((s) => s.id === otherId);
