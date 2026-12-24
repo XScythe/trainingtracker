@@ -40,6 +40,8 @@ export function useUndoableDelete() {
   return {
     hidden: pending?.id ?? null,
     remove,
+    /** Deletes the hidden item now, for an action that has to find it gone. */
+    commit: () => settle(true),
     snackbar: pending && <Snackbar message={pending.message} actionLabel="Undo" onAction={() => settle(false)} />,
   };
 }
