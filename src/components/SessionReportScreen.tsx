@@ -4,8 +4,7 @@ import { Text, View } from "react-native";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { sessionInsights } from "../domain/best-practice-checks";
 import { comparableSessions, sessionReport, type ExerciseComparison, type ExerciseReport, type Verdict } from "../domain/session-report";
-import { measureFor } from "../domain/set-prescription";
-import { formatWeight, type Kg, type WeightUnit } from "../domain/units";
+import { distanceUnitFor, formatDistanceAmount, formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { checkedExercises, Insights } from "./Insights";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
@@ -19,7 +18,7 @@ import { SectionHeader } from "./ui/SectionHeader";
 
 const kg = (value: Kg, unit: WeightUnit) => `${formatWeight(value, unit)} ${unit}`;
 
-const AMOUNT_NAME = { reps: "Reps", seconds: "Seconds", km: "km" } as const;
+const AMOUNT_NAME = { reps: "Reps", seconds: "Seconds" } as const;
 export const LOAD_NAME: Partial<Record<LoadType, string>> = {
   external: "Load",
   bodyweight: "Added load",
@@ -32,15 +31,21 @@ function rowTitle(row: ExerciseReport, rows: readonly ExerciseReport[]): string 
   return rows.some((r) => r !== row && r.exerciseId === row.exerciseId) ? `${name} · ${LOAD_TYPE_LABELS[row.loadType]}` : name;
 }
 
-const against = (verdict: Verdict) => (verdict === "same" ? "same as" : `${verdict} than`);
+/** Two figures that read the same are called the same, however little they differ beyond the places shown. */
+const against = (now: string, previous: string, verdict: Verdict) =>
+  `${now}, ${verdict === "same" || now === previous ? "same as" : `${verdict} than`} ${previous}`;
 
 /** The comparison lines, e.g. "Load 62.5 kg, better than 60 kg" and "Reps 12, worse than 16"; each only where the Sessions measured the same thing. */
 function comparisonLines(exercise: ExerciseReport, c: ExerciseComparison, unit: WeightUnit): string[] {
   const lines: string[] = [];
   const loadName = LOAD_NAME[exercise.loadType];
-  if (c.load && loadName) lines.push(`${loadName} ${kg(c.load.kg, unit)}, ${against(c.load.verdict)} ${kg(c.load.previousKg, unit)}`);
-  if (c.amount)
-    lines.push(`${AMOUNT_NAME[measureFor(exercise.loadType)]} ${c.amount.total}, ${against(c.amount.verdict)} ${c.amount.previous}`);
+  if (c.load && loadName) lines.push(`${loadName} ${against(kg(c.load.kg, unit), kg(c.load.previousKg, unit), c.load.verdict)}`);
+  if (c.amount?.measure === "km") {
+    const [total, previous] = [formatDistanceAmount(c.amount.total, unit), formatDistanceAmount(c.amount.previous, unit)];
+    lines.push(`${distanceUnitFor(unit)} ${against(total, previous, c.amount.verdict)}`);
+  } else if (c.amount) {
+    lines.push(`${AMOUNT_NAME[c.amount.measure]} ${against(String(c.amount.total), String(c.amount.previous), c.amount.verdict)}`);
+  }
   return lines;
 }
 
