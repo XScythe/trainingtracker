@@ -10,7 +10,7 @@ import { kg } from "../domain/units";
 import { lyftaDuration, lyftaSession, lyftaWorkbook, serialIn2024 } from "../domain/fixtures/synthetic-lyfta";
 import { createAppDataApi, type BundledExercise } from "./api";
 import { parseBackup, serializeBackup } from "../domain/backup";
-import { createTestAppDataApi, openTestDatabase } from "./testing";
+import { countReads, createTestAppDataApi, openTestDatabase } from "./testing";
 
 const exercise = (name: string, loadType: LoadType = "external", primaryMuscles = ["chest"]): BundledExercise => ({
   id: name.replaceAll(" ", "_"),
@@ -307,38 +307,24 @@ describe("reading a Weekly Review", () => {
     perform(api, at(3, 3));
     return { api, db };
   };
-  /** How many times `read` loaded from a table: by default once for each Session whose Exercises it hydrated. */
-  const reading = (db: ReturnType<typeof openTestDatabase>, read: () => unknown, table = "session_exercises") => {
-    const client = db.$client as unknown as { prepare: (text: string) => unknown };
-    const prepare = client.prepare.bind(client);
-    let loads = 0;
-    client.prepare = (text) => {
-      if (text.toLowerCase().includes(`from "${table}"`)) loads += 1;
-      return prepare(text);
-    };
-    try {
-      read();
-    } finally {
-      client.prepare = prepare;
-    }
-    return loads;
-  };
+  /** The Session Exercises `read` loaded: one for each Session it hydrated. */
+  const hydrated = (db: ReturnType<typeof openTestDatabase>, read: () => unknown) => countReads(db, "session_exercises", read).rows;
 
   it("loads only last week's Sessions for the badge, whatever the history", () => {
     const small = withHistory(2);
     const long = withHistory(40);
-    expect(reading(small.db, () => small.api.hasNewWeeklyReview())).toBe(1);
-    expect(reading(long.db, () => long.api.hasNewWeeklyReview())).toBe(1);
+    expect(hydrated(small.db, () => small.api.hasNewWeeklyReview())).toBe(1);
+    expect(hydrated(long.db, () => long.api.hasNewWeeklyReview())).toBe(1);
   });
 
   it("loads each Session once for the review", () => {
     const { api, db } = withHistory(40);
-    expect(reading(db, () => api.getWeeklyReview())).toBe(41);
-    expect(reading(db, () => api.openWeeklyReview())).toBe(41);
+    expect(hydrated(db, () => api.getWeeklyReview())).toBe(41);
+    expect(hydrated(db, () => api.openWeeklyReview())).toBe(41);
   });
 
   it.each(["hasNewWeeklyReview", "getWeeklyReview", "openWeeklyReview"] as const)("builds the Exercise library once for %s", (read) => {
     const { api, db } = withHistory(5);
-    expect(reading(db, () => api[read](), "custom_exercises")).toBe(1);
+    expect(countReads(db, "custom_exercises", () => api[read]()).queries).toBe(1);
   });
 });

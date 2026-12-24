@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { presetSettings } from "../domain/gym-profile";
 import { createAppDataApi, type BundledExercise } from "./api";
-import { migrateToLatest, openTestDatabase } from "./testing";
+import { countReads, migrateToLatest, openTestDatabase } from "./testing";
 import { kg, km } from "../domain/units";
 
 const exercise = (name: string, loadType: LoadType = "external"): BundledExercise => ({
@@ -466,5 +466,31 @@ describe("a past Session's Cardio Logs", () => {
     expect(api.getSession(running.id)!.cardioLogs).toMatchObject([easy]);
     api.deleteSession("s1");
     expect(api.listSessions()).toEqual([]);
+  });
+});
+
+describe("a long history", () => {
+  const TABLES = ["sessions", "session_exercises", "set_logs", "cardio_logs"];
+  /** A read of an app with this many finished Sessions of each Workout Template, and how many queries it takes. */
+  const queries = (sessions: number, read: (api: Api, latest: string) => unknown) => {
+    const { api, db, upper, lower } = setup();
+    let latest = "";
+    for (let i = 0; i < sessions; i++) {
+      perform(api, lower.id);
+      latest = perform(api, upper.id).id;
+    }
+    return TABLES.map((table) => countReads(db, table, () => read(api, latest)).queries);
+  };
+
+  it("is listed in as many queries as a short one, so years of Sessions open as quickly", () => {
+    const list = (api: Api) => api.listSessions();
+    expect(queries(30, list)).toEqual(queries(2, list));
+  });
+
+  it("is not read through to find the Session before one", () => {
+    const { api, db, upper } = setup();
+    const ids = Array.from({ length: 30 }, () => perform(api, upper.id).id);
+    const find = () => expect(api.getPreviousSession(ids[29])?.id).toBe(ids[28]);
+    expect(countReads(db, "sessions", find).rows).toBeLessThan(5);
   });
 });

@@ -81,3 +81,34 @@ export function seedAtOldVersion<T>(db: ReturnType<typeof openTestDatabase>, see
 export function createTestAppDataApi() {
   return createAppDataApi(openTestDatabase());
 }
+
+/**
+ * What `read` loaded from `table`: how many queries went to it, and how many of its rows they gave. A subquery's tables are not
+ * counted, only the one the rows come from. A query is a round trip to native code on the phone, so this is what a read costs.
+ */
+export function countReads(db: ReturnType<typeof openTestDatabase>, table: string, read: () => unknown): { queries: number; rows: number } {
+  interface Statement {
+    all: (...values: unknown[]) => unknown[];
+  }
+  const client = db.$client as unknown as { prepare: (text: string) => Statement };
+  const prepare = client.prepare.bind(client);
+  const counted = { queries: 0, rows: 0 };
+  client.prepare = (text) => {
+    const statement = prepare(text);
+    if (/from "(\w+)"/i.exec(text)?.[1] !== table) return statement;
+    counted.queries += 1;
+    const all = statement.all.bind(statement);
+    statement.all = (...values) => {
+      const rows = all(...values);
+      counted.rows += rows.length;
+      return rows;
+    };
+    return statement;
+  };
+  try {
+    read();
+  } finally {
+    client.prepare = prepare;
+  }
+  return counted;
+}
