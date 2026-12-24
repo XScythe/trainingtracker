@@ -610,6 +610,7 @@ export function createAppDataApi(
   };
   const sessions = createSessionApi(db, {
     exercises: allExercises,
+    exercise: exerciseById,
     activeGymProfile: getActiveGymProfile,
     // kg until one is chosen, as the screens read it.
     weightUnit: () => storedWeightUnit() ?? "kg",

@@ -528,12 +528,20 @@ describe("opening a screen reads the Sessions once", () => {
     api.setTrainingExperience("intermediate");
     for (let day = 1; day <= 6; day++) perform(api, at(2, day * 3), [[60, 8, null]]);
     perform(api, at(3, 3), [[60, 8, null]]);
-    const client = db.$client as unknown as { prepare: (text: string) => unknown };
+    const client = db.$client as unknown as { prepare: (text: string) => { all: (...values: unknown[]) => unknown[] } };
     const prepare = client.prepare.bind(client);
     let loads = 0;
     client.prepare = (text) => {
-      if (/from "session_exercises"/i.test(text)) loads += 1;
-      return prepare(text);
+      const statement = prepare(text);
+      // Rows, not queries: one query reads many Sessions. A subquery's table is not the one the rows come from.
+      if (/from "(\w+)"/i.exec(text)?.[1] !== "session_exercises") return statement;
+      const all = statement.all.bind(statement);
+      statement.all = (...values) => {
+        const rows = all(...values);
+        loads += rows.length;
+        return rows;
+      };
+      return statement;
     };
     return { api, loads: () => loads, stop: () => (client.prepare = prepare) };
   };
