@@ -440,6 +440,20 @@ describe("a comparison's verdict against the figures it shows", () => {
   });
 });
 
+describe("choosing another Session to compare with", () => {
+  it("does not read the whole history again", async () => {
+    const { api, upper } = setup();
+    performEach(api, upper.id, LAST_WEEK - 24 * 60 * MINUTE, [["Bench_Press", 57.5, 8]]);
+    performEach(api, upper.id, LAST_WEEK, [["Bench_Press", 60, 8]]);
+    const id = performEach(api, upper.id, THIS_WEEK, [["Bench_Press", 62.5, 8]]);
+    await openAt(api, `/history/compare/${id}`);
+    const list = jest.spyOn(api, "listSessions");
+    await fireEvent.press(screen.getAllByRole("radio").at(-1)!);
+    expect(list).not.toHaveBeenCalled();
+    expect(screen.getAllByTestId("comparison-row")[1]).toHaveTextContent("Loadbetter57.5kg62.5kg", { exact: true });
+  });
+});
+
 describe("a comparison of bodyweight Exercises", () => {
   const dips = (weighIns: [weightKg: number, recordedAt: number][]) => {
     const { api, upper } = setup();

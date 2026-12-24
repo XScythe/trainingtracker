@@ -5,6 +5,7 @@ import type { LoadType } from "../domain/exercise-enrichment";
 import { sessionInsights } from "../domain/best-practice-checks";
 import { comparableSessions, sessionReport, type ExerciseComparison, type ExerciseReport, type Verdict } from "../domain/session-report";
 import { distanceUnitFor, formatDistanceAmount, formatWeight, type Kg, type WeightUnit } from "../domain/units";
+import { weekStart } from "../domain/weekly-analytics";
 import { useAppData } from "./AppDataProvider";
 import { checkedExercises, Insights } from "./Insights";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
@@ -60,14 +61,19 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
   // Its Set Logs can be edited from here, so it is read again on return.
   useFocusEffect(useCallback(() => setSession((shown) => api.getSession(sessionId) ?? shown), [api, sessionId]));
-  const comparable = comparableSessions(session, api.listSessions()).length > 0;
   // Bodyweight and assisted volume use the body weight of the Session's day; before the first Weigh-in it is unknown.
-  const report = sessionReport(session, api.getPreviousSession(sessionId), api.getBodyWeightKg(session.startedAt));
+  const previous = api.getPreviousSession(sessionId);
+  const report = sessionReport(session, previous, api.getBodyWeightKg(session.startedAt));
+  // Without a Session before it, only a later one is left to compare with, so the years before are never read.
+  const comparable = previous !== null || comparableSessions(session, api.listSessions({ from: session.startedAt })).length > 0;
   const readInsights = useCallback(() => {
     const targets = api.getActiveTargets();
     if (!targets) return null;
-    const record = { sessions: api.listSessions(), weighIns: api.listWeighIns(), exerciseOf: checkedExercises(api), targets };
-    return sessionInsights(record, api.getSession(sessionId)!, Date.now());
+    const read = api.getSession(sessionId)!;
+    // The Insights on a Session are about it and the totals of its week.
+    const week = { from: weekStart(read.startedAt), before: weekStart(read.startedAt, -1) };
+    const record = { sessions: api.listSessions(week), weighIns: api.listWeighIns(), exerciseOf: checkedExercises(api), targets };
+    return sessionInsights(record, read, Date.now());
   }, [api, sessionId]);
   const [insights, setInsights] = useState(readInsights);
   // Coming back from Settings shows what the settings chosen there make of the Session.
