@@ -13,7 +13,7 @@ import {
   type ReportSession,
   type ReportSetLog,
 } from "./session-report";
-import { kg } from "./units";
+import { kg, type Kg } from "./units";
 
 /** What a test says differently of a fixture, its amount a plain number of the measure it names. */
 type Overrides<T> = Partial<Omit<T, "measure" | "amount">> & { measure?: Measure; amount?: number };
@@ -419,6 +419,7 @@ describe("Session Report of an Exercise repeated on one side only, or split into
 });
 
 describe("comparing two Sessions side by side", () => {
+  const unknown = () => null;
   const monday = (exercises: ReportExercise[]) => session(exercises, { startedAt: 1_000_000 });
   const friday = (exercises: ReportExercise[]) => session(exercises, { startedAt: 9_000_000 });
 
@@ -431,7 +432,7 @@ describe("comparing two Sessions side by side", () => {
         set({ loadKg: kg(62.5), amount: 6 }),
       ]),
     ]);
-    for (const comparison of [compareSessions(before, after, null), compareSessions(after, before, null)]) {
+    for (const comparison of [compareSessions(before, after, unknown), compareSessions(after, before, unknown)]) {
       expect(comparison.earlier).toBe(before);
       expect(comparison.later).toBe(after);
       expect(comparison.rows).toEqual([
@@ -451,7 +452,7 @@ describe("comparing two Sessions side by side", () => {
     const { rows } = compareSessions(
       monday([exercise("row", [set()]), exercise("curl", [set({ setType: "warm-up" })])]),
       friday([exercise("bench", [set()]), exercise("curl", [])]),
-      null,
+      unknown,
     );
     expect(rows.map((r) => [r.exerciseId, r.earlier?.hardSets ?? null, r.later?.hardSets ?? null, r.verdicts])).toEqual([
       ["bench", null, 1, null],
@@ -463,7 +464,7 @@ describe("comparing two Sessions side by side", () => {
     const { rows } = compareSessions(
       monday([exercise("curl", [set({ loadKg: kg(12), amount: 10 })])]),
       friday([exercise("curl", [set({ loadKg: kg(12), amount: 10 })]), exercise("curl", [set({ loadKg: kg(12), amount: 9 })])]),
-      null,
+      unknown,
     );
     expect(rows[0].later).toEqual({ hardSets: 2, loadKg: 12, measure: "reps", amount: 19, volumeKg: 228 });
     expect(rows[0].verdicts?.amount).toBe("better");
@@ -473,7 +474,7 @@ describe("comparing two Sessions side by side", () => {
     const { rows } = compareSessions(
       monday([exercise("dips", [set({ loadKg: kg(50), amount: 10 })])]),
       friday([exercise("dips", [set({ loadKg: kg(5), amount: 8 })], { loadType: "bodyweight" })]),
-      null,
+      unknown,
     );
     expect(rows.map((r) => [r.loadType, r.earlier?.loadKg ?? null, r.later?.loadKg ?? null, r.verdicts])).toEqual([
       ["bodyweight", null, 5, null],
@@ -486,28 +487,39 @@ describe("comparing two Sessions side by side", () => {
       monday([exercise("pull-up", [set({ loadKg: kg(30), amount: 5 })], { loadType: "assisted" })]),
       friday([exercise("pull-up", [set({ loadKg: kg(20), amount: 5 })], { loadType: "assisted" })]),
     ] as const;
-    expect(compareSessions(...sessions, null).rows[0]).toMatchObject({
+    expect(compareSessions(...sessions, unknown).rows[0]).toMatchObject({
       later: { loadKg: 20, volumeKg: null },
       verdicts: { load: "better", amount: "same", volumeKg: null },
     });
-    expect(compareSessions(...sessions, kg(80)).rows[0]).toMatchObject({
+    expect(compareSessions(...sessions, () => kg(80)).rows[0]).toMatchObject({
       earlier: { volumeKg: 250 },
       later: { volumeKg: 300 },
       verdicts: { volumeKg: "better" },
     });
   });
 
+  it("measures each Session with its own body weight, and with none when either is unknown", () => {
+    const dips = [exercise("dip", [set({ loadKg: kg(10), amount: 5 })], { loadType: "bodyweight" })];
+    const volumes = (bodyWeightOn: (time: number) => Kg | null) => {
+      const [row] = compareSessions(monday(dips), friday(dips), bodyWeightOn).rows;
+      return [row.earlier?.volumeKg, row.later?.volumeKg, row.verdicts?.volumeKg];
+    };
+    expect(volumes((time) => kg(time < 5_000_000 ? 80 : 82))).toEqual([450, 460, "better"]);
+    expect(volumes((time) => (time < 5_000_000 ? null : kg(82)))).toEqual([50, 50, "same"]);
+    expect(volumes((time) => (time < 5_000_000 ? kg(80) : null))).toEqual([50, 50, "same"]);
+  });
+
   it("has no load or volume for a distance, and a load for a hold only when one was recorded", () => {
     const hold = (loadKg: number | null) =>
       exercise("plank", [set({ measure: "seconds", amount: 45, loadKg: loadKg === null ? null : kg(loadKg) })], { loadType: "time" });
     const carry = exercise("carry", [set({ measure: "km", amount: 0.3, loadKg: kg(40) })], { loadType: "distance" });
-    const { rows } = compareSessions(monday([hold(null), carry]), friday([hold(null), carry]), null);
+    const { rows } = compareSessions(monday([hold(null), carry]), friday([hold(null), carry]), unknown);
     expect(rows.map((r) => r.later)).toEqual([
       { hardSets: 1, loadKg: null, measure: "seconds", amount: 45, volumeKg: null },
       { hardSets: 1, loadKg: null, measure: "km", amount: 0.3, volumeKg: null },
     ]);
     expect(rows[0].verdicts).toEqual({ hardSets: "same", load: null, amount: "same", volumeKg: null });
-    const loaded = compareSessions(monday([hold(null)]), friday([hold(10)]), null).rows[0];
+    const loaded = compareSessions(monday([hold(null)]), friday([hold(10)]), unknown).rows[0];
     expect([loaded.earlier?.loadKg, loaded.later?.loadKg, loaded.verdicts?.load]).toEqual([0, 10, "better"]);
   });
 
@@ -515,7 +527,7 @@ describe("comparing two Sessions side by side", () => {
     exercise("plank", [set({ measure: "seconds", amount: 45, loadKg: loadKg === null ? null : kg(loadKg) })], { loadType: "time" });
 
   it("compares a hold's load that only the earlier Session recorded, as down to 0 kg", () => {
-    const [row] = compareSessions(monday([held(10)]), friday([held(null)]), null).rows;
+    const [row] = compareSessions(monday([held(10)]), friday([held(null)]), unknown).rows;
     expect([row.earlier?.loadKg, row.later?.loadKg, row.verdicts?.load]).toEqual([10, 0, "worse"]);
   });
 
@@ -524,7 +536,7 @@ describe("comparing two Sessions side by side", () => {
       [monday([held(null)]), friday([])],
       [monday([]), friday([held(null)])],
     ] as const) {
-      const [row] = compareSessions(before, after, null).rows;
+      const [row] = compareSessions(before, after, unknown).rows;
       expect((row.earlier ?? row.later)?.loadKg).toBeNull();
     }
   });

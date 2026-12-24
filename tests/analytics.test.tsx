@@ -440,6 +440,31 @@ describe("a comparison's verdict against the figures it shows", () => {
   });
 });
 
+describe("a comparison of bodyweight Exercises", () => {
+  const dips = (weighIns: [weightKg: number, recordedAt: number][]) => {
+    const { api, upper } = setup();
+    for (const [weightKg, recordedAt] of weighIns) api.addWeighIn({ weightKg: kg(weightKg), recordedAt });
+    performEach(api, upper.id, LAST_WEEK, [["Dip", 10, 5]]);
+    return { api, id: performEach(api, upper.id, THIS_WEEK, [["Dip", 10, 5]]) };
+  };
+  const volume = () => screen.getAllByTestId("comparison-row").at(-1);
+
+  it("measures each Session with the body weight of its own day, as the Session Report does", async () => {
+    const { api, id } = dips([
+      [80, LAST_WEEK - MINUTE],
+      [82, THIS_WEEK - MINUTE],
+    ]);
+    await openAt(api, `/history/compare/${id}`);
+    expect(volume()).toHaveTextContent("Volumebetter450kg460kg", { exact: true });
+  });
+
+  it("counts the added load alone when the body weight of either day is unknown", async () => {
+    const { api, id } = dips([[82, THIS_WEEK - MINUTE]]);
+    await openAt(api, `/history/compare/${id}`);
+    expect(volume()).toHaveTextContent("Volumesame50kg50kg", { exact: true });
+  });
+});
+
 describe("naming the Sessions of a comparison", () => {
   const at = (hours: number, minutes = 0, seconds = 0) => new Date(2026, 2, 9, hours, minutes, seconds).getTime();
   const DAY = "Mon, 9 Mar 2026";
