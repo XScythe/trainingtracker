@@ -377,6 +377,14 @@ describe("editing past Sessions", () => {
     },
   );
 
+  it("takes a load typed with a decimal comma", async () => {
+    const { api, id } = await detail();
+    await press("Edit set 1 Bench Press");
+    await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Bench Press"), "62,5");
+    await press("Save set 1 Bench Press");
+    expect(api.getSession(id)!.exercises[0].setLogs[0].loadKg).toBe(62.5);
+  });
+
   it("will not save an invalid edit, and cancelling keeps the Set Log as it was", async () => {
     const { api, id } = await detail();
     await press("Edit set 2 Bench Press");

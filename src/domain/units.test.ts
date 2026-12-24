@@ -66,6 +66,10 @@ describe("the load a load field stands for", () => {
     expect(enteredLoadKg(formatWeight(kg(20.125), "kg"), "lb", kg(20.125))).toBeCloseTo(9.117, 3);
   });
 
+  it("is typed with a decimal comma, as a phone set to many European languages offers it", () => {
+    expect(enteredLoadKg("82,5", "kg", null)).toBe(82.5);
+  });
+
   it("is none when blank, and not a number when unreadable", () => {
     expect(enteredLoadKg("", "kg", kg(20))).toBeNull();
     expect(enteredLoadKg("  ", "lb", null)).toBeNull();

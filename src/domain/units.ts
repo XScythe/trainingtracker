@@ -47,7 +47,7 @@ export function formatWeight(load: Kg, unit: WeightUnit): string {
 export function enteredLoadKg(text: string, unit: WeightUnit, filledFromKg: Kg | null): Kg | null {
   if (text.trim() === "") return null;
   if (filledFromKg !== null && text === formatWeight(filledFromKg, unit)) return filledFromKg;
-  return displayToKg(Number(text), unit);
+  return displayToKg(typedNumber(text), unit);
 }
 
 /** The number a typed field stands for, with a decimal point or comma; NaN when it is blank or not a finite number. */
