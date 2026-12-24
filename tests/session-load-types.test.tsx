@@ -416,6 +416,25 @@ describe("distances in the Session screen follow the user's unit", () => {
     expect(screen.queryByText(/ km/)).toBeNull();
   });
 
+  it("takes a Cardio Log's duration and distance typed with a decimal comma", async () => {
+    const { api, session } = setup("kg");
+    await openAt(api, `/sessions/${session.id}/add-cardio`);
+    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
+    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "12,5");
+    await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "2,4");
+    await press("Add Cardio Log");
+    expect(api.getSession(session.id)!.cardioLogs).toMatchObject([{ durationSeconds: 750, distanceKm: 2.4 }]);
+  });
+
+  it("logs a distance typed with a decimal comma", async () => {
+    const { api, session } = setup("kg");
+    api.addSessionExercise(session.id, "Rowing_Piece");
+    await openAt(api, `/sessions/${session.id}`);
+    await fireEvent.changeText(screen.getByLabelText("Distance (km) set 1 Rowing Piece"), "1,5");
+    await press("Log set 1 Rowing Piece");
+    expect(api.getSession(session.id)!.exercises.at(-1)!.setLogs[0].amount).toBe(1.5);
+  });
+
   it("names miles in the message for a Cardio Log distance of 0 when the unit is lb", async () => {
     const { api, session } = setup("lb");
     await openAt(api, `/sessions/${session.id}/add-cardio`);

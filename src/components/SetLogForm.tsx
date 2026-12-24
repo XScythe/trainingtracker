@@ -10,6 +10,7 @@ import {
   formatDistance,
   formatWeight,
   kmToDisplay,
+  typedNumber,
   type Kg,
   type WeightUnit,
 } from "../domain/units";
@@ -77,7 +78,7 @@ export function setLogEntryOf(
   filledFromKg: Kg | null,
   unilateral: boolean,
 ): SetLogEntry {
-  const typed = draft.amount.trim() === "" ? Number.NaN : Number(draft.amount);
+  const typed = typedNumber(draft.amount);
   return {
     setType: draft.setType,
     // Distances are typed in the user's unit and kept in km.

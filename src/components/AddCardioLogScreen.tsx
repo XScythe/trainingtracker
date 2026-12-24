@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { cardioLogProblems, INTENSITIES, type Intensity } from "../domain/cardio-log";
-import { displayToKm, distanceUnitFor } from "../domain/units";
+import { displayToKm, distanceUnitFor, typedNumber } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
@@ -34,8 +34,8 @@ export function AddCardioLogScreen({ sessionId }: { sessionId: string }) {
   const cardio = api.listExercises({ search }).filter((e) => e.movementPattern === "cardio");
   const listed = cardio.slice(0, MAX_LISTED);
   const entry = {
-    durationSeconds: minutes.trim() === "" ? Number.NaN : Math.round(Number(minutes) * 60),
-    distanceKm: distance.trim() === "" ? null : displayToKm(Number(distance), unit),
+    durationSeconds: Math.round(typedNumber(minutes) * 60),
+    distanceKm: distance.trim() === "" ? null : displayToKm(typedNumber(distance), unit),
     intensity,
   };
   const problems = cardioLogProblems(entry);

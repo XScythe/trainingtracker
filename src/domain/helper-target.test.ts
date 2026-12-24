@@ -11,7 +11,7 @@ describe("helperTarget", () => {
     ["0.0", "0.0", { kind: "load", kg: 0, shown: 0 }],
     ["text", "abc", { kind: "invalid" }],
     ["negative", "-5", { kind: "invalid" }],
-    ["a decimal comma", "62,5", { kind: "invalid" }],
+    ["a decimal comma", "62,5", { kind: "load", kg: 62.5, shown: 62.5 }],
     ["infinite", "1e999", { kind: "invalid" }],
   ] as const;
 
