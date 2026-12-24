@@ -84,8 +84,22 @@ export function weeklyTrendChangeKg(points: readonly TrendWeightPoint[]): Kg | n
  * Exercise is measured with it, so a past Session keeps the body weight of its own time.
  */
 export function bodyWeightKgOn(weighIns: readonly WeighInInput[], time: number): Kg | null {
-  const day = dayNumber(time);
-  return byTime(weighIns).findLast((w) => dayNumber(w.recordedAt) <= day)?.weightKg ?? null;
+  return bodyWeightByDay(weighIns)(time);
+}
+
+/** `bodyWeightKgOn` for many times: the Weigh-ins are sorted into days once, and each time then finds its day by halving. */
+export function bodyWeightByDay(weighIns: readonly WeighInInput[]): (time: number) => Kg | null {
+  const days = [...latestOfEachDay(weighIns)];
+  return (time) => {
+    const day = dayNumber(time);
+    let [from, to] = [0, days.length];
+    while (from < to) {
+      const middle = (from + to) >> 1;
+      if (days[middle]![0] <= day) from = middle + 1;
+      else to = middle;
+    }
+    return days[from - 1]?.[1].weightKg ?? null;
+  };
 }
 
 /** Why a Weigh-in cannot be recorded; empty when it can. `now` is the current time: no Weigh-in is dated after today. */

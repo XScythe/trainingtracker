@@ -15,7 +15,7 @@ import { isHardSet } from "./progression";
 import type { ReportSetLog } from "./session-report";
 import type { SetLogInput } from "./set-log";
 import { measureFor } from "./set-prescription";
-import { bodyWeightKgOn, dateText, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
+import { bodyWeightByDay, dateText, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
 import type { Kg } from "./units";
 import { weeklyAnalytics, weekStart } from "./weekly-analytics";
 
@@ -239,6 +239,7 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
     ordered.filter((s) => weekStart(s.startedAt) === weekStartAt).flatMap((s) => s.exercises.map((e) => e.exerciseId)),
   );
   const ids = [...new Set(ordered.flatMap((s) => s.exercises.map((e) => e.exerciseId)))].filter((id) => inWeek.has(id));
+  const bodyWeightOn = bodyWeightByDay(record.weighIns);
   return ids.flatMap((exerciseId) => {
     const exercise = record.exerciseOf(exerciseId);
     if (!exercise || exercise.loadType === "distance") return [];
@@ -250,7 +251,7 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
         .filter((e) => e.exerciseId === exerciseId && e.loadType === loadType)
         .flatMap((e) => e.setLogs.filter((log) => isHardSet(log) && log.measure === measureFor(loadType)));
       if (hard.length > 0) {
-        last.unshift({ startedAt: session.startedAt, hard, bodyWeightKg: bodyWeightKgOn(record.weighIns, session.startedAt) });
+        last.unshift({ startedAt: session.startedAt, hard, bodyWeightKg: bodyWeightOn(session.startedAt) });
       }
     }
     // Judged only if it was trained in the week, which its last Session then was.
