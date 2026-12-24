@@ -85,8 +85,7 @@ export function SessionComparisonScreen({ sessionId }: { sessionId: string }) {
     );
   }
 
-  // Body weight is unknown until Weigh-ins exist, as in the Session Report.
-  const { earlier, later, rows } = compareSessions(session, other, null);
+  const { earlier, later, rows } = compareSessions(session, other, (time) => api.getBodyWeightKg(time));
   const names = sessionNames([session, ...others]);
   const nameOf = ({ id }: { id: string }) => names.get(id)!;
   const title = (row: ComparisonRow) => {

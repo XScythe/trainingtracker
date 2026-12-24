@@ -249,13 +249,18 @@ function performanceOf(now: Occurrences, load: Kg | null, bodyWeightKg: Kg | nul
  * Two Sessions side by side, ordered by when they started: a row per Exercise and Load Type with a Hard Set in
  * either, the later Session's first. Rows of different Load Types are never compared, so Set Logs from before an
  * Exercise's Load Type changed are shown as logged, with no verdict against those after it.
+ *
+ * `bodyWeightOn` gives the body weight on the day of a time, so each Session is measured with its own. Known for only one of
+ * them, it is used for neither: a volume with the body weight in it says nothing beside one without.
  */
 export function compareSessions<T extends ReportSession>(
   one: T,
   other: T,
-  bodyWeightKg: Kg | null,
+  bodyWeightOn: (time: number) => Kg | null,
 ): { earlier: T; later: T; rows: ComparisonRow[] } {
   const [earlier, later] = one.startedAt <= other.startedAt ? [one, other] : [other, one];
+  const weights = [bodyWeightOn(earlier.startedAt), bodyWeightOn(later.startedAt)] as const;
+  const [weightThen, weightNow] = weights.includes(null) ? [null, null] : weights;
   const keyOf = (o: Occurrences) => JSON.stringify([o.exerciseId, o.loadType]);
   const performed = (s: ReportSession) => new Map(occurrencesOf(s).flatMap((o) => (hardSetCount(o.setLogs) ? [[keyOf(o), o]] : [])));
   const before = performed(earlier);
@@ -275,9 +280,9 @@ export function compareSessions<T extends ReportSession>(
           )
         : null;
     const loadShown = hasLoadToCompare(loadType, then?.setLogs ?? [], now?.setLogs ?? []);
-    const side = (o: Occurrences | undefined) =>
+    const side = (o: Occurrences | undefined, bodyWeightKg: Kg | null) =>
       o ? performanceOf(o, loadShown ? loadOf(o.setLogs, loadType) : null, bodyWeightKg) : null;
-    const [a, b] = [side(then), side(now)];
+    const [a, b] = [side(then, weightThen), side(now, weightNow)];
     return {
       exerciseId,
       exerciseName,
