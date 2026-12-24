@@ -9,7 +9,7 @@ import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../do
 import type { Rest } from "../domain/rest-timer";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { supersetsStayTogether } from "../domain/superset";
-import type { Km, WeightUnit } from "../domain/units";
+import type { Kg, Km, WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
 import { followLoadType, measured, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
@@ -244,6 +244,8 @@ export interface SessionDependencies {
   goalProfileOf(workoutTemplateId: string | null): GoalProfile | null;
   /** The Training Experience the Goal Profile's targets are read for, as it is now. */
   trainingExperience(): TrainingExperience;
+  /** Reads the Weigh-ins once, and gives the body weight on the day of any time; null before the first Weigh-in. */
+  bodyWeightByDay(): (time: number) => Kg | null;
 }
 
 const restColumns = (rest: Rest | null) => ({
@@ -715,14 +717,14 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
           : [];
       type Performance = ExercisePerformance & { setLogs: SetLog[]; cardioDistancesKm?: Km[] };
       const performances = new Map<string, { order: number; performance: Performance }>();
+      const bodyWeightOn = deps.bodyWeightByDay();
       const performanceOf = (key: string, session: { id: string; startedAt: number }, order: number, loadType: LoadType) => {
         const found = performances.get(key) ?? {
           order,
           performance: {
             sessionId: session.id,
             startedAt: session.startedAt,
-            // Body weight is unknown until Weigh-ins exist.
-            bodyWeightKg: null,
+            bodyWeightKg: bodyWeightOn(session.startedAt),
             loadType,
             setLogs: [],
           },

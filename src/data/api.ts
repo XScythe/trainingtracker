@@ -39,6 +39,7 @@ import {
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
 import { reviewWeekStart, weekIsReady, weeklyReview, type WeeklyReview } from "../domain/weekly-review";
+import { bodyWeightByDay } from "../domain/trend-weight";
 import { weekStart } from "../domain/weekly-analytics";
 import { createBackupApi, type BackupApi } from "./backup";
 import { readBugReportFacts, type BugReportFacts } from "./bug-report";
@@ -633,6 +634,7 @@ export function createAppDataApi(
       return program?.goalProfile ?? null;
     },
     trainingExperience: experienceInUse,
+    bodyWeightByDay: () => bodyWeightByDay(weighIns.listWeighIns()),
   });
   const getActiveTargets = () => {
     const goalProfile = getGoalProfile();
