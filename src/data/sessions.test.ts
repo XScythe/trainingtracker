@@ -94,7 +94,9 @@ describe("Session persistence", () => {
 });
 
 describe("Rest Timer persistence", () => {
-  it("stores when the rest ends, which a reopened database still has", () => {
+  const rest = { startedAt: 33_456, endsAt: 123_456, reason: "below-range" as const };
+
+  it("stores the rest, which a reopened database still has", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sessions-"));
     tempDirs.push(dir);
     const file = path.join(dir, "trainingtracker.db");
@@ -102,25 +104,25 @@ describe("Rest Timer persistence", () => {
     const api = createAppDataApi(db, library);
     const { upper } = seed(api);
     const session = api.startSession({ workoutTemplateId: upper.id });
-    expect(session.restEndsAt).toBeNull();
-    api.setRestEndsAt(session.id, 123_456);
-    expect(api.getSession(session.id)?.restEndsAt).toBe(123_456);
+    expect(session.rest).toBeNull();
+    api.setRest(session.id, rest);
+    expect(api.getSession(session.id)?.rest).toEqual(rest);
     db.$client.close();
 
     const reopened = createAppDataApi(openTestDatabase({ file }), library);
-    expect(reopened.getUnfinishedSession()?.restEndsAt).toBe(123_456);
-    reopened.setRestEndsAt(session.id, null);
-    expect(reopened.getSession(session.id)?.restEndsAt).toBeNull();
+    expect(reopened.getUnfinishedSession()?.rest).toEqual(rest);
+    reopened.setRest(session.id, null);
+    expect(reopened.getSession(session.id)?.rest).toBeNull();
   });
 
   it("only exists while the Session is unfinished, and finishing clears it", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
-    api.setRestEndsAt(session.id, 5000);
+    api.setRest(session.id, rest);
     api.finishSession(session.id);
-    expect(api.getSession(session.id)?.restEndsAt).toBeNull();
-    expect(() => api.setRestEndsAt(session.id, 5000)).toThrow(RangeError);
-    expect(() => api.setRestEndsAt("nope", 5000)).toThrow(RangeError);
+    expect(api.getSession(session.id)?.rest).toBeNull();
+    expect(() => api.setRest(session.id, rest)).toThrow(RangeError);
+    expect(() => api.setRest("nope", rest)).toThrow(RangeError);
   });
 });
 
@@ -770,7 +772,7 @@ describe("migrating to the Rest Timer schema", () => {
     );
     migrateToLatest(db);
     const resumed = createAppDataApi(db, library).getUnfinishedSession();
-    expect(resumed).toMatchObject({ id: "live", title: "Upper A", restEndsAt: null });
+    expect(resumed).toMatchObject({ id: "live", title: "Upper A", rest: null });
     expect(resumed?.exercises[0].setLogs).toMatchObject([{ amount: 8, loadKg: 60, rir: 2 }]);
   });
 });

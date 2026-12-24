@@ -6,6 +6,7 @@ import type { ExercisePerformance } from "../domain/personal-records";
 import type { SourceRow } from "../domain/import-source";
 import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
 import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
+import type { Rest } from "../domain/rest-timer";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { supersetsStayTogether } from "../domain/superset";
 import type { Km, WeightUnit } from "../domain/units";
@@ -87,8 +88,8 @@ interface Session {
   startedAt: number;
   /** Epoch milliseconds; null while the Session is unfinished. */
   endedAt: number | null;
-  /** Epoch milliseconds when the Rest Timer's rest ends (or ended); null when it is idle. */
-  restEndsAt: number | null;
+  /** The Rest Timer's rest, running or over; null when it is idle. */
+  rest: Rest | null;
   exercises: SessionExercise[];
   /** Its Cardio Logs in the order they were added, whether it followed a Workout Template or is freestyle. */
   cardioLogs: CardioLog[];
@@ -153,8 +154,8 @@ export interface SessionApi {
   reorderSessionExercises(sessionId: string, orderedIds: string[]): void;
   /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished and the Exercise active. */
   recordSetLog(sessionExerciseId: string, entry: SetLogEntry): SetLog;
-  /** Stores when the Rest Timer's rest ends, or null for none, so resuming the Session shows the right remaining time; only while it is unfinished. */
-  setRestEndsAt(sessionId: string, endsAt: number | null): void;
+  /** Stores the Rest Timer's rest, or null for none, so resuming the Session shows the right remaining time; only while it is unfinished. */
+  setRest(sessionId: string, rest: Rest | null): void;
   /** Saves a Cardio Log at once, after the Session's others; for a cardio Exercise, only while the Session is unfinished. */
   addCardioLog(sessionId: string, entry: CardioLogEntry): CardioLog;
   /**
@@ -241,6 +242,12 @@ export interface SessionDependencies {
   trainingExperience(): TrainingExperience;
 }
 
+const restColumns = (rest: Rest | null) => ({
+  restStartedAt: rest?.startedAt ?? null,
+  restEndsAt: rest?.endsAt ?? null,
+  restReason: rest?.reason ?? null,
+});
+
 /** A note as saved: trimmed, and null when nothing is left. */
 const noteOf = (note: string | null) => note?.trim() || null;
 
@@ -316,7 +323,9 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       title: row.title,
       startedAt: row.startedAt,
       endedAt: row.endedAt,
-      restEndsAt: row.restEndsAt,
+      // A rest from before its start was recorded is shown from its end alone.
+      rest:
+        row.restEndsAt === null ? null : { startedAt: row.restStartedAt ?? row.restEndsAt, endsAt: row.restEndsAt, reason: row.restReason },
       exercises: exerciseRows.map((e) => ({
         id: e.id,
         exerciseId: e.exerciseId,
@@ -716,13 +725,16 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         unit: deps.weightUnit(),
       });
     },
-    setRestEndsAt(sessionId, endsAt) {
+    setRest(sessionId, rest) {
       findUnfinished(sessionId);
-      db.update(schema.sessions).set({ restEndsAt: endsAt }).where(eq(schema.sessions.id, sessionId)).run();
+      db.update(schema.sessions).set(restColumns(rest)).where(eq(schema.sessions.id, sessionId)).run();
     },
     finishSession(id) {
       findUnfinished(id);
-      db.update(schema.sessions).set({ endedAt: now(), restEndsAt: null }).where(eq(schema.sessions.id, id)).run();
+      db.update(schema.sessions)
+        .set({ endedAt: now(), ...restColumns(null) })
+        .where(eq(schema.sessions.id, id))
+        .run();
     },
     discardSession(id) {
       findUnfinished(id);

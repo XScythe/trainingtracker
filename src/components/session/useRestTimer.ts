@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import type { SessionExercise } from "../../data/sessions";
-import { adjustRest, restAfterSet, restEndsAt, restTimerAt, settleRest, skipRest, type RestTimer } from "../../domain/rest-timer";
+import type { PreviousSet, SessionExercise, SetLog } from "../../data/sessions";
+import { adaptRest } from "../../domain/adaptive-rest";
+import { isHardSet } from "../../domain/progression";
+import { adjustRest, restAfterSet, restTimerAt, settleRest, skipRest, storedRest, type RestTimer } from "../../domain/rest-timer";
 import {
   alertRestOver,
   canAlertOnTime,
@@ -14,19 +16,34 @@ import { useAppData } from "../AppDataProvider";
 /** The clock, read when the user acts or a tick fires, never while rendering. */
 const currentTime = () => Date.now();
 
+/** The rest due after `logged`, a set of `exercise`, which holds the sets logged before it. */
+function restDue(
+  api: ReturnType<typeof useAppData>,
+  { prescription, setLogs, loadType }: SessionExercise,
+  logged: SetLog,
+  lastTime: PreviousSet | null,
+) {
+  const baseSeconds = prescription?.restSeconds ?? api.getDefaultRestSeconds();
+  if (!api.getRestSettings().adaptRest) return { seconds: baseSeconds, reason: null };
+  const before = setLogs
+    .filter((log) => isHardSet(log) && log.side === logged.side)
+    .toSorted((a, b) => a.recordedAt - b.recordedAt)
+    .at(-1);
+  const setBefore = before ? { ...before, loadType } : null;
+  return adaptRest({ baseSeconds, set: { ...logged, loadType }, prescription, lastTime, setBefore });
+}
+
 /**
- * The Session's Rest Timer: its countdown, the stored moment the rest ends and the notification that announces it.
- * `now` is the clock the countdown is read against.
+ * The Session's Rest Timer: whether a rest runs or is over, what is stored of it and the notification that announces its end.
+ * What shows a countdown reads the clock itself, so that the screen around it is not drawn again with every second.
  */
 export function useRestTimer(sessionId: string) {
   const api = useAppData();
   // The Rest Timer lives by timestamps: what is stored is when the rest ends, so reopening is exact.
-  const [timer, setTimer] = useState(() => restTimerAt(api.getSession(sessionId)!.restEndsAt, currentTime()));
-  const [now, setNow] = useState(() => currentTime());
+  const [timer, setTimer] = useState(() => restTimerAt(api.getSession(sessionId)!.rest, currentTime()));
   const changeTimer = (next: RestTimer) => {
     setTimer(next);
-    setNow(currentTime());
-    api.setRestEndsAt(sessionId, restEndsAt(next));
+    api.setRest(sessionId, storedRest(next));
     if (next.status === "running") void scheduleRestEnd(next.endsAt);
     // Only subtracting hands over a done timer: the rest is completed now, so it is announced now.
     else if (next.status === "done") void alertRestOver();
@@ -34,11 +51,8 @@ export function useRestTimer(sessionId: string) {
   };
   useEffect(() => {
     if (timer.status !== "running") return;
-    const id = setInterval(() => {
-      const current = currentTime();
-      setNow(current);
-      setTimer((t) => settleRest(t, current));
-    }, 500);
+    // An unchanged timer is the same object, which draws nothing again.
+    const id = setInterval(() => setTimer((t) => settleRest(t, currentTime())), 500);
     return () => clearInterval(id);
   }, [timer.status]);
   // A rest still running when the screen opens keeps its notification, even if the system dropped it.
@@ -55,7 +69,7 @@ export function useRestTimer(sessionId: string) {
     const check = async () => {
       const onTime = await canAlertOnTime();
       setAlertMayBeLate(!onTime);
-      const endsAt = api.getSession(sessionId)?.restEndsAt ?? 0;
+      const endsAt = api.getSession(sessionId)?.rest?.endsAt ?? 0;
       if (onTime && wasLate && endsAt > currentTime()) void scheduleRestEnd(endsAt);
       wasLate = !onTime;
     };
@@ -68,18 +82,13 @@ export function useRestTimer(sessionId: string) {
 
   return {
     timer,
-    now,
     alertMayBeLate,
-    /** Starts the rest that follows a Set Log of `exercise`, one of the `active` ones, if one does. */
-    afterSet: (exercise: SessionExercise, active: readonly SessionExercise[]) => {
-      const next = restAfterSet(
-        timer,
-        active,
-        exercise.id,
-        exercise.prescription?.restSeconds ?? null,
-        api.getDefaultRestSeconds(),
-        currentTime(),
-      );
+    /**
+     * Starts the rest that follows `logged`, a set of `exercise`, one of the `active` ones, if one does. `exercise` holds the sets
+     * logged before it, and `lastTime` is the one at its position last Session.
+     */
+    afterSet: (exercise: SessionExercise, active: readonly SessionExercise[], logged: SetLog, lastTime: PreviousSet | null) => {
+      const next = restAfterSet(timer, active, exercise.id, restDue(api, exercise, logged, lastTime), currentTime());
       if (next !== timer) changeTimer(next);
     },
     adjust: (seconds: number) => {

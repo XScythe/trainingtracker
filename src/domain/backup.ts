@@ -2,7 +2,7 @@
  * The Backup: one JSON document holding all the user's data, with a format version. Any change to what it holds bumps
  * `BACKUP_VERSION`, adds a migration from the version before and keeps a frozen fixture of that version in the tests.
  */
-export const BACKUP_VERSION = 4;
+export const BACKUP_VERSION = 5;
 
 /** What a column holds; a trailing `?` allows null. `json` is an object or a list. */
 type ColumnKind = `${"text" | "integer" | "real" | "boolean" | "json"}${"" | "?"}`;
@@ -16,6 +16,9 @@ export const BACKUP_FORMAT = {
     id: "integer",
     weightUnit: "text?",
     defaultRestSeconds: "integer?",
+    adaptRest: "boolean?",
+    restVibration: "boolean?",
+    restSound: "boolean?",
     goalProfile: "text?",
     trainingExperience: "text?",
   },
@@ -69,6 +72,8 @@ export const BACKUP_FORMAT = {
     startedAt: "integer",
     endedAt: "integer?",
     restEndsAt: "integer?",
+    restStartedAt: "integer?",
+    restReason: "text?",
     sourceStartedAt: "text?",
   },
   sessionExercises: {
@@ -206,6 +211,19 @@ const MIGRATIONS: Record<number, (document: Document) => Document> = {
   3: (document) => {
     const tables = isRecord(document.tables) ? document.tables : {};
     return { ...document, backupVersion: 4, tables: { ...tables, setLogs: withColumns(tables.setLogs, { note: null }) } };
+  },
+  // Version 4 came before the rest adapted to the set, and the settings for it and for its alert.
+  4: (document) => {
+    const tables = isRecord(document.tables) ? document.tables : {};
+    return {
+      ...document,
+      backupVersion: 5,
+      tables: {
+        ...tables,
+        settings: withColumns(tables.settings, { adaptRest: null, restVibration: null, restSound: null }),
+        sessions: withColumns(tables.sessions, { restStartedAt: null, restReason: null }),
+      },
+    };
   },
 };
 

@@ -1,18 +1,21 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
+import { ADAPTIVE_REST_RULES } from "../domain/adaptive-rest";
 import { REST_ADJUSTMENT_SECONDS } from "../domain/rest-timer";
 import { WEIGHT_UNITS } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
 import { useReportBug } from "./ReportBugMenu";
 import { restText } from "./SetPrescriptionForm";
+import { TargetSources } from "./TargetSources";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { SwitchRow } from "./ui/SwitchRow";
 
 /**
  * The app's settings: units, Goal Profile, Training Experience, the default rest, and the way to Gym Profiles, Backups,
@@ -26,6 +29,7 @@ export function SettingsScreen() {
   const [goal, setGoal] = useState(() => api.getGoalProfile());
   const [experience, setExperience] = useState(() => api.getTrainingExperience());
   const [rest, setRest] = useState(() => api.getDefaultRestSeconds());
+  const [adaptRest, setAdaptRest] = useState(() => api.getRestSettings().adaptRest);
   // A restored Backup brings its own settings.
   useFocusEffect(
     useCallback(() => {
@@ -33,6 +37,7 @@ export function SettingsScreen() {
       setGoal(api.getGoalProfile());
       setExperience(api.getTrainingExperience());
       setRest(api.getDefaultRestSeconds());
+      setAdaptRest(api.getRestSettings().adaptRest);
     }, [api]),
   );
   const change = (seconds: number) => {
@@ -88,6 +93,18 @@ export function SettingsScreen() {
           <Button label="Subtract 15 seconds" name="from the default rest" onPress={() => change(-REST_ADJUSTMENT_SECONDS)} />
           <Button label="Add 15 seconds" name="to the default rest" onPress={() => change(REST_ADJUSTMENT_SECONDS)} />
         </View>
+        <SwitchRow
+          label="Adapt the rest to each set"
+          value={adaptRest}
+          onValueChange={(value) => {
+            api.setRestSettings({ adaptRest: value });
+            setAdaptRest(value);
+          }}
+        />
+        <Text className="font-body text-caption text-text-muted">
+          Longer after a set to failure or one with fewer reps than expected, shorter after a warm-up. The Rest Timer says why.
+        </Text>
+        <TargetSources {...ADAPTIVE_REST_RULES} />
       </Card>
       <Card>
         <ListRow icon="map-marker-outline" title="Gym Profiles" onPress={() => router.push("/gym-profiles")} />

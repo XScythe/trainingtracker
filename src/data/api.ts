@@ -75,6 +75,16 @@ export interface CustomExerciseInput extends ExerciseMetadata {
 
 const DEFAULT_REST_SECONDS = 90;
 
+interface RestSettings {
+  /** Whether the rest is adapted to the set just logged. */
+  adaptRest: boolean;
+  /** Whether the end of a rest vibrates, and whether it plays a sound. */
+  restVibration: boolean;
+  restSound: boolean;
+}
+
+const DEFAULT_REST_SETTINGS: RestSettings = { adaptRest: true, restVibration: true, restSound: true };
+
 export interface ProgramSettings {
   name: string;
   goalProfile: GoalProfile;
@@ -174,6 +184,9 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** Seconds of rest after a set of an Exercise without a Set Prescription (freestyle); 0 starts no Rest Timer. 90 until changed. */
   getDefaultRestSeconds(): number;
   setDefaultRestSeconds(seconds: number): void;
+  /** How the Rest Timer behaves; every switch is as `DEFAULT_REST_SETTINGS` until changed. */
+  getRestSettings(): RestSettings;
+  setRestSettings(changes: Partial<RestSettings>): void;
   listGymProfiles(): GymProfile[];
   getActiveGymProfile(): GymProfile | null;
   /** The first Gym Profile created becomes active. */
@@ -1022,6 +1035,17 @@ export function createAppDataApi(
     setDefaultRestSeconds(seconds) {
       if (!Number.isInteger(seconds) || seconds < 0) throw new RangeError("the default rest must be whole seconds from 0");
       saveSettings({ defaultRestSeconds: seconds });
+    },
+    getRestSettings() {
+      const row = db.select().from(schema.settings).get();
+      return {
+        adaptRest: row?.adaptRest ?? DEFAULT_REST_SETTINGS.adaptRest,
+        restVibration: row?.restVibration ?? DEFAULT_REST_SETTINGS.restVibration,
+        restSound: row?.restSound ?? DEFAULT_REST_SETTINGS.restSound,
+      };
+    },
+    setRestSettings(changes) {
+      saveSettings(changes);
     },
   };
 }

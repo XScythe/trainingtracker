@@ -43,10 +43,13 @@ W                   40     10        ✓      ← a warm-up shows its Set Type a
 
 - One row per set. Load and reps are typed in place, prefilled from the Progression Suggestion, else from the row's PREVIOUS set; tapping ✓ logs the Set Log.
 - PREVIOUS is the last Session's Hard Set at the same position among Hard Sets, in `text-muted`, shown as it was logged. A warm-up row has none, so adding a warm-up never shifts the comparison. Tapping it copies it into the row.
+- Once a set is logged, its PREVIOUS cell says under last time's set how this one compares: the load where it changed (`+2.5 kg`), else the reps (`+1 rep`), else `same`. More is in `accent`, anything else in `text-muted`: a set that fell short is information, not an error. A set that is a Personal Record says so below its row as soon as it is logged.
 - History is reused only within one kind: the PREVIOUS set fills a row, as a prefill or by a tap, only when its Load Type and measure match the Exercise's now. Otherwise the row gets nothing from it and PREVIOUS is plain text. The Progression Suggestion, Estimated 1RM and Personal Records never mix in Set Logs of another Load Type or measure either.
 - Set Type defaults to Working and RIR to none. Both, and notes, live behind a tap on the set label (a bottom sheet), never as chips on the row.
 - A logged row dims its inputs and fills its ✓; the next unlogged row is where focus goes.
 - After ✓ the Rest Timer follows the domain rule (`restAfterSet`), and shows as a slim bar above the bottom action, not a panel. A rest is the Set Prescription's duration, or the default for an Exercise without one. A set of any Superset Exercise but the last leaves the Rest Timer as it was; where a rest is due and its duration is zero, none starts and the bar goes away.
+- The rest adapts to the set just logged (`src/domain/adaptive-rest.ts`): longer after a set to failure, below its rep range or with clearly fewer reps than last time or than the set before, shorter after a warm-up. The bar says why in one line, and one switch in Settings turns it off. Once the rest is over the bar counts the time since, until the next set.
+- A strip above the tables says where the Session stands: its time, sets done of those planned, and volume against last time's same sets.
 
 ## Secondary actions
 

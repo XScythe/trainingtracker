@@ -97,8 +97,8 @@ const FOOTER_STATES = [
   { state: "a rest running", restEndsIn: 90, expected: true, controls: [...RUNNING, FINISH] },
   { state: "a rest running, every set done", restEndsIn: 90, expected: false, controls: [...RUNNING, FINISH] },
   { state: "a rest running whose alert may be late", restEndsIn: 90, expected: true, controls: [...RUNNING, FINISH], late: true },
-  { state: "the rest over", restEndsIn: -5, expected: true, controls: ["Skip rest", FINISH] },
-  { state: "the rest over, every set done", restEndsIn: -5, expected: false, controls: ["Skip rest", FINISH] },
+  { state: "the rest over", restEndsIn: -5, expected: true, controls: ["Close the Rest Timer", FINISH] },
+  { state: "the rest over, every set done", restEndsIn: -5, expected: false, controls: ["Close the Rest Timer", FINISH] },
 ];
 
 describe("the live Session in thumb reach", () => {
@@ -119,7 +119,7 @@ describe("the live Session in thumb reach", () => {
       const { api, upper } = setup();
       const session = api.startSession({ workoutTemplateId: upper.id });
       if (!expected) finishSets(api, session.id);
-      if (restEndsIn !== null) api.setRestEndsAt(session.id, Date.now() + restEndsIn * 1000);
+      if (restEndsIn !== null) api.setRest(session.id, { startedAt: Date.now(), endsAt: Date.now() + restEndsIn * 1000, reason: null });
       await open(api, session.id);
       await act(async () => undefined);
       expect(footer().queryByRole("button", { name: "Allow exact alarms" }) !== null).toBe(Boolean(late));
@@ -388,7 +388,8 @@ describe("what to beat and what to aim for", () => {
     expect(screen.getByLabelText("Reps set 1 Bench Press")).toHaveDisplayValue("9");
 
     await press(LOG);
-    expectNames("previous-set", beside);
+    // The set just logged says how it compares; the one still to do keeps what to beat.
+    expectNames("previous-set", [`${beside[0]}, now +1 rep`, beside[1]]);
     expect(screen.getByLabelText("Reps set 2 Bench Press")).toHaveDisplayValue("9");
     for (const cell of screen.getAllByTestId("previous-set")) {
       expect(within(cell).getByText("60 × 8").props.className).toContain("text-text-muted");
@@ -503,5 +504,87 @@ describe("the keyboard and an options sheet", () => {
     expect(keyboardIsUp()).toBe(true);
     await typeOnKeyboard("62");
     expect(screen.getByLabelText("Load (kg) set 2 Bench Press")).toHaveDisplayValue("62");
+  });
+});
+
+describe("live feedback on the set just logged", () => {
+  const startAfter = async (sets: { amount: number; loadKg: number; rir?: number }[]) => {
+    const { api, upper } = setup();
+    const before = api.startSession({ workoutTemplateId: upper.id });
+    for (const { amount, loadKg, rir } of sets) {
+      api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount, loadKg: kg(loadKg), rir: rir ?? null });
+    }
+    api.finishSession(before.id);
+    await open(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    return api;
+  };
+  const log = async (set: number, load: string, reps: string) => {
+    await type(`Load (kg) set ${set} Bench Press`, load);
+    await type(`Reps set ${set} Bench Press`, reps);
+    await press(`Log set ${set} Bench Press`);
+  };
+  const expectCaptions = (texts: (string | RegExp)[]) => {
+    const lines = footer().queryAllByTestId("rest-caption");
+    expect(lines).toHaveLength(texts.length);
+    for (const [i, text] of texts.entries()) expect(lines[i]).toHaveTextContent(text);
+  };
+
+  it.each([
+    { how: "more load", load: "62.5", reps: "8", detail: "+2.5 kg", progress: true },
+    { how: "one more rep", load: "60", reps: "9", detail: "+1 rep", progress: true },
+    { how: "fewer reps", load: "60", reps: "6", detail: "−2 reps", progress: false },
+    { how: "the same", load: "60", reps: "8", detail: "same", progress: false },
+  ])("says under last time's set how it compares: $how", async ({ load, reps, detail, progress }) => {
+    await startAfter([{ amount: 8, loadKg: 60 }]);
+    await log(1, load, reps);
+    const shown = within(screen.getAllByTestId("previous-set")[0]).getByText(detail);
+    expect(shown.props.className).toContain(progress ? "text-accent" : "text-text-muted");
+  });
+
+  it("rests longer after a set with fewer reps than last time, and says why and what comes next", async () => {
+    await startAfter([
+      { amount: 10, loadKg: 60 },
+      { amount: 10, loadKg: 60 },
+    ]);
+    await log(1, "60", "8");
+    // The prescribed 2:30 and a quarter more, in steps of 15 seconds.
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent("3:15", { exact: true });
+    expectCaptions(["Longer rest: fewer reps than last time", /^Next: Bench Press · 60 kg × \d+ reps$/]);
+  });
+
+  it("rests as prescribed after a set as planned, and says nothing of it", async () => {
+    await startAfter([{ amount: 8, loadKg: 60 }]);
+    await log(1, "60", "8");
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2:30", { exact: true });
+    expectCaptions([/^Next: Bench Press/]);
+  });
+
+  it("names a Personal Record below the set that is one, as soon as it is logged", async () => {
+    await startAfter([{ amount: 8, loadKg: 60 }]);
+    await log(1, "60", "8");
+    expect(screen.queryByTestId("set-personal-record")).toBeNull();
+    await log(2, "65", "8");
+    expect(screen.getByTestId("set-personal-record")).toHaveTextContent(/^Personal Record/);
+  });
+
+  it("keeps the sets done and the volume against last time's same sets above the tables", async () => {
+    await startAfter([
+      { amount: 8, loadKg: 60 },
+      { amount: 8, loadKg: 60 },
+    ]);
+    expect(screen.getByTestId("session-sets")).toHaveTextContent("0 of 6 sets");
+    expect(screen.getByTestId("session-ahead")).toHaveTextContent("");
+    await log(1, "60", "10");
+    expect(screen.getByTestId("session-sets")).toHaveTextContent("1 of 6 sets");
+    expect(screen.getByTestId("session-ahead")).toHaveTextContent("+120 kg vs last time");
+    await log(2, "60", "6");
+    expect(screen.getByTestId("session-ahead")).toHaveTextContent("level with last time");
+  });
+
+  it("has no strip on a finished Session", async () => {
+    const { api, upper } = setup();
+    trainOnce(api, upper.id);
+    await open(api, api.listSessions()[0].id);
+    expect(screen.queryByTestId("session-progress")).toBeNull();
   });
 });

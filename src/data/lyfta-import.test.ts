@@ -92,7 +92,7 @@ describe("importing a Lyfta export", () => {
       workoutTemplateId: null,
       startedAt: localTime(3, 8, 7, 15),
       endedAt: localTime(3, 8, 7, 15) + (52 * 60 + 30) * 1000,
-      restEndsAt: null,
+      rest: null,
     });
     expect(upper.exercises.every((e) => e.prescription === null && e.status === "active")).toBe(true);
     const [pullups, curls, raise, bench] = upper.exercises.map((e) => e.supersetId);

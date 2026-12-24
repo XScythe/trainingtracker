@@ -75,7 +75,8 @@ Barlow Condensed (bold, tabular figures) for numbers and titles; Inter for body 
 - Cards: 12 radius (`rounded-card`) on `surface`.
 - Pills are fully rounded (`rounded-full`). The Program Builder has none: its Buttons and steppers take `shape="card"`, a card's corners.
 - Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (a set's ✓, the Rest Timer's controls, the bottom action) at least 52 dp (`LARGE_TOUCH_TARGET`, `CheckButton`, `Button size="large"`). A list or set row looks 44 dp high (`ROW_HEIGHT`) inside a 48 dp press area. A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 8 dp between what shows.
-- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the undo snackbar while there is one, the Rest Timer as one slim row (the countdown, then −15, +15 and Skip) and Finish Session. The row never wraps and only Finish Session is below it, so both stay in the bottom third of a short screen.
+- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the undo snackbar while there is one, the Rest Timer (a `ProgressBar`, why the rest is not the prescribed one and which set is next, a line each, then one slim row of the countdown, −15, +15 and Skip; once the rest is over, the time since and Close) and Finish Session. The row never wraps and only Finish Session is below it, so both stay in the bottom third of a short screen.
+- Above its tables, a live Session keeps one line in `Screen`'s `header`: its time, the sets done of those planned, and the volume so far against last time's same sets, over a `ProgressBar`.
 - A live Session draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is the ✓ of the set expected next; once every prescribed set is logged, it is Finish Session.
 
 ## Feedback
@@ -96,7 +97,7 @@ All in `src/components/ui/`. Screens compose them; a screen that needs something
 
 ### Screen
 
-The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. Pass `scroll={false}` when the content scrolls itself (a `FlatList`) and `topInset` when there is no navigation header.
+The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. `header` stays above what scrolls, for what must be seen all the way down, as a live Session's progress is; it gives way to the open keyboard. Pass `scroll={false}` when the content scrolls itself (a `FlatList`) and `topInset` when there is no navigation header.
 
 ```tsx
 // Do: the primary action in the footer.
@@ -158,11 +159,25 @@ The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open
 
 ### CellButton
 
-One short cell of a set table, such as the set column or the previous set: a button 48 dp high and as wide as its column with `onPress` or `onLongPress`, plain text without. `muted` for what is not typed this time.
+One short cell of a set table, such as the set column or the previous set: a button 48 dp high and as wide as its column with `onPress` or `onLongPress`, plain text without. `muted` for what is not typed this time. `detail` is a second, smaller line, such as how the set just logged compares, and `progress` paints it `accent` where that is progress; `accessibilityLabel` says it too.
 
 ```tsx
 // Do
 <CellButton muted text="60 × 8" accessibilityLabel="Previous set 1 Bench Press: 60 kg × 8 reps" onPress={copy} />
+<CellButton muted text="60 × 8" detail="+1 rep" progress accessibilityLabel="Previous set 1 Bench Press: 60 kg × 8 reps, now +1 rep" />
+```
+
+### ProgressBar
+
+How far something is, `value` from 0 to 1, as a bar 4 dp high filled in `accent`, which here is progress. It only draws, and a screen reader passes it by: the same always stands beside it as text.
+
+```tsx
+// Do: with the numbers it draws.
+<Text className="font-body text-caption text-text-muted">3 of 12 sets</Text>
+<ProgressBar value={3 / 12} />
+
+// Don't: alone, or for a value that is not progress towards an end.
+<ProgressBar value={load / maximum} />
 ```
 
 ### TextField

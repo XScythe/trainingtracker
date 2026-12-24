@@ -3,17 +3,20 @@ import { Text, View, type TextInput } from "react-native";
 import type { SessionExercise } from "../../data/sessions";
 import { bodyWeightLoadKg } from "../../domain/effective-load";
 import type { LoadType } from "../../domain/exercise-enrichment";
+import { compareSet } from "../../domain/live-comparison";
+import type { NewPersonalRecord } from "../../domain/personal-records";
 import { isSameKind, storedSetOf } from "../../domain/progression";
 import type { Measure } from "../../domain/set-prescription";
 import { distanceUnitFor, formatWeight, type Kg, type WeightUnit } from "../../domain/units";
 import { colors } from "../../theme";
+import { recordText } from "../recordFormat";
 import { LOAD_LABEL, amountLabel, editedSetLog, setLogText, type SetDraft } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 import { CellButton } from "../ui/CellButton";
 import { CheckButton } from "../ui/CheckButton";
 import { Icon } from "../ui/Icon";
 import { NumberDisplay } from "../ui/NumberDisplay";
-import { previousCell, previousText, type LoggedRow, type OpenRow, type RowDraft } from "./setRows";
+import { comparisonCell, previousCell, previousText, type LoggedRow, type OpenRow, type RowDraft } from "./setRows";
 
 /** The column headed by what is typed into it: "kg", "+kg" for added load, "−kg" for assistance; "km", "Time", "Reps". */
 const loadHeading = (loadType: LoadType, unit: WeightUnit) => `${LOAD_SIGN[loadType] ?? ""}${unit}`;
@@ -95,28 +98,37 @@ function AmountCell({ exercise, unit, ...field }: NumberCellProps) {
   return <NumberDisplay {...field} size="row" label={amountLabel(exercise.measure, unit)} />;
 }
 
-/** The PREVIOUS cell: tapping it copies the set into its row, when it was measured as the Exercise's sets are now. */
+/**
+ * The PREVIOUS cell: tapping it copies the set into its row, when it was measured as the Exercise's sets are now. Under a set
+ * already logged it says what that set did more or less.
+ */
 function PreviousCell({
   row,
   exercise,
   unit,
   name,
+  bodyWeightKg = null,
   onCopy,
 }: {
   row: LoggedRow | OpenRow;
   exercise: SessionExercise;
   unit: WeightUnit;
   name: string;
+  bodyWeightKg?: Kg | null;
   onCopy?: (() => void) | undefined;
 }) {
   const { previous } = row;
   if (!previous) return <CellButton muted text="–" accessibilityLabel={`Previous ${name}: none`} />;
+  const comparison = row.kind === "logged" ? compareSet({ ...row.log, loadType: exercise.loadType }, previous, bodyWeightKg) : null;
+  const detail = comparison ? comparisonCell(comparison, unit) : undefined;
   return (
     <CellButton
       muted
       testID="previous-set"
       text={previousCell(previous, exercise, unit)}
-      accessibilityLabel={`Previous ${name}: ${previousText(previous, unit)}`}
+      detail={detail}
+      progress={comparison?.verdict === "better"}
+      accessibilityLabel={`Previous ${name}: ${previousText(previous, unit)}${detail === undefined ? "" : `, now ${detail === "same" ? "the same" : detail}`}`}
       onPress={onCopy && isSameKind(previous, exercise) ? onCopy : undefined}
     />
   );
@@ -169,6 +181,7 @@ export function LoggedSetRow({
   exercise,
   unit,
   bodyWeightKg,
+  records,
   typed,
   onType,
   onBlur,
@@ -178,6 +191,8 @@ export function LoggedSetRow({
   exercise: SessionExercise;
   unit: WeightUnit;
   bodyWeightKg: Kg | null;
+  /** The Personal Records the set set, most telling first. */
+  records: readonly NewPersonalRecord[];
   /** What has been typed over the Set Log and not yet left. */
   typed: Partial<SetDraft>;
   onType: (changes: Partial<SetDraft>) => void;
@@ -194,7 +209,7 @@ export function LoggedSetRow({
       <Cells
         testID="set-row"
         set={<CellButton muted text={row.label} accessibilityLabel={`Options ${name}`} onPress={onOptions} onLongPress={onOptions} />}
-        previous={<PreviousCell row={row} exercise={exercise} unit={unit} name={name} />}
+        previous={<PreviousCell row={row} exercise={exercise} unit={unit} name={name} bodyWeightKg={bodyWeightKg} />}
         load={LOAD_LABEL[loadType] ? <LoadCell {...field} value={draft.load} onChangeText={(load) => onType({ load })} /> : null}
         amount={<AmountCell {...field} value={draft.amount} onChangeText={(amount) => onType({ amount })} />}
         check={
@@ -206,6 +221,11 @@ export function LoggedSetRow({
           />
         }
       />
+      {records[0] && (
+        <Text testID="set-personal-record" accessibilityLiveRegion="polite" className="pl-12 font-body text-caption text-accent">
+          {`Personal Record. ${recordText(records[0], loadType, unit)}`}
+        </Text>
+      )}
       <Extras rir={log.rir} note={log.note} />
       <EffectiveLoad testID="effective-load" loadType={loadType} loadKg={log.loadKg} bodyWeightKg={bodyWeightKg} unit={unit} />
       {typed.load === undefined && typed.amount === undefined ? null : <Problems problems={problems} />}

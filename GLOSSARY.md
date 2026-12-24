@@ -58,7 +58,7 @@ Reps in reserve: the reps a lifter estimates they could still have done at the e
 _Avoid_: RPE, effort score
 
 **Rest Timer**:
-The countdown between sets, started automatically when a **Set Log** is recorded, lasting the **Set Prescription**'s rest duration.
+The countdown between sets, started automatically when a **Set Log** is recorded, lasting the **Set Prescription**'s rest duration, made longer or shorter by how the set went.
 
 **Cardio Log**:
 A record of a cardio **Exercise** within a **Session**: duration, optional distance and intensity.

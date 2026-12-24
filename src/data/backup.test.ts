@@ -124,7 +124,8 @@ function populated() {
   const second = api.startSession({ workoutTemplateId: upper.id });
   api.swapSessionExercise(second.exercises[0].id, sled.id);
   api.skipSessionExercise(second.exercises[1].id);
-  api.setRestEndsAt(second.id, 1_772_000_000_000);
+  api.setRest(second.id, { startedAt: 1_771_999_910_000, endsAt: 1_772_000_000_000, reason: "to-failure" });
+  api.setRestSettings({ adaptRest: false, restSound: false });
   return api;
 }
 
@@ -132,6 +133,7 @@ function populated() {
 const everything = (api: AppDataApi) => ({
   weightUnit: api.getWeightUnit(),
   defaultRestSeconds: api.getDefaultRestSeconds(),
+  restSettings: api.getRestSettings(),
   goalProfile: api.getGoalProfile(),
   trainingExperience: api.getTrainingExperience(),
   gymProfiles: api.listGymProfiles(),
@@ -542,7 +544,8 @@ describe("a restore overtaken by a write", () => {
     },
     recordSetLog: () => (api) =>
       api.recordSetLog(active(api).id, { setType: "working", ...measured(active(api).measure, { amount: 30 }), loadKg: null, rir: null }),
-    setRestEndsAt: () => (api) => api.setRestEndsAt(api.getUnfinishedSession()!.id, null),
+    setRestSettings: () => (api) => api.setRestSettings({ adaptRest: true }),
+    setRest: () => (api) => api.setRest(api.getUnfinishedSession()!.id, null),
     addCardioLog: () => (api) =>
       api.addCardioLog(api.getUnfinishedSession()!.id, {
         exerciseId: "Treadmill",

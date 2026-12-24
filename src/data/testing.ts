@@ -56,7 +56,14 @@ export function setWeightUnitAtOldVersion(db: ReturnType<typeof openTestDatabase
 }
 
 /** The columns of `settings` newer than the oldest schema a test seeds through the app data API. */
-const NEWER_SETTINGS_COLUMNS = { default_rest_seconds: "integer", goal_profile: "text", training_experience: "text" };
+const NEWER_SETTINGS_COLUMNS = {
+  default_rest_seconds: "integer",
+  goal_profile: "text",
+  training_experience: "text",
+  adapt_rest: "integer",
+  rest_vibration: "integer",
+  rest_sound: "integer",
+};
 
 /**
  * Seeds a database left at an earlier schema version through the app data API, which reads the latest settings columns

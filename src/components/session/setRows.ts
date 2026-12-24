@@ -3,7 +3,8 @@ import { isHardSet, isSameKind, setPrefill, storedSetOf, type ProgressionSuggest
 import { setLogProblems, type Side, type SetType } from "../../domain/set-log";
 import { measured } from "../../domain/set-prescription";
 import { openSets, otherSide } from "../../domain/set-sequence";
-import { distanceUnitFor, formatDistance, formatWeight, type WeightUnit } from "../../domain/units";
+import { distanceUnitFor, formatDistance, formatWeight, kg, km, type WeightUnit } from "../../domain/units";
+import type { SetComparison } from "../../domain/live-comparison";
 import { amountText, loadAndAmountText, setLogEntryOf } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 
@@ -209,6 +210,17 @@ export function previousCell(previous: PreviousSet, exercise: SessionExercise, u
         : amountOf
       : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(loadKg, unit)} × ${amountOf}`;
   return side ? `${shown} ${SIDE_LETTER[side]}` : shown;
+}
+
+/** What a set did more or less than its previous one, short under the PREVIOUS column: "+1 rep", "−2.5 kg", "same". */
+export function comparisonCell({ loadKg, amount, measure }: SetComparison, unit: WeightUnit): string {
+  const signed = (value: number, text: string) => `${value > 0 ? "+" : "−"}${text}`;
+  if (loadKg !== 0) return signed(loadKg, `${formatWeight(kg(Math.abs(loadKg)), unit)} ${unit}`);
+  if (amount === 0) return "same";
+  const size = Math.abs(amount);
+  if (measure === "km") return signed(amount, formatDistance(km(size), unit));
+  if (measure === "seconds") return signed(amount, `${size} s`);
+  return signed(amount, `${size} ${size === 1 ? "rep" : "reps"}`);
 }
 
 /** The Hard Set just logged, on `side` when one was: what a set with nothing else to start from repeats. */
