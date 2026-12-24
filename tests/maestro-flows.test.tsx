@@ -212,8 +212,8 @@ describe("Maestro flows on a fresh install", () => {
       path.join("subflows", "start.yaml"),
     ]);
     for (const [file, commands] of flows) {
-      await passFirstRun(commands).catch((error: Error) => {
-        throw new Error(`${file}: ${error.message}`);
+      await passFirstRun(commands).catch((error: unknown) => {
+        throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
       });
       await screen.unmount();
     }

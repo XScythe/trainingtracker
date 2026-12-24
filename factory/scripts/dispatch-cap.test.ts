@@ -90,7 +90,7 @@ const install = (): (() => void) => {
   };
 };
 
-let loading: Registered[] = [];
+const loading: Registered[] = [];
 const restoreLoad = install();
 const savedProject = process.env.TT_PROJECT;
 process.env.TT_PROJECT = join(factoryDir, "..");

@@ -56,12 +56,12 @@ const ticked = (items: string[]) => items.map((i) => `\`${i}\``);
 const lintClaims = (): Claims => {
   type Oxlintrc = {
     categories: Record<string, string>;
-    rules: Record<string, string>;
+    rules: Record<string, string | [level: string, ...options: unknown[]]>;
     ignorePatterns: string[];
     overrides: { files: string[]; rules: Record<string, unknown> }[];
   };
   const config = json<Oxlintrc>(".oxlintrc.json");
-  const level = (name: string) => config.rules[name];
+  const level = (name: string) => [config.rules[name]].flat()[0];
   const rules = Object.keys(config.rules);
   const fromConfig: Claims = {
     owns: [
@@ -116,7 +116,7 @@ const typecheckClaims = (): Claims => {
     const parent = config.extends?.startsWith(".") ? options(path.posix.join(path.posix.dirname(file), config.extends)) : {};
     return { ...parent, ...config.compilerOptions };
   };
-  const projects = [...read("package.json").matchAll(/bun check --no-script(?: -p ([^\s"]+))?/g)].map((m) => m[1] ?? "tsconfig.json");
+  const projects = [...read("package.json").matchAll(/tsrs --noEmit --fast -p ([^\s"]+)/g)].map((m) => m[1] ?? "");
   expect(projects).toEqual(["tsconfig.json", "tsconfig.test.json", "factory/tsconfig.json", "scripts/tsconfig.json"]);
   const configs = projects.map((p) => ({ dir: path.posix.dirname(p), config: json<Tsconfig>(p) }));
   const [app, tests] = projects.map(options);

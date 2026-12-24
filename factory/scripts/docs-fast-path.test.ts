@@ -177,7 +177,7 @@ function installFakes(): () => void {
   };
 }
 
-let loading: Registered[] = [];
+const loading: Registered[] = [];
 const restoreLoad = installFakes();
 try {
   await import(`${WORKFLOW_FILE}?fastpath=${Date.now()}`);

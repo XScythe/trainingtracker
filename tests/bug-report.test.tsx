@@ -154,13 +154,12 @@ const describeBug = (text: string) => fireEvent.changeText(screen.getByLabelText
 describe("Report a bug", () => {
   it("captures the screen before opening the report, and names the route it came from with ids replaced", async () => {
     let capturedAt = "";
-    let router: Awaited<ReturnType<typeof renderRouter>> | undefined;
     mockCapture.mockImplementation(async () => {
-      capturedAt = router!.getPathname();
+      capturedAt = router.getPathname();
       return "file:///cache/shot.png";
     });
     const { id } = createAppDataApi(mockDatabase.current as ReturnType<typeof openTestDatabase>).startSession();
-    router = await renderRouter(app, { initialUrl: `/sessions/${id}` });
+    const router = await renderRouter(app, { initialUrl: `/sessions/${id}` });
     await settle();
     await reportFromMenu();
     expect(capturedAt).toBe(`/sessions/${id}`);

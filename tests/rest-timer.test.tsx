@@ -444,7 +444,9 @@ describe("exact alarms", () => {
   });
 
   it("do not get in the way when the access cannot be read", async () => {
-    exact.mockImplementation(async () => Promise.reject(new Error("unavailable")));
+    exact.mockImplementation(async () => {
+      throw new Error("unavailable");
+    });
     const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
@@ -749,7 +751,9 @@ describe("the notification updates after something goes wrong", () => {
   afterEach(() => warn.mockRestore());
 
   it("carry on after a failed system call", async () => {
-    scheduled.mockImplementationOnce(async () => Promise.reject(new Error("no")));
+    scheduled.mockImplementationOnce(async () => {
+      throw new Error("no");
+    });
     await scheduleRestEnd(START + 60_000);
     await scheduleRestEnd(START + 90_000);
     expect(system.pending).toBe(START + 90_000);
@@ -757,7 +761,9 @@ describe("the notification updates after something goes wrong", () => {
 
   it("still replace the older deadline when the permission cannot be read", async () => {
     await scheduleRestEnd(START + 60_000);
-    jest.mocked(Notifications.getPermissionsAsync).mockImplementationOnce(async () => Promise.reject(new Error("no")));
+    jest.mocked(Notifications.getPermissionsAsync).mockImplementationOnce(async () => {
+      throw new Error("no");
+    });
     await scheduleRestEnd(START + 90_000);
     expect(system.pending).toBe(START + 90_000);
   });

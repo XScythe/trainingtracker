@@ -1,6 +1,6 @@
 # TypeScript 7, Oxlint and `bun fmt` as the toolchain
 
-Superseded in part by ADR 0004: `bun lint` now runs this `.oxlintrc.json` in place of Oxlint, and `bun test` runs the unit tests.
+Superseded in part by ADR 0004: `bun lint` now runs this `.oxlintrc.json` in place of Oxlint, `bun test` runs the unit tests, and `tsrs` type checks in place of `bun check`.
 
 We type check with the native TypeScript 7 compiler through `bun check` (`bun check --no-script`, also for `factory/`), lint with Oxlint, and format with `bun fmt`, configured in `bunfig.toml`. These are native tools, so `bun run check` stays cheap enough to run before every push and keeps CI minutes and reviewer tokens down.
 

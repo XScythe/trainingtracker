@@ -8,7 +8,7 @@
     "start": "expo start",
     "android": "expo start --android",
     "lint": "bun lint --type-aware",
-    "typecheck": "bun check --no-script && bun check --no-script -p tsconfig.test.json && bun check --no-script -p factory/tsconfig.json && bun check --no-script -p scripts/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json && tsrs --noEmit --fast -p tsconfig.test.json && tsrs --noEmit --fast -p factory/tsconfig.json && tsrs --noEmit --fast -p scripts/tsconfig.json",
     "knip": "knip",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
@@ -89,6 +89,7 @@
     "knip": "^6.51.1",
     "lefthook": "^2.2.4",
     "react-test-renderer": "19",
+    "tsrs": "^7.1.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   },

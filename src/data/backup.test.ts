@@ -357,7 +357,7 @@ describe("a restore that fails", () => {
     const before = everything(api);
     const reason = await api.restoreBackup(change(backup), breaking(photos, held)).then(
       () => "restored",
-      (error: Error) => error.message,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
     return {
       after: { reason, rows: everything(api), files: held },
@@ -445,7 +445,7 @@ describe("a restore overtaken by a write", () => {
     });
     const outcome = restore.then(
       () => "restored",
-      (error: Error) => error.message,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
     return {
       finish: () => {
