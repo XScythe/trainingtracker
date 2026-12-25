@@ -384,29 +384,29 @@ describe("Maestro flows reach Start Session from Programs", () => {
   });
 });
 
-const DOT_CAPTION = /^(The|Each) dot is/;
+const CHART_LABEL = /^Estimated 1RM chart/;
 
-/** The text selectors of a flow that are for a chart's caption. */
-const captionSelectors = (commands: Command[]) =>
+/** The text selectors of a flow that are for the Estimated 1RM chart, by what it says it draws. */
+const chartSelectors = (commands: Command[]) =>
   commands.flatMap(({ scrollUntilVisible, assertVisible, extendedWaitUntil }) =>
     [scrollUntilVisible?.element, assertVisible, extendedWaitUntil?.visible].filter(
-      (selector): selector is string => typeof selector === "string" && DOT_CAPTION.test(selector),
+      (selector): selector is string => typeof selector === "string" && CHART_LABEL.test(selector),
     ),
   );
 
-describe("Maestro flows' chart captions", () => {
-  /** How many finished Sessions of the Exercise each flow has when it looks for the caption under its chart. */
+describe("Maestro flows' Estimated 1RM charts", () => {
+  /** How many finished Sessions of the Exercise each flow has when it looks for its chart. */
   const SESSIONS = { "analytics.yaml": 1, "personal-record.yaml": 2 };
 
   it("are waited for by these flows only", () => {
-    const flows = [...commandsOf()].filter(([, commands]) => captionSelectors(commands).length > 0).map(([file]) => file);
+    const flows = [...commandsOf()].filter(([, commands]) => chartSelectors(commands).length > 0).map(([file]) => file);
     expect(flows.sort()).toEqual(Object.keys(SESSIONS));
   });
 
-  it.each(Object.entries(SESSIONS))("%s waits for the caption a chart of %i Sessions draws", async (file, count) => {
+  it.each(Object.entries(SESSIONS))("%s waits for what a chart of %i Sessions says", async (file, count) => {
     const points = Array.from({ length: count }, (_, i) => ({ sessionId: `s${i}`, startedAt: i * 86_400_000, kg: kg(76 + i) }));
     await render(<OneRepMaxChart points={points} unit="kg" />);
-    const selectors = captionSelectors(commandsOf().get(file)!);
+    const selectors = chartSelectors(commandsOf().get(file)!);
     expect(selectors.filter((selector) => !onScreen(selector))).toEqual([]);
   });
 

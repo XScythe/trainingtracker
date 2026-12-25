@@ -34,7 +34,10 @@ jest.mock("expo-router", () => {
     useLocalSearchParams: () => mockRoute,
     useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
     useFocusEffect: () => undefined,
-    Stack: { Screen: () => null },
+    // The system hides its header: the app's own draws what stands at its end.
+    Stack: {
+      Screen: ({ options }: { options: { headerRight?: (props: object) => React.ReactNode } }) => options.headerRight?.({}) ?? null,
+    },
     useSegments: () => [],
     useGlobalSearchParams: () => ({}),
   };
@@ -294,6 +297,7 @@ describe("what destroys data is drawn in the danger color", () => {
     const api = newApi();
     api.updateExercise("squat", { ...api.getExercise("squat")!, name: "High-Bar Squat" });
     await show(api, <ExerciseDetailScreen exerciseId="squat" />);
+    await press("More options High-Bar Squat");
     expect(colorsOf("Reset to original")).toEqual(["danger"]);
   });
 

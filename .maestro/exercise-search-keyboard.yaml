@@ -25,5 +25,6 @@ appId: app.trainingtracker
 - tapOn:
     id: "exercise-row"
 - extendedWaitUntil:
-    visible: "Bundled Exercise"
+    visible:
+      id: "exercise-demo"
     timeout: 15000

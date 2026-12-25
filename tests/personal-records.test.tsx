@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 import { measured } from "../src/domain/set-prescription";
-import { renderRouter, screen } from "expo-router/testing-library";
+import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import ExerciseDetailRoute from "../app/(tabs)/(train)/exercises/[id]";
 import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
@@ -9,7 +9,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
-import { renderedText } from "./support/rendered-text";
+import { textProblems } from "./support/rendered-text";
 import { kg, km } from "../src/domain/units";
 import { finishSession } from "./support/set-table";
 
@@ -81,6 +81,10 @@ const openAt = async (api: AppDataApi, url: string) => {
   );
 };
 
+/** The new Personal Records, as they are read out. */
+const expectRecords = (records: string[]) =>
+  expect(screen.queryAllByTestId("personal-record").map((record) => record.props.accessibilityLabel)).toEqual(records);
+
 const expectTexts = (testID: string, texts: string[]) => {
   const elements = screen.queryAllByTestId(testID);
   expect(elements).toHaveLength(texts.length);
@@ -88,7 +92,7 @@ const expectTexts = (testID: string, texts: string[]) => {
 };
 
 describe("the Session Report's new Personal Records", () => {
-  it("lists, on finishing a Session with a heavier set, the records it set in the accent color", async () => {
+  it("lists, on finishing a Session with a heavier set, the records it set beside what they beat", async () => {
     const api = setup();
     perform(api, "Bench_Press", [[60, 8]]);
     const id = perform(
@@ -104,14 +108,10 @@ describe("the Session Report's new Personal Records", () => {
     await finishSession();
 
     expect(screen).toHavePathname(`/sessions/${id}/report`);
-    expect(screen.getByRole("header", { name: "Personal Records" })).toBeTruthy();
-    expectTexts("personal-record", [
-      "Heaviest load: 62.5 kg, was 60 kg",
-      "Estimated 1RM: 79.2 kg, was 76 kg",
-      "Session volume: 500 kg, was 480 kg",
-    ]);
-    const records = renderedText().filter(({ shown }) => shown.includes(", was "));
-    expect(records.map(({ color }) => color)).toEqual(["accent", "accent", "accent"]);
+    expect(screen.getByRole("header", { name: "3 Personal Records" })).toBeTruthy();
+    expectRecords(["Heaviest load: 62.5 kg, was 60 kg", "Estimated 1RM: 79.2 kg, was 76 kg", "Session volume: 500 kg, was 480 kg"]);
+    expect(screen.getAllByTestId("personal-record")[0]).toHaveTextContent(/^Loadkg62\.5.*2\.5$/);
+    expect(textProblems()).toEqual([]);
   });
 
   it("lists more reps at a load, in the user's unit", async () => {
@@ -123,7 +123,7 @@ describe("the Session Report's new Personal Records", () => {
     const id = perform(api, "Bench_Press", [[40, 9]]);
     await openAt(api, `/sessions/${id}/report`);
     expect(screen).toHavePathname(`/sessions/${id}/report`);
-    expectTexts("personal-record", ["Most reps at 88.2 lb: 9 reps, was 8"]);
+    expectRecords(["Most reps at 88.2 lb: 9 reps, was 8"]);
   });
 
   it("lists a longer hold and a longer distance", async () => {
@@ -152,7 +152,7 @@ describe("the Session Report's new Personal Records", () => {
     const id = run(60, 2.5);
     await openAt(api, `/sessions/${id}/report`);
     expect(screen).toHavePathname(`/sessions/${id}/report`);
-    expectTexts("personal-record", ["Longest hold: 60 s, was 45 s", "Longest distance: 2.5 km, was 2 km"]);
+    expectRecords(["Longest hold: 60 s, was 45 s", "Longest distance: 2.5 km, was 2 km"]);
   });
 
   it("has no Personal Records section for a tie or a first Session", async () => {
@@ -162,9 +162,35 @@ describe("the Session Report's new Personal Records", () => {
     for (const id of [first, tie]) {
       const view = await openAt(api, `/sessions/${id}/report`);
       expect(screen.getByTestId("report-hard-sets")).toHaveAccessibleName("Hard Sets 1");
-      expect(screen.queryByText("Personal Records")).toBeNull();
+      expect(screen.queryByTestId("report-personal-records")).toBeNull();
       await view.unmount();
     }
+  });
+
+  it("shows the first of many, and the rest once asked for", async () => {
+    const api = setup();
+    const both = (loadKg: number) => {
+      const session = api.startSession();
+      for (const id of ["Bench_Press", "Dip"])
+        api.recordSetLog(api.addSessionExercise(session.id, id).id, {
+          setType: "working",
+          measure: "reps",
+          amount: 8,
+          loadKg: kg(loadKg),
+          rir: null,
+        });
+      api.finishSession(session.id);
+      clock += DAY;
+      return session.id;
+    };
+    api.addWeighIn({ weightKg: kg(80), recordedAt: clock - DAY });
+    both(20);
+    const id = both(25);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen.getByRole("header", { name: "6 Personal Records" })).toBeTruthy();
+    expect(screen.getAllByTestId("personal-record")).toHaveLength(4);
+    await fireEvent.press(screen.getByRole("button", { name: "Show all 6 Personal Records" }));
+    expect(screen.getAllByTestId("personal-record")).toHaveLength(6);
   });
 
   it("follows an edit of the Set Logs", async () => {
@@ -204,11 +230,24 @@ describe("the Exercise detail screen", () => {
     expect(screen.getByTestId("personal-records")).toHaveTextContent(/Most reps at each load.*70 kg3 reps.*60 kg8 reps.*50 kg20 reps/);
   });
 
+  it("lists the heaviest loads, and every load once asked for", async () => {
+    const api = setup();
+    perform(
+      api,
+      "Bench_Press",
+      [70, 65, 60, 55, 50, 45, 40].map((load, i): Logged => [load, 3 + i]),
+    );
+    await openAt(api, "/exercises/Bench_Press");
+    expect(screen.getByLabelText("50 kg: 7 reps")).toBeTruthy();
+    expect(screen.queryByLabelText("40 kg: 9 reps")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Show all 7 loads" }));
+    expect(screen.getByLabelText("40 kg: 9 reps")).toBeTruthy();
+  });
+
   it("says there are none before the Exercise was performed", async () => {
     const api = setup();
     await openAt(api, "/exercises/Bench_Press");
     expect(screen.getByText("No Personal Records yet")).toBeTruthy();
-    expect(screen.getByText("They come from the Hard Sets of finished Sessions.")).toBeTruthy();
     expect(screen.queryByTestId("estimated-one-rep-max")).toBeNull();
   });
 
@@ -300,32 +339,18 @@ describe("an Exercise with no Estimated 1RM or records", () => {
 
     const id = perform(api, "Bench_Press", [[2.5, 8]]);
     await openAt(api, `/sessions/${id}/report`);
-    expectTexts("personal-record", ["Heaviest load: 2.5 kg, was 0 kg", "Session volume: 20 kg, was 0 kg"]);
+    expectRecords(["Heaviest load: 2.5 kg, was 0 kg", "Session volume: 20 kg, was 0 kg"]);
   });
 });
 
-describe("the Estimated 1RM chart's caption", () => {
-  it("says what the one dot is, with no line to explain", async () => {
+describe("the Estimated 1RM chart", () => {
+  it("says what a dot is behind its info icon", async () => {
     const api = setup();
     perform(api, "Bench_Press", [[60, 8]]);
     await openAt(api, "/exercises/Bench_Press");
-    expect(screen.getByText("The dot is one Session's highest Estimated 1RM (kg) from its Hard Sets of 12 reps or fewer.")).toBeTruthy();
-    expect(screen.queryByText(/line/)).toBeNull();
-  });
-
-  it.each([
-    [2, "kg"],
-    [3, "kg"],
-    [2, "lb"],
-  ] as const)("says what each dot and the line are for %i Sessions in %s", async (sessions, unit) => {
-    const api = setup(unit);
-    for (let i = 0; i < sessions; i++) perform(api, "Bench_Press", [[60 + i, 8]]);
-    await openAt(api, "/exercises/Bench_Press");
-    expect(
-      screen.getByText(
-        `Each dot is one Session's highest Estimated 1RM (${unit}) from its Hard Sets of 12 reps or fewer. The line joins them from the oldest Session to the latest.`,
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByText(/Each dot is one Session/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "About Estimated 1RM" }));
+    expect(screen.getByText("Each dot is one Session: the highest from its Hard Sets of 12 reps or fewer.")).toBeTruthy();
   });
 });
 
@@ -362,7 +387,7 @@ describe("a distance recorded with Add cardio", () => {
     cardio(api, id, 1);
     const second = cardio(api, id, 2);
     const report = await openAt(api, `/sessions/${second}/report`);
-    expectTexts("personal-record", ["Longest distance: 2 km, was 1 km"]);
+    expectRecords(["Longest distance: 2 km, was 1 km"]);
     expect(screen.getByTestId("report-personal-records")).toHaveTextContent(new RegExp(name.replaceAll(/[()]/g, ".")));
     await report.unmount();
 
@@ -380,7 +405,7 @@ describe("a distance recorded with Add cardio", () => {
     api.finishSession(session.id);
     await openAt(api, `/sessions/${session.id}/report`);
     expect(screen).toHavePathname(`/sessions/${session.id}/report`);
-    expectTexts("personal-record", ["Longest distance: 3 km, was 1 km"]);
+    expectRecords(["Longest distance: 3 km, was 1 km"]);
   });
 
   it("is no record without a distance, and the empty state names Cardio Logs", async () => {
@@ -392,6 +417,5 @@ describe("a distance recorded with Add cardio", () => {
 
     await openAt(api, "/exercises/Bicycling");
     expect(screen.getByText("No Personal Records yet")).toBeTruthy();
-    expect(screen.getByText("They come from the Hard Sets and Cardio Log distances of finished Sessions.")).toBeTruthy();
   });
 });
