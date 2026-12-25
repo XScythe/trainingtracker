@@ -6,9 +6,12 @@ import { metadataProblems, withListedEquipment } from "../domain/exercise-metada
 import { gymProfileEquipmentOptions } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
 import { pickExercisePhoto } from "./exercisePhoto";
+import { sentence } from "./sessionFormat";
+import { BottomSheet } from "./ui/BottomSheet";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
+import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { SwitchRow } from "./ui/SwitchRow";
@@ -37,12 +40,16 @@ export const blankExercise: CustomExerciseInput = {
   photoUri: null,
 };
 
-/** The chips of one field of an Exercise: one of several, or any of them with `multiple`. */
-function Chips({
+/**
+ * One field of an Exercise as a row that says its value and opens the values to choose from: one of several, which closes the sheet, or
+ * any of them with `multiple`.
+ */
+function ChoiceRow({
   label,
   options,
   selected,
   multiple = false,
+  note,
   onToggle,
   render = (o) => o,
 }: {
@@ -50,25 +57,39 @@ function Chips({
   options: readonly string[];
   selected: readonly string[];
   multiple?: boolean;
+  /** What is good to know while choosing. */
+  note?: string;
   onToggle: (option: string) => void;
   render?: (option: string) => string;
 }) {
+  const [choosing, setChoosing] = useState(false);
+  const close = () => setChoosing(false);
+  const value = selected.length > 0 ? sentence(selected.map(render).join(", ")) : "None";
   return (
-    <View className="gap-1">
-      <Text className="font-body text-caption text-text-muted">{label}</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {options.map((option) => (
-          <Chip
-            key={option}
-            role={multiple ? "checkbox" : "radio"}
-            label={render(option)}
-            accessibilityLabel={`${label} ${render(option)}`}
-            selected={selected.includes(option)}
-            onPress={() => onToggle(option)}
-          />
-        ))}
-      </View>
-    </View>
+    <>
+      <ListRow title={label} subtitle={value} accessibilityLabel={`${label}: ${value}`} onPress={() => setChoosing(true)} />
+      {choosing && (
+        <BottomSheet title={label} onClose={close}>
+          {note && <Text className="font-body text-caption text-text-muted">{note}</Text>}
+          <View className="flex-row flex-wrap gap-2 pb-2">
+            {options.map((option) => (
+              <Chip
+                key={option}
+                role={multiple ? "checkbox" : "radio"}
+                label={sentence(render(option))}
+                accessibilityLabel={`${label} ${render(option)}`}
+                selected={selected.includes(option)}
+                onPress={() => {
+                  onToggle(option);
+                  if (!multiple) close();
+                }}
+              />
+            ))}
+          </View>
+          {multiple && <Button variant="primary" size="large" label="Done" onPress={close} />}
+        </BottomSheet>
+      )}
+    </>
   );
 }
 
@@ -125,55 +146,62 @@ export function ExerciseEditor({
     >
       {title && <SectionHeader variant="title" title={title} />}
       <TextField label="Name" value={input.name} onChangeText={(name) => set({ name })} />
-      <Chips
-        label="Movement pattern"
-        options={MOVEMENT_PATTERNS}
-        selected={[input.movementPattern]}
-        onToggle={(p) => set({ movementPattern: p as CustomExerciseInput["movementPattern"] })}
-      />
-      <Chips
-        label="Primary muscles"
-        multiple
-        options={options.muscles}
-        selected={input.primaryMuscles}
-        onToggle={(m) => set({ primaryMuscles: toggled(input.primaryMuscles, m) })}
-      />
-      <Chips
-        label="Secondary muscles"
-        multiple
-        options={options.muscles}
-        selected={input.secondaryMuscles}
-        onToggle={(m) => set({ secondaryMuscles: toggled(input.secondaryMuscles, m) })}
-      />
-      <Chips
-        label="Equipment"
-        options={equipmentOptions}
-        selected={[input.equipment ?? NO_EQUIPMENT]}
-        onToggle={(e) => setInput((current) => withListedEquipment(current, e === NO_EQUIPMENT ? null : e))}
-      />
-      <Chips
-        label="Equipment needed"
-        multiple
-        options={requirementOptions}
-        selected={input.requiredEquipment}
-        onToggle={(e) => set({ requiredEquipment: toggled(input.requiredEquipment, e) })}
-      />
-      <Text className="font-body text-caption text-text-muted">
-        A Gym Profile needs every selected item, but any one selected bar will do.
-      </Text>
-      <Chips
-        label="Load type"
-        options={LOAD_TYPES}
-        selected={[input.loadType]}
-        onToggle={(t) => set({ loadType: t as LoadType })}
-        render={(t) => LOAD_TYPE_LABELS[t as LoadType]}
-      />
-      <SwitchRow
-        label="Unilateral (logged per side)"
-        accessibilityLabel="Unilateral"
-        value={input.unilateral}
-        onValueChange={(unilateral) => set({ unilateral })}
-      />
+      <Card>
+        <SectionHeader title="Muscles" />
+        <ChoiceRow
+          label="Primary muscles"
+          multiple
+          options={options.muscles}
+          selected={input.primaryMuscles}
+          onToggle={(m) => set({ primaryMuscles: toggled(input.primaryMuscles, m) })}
+        />
+        <ChoiceRow
+          label="Secondary muscles"
+          multiple
+          options={options.muscles}
+          selected={input.secondaryMuscles}
+          onToggle={(m) => set({ secondaryMuscles: toggled(input.secondaryMuscles, m) })}
+        />
+        <ChoiceRow
+          label="Movement pattern"
+          options={MOVEMENT_PATTERNS}
+          selected={[input.movementPattern]}
+          onToggle={(p) => set({ movementPattern: p as CustomExerciseInput["movementPattern"] })}
+        />
+      </Card>
+      <Card>
+        <SectionHeader title="Equipment" />
+        <ChoiceRow
+          label="Equipment"
+          options={equipmentOptions}
+          selected={[input.equipment ?? NO_EQUIPMENT]}
+          onToggle={(e) => setInput((current) => withListedEquipment(current, e === NO_EQUIPMENT ? null : e))}
+        />
+        <ChoiceRow
+          label="Equipment needed"
+          multiple
+          note="A Gym Profile needs every selected item, but any one selected bar will do."
+          options={requirementOptions}
+          selected={input.requiredEquipment}
+          onToggle={(e) => set({ requiredEquipment: toggled(input.requiredEquipment, e) })}
+        />
+      </Card>
+      <Card>
+        <SectionHeader title="Logging" />
+        <ChoiceRow
+          label="Load type"
+          options={LOAD_TYPES}
+          selected={[input.loadType]}
+          onToggle={(t) => set({ loadType: t as LoadType })}
+          render={(t) => LOAD_TYPE_LABELS[t as LoadType]}
+        />
+        <SwitchRow
+          label="Unilateral (logged per side)"
+          accessibilityLabel="Unilateral"
+          value={input.unilateral}
+          onValueChange={(unilateral) => set({ unilateral })}
+        />
+      </Card>
       <TextField label="Notes" value={input.notes} onChangeText={(notes) => set({ notes })} multiline />
       {withPhoto && (
         <Card>

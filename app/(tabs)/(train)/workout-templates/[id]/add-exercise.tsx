@@ -3,7 +3,7 @@ import { useAppData } from "../../../../../src/components/AppDataProvider";
 import { ExercisePicker } from "../../../../../src/components/ExercisePicker";
 
 /**
- * @public Consumed by expo-router. Picks the Exercise for a new Exercise Slot. It is its own screen, so
+ * @public Consumed by expo-router. Picks the Exercise of a new Exercise Slot, or of several. It is its own screen, so
  * the header's Back and Android's system Back both return to the Workout Template.
  */
 export default function AddExerciseRoute() {
@@ -12,8 +12,9 @@ export default function AddExerciseRoute() {
   const router = useRouter();
   return (
     <ExercisePicker
-      onPick={(exerciseId) => {
-        api.addExerciseSlot(id, exerciseId);
+      here={api.listExerciseSlots(id).map((slot) => slot.exerciseId)}
+      onPick={(exerciseIds) => {
+        for (const exerciseId of exerciseIds) api.addExerciseSlot(id, exerciseId);
         router.back();
       }}
     />

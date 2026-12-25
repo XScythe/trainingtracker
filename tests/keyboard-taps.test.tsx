@@ -105,9 +105,11 @@ describe("Taps with the keyboard open", () => {
     ]);
     await renderWith(api, <ExerciseLibraryScreen />);
     await typeWithKeyboardOpen(screen.getByLabelText("Search exercises"), "squat");
-    expect(screen.getByText("2 exercises")).toBeTruthy();
+    expect(screen.getAllByTestId("exercise-row")).toHaveLength(2);
+    await fireEvent.press(screen.getByRole("button", { name: "Filters" }));
     await fireEvent.press(screen.getByRole("checkbox", { name: "Equipment machine" }));
-    expect(screen.getByText("1 exercises")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Show 1 Exercise" }));
+    expect(screen.getAllByTestId("exercise-row")).toHaveLength(1);
     await fireEvent.press(screen.getByText("Hack Squat"));
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: "hack" } });
   });
@@ -118,7 +120,9 @@ describe("Taps with the keyboard open", () => {
     api.excludeExercise("squat");
     await renderWith(api, <ExerciseLibraryScreen />);
     await typeWithKeyboardOpen(screen.getByLabelText("Search exercises"), "squat");
+    await fireEvent.press(screen.getByRole("button", { name: "Filters" }));
     await fireEvent.press(screen.getByRole("switch", { name: "Show Excluded Exercises" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Show 1 Exercise" }));
     await fireEvent.press(screen.getByText("Barbell Squat"));
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/exercises/[id]", params: { id: "squat" } });
     await fireEvent.press(screen.getByRole("button", { name: "Restore Barbell Squat" }));
@@ -156,7 +160,9 @@ describe("Taps with the keyboard open", () => {
     const api = newApi();
     await renderWith(api, <NewCustomExerciseRoute />);
     await typeWithKeyboardOpen(screen.getByLabelText("Name"), "Sled Push");
+    await fireEvent.press(screen.getByRole("button", { name: "Primary muscles: None" }));
     await fireEvent.press(screen.getByLabelText("Primary muscles quadriceps"));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     await fireEvent.press(screen.getByRole("button", { name: "Create Custom Exercise" }));
     expect(api.listExercises({ search: "sled" })).toMatchObject([{ name: "Sled Push" }]);
   });

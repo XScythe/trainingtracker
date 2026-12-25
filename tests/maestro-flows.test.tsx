@@ -669,7 +669,6 @@ const scrollTimeouts = (node: unknown, element: string): (number | undefined)[] 
 // and failed the second at 20.3 s. A scroll measured anew as slow is added here.
 describe("Maestro flows' long scrolls", () => {
   it.each([
-    ["keyboard-footer.yaml", "Distance", 15.8],
     ["keyboard-footer.yaml", "Name", 20.3],
     ["exercise-library.yaml", "Same Pattern", 14.9],
   ])("in %s to %s are given twice the %s s they have taken", (file, element, seconds) => {

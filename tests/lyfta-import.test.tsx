@@ -122,6 +122,11 @@ const nearNames = lyftaWorkbook(
   ]),
 );
 
+const chooseMuscle = async () => {
+  await press("Primary muscles: None");
+  await fireEvent.press(screen.getByRole("checkbox", { name: "Primary muscles quadriceps" }));
+  await press("Done");
+};
 const idOf = (api: ReturnType<typeof createTestAppDataApi>, name: string) => api.listExercises().find((e) => e.name === name)!.id;
 const sets = (api: ReturnType<typeof createTestAppDataApi>) =>
   api.listSessions().flatMap((s) => s.exercises.map((e) => `${e.exerciseName} ${e.setLogs.length}`));
@@ -192,7 +197,7 @@ describe("reviewing the names an import did not know", () => {
 
     await press("Create Custom Exercise Imaginary Sled Contraption");
     expect(screen.getByDisplayValue("Imaginary Sled Contraption")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("checkbox", { name: "Primary muscles quadriceps" }));
+    await chooseMuscle();
     await press("Create Custom Exercise");
 
     expect(screen.getByRole("radio", { name: "Imaginary Sled Contraption for Imaginary Sled Contraption" })).toBeChecked();
@@ -220,7 +225,7 @@ const UNKNOWN = "Imaginary Sled Contraption";
 /** Creates a Custom Exercise from the review's button for a name, as the form stands but for its one missing muscle. */
 const createFromReview = async (name: string) => {
   await press(`Create Custom Exercise ${name}`);
-  await fireEvent.press(screen.getByRole("checkbox", { name: "Primary muscles quadriceps" }));
+  await chooseMuscle();
   await press("Create Custom Exercise");
 };
 
@@ -310,11 +315,28 @@ describe("the review's Custom Exercise form", () => {
     expect(textProblems()).toEqual([]);
 
     // One of several is a radio, any of several a checkbox, and on or off a switch.
-    expect(screen.getByRole("radio", { name: "Movement pattern isolation" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Equipment none" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Load type External weight" })).toBeChecked();
-    for (const name of ["Primary muscles quadriceps", "Secondary muscles quadriceps", "Equipment needed machine"]) {
-      expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
+    for (const [field, value] of [
+      ["Movement pattern", "isolation"],
+      ["Equipment", "none"],
+      ["Load type", "External weight"],
+    ]) {
+      await fireEvent.press(screen.getByRole("button", { name: new RegExp(`^${field}: `) }));
+      const radio = screen.getByRole("radio", { name: `${field} ${value}` });
+      expect(radio).toBeChecked();
+      expect(textProblems()).toEqual([]);
+      // Choosing closes the sheet.
+      await fireEvent.press(radio);
+      expect(screen.queryByRole("radio")).toBeNull();
+    }
+    for (const [field, value] of [
+      ["Primary muscles", "quadriceps"],
+      ["Secondary muscles", "quadriceps"],
+      ["Equipment needed", "machine"],
+    ]) {
+      await press(`${field}: None`);
+      expect(screen.getByRole("checkbox", { name: `${field} ${value}` })).not.toBeChecked();
+      expect(textProblems()).toEqual([]);
+      await press("Done");
     }
     await fireEvent.press(screen.getByRole("switch", { name: "Unilateral" }));
     expect(screen.getByRole("switch", { name: "Unilateral" })).toBeChecked();

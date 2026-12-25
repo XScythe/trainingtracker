@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import EditExerciseRoute from "../app/(tabs)/(train)/exercises/edit/[id]";
 import NewCustomExerciseRoute from "../app/(tabs)/(train)/exercises/new";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -11,13 +11,18 @@ import { textProblems } from "./support/rendered-text";
 
 const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn() };
 const mockRoute = { id: "squat" };
+/** Comes back to the screen, as from one that was opened over it. */
+let mockFocus = () => {};
 const mockPickPhoto = jest.fn<Promise<string | null>, []>();
 
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual("react-native");
   return {
     Link: ({ children }: { children: React.ReactElement }) => <Pressable>{children}</Pressable>,
-    useFocusEffect: () => undefined,
+    useFocusEffect: (onFocus: () => void) => {
+      mockFocus = onFocus;
+      jest.requireActual("react").useEffect(onFocus, [onFocus]);
+    },
     useLocalSearchParams: () => mockRoute,
     useRouter: () => mockRouter,
     // The system hides its header: the app's own draws what stands at its end.
@@ -55,6 +60,22 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 const wrap = (ui: React.ReactElement) => render(<AppDataProvider api={api}>{ui}</AppDataProvider>);
+const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+/** Opens the filters from the button beside the search field, does what is asked there and closes them. */
+const filter = async (choose: () => Promise<unknown>) => {
+  await fireEvent.press(screen.getByRole("button", { name: /^Filters/ }));
+  await choose();
+  await fireEvent.press(screen.getByRole("button", { name: /^Show \d+ Exercises?$/ }));
+};
+const showExcluded = () => filter(async () => fireEvent.press(screen.getByRole("switch", { name: "Show Excluded Exercises" })));
+const rows = () => screen.queryAllByTestId("exercise-row").length;
+/** Opens a field of the Exercise editor and chooses among its values; one of several closes it, any of them is done with Done. */
+const choose = async (field: string, ...values: string[]) => {
+  await fireEvent.press(screen.getByRole("button", { name: new RegExp(`^${field}: `) }));
+  for (const value of values) await fireEvent.press(screen.getByLabelText(`${field} ${value}`));
+  const done = screen.queryByRole("button", { name: "Done" });
+  if (done) await fireEvent.press(done);
+};
 
 describe("Excluded Exercises on screen", () => {
   it("are excluded from the detail screen and no longer offered as Alternatives", async () => {
@@ -77,13 +98,13 @@ describe("Excluded Exercises on screen", () => {
     await wrap(<ExerciseLibraryScreen />);
     expect(screen.queryByText("Hack Squat")).toBeNull();
 
-    await fireEvent.press(screen.getByText("Show Excluded Exercises"));
+    await showExcluded();
     expect(screen.getByText("Hack Squat")).toBeTruthy();
     expect(screen.queryByText("Barbell Squat")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Restore Hack Squat" }));
     expect(screen.queryByText("Hack Squat")).toBeNull();
 
-    await fireEvent.press(screen.getByRole("switch", { name: "Show Excluded Exercises" }));
+    await showExcluded();
     expect(screen.getByText("Hack Squat")).toBeTruthy();
     expect(api.getExercise("hack")?.excluded).toBe(false);
   });
@@ -107,23 +128,19 @@ describe("Excluded Exercises on screen", () => {
     await wrap(<ExerciseLibraryScreen />);
     expect(screen.queryByText("Hack Squat")).toBeNull();
 
-    await fireEvent.press(screen.getByText("Show Excluded Exercises"));
-    expect(screen.getByRole("switch", { name: "Show all exercises" })).not.toBeChecked();
-    expect(screen.getByText("2 excluded exercises")).toBeTruthy();
+    await showExcluded();
+    expect(screen.getByRole("button", { name: "Filters, 1 on" })).toBeTruthy();
+    expect(rows()).toBe(2);
     await fireEvent.press(screen.getByRole("button", { name: "Restore Hack Squat" }));
     await fireEvent.press(screen.getByRole("button", { name: "Restore Landmine Squat" }));
-    expect(screen.getByText("No exercises match.")).toBeTruthy();
+    expect(screen.getByText("No Excluded Exercises")).toBeTruthy();
     expect(api.listExercises({ excluded: true })).toEqual([]);
   });
 });
 
 describe("library filters on screen", () => {
-  const rerender = () =>
-    screen.rerender(
-      <AppDataProvider api={api}>
-        <ExerciseLibraryScreen />
-      </AppDataProvider>,
-    );
+  const comeBack = () => act(() => mockFocus());
+  const byEquipment = (name: string) => filter(async () => fireEvent.press(screen.getByLabelText(`Equipment ${name}`)));
   const custom = (equipment: string, primaryMuscles: string[]) =>
     api.createCustomExercise({
       name: "Band Row",
@@ -141,36 +158,37 @@ describe("library filters on screen", () => {
   it("stop filtering by an Equipment value no Exercise lists any more", async () => {
     const created = custom("pull-up bar", ["quadriceps"]);
     await wrap(<ExerciseLibraryScreen />);
-    await fireEvent.press(screen.getByLabelText("Equipment pull-up bar"));
-    expect(screen.getByText("1 exercises")).toBeTruthy();
+    await byEquipment("pull-up bar");
+    expect(rows()).toBe(1);
 
     api.updateExercise(created.id, { ...api.getExercise(created.id)!, equipment: "bands", requiredEquipment: ["bands"] });
-    await rerender();
-    expect(screen.queryByLabelText("Equipment pull-up bar")).toBeNull();
-    expect(screen.getByText("4 exercises")).toBeTruthy();
+    await comeBack();
+    expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
+    expect(rows()).toBe(4);
   });
 
   it("stop filtering by a muscle no Exercise works any more", async () => {
     const created = custom("bands", ["lats"]);
     await wrap(<ExerciseLibraryScreen />);
     await fireEvent.press(screen.getByLabelText("Muscle lats"));
-    expect(screen.getByText("1 exercises")).toBeTruthy();
+    expect(rows()).toBe(1);
 
     api.updateExercise(created.id, { ...api.getExercise(created.id)!, primaryMuscles: ["quadriceps"] });
-    await rerender();
+    await comeBack();
     expect(screen.queryByLabelText("Muscle lats")).toBeNull();
-    expect(screen.getByText("4 exercises")).toBeTruthy();
+    expect(rows()).toBe(4);
   });
 
   it("stay cleared when the value comes back", async () => {
     const created = custom("pull-up bar", ["quadriceps"]);
     await wrap(<ExerciseLibraryScreen />);
-    await fireEvent.press(screen.getByLabelText("Equipment pull-up bar"));
+    await byEquipment("pull-up bar");
     api.updateExercise(created.id, { ...api.getExercise(created.id)!, equipment: "bands", requiredEquipment: ["bands"] });
-    await rerender();
+    await comeBack();
     api.updateExercise(created.id, { ...api.getExercise(created.id)!, equipment: "pull-up bar", requiredEquipment: ["pull-up bar"] });
-    await rerender();
-    expect(screen.getByText("4 exercises")).toBeTruthy();
+    await comeBack();
+    expect(rows()).toBe(4);
+    await press("Filters");
     expect(screen.getByRole("checkbox", { name: "Equipment pull-up bar" })).not.toBeChecked();
   });
 });
@@ -180,10 +198,11 @@ describe("Custom Exercises on screen", () => {
     mockPickPhoto.mockResolvedValue("file:///documents/exercise-photos/sled.jpg");
     await wrap(<NewCustomExerciseRoute />);
     await fireEvent.changeText(screen.getByLabelText("Name"), "Sled Push");
-    await fireEvent.press(screen.getByLabelText("Movement pattern carry"));
-    await fireEvent.press(screen.getByLabelText("Primary muscles quadriceps"));
-    await fireEvent.press(screen.getByLabelText("Equipment pull-up bar"));
-    await fireEvent.press(screen.getByLabelText("Load type Distance"));
+    await choose("Movement pattern", "carry");
+    await choose("Primary muscles", "quadriceps");
+    await choose("Equipment", "pull-up bar");
+    await choose("Load type", "Distance");
+    expect(screen.getByRole("button", { name: "Equipment: Pull-up bar" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("switch", { name: "Unilateral" }));
     await fireEvent.changeText(screen.getByLabelText("Notes"), "Turf lane");
     await fireEvent.press(screen.getByRole("button", { name: "Add photo" }));
@@ -227,7 +246,7 @@ describe("Custom Exercises on screen", () => {
       photoUri: "file:///belt.jpg",
     });
     await wrap(<ExerciseLibraryScreen />);
-    expect(screen.getByText("quadriceps · machine · custom")).toBeTruthy();
+    expect(screen.getByText("Quadriceps · machine · custom")).toBeTruthy();
     await screen.unmount();
 
     await wrap(<ExerciseDetailScreen exerciseId="squat" />);
@@ -285,7 +304,7 @@ describe("edits to a bundled Exercise on screen", () => {
     await wrap(<EditExerciseRoute />);
     expect(screen.queryByRole("button", { name: "Add photo" })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("Name"), "High-Bar Squat");
-    await fireEvent.press(screen.getByLabelText("Equipment machine"));
+    await choose("Equipment", "machine");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(api.getExercise("squat")).toMatchObject({
       name: "High-Bar Squat",
@@ -314,9 +333,9 @@ describe("edits to a bundled Exercise on screen", () => {
     ]);
     mockRoute.id = "scapular";
     await wrap(<EditExerciseRoute />);
-    expect(screen.getByLabelText("Equipment none")).toBeChecked();
-    expect(screen.getByLabelText("Equipment needed pull-up bar")).toBeChecked();
-    await fireEvent.press(screen.getByLabelText("Equipment needed pull-up bar"));
+    expect(screen.getByRole("button", { name: "Equipment: None" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Equipment needed: Pull-up bar" })).toBeTruthy();
+    await choose("Equipment needed", "pull-up bar");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(api.getExercise("scapular")).toMatchObject({ equipment: null, requiredEquipment: [], overridden: true });
   });
@@ -328,10 +347,12 @@ describe("edits to a bundled Exercise on screen", () => {
     ]);
     mockRoute.id = "incline";
     await wrap(<EditExerciseRoute />);
-    await fireEvent.press(screen.getByLabelText("Equipment e-z curl bar"));
+    await choose("Equipment", "e-z curl bar");
+    await press("Equipment needed: E-z curl bar, other");
     expect(screen.getByLabelText("Equipment needed other")).toBeChecked();
     expect(screen.getByLabelText("Equipment needed barbell")).not.toBeChecked();
     await fireEvent.press(screen.getByLabelText("Equipment needed barbell"));
+    await press("Done");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(api.getExercise("incline")).toMatchObject({
       equipment: "e-z curl bar",
@@ -346,15 +367,15 @@ describe("edits to a bundled Exercise on screen", () => {
     ]);
     mockRoute.id = "assisted";
     await wrap(<EditExerciseRoute />);
-    await fireEvent.press(screen.getByLabelText("Equipment other"));
-    expect(screen.getByLabelText("Equipment needed other")).not.toBeChecked();
+    await choose("Equipment", "other");
+    expect(screen.getByRole("button", { name: "Equipment needed: Bands, pull-up bar" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(api.getExercise("assisted")).toMatchObject({ equipment: "other", requiredEquipment: ["bands", "pull-up bar"] });
     await screen.unmount();
 
     api.updateExercise("assisted", { ...api.getExercise("assisted")!, requiredEquipment: [] });
     await wrap(<EditExerciseRoute />);
-    await fireEvent.press(screen.getByLabelText("Equipment other"));
+    await choose("Equipment", "other");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(api.getExercise("assisted")).toMatchObject({ equipment: "other", requiredEquipment: [] });
   });
@@ -374,7 +395,7 @@ describe("edits to a bundled Exercise on screen", () => {
     });
     mockRoute.id = created.id;
     await wrap(<EditExerciseRoute />);
-    await fireEvent.press(screen.getByLabelText("Equipment needed sled"));
+    await choose("Equipment needed", "sled");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(api.getExercise(created.id)?.requiredEquipment).toEqual([]);
   });

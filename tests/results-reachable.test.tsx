@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
-import { DeviceEventEmitter } from "react-native";
+import { DeviceEventEmitter, TextInput } from "react-native";
 import EditExerciseRoute from "../app/(tabs)/(train)/exercises/edit/[id]";
 import NewCustomExerciseRoute from "../app/(tabs)/(train)/exercises/new";
 import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
@@ -60,6 +60,7 @@ const newApi = () => {
   const api = createAppDataApi(openTestDatabase(), [
     exercise("squat", "Barbell Squat", "barbell"),
     exercise("hack", "Hack Squat", "machine"),
+    { ...exercise("rower", "Rower", "machine"), movementPattern: "cardio", loadType: "distance" },
   ]);
   api.setWeightUnit("kg");
   api.createGymProfile(presetSettings("commercial"));
@@ -90,16 +91,18 @@ const planned = () => {
   return { api, program, template, session };
 };
 
-type Case = { name: string; open: () => Promise<unknown>; field: string; action: string; role?: "button" | "link" };
+type Case = { name: string; open: () => Promise<unknown>; field: string; action: string };
 
 /** Every screen with a footer and a field to type into, but for the live Session, below. */
 const FOOTERS: Case[] = [
   {
-    name: "Exercise Library",
-    open: () => show(newApi(), <ExerciseLibraryScreen />),
+    name: "Exercise picker, with one gathered",
+    open: async () => {
+      await show(newApi(), <ExercisePicker here={[]} onPick={() => {}} />);
+      await press("Select Hack Squat");
+    },
     field: "Search exercises",
-    action: "New Custom Exercise",
-    role: "link",
+    action: "Add 1 Exercise",
   },
   {
     name: "Programs, with the new Program's form",
@@ -154,11 +157,12 @@ const FOOTERS: Case[] = [
   },
   {
     name: "add cardio",
-    open: () => {
+    open: async () => {
       const api = newApi();
-      return show(api, <AddCardioLogScreen sessionId={api.startSession().id} />);
+      await show(api, <AddCardioLogScreen sessionId={api.startSession().id} />);
+      await press("Rower");
     },
-    field: "Search cardio exercises",
+    field: "Duration (min) Rower",
     action: "Add Cardio Log",
   },
   {
@@ -179,14 +183,14 @@ const FOOTERS: Case[] = [
   },
 ];
 
-describe.each(FOOTERS)("$name with the keyboard over it", ({ open, field, action, role = "button" }) => {
+describe.each(FOOTERS)("$name with the keyboard over it", ({ open, field, action }) => {
   it("ends above the keyboard, its footer's action with it, only while it is open", async () => {
     await open();
     expect(root()).toHaveStyle(room(0));
     await type(field, "1");
     await keyboard("keyboardDidShow", 235);
     expect(root()).toHaveStyle(room(235));
-    expect(within(screen.getByTestId("screen-footer")).getByRole(role, { name: action })).toBeTruthy();
+    expect(within(screen.getByTestId("screen-footer")).getByRole("button", { name: action })).toBeTruthy();
     // An emoji or number panel changes the height while the keyboard stays open.
     await keyboard("keyboardDidShow", 300);
     expect(root()).toHaveStyle(room(300));
@@ -194,9 +198,11 @@ describe.each(FOOTERS)("$name with the keyboard over it", ({ open, field, action
     expect(root()).toHaveStyle(room(0));
   });
 
-  it("ends above a keyboard that was already up", async () => {
+  it("ends above a keyboard that was already up, for a field in focus", async () => {
     await keyboard("keyboardDidShow", 235);
+    const focused = jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue(Object.create(null));
     await open();
+    focused.mockRestore();
     expect(root()).toHaveStyle(room(235));
   });
 });
@@ -281,14 +287,15 @@ describe("Exercise Library with the keyboard open", () => {
     await show(api, <ExerciseLibraryScreen />);
     await keyboard("keyboardDidShow", 235);
     for (const [text, count] of [
-      ["squat", "1 exercises"],
-      ["nothing like this", "0 exercises"],
-      ["hack", "0 exercises"],
+      ["squat", 1],
+      ["nothing like this", 0],
+      ["hack", 0],
     ] as const) {
       await type("Search exercises", text);
       expect(screen.getByLabelText("Search exercises")).toHaveDisplayValue(text);
-      expect(screen.getByText(count)).toBeTruthy();
+      expect(screen.queryAllByTestId("exercise-row")).toHaveLength(count);
     }
+    await press("Filters");
     await fireEvent.press(screen.getByRole("switch", { name: "Show Excluded Exercises" }));
     expect(screen.getByRole("switch", { name: "Show Excluded Exercises" })).toBeChecked();
     expect(screen.getByRole("button", { name: "Restore Hack Squat" })).toBeTruthy();
@@ -298,14 +305,13 @@ describe("Exercise Library with the keyboard open", () => {
 describe("Exercise picker with the keyboard open", () => {
   it("ends above the keyboard and picks a single result", async () => {
     const onPick = jest.fn();
-    await show(newApi(), <ExercisePicker onPick={onPick} />);
+    await show(newApi(), <ExercisePicker here={[]} onPick={onPick} />);
     expect(root()).toHaveStyle(room(0));
     await type("Search exercises", "hack");
     await keyboard("keyboardDidShow", 235);
     expect(root()).toHaveStyle(room(235));
-    expect(screen.getByRole("switch", { name: "Show all exercises" })).not.toBeChecked();
     expect(screen.queryByRole("button", { name: "Add Barbell Squat" })).toBeNull();
     await press("Add Hack Squat");
-    expect(onPick).toHaveBeenCalledWith("hack");
+    expect(onPick).toHaveBeenCalledWith(["hack"]);
   });
 });

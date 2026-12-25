@@ -139,6 +139,24 @@ describe("alternativesFor", () => {
     ];
     const profiles = GYM_PROFILE_PRESETS.map((p) => p.settings);
 
+    it("puts the common ones first among those about alike", () => {
+      const first = (id: string) =>
+        alternativesFor(
+          catalog.find((e) => e.id === id)!,
+          catalog,
+          profiles[0],
+        )
+          .samePattern.slice(0, 3)
+          .map((e) => e.id);
+      expect(first("Barbell_Bench_Press_-_Medium_Grip")).toContain("Dumbbell_Bench_Press");
+      expect(first("Barbell_Squat")).toContain("Leg_Press");
+      const { sameMuscles } = alternativesFor(
+        catalog.find((e) => e.id === "Barbell_Squat")!,
+        catalog,
+        profiles[0],
+      );
+      expect(sameMuscles.slice(0, 5).map((e) => e.movementPattern)).not.toContain("cardio");
+    });
     it("only returns candidates whose enriched Equipment the profile provides", () => {
       const lacks = (equipment: string[], e: { equipmentCategories: string[] }) =>
         (e.equipmentCategories.includes("pull-up bar") && !equipment.includes("pull-up bar")) ||

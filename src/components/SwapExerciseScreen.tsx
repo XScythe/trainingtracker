@@ -1,9 +1,10 @@
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import type { Exercise } from "../data/api";
 import type { SessionExercise } from "../data/sessions";
 import { useAppData } from "./AppDataProvider";
-import { ExerciseThumb } from "./ExercisePhoto";
+import { ExercisePreview, exerciseDetails } from "./ExerciseFinder";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
@@ -26,6 +27,7 @@ export function SwapExerciseScreen({
   onSwap: (exerciseId: string, updateWorkoutTemplate: boolean) => void;
 }) {
   const api = useAppData();
+  const router = useRouter();
   const [updateWorkoutTemplate, setUpdateWorkoutTemplate] = useState(false);
   const { samePattern, sameMuscles } = api.getAlternatives(exercise.exerciseId);
   // Same Muscles includes the Same Pattern results; each Alternative is listed once, under the closest kind.
@@ -35,14 +37,20 @@ export function SwapExerciseScreen({
     { title: "Same Muscles", items: sameMuscles.filter((e) => !shown.has(e.id)) },
   ];
   const option = (e: Exercise) => (
-    <ListRow
-      key={e.id}
-      leading={<ExerciseThumb exerciseId={e.id} />}
-      title={e.name}
-      subtitle={[e.primaryMuscles.join(", "), e.equipment].filter(Boolean).join(" · ")}
-      accessibilityLabel={`Swap to ${e.name}`}
-      onPress={() => onSwap(e.id, canUpdateWorkoutTemplate && updateWorkoutTemplate)}
-    />
+    <View key={e.id} className="flex-row items-center gap-3">
+      <ExercisePreview exercise={e} onOpen={() => router.push({ pathname: "/exercises/[id]", params: { id: e.id } })} />
+      <View className="flex-1">
+        <ListRow
+          title={e.name}
+          titleLines={2}
+          subtitle={exerciseDetails(e)}
+          oneLineSubtitle
+          chevron={false}
+          accessibilityLabel={`Swap to ${e.name}`}
+          onPress={() => onSwap(e.id, canUpdateWorkoutTemplate && updateWorkoutTemplate)}
+        />
+      </View>
+    </View>
   );
   return (
     <Screen>
