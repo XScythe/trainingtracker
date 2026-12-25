@@ -19,6 +19,7 @@ import { Insights } from "./Insights";
 import { BarRow } from "./ui/BarRow";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
+import { ChipRow } from "./ui/ChipRow";
 import { EmptyState } from "./ui/EmptyState";
 import { IconHeader } from "./ui/IconHeader";
 import { ListRow } from "./ui/ListRow";
@@ -155,11 +156,11 @@ export function AnalyticsScreen() {
 
   return (
     <Screen>
-      <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
+      <ChipRow label="View">
         {VIEWS.map((v) => (
           <Chip key={v} label={v} selected={v === view} onPress={() => setView(v)} />
         ))}
-      </View>
+      </ChipRow>
       {view === "Overview" && (
         <>
           <DeloadSuggestion suggestion={review?.deload ?? null} />

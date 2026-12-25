@@ -3,11 +3,14 @@ import {
   IDLE_REST_TIMER,
   REST_ADJUSTMENT_SECONDS,
   adjustRest,
+  isResting,
+  pauseRest,
   restAfterSet,
   restOverSeconds,
   restProgress,
   restRemainingSeconds,
   restTimerAt,
+  resumeRest,
   settleRest,
   startRest as startAdaptedRest,
   storedRest,
@@ -81,6 +84,47 @@ describe("Rest Timer state machine", () => {
     // The app was killed for ten minutes: the next look still finds a finished rest that ended on time.
     expect(settleRest(timer, NOW + sec(600))).toEqual(timerOf("done", NOW + sec(60)));
     expect(settleRest(IDLE_REST_TIMER, NOW)).toEqual(IDLE_REST_TIMER);
+  });
+});
+
+describe("a paused rest", () => {
+  const paused = pauseRest(startRest(60, NOW), NOW + sec(20));
+
+  it("holds what is left of it, however long it is paused", () => {
+    expect(isResting(paused)).toBe(true);
+    expect(settleRest(paused, NOW + sec(600))).toBe(paused);
+    for (const at of [20, 60, 600]) {
+      expect(restRemainingSeconds(paused, NOW + sec(at))).toBe(40);
+      expect(restProgress(paused, NOW + sec(at))).toBeCloseTo(1 / 3);
+      expect(restOverSeconds(paused, NOW + sec(at))).toBe(0);
+    }
+  });
+
+  it("runs on with what was left", () => {
+    const resumed = resumeRest(paused, NOW + sec(100));
+    expect(resumed).toEqual(timerOf("running", NOW + sec(140)));
+    expect(restRemainingSeconds(resumed, NOW + sec(100))).toBe(40);
+  });
+
+  it("is stored with the moment it was paused, and comes back paused", () => {
+    const stored = storedRest(paused);
+    expect(stored).toEqual({ startedAt: NOW, endsAt: NOW + sec(60), reason: null, pausedAt: NOW + sec(20) });
+    expect(restTimerAt(stored, NOW + sec(600))).toEqual(paused);
+  });
+
+  it("is adjusted by what it has left, and stays paused unless that is nothing", () => {
+    expect(restRemainingSeconds(adjustRest(paused, 15, NOW + sec(300)), NOW + sec(300))).toBe(55);
+    expect(adjustRest(paused, -15, NOW + sec(300)).status).toBe("paused");
+    expect(adjustRest(paused, -40, NOW + sec(300))).toEqual(timerOf("done", NOW + sec(300)));
+  });
+
+  it("is only ever a running rest, and only a paused one runs on", () => {
+    const over = timerOf("done", NOW);
+    expect(pauseRest(over, NOW + sec(1))).toBe(over);
+    expect(pauseRest(IDLE_REST_TIMER, NOW)).toBe(IDLE_REST_TIMER);
+    expect(pauseRest(paused, NOW + sec(50))).toBe(paused);
+    expect(resumeRest(over, NOW + sec(1))).toBe(over);
+    expect(isResting(over) || isResting(IDLE_REST_TIMER)).toBe(false);
   });
 });
 

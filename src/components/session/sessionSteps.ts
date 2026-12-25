@@ -4,7 +4,7 @@ import { adaptRest, type AdaptedRest } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { setGuidance, type SetGuidance } from "../../domain/set-guidance";
 import { steppedLoad } from "../../domain/load-step";
-import { adjustRest, restAfterSet, restTimerAt, storedRest } from "../../domain/rest-timer";
+import { adjustRest, isResting, restAfterSet, restTimerAt, storedRest } from "../../domain/rest-timer";
 import type { SetLogInput } from "../../domain/set-log";
 import { measured } from "../../domain/set-prescription";
 import { expectedExercise } from "../../domain/set-sequence";
@@ -192,7 +192,7 @@ export function updateSet(api: AppDataApi, sessionId: string, setLogId: string, 
   const before = exercise.setLogs.find((log) => log.id === setLogId)!;
   const after = api.updateSetLog(setLogId, entry);
   const timer = restTimerAt(session.rest, at);
-  if (timer.status === "running" && timer.startedAt === before.recordedAt) {
+  if (isResting(timer) && timer.startedAt === before.recordedAt) {
     const { rows } = setRows(exercise, store.past(exercise), store.drafts(sessionId)[exercise.id] ?? NO_DRAFT, api.getWeightUnit() ?? "kg");
     const lastTime = rows.find((row) => row.kind === "logged" && row.log.id === setLogId)?.previous ?? null;
     const earlier = exercise.setLogs.filter((log) => log.id !== setLogId && log.recordedAt <= before.recordedAt);
@@ -229,7 +229,7 @@ export function undoSet(api: AppDataApi, sessionId: string, exercise: SessionExe
 /** Moves the end of the running rest by `seconds`; a rest that is over is left alone. */
 export function moveRest(api: AppDataApi, sessionId: string, seconds: number, at: number): void {
   const timer = restTimerAt(api.getSession(sessionId)!.rest, at);
-  if (timer.status !== "running") return;
+  if (!isResting(timer)) return;
   api.setRest(sessionId, storedRest(adjustRest(timer, seconds, at)));
   sessionStoreOf(api).saved();
 }

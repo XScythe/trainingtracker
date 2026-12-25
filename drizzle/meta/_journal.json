@@ -113,6 +113,13 @@
       "when": 1798195134941,
       "tag": "0015_session_effort",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798232780876,
+      "tag": "0016_rest_pause",
+      "breakpoints": true
     }
   ]
 }
