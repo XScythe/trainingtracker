@@ -21,8 +21,11 @@ import { comparisonTexts, previousCell, previousText, typeInto, type RowDraft } 
 /** The photo's height, of the screen's width: a little under its own, so that the numbers keep the lower half. */
 const PHOTO_ASPECT = 0.85;
 
-/** Dark at the top, for what stands on it there, clear in the middle, and the screen's own colour at the bottom. */
-const FADE = `linear-gradient(to bottom, ${colors.bg}99 0%, ${colors.bg}00 35%, ${colors.bg}00 45%, ${colors.bg} 100%)`;
+/**
+ * Clear down to the middle, and the screen's own colour at the bottom. Two steps and no more: a third, dark at the top, brought
+ * down the emulator the journeys run on, and what stands on the photo there has a ground of its own.
+ */
+const FADE = `linear-gradient(to bottom, ${colors.bg}00 45%, ${colors.bg} 100%)`;
 
 /** What one of the Exercise's sets is: done, the one on show, or still to come. */
 function SetSegments({ next }: { next: NextSet }) {
