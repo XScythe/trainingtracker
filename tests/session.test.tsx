@@ -4,7 +4,6 @@ import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import HomeScreen from "../app/(tabs)/(train)/index";
 import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
 import AddSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/add-exercise";
-import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
 import StartSessionRoute from "../app/(tabs)/(train)/sessions/start";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -15,6 +14,7 @@ import type { ExerciseMetadata } from "../src/domain/exercise-metadata";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
 import { chooseSet, chosen, expectNames, expectSetLogs, finishSession, nextCheck, nextField, nextSet, tapLog } from "./support/set-table";
+import { showAllSets, WholePlanRoute } from "./support/whole-plan";
 
 jest.setTimeout(60000);
 
@@ -68,18 +68,19 @@ const openAt = async (api: AppDataApi, url = "/") => {
       <Stack />
     </AppDataProvider>
   );
-  return renderRouter(
+  await renderRouter(
     {
       _layout: Layout,
       index: HomeScreen,
       "programs/[id]": EditProgramRoute,
       "sessions/start": StartSessionRoute,
-      "sessions/[id]/index": SessionRoute,
+      "sessions/[id]/index": WholePlanRoute,
       "sessions/[id]/add-exercise": AddSessionExerciseRoute,
       "sessions/[id]/report": SessionReportRoute,
     },
     { initialUrl: url },
   );
+  await showAllSets();
 };
 
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
