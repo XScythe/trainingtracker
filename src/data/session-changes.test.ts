@@ -284,6 +284,49 @@ describe("adding and skipping Exercises mid-Session", () => {
   });
 });
 
+describe("bringing a skipped Exercise back", () => {
+  it("makes it active in its place, with its Set Logs", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench] = session.exercises;
+    const set = { setType: "working", measure: "reps", amount: 6, loadKg: kg(80), rir: 2 } as const;
+    api.recordSetLog(bench.id, set);
+    api.skipSessionExercise(bench.id);
+    api.unskipSessionExercise(bench.id);
+    expect(planOf(api, session.id)).toEqual(["Bench_Press:active", "Barbell_Row:active", "Plank:active"]);
+    api.recordSetLog(bench.id, set);
+    expect(api.getSession(session.id)!.exercises[0].setLogs).toHaveLength(2);
+  });
+
+  it("puts it back beside its Superset where that was moved away from it", () => {
+    const { api, upper } = setup();
+    api.addExerciseSlot(upper.id, "Pec_Deck");
+    const [bench, row] = api.listExerciseSlots(upper.id);
+    api.groupSuperset(upper.id, [bench.id, row.id]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [a, b, plank, deck] = session.exercises;
+    api.skipSessionExercise(b.id);
+    api.reorderSessionExercises(session.id, [plank.id, deck.id, a.id]);
+    api.unskipSessionExercise(b.id);
+    expect(planOf(api, session.id)).toEqual(["Plank:active", "Pec_Deck:active", "Bench_Press:active", "Barbell_Row:active"]);
+    // Together, so the order can still be changed.
+    api.reorderSessionExercises(session.id, [a.id, b.id, plank.id, deck.id]);
+  });
+
+  it("is only for a skipped Exercise of an unfinished Session", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench, row] = session.exercises;
+    expect(() => api.unskipSessionExercise(bench.id)).toThrow(/not skipped/);
+    api.swapSessionExercise(bench.id, "Dumbbell_Press");
+    expect(() => api.unskipSessionExercise(bench.id)).toThrow(/not skipped/);
+    expect(() => api.unskipSessionExercise("missing")).toThrow(/no Session Exercise/);
+    api.skipSessionExercise(row.id);
+    api.finishSession(session.id);
+    expect(() => api.unskipSessionExercise(row.id)).toThrow(/finished/);
+  });
+});
+
 describe("reordering Exercises mid-Session", () => {
   const ids = (api: ReturnType<typeof createAppDataApi>, sessionId: string) =>
     api.getSession(sessionId)!.exercises.map((e) => e.exerciseId);
