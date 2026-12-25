@@ -5,6 +5,16 @@ export const INTENSITIES = ["easy", "moderate", "vigorous"] as const;
 
 export type Intensity = (typeof INTENSITIES)[number];
 
+/**
+ * How to tell an intensity while at it: the talk test of the CDC ("can talk, but not sing", "cannot say more than a few words without
+ * pausing for a breath"), https://www.cdc.gov/physical-activity-basics/measuring/index.html. Easy is what is below its moderate.
+ */
+export const TALK_TEST: Record<Intensity, string> = {
+  easy: "You can talk and sing.",
+  moderate: "You can talk, but not sing.",
+  vigorous: "You can say only a few words before a breath.",
+};
+
 function isIntensity(value: unknown): value is Intensity {
   return (INTENSITIES as readonly unknown[]).includes(value);
 }
