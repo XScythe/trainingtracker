@@ -11,6 +11,9 @@ internal class StateStore(context: Context) {
   var actions: List<Action> = read(ACTIONS, StateJson::readActions).orEmpty()
     private set
 
+  /** Given to the app, which has not said yet that it is done with them: still on disk, in case the process ends first. */
+  private var taken: List<Action> = emptyList()
+
   private fun <T> read(key: String, parse: (String) -> T): T? =
     // What cannot be read was written by another version of the app: the app gives the state anew.
     preferences.getString(key, null)?.let { runCatching { parse(it) }.getOrNull() }
@@ -27,22 +30,28 @@ internal class StateStore(context: Context) {
     actions = actions + action
     preferences.edit()
       .putString(STATE, StateJson.write(held))
-      .putString(ACTIONS, StateJson.writeActions(actions))
+      .putString(ACTIONS, StateJson.writeActions(taken + actions))
       .commit()
   }
 
   fun takeActions(): List<Action> {
-    val taken = actions
-    if (taken.isNotEmpty()) {
-      actions = emptyList()
-      preferences.edit().remove(ACTIONS).commit()
-    }
-    return taken
+    val given = actions
+    taken = taken + given
+    actions = emptyList()
+    return given
+  }
+
+  /** The app has done what it took. */
+  fun settleTaken() {
+    if (taken.isEmpty()) return
+    taken = emptyList()
+    preferences.edit().putString(ACTIONS, StateJson.writeActions(actions)).apply()
   }
 
   fun clear() {
     held = null
     actions = emptyList()
+    taken = emptyList()
     preferences.edit().clear().apply()
   }
 

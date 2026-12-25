@@ -1,4 +1,4 @@
-// test-inputs: docs/design
+// test-inputs: docs/design modules/session-notification
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -98,5 +98,15 @@ describe("contrast of the text-on-background pairs the style guide allows", () =
 describe("the style guide's color table", () => {
   it("lists the tokens with their values", () => {
     expect(Object.fromEntries(guideTable("Color tokens").map(([name, value]) => [name, value]))).toEqual(COLORS);
+  });
+});
+
+describe("the Session notification", () => {
+  it("is drawn in the accent, which Kotlin cannot read from the tokens", () => {
+    const kotlin = path.join(
+      root,
+      "modules/session-notification/android/src/main/java/expo/modules/sessionnotification/NotificationPoster.kt",
+    );
+    expect(fs.readFileSync(kotlin, "utf8")).toContain(`0xFF${COLORS.accent.slice(1)}.toInt()`);
   });
 });

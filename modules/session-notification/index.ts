@@ -16,6 +16,8 @@ export interface NotifiedSet {
   previous: string | null;
   /** The rest that starts when this set is logged while the app's JavaScript is not running; 0 for none. */
   restSeconds: number;
+  /** Why that rest is not the prescribed one, as `restNote` of the state says it; null for nothing to say. */
+  restNote: string | null;
   /** Whether the set can be logged as it reads. */
   canLog: boolean;
 }
@@ -27,7 +29,7 @@ export interface SessionNotificationState {
   startedAt: number;
   /** The rest running, or over since `endsAt`; null when there is none. */
   rest: { startedAt: number; endsAt: number } | null;
-  /** Why the rest is not the prescribed one, e.g. "+30 s: 2 reps fewer than last time"; null for nothing to say. */
+  /** Why the rest is not the prescribed one, e.g. "Longer rest: fewer reps than last time"; null for nothing to say. */
   restNote: string | null;
   /** Null once no set is left to log. */
   next: NotifiedSet | null;
@@ -55,8 +57,8 @@ declare class SessionNotificationModule extends NativeModule<{ actions: () => vo
   /** Takes the notification away with its alarms, and forgets the actions not yet taken. */
   clear(): void;
   /**
-   * The actions done since the last call, oldest first, each given once. They are kept while the app's JavaScript is not running;
-   * the `actions` event says that there are some.
+   * The actions done since the last call, oldest first. They are kept while the app's JavaScript is not running; the `actions` event
+   * says that there are some. The next `show` says that they have been done to the Session: a process that ends before it gives them again.
    */
   takeActions(): SessionNotificationAction[];
   /** Whether Android lets the app set exact alarms, without which the end of a rest may be announced late. */

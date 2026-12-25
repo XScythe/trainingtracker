@@ -51,6 +51,7 @@ internal object SessionNotifications {
     val after = held(before, state, now)
     if (movedOn(before, after)) parts.alert.stop()
     parts.store.save(after)
+    parts.store.settleTaken()
     parts.alarms.apply(alarmPlan(before, after, now), after.state.rest?.endsAt)
     parts.post(after, now)
     finishBroadcasts()

@@ -20,6 +20,7 @@ internal data class NextSet(
   val reps: Int?,
   val previous: String?,
   val restSeconds: Int,
+  val restNote: String?,
   val canLog: Boolean,
 ) {
   /** What to do, as "60 kg × 8", "8 reps" or "60 s"; null when there is nothing to say. */
