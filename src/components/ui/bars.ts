@@ -35,8 +35,11 @@ export function useBarsForScreenReader() {
   }, []);
 }
 
-/** For the `onScroll` of what fills a screen; `onOver` says whether anything has gone under the header. */
-export function useBarsOnScroll(onOver?: (over: boolean) => void) {
+/** For the `onScroll` of what fills a screen; `onOver` says whether anything has gone under the header. With `stay` nothing hides them. */
+export function useBarsOnScroll(onOver?: (over: boolean) => void, stay = false) {
+  useEffect(() => {
+    if (stay) showBars();
+  }, [stay]);
   const last = useRef({ y: 0, travelled: 0, over: false });
   return useCallback(
     ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -51,12 +54,12 @@ export function useBarsOnScroll(onOver?: (over: boolean) => void) {
         now.over = over;
         onOver?.(over);
       }
-      if (readAloud || end < WORTH_HIDING) return;
+      if (stay || readAloud || end < WORTH_HIDING) return;
       // At the end there is nothing left to read on to.
       if (y < TURN || y >= end - 1 || now.travelled < -TURN) showBars();
       else if (now.travelled > TURN) showBars(false);
     },
-    [onOver],
+    [onOver, stay],
   );
 }
 

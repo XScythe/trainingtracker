@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo, Animated, Text } from "react-native";
+import { AccessibilityInfo, Animated, DeviceEventEmitter, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Button } from "../src/components/ui/Button";
 import { barsGone, showBars } from "../src/components/ui/bars";
@@ -52,6 +52,16 @@ describe("the bars over a screen", () => {
     expect(away()).toBe(true);
     await scrollTo(370);
     expect(away()).toBe(false);
+  });
+
+  it("stay while typing, when the screen leaves them their room", async () => {
+    await setup();
+    await scrollTo(400);
+    await act(async () => DeviceEventEmitter.emit("keyboardDidShow", { endCoordinates: { height: 300 } }));
+    expect(away()).toBe(false);
+    await scrollTo(800);
+    expect(away()).toBe(false);
+    await act(async () => DeviceEventEmitter.emit("keyboardDidHide", {}));
   });
 
   it("are there at the top and at the end, where there is nothing left to read on to", async () => {

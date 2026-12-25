@@ -44,7 +44,7 @@ export function LiveSession({ sessionId, from }: { sessionId: string; from?: str
     return <Player sessionId={sessionId} onPlan={() => setPlanOpen(true)} onMinimise={minimise} />;
   }
   return (
-    <View style={{ paddingTop: top }} className="flex-1 bg-bg">
+    <View style={{ paddingTop: top }} className="flex-1 bg-tonal">
       <View className="flex-row items-center gap-3 px-4 py-2">
         <View className="flex-1">
           <SectionHeader variant="title" title={api.getSession(sessionId)!.title} />

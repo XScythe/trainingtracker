@@ -17,6 +17,7 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Fat Loss"
     direction: UP
+- runFlow: subflows/clear-of-header.yaml
 - tapOn: "Fat Loss"
 - assertVisible:
     text: "Fat Loss"

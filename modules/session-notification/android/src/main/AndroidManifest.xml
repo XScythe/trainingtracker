@@ -6,7 +6,11 @@
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-  <application>
+  <!--
+    For the whole app. Android 14 samples native allocations in about one launch in a hundred (GWP-ASan). To record who freed one it walks
+    the stack by frame pointers, off the end of the stack Hermes runs JavaScript on, and the app dies with a SIGSEGV.
+  -->
+  <application android:gwpAsanMode="never">
     <receiver android:name=".SessionNotificationReceiver" android:exported="false" />
   </application>
 </manifest>

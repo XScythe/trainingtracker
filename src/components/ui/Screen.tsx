@@ -15,13 +15,13 @@ const NO_INSETS = { top: 0, bottom: 0 };
 /** A footer of one large button, in dp, until it is measured. */
 const FOOTER_HEIGHT = 100;
 
-/** What the bars and the footer cover of what scrolls, in dp. */
-const Covered = createContext({ top: 0, bottom: 0 });
+/** What the bars and the footer cover of what scrolls, in dp; the bars stay where the screen leaves them their room. */
+const Covered = createContext({ top: 0, bottom: 0, barsStay: false });
 
 /** What scrolls: its first and last lines come clear of the bars over it, and scrolling it moves them. */
 const useScrolled = () => {
-  const { top, bottom } = use(Covered);
-  const onScroll = useBarsOnScroll(useFrame()?.onOver);
+  const { top, bottom, barsStay } = use(Covered);
+  const onScroll = useBarsOnScroll(useFrame()?.onOver, barsStay);
   return {
     onScroll,
     scrollEventThrottle: 32,
@@ -73,7 +73,7 @@ export function Screen({
   const [footerHeight, setFooterHeight] = useState(FOOTER_HEIGHT);
   const typing = keyboardHeight > 0;
   const inFlow = typing || Boolean(header);
-  const covered = { top: inFlow ? 0 : top, bottom: footer ? (inFlow ? 0 : footerHeight) : typing ? 0 : below };
+  const covered = { barsStay: inFlow, top: inFlow ? 0 : top, bottom: footer ? (inFlow ? 0 : footerHeight) : typing ? 0 : below };
   return (
     <SafeAreaView
       testID="screen"

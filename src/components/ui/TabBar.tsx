@@ -54,6 +54,8 @@ export function TabBar({
         gap: GAP,
         paddingHorizontal: 16,
         paddingBottom: bottom + GAP,
+        // What scrolls fades out behind the bar, rather than showing as a cut line of text around it.
+        backgroundImage: `linear-gradient(to bottom, ${colors.bg}00, ${colors.bg})`,
         transform: [{ translateY: away([0, TAB_BAR_SLIDE]) }],
       }}
     >
