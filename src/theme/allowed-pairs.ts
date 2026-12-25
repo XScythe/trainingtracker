@@ -29,7 +29,8 @@ const legacy = new Map(
 export const tokenOf = (classes: string[], prefix: "text" | "bg"): string | undefined => {
   for (const name of classes) {
     if (!name.startsWith(`${prefix}-`)) continue;
-    const token = legacy.get(name) ?? name.slice(prefix.length + 1);
+    // Let through or not, it is judged as the colour it is.
+    const token = legacy.get(name) ?? name.slice(prefix.length + 1).replace(/\/\d+$/, "");
     if (token in colors) return token;
   }
   return undefined;

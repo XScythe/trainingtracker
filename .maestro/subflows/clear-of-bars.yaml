@@ -1,0 +1,10 @@
+# After a scrollUntilVisible, before a tap on what it found. The footer and the tab bar stand over what scrolls, and Maestro takes
+# what is under them for visible: scroll a little further, so that the tap does not land on them. At the end of a screen nothing
+# is under them, and nothing moves.
+appId: app.trainingtracker
+---
+- swipe:
+    start: 50%, 55%
+    end: 50%, 35%
+    duration: 800
+- waitForAnimationToEnd

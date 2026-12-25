@@ -27,6 +27,7 @@ appId: app.trainingtracker
 # The Weigh-in itself, to correct or delete it.
 - scrollUntilVisible:
     element: "80\\.4 kg Weigh-in of .*"
+- runFlow: subflows/clear-of-bars.yaml
 - tapOn: "80\\.4 kg Weigh-in of .*"
 - extendedWaitUntil:
     visible: "Weight \\(kg\\)"

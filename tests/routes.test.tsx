@@ -15,7 +15,7 @@ const mockMigrations = { current: { success: true, error: undefined as Error | u
 const mockFonts = { current: [true, null] as [boolean, Error | null], requested: [] as string[] };
 const mockNavigation = {
   theme: undefined as { dark: boolean; colors: Record<string, string> } | undefined,
-  screenOptions: undefined as { headerTitleStyle?: object } | undefined,
+  screenOptions: undefined as { header?: () => unknown } | undefined,
 };
 const mockHideSplash = jest.fn(() => Promise.resolve());
 
@@ -92,7 +92,7 @@ describe("routes", () => {
     expect(mockNavigation.theme).toMatchObject({ dark: true, colors: { background: colors.bg, card: colors.bg, text: colors.text } });
   });
 
-  it("root layout sets screen titles in the display font at the title size", async () => {
+  it("root layout leaves every header to the app's own frame", async () => {
     // Past the gates, which ask for the units, Goal Profile, Training Experience and a first Gym Profile.
     const ready = openTestDatabase();
     const api = createAppDataApi(ready, []);
@@ -102,7 +102,8 @@ describe("routes", () => {
     api.createGymProfile(presetSettings(GYM_PROFILE_PRESETS[0].id));
     mockDatabase.current = ready;
     await render(<RootLayout />);
-    expect(mockNavigation.screenOptions?.headerTitleStyle).toEqual({ fontFamily: fonts.display, fontSize: 22 });
+    expect(mockNavigation.screenOptions).toMatchObject({ headerTransparent: true });
+    expect(mockNavigation.screenOptions?.header?.()).toBeNull();
   });
 
   it("root layout asks for the Goal Profile and Training Experience after the units, before the Gym Profile", async () => {

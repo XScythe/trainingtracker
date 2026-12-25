@@ -98,23 +98,13 @@ const tab = async (name: "Train" | "Body" | "Insights") => {
   await fireEvent.press(screen.getByTestId(`tab-${name.toLowerCase()}`));
   await settle();
 };
-type Node = { type: string; props: Record<string, unknown>; children: (Node | string)[] | null };
-
 /**
- * The title of the header on show. The native stack draws it from a prop of its header, not as text, and keeps the
- * screens and tabs underneath mounted but hidden from a screen reader.
+ * The title of the header on show. The stacks keep the screens and tabs underneath mounted but hidden from a screen reader, which
+ * the queries pass over.
  */
-const headerTitle = () => {
-  const titles: unknown[] = [];
-  const walk = (node: Node | string) => {
-    if (typeof node === "string" || node.props["aria-hidden"] === true) return;
-    if (node.type === "RNSScreenStackHeaderConfig" && node.props.hidden !== true) titles.push(node.props.title);
-    // internals-ok: the native stack draws a header's title from a prop, so no role, label or text query can see it.
-    for (const child of node.children ?? []) walk(child);
-  };
-  for (const node of [screen.toJSON() as unknown as Node].flat()) walk(node);
-  return titles;
-};
+const headerTitle = () =>
+  // internals-ok: the title of each stacked header in turn, as a value to compare; no query gives it.
+  screen.queryAllByTestId("screen-header").map((header) => within(header).getByRole("header").props.children as string);
 
 describe("the three tabs", () => {
   it("opens on Train, with Body and Insights beside it", async () => {
@@ -317,8 +307,8 @@ describe("headers", () => {
     // The player fills the screen and draws its own title, over the set.
     const player = route === "(tabs)/(train)/sessions/[id]/index";
     expect(player ? title : headerTitle().at(-1)).toBe(title);
-    // The title is there once: no heading in the content repeats the header's (DESIGN.md).
-    expect(screen.queryAllByRole("header", { name: title })).toHaveLength(player ? 1 : 0);
+    // No heading in the content repeats the header's (DESIGN.md).
+    expect(screen.queryAllByRole("header", { name: title })).toHaveLength(1);
     // Report a bug is one press away only where a bug is met mid-task: the live Session, and an unknown address.
     const reportable = player || route === "+not-found";
     expect(screen.queryAllByRole("button", { name: "More options" })).toHaveLength(reportable ? 1 : 0);

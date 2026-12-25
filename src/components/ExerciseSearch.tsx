@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { FlatList } from "react-native";
+import { View } from "react-native";
 import type { Exercise } from "../data/api";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
-import { Screen } from "./ui/Screen";
+import { Screen, ScreenList } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { TextField } from "./ui/TextField";
 
@@ -23,10 +23,15 @@ export function ExerciseSearch({ title, onPick, onCancel }: { title: string; onP
 
   return (
     <Screen scroll={false} footer={<Button label="Cancel" onPress={onCancel} />}>
-      <SectionHeader variant="title" title={title} />
-      <TextField testID="exercise-search" label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
-      <FlatList
-        keyboardShouldPersistTaps="handled"
+      <ScreenList
+        // Android would otherwise detach the search field once scrolled past, while it is being typed into.
+        removeClippedSubviews={false}
+        ListHeaderComponent={
+          <View className="gap-4 pb-4">
+            <SectionHeader variant="title" title={title} />
+            <TextField testID="exercise-search" label="Search exercises" value={search} onChangeText={setSearch} autoCorrect={false} />
+          </View>
+        }
         data={exercises}
         keyExtractor={(e) => e.id}
         initialNumToRender={20}

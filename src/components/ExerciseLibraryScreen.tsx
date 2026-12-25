@@ -1,13 +1,13 @@
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseThumb } from "./ExercisePhoto";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
-import { Screen } from "./ui/Screen";
+import { Screen, ScreenList } from "./ui/Screen";
 import { SwitchRow } from "./ui/SwitchRow";
 import { TextField } from "./ui/TextField";
 
@@ -81,8 +81,7 @@ export function ExerciseLibraryScreen() {
       }
     >
       {/* The controls scroll with the results: fixed above them, they leave no room for results over an open keyboard. */}
-      <FlatList
-        keyboardShouldPersistTaps="handled"
+      <ScreenList
         // Android would otherwise detach the search field once scrolled past, while it is being typed into.
         removeClippedSubviews={false}
         ListHeaderComponent={

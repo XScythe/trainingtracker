@@ -102,8 +102,9 @@ const checkLabels = (node: Node) => {
  * safe area. Throws when it is not in the footer, the footer is not last on screen, or its bounds depend on measuring text.
  */
 export const footerLayout = (name: string, { width, fontScale }: { width: number; fontScale: number }) => {
-  const holder = find(tree(), (node) => childrenOf(node).some((child) => child.props.testID === "screen-footer"));
-  const footer = holder && childrenOf(holder).at(-1);
+  // The footer stands in a view that slides, the last of the screen.
+  const holder = find(tree(), (node) => node.props.testID === "screen");
+  const footer = holder && childrenOf(childrenOf(holder).at(-1) ?? holder)[0];
   if (!holder || footer?.props.testID !== "screen-footer") throw new Error("no pinned footer at the bottom of the screen");
   const body = childrenOf(holder).find((child) => child.props.testID === "screen-body");
   if (!body || !classesOf(body).includes("flex-1")) throw new Error("the body does not push the footer to the bottom");

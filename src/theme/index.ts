@@ -3,8 +3,6 @@ import tokens from "./tokens.json";
 /** For props that take a color or a font rather than a class: navigation chrome, icons, placeholders. */
 export const colors = tokens.colors;
 export const fonts = tokens.fontFamily;
-/** A screen title's size in the navigation header, in dp: beside a back arrow and actions a longer one would be cut off. */
-export const HEADER_TITLE_SIZE = 22;
 /** The smallest a pressable thing may be, in dp. */
 export const TOUCH_TARGET = tokens.touchTarget;
 /** A button's height, in dp. */

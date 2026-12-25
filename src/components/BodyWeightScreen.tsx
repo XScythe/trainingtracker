@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, View } from "react-native";
+import { View } from "react-native";
 import { trendWeight } from "../domain/trend-weight";
 import { formatWeight } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
@@ -10,7 +10,7 @@ import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
-import { Screen } from "./ui/Screen";
+import { Screen, ScreenList } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { RateTarget, WeeklyChange } from "./WeeklyChange";
 import { WeightChart } from "./WeightChart";
@@ -65,7 +65,7 @@ export function BodyWeightScreen() {
   return (
     <Screen footer={footer} scroll={false}>
       {/* Daily Weigh-ins add up over years, so only those in view are drawn. */}
-      <FlatList
+      <ScreenList
         data={newestFirst}
         keyExtractor={(weighIn) => weighIn.id}
         ListHeaderComponent={summary}

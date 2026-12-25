@@ -108,6 +108,26 @@ describe("contrast of the text-on-background pairs the style guide allows", () =
   });
 });
 
+describe("text on glass", () => {
+  const glass = fs.readFileSync(path.join(root, "src/components/ui/Glass.tsx"), "utf8");
+  const found = (pattern: RegExp) => Number(glass.match(pattern)?.[1]) / 100;
+  const over = (top: string, alpha: number, below: string) =>
+    `#${[1, 3, 5]
+      .map((at) => Number.parseInt(top.slice(at, at + 2), 16) * alpha + Number.parseInt(below.slice(at, at + 2), 16) * (1 - alpha))
+      .map((channel) => Math.round(channel).toString(16).padStart(2, "0"))
+      .join("")}`;
+  // expo-blur's dark tint: #191919 at 69% of the intensity.
+  const blurred = (below: string) =>
+    over(COLORS.surface, found(/blurs \? "bg-surface\/(\d+)"/), over("#191919", found(/intensity=\{(\d+)\}/) * 0.69, below));
+  const solid = (below: string) => over(COLORS.surface, found(/: "bg-surface\/(\d+)"/), below);
+
+  // The brightest thing that can pass under a bar is a block of text color.
+  it.each(["text", "text-muted", "accent"] as const)("%s meets AA whatever passes under it", (text) => {
+    expect(ratio(COLORS[text], blurred(COLORS.text))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(COLORS[text], solid(COLORS.text))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("the style guide's color table", () => {
   it("lists the tokens with their values", () => {
     expect(Object.fromEntries(guideTable("Color tokens").map(([name, value]) => [name, value]))).toEqual(COLORS);

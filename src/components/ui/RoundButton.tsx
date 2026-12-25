@@ -1,5 +1,6 @@
 import { Pressable } from "react-native";
 import { TOUCH_TARGET } from "../../theme";
+import { GLASS_EDGE } from "./glassEdge";
 import { Icon, type IconName } from "./Icon";
 
 /** An icon alone on a dark disc, for the corners of a screen that has no navigation header, where it also stands on a photo. */
@@ -20,7 +21,7 @@ export function RoundButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
+      style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, ...GLASS_EDGE }}
       className="items-center justify-center rounded-full bg-bg/70 active:opacity-80"
     >
       <Icon name={icon} />

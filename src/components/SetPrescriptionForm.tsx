@@ -39,7 +39,7 @@ function summaryLine(slot: Prescribed, unit: WeightUnit, range: string, rest: st
 }
 
 /**
- * One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2:30 · 60 kg". Without
+ * One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2m 30s · 60 kg". Without
  * `showRest` (a slot of a Superset before its last), the rest is left out: none follows the slot. A distance
  * range is in km as stored, as the Set Prescription form takes it, unless `distancesFor` names the weight unit
  * whose distance unit the user reads, as a live Session does.

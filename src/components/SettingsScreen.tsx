@@ -97,7 +97,7 @@ export function SettingsScreen() {
       <Card>
         <SectionHeader testID="default-rest" title={`Default rest ${durationText(rest)}`} />
         <Text className="font-body text-caption text-text-muted">
-          Rest after a set of an Exercise without a Set Prescription. 0:00 starts no Rest Timer.
+          Rest after a set of an Exercise without a Set Prescription. With 0s no Rest Timer starts.
         </Text>
         <View testID="default-rest-controls" className="flex-row flex-wrap gap-2">
           <Button label="Subtract 15 seconds" name="from the default rest" onPress={() => change(-REST_ADJUSTMENT_SECONDS)} />
