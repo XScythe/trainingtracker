@@ -125,7 +125,7 @@ Groups what belongs together on `surface`, with the 24 radius and 20 dp of paddi
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 64 dp, for a screen's primary action and what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 64 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 64 dp, for a screen's primary action and what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 64 dp holds. `size="compact"` keeps its label on one line at a regular button's height, for a row of short ones such as the Rest Bar's. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
 
 ```tsx
 // Do

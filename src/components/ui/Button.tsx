@@ -19,7 +19,8 @@ type Press = (event: GestureResponderEvent) => void;
  * button that logs sets; `danger` destroys data.
  * `name` completes the accessible name with what it acts on, e.g. "Discard Upper A";
  * `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is for what is pressed mid-set:
- * its label stays on one line, shrinking to fit, so the button is 64 dp at any width and text size. `role="link"` is for
+ * its label stays on one line, shrinking to fit, so the button is 64 dp at any width and text size. `size="compact"` keeps its label on one
+ * line too, at a regular button's height, for a row of short ones. `role="link"` is for
  * navigation, where a `Link asChild` around the button gives it its press. `testID` is for a button whose words a header title
  * shows too, which a flow could not tell apart by text.
  */
@@ -40,7 +41,7 @@ export function Button({
   name?: string;
   accessibilityLabel?: string;
   variant?: keyof typeof LOOKS;
-  size?: "regular" | "large";
+  size?: "regular" | "large" | "compact";
   icon?: IconName;
   haptic?: boolean;
   disabled?: boolean;
@@ -48,6 +49,7 @@ export function Button({
 } & ({ role?: "button"; onPress: Press } | { role: "link"; onPress?: Press })) {
   const look = disabled ? DISABLED : LOOKS[variant];
   const large = size === "large";
+  const oneLine = size !== "regular";
   return (
     <Pressable
       testID={testID}
@@ -61,14 +63,14 @@ export function Button({
         onPress?.(event);
       }}
       style={{ minHeight: large ? LARGE_TOUCH_TARGET : BUTTON_HEIGHT }}
-      className={`flex-row items-center justify-center gap-2 py-2 active:opacity-80 ${large ? "rounded-card px-2" : "rounded-control px-5"} ${look.box}`}
+      className={`flex-row items-center justify-center gap-2 py-2 active:opacity-80 ${large ? "rounded-card" : "rounded-control"} ${oneLine ? "px-2" : "px-5"} ${look.box}`}
     >
       {icon && <Icon name={icon} size={20} color={look.color} />}
       <Text
-        numberOfLines={large ? 1 : undefined}
-        adjustsFontSizeToFit={large || undefined}
-        maxFontSizeMultiplier={large ? LARGE_LABEL_MAX_SCALE : undefined}
-        className={`${large ? "shrink font-display text-heading" : "font-strong text-row"} ${look.label}`}
+        numberOfLines={oneLine ? 1 : undefined}
+        adjustsFontSizeToFit={oneLine || undefined}
+        maxFontSizeMultiplier={oneLine ? LARGE_LABEL_MAX_SCALE : undefined}
+        className={`${oneLine ? "shrink" : ""} ${large ? "font-display text-heading" : "font-strong text-row"} ${look.label}`}
       >
         {label}
       </Text>

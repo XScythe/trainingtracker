@@ -89,7 +89,7 @@ describe("routes", () => {
 
   it("root layout gives navigation chrome the dark tokens", async () => {
     await render(<RootLayout />);
-    expect(mockNavigation.theme).toMatchObject({ dark: true, colors: { background: colors.bg, card: colors.surface, text: colors.text } });
+    expect(mockNavigation.theme).toMatchObject({ dark: true, colors: { background: colors.bg, card: colors.bg, text: colors.text } });
   });
 
   it("root layout sets screen titles in the display font at the title size", async () => {

@@ -281,7 +281,7 @@ describe("Rest Timer controls on a narrow screen", () => {
         for (const fontScale of [1, 1.3, 1.6, 2]) {
           const bounds = footerLayout(name, { width, fontScale });
           expect(bounds.width).toBe(56);
-          expect(bounds.height).toBe(52);
+          expect(bounds.height).toBe(54);
           expect(bounds.topAboveBottom + 48).toBeLessThanOrEqual(568 / 3);
         }
       }

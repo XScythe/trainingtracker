@@ -43,7 +43,7 @@ export function Screen({
         </View>
       )}
       {footer && (
-        <View testID="screen-footer" className="gap-2 px-4 pb-4 pt-2">
+        <View testID="screen-footer" className="gap-2 px-4 pb-3 pt-2">
           {footer}
         </View>
       )}

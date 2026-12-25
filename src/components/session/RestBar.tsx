@@ -20,7 +20,7 @@ import { useNow } from "./useNow";
 function RestControl({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel: string; onPress: () => void }) {
   return (
     <View className="w-14">
-      <Button size="large" label={label} accessibilityLabel={accessibilityLabel} onPress={onPress} />
+      <Button size="compact" label={label} accessibilityLabel={accessibilityLabel} onPress={onPress} />
     </View>
   );
 }
