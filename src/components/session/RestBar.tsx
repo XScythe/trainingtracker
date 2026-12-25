@@ -54,7 +54,7 @@ export function RestBar({
   onAdjust: (seconds: number) => void;
   onSkip: () => void;
 }) {
-  const now = useNow(latest.status !== "idle");
+  const now = useNow(latest.status === "idle" ? null : latest.endsAt);
   // The keyboard leaves room for a row or two of the table: what only informs gives way to them.
   const typing = useKeyboardHeight() > 0;
   const timer = settleRest(latest, now);

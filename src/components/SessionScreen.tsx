@@ -273,6 +273,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         hardRows.length > 0 && (
           <SessionProgress
             startedAt={session.startedAt}
+            beat={rest.timer.status === "idle" ? session.startedAt : rest.timer.endsAt}
             done={done}
             planned={hardRows.length}
             aheadKg={volumeAheadKg(comparedSets, bodyWeightKg)}

@@ -15,8 +15,8 @@ const aheadText = (aheadKg: Kg, unit: WeightUnit) => {
 };
 
 /** Its own component, so that a second passing draws nothing but itself. */
-function Elapsed({ since }: { since: number }) {
-  const seconds = Math.max(0, Math.floor((useNow(true) - since) / 1000));
+function Elapsed({ since, beat }: { since: number; beat: number }) {
+  const seconds = Math.max(0, Math.floor((useNow(beat) - since) / 1000));
   const text = elapsedText(seconds);
   return (
     <Text
@@ -36,21 +36,24 @@ function Elapsed({ since }: { since: number }) {
  */
 export function SessionProgress({
   startedAt,
+  beat,
   done,
   planned,
   aheadKg,
   unit,
 }: {
   startedAt: number;
+  /** The moment its clock turns over at, in whole seconds: the rest's end during one, so that both clocks turn over together. */
+  beat: number;
   done: number;
   planned: number;
   aheadKg: Kg | null;
   unit: WeightUnit;
 }) {
   return (
-    <View testID="session-progress" className="gap-2 bg-surface px-4 pb-2">
+    <View testID="session-progress" className="gap-2 bg-surface px-4 py-2">
       <View className="flex-row items-baseline gap-4">
-        <Elapsed since={startedAt} />
+        <Elapsed since={startedAt} beat={beat} />
         <Text testID="session-sets" style={{ fontVariant: ["tabular-nums"] }} className="font-body text-caption text-text-muted">
           {`${done} of ${planned} sets`}
         </Text>
