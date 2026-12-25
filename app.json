@@ -6,11 +6,11 @@
     "scheme": "trainingtracker",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0B0D10",
+    "backgroundColor": "#0F1211",
     "plugins": [
       "expo-router",
       "expo-font",
-      ["expo-splash-screen", { "backgroundColor": "#0B0D10" }],
+      ["expo-splash-screen", { "backgroundColor": "#0F1211" }],
       ["expo-status-bar", { "style": "light" }],
       ["expo-navigation-bar", { "style": "light", "enforceContrast": false }],
       "expo-notifications"

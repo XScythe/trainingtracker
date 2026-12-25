@@ -12,18 +12,18 @@ const guide = () => fs.readFileSync(path.join(root, "docs/design/style-guide.md"
 
 // The tokens ticket #98 names.
 const COLORS = {
-  bg: "#0B0D10",
-  surface: "#15181D",
-  "surface-raised": "#1E2228",
-  border: "#2A2F37",
-  text: "#F4F6F8",
-  "text-muted": "#9AA3AE",
-  "text-subtle": "#6B7480",
-  accent: "#C6F432",
-  "on-accent": "#0B0D10",
-  danger: "#FF5A5F",
-  warning: "#FFB020",
-  info: "#5AB0FF",
+  bg: "#0F1211",
+  surface: "#171B1A",
+  "surface-raised": "#212625",
+  border: "#323A37",
+  text: "#ECEFEC",
+  "text-muted": "#A0A9A4",
+  "text-subtle": "#737D78",
+  accent: "#8FB996",
+  "on-accent": "#0F1211",
+  danger: "#E5847E",
+  warning: "#D9AC66",
+  info: "#8AB2D0",
 };
 
 /** The body rows of the table under a `###` heading of the guide, each cell without its backticks. */
