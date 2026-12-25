@@ -129,7 +129,7 @@ internal object SessionNotifications {
     val announce = !isInForeground()
     val after = before.restEnded(endsAt, announce, now)
     if (after == null) {
-      // The alarm of a rest since moved, or the clock was turned back: the present rest keeps its alarms.
+      // The alarm of a rest since paused or changed, or the clock was turned back: the present rest keeps its alarms.
       parts.alarms.apply(alarmPlan(before, before, now), before.state.rest?.endsAt)
       return
     }

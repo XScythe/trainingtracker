@@ -4,12 +4,20 @@
   android:orientation="vertical">
 
   <TextView
-    android:id="@+id/headline"
+    android:id="@+id/rest_headline"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:ellipsize="end"
     android:singleLine="true"
-    android:textAppearance="@style/SessionNotification.Headline" />
+    android:textAppearance="@style/SessionNotification.Headline.Rest" />
+
+  <TextView
+    android:id="@+id/set_headline"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:ellipsize="end"
+    android:singleLine="true"
+    android:textAppearance="@style/SessionNotification.Headline.Set" />
 
   <Chronometer
     android:id="@+id/timer"
@@ -20,27 +28,78 @@
     android:textAppearance="@style/SessionNotification.Timer.Large" />
 
   <TextView
-    android:id="@+id/note"
+    android:id="@+id/still"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:ellipsize="end"
-    android:maxLines="2"
-    android:textAppearance="@style/SessionNotification.Line" />
+    android:includeFontPadding="false"
+    android:singleLine="true"
+    android:textAppearance="@style/SessionNotification.Still.Large" />
 
   <TextView
     android:id="@+id/next"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="6dp"
+    android:layout_marginTop="4dp"
     android:ellipsize="end"
     android:maxLines="2"
-    android:textAppearance="@style/SessionNotification.Next" />
+    android:textAppearance="@style/SessionNotification.Next.Large" />
 
   <TextView
-    android:id="@+id/previous"
+    android:id="@+id/quiet"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:ellipsize="end"
-    android:singleLine="true"
-    android:textAppearance="@style/SessionNotification.Line" />
+    android:maxLines="2"
+    android:textAppearance="@style/SessionNotification.Quiet" />
+
+  <LinearLayout
+    android:id="@+id/buttons"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:orientation="horizontal">
+
+    <!-- Takes what the round buttons leave, so that large text never pushes them out. -->
+    <FrameLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1">
+
+      <Button
+        android:id="@+id/main"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:background="@drawable/session_notification_button_set_main"
+        android:drawablePadding="6dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:minWidth="0dp"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp"
+        android:singleLine="true"
+        android:stateListAnimator="@null"
+        android:textAllCaps="false"
+        android:textAppearance="@style/SessionNotification.MainButton" />
+    </FrameLayout>
+
+    <ImageButton
+      android:id="@+id/first"
+      android:layout_width="48dp"
+      android:layout_height="48dp"
+      android:layout_marginStart="8dp"
+      android:background="@drawable/session_notification_button_set"
+      android:padding="0dp"
+      android:scaleType="center" />
+
+    <ImageButton
+      android:id="@+id/second"
+      android:layout_width="48dp"
+      android:layout_height="48dp"
+      android:layout_marginStart="8dp"
+      android:background="@drawable/session_notification_button_set"
+      android:padding="0dp"
+      android:scaleType="center" />
+  </LinearLayout>
 </LinearLayout>
