@@ -69,6 +69,7 @@ export function GymProfilesScreen() {
                 name={profile.name}
                 onPress={() => {
                   api.deleteGymProfile(profile.id);
+                  sessionStoreOf(api).changedElsewhere();
                   refresh();
                 }}
               />
