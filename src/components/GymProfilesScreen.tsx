@@ -28,7 +28,7 @@ export function GymProfilesScreen() {
       }}
     />
   ) : (
-    <Button variant="primary" label="New Gym Profile" onPress={() => setAdding(true)} />
+    <Button variant="primary" size="large" label="New Gym Profile" onPress={() => setAdding(true)} />
   );
 
   return (

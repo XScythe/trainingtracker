@@ -75,7 +75,7 @@ export function BackupScreen() {
   return (
     <Screen
       // While asking about a restore, the only actions are its answers.
-      footer={!picked && <Button variant="primary" label="Export Backup" disabled={busy} onPress={exportBackup} />}
+      footer={!picked && <Button variant="primary" size="large" label="Export Backup" disabled={busy} onPress={exportBackup} />}
     >
       {message && (
         <Card>

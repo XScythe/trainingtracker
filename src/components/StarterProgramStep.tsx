@@ -4,6 +4,7 @@ import type { Program } from "../data/api";
 import { TRAINING_DAYS, type TrainingDays } from "../domain/starter-program";
 import { useAppData } from "./AppDataProvider";
 import { ReportableView } from "./ReportableView";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { prescriptionSummary } from "./SetPrescriptionForm";
 import { BottomSheet } from "./ui/BottomSheet";
 import { Button } from "./ui/Button";
@@ -30,6 +31,7 @@ export function StarterProgramStep({ onDone }: { onDone: (programToEdit?: Progra
           <>
             <Button
               variant="primary"
+              size="large"
               label="Accept"
               onPress={() => {
                 api.createStarterProgram(trainingDays);
@@ -81,6 +83,7 @@ export function StarterProgramStep({ onDone }: { onDone: (programToEdit?: Progra
             {template.slots.map((slot) => (
               <ListRow
                 key={slot.exerciseId}
+                leading={<ExerciseThumb exerciseId={slot.exerciseId} />}
                 title={slot.exerciseName}
                 subtitle={prescriptionSummary({ ...slot.prescription, loadType: slot.loadType, prescribedFor: slot.loadType }, unit)}
               />

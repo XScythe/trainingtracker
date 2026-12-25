@@ -118,7 +118,7 @@ export function ExerciseEditor({
       footer={
         <>
           {problem ? <Text className="font-body text-body text-danger">{problem}</Text> : null}
-          <Button variant="primary" label={submitLabel} onPress={submit} />
+          <Button variant="primary" size="large" label={submitLabel} onPress={submit} />
           {onCancel && <Button label="Cancel" onPress={onCancel} />}
         </>
       }

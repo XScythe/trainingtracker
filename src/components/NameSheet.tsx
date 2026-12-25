@@ -28,7 +28,7 @@ export function NameSheet({
   return (
     <BottomSheet title={title} onClose={onClose} unsaved={name !== initial}>
       <TextField label={label} value={name} onChangeText={setName} placeholder={placeholder} autoFocus />
-      <Button variant="primary" label={submitLabel} disabled={name.trim() === ""} onPress={() => onSubmit(name)} />
+      <Button variant="primary" size="large" label={submitLabel} disabled={name.trim() === ""} onPress={() => onSubmit(name)} />
     </BottomSheet>
   );
 }

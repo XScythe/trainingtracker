@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FlatList, View } from "react-native";
 import { useAppData } from "./AppDataProvider";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
@@ -44,9 +45,10 @@ export function ExercisePicker({ onPick }: { onPick: (exerciseId: string) => voi
         windowSize={7}
         ListEmptyComponent={<EmptyState icon="magnify" title="No exercises match." />}
         renderItem={({ item }) => (
-          <View className="border-b border-border">
+          <View>
             <ListRow
               testID="picker-exercise"
+              leading={<ExerciseThumb exerciseId={item.id} />}
               accessibilityLabel={`Add ${item.name}`}
               title={item.name}
               subtitle={`${item.primaryMuscles.join(", ")}${item.equipment ? ` · ${item.equipment}` : ""}`}

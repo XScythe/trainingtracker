@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { measured } from "../src/domain/set-prescription";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
-import { BackHandler } from "react-native";
+import { BackHandler, Dimensions } from "react-native";
 import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
 import AddExerciseRoute from "../app/(tabs)/(train)/workout-templates/[id]/add-exercise";
 import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
@@ -85,7 +85,8 @@ const expectSlots = (rows: string[]) => {
   for (const [i, row] of rows.entries()) {
     const [name, summary] = row.split(": ");
     expect(slots[i]).toHaveAccessibleName(name);
-    expect(slots[i]).toHaveTextContent(`${name}${summary}`, { exact: true });
+    // Before the name stands the Exercise's photo, or an icon, which reads as a glyph here.
+    expect(slots[i]).toHaveTextContent(`${name}${summary}`, { exact: false });
   }
 };
 /** The Exercises of the slots on screen, top to bottom. */
@@ -504,7 +505,11 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
   });
 });
 
-describe("an Exercise Slot's summary, one line on its row", () => {
+describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a %i dp phone", (phone) => {
+  const { window, screen: device } = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+  beforeEach(() => Dimensions.set({ window: { ...window, width: phone }, screen: { ...device, width: phone } }));
+  afterEach(() => Dimensions.set({ window, screen: device }));
+
   const SLOTS = {
     reps: ["Dumbbell_Bench_Press", "3 × 8–12", { min: 8, max: 12 }],
     seconds: ["Plank", "3 × 30–60 s", { min: 30, max: 60 }],
@@ -523,11 +528,11 @@ describe("an Exercise Slot's summary, one line on its row", () => {
   /** The smallest a summary is drawn, against its full size, before it is cut off. */
   const SMALLEST_SCALE = 0.8;
   /**
-   * The summaries on screen too wide for their row on a 320 dp phone even at the smallest scale, by the shipped font's
+   * The summaries on screen too wide for their row on the phone even at the smallest scale, by the shipped font's
    * widths. That Android then shrinks one and holds it to its line is not laid out here: it shows only on a device.
    */
   const tooWide = () => {
-    const summaries = placedText(320).filter((t) => t.testID === "exercise-slot" && /^\d+ × /.test(t.shown));
+    const summaries = placedText(phone).filter((t) => t.testID === "exercise-slot" && /^\d+ × /.test(t.shown));
     expect(summaries).toHaveLength(screen.getAllByTestId("exercise-slot").length);
     return summaries
       .filter((t) => t.line * SMALLEST_SCALE > t.width)

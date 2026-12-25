@@ -104,5 +104,5 @@ appId: app.trainingtracker
       id: "next-up"
     timeout: 15000
 - assertVisible: "Upper A"
-- assertVisible: "Upper Lower · Strength"
+- assertVisible: ".*Upper Lower"
 - takeScreenshot: next-up

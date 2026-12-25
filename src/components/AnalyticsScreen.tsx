@@ -11,13 +11,16 @@ import { weeklyReview } from "../domain/weekly-review";
 import { useAppData } from "./AppDataProvider";
 import { DeloadSuggestion } from "./DeloadSuggestion";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
+import { ExplainedHeader } from "./ExplainedHeader";
 import { ExerciseProgress } from "./ExerciseProgress";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { Insights } from "./Insights";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
+import { ProgressBar } from "./ui/ProgressBar";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { TargetSources } from "./TargetSources";
@@ -57,20 +60,27 @@ function Figure({
   value,
   unit,
   against,
+  share,
 }: {
   testID: string;
   label: string;
   value: string;
   unit?: string | undefined;
   against?: string | undefined;
+  /** How much of its range, or of the most there is in the list, it is: drawn as a bar under it. */
+  share?: number | undefined;
 }) {
   const figure = `${label}: ${unit ? `${value} ${unit}` : value}`;
   return (
     <View testID={testID} accessible accessibilityLabel={against ? `${figure}. ${against}` : figure}>
-      <ListRow title={label} subtitle={against} trailing={<NumberDisplay value={value} unit={unit} size="title" />} />
+      <ListRow title={label} subtitle={against} trailing={<NumberDisplay value={value} unit={unit} size="heading" />} />
+      {share !== undefined && <ProgressBar value={share} />}
     </View>
   );
 }
+
+/** Each amount against the largest; nothing to draw while all are zero. */
+const shareOfMost = (amount: number, all: readonly number[]) => amount / Math.max(1e-9, ...all);
 
 const minutesText = (minutes: number) => formatDuration(Math.round(minutes * 60));
 
@@ -177,18 +187,19 @@ export function AnalyticsScreen() {
             ))}
           </View>
           <Card>
-            <SectionHeader title={`Hard Sets · ${weekName(week, weekIndex)}`} />
-            <Note>
-              {`Working, drop and failure sets, Monday to Sunday. A primary muscle counts ${MUSCLE_WEIGHTS.primary}, a secondary muscle ${MUSCLE_WEIGHTS.secondary}; one side of a unilateral set counts half.`}
-            </Note>
-            {targets && (
-              <View className="gap-1">
-                <Note>
-                  {`${targets.goalProfile} target: ${setsRange} prime-mover sets per muscle per week. A prime-mover set counts only for the muscles it trains as primary ones.`}
-                </Note>
-                <TargetSources {...targets.hardSetsPerMusclePerWeek} />
-              </View>
-            )}
+            <ExplainedHeader title={`Hard Sets · ${weekName(week, weekIndex)}`} about="Hard Sets">
+              <Note>
+                {`Working, drop and failure sets, Monday to Sunday. A primary muscle counts ${MUSCLE_WEIGHTS.primary}, a secondary muscle ${MUSCLE_WEIGHTS.secondary}; one side of a unilateral set counts half.`}
+              </Note>
+              {targets && (
+                <>
+                  <Note>
+                    {`${targets.goalProfile} target: ${setsRange} prime-mover sets per muscle per week. A prime-mover set counts only for the muscles it trains as primary ones.`}
+                  </Note>
+                  <TargetSources {...targets.hardSetsPerMusclePerWeek} />
+                </>
+              )}
+            </ExplainedHeader>
             {hardSets.map(({ muscle, sets, primeMoverSets }) => (
               <Figure
                 key={muscle}
@@ -196,6 +207,7 @@ export function AnalyticsScreen() {
                 label={muscle}
                 value={String(sets)}
                 against={targets ? `Prime-mover sets: ${primeMoverSets} · target ${setsRange}` : undefined}
+                share={targets ? primeMoverSets / targets.hardSetsPerMusclePerWeek.min : undefined}
               />
             ))}
           </Card>
@@ -203,10 +215,21 @@ export function AnalyticsScreen() {
       )}
       {view === "Volume" && (
         <Card>
-          <SectionHeader title="Total volume per week" />
-          <Note>Load × reps of Hard Sets. Bodyweight Exercises count their added load only, assisted ones nothing.</Note>
+          <ExplainedHeader title="Total volume per week" about="volume">
+            <Note>Load × reps of Hard Sets. Bodyweight Exercises count their added load only, assisted ones nothing.</Note>
+          </ExplainedHeader>
           {weeks.map((w, i) => (
-            <Figure key={w.weekStart} testID="week-volume" label={weekName(w, i)} value={formatWeight(w.volumeKg, unit)} unit={unit} />
+            <Figure
+              key={w.weekStart}
+              testID="week-volume"
+              label={weekName(w, i)}
+              value={formatWeight(w.volumeKg, unit)}
+              unit={unit}
+              share={shareOfMost(
+                w.volumeKg,
+                weeks.map((other) => other.volumeKg),
+              )}
+            />
           ))}
         </Card>
       )}
@@ -228,6 +251,7 @@ export function AnalyticsScreen() {
             return (
               <View key={key}>
                 <ListRow
+                  leading={<ExerciseThumb exerciseId={row.exerciseId} />}
                   title={rowName(row)}
                   subtitle={volume ? "Total over 12 weeks" : "No volume in the last 12 weeks"}
                   // The row's own name hides what is inside it from a screen reader, so the total is part of the name.
@@ -263,21 +287,24 @@ export function AnalyticsScreen() {
       )}
       {view === "Cardio" && (
         <Card>
-          <SectionHeader title="Cardio minutes per week" />
-          {targets && (
-            <View className="gap-1">
-              <Note>
-                {`${targets.goalProfile} target: ${cardioRange} of moderate cardio per week. A moderate minute counts once, a vigorous one twice, an easy one not at all.`}
-              </Note>
-              <TargetSources {...targets.cardioMinutesPerWeek} />
-            </View>
-          )}
-          {healthMinimum && (
-            <View className="gap-1">
-              <Note>{`Health guideline: at least ${healthMinimum.minutes} min a week.`}</Note>
-              <TargetSources citations={healthMinimum.citations} note={null} />
-            </View>
-          )}
+          <ExplainedHeader title="Cardio minutes per week" about="cardio minutes">
+            {targets ? (
+              <>
+                <Note>
+                  {`${targets.goalProfile} target: ${cardioRange} of moderate cardio per week. A moderate minute counts once, a vigorous one twice, an easy one not at all.`}
+                </Note>
+                <TargetSources {...targets.cardioMinutesPerWeek} />
+              </>
+            ) : (
+              <Note>Minutes of every Cardio Log, Monday to Sunday.</Note>
+            )}
+            {healthMinimum && (
+              <>
+                <Note>{`Health guideline: at least ${healthMinimum.minutes} min a week.`}</Note>
+                <TargetSources citations={healthMinimum.citations} note={null} />
+              </>
+            )}
+          </ExplainedHeader>
           {weeks.map((w, i) => {
             const [minutes = "", min] = minutesText(w.cardioMinutes).split(" ");
             return (
@@ -288,6 +315,7 @@ export function AnalyticsScreen() {
                 value={minutes}
                 unit={min}
                 against={targets ? `Moderate-equivalent: ${minutesText(w.moderateCardioMinutes)} · target ${cardioRange}` : undefined}
+                share={targets ? w.moderateCardioMinutes / targets.cardioMinutesPerWeek.min : undefined}
               />
             );
           })}

@@ -71,7 +71,7 @@ export function LyftaImportScreen() {
     <Screen
       footer={
         <>
-          {toReview && <Button variant="primary" label="Review exercise names" onPress={() => setReviewing(true)} />}
+          {toReview && <Button variant="primary" size="large" label="Review exercise names" onPress={() => setReviewing(true)} />}
           <Button variant={toReview ? "secondary" : "primary"} label="Choose Lyfta export" disabled={busy} onPress={() => void choose()} />
         </>
       }

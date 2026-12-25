@@ -3,6 +3,7 @@ import { View } from "react-native";
 import type { Exercise } from "../data/api";
 import type { SessionExercise } from "../data/sessions";
 import { useAppData } from "./AppDataProvider";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
@@ -39,6 +40,7 @@ export function SwapExerciseScreen({
   const option = (e: Exercise) => (
     <ListRow
       key={e.id}
+      leading={<ExerciseThumb exerciseId={e.id} />}
       title={e.name}
       subtitle={[e.primaryMuscles.join(", "), e.equipment].filter(Boolean).join(" · ")}
       accessibilityLabel={`Swap to ${e.name}`}

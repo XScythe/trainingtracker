@@ -33,7 +33,7 @@ export function BodyWeightScreen() {
   // `toReversed` is missing on the phone's runtime.
   const newestFirst = weighIns.map((_, i) => weighIns[weighIns.length - 1 - i]!);
 
-  const footer = <Button variant="primary" label="Record Weigh-in" onPress={() => router.push("/weigh-ins/new")} />;
+  const footer = <Button variant="primary" size="large" label="Record Weigh-in" onPress={() => router.push("/weigh-ins/new")} />;
   if (!latest) {
     return (
       <Screen footer={footer}>
@@ -51,9 +51,7 @@ export function BodyWeightScreen() {
   const summary = (
     <View className="gap-4 pb-2">
       <Card>
-        <NumberDisplay label="Trend Weight" value={formatWeight(latest.trendKg, unit)} unit={unit} size="title" />
-      </Card>
-      <Card>
+        <NumberDisplay label="Trend Weight" value={formatWeight(latest.trendKg, unit)} unit={unit} />
         <SectionHeader title="Weekly change" />
         <WeeklyChange trend={trend} targets={targets} unit={unit} />
       </Card>

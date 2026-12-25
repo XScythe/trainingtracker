@@ -129,6 +129,9 @@ describe("analytics", () => {
 
     expect(screen.getByRole("header", { name: "Hard Sets · This week" })).toBeTruthy();
     expectTexts("muscle-hard-sets", ["chest3", "triceps1.5", "biceps0", "lats0"]);
+    // How they are counted is behind the info icon.
+    expect(screen.queryByText(/A primary muscle counts 1/)).toBeNull();
+    await press("About Hard Sets");
     expect(screen.getByText(/A primary muscle counts 1, a secondary muscle 0\.5/)).toBeTruthy();
 
     await choose("2 Mar week");
@@ -213,6 +216,7 @@ describe("analytics against the Goal Profile's ranges", () => {
     ]);
     // What a screen reader hears says the same as the row.
     expect(screen.getByLabelText("triceps: 1. Prime-mover sets: 0 · target 10–20")).toBeTruthy();
+    await press("About Hard Sets");
     expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets per muscle per week/)).toBeTruthy();
     // Under the week's Insights and again under the figures.
     expect(screen.getAllByText("Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025")).toHaveLength(2);
@@ -236,6 +240,7 @@ describe("analytics against the Goal Profile's ranges", () => {
     const [thisWeek, lastWeek] = screen.getAllByTestId("week-cardio");
     expect(thisWeek).toHaveTextContent("This weekModerate-equivalent: 60 min · target 60–150 min40min", { exact: true });
     expect(lastWeek).toHaveTextContent("Week of 2 MarModerate-equivalent: 0 min · target 60–150 min0min", { exact: true });
+    await press("About cardio minutes");
     expect(screen.getByText(/Hypertrophy target: 60–150 min of moderate cardio per week/)).toBeTruthy();
     expect(screen.getByText("Source: Schumann 2022, Wilson 2012 (editorial)")).toBeTruthy();
     expect(screen.getByText("Health guideline: at least 150 min a week.")).toBeTruthy();
@@ -247,6 +252,7 @@ describe("analytics against the Goal Profile's ranges", () => {
     const { api } = setup();
     chooses(api, "Hypertrophy");
     await openAt(api, "/analytics");
+    await press("About Hard Sets");
     expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets/)).toBeTruthy();
 
     await act(async () => router.push("/settings"));
@@ -261,6 +267,7 @@ describe("analytics against the Goal Profile's ranges", () => {
     chooses(api, "Muscular Endurance");
     await openAt(api, "/analytics");
     await choose("Cardio");
+    await press("About cardio minutes");
     expect(screen.getByText(/Muscular Endurance target: 150–300 min/)).toBeTruthy();
     expect(screen.queryByText(/Health guideline/)).toBeNull();
   });
@@ -606,16 +613,16 @@ describe("the numbers of the analytics and comparison screens", () => {
     const volume = unit === "kg" ? "1000" : "2204.6";
     await openAt(api, "/analytics");
 
-    expectNumeric("muscle-hard-sets", ["1", "0.5", "0"]);
+    expectNumeric("muscle-hard-sets", ["1", "0.5", "0"], "text-heading");
     await choose("Volume");
-    expectNumeric("week-volume", [volume, "0"]);
+    expectNumeric("week-volume", [volume, "0"], "text-heading");
     await choose("Per Exercise");
     expectNumeric("exercise-total", [volume]);
     expect(screen.getByRole("button", { name: `Bench Press ${volume} ${unit} over 12 weeks` })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /^Bench Press/ }));
-    expectNumeric("exercise-week-volume", [volume, "0"]);
+    expectNumeric("exercise-week-volume", [volume, "0"], "text-heading");
     await choose("Cardio");
-    expectNumeric("week-cardio", ["20:30", "0"]);
+    expectNumeric("week-cardio", ["20:30", "0"], "text-heading");
     expect(screen.getByLabelText("This week: 20:30 min")).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });

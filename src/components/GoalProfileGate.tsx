@@ -22,7 +22,9 @@ function Step({
   children: ReactNode;
 }) {
   return (
-    <Screen footer={<Button variant="primary" label="Continue" disabled={onContinue === null} onPress={() => onContinue?.()} />}>
+    <Screen
+      footer={<Button variant="primary" size="large" label="Continue" disabled={onContinue === null} onPress={() => onContinue?.()} />}
+    >
       <SectionHeader variant="title" align="center" title={question} />
       <Text className="text-center font-body text-body text-text-muted">{explanation}</Text>
       {children}

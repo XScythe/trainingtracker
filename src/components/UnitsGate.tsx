@@ -10,7 +10,7 @@ import { Screen } from "./ui/Screen";
 function UnitsStep({ onChoose }: { onChoose: (unit: WeightUnit) => void }) {
   const [unit, setUnit] = useState<WeightUnit>("kg");
   return (
-    <Screen topInset footer={<Button variant="primary" label="Continue" onPress={() => onChoose(unit)} />}>
+    <Screen topInset footer={<Button variant="primary" size="large" label="Continue" onPress={() => onChoose(unit)} />}>
       <Text className="text-center font-display text-title text-text">Which units do you use?</Text>
       <View className="flex-row justify-center gap-3">
         {WEIGHT_UNITS.map((option) => (

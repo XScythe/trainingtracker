@@ -227,7 +227,13 @@ export function SetPrescriptionForm({
           {problem}
         </Text>
       ))}
-      <Button variant="primary" label="Save Set Prescription" disabled={problems.length > 0} onPress={() => onSave(prescription)} />
+      <Button
+        variant="primary"
+        size="large"
+        label="Save Set Prescription"
+        disabled={problems.length > 0}
+        onPress={() => onSave(prescription)}
+      />
     </View>
   );
 }
