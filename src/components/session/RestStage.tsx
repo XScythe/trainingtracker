@@ -27,6 +27,14 @@ type ViewedExercise = ReturnType<typeof sessionView>["exercises"][number];
 
 /** The countdown, in dp: read from the floor. */
 const COUNTDOWN_SIZE = 112;
+/** What a line of it takes, of its size. */
+const COUNTDOWN_LINE = 1.05;
+/** The smallest it gets where there is little room above the cards. */
+const COUNTDOWN_LEAST = 40;
+/** What the line under it takes at the usual text size, in dp. */
+const CAPTION_LINE = 28;
+/** Below this height, in dp, the answer's line takes the place of the Personal Record read before it. */
+const TALL_ENOUGH = 700;
 /** What the buttons in the screen's corners take at its top, in dp. */
 const CORNERS = 60;
 /** How long the fill takes to rise as the rest begins, or to the new height when it is made longer or shorter. */
@@ -71,7 +79,9 @@ function RestFill({ rest: { startedAt, endsAt } }: { rest: Rest }) {
   );
 }
 
-function Countdown({ rest }: { rest: Rest }) {
+/** Sized to the room there is, in dp: left to itself the system shrinks a line that is too high until it cannot be read. */
+function Countdown({ rest, room }: { rest: Rest; room: number }) {
+  const size = Math.max(COUNTDOWN_LEAST, Math.min(COUNTDOWN_SIZE, Math.floor(room / COUNTDOWN_LINE)));
   const now = useNow(rest.endsAt);
   const time = restText(restRemainingSeconds(restTimerAt(rest, now), now));
   return (
@@ -81,7 +91,7 @@ function Countdown({ rest }: { rest: Rest }) {
       numberOfLines={1}
       adjustsFontSizeToFit
       allowFontScaling={false}
-      style={{ fontSize: COUNTDOWN_SIZE, lineHeight: COUNTDOWN_SIZE * 1.05, letterSpacing: -5, fontVariant: ["tabular-nums"] }}
+      style={{ fontSize: size, lineHeight: size * COUNTDOWN_LINE, letterSpacing: size * -0.045, fontVariant: ["tabular-nums"] }}
       className="text-center font-display text-display text-text"
     >
       {time}
@@ -125,6 +135,7 @@ function JustLogged({
   onFollow: (guided: GuidedSets) => void;
   onUndo: () => void;
 }) {
+  const { height } = useWindowDimensions();
   const { log } = row;
   const { loadType } = exercise;
   const { sessionId, startedAt, bodyWeightKg } = session;
@@ -153,7 +164,7 @@ function JustLogged({
               {compared.short === "same" ? "Same as last time" : `${compared.short} on last time`}
             </Text>
           )}
-          {record && (
+          {record && (guided === null || height >= TALL_ENOUGH) && (
             <Text testID="set-personal-record" accessibilityLiveRegion="polite" className="font-strong text-caption text-accent">
               {`Personal Record. ${recordText(record, loadType, unit)}`}
             </Text>
@@ -220,6 +231,8 @@ export function RestStage({
 }) {
   const alertMayBeLate = useAlertMayBeLate();
   const { top } = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState(Infinity);
   const logged = view.exercises.flatMap((of) =>
     of.rows.flatMap((row) => (row.kind === "logged" && row.log.recordedAt === rest.startedAt ? [{ of, exercise: of.exercise, row }] : [])),
   )[0];
@@ -236,8 +249,12 @@ export function RestStage({
       <RestFill rest={rest} />
       {/* As high as the buttons in the screen's corners, which stand over this. */}
       <View style={{ height: top + CORNERS }} />
-      <View className="flex-1 justify-center gap-1 px-4">
-        <Countdown rest={rest} />
+      <View
+        testID="rest-room"
+        onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.height)}
+        className="flex-1 justify-center gap-1 px-4"
+      >
+        <Countdown rest={rest} room={room - (rest.reason ? CAPTION_LINE * fontScale : 0)} />
         {rest.reason && (
           <Text testID="rest-caption" className="text-center font-body text-body text-text">
             {REST_REASON_TEXT[rest.reason]}
