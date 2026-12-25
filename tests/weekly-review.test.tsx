@@ -212,7 +212,7 @@ describe("the Weekly Review screen", () => {
     const api = setup();
     perform(api, at(3, 10), [[60, 8, null]]);
     await openAt(api, "/weekly-review");
-    expect(screen.getByText("Nothing logged 2 Mar – 8 Mar")).toBeTruthy();
+    expect(screen.getByText("Nothing logged")).toBeTruthy();
     expect(screen.queryByRole("header", { name: "Hard Sets" })).toBeNull();
   });
 
@@ -326,7 +326,7 @@ describe("a week with Weigh-ins and no Session", () => {
     expect(screen.getByText("New")).toBeTruthy();
     await press("Weekly Review, new");
 
-    expect(screen.queryByText("Nothing logged 2 Mar – 8 Mar")).toBeNull();
+    expect(screen.queryByText("Nothing logged")).toBeNull();
     expectTexts("review-trend", [trend]);
     expect(screen.queryAllByLabelText(insight ?? "No Insight expected")).toHaveLength(insight ? 1 : 0);
     expect(screen.queryByRole("header", { name: "Hard Sets" })).toBeNull();
@@ -341,7 +341,7 @@ describe("a week with Weigh-ins and no Session", () => {
     await openAt(api);
     expect(screen.queryByText("New")).toBeNull();
     await press("Weekly Review");
-    expect(screen.getByText("Nothing logged 2 Mar – 8 Mar")).toBeTruthy();
+    expect(screen.getByText("Nothing logged")).toBeTruthy();
     expect(screen.queryAllByTestId("review-trend")).toHaveLength(0);
   });
 });
@@ -360,7 +360,7 @@ describe("a review opened empty is new once it has something to show", () => {
     clock = NOW;
     await openAt(api);
     await press("Weekly Review");
-    expect(screen.getByText("Nothing logged 2 Mar – 8 Mar")).toBeTruthy();
+    expect(screen.getByText("Nothing logged")).toBeTruthy();
     await act(() => testRouter.back());
 
     api.finishSession(session.id);

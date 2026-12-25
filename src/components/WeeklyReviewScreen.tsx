@@ -138,7 +138,7 @@ export function WeeklyReviewScreen() {
   return (
     <Screen>
       <SectionHeader title={range} />
-      {review.ready ? <Review review={review} /> : <EmptyState title={`Nothing logged ${range}`} />}
+      {review.ready ? <Review review={review} /> : <EmptyState title="Nothing logged" />}
     </Screen>
   );
 }
