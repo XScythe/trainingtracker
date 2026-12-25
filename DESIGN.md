@@ -24,7 +24,7 @@ The thumb zone is the bottom half of the screen: what is pressed goes there, wha
 | Screen title           | 19 sp in the header                                      | Never repeated in the content                                   |
 | Body text              | 16 sp                                                    | Captions and labels 13 sp                                       |
 | The primary action     | 52 dp, full width                                        | Pinned at the bottom                                            |
-| Other buttons, fields  | 48 dp                                                    | Filled, with an 16 dp corner                                    |
+| Other buttons, fields  | 48 dp                                                    | Filled, with a 16 dp corner                                     |
 | List rows              | 48 dp and up                                             | With an icon or a photo in a 44 dp tile where one helps find it |
 | Set table rows         | 48 dp, their ✓ 56 dp                                     | Rows touch; what shows is drawn 2 dp inside                     |
 | Gaps                   | 8 dp in a group, 16 dp between groups, 16 dp screen edge | Cards are padded 20 dp                                          |

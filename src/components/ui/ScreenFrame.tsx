@@ -58,10 +58,10 @@ export function ScreenFrame({
       <BlurTargetView ref={target} style={{ flex: 1 }}>
         <FrameContext value={frame}>{children}</FrameContext>
       </BlurTargetView>
-      {/* The system's own icons stay readable while the header is gone. */}
-      <View
+      {/* The system's own icons stay readable over what is read on while the header is gone. */}
+      <Animated.View
         pointerEvents="none"
-        style={{ height: inset, backgroundImage: `linear-gradient(to bottom, ${colors.bg}E6, ${colors.bg}00)` }}
+        style={{ height: inset + 8, opacity: glass, backgroundImage: `linear-gradient(to bottom, ${colors.bg} 60%, ${colors.bg}00)` }}
         className="absolute inset-x-0 top-0"
       />
       <Animated.View
