@@ -14,7 +14,11 @@ type Props = {
 type Field = { label: string; blur: () => void };
 
 /** The phone as far as typing goes: the field that has the focus, and whether the keyboard is up. */
-const device: { field: Field | null; keyboardUp: boolean } = { field: null, keyboardUp: false };
+const device: { field: Field | null; keyboardUp: boolean; selection: { from: number; to: number } | null } = {
+  field: null,
+  keyboardUp: false,
+  selection: null,
+};
 
 const focusOn = (field: Field) => {
   if (device.field && device.field.label !== field.label) device.field.blur();
@@ -23,11 +27,14 @@ const focusOn = (field: Field) => {
 
 export const focusedField = () => device.field?.label ?? null;
 export const keyboardIsUp = () => device.keyboardUp;
+/** What the app selected in a field by itself, since the phone was installed. */
+export const selectedByApp = () => device.selection;
 
 /** A phone with nothing focused and its keyboard up or down; React Native's Keyboard answers for it. */
 export const installPhone = ({ keyboardUp = false } = {}) => {
   device.field = null;
   device.keyboardUp = keyboardUp;
+  device.selection = null;
   jest.spyOn(Keyboard, "isVisible").mockImplementation(() => device.keyboardUp);
   // As React Native does: the focused field is left, and the keyboard goes with it.
   jest.spyOn(Keyboard, "dismiss").mockImplementation(() => {
@@ -90,6 +97,9 @@ function FocusableTextInput({ ref, ...props }: Props) {
     [],
   );
   useImperativeHandle(ref, () => ({
+    setSelection: (from: number, to: number) => {
+      device.selection = { from, to };
+    },
     focus: () => {
       own.current = { label: String(latest.current.accessibilityLabel), blur: () => latest.current.onBlur?.() };
       focusOn(own.current);
