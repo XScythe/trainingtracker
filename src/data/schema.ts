@@ -7,6 +7,7 @@ import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
 import type { Measure, SetPrescription } from "../domain/set-prescription";
 import type { Intensity } from "../domain/cardio-log";
+import type { SessionEffort } from "../domain/plan-advice";
 import type { Side, SetType } from "../domain/set-log";
 import type { ImportSource } from "../domain/import-source";
 import type { Kg, Km } from "../domain/units";
@@ -169,6 +170,8 @@ export const sessions = sqliteTable(
     restStartedAt: integer("rest_started_at"),
     /** Why that rest is not the prescribed one; null when it is. */
     restReason: text("rest_reason").$type<RestReason>(),
+    /** The Session Effort the user gave once it was finished; null while not answered. */
+    effort: integer("effort").$type<SessionEffort>(),
   },
   (t) => [
     index("sessions_started_at").on(t.startedAt),

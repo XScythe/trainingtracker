@@ -10,6 +10,7 @@ import { useAppData } from "./AppDataProvider";
 import { ExerciseThumb } from "./ExercisePhoto";
 import { checkedExercises, Insights } from "./Insights";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
+import { SessionEffort } from "./SessionEffort";
 import { SessionPersonalRecords } from "./SessionPersonalRecords";
 import { formatDuration, formatDate } from "./sessionFormat";
 import { Button } from "./ui/Button";
@@ -109,6 +110,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
           <NumberDisplay testID="report-volume" size="title" label="Total volume" value={formatWeight(report.volumeKg, unit)} unit={unit} />
         </View>
       </Card>
+      {session.endedAt !== null && <SessionEffort session={session} onAnswer={() => setSession(api.getSession(sessionId)!)} />}
       {!report.comparesWithPrevious && (
         <Text className="font-body text-body text-text-muted">First {session.title} Session: nothing to compare with yet.</Text>
       )}

@@ -30,7 +30,20 @@ import { SetSheet } from "./SetSheet";
 import { typeInto } from "./setRows";
 import { SetStage } from "./SetStage";
 import { sessionStoreOf } from "./sessionStore";
-import { activeOf, comparedSetsOf, endRest, logRow, logSet, moveRest, noteRir, sessionView, undoSet, type NextSet } from "./sessionSteps";
+import {
+  activeOf,
+  comparedSetsOf,
+  endRest,
+  followGuidance,
+  guidedSets,
+  logRow,
+  logSet,
+  moveRest,
+  noteRir,
+  sessionView,
+  undoSet,
+  type NextSet,
+} from "./sessionSteps";
 import { useNow } from "./useNow";
 import { useRestRunning } from "./useRestRunning";
 import { useSessionActions } from "./useSessionActions";
@@ -119,6 +132,8 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
         onStart={() => settled(() => endRest(api, sessionId))}
         onPeek={() => setPeeking(rest.startedAt)}
         onRir={(logged, rir) => noteRir(api, sessionId, logged, rir, currentTime())}
+        guide={(of, row) => guidedSets(store, of, row, unit)}
+        onFollow={(of, guided) => followGuidance(store, sessionId, of, guided)}
         onUndo={(exercise, logged) => undoSet(api, sessionId, exercise, logged)}
       />
     );

@@ -16,11 +16,14 @@ import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { PressArea } from "../ui/PressArea";
 import { REST_REASON_TEXT } from "./restReason";
-import { liveRecords, placeOf, type NextSet, type sessionView } from "./sessionSteps";
+import { guidanceText } from "./guidanceText";
+import { liveRecords, placeOf, type GuidedSets, type NextSet, type sessionView } from "./sessionSteps";
 import type { Past } from "./sessionStore";
 import { comparisonTexts, type LoggedRow } from "./setRows";
 import { useAlertMayBeLate } from "./useAlertMayBeLate";
 import { useNow } from "./useNow";
+
+type ViewedExercise = ReturnType<typeof sessionView>["exercises"][number];
 
 /** The countdown, in dp: read from the floor. */
 const COUNTDOWN_SIZE = 112;
@@ -32,6 +35,7 @@ const EASE_OUT = (t: number) => 1 - (1 - t) ** 3;
 const LINEAR = (t: number) => t;
 /** The RIR offered here, which one press says; the set's own sheet has the rest. */
 const QUICK_RIRS = [0, 1, 2, 3, 4];
+const MOST_QUICK_RIR = 4;
 
 /** The rest as the screen's own background: full as it starts, and empty when it is over. */
 function RestFill({ rest: { startedAt, endsAt } }: { rest: Rest }) {
@@ -85,22 +89,40 @@ function Countdown({ rest }: { rest: Rest }) {
   );
 }
 
+/** What the answer makes of the sets still to do, and the button that puts it into them. */
+function Guidance({ guided, unit, name, onFollow }: { guided: GuidedSets; unit: WeightUnit; name: string; onFollow: () => void }) {
+  const { typed, rows } = guided;
+  const to = typed && ("load" in typed ? `${typed.load} ${unit}` : `${typed.amount} reps`);
+  return (
+    <View className="flex-row items-center gap-2 pl-1 pt-1">
+      <Text testID="set-guidance" accessibilityLiveRegion="polite" className="flex-1 font-body text-body text-text">
+        {guidanceText(guided, to)}
+      </Text>
+      {to && rows.length > 0 && <Button label={`Use ${to}`} name={`after ${name}`} onPress={onFollow} />}
+    </View>
+  );
+}
+
 /** The set the rest follows: what it was against last time, the record it set, and how hard it was, which the rest adapts to. */
 function JustLogged({
   exercise,
   row,
+  guided,
   past,
   session,
   unit,
   onRir,
+  onFollow,
   onUndo,
 }: {
   exercise: SessionExercise;
   row: LoggedRow;
+  guided: GuidedSets | null;
   past: Past;
   session: { sessionId: string; startedAt: number; bodyWeightKg: Kg | null };
   unit: WeightUnit;
   onRir: (rir: number | null) => void;
+  onFollow: (guided: GuidedSets) => void;
   onUndo: () => void;
 }) {
   const { log } = row;
@@ -113,6 +135,8 @@ function JustLogged({
     [exercise, past, sessionId, startedAt, bodyWeightKg, log.id],
   );
   const name = `set ${row.number} ${exerciseNameOf(exercise)}`;
+  // The last one stands for every RIR from it up, which the set's own sheet tells apart.
+  const isSaid = (rir: number) => log.rir !== null && Math.min(log.rir, MOST_QUICK_RIR) === rir;
   return (
     <View testID="just-logged" className="gap-2 rounded-card bg-surface p-3">
       <View className="flex-row items-center justify-between gap-2 pl-1">
@@ -139,18 +163,19 @@ function JustLogged({
       </View>
       {log.setType !== "warm-up" && log.measure === "reps" && (
         <View className="gap-1">
-          <Text className="pl-1 font-body text-caption text-text-muted">Reps left in reserve</Text>
+          <Text className="pl-1 font-body text-caption text-text-muted">How many more reps could you have done?</Text>
           <View className="flex-row justify-between">
             {QUICK_RIRS.map((rir) => (
               <Chip
                 key={rir}
-                label={String(rir)}
+                label={rir === MOST_QUICK_RIR ? `${rir}+` : String(rir)}
                 accessibilityLabel={`RIR ${rir} ${name}`}
-                selected={log.rir === rir}
-                onPress={() => onRir(log.rir === rir ? null : rir)}
+                selected={isSaid(rir)}
+                onPress={() => onRir(isSaid(rir) ? null : rir)}
               />
             ))}
           </View>
+          {guided && <Guidance guided={guided} unit={unit} name={name} onFollow={() => onFollow(guided)} />}
         </View>
       )}
     </View>
@@ -172,6 +197,8 @@ export function RestStage({
   onStart,
   onPeek,
   onRir,
+  guide,
+  onFollow,
   onUndo,
 }: {
   rest: Rest;
@@ -186,12 +213,15 @@ export function RestStage({
   /** Shows the next set while the rest runs on. */
   onPeek: () => void;
   onRir: (log: LoggedRow["log"], rir: number | null) => void;
+  /** What the set just logged says of the ones after it. */
+  guide: (of: ViewedExercise, row: LoggedRow) => GuidedSets | null;
+  onFollow: (of: ViewedExercise, guided: GuidedSets) => void;
   onUndo: (exercise: SessionExercise, log: LoggedRow["log"]) => void;
 }) {
   const alertMayBeLate = useAlertMayBeLate();
   const { top } = useSafeAreaInsets();
-  const logged = view.exercises.flatMap(({ exercise, rows }) =>
-    rows.flatMap((row) => (row.kind === "logged" && row.log.recordedAt === rest.startedAt ? [{ exercise, row }] : [])),
+  const logged = view.exercises.flatMap((of) =>
+    of.rows.flatMap((row) => (row.kind === "logged" && row.log.recordedAt === rest.startedAt ? [{ of, exercise: of.exercise, row }] : [])),
   )[0];
   const { exercise, row } = next;
   const nextText = row.problems.length === 0 ? loadAndAmountText(row.entry, exercise.loadType, unit) : exerciseNameOf(exercise);
@@ -222,11 +252,14 @@ export function RestStage({
         )}
         {logged && (
           <JustLogged
-            {...logged}
+            exercise={logged.exercise}
+            row={logged.row}
+            guided={guide(logged.of, logged.row)}
             past={pastOf(logged.exercise)}
             session={session}
             unit={unit}
             onRir={(rir) => onRir(logged.row.log, rir)}
+            onFollow={(guided) => onFollow(logged.of, guided)}
             onUndo={() => onUndo(logged.exercise, logged.row.log)}
           />
         )}

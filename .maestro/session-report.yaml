@@ -15,8 +15,17 @@ appId: app.trainingtracker
 - assertVisible: "Push A"
 - assertVisible: "Hard Sets 2"
 - assertVisible: "Total volume 960 kg"
-- assertVisible: "First Push A Session: nothing to compare with yet."
 - takeScreenshot: session-report
+# How hard it was: one answer is not enough yet to say anything about the plan.
+- scrollUntilVisible:
+    element: "Maximal Session"
+- tapOn: "Hard Session"
+- scrollUntilVisible:
+    element:
+      id: "plan-advice"
+- takeScreenshot: session-report-effort
+- scrollUntilVisible:
+    element: "First Push A Session: nothing to compare with yet."
 - scrollUntilVisible:
     element: "chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8"
 - takeScreenshot: session-report-insights
@@ -40,8 +49,9 @@ appId: app.trainingtracker
 - assertVisible: "Push A"
 - assertVisible: "Hard Sets 2"
 - assertVisible: "Total volume 960 kg"
-- assertVisible: "First Push A Session: nothing to compare with yet."
 - takeScreenshot: session-report-from-train
+- scrollUntilVisible:
+    element: "First Push A Session: nothing to compare with yet."
 - scrollUntilVisible:
     element: "Edit Session"
 - tapOn: "Edit Session"
@@ -92,6 +102,14 @@ appId: app.trainingtracker
 - assertVisible:
     id: "set-comparison"
 - takeScreenshot: session-live-comparison
+# Four reps left is more than planned: the next sets are to be harder, once accepted.
+- tapOn: "RIR 4 set 1 Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible:
+      id: "set-guidance"
+    timeout: 15000
+- takeScreenshot: session-set-guidance
+- tapOn: "Use .* after set 1 Barbell Bench Press - Medium Grip"
 - tapOn: "More options"
 - scrollUntilVisible:
     element: "Finish Session"

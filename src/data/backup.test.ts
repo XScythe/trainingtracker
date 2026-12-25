@@ -554,6 +554,12 @@ describe("a restore overtaken by a write", () => {
         intensity: "easy",
       }),
     finishSession: () => (api) => api.finishSession(api.getUnfinishedSession()!.id),
+    setSessionEffort: () => (api) => api.setSessionEffort(api.listSessions()[0].id, 7),
+    applyPlanAdvice: () => (api) => {
+      const { id, sets } = slot(api);
+      const muscle = { exerciseName: "Row", muscle: "lats", weeklySets: sets };
+      api.applyPlanAdvice({ kind: "add-set", slotId: id, from: sets, to: sets + 1, ...muscle });
+    },
     discardSession: () => (api) => api.discardSession(api.getUnfinishedSession()!.id),
     updateSetLog: () => (api) => api.updateSetLog(logged(api).id, { ...set, loadKg: logged(api).loadKg, amount: 3 }),
     placeSetLogs: () => (api) => api.placeSetLogs([{ id: logged(api).id, place: 4 }]),

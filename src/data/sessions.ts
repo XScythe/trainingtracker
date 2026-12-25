@@ -5,8 +5,10 @@ import { cardioLogProblems, type CardioLogInput } from "../domain/cardio-log";
 import type { ExercisePerformance } from "../domain/personal-records";
 import type { SourceRow } from "../domain/import-source";
 import { presetSettings, type GymProfileSettings } from "../domain/gym-profile";
+import { isSessionEffort, type SessionEffort } from "../domain/plan-advice";
 import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../domain/progression";
 import type { Rest } from "../domain/rest-timer";
+import { rirAimOf, type RirAim } from "../domain/set-guidance";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
 import { supersetsStayTogether } from "../domain/superset";
 import type { Kg, Km, WeightUnit } from "../domain/units";
@@ -90,6 +92,8 @@ export interface Session {
   endedAt: number | null;
   /** The Rest Timer's rest, running or over; null when it is idle. */
   rest: Rest | null;
+  /** How hard the whole Session was, as the user answered; null while not answered. */
+  effort: SessionEffort | null;
   exercises: SessionExercise[];
   /** Its Cardio Logs in the order they were added, whether it followed a Workout Template or is freestyle. */
   cardioLogs: CardioLog[];
@@ -180,6 +184,13 @@ export interface SessionApi {
   getExerciseHistory(exerciseId: string): ExercisePerformance[];
   /** Stamps the Session's end time; Next Up then follows its Workout Template. */
   finishSession(id: string): void;
+  /** Saves how hard a finished Session was, or null to take the answer back. */
+  setSessionEffort(id: string, effort: SessionEffort | null): void;
+  /**
+   * The RIR the Session Exercise's sets are to end with: its Set Prescription's, else from the Goal Profile's range; null for an
+   * Exercise added freestyle.
+   */
+  getRirAim(sessionExerciseId: string): RirAim | null;
   /** Deletes an unfinished Session with its Set Logs and Cardio Logs. */
   discardSession(id: string): void;
   /**
@@ -356,6 +367,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       // A rest from before its start was recorded is shown from its end alone.
       rest:
         row.restEndsAt === null ? null : { startedAt: row.restStartedAt ?? row.restEndsAt, endsAt: row.restEndsAt, reason: row.restReason },
+      effort: row.effort,
       exercises: (exercisesOf.get(row.id) ?? []).map((e) => ({
         id: e.id,
         exerciseId: e.exerciseId,
@@ -389,6 +401,8 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     if (!row) throw new RangeError(`no Session Exercise ${id}`);
     return row;
   };
+  const rirAim = ({ prescription, sessionId }: ReturnType<typeof findSessionExercise>) =>
+    prescription && rirAimOf(prescription, deps.goalProfileOf(sessionRow(sessionId)?.workoutTemplateId ?? null), deps.trainingExperience());
   /**
    * The Hard Sets of the most recent finished Session before the Session Exercise's own that has any of the Exercise's rows, with
    * every row of the Exercise in it read in the order the rows were added. With `loadType`, only the rows of that Load Type count,
@@ -750,7 +764,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       return suggestProgression({
         loadType: own.loadType,
         requiredEquipment: deps.exercise(own.exerciseId)?.requiredEquipment ?? [],
-        prescription: own.prescription,
+        prescription: own.prescription && { ...own.prescription, rir: rirAim(own)?.most ?? null },
         previous: previous.sets,
         profile: deps.activeGymProfile() ?? presetSettings("blank"),
         unit: deps.weightUnit(),
@@ -767,6 +781,13 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         .where(eq(schema.sessions.id, id))
         .run();
     },
+    setSessionEffort(id, effort) {
+      const row = sessionRow(id);
+      if (!row || row.endedAt === null) throw new RangeError(`no finished Session ${id}`);
+      if (effort !== null && !isSessionEffort(effort)) throw new RangeError(`invalid Session Effort: ${String(effort)}`);
+      db.update(schema.sessions).set({ effort }).where(eq(schema.sessions.id, id)).run();
+    },
+    getRirAim: (sessionExerciseId) => rirAim(findSessionExercise(sessionExerciseId)),
     discardSession(id) {
       findUnfinished(id);
       removeSession(id);

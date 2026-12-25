@@ -2,6 +2,8 @@ import type { AppDataApi } from "../../data/api";
 import type { PreviousSet, Session, SessionExercise, SetLogEntry } from "../../data/sessions";
 import { adaptRest, type AdaptedRest } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
+import { setGuidance, type SetGuidance } from "../../domain/set-guidance";
+import { steppedLoad } from "../../domain/load-step";
 import { adjustRest, restAfterSet, restTimerAt, storedRest } from "../../domain/rest-timer";
 import type { SetLogInput } from "../../domain/set-log";
 import { measured } from "../../domain/set-prescription";
@@ -18,6 +20,7 @@ import {
   NO_DRAFT,
   reopened,
   setRows,
+  typeInto,
   type ExerciseDraft,
   type ExerciseHistory,
   type LoggedRow,
@@ -235,4 +238,52 @@ export function moveRest(api: AppDataApi, sessionId: string, seconds: number, at
 export function endRest(api: AppDataApi, sessionId: string): void {
   api.setRest(sessionId, null);
   sessionStoreOf(api).saved();
+}
+
+/** The next set as Set Guidance puts it: its load or reps in the user's unit, to type into the sets it is for. */
+export interface GuidedSets {
+  guidance: SetGuidance;
+  /** What to change, e.g. `{ load: "42.5" }`; null when nothing is. */
+  typed: { load: string } | { amount: string } | null;
+  /** The Exercise's sets still to do that do not read so yet. */
+  rows: readonly OpenRow[];
+  /** Whether the Exercise has a set left at all. */
+  setsLeft: boolean;
+}
+
+/** What to do in the Exercise's next sets, from how many reps were left in the one just logged; null when that was not said. */
+export function guidedSets(
+  store: SessionStore,
+  { exercise, rows }: { exercise: SessionExercise; rows: readonly (LoggedRow | OpenRow)[] },
+  { log }: LoggedRow,
+  unit: WeightUnit,
+): GuidedSets | null {
+  const past = store.past(exercise);
+  const guidance = setGuidance(log, exercise.loadType, exercise.prescription, past.rirAim);
+  if (guidance === null) return null;
+  const left = rows.filter((row): row is OpenRow => row.kind === "open" && row.setType === "working" && row.side === log.side);
+  let typed: GuidedSets["typed"] = null;
+  if (guidance.kind === "heavier" || guidance.kind === "lighter") {
+    const from = { profile: store.profile(), exercise: past.details };
+    typed = { load: formatWeight(steppedLoad(from, log.loadKg!, guidance.kind === "heavier" ? "up" : "down", unit), unit) };
+  } else if (guidance.kind === "more-reps") {
+    typed = { amount: String(guidance.amount) };
+  }
+  const reads = (row: OpenRow) => typed === null || ("load" in typed ? row.load === typed.load : row.amount === typed.amount);
+  return { guidance, typed, rows: left.filter((row) => !reads(row)), setsLeft: left.length > 0 };
+}
+
+/** Puts what the guidance says into the sets it is for. */
+export function followGuidance(
+  store: SessionStore,
+  sessionId: string,
+  { exercise, table }: { exercise: SessionExercise; table: ExerciseDraft },
+  { typed, rows }: GuidedSets,
+): void {
+  if (typed === null) return;
+  store.setDraft(
+    sessionId,
+    exercise.id,
+    rows.reduce((draft, row) => typeInto(draft, row.key, typed), table),
+  );
 }

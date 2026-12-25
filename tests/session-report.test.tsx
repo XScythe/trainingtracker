@@ -141,6 +141,42 @@ describe("the Session Report", () => {
   });
 });
 
+describe("how hard the Session was", () => {
+  const answer = (label: string) => fireEvent.press(screen.getByRole("radio", { name: `${label} Session` }));
+
+  it("is asked once it is finished, and two answers with room for more offer a set, which waits for a yes", async () => {
+    const { api, upper } = setup();
+    const sets: [number, number][] = [
+      [20, 8],
+      [20, 8],
+      [20, 8],
+    ];
+    api.setSessionEffort(perform(api, upper.id, sets), 3);
+    const id = perform(api, upper.id, sets);
+    await openAt(api, `/sessions/${id}/report`);
+    expect(screen.queryByTestId("plan-advice")).toBeNull();
+
+    await answer("Hard");
+    expect(api.getSession(id)!.effort).toBe(5);
+    expect(screen.getByTestId("plan-advice")).toHaveTextContent(/Do 4 sets of (Bench Press|Plank) instead of 3\.$/);
+    expect(api.listExerciseSlots(upper.id).map((s) => s.sets)).toEqual([3, 3]);
+    await press("Do 4 sets of Bench Press");
+    expect(api.listExerciseSlots(upper.id).map((s) => s.sets)).toEqual([4, 3]);
+    expect(screen.getByTestId("plan-advice")).toHaveTextContent("Bench Press: 4 sets from next time.");
+  });
+
+  it("can be taken back, and says how many answers it still needs", async () => {
+    const { api, upper } = setup();
+    const id = perform(api, upper.id, [[20, 8]]);
+    await openAt(api, `/sessions/${id}/report`);
+    await answer("Very hard");
+    expect(screen.getByTestId("plan-advice")).toHaveTextContent(/^Answer after one more Session/);
+    await answer("Very hard");
+    expect(api.getSession(id)!.effort).toBeNull();
+    expect(screen.queryByTestId("plan-advice")).toBeNull();
+  });
+});
+
 describe("the Session Report across history", () => {
   /** A finished Session of `templateId` whose first Exercise got these Set Logs. */
   const performWith = (api: AppDataApi, templateId: string, logs: [loadKg: number | null, amount: number][]) => {
