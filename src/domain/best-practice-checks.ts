@@ -1,6 +1,6 @@
 import { durationText } from "./duration";
 import type { LoadType } from "./exercise-enrichment";
-import { trendWeightRate, type ActiveTargets, type Citation } from "./goal-profile-targets";
+import { trendWeightRate, type ActiveTargets } from "./goal-profile-targets";
 import { isHardSet } from "./progression";
 import type { Measured } from "./set-prescription";
 import { dateText, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
@@ -12,16 +12,21 @@ import { weeklyAnalytics, weekStart, type AnalyticsExercise, type AnalyticsSessi
  * none where there is not enough to judge it by.
  */
 
-type BestPracticeCheck = "hard-sets" | "reps" | "rest" | "cardio" | "trend-weight";
+export type BestPracticeCheck = "hard-sets" | "reps" | "rest" | "cardio" | "trend-weight";
 
 export interface Insight {
   check: BestPracticeCheck;
   standing: "under" | "over";
-  /** What it is about, what was found, the range and what to change. */
+  /** What it is about: a muscle, an Exercise, cardio or the Trend Weight. */
+  subject: string;
+  /** What was found and the range. */
+  found: string;
+  /** What to change. */
+  action: string;
+  /** The amount found and its range, where a bar can draw them; null where they are not one number. */
+  amount: { value: number; min: number; max: number } | null;
+  /** All of it in one line. */
   text: string;
-  /** Where the range comes from, and the caveat on that evidence (null when there is none). */
-  citations: Citation[];
-  note: string | null;
 }
 
 /**
@@ -64,15 +69,13 @@ export interface MuscleProjection {
   insight: Insight | null;
 }
 
-type Range = ActiveTargets["reps"];
-
-const insightOf = (check: BestPracticeCheck, standing: Insight["standing"], text: string, { citations, note }: Range): Insight => ({
-  check,
-  standing,
-  text,
-  citations,
-  note,
-});
+const insightOf = (
+  check: BestPracticeCheck,
+  standing: Insight["standing"],
+  { subject, found }: Pick<Insight, "subject" | "found">,
+  action: string,
+  amount: Insight["amount"] = null,
+): Insight => ({ check, standing, subject, found, action, amount, text: `${subject}: ${found}: ${action}` });
 
 const rangeText = (min: number, max: number) => (min === max ? `${min}` : `${min}–${max}`);
 
@@ -80,19 +83,20 @@ const rangeText = (min: number, max: number) => (min === max ? `${min}` : `${min
 const musclesToCheck = (trained: Iterable<string>): string[] => [...new Set<string>([...MAJOR_MUSCLES, ...trained])];
 
 /** `when` says which week or plan the sets are of, e.g. "a week". */
-function hardSetsFound(muscle: string, sets: number, when: string, { goalProfile, hardSetsPerMusclePerWeek }: ActiveTargets): string {
+function hardSetsFound(sets: number, when: string, { goalProfile, hardSetsPerMusclePerWeek }: ActiveTargets): string {
   const { min, max } = hardSetsPerMusclePerWeek;
-  return `${muscle}: ${sets} Hard ${sets === 1 ? "Set" : "Sets"} ${when}, ${goalProfile} target ${min}–${max}`;
+  return `${sets} Hard ${sets === 1 ? "Set" : "Sets"} ${when}, ${goalProfile} target ${min}–${max}`;
 }
 
 function hardSetInsight(muscle: string, sets: number, when: string, targets: ActiveTargets): Insight | null {
   const range = targets.hardSetsPerMusclePerWeek;
   const { min, max } = range;
   if (sets >= min && sets <= max) return null;
-  const found = hardSetsFound(muscle, sets, when, targets);
+  const about = { subject: muscle, found: hardSetsFound(sets, when, targets) };
+  const amount = { value: sets, min, max };
   return sets < min
-    ? insightOf("hard-sets", "under", `${found}: add ${Math.ceil(min - sets)}`, range)
-    : insightOf("hard-sets", "over", `${found}: cut ${Math.ceil(sets - max)}`, range);
+    ? insightOf("hard-sets", "under", about, `add ${Math.ceil(min - sets)}`, amount)
+    : insightOf("hard-sets", "over", about, `cut ${Math.ceil(sets - max)}`, amount);
 }
 
 /** `min` and `max` are a slot's rep bounds, so only for a slot that counts reps. */
@@ -101,14 +105,17 @@ function plannedRepInsights(name: string, { min, max }: { min: number; max: numb
   const under = min < range.min;
   const over = max > range.max;
   if (!under && !over) return [];
-  const found = `${name}: ${rangeText(min, max)} reps planned, ${targets.goalProfile} target ${rangeText(range.min, range.max)}`;
+  const about = {
+    subject: name,
+    found: `${rangeText(min, max)} reps planned, ${targets.goalProfile} target ${rangeText(range.min, range.max)}`,
+  };
   // Nothing of the planned range is in the target one: moving one end would not be enough.
   if (max < range.min || min > range.max) {
-    return [insightOf("reps", under ? "under" : "over", `${found}: plan ${rangeText(range.min, range.max)}`, range)];
+    return [insightOf("reps", under ? "under" : "over", about, `plan ${rangeText(range.min, range.max)}`)];
   }
   return [
-    ...(under ? [insightOf("reps", "under", `${found}: raise the bottom to ${range.min}`, range)] : []),
-    ...(over ? [insightOf("reps", "over", `${found}: lower the top to ${range.max}`, range)] : []),
+    ...(under ? [insightOf("reps", "under", about, `raise the bottom to ${range.min}`)] : []),
+    ...(over ? [insightOf("reps", "over", about, `lower the top to ${range.max}`)] : []),
   ];
 }
 
@@ -116,10 +123,13 @@ function restInsight(name: string, restSeconds: number, targets: ActiveTargets):
   const range = targets.restMinutes;
   const [min, max] = [range.min * 60, range.max * 60];
   if (restSeconds >= min && restSeconds <= max) return null;
-  const found = `${name}: rest ${durationText(restSeconds)}, ${targets.goalProfile} target ${rangeText(range.min, range.max)}m`;
+  const about = {
+    subject: name,
+    found: `rest ${durationText(restSeconds)}, ${targets.goalProfile} target ${rangeText(range.min, range.max)}m`,
+  };
   return restSeconds < min
-    ? insightOf("rest", "under", `${found}: add ${durationText(min - restSeconds)}`, range)
-    : insightOf("rest", "over", `${found}: cut ${durationText(restSeconds - max)}`, range);
+    ? insightOf("rest", "under", about, `add ${durationText(min - restSeconds)}`)
+    : insightOf("rest", "over", about, `cut ${durationText(restSeconds - max)}`);
 }
 
 /** The facts of a performed Session the checks read; a data-layer Session fits. */
@@ -165,14 +175,21 @@ function performedRepInsights(exercises: readonly CheckedSessionExercise[], { ex
     sets.set(performed.exerciseId, entry);
   }
   return [...sets.values()].flatMap(({ name, reps }) => {
-    const found = (count: number, side: string, aim: string) =>
-      `${name}: ${count} of ${reps.length} sets ${side} reps, ${targets.goalProfile} target ${rangeText(range.min, range.max)}` +
-      `: aim for ${aim} in ${count === 1 ? "that set" : "those sets"}`;
+    const insight = (standing: Insight["standing"], count: number, side: string, aim: string) =>
+      insightOf(
+        "reps",
+        standing,
+        {
+          subject: name,
+          found: `${count} of ${reps.length} sets ${side} reps, ${targets.goalProfile} target ${rangeText(range.min, range.max)}`,
+        },
+        `aim for ${aim} in ${count === 1 ? "that set" : "those sets"}`,
+      );
     const below = reps.filter((r) => r < range.min).length;
     const above = reps.filter((r) => r > range.max).length;
     return [
-      ...(below ? [insightOf("reps", "under", found(below, `below ${range.min}`, `${range.min} reps or more`), range)] : []),
-      ...(above ? [insightOf("reps", "over", found(above, `above ${range.max}`, `${range.max} reps or fewer`), range)] : []),
+      ...(below ? [insight("under", below, `below ${range.min}`, `${range.min} reps or more`)] : []),
+      ...(above ? [insight("over", above, `above ${range.max}`, `${range.max} reps or fewer`)] : []),
     ];
   });
 }
@@ -205,10 +222,11 @@ function cardioInsight(minutes: number, when: string, targets: ActiveTargets): I
   const under = minutes < min;
   // Rounded away from the range, so that the minutes shown and the change add up to its end.
   const shown = under ? Math.floor(minutes) : Math.ceil(minutes);
-  const found = `Cardio: ${shown} moderate min ${when}, ${targets.goalProfile} target ${min}–${max}`;
+  const about = { subject: "Cardio", found: `${shown} moderate min ${when}, ${targets.goalProfile} target ${min}–${max}` };
+  const amount = { value: shown, min, max };
   return under
-    ? insightOf("cardio", "under", `${found}: add ${min - shown}`, range)
-    : insightOf("cardio", "over", `${found}: ${shown - max} over, for information`, range);
+    ? insightOf("cardio", "under", about, `add ${min - shown}`, amount)
+    : insightOf("cardio", "over", about, `${shown - max} over, for information`, amount);
 }
 
 /**
@@ -249,8 +267,8 @@ function trendWeightInsight(weighIns: readonly WeighInInput[], at: number, targe
   const more = min < 0 && max > 0 ? false : (standing === "below") === (verb === "gain");
   // The ends of an exclusive range are outside it, so no change that reaches one is enough: say what to stay under.
   const action = exclusive ? `${verb} less than ${percentText(end)}` : `${verb} ${percentText(percent - end)} ${more ? "more" : "less"}`;
-  const text = `Trend Weight: ${rate} a week, ${targets.goalProfile} target ${wanted}: ${action} a week`;
-  return insightOf("trend-weight", standing === "below" ? "under" : "over", text, range);
+  const about = { subject: "Trend Weight", found: `${rate} a week, ${targets.goalProfile} target ${wanted}` };
+  return insightOf("trend-weight", standing === "below" ? "under" : "over", about, `${action} a week`);
 }
 
 /** The Sessions of the week `at` is in. */
@@ -386,7 +404,7 @@ export function programChecks(
     const count = sets.get(muscle) ?? 0;
     const found = hardSetInsight(muscle, count, "a week", targets);
     const insight = found?.standing === "under" && !complete ? null : found;
-    return { muscle, sets: count, text: insight?.text ?? hardSetsFound(muscle, count, "a week", targets), insight };
+    return { muscle, sets: count, text: insight?.text ?? `${muscle}: ${hardSetsFound(count, "a week", targets)}`, insight };
   });
 
   const insights = known.flatMap(({ slot, exercise }) => {

@@ -31,12 +31,12 @@ describe("Button", () => {
 
   it("is at least a 48 dp touch target", async () => {
     await render(<Button label="Save" onPress={() => {}} />);
-    expect(screen.getByRole("button", { name: "Save" })).toHaveStyle({ minHeight: 54 });
+    expect(screen.getByRole("button", { name: "Save" })).toHaveStyle({ minHeight: 48 });
   });
 
   it("is at least 52 dp when large", async () => {
     await render(<Button size="large" label="Skip rest" onPress={() => {}} />);
-    expect(screen.getByRole("button", { name: "Skip rest" })).toHaveStyle({ minHeight: 64 });
+    expect(screen.getByRole("button", { name: "Skip rest" })).toHaveStyle({ minHeight: 52 });
   });
 
   it("can be named by more than it shows", async () => {

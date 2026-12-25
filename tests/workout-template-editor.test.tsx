@@ -339,12 +339,12 @@ describe("Workout Template editor", () => {
     await fireEvent.changeText(screen.getByLabelText("Sets"), "4");
     await fireEvent.changeText(screen.getByLabelText("Min reps"), "8");
     await fireEvent.changeText(screen.getByLabelText("Max reps"), "12");
-    await fireEvent.changeText(screen.getByLabelText("Target RIR"), "2");
+    await fireEvent.changeText(screen.getByLabelText("Reps to leave (RIR)"), "2");
     await chooseRest("2m 30s", "1m 30s");
     await fireEvent.changeText(screen.getByLabelText("Target load (lb)"), "135");
     await press("Save Set Prescription");
     expect(screen.queryByTestId("bottom-sheet")).toBeNull();
-    expectSlots(["Dumbbell Bench Press: 4 × 8–12 · RIR 2 · 1m 30s · 135 lb"]);
+    expectSlots(["Dumbbell Bench Press: 4 × 8–12 · leave 2 · 1m 30s · 135 lb"]);
     const [slot] = api.listExerciseSlots(template.id);
     expect(slot).toMatchObject({ sets: 4, min: 8, max: 12, rir: 2, restSeconds: 90 });
     // 135 lb = 61.235 kg.
@@ -365,7 +365,7 @@ describe("Workout Template editor", () => {
     expect(screen.getByText("min reps must not exceed max reps")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save Set Prescription", disabled: true })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Min reps"), "10");
-    await fireEvent.changeText(screen.getByLabelText("Target RIR"), "");
+    await fireEvent.changeText(screen.getByLabelText("Reps to leave (RIR)"), "");
     await fireEvent.changeText(screen.getByLabelText("Target load (kg)"), "");
     await press("Save Set Prescription");
     expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ min: 10, max: 15, rir: null, loadKg: null });
@@ -490,7 +490,7 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
     await openAt(api, `/workout-templates/${template.id}`);
 
     const range = fromMeasure === toMeasure ? "20–25" : DEFAULT_RANGE[toMeasure];
-    expectSlots([`Sled: 5 × ${range}${MEASURE_UNIT[toMeasure]} · RIR 1 · 3m 20s`]);
+    expectSlots([`Sled: 5 × ${range}${MEASURE_UNIT[toMeasure]} · ${toMeasure === "reps" ? "leave" : "RIR"} 1 · 3m 20s`]);
     expect(screen.getByText(`Load Type changed from ${from} to ${to}: check this Set Prescription.`)).toBeTruthy();
 
     await edit("Sled");
@@ -554,7 +554,12 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
     });
     await openAt(api, `/workout-templates/${template.id}`);
     const rest = position === "an earlier Superset member" ? [] : ["2m 30s"];
-    const summary = [range, ...(rir === null ? [] : [`RIR ${rir}`]), ...rest, ...(load === null ? [] : [`${load} kg`])].join(" · ");
+    const summary = [
+      range,
+      ...(rir === null ? [] : [measure === "reps" ? `leave ${rir}` : `RIR ${rir}`]),
+      ...rest,
+      ...(load === null ? [] : [`${load} kg`]),
+    ].join(" · ");
     const row = screen.getAllByTestId("exercise-slot")[at];
     expect(row).toHaveTextContent(new RegExp(`${summary.replaceAll(" ", "\\s")}$`));
     expect(tooWide()).toEqual([]);
@@ -563,7 +568,7 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
     expect(screen.getByLabelText("Sets")).toHaveDisplayValue("3");
     expect(screen.getByLabelText(`Min ${measure}`)).toHaveDisplayValue(String(ends.min));
     expect(screen.getByLabelText(`Max ${measure}`)).toHaveDisplayValue(String(ends.max));
-    expect(screen.getByLabelText("Target RIR")).toHaveDisplayValue(rir === null ? "" : String(rir));
+    expect(screen.getByLabelText("Reps to leave (RIR)")).toHaveDisplayValue(rir === null ? "" : String(rir));
     expect(screen.queryAllByRole("button", { name: "Rest: 2m 30s" })).toHaveLength(rest.length);
     // Only a count of reps has a load field.
     const loadFields = screen.queryAllByLabelText("Target load (kg)").map((field) => field.props.value as string);
@@ -572,8 +577,8 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
 
   // Long summaries of each kind, each on the narrowest row: the last member of a Superset.
   it.each([
-    ["a heavy load in lb", "Dumbbell_Bench_Press", "lb", 5, { min: 10, max: 15 }, 225.5, "5 × 10–15 · RIR 2 · 10m · 225.5 lb"],
-    ["a bodyweight load in lb", "Weighted_Dip", "lb", 5, { min: 10, max: 15 }, 45.5, "5 × 10–15 · RIR 2 · 10m · +45.5 lb"],
+    ["a heavy load in lb", "Dumbbell_Bench_Press", "lb", 5, { min: 10, max: 15 }, 225.5, "5 × 10–15 · leave 2 · 10m · 225.5 lb"],
+    ["a bodyweight load in lb", "Weighted_Dip", "lb", 5, { min: 10, max: 15 }, 45.5, "5 × 10–15 · leave 2 · 10m · +45.5 lb"],
     ["a long hold", "Plank", "kg", 10, { min: 90, max: 120 }, null, "10 × 90–120 s · RIR 2 · 10m"],
     ["a fractional distance", "Rowing_Stationary", "kg", 10, { min: 1.25, max: 2.75 }, null, "10 × 1.25–2.75 km · RIR 2 · 10m"],
   ] as const)("has room for %s", async (_, id, unit, sets, ends, load, summary) => {

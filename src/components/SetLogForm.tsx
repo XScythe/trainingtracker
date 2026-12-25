@@ -14,9 +14,10 @@ import {
   type Kg,
   type WeightUnit,
 } from "../domain/units";
-import { LOAD_SIGN, MEASURE_LABEL } from "./SetPrescriptionForm";
+import { LOAD_SIGN, MEASURE_LABEL, repsLeftText } from "./SetPrescriptionForm";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { Scale } from "./ui/Scale";
 import { NumberDisplay } from "./ui/NumberDisplay";
 
 /** What a set's load field is called for the Exercise's Load Type; distance Exercises have none. */
@@ -48,12 +49,12 @@ export function loadAndAmountText(set: { loadKg: Kg | null } & Measured<"amount"
   return `${load}${set.measure === "km" ? formatDistance(set.amount, unit) : `${set.amount} ${MEASURE_LABEL[set.measure]}`}`;
 }
 
-/** One recorded set as the user reads it, e.g. "62.5 kg × 8 reps · left · failure · RIR 0". */
+/** One recorded set as the user reads it, e.g. "62.5 kg × 8 reps · left · failure · no reps left". */
 export function setLogText(log: SetLog, loadType: LoadType, unit: WeightUnit): string {
   const parts = [loadAndAmountText(log, loadType, unit)];
   if (log.side !== null) parts.push(log.side);
   parts.push(log.setType);
-  if (log.rir !== null) parts.push(`RIR ${log.rir}`);
+  if (log.rir !== null) parts.push(repsLeftText(log.rir));
   return parts.join(" · ");
 }
 
@@ -130,12 +131,16 @@ export function SetChoices({
           ))}
         </View>
       )}
-      <Text className="font-body text-caption text-text-muted">RIR, reps in reserve: how many more you could have done.</Text>
-      <View className="flex-row flex-wrap gap-2">
-        <Chip label="No RIR" name={name} selected={rir === null} onPress={() => onChange({ rir: null })} />
-        {RIRS.map((r) => (
-          <Chip key={r} label={`RIR ${r}`} name={name} selected={rir === r} onPress={() => onChange({ rir: r })} />
-        ))}
+      <View className="gap-1">
+        <Text className="font-strong text-body text-text">Reps left at the end</Text>
+        <Scale
+          stages={RIRS.map((r) => ({ value: r, text: String(r), accessibilityLabel: `RIR ${r} ${name}` }))}
+          selected={rir}
+          onChoose={(r) => onChange({ rir: r === rir ? null : r })}
+        />
+        <Text className="font-body text-caption text-text-muted">
+          How many more you could have done, also called reps in reserve (RIR). Press the marked one again to clear it.
+        </Text>
       </View>
     </>
   );

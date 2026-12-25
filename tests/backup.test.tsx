@@ -443,7 +443,7 @@ describe("from Settings", () => {
       </AppDataProvider>
     );
     await renderRouter({ _layout: Layout, settings: SettingsRoute, backup: BackupRoute }, { initialUrl: "/settings" });
-    expect(routerScreen.getByTestId("default-rest")).toHaveTextContent("Default rest 1m 30s");
+    expect(routerScreen.getByTestId("default-rest")).toHaveTextContent("1m 30s");
 
     await routerFireEvent.press(routerScreen.getByRole("button", { name: "Backup and export" }));
     expect(routerScreen).toHavePathname("/backup");
@@ -452,7 +452,7 @@ describe("from Settings", () => {
     await routerFireEvent.press(routerScreen.getByRole("button", { name: "Replace all data" }));
     await act(async () => {});
     await act(async () => router.back());
-    expect(routerScreen.getByTestId("default-rest")).toHaveTextContent("Default rest 2m 15s");
+    expect(routerScreen.getByTestId("default-rest")).toHaveTextContent("2m 15s");
   });
 
   describe("leaving while a photo is still being restored", () => {

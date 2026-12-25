@@ -9,7 +9,7 @@ import type { SetPrescription } from "./set-prescription";
  * set, is what de Salles 2009 reviews; Singer 2024 finds nothing gained for muscle growth beyond 90 seconds and a loss at 60 or
  * less, which is why a rest after a Hard Set is only ever lengthened. How much longer, and what counts as fewer reps, is editorial.
  */
-export const ADAPTIVE_REST_RULES = {
+const ADAPTIVE_REST_RULES = {
   /** A rest is a whole number of these seconds, as the buttons that adjust it step. */
   stepSeconds: 15,
   /** The part of the prescribed rest that follows a warm-up. */

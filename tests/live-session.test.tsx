@@ -216,7 +216,7 @@ describe("the live Session in thumb reach", () => {
   });
 
   it.each(FOOTER_STATES)(
-    "keeps each control 54 dp or more and in the bottom third on every screen and text size, with $state",
+    "keeps each control 48 dp or more and in the bottom third on every screen and text size, with $state",
     async ({ restEndsIn, expected, controls, late }) => {
       jest.spyOn(notification, "canAlertOnTime").mockReturnValue(!late);
       const { api, upper } = setup();
@@ -239,7 +239,7 @@ describe("the live Session in thumb reach", () => {
         for (const width of WIDTHS) {
           for (const fontScale of FONT_SCALES) {
             const { minHeight, height, width: across, topAboveBottom } = footerLayout(name, { width, fontScale });
-            expect(minHeight).toBeGreaterThanOrEqual(54);
+            expect(minHeight).toBeGreaterThanOrEqual(48);
             expect(height).toBe(minHeight);
             expect(across).toBeGreaterThanOrEqual(52);
             for (const screenHeight of HEIGHTS) {
@@ -485,7 +485,7 @@ describe("what to beat and what to aim for", () => {
     const { api, upper } = setup();
     trainOnce(api, upper.id);
     await open(api, api.startSession({ workoutTemplateId: upper.id }).id);
-    const beside = ["Previous set 1 Bench Press: 60 kg × 8 reps · RIR 2", "Previous set 2 Bench Press: 60 kg × 8 reps · RIR 1"];
+    const beside = ["Previous set 1 Bench Press: 60 kg × 8 reps · 2 reps left", "Previous set 2 Bench Press: 60 kg × 8 reps · 1 rep left"];
     expectNames("previous-set", beside);
     expect(screen.getByLabelText("Load (kg) set 1 Bench Press")).toHaveDisplayValue("60");
     expect(screen.getByLabelText("Reps set 1 Bench Press")).toHaveDisplayValue("9");
@@ -516,8 +516,8 @@ describe("what to beat and what to aim for", () => {
     });
     await open(api, api.startSession({ workoutTemplateId: upper.id }).id);
     expectNames("previous-set", [
-      "Previous set 1 Bench Press: 60 kg × 8 reps · RIR 2",
-      "Previous set 2 Bench Press: 60 kg × 8 reps · RIR 1",
+      "Previous set 1 Bench Press: 60 kg × 8 reps · 2 reps left",
+      "Previous set 2 Bench Press: 60 kg × 8 reps · 1 rep left",
     ]);
     expect(screen.getByLabelText("Added load (kg) set 1 Bench Press")).toHaveDisplayValue("");
     expect(screen.getByLabelText("Reps set 1 Bench Press")).toHaveDisplayValue("");

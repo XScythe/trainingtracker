@@ -16,6 +16,12 @@ export const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "
 const LOAD_LABEL: Partial<Record<LoadType, string>> = { external: "Target load", bodyweight: "Added load", assisted: "Assistance" };
 export const LOAD_SIGN: Partial<Record<LoadType, string>> = { bodyweight: "+", assisted: "−" };
 
+const repsText = (reps: number) => `${reps} ${reps === 1 ? "rep" : "reps"}`;
+/** The RIR a set ended with, in words, e.g. "2 reps left". */
+export const repsLeftText = (rir: number) => (rir === 0 ? "no reps left" : `${repsText(rir)} left`);
+/** The RIR a set is to end with, in words, e.g. "leave 2 reps". */
+export const leaveRepsText = (rir: number) => (rir === 0 ? "to failure" : `leave ${repsText(rir)}`);
+
 /** What a Set Prescription summary needs: the prescription and the Load Types its load is named for. */
 type Prescribed = SetPrescription & Pick<ExerciseSlot, "loadType" | "prescribedFor">;
 
@@ -29,17 +35,21 @@ export function loadTypeChange(slot: ExerciseSlot): string | null {
     : null;
 }
 
+/** The RIR planned, in `words` where reps are what is counted; a hold or a distance has none to leave, so there it keeps its name. */
+const plannedRir = ({ rir, measure }: Prescribed, words: (rir: number) => string) =>
+  rir === null ? null : measure === "reps" ? words(rir) : `RIR ${rir}`;
+
 /** A Set Prescription's parts on one line, around the range and the rest as the caller words them. */
-function summaryLine(slot: Prescribed, unit: WeightUnit, range: string, rest: string | null): string {
+function summaryLine(slot: Prescribed, unit: WeightUnit, range: string, leave: string | null, rest: string | null): string {
   const parts = [`${slot.sets} × ${range}`];
-  if (slot.rir !== null) parts.push(`RIR ${slot.rir}`);
+  if (leave !== null) parts.push(leave);
   if (rest !== null) parts.push(rest);
   if (slot.loadKg !== null) parts.push(`${LOAD_SIGN[loadTypeOf(slot)] ?? ""}${formatWeight(slot.loadKg, unit)} ${unit}`);
   return parts.join(" · ");
 }
 
 /**
- * One line summing up a Set Prescription, e.g. "3 × 6–15 reps · RIR 2 · rest 2m 30s · 60 kg". Without
+ * One line summing up a Set Prescription, e.g. "3 × 6–15 reps · leave 2 reps · rest 2m 30s · 60 kg". Without
  * `showRest` (a slot of a Superset before its last), the rest is left out: none follows the slot. A distance
  * range is in km as stored, as the Set Prescription form takes it, unless `distancesFor` names the weight unit
  * whose distance unit the user reads, as a live Session does.
@@ -49,16 +59,17 @@ export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest
     slot.measure === "km" && distancesFor
       ? `${formatDistanceAmount(slot.min, distancesFor)}–${formatDistanceAmount(slot.max, distancesFor)} ${distanceUnitFor(distancesFor)}`
       : `${slot.min}–${slot.max} ${MEASURE_LABEL[slot.measure]}`;
-  return summaryLine(slot, unit, range, showRest ? `rest ${durationText(slot.restSeconds)}` : null);
+  return summaryLine(slot, unit, range, plannedRir(slot, leaveRepsText), showRest ? `rest ${durationText(slot.restSeconds)}` : null);
 }
 
 /**
- * The same, short enough for the one line of an Exercise Slot's row on a 320 dp screen, e.g. "3 × 8–12 · RIR 2 · 2:30 · 60 kg":
+ * The same, short enough for the one line of an Exercise Slot's row on a 320 dp screen, e.g. "3 × 8–12 · leave 2 · 2m 30s · 60 kg":
  * a count of reps and a rest go unnamed.
  */
 export function slotSummary(slot: Prescribed, unit: WeightUnit, showRest: boolean): string {
   const range = `${slot.min}–${slot.max}${slot.measure === "reps" ? "" : ` ${MEASURE_LABEL[slot.measure]}`}`;
-  return summaryLine(slot, unit, range, showRest ? durationText(slot.restSeconds) : null);
+  const leave = plannedRir(slot, (rir) => (rir === 0 ? leaveRepsText(rir) : `leave ${rir}`));
+  return summaryLine(slot, unit, range, leave, showRest ? durationText(slot.restSeconds) : null);
 }
 
 /** A blank optional field sets none; anything else is read as typed, for `setPrescriptionProblems` to judge. */
@@ -214,7 +225,7 @@ export function SetPrescriptionForm({
       <Field label="Sets" value={draft.sets} min={1} onChange={set("sets")} />
       <Field label={`Min ${slot.measure}`} value={draft.min} onChange={set("min")} {...range} {...bounds.min} />
       <Field label={`Max ${slot.measure}`} value={draft.max} onChange={set("max")} {...range} {...bounds.max} />
-      <Field label="Target RIR" value={draft.rir} max={MAX_RIR} onChange={set("rir")} />
+      <Field label="Reps to leave (RIR)" value={draft.rir} max={MAX_RIR} onChange={set("rir")} />
       {showRest && (
         <RestRow value={typedNumber(draft.rest)} saved={slot.restSeconds} onChange={(restSeconds) => set("rest")(String(restSeconds))} />
       )}

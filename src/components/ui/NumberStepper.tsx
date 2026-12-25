@@ -45,7 +45,7 @@ export function NumberStepper({
         onStep(direction);
       }}
       style={{ minHeight: LARGE_TOUCH_TARGET, minWidth: LARGE_TOUCH_TARGET }}
-      className="items-center justify-center rounded-card bg-surface-raised active:opacity-80"
+      className="items-center justify-center rounded-control bg-surface-raised active:opacity-80"
     >
       <Icon name={direction === "up" ? "plus" : "minus"} size={28} color={colors.text} />
     </Pressable>

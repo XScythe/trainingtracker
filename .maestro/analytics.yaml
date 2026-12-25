@@ -28,8 +28,15 @@ appId: app.trainingtracker
 # The Trend Weight card follows the week's Insights, below the first screen of the CI emulator.
 - scrollUntilVisible:
     element: "Trend Weight"
+# Each other view is a chip at the top.
 - scrollUntilVisible:
-    element: "Hard Sets · This week"
+    element: "Per Exercise"
+    direction: UP
+- runFlow: subflows/clear-of-header.yaml
+- tapOn: "Hard Sets"
+- extendedWaitUntil:
+    visible: "Hard Sets, target 10–20"
+    timeout: 15000
 # Two working sets of the bench press: chest is its primary muscle, shoulders and triceps are secondary. Beside each,
 # its prime-mover sets against the range of the Goal Profile chosen in onboarding.
 - scrollUntilVisible:

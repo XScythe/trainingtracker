@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { Session } from "../data/sessions";
-import { PLAN_ADVICE_RULES, SESSION_EFFORTS, type PlanAdvice, type SessionEffort as Effort, type SetsChange } from "../domain/plan-advice";
+import { SESSION_EFFORTS, type PlanAdvice, type SessionEffort as Effort, type SetsChange } from "../domain/plan-advice";
 import { useAppData } from "./AppDataProvider";
-import { TargetSources } from "./TargetSources";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
-import { Chip } from "./ui/Chip";
+import { Scale } from "./ui/Scale";
 import { SectionHeader } from "./ui/SectionHeader";
+
+/** The bar's colour at each stage: calm, then a warning, then the end of it. */
+const TONES = ["info", "info", "warning", "warning", "danger"] as const;
 
 const setsText = (sets: number) => `${sets} ${sets === 1 ? "set" : "sets"}`;
 
@@ -36,14 +38,25 @@ export function SessionEffort({ session, onAnswer }: { session: Session; onAnswe
     api.setSessionEffort(session.id, session.effort === effort ? null : effort);
     onAnswer();
   };
+  const at = SESSION_EFFORTS.findIndex(({ effort }) => effort === session.effort);
+  const chosen = SESSION_EFFORTS[at];
   const isChange = advice?.kind === "add-set" || advice?.kind === "remove-set";
   return (
     <Card testID="session-effort">
       <SectionHeader title="How hard was it?" />
-      <View className="flex-row flex-wrap gap-2">
-        {SESSION_EFFORTS.map(({ effort, label }) => (
-          <Chip key={effort} label={label} name="Session" selected={session.effort === effort} onPress={() => answer(effort)} />
-        ))}
+      <View className="gap-1">
+        <Scale
+          filled
+          tone={at < 0 ? "info" : (TONES[at] ?? "info")}
+          stages={SESSION_EFFORTS.map(({ effort, label }) => ({ value: effort, accessibilityLabel: `${label} Session` }))}
+          selected={session.effort}
+          onChoose={answer}
+        />
+        <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-row items-baseline justify-between">
+          <Text className="font-body text-caption text-text-muted">{SESSION_EFFORTS[0].label}</Text>
+          <Text className="font-strong text-body text-text">{chosen?.label ?? " "}</Text>
+          <Text className="font-body text-caption text-text-muted">{SESSION_EFFORTS.at(-1)!.label}</Text>
+        </View>
       </View>
       {accepted ? (
         <Text testID="plan-advice" accessibilityLiveRegion="polite" className="font-body text-body text-text">
@@ -56,17 +69,14 @@ export function SessionEffort({ session, onAnswer }: { session: Session; onAnswe
               {adviceText(advice)}
             </Text>
             {isChange && (
-              <>
-                <TargetSources citations={PLAN_ADVICE_RULES.citations} note={PLAN_ADVICE_RULES.note} />
-                <Button
-                  label={`Do ${setsText(advice.to)}`}
-                  name={`of ${advice.exerciseName}`}
-                  onPress={() => {
-                    api.applyPlanAdvice(advice);
-                    setAccepted(advice);
-                  }}
-                />
-              </>
+              <Button
+                label={`Do ${setsText(advice.to)}`}
+                name={`of ${advice.exerciseName}`}
+                onPress={() => {
+                  api.applyPlanAdvice(advice);
+                  setAccepted(advice);
+                }}
+              />
             )}
           </View>
         )

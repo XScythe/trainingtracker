@@ -22,6 +22,7 @@ const COLORS = {
   "on-accent": "#0F1211",
   tonal: "#24352A",
   "on-tonal": "#C4DFC9",
+  rest: "#203C54",
   danger: "#EC9089",
   "danger-tonal": "#3A2523",
   warning: "#D9AC66",
@@ -70,7 +71,7 @@ describe("Tailwind theme", () => {
 
   it("rounds what is held inside something less than what holds it", () => {
     const { sheet, card, control, cell } = theme.borderRadius;
-    expect([sheet, card, control, cell]).toEqual(["28px", "24px", "18px", "14px"]);
+    expect([sheet, card, control, cell]).toEqual(["28px", "24px", "16px", "14px"]);
   });
 });
 

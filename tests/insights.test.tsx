@@ -84,14 +84,13 @@ const openAt = async (api: AppDataApi, url: string) => {
 };
 
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
-/** The elements with `testID` read exactly these texts, in this order. */
-const expectTexts = (testID: string, texts: string[]) => {
+/** The elements with `testID` are read out as exactly these texts, in this order. */
+const expectNames = (testID: string, texts: string[]) => {
   const elements = screen.queryAllByTestId(testID);
   expect(elements).toHaveLength(texts.length);
-  for (const [i, text] of texts.entries()) expect(elements[i]).toHaveTextContent(text, { exact: true });
+  for (const [i, text] of texts.entries()) expect(elements[i]).toHaveAccessibleName(text);
 };
 const rest = (muscle: string) => `${muscle}: 0 Hard Sets a week, Hypertrophy target 10–20: add 10`;
-const HARD_SET_SOURCE = "Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025";
 
 describe("Insights in the Program Builder", () => {
   it("shows each muscle's projected Hard Sets against the Program's Goal Profile, with what to add", async () => {
@@ -99,12 +98,11 @@ describe("Insights in the Program Builder", () => {
     await openAt(api, `/programs/${program.id}`);
 
     expect(screen.getByRole("header", { name: "Hard Sets per week" })).toBeTruthy();
-    expect(screen.getByText("With each Workout Template done once a week.")).toBeTruthy();
-    expectTexts("projected-hard-sets", [
+    expect(screen.getByText(/With each Workout Template done once a week\. Target 10–20/)).toBeTruthy();
+    expectNames("projected-hard-sets", [
       "chest: 3 Hard Sets a week, Hypertrophy target 10–20: add 7",
       ...["lats", "middle back", "shoulders", "biceps", "triceps", "quadriceps", "hamstrings", "glutes", "calves", "abdominals"].map(rest),
     ]);
-    expect(screen.getByText(HARD_SET_SOURCE)).toBeTruthy();
     // A new Exercise Slot starts within the rep range and rest: there is nothing else to say about it.
     expect(screen.queryByRole("header", { name: "Insights" })).toBeNull();
     expect(textProblems()).toEqual([]);
@@ -118,27 +116,23 @@ describe("Insights in the Program Builder", () => {
     await act(() => api.updateSetPrescription(slot.id, { ...slot, sets: 12, measure: "reps", min: 3, max: 5, restSeconds: 60 }));
     await act(() => testRouter.back());
 
-    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 12 Hard Sets a week, Hypertrophy target 10–20", {
-      exact: true,
-    });
+    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveAccessibleName("chest: 12 Hard Sets a week, Hypertrophy target 10–20");
     expect(screen.getByRole("header", { name: "Insights" })).toBeTruthy();
-    expectTexts("insight", [
+    expectNames("insight", [
       "Bench Press: 3–5 reps planned, Hypertrophy target 6–15: plan 6–15",
       "Bench Press: rest 1m, Hypertrophy target 2–3m: add 1m",
     ]);
-    expect(screen.getByText("Source: Schoenfeld 2017a, Lopez 2021, ACSM 2009")).toBeTruthy();
-    expect(screen.getByText("Source: Schoenfeld 2016, ACSM 2009")).toBeTruthy();
   });
 
   it("leaves a Workout Template waiting to be deleted out of its Hard Sets, and counts it again on Undo", async () => {
     const { api, program } = setup();
     await openAt(api, `/programs/${program.id}`);
-    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week", { exact: false });
+    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveAccessibleName(/^chest: 3 Hard Sets a week/);
     await press("More options Upper A");
     await press("Delete Upper A");
     expect(screen.queryByRole("header", { name: "Hard Sets per week" })).toBeNull();
     await press("Undo");
-    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week", { exact: false });
+    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveAccessibleName(/^chest: 3 Hard Sets a week/);
   });
 
   it("follows the Program's Goal Profile once it is saved, not the user's", async () => {
@@ -146,9 +140,7 @@ describe("Insights in the Program Builder", () => {
     await openAt(api, `/programs/${program.id}`);
     await press("Goal Profile: Hypertrophy");
     await fireEvent.press(screen.getByRole("radio", { name: "Strength" }));
-    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveTextContent("chest: 3 Hard Sets a week, Strength target 8–14: add 5", {
-      exact: true,
-    });
+    expect(screen.getAllByTestId("projected-hard-sets")[0]).toHaveAccessibleName("chest: 3 Hard Sets a week, Strength target 8–14: add 5");
   });
 
   it("shows nothing to judge for a Program without Exercise Slots, and says what is missing without a Training Experience", async () => {
@@ -166,19 +158,17 @@ describe("Insights in the Program Builder", () => {
 });
 
 describe("Insights in the Session Report", () => {
-  it("shows what the Session and its week fall short of, with sources", async () => {
+  it("shows what the Session and its week fall short of", async () => {
     const { api, upper } = setup();
     const id = perform(api, upper.id, [4, 10]);
     await openAt(api, `/sessions/${id}/report`);
 
     expect(screen.getByRole("header", { name: "Insights" })).toBeTruthy();
-    expectTexts("insight", [
+    expectNames("insight", [
       "chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8",
       "Bench Press: 1 of 2 sets below 6 reps, Hypertrophy target 6–15: aim for 6 reps or more in that set",
       "Cardio: 0 moderate min this week, Hypertrophy target 60–150: add 60",
     ]);
-    expect(screen.getByText(HARD_SET_SOURCE)).toBeTruthy();
-    expect(screen.getByText("Source: Schumann 2022, Wilson 2012 (editorial)")).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
 
@@ -197,7 +187,7 @@ describe("Insights in the Session Report", () => {
 });
 
 describe("Insights on the Analytics screen", () => {
-  it("shows this week's Insights above the figures, Trend Weight among them", async () => {
+  it("shows this week's Insights in its first view, Trend Weight among them", async () => {
     const { api, upper } = setup();
     api.addWeighIn({ weightKg: kg(99), recordedAt: NOW - 7 * DAY });
     api.addWeighIn({ weightKg: kg(100), recordedAt: NOW });
@@ -206,11 +196,10 @@ describe("Insights on the Analytics screen", () => {
 
     expect(screen.getByRole("header", { name: "Insights this week" })).toBeTruthy();
     const texts = screen.getAllByTestId("insight");
-    expect(texts[0]).toHaveTextContent("chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8", { exact: true });
-    expect(screen.getByText("Trend Weight: gaining 1% a week, Hypertrophy target gaining 0.25–0.5%: gain 0.5% less a week")).toBeTruthy();
-    // The Trend Weight card names the same sources under its range.
-    expect(screen.getAllByText("Source: Iraki 2019, Helms 2023").length).toBeGreaterThan(0);
-    expect(screen.getByRole("header", { name: "Hard Sets · This week" })).toBeTruthy();
+    expect(texts[0]).toHaveAccessibleName("chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8");
+    expect(
+      screen.getByLabelText("Trend Weight: gaining 1% a week, Hypertrophy target gaining 0.25–0.5%: gain 0.5% less a week"),
+    ).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
 
@@ -246,7 +235,7 @@ describe("Insights before the Goal Profile and Training Experience are chosen", 
 
     expect(screen.queryByText(missing)).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
-    expect(screen.getAllByText(/chest: \d+ Hard Sets?/).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(/chest: \d+ Hard Sets?/).length).toBeGreaterThan(0);
     expect(textProblems()).toEqual([]);
   });
 

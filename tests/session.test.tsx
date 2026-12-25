@@ -92,6 +92,8 @@ const expectTexts = (testID: string, texts: string[]) => {
 };
 const expectExerciseNames = (names: string[]) => expectTexts("session-exercise-name", names);
 
+const RIRS = [0, 1, 2, 3, 4, 5].map((rir) => `RIR ${rir}`);
+
 describe("Session screen", () => {
   it("logs a set mid-Session: load, reps, Set Type and RIR, saved the moment it is recorded", async () => {
     const { api, upper } = setup();
@@ -102,19 +104,19 @@ describe("Session screen", () => {
 
     await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "62.5");
     await fireEvent.changeText(nextField("Reps", "Bench Press"), "8");
-    expect(await chosen("Bench Press", "Working", "No RIR")).toEqual(["Working", "No RIR"]);
+    expect(await chosen("Bench Press", "Working", ...RIRS)).toEqual(["Working"]);
     await chooseSet("Bench Press", "Failure", "RIR 0");
     await tapLog("Bench Press");
 
-    expectSetLogs(["1. 62.5 kg × 8 reps · failure · RIR 0"]);
+    expectSetLogs(["1. 62.5 kg × 8 reps · failure · no reps left"]);
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toMatchObject([
       { setType: "failure", measure: "reps", amount: 8, loadKg: 62.5, rir: 0 },
     ]);
 
     // The next row keeps the load and reps, and is a plain Working set with no RIR.
-    expect(await chosen("Bench Press", "Working", "No RIR")).toEqual(["Working", "No RIR"]);
+    expect(await chosen("Bench Press", "Working", ...RIRS)).toEqual(["Working"]);
     await tapLog("Bench Press");
-    expectSetLogs(["1. 62.5 kg × 8 reps · failure · RIR 0", "2. 62.5 kg × 8 reps · working"]);
+    expectSetLogs(["1. 62.5 kg × 8 reps · failure · no reps left", "2. 62.5 kg × 8 reps · working"]);
     expect(api.getUnfinishedSession()?.exercises[0].setLogs[1]).toMatchObject({ setType: "working", rir: null });
   });
 
@@ -326,7 +328,7 @@ describe("starting, finishing and resuming", () => {
     expect(screen.queryByRole("button", { name: "Start Upper A" })).toBeNull();
     await press("Continue Upper A");
     expect(screen).toHavePathname(`/sessions/${session.id}`);
-    expectSetLogs(["1. 60 kg × 9 reps · working · RIR 1"]);
+    expectSetLogs(["1. 60 kg × 9 reps · working · 1 rep left"]);
   });
 
   it.each([
@@ -433,7 +435,7 @@ describe("previous performance and Progression Suggestions", () => {
     await openAt(api, `/sessions/${session.id}`);
     // Only Bench Press has history; each of its rows has the set of the same position beside it.
     expectNames("previous-set", [
-      "Previous set 1 Bench Press: 20 kg × 15 reps · RIR 2",
+      "Previous set 1 Bench Press: 20 kg × 15 reps · 2 reps left",
       "Previous set 2 Bench Press: 20 kg × 15 reps",
       "Previous set 3 Bench Press: 20 kg × 14 reps",
     ]);

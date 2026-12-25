@@ -7,6 +7,8 @@ export const fonts = tokens.fontFamily;
 export const TOUCH_TARGET = tokens.touchTarget;
 /** A button's height, in dp. */
 export const BUTTON_HEIGHT = tokens.buttonHeight;
+/** The height of a screen's main button, in dp. */
+export const LARGE_BUTTON_HEIGHT = tokens.largeButtonHeight;
 /** A set's ✓, in dp, and the box drawn in it: the table has a column for it down to a 320 dp screen. */
 export const CHECK_TARGET = 56;
 export const CHECK_BOX = 48;

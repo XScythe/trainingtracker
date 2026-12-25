@@ -1,21 +1,15 @@
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { trendWeightRate, type ActiveTargets } from "../domain/goal-profile-targets";
 import { formatWeeklyChange, weeklyTrendChangeKg, type TrendWeightPoint } from "../domain/trend-weight";
 import type { WeightUnit } from "../domain/units";
-import { TargetSources } from "./TargetSources";
 
 const signedPercent = (percent: number) => `${percent > 0 ? "+" : ""}${percent}%`;
 
-/** The Goal Profile's range for the weekly change of Trend Weight, with its sources. */
+/** The Goal Profile's range for the weekly change of Trend Weight. */
 export function RateTarget({ targets }: { targets: ActiveTargets }) {
-  const { min, max, exclusive, citations, note } = targets.trendWeightChangePercentPerWeek;
+  const { min, max, exclusive } = targets.trendWeightChangePercentPerWeek;
   const range = exclusive ? `between ${signedPercent(min)} and ${signedPercent(max)}` : `${signedPercent(min)} to ${signedPercent(max)}`;
-  return (
-    <View className="gap-1">
-      <Text className="font-body text-body text-text">{`${targets.goalProfile} target: ${range} per week`}</Text>
-      <TargetSources citations={citations} note={note} />
-    </View>
-  );
+  return <Text className="font-body text-caption text-text-muted">{`${targets.goalProfile} target: ${range} per week`}</Text>;
 }
 
 /** How much the Trend Weight changes a week and, with a Goal Profile, how that stands against its target range. */

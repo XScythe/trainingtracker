@@ -13,8 +13,9 @@ import { recordText } from "../recordFormat";
 import { loadAndAmountText } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
 import { Button } from "../ui/Button";
-import { Chip } from "../ui/Chip";
 import { PressArea } from "../ui/PressArea";
+import { RoundButton } from "../ui/RoundButton";
+import { Scale } from "../ui/Scale";
 import { REST_REASON_TEXT } from "./restReason";
 import { guidanceText } from "./guidanceText";
 import { liveRecords, placeOf, type GuidedSets, type NextSet, type sessionView } from "./sessionSteps";
@@ -72,7 +73,7 @@ function RestFill({ rest: { startedAt, endsAt } }: { rest: Rest }) {
         style={[
           StyleSheet.absoluteFill,
           {
-            backgroundColor: colors.tonal,
+            backgroundColor: colors.rest,
             transform: [{ translateY: level.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }],
           },
         ]}
@@ -176,7 +177,7 @@ function JustLogged({
   );
   const name = `set ${row.number} ${exerciseNameOf(exercise)}`;
   // The last one stands for every RIR from it up, which the set's own sheet tells apart.
-  const isSaid = (rir: number) => log.rir !== null && Math.min(log.rir, MOST_QUICK_RIR) === rir;
+  const said = log.rir === null ? null : Math.min(log.rir, MOST_QUICK_RIR);
   return (
     <View testID="just-logged" className="gap-2 rounded-card bg-surface p-3">
       <View className="flex-row items-center justify-between gap-2 pl-1">
@@ -199,22 +200,20 @@ function JustLogged({
             </Text>
           )}
         </View>
-        <Button label="Undo" name={name} onPress={onUndo} />
+        <RoundButton look="plain" icon="undo-variant" accessibilityLabel={`Undo ${name}`} onPress={onUndo} />
       </View>
       {log.setType !== "warm-up" && log.measure === "reps" && (
         <View className="gap-1">
           <Text className="pl-1 font-body text-caption text-text-muted">How many more reps could you have done?</Text>
-          <View className="flex-row justify-between">
-            {QUICK_RIRS.map((rir) => (
-              <Chip
-                key={rir}
-                label={rir === MOST_QUICK_RIR ? `${rir}+` : String(rir)}
-                accessibilityLabel={`RIR ${rir} ${name}`}
-                selected={isSaid(rir)}
-                onPress={() => onRir(isSaid(rir) ? null : rir)}
-              />
-            ))}
-          </View>
+          <Scale
+            stages={QUICK_RIRS.map((rir) => ({
+              value: rir,
+              text: rir === MOST_QUICK_RIR ? `${rir}+` : String(rir),
+              accessibilityLabel: `RIR ${rir} ${name}`,
+            }))}
+            selected={said}
+            onChoose={(rir) => onRir(rir === said ? null : rir)}
+          />
           {guided && <Guidance guided={guided} unit={unit} name={name} onFollow={() => onFollow(guided)} />}
         </View>
       )}
@@ -274,7 +273,7 @@ export function RestStage({
     </View>
   );
   return (
-    <View className="flex-1">
+    <View className="flex-1 bg-rest/40">
       <RestFill rest={rest} />
       {/* As high as the buttons in the screen's corners, which stand over this. */}
       <View style={{ height: top + CORNERS }} />

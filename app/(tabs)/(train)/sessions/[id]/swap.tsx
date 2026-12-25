@@ -21,7 +21,6 @@ export default function SwapSessionExerciseRoute() {
     <SwapExerciseScreen
       exercise={exercise}
       canUpdateWorkoutTemplate={api.canUpdateExerciseSlot(exercise.id)}
-      onCancel={() => router.back()}
       onSwap={(exerciseId, updateWorkoutTemplate) => {
         swapExercise(api, id, sessionExerciseId, exerciseId, { updateWorkoutTemplate });
         router.back();

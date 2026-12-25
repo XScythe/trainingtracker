@@ -1,0 +1,52 @@
+import { Pressable, Text, View } from "react-native";
+import { TOUCH_TARGET } from "../../theme";
+
+export interface Stage<Value> {
+  value: Value;
+  /** On the stage itself, for a number; a stage without one is named by the line under the bar. */
+  text?: string;
+  accessibilityLabel: string;
+}
+
+const TONES = { tonal: "bg-tonal", info: "bg-info", accent: "bg-accent", warning: "bg-warning", danger: "bg-danger" };
+
+/**
+ * A question answered by how far along a bar the answer is: stages of equal width in one bar, one press each. With `filled` every stage
+ * up to the chosen one is filled, for how much of something; without it only the chosen one is.
+ */
+export function Scale<Value extends string | number>({
+  stages,
+  selected,
+  tone = "tonal",
+  filled = false,
+  onChoose,
+}: {
+  stages: readonly Stage<Value>[];
+  selected: Value | null;
+  tone?: keyof typeof TONES;
+  filled?: boolean;
+  onChoose: (value: Value) => void;
+}) {
+  const at = stages.findIndex(({ value }) => value === selected);
+  return (
+    <View accessibilityRole="radiogroup" className="flex-row gap-1">
+      {stages.map(({ value, text, accessibilityLabel }, i) => {
+        const on = i === at || (filled && i < at);
+        const ends = `${i === 0 ? "rounded-l-control" : "rounded-l-md"} ${i === stages.length - 1 ? "rounded-r-control" : "rounded-r-md"}`;
+        return (
+          <Pressable
+            key={value}
+            accessibilityRole="radio"
+            accessibilityLabel={accessibilityLabel}
+            accessibilityState={{ checked: i === at }}
+            onPress={() => onChoose(value)}
+            style={{ minHeight: TOUCH_TARGET }}
+            className={`flex-1 items-center justify-center active:opacity-80 ${ends} ${on ? TONES[tone] : "bg-surface-raised"}`}
+          >
+            {text !== undefined && <Text className={`font-strong text-body ${on ? "text-on-tonal" : "text-text"}`}>{text}</Text>}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}

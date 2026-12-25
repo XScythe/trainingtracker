@@ -17,6 +17,9 @@ import { NumberField } from "../src/components/ui/NumberField";
 import { NumberStepper } from "../src/components/ui/NumberStepper";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
 import { Snackbar } from "../src/components/ui/Snackbar";
+import { BarRow } from "../src/components/ui/BarRow";
+import { IconHeader } from "../src/components/ui/IconHeader";
+import { Scale } from "../src/components/ui/Scale";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
 import { renderedText, textProblems } from "./support/rendered-text";
@@ -113,6 +116,29 @@ const STATES: Record<string, [string, ReactElement][]> = {
       <CellButton key="c" muted detail="+1 rep" progress={progress} accessibilityLabel="Previous set 1" text="60 × 8" />,
     ]),
   ),
+  BarRow: BOTH.map((ranged): [string, ReactElement] => [
+    `with a range ${ranged}`,
+    <BarRow
+      key="b"
+      label="Chest"
+      detail="Add 7"
+      text="3"
+      unit="sets"
+      value={3}
+      range={ranged ? { min: 10, max: 20 } : undefined}
+      accessibilityLabel="chest: 3"
+    />,
+  ]),
+  Scale: [null, 1].map((selected): [string, ReactElement] => [
+    `chosen ${selected}`,
+    <Scale
+      key="s"
+      stages={[0, 1, 2].map((value) => ({ value, text: String(value), accessibilityLabel: `${value} left` }))}
+      selected={selected}
+      onChoose={none}
+    />,
+  ]),
+  IconHeader: [["with its icon", <IconHeader key="i" icon="dumbbell" title="Hard Sets" />]],
   EmptyState: [["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />]],
 };
 

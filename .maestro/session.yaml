@@ -11,7 +11,7 @@ appId: app.trainingtracker
 - assertVisible: "Set deleted"
 - takeScreenshot: session-set-deleted
 - tapOn: "Undo"
-- assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · RIR 1"
+- assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · 1 rep left"
 # The Exercise's ⋮ holds what is not logging a set.
 - tapOn: "Options Barbell Bench Press - Medium Grip"
 - takeScreenshot: session-exercise-menu
@@ -46,7 +46,7 @@ appId: app.trainingtracker
     timeout: 15000
 - tapOn: "Whole plan"
 - extendedWaitUntil:
-    visible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · RIR 1"
+    visible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · 1 rep left"
     timeout: 15000
 # Reorder drags an Exercise by its handle: a second Exercise, and Bench Press dragged below it.
 - scrollUntilVisible:

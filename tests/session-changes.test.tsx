@@ -98,7 +98,7 @@ describe("changing the plan mid-Session", () => {
     expect(names()).toEqual(["Dumbbell Press", "Fly", "Pec Deck"]);
     expect(screen.getByText("Swapped out")).toBeTruthy();
     expect(textOf("not-performed-name")).toEqual(["Bench Press"]);
-    expect(screen.getByTestId("not-performed-set-log")).toHaveTextContent("1. 80 kg × 6 reps · working · RIR 2");
+    expect(screen.getByTestId("not-performed-set-log")).toHaveTextContent("1. 80 kg × 6 reps · working · 2 reps left");
     expect(screen.queryAllByTestId("set-log")).toHaveLength(0);
 
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Dumbbell Press"), "30");
@@ -409,7 +409,7 @@ describe("skipping an Exercise keeps what is typed for the others", () => {
     expect(screen.getByLabelText(`Load (kg) set 2 ${survivor}`)).toHaveDisplayValue("21");
     expect(screen.getByLabelText(`Reps set 2 ${survivor}`)).toHaveDisplayValue("6");
     await press(`Options set 2 ${survivor}`);
-    expect(screen.getByRole("radio", { name: `No RIR set 2 ${survivor}` })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: new RegExp(`^RIR \\d set 2 ${survivor}$`), checked: true })).toBeNull();
     expect(screen.getByRole("radio", { name: `Working set 2 ${survivor}` })).toBeChecked();
     await press(`Done set 2 ${survivor}`);
     await press(`Log set 2 ${survivor}`);

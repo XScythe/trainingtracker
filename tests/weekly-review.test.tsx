@@ -98,6 +98,10 @@ const expectTexts = (testID: string, texts: string[]) => {
   for (const [i, text] of texts.entries()) expect(elements[i]).toHaveTextContent(text, { exact: true });
 };
 
+/** The same, as they are read out. */
+const expectNames = (testID: string, names: string[]) =>
+  expect(screen.queryAllByTestId(testID).map((element) => element.props.accessibilityLabel)).toEqual(names);
+
 describe("the badge on Home", () => {
   it("marks the Weekly Review as new once the last week was trained, and says nothing before", async () => {
     const api = setup();
@@ -164,33 +168,34 @@ describe("the Weekly Review screen", () => {
     await openAt(api, "/weekly-review");
 
     expect(screen.getByRole("header", { name: "Hard Sets" })).toBeTruthy();
-    expect(screen.getAllByTestId("review-hard-sets")[0]).toHaveTextContent("chestBelow target 10–203", { exact: true });
-    expect(screen.getAllByTestId("review-hard-sets")[1]).toHaveTextContent("latsBelow target 10–200", { exact: true });
+    expect(screen.getAllByTestId("review-hard-sets")[0]).toHaveAccessibleName(
+      "chest: 3 Hard Sets last week, Hypertrophy target 10–20: add 7",
+    );
+    expect(screen.getAllByTestId("review-hard-sets")[1]).toHaveAccessibleName(
+      "lats: 0 Hard Sets last week, Hypertrophy target 10–20: add 10",
+    );
     expectTexts("review-cardio", ["TotalModerate-equivalent 40 min · target 60–150 min40min"]);
     expectTexts("review-trend", ["Trend Weight+1 kg per week · +1.23%81kg"]);
     expect(textProblems()).toEqual([]);
   });
 
-  it("names the week's Insights as last week's, each with its source", async () => {
+  it("names the week's Insights as last week's, beside the figures they are about", async () => {
     const api = setup();
     perform(api, at(3, 3), [[60, 8, null]]);
     await openAt(api, "/weekly-review");
-    expect(screen.getByRole("header", { name: "Insights" })).toBeTruthy();
-    expect(screen.getByText("chest: 1 Hard Set last week, Hypertrophy target 10–20: add 9")).toBeTruthy();
-    expect(screen.getAllByText("Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025").length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("chest: 1 Hard Set last week, Hypertrophy target 10–20: add 9")).toBeTruthy();
   });
 
-  it("suggests a Deload with each reason and where it comes from", async () => {
+  it("suggests a Deload with each reason", async () => {
     const api = setup();
     stalledAndTired(api);
     await openAt(api, "/weekly-review");
 
     expect(screen.getByRole("header", { name: "Deload suggested" })).toBeTruthy();
-    expectTexts("deload-reason", [
-      "Bench Press: no Estimated 1RM or rep progress in its last 3 Sessions",
-      "Bench Press: RIR down from 3 to 1 at the same load and reps over its last 3 Sessions",
+    expectNames("deload-reason", [
+      "Bench Press: No Estimated 1RM or rep progress in its last 3 Sessions",
+      "Bench Press: Reps left at the end down from 3 to 1 at the same load and reps over its last 3 Sessions",
     ]);
-    expect(screen.getByText("Source: Bell 2023, Zourdos 2016 (editorial)")).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
 
@@ -252,9 +257,9 @@ describe("the Weekly Review at the top of Analytics", () => {
     await openAt(api, "/analytics");
 
     expect(screen.getByRole("header", { name: "Deload suggested" })).toBeTruthy();
-    expectTexts("deload-reason", [
-      "Bench Press: no Estimated 1RM or rep progress in its last 3 Sessions",
-      "Bench Press: RIR down from 3 to 1 at the same load and reps over its last 3 Sessions",
+    expectNames("deload-reason", [
+      "Bench Press: No Estimated 1RM or rep progress in its last 3 Sessions",
+      "Bench Press: Reps left at the end down from 3 to 1 at the same load and reps over its last 3 Sessions",
     ]);
     await press("Weekly Review");
     expect(screen).toHavePathname("/weekly-review");
@@ -323,7 +328,7 @@ describe("a week with Weigh-ins and no Session", () => {
 
     expect(screen.queryByText("Nothing logged 2 Mar – 8 Mar")).toBeNull();
     expectTexts("review-trend", [trend]);
-    expect(screen.queryAllByText(insight ?? "No Insight expected")).toHaveLength(insight ? 1 : 0);
+    expect(screen.queryAllByLabelText(insight ?? "No Insight expected")).toHaveLength(insight ? 1 : 0);
     expect(screen.queryByRole("header", { name: "Hard Sets" })).toBeNull();
     expect(textProblems()).toEqual([]);
     await act(() => testRouter.back());
@@ -394,7 +399,9 @@ describe("a screen left in focus over the end of the week", () => {
     passTime(new Date(2026, 2, 16, 8).getTime());
     await comeBack();
     expect(screen.getByRole("header", { name: "9 Mar – 15 Mar" })).toBeTruthy();
-    expect(screen.getAllByTestId("review-hard-sets")[0]).toHaveTextContent("chestBelow target 10–202", { exact: true });
+    expect(screen.getAllByTestId("review-hard-sets")[0]).toHaveAccessibleName(
+      "chest: 2 Hard Sets last week, Hypertrophy target 10–20: add 8",
+    );
   });
 });
 
@@ -416,24 +423,13 @@ describe("the Insights of last week", () => {
     ]);
   };
 
-  it("show on Analytics under their week, beside this week's, when nothing was logged this week", async () => {
-    const api = setup();
-    perform(api, at(3, 3), [[60, 8, null]]);
-    await openAt(api, "/analytics");
-    expect(screen.getByRole("header", { name: "Insights last week · 2 Mar – 8 Mar" })).toBeTruthy();
-    expect(screen.getByText("chest: 1 Hard Set last week, Hypertrophy target 10–20: add 9")).toBeTruthy();
-    expect(screen.getByText("No Insights this week.")).toBeTruthy();
-  });
-
-  it("are all there on Analytics and on the review, whatever they are about", async () => {
+  it("are all there on the review, whatever they are about", async () => {
     const api = setup();
     richWeek(api);
     const insights = api.getWeeklyReview()?.insights ?? [];
     expect(new Set(insights.map((i) => i.check))).toEqual(new Set(["hard-sets", "reps", "cardio", "trend-weight"]));
-    await openAt(api, "/analytics");
-    for (const { text } of insights) expect(screen.getAllByText(text).length).toBeGreaterThan(0);
-    await press("Weekly Review");
-    for (const { text } of insights) expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+    await openAt(api, "/weekly-review");
+    for (const { text } of insights) expect(screen.getAllByLabelText(text).length).toBeGreaterThan(0);
   });
 
   it("include the rest, of a Session that followed a Workout Template", async () => {
@@ -452,29 +448,8 @@ describe("the Insights of last week", () => {
 
     const rest = api.getWeeklyReview()?.insights.find((i) => i.check === "rest");
     expect(rest).toBeDefined();
-    await openAt(api, "/analytics");
-    expect(screen.getByText(rest!.text)).toBeTruthy();
-    await press("Weekly Review");
-    expect(screen.getAllByText(rest!.text).length).toBeGreaterThan(0);
-  });
-
-  it("show the Trend Weight Insight on Analytics for a week with Weigh-ins and no Session", async () => {
-    const api = setup();
-    weighIns(api, [
-      [80, 2, 23],
-      [83, 3, 2],
-    ]);
-    const [trend] = api.getWeeklyReview()?.insights ?? [];
-    expect(trend?.check).toBe("trend-weight");
-    await openAt(api, "/analytics");
-    expect(screen.getByRole("header", { name: "Insights last week · 2 Mar – 8 Mar" })).toBeTruthy();
-    expect(screen.getAllByText(trend.text).length).toBeGreaterThan(0);
-  });
-
-  it("are left out of Analytics for a week with none", async () => {
-    const api = setup();
-    await openAt(api, "/analytics");
-    expect(screen.queryByRole("header", { name: /Insights last week/ })).toBeNull();
+    await openAt(api, "/weekly-review");
+    expect(screen.getAllByLabelText(rest!.text).length).toBeGreaterThan(0);
   });
 });
 
@@ -507,13 +482,13 @@ describe("a Hard Set count with an unknown Exercise", () => {
     const labelled = rows.map((row, i) => ({ ...row, shown: shown[i] }));
     const openRows = labelled.filter((m) => m.standing === null);
     for (const { muscle, shown: row } of openRows) {
-      expect(row).toHaveTextContent(new RegExp(`^${muscle}Incomplete: an Exercise is unknown · 10–20\\d+$`));
+      expect(row).toHaveTextContent(/Incomplete: an Exercise is unknown/);
       expect(row?.props.accessibilityLabel).toContain(`${muscle}: `);
       expect(row?.props.accessibilityLabel).toContain("Incomplete: an Exercise is unknown");
     }
     expect(openRows.length).toBe(open.length);
     for (const { shown: row } of labelled.filter((m) => m.standing !== null)) expect(row).not.toHaveTextContent("Incomplete");
-    expect(screen.getAllByTestId("review-hard-sets")[0]).toHaveTextContent("chestTarget 10–2010", { exact: true });
+    expect(screen.getAllByTestId("review-hard-sets")[0]).toHaveAccessibleName("chest: 10. Target 10–20");
   });
 });
 
@@ -572,11 +547,11 @@ describe("opening a screen reads the Sessions once", () => {
     expect(loads()).toBe(7);
   });
 
-  it("loads each once for Analytics, with the Deload and last week's Insights", async () => {
+  it("loads each once for Analytics, with the Deload", async () => {
     const { api, loads, stop } = counted();
     await openAt(api, "/analytics");
     stop();
-    expect(screen.getByRole("header", { name: "Insights last week · 2 Mar – 8 Mar" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Insights this week" })).toBeTruthy();
     expect(loads()).toBe(7);
   });
 });

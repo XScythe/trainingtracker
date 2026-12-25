@@ -32,7 +32,7 @@ function RestLeft({ rest }: { rest: Rest }) {
         {durationText(restRemainingSeconds(timer, now))}
       </Text>
       <View className="absolute inset-x-4 bottom-0">
-        <ProgressBar value={restProgress(timer, now)} />
+        <ProgressBar tone="info" value={restProgress(timer, now)} />
       </View>
     </>
   );

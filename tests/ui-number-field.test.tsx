@@ -142,9 +142,9 @@ describe("NumberField", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  it("has 54 dp steppers", async () => {
+  it("has 48 dp steppers", async () => {
     await render(<Held start="8" />);
-    for (const stepper of [plus(), minus()]) expect(stepper).toHaveStyle({ minHeight: 54, minWidth: 54 });
+    for (const stepper of [plus(), minus()]) expect(stepper).toHaveStyle({ minHeight: 48, minWidth: 48 });
   });
 });
 

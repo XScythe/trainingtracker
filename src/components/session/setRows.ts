@@ -6,7 +6,7 @@ import { openSets, otherSide } from "../../domain/set-sequence";
 import { distanceUnitFor, formatDistance, formatWeight, kg, km, type WeightUnit } from "../../domain/units";
 import type { SetComparison } from "../../domain/live-comparison";
 import { amountText, loadAndAmountText, setLogEntryOf } from "../SetLogForm";
-import { LOAD_SIGN } from "../SetPrescriptionForm";
+import { LOAD_SIGN, repsLeftText } from "../SetPrescriptionForm";
 
 /** What the user changed on a set still to log; what they left alone keeps following the prefill. */
 export interface RowDraft {
@@ -194,12 +194,12 @@ function labelOf(setType: SetType, side: Side | null, before: readonly { setType
   return side ? `${label} ${SIDE_LETTER[side]}` : label;
 }
 
-/** A previous set in full, as recorded, under the Load Type it was performed with, e.g. "60 kg × 8 reps · RIR 2". */
+/** A previous set in full, as recorded, under the Load Type it was performed with, e.g. "60 kg × 8 reps · 2 reps left". */
 export function previousText(previous: PreviousSet, unit: WeightUnit): string {
   const parts = [loadAndAmountText(previous, previous.loadType, unit)];
   if (previous.side !== null) parts.push(previous.side);
   if (previous.setType !== "working") parts.push(previous.setType);
-  if (previous.rir !== null) parts.push(`RIR ${previous.rir}`);
+  if (previous.rir !== null) parts.push(repsLeftText(previous.rir));
   return parts.join(" · ");
 }
 

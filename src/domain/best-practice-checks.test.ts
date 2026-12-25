@@ -95,16 +95,13 @@ describe("Hard Sets per muscle of a Program", () => {
   it("says how many to cut over the range", () => {
     expect(muscle("chest", [slot("bench", { sets: 24 })])?.insight).toMatchObject({
       standing: "over",
+      subject: "chest",
+      found: "24 Hard Sets a week, Hypertrophy target 10–20",
+      action: "cut 4",
+      amount: { value: 24, min: 10, max: 20 },
       text: "chest: 24 Hard Sets a week, Hypertrophy target 10–20: cut 4",
     });
     expect(muscle("chest", [slot("bench", { sets: 1 })])?.insight?.text).toContain("chest: 1 Hard Set a week");
-  });
-
-  it("cites the source of the range and its caveat", () => {
-    const insight = muscle("chest", [slot("bench")])?.insight;
-    expect(insight?.citations.map((c) => c.source)).toEqual(["Schoenfeld 2017b", "Baz-Valle 2022", "Pelland 2025"]);
-    const strength = programChecks([slot("bench")], exerciseOf, activeTargets("Strength", "intermediate"));
-    expect(strength.hardSets.find((m) => m.muscle === "chest")?.insight?.note).toBe("partly editorial");
   });
 
   it("scales the range by Training Experience", () => {
@@ -169,11 +166,6 @@ describe("rep ranges of a Program", () => {
     expect(textsOf([slot("bench", {}, [6, 15])], "reps")).toEqual([]);
     expect(textsOf([{ ...slot("plank"), measure: "seconds", min: 60, max: 90 }], "reps")).toEqual([]);
   });
-
-  it("cites its source", () => {
-    const insight = project([slot("bench", {}, [3, 5])]).insights.find((i) => i.check === "reps");
-    expect(insight?.citations.map((c) => c.source)).toEqual(["Schoenfeld 2017a", "Lopez 2021", "ACSM 2009"]);
-  });
 });
 
 describe("rest of a Program", () => {
@@ -202,11 +194,10 @@ describe("rest of a Program", () => {
     ]);
   });
 
-  it("cites its source, and says each thing once for two slots that say the same", () => {
+  it("says each thing once for two slots that say the same", () => {
     const slots = [slot("bench", { restSeconds: 60 }), slot("bench", { restSeconds: 60 })];
     const rest = project(slots).insights.filter((i) => i.check === "rest");
     expect(rest).toHaveLength(1);
-    expect(rest[0]?.citations.map((c) => c.source)).toEqual(["Schoenfeld 2016", "ACSM 2009"]);
   });
 });
 
@@ -353,11 +344,6 @@ describe("rep ranges of performed Sessions", () => {
     expect(weekTexts({ sessions }, "reps")).toEqual([]);
     // They were still Hard Sets for the chest.
     expect(about({ sessions }, "chest")?.text).toContain("chest: 1 Hard Set this week");
-  });
-
-  it("cites its source", () => {
-    const insight = week({ sessions: [session(MONDAY, [performed("bench", [3])])] }).find((i) => i.check === "reps");
-    expect(insight?.citations.map((c) => c.source)).toEqual(["Schoenfeld 2017a", "Lopez 2021", "ACSM 2009"]);
   });
 });
 
@@ -508,12 +494,6 @@ describe("cardio minutes of a week", () => {
     expect(about({ sessions: trained([]) }, "Cardio")?.text).toBe("Cardio: 0 moderate min this week, Hypertrophy target 60–150: add 60");
     expect(week({})).toEqual([]);
   });
-
-  it("cites its source and the caveat on it", () => {
-    const insight = about({ sessions: trained([]) }, "Cardio");
-    expect(insight?.citations.map((c) => c.source)).toEqual(["Schumann 2022", "Wilson 2012"]);
-    expect(insight?.note).toBe("editorial");
-  });
 });
 
 describe("Trend Weight rate", () => {
@@ -642,10 +622,6 @@ describe("Trend Weight rate", () => {
     expect(trend(100, 100)).toBeDefined();
     expect(about({ weighIns: [{ weightKg: kg(100), recordedAt: MONDAY }] }, "Trend Weight")).toBeUndefined();
     expect(week({ weighIns: weighed(99, 100) }, day(20))).toEqual([]);
-  });
-
-  it("cites its source", () => {
-    expect(trend(99, 100)?.citations.map((c) => c.source)).toEqual(["Iraki 2019", "Helms 2023"]);
   });
 });
 

@@ -13,6 +13,7 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
+import { RoundButton } from "./ui/RoundButton";
 import { Screen, ScreenList } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { WeekStrip } from "./WeekStrip";
@@ -94,16 +95,23 @@ export function TrainScreen() {
           <Button label="Keep" name={unfinished.title} onPress={() => setConfirmingDiscard(false)} />
         </>
       ) : (
-        <>
-          <Button
-            variant="primary"
-            size="large"
-            label="Continue"
-            name={unfinished.title}
-            onPress={() => router.push(liveSessionHref(unfinished.id))}
+        <View className="flex-row items-center gap-2">
+          <View className="flex-1">
+            <Button
+              variant="primary"
+              size="large"
+              label="Continue"
+              name={unfinished.title}
+              onPress={() => router.push(liveSessionHref(unfinished.id))}
+            />
+          </View>
+          <RoundButton
+            look="danger"
+            icon="trash-can-outline"
+            accessibilityLabel={`Discard ${unfinished.title}`}
+            onPress={() => setConfirmingDiscard(true)}
           />
-          <Button variant="danger" label="Discard" name={unfinished.title} onPress={() => setConfirmingDiscard(true)} />
-        </>
+        </View>
       )}
     </Card>
   );

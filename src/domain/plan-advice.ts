@@ -22,7 +22,7 @@ export const isSessionEffort = (value: unknown): value is SessionEffort => SESSI
  * the session RPE method (Haddad 2017). How many Sessions it takes and which answers count is editorial. The sources are in
  * `docs/research/effort-guidance.md`.
  */
-export const PLAN_ADVICE_RULES = {
+const PLAN_ADVICE_RULES = {
   /** The Sessions of the Workout Template that must agree, all done with the sets it has now. */
   sessions: 2,
   /** At most this is room for more; at least the other is too much. */

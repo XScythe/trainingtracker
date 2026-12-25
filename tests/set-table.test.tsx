@@ -127,7 +127,7 @@ describe("the set table", () => {
     await press("Done set 1 Bench Press");
     expect(screen.queryAllByRole("radio")).toEqual([]);
     expect(screen.getByRole("button", { name: "Options set 1 Bench Press" })).toHaveTextContent("F");
-    expect(screen.getByText("RIR 0 · grip slipped")).toBeTruthy();
+    expect(screen.getByText("to failure · grip slipped")).toBeTruthy();
 
     await fireEvent.changeText(field("Load (kg) set 1 Bench Press"), "20");
     await fireEvent.changeText(field("Reps set 1 Bench Press"), "8");

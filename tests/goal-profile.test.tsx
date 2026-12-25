@@ -144,11 +144,11 @@ describe("settings", () => {
   it("heads each of its sections, the default rest also after a change of it", async () => {
     const { api } = setup();
     await openApp(api, "/settings");
-    for (const name of ["Units", "Goal Profile", "Training Experience", /^Default rest \d+m( \d+s)?$/]) {
+    for (const name of ["Units", "Goal Profile", "Training Experience", "Default rest"]) {
       expect(screen.getByRole("header", { name })).toBeTruthy();
     }
     await tap("button", "Add 15 seconds to the default rest");
-    expect(screen.getByRole("header", { name: `Default rest ${durationText(api.getDefaultRestSeconds())}` })).toBeTruthy();
+    expect(screen.getByLabelText(`Default rest ${durationText(api.getDefaultRestSeconds())}`)).toBeTruthy();
   });
 
   it("changes each of them at once, and the choice is still there on return", async () => {

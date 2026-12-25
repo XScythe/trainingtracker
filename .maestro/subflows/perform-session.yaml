@@ -100,5 +100,5 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Logged set 1 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working"
     timeout: 15000
-- assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · RIR 1"
+- assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · 1 rep left"
 - takeScreenshot: session-two-sets

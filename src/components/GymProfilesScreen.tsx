@@ -7,6 +7,7 @@ import { sessionStoreOf } from "./session/sessionStore";
 import { GymProfilePresetPicker } from "./GymProfilePresetPicker";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -35,38 +36,30 @@ export function GymProfilesScreen() {
     <Screen footer={footer}>
       {profiles.map((profile) => (
         <Card key={profile.id}>
-          <SectionHeader title={profile.active ? `${profile.name} (active)` : profile.name} />
-          <Text className="font-body text-caption text-text-muted">{profile.equipment.join(", ") || "No equipment"}</Text>
-          <View className="flex-row flex-wrap gap-2">
-            {!profile.active && (
-              <Button
-                label="Activate"
-                name={profile.name}
-                onPress={() => {
-                  api.setActiveGymProfile(profile.id);
-                  sessionStoreOf(api).changedElsewhere();
-                  refresh();
-                }}
-              />
-            )}
-            <Button
-              label="Edit"
-              name={profile.name}
+          <View className="flex-row items-center gap-1">
+            <View className="flex-1">
+              <SectionHeader title={profile.active ? `${profile.name} (active)` : profile.name} />
+            </View>
+            <RoundButton
+              look="plain"
+              icon="pencil-outline"
+              accessibilityLabel={`Edit ${profile.name}`}
               onPress={() => router.push({ pathname: "/gym-profiles/[id]", params: { id: String(profile.id) } })}
             />
-            <Button
-              label="Duplicate"
-              name={profile.name}
+            <RoundButton
+              look="plain"
+              icon="content-copy"
+              accessibilityLabel={`Duplicate ${profile.name}`}
               onPress={() => {
                 api.duplicateGymProfile(profile.id);
                 refresh();
               }}
             />
             {profiles.length > 1 && (
-              <Button
-                variant="danger"
-                label="Delete"
-                name={profile.name}
+              <RoundButton
+                look="danger"
+                icon="trash-can-outline"
+                accessibilityLabel={`Delete ${profile.name}`}
                 onPress={() => {
                   api.deleteGymProfile(profile.id);
                   sessionStoreOf(api).changedElsewhere();
@@ -75,6 +68,18 @@ export function GymProfilesScreen() {
               />
             )}
           </View>
+          <Text className="font-body text-caption text-text-muted">{profile.equipment.join(", ") || "No equipment"}</Text>
+          {!profile.active && (
+            <Button
+              label="Activate"
+              name={profile.name}
+              onPress={() => {
+                api.setActiveGymProfile(profile.id);
+                sessionStoreOf(api).changedElsewhere();
+                refresh();
+              }}
+            />
+          )}
         </Card>
       ))}
     </Screen>

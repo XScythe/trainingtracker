@@ -1,4 +1,4 @@
-import { Link, useFocusEffect } from "expo-router";
+import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import type { Exercise } from "../data/api";
@@ -10,6 +10,7 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
+import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -44,6 +45,7 @@ function origin(exercise: Exercise) {
 
 export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const api = useAppData();
+  const router = useRouter();
   const [, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   useFocusEffect(refresh);
@@ -59,14 +61,22 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   return (
     <Screen>
       <View className="gap-1">
-        <Text className="font-display text-title text-text">{exercise.name}</Text>
+        <SectionHeader
+          variant="title"
+          title={exercise.name}
+          action={
+            <RoundButton
+              look="plain"
+              icon="pencil-outline"
+              accessibilityLabel={`Edit ${exercise.name}`}
+              onPress={() => router.push({ pathname: "/exercises/edit/[id]", params: { id: exercise.id } })}
+            />
+          }
+        />
         <Text className="font-body text-body text-text-muted">{origin(exercise)}</Text>
         {exercise.excluded ? <Text className="font-body text-body text-warning">Excluded: never offered as an Alternative.</Text> : null}
       </View>
       <View className="flex-row flex-wrap gap-2">
-        <Link href={{ pathname: "/exercises/edit/[id]", params: { id: exercise.id } }} asChild>
-          <Button role="link" label="Edit" />
-        </Link>
         {exercise.overridden ? (
           <Button
             variant="danger"

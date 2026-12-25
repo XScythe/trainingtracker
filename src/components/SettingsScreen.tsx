@@ -1,7 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
-import { ADAPTIVE_REST_RULES } from "../domain/adaptive-rest";
 import { durationText } from "../domain/duration";
 import { REST_ADJUSTMENT_SECONDS } from "../domain/rest-timer";
 import { WEIGHT_UNITS } from "../domain/units";
@@ -9,11 +8,10 @@ import { useAppData } from "./AppDataProvider";
 import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
 import { useReportBug } from "./ReportBugMenu";
 import { sessionStoreOf } from "./session/sessionStore";
-import { TargetSources } from "./TargetSources";
-import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { ListRow } from "./ui/ListRow";
+import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { SwitchRow } from "./ui/SwitchRow";
@@ -95,20 +93,36 @@ export function SettingsScreen() {
         />
       </Card>
       <Card>
-        <SectionHeader testID="default-rest" title={`Default rest ${durationText(rest)}`} />
+        <SectionHeader title="Default rest" />
         <Text className="font-body text-caption text-text-muted">
           Rest after a set of an Exercise without a Set Prescription. With 0s no Rest Timer starts.
         </Text>
-        <View testID="default-rest-controls" className="flex-row flex-wrap gap-2">
-          <Button label="Subtract 15 seconds" name="from the default rest" onPress={() => change(-REST_ADJUSTMENT_SECONDS)} />
-          <Button label="Add 15 seconds" name="to the default rest" onPress={() => change(REST_ADJUSTMENT_SECONDS)} />
+        <View testID="default-rest-controls" className="flex-row items-center justify-between">
+          <RoundButton
+            look="plain"
+            icon="minus"
+            accessibilityLabel="Subtract 15 seconds from the default rest"
+            onPress={() => change(-REST_ADJUSTMENT_SECONDS)}
+          />
+          <Text
+            testID="default-rest"
+            accessibilityLabel={`Default rest ${durationText(rest)}`}
+            className="font-display text-title text-text"
+          >
+            {durationText(rest)}
+          </Text>
+          <RoundButton
+            look="plain"
+            icon="plus"
+            accessibilityLabel="Add 15 seconds to the default rest"
+            onPress={() => change(REST_ADJUSTMENT_SECONDS)}
+          />
         </View>
         <SwitchRow
           label="Adapt the rest to each set"
           value={restSettings.adaptRest}
           onValueChange={(adaptRest) => changeRest({ adaptRest })}
         />
-        <TargetSources {...ADAPTIVE_REST_RULES} />
         <SwitchRow
           label="Vibrate at the end of a rest"
           value={restSettings.restVibration}

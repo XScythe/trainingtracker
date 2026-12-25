@@ -16,6 +16,7 @@ import { formatDuration, formatDate } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { NumberDisplay } from "./ui/NumberDisplay";
+import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -98,7 +99,20 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
       }
     >
       <View>
-        <SectionHeader variant="title" title={session.title} />
+        <SectionHeader
+          variant="title"
+          title={session.title}
+          action={
+            session.endedAt !== null && (
+              <RoundButton
+                look="plain"
+                icon="pencil-outline"
+                accessibilityLabel="Edit Session"
+                onPress={() => router.push({ pathname: "/history/[id]", params: { id: sessionId } })}
+              />
+            )
+          }
+        />
         <Text className="font-body text-caption text-text-muted">{formatDate(session.startedAt)}</Text>
       </View>
       <Card>
@@ -138,18 +152,13 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
       <SessionPersonalRecords sessionId={sessionId} exercises={session.exercises} cardioLogs={session.cardioLogs} />
       {/* Insights get their own section here, below the totals, comparison and Personal Records. */}
       <Insights title="Insights" insights={insights} empty="No Insights for this Session." />
-      {session.endedAt !== null && (
-        <View className="gap-2">
-          {comparable && (
-            <Button
-              label="Compare"
-              name={session.title}
-              icon="compare-horizontal"
-              onPress={() => router.push({ pathname: "/history/compare/[id]", params: { id: sessionId } })}
-            />
-          )}
-          <Button label="Edit Session" onPress={() => router.push({ pathname: "/history/[id]", params: { id: sessionId } })} />
-        </View>
+      {session.endedAt !== null && comparable && (
+        <Button
+          label="Compare"
+          name={session.title}
+          icon="compare-horizontal"
+          onPress={() => router.push({ pathname: "/history/compare/[id]", params: { id: sessionId } })}
+        />
       )}
     </Screen>
   );
