@@ -1,11 +1,14 @@
-import { useState, type ComponentRef, type Ref } from "react";
-import { Text, TextInput, View } from "react-native";
+import { useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from "react";
+import { Keyboard, Text, TextInput, View } from "react-native";
 import { TOUCH_TARGET } from "../../theme";
 
 /**
  * The big number typed into. Focusing it selects what is there, so a pre-filled load or rep count is replaced, not typed
  * into. Android selects all again at the first layout while focused, so the next key would replace what is typed (the
  * field's height changes with its first character): it selects only until focus is reported, as NumberField does.
+ *
+ * A tap on the field that took the focus without the keyboard selects it all too, as a tap that brings the keyboard up always
+ * does; Android alone would put the cursor inside the number, and 5 typed over 4 would read 54.
  */
 function TypedNumber({
   accessibleName,
@@ -26,12 +29,17 @@ function TypedNumber({
   className: string;
 }) {
   const [focused, setFocused] = useState(false);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  useImperativeHandle(inputRef, () => field.current!);
   return (
     <TextInput
-      ref={inputRef}
+      ref={field}
       accessibilityLabel={accessibleName}
       value={value}
       onChangeText={onChangeText}
+      onPress={() => {
+        if (!Keyboard.isVisible()) field.current?.setSelection(0, value.length);
+      }}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
