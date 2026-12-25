@@ -5,7 +5,7 @@ import { weekInsights } from "../domain/best-practice-checks";
 import { formatDuration } from "../domain/cardio-log";
 import { recordedKinds, type RecordedKind } from "../domain/personal-records";
 import { trendWeight } from "../domain/trend-weight";
-import { formatWeight, kg, type Kg, type WeightUnit } from "../domain/units";
+import { formatWeight, kg, type Kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
 import { weeklyReview } from "../domain/weekly-review";
 import { cardioFigure, sentence } from "./sessionFormat";
@@ -17,7 +17,9 @@ import { ExerciseProgress } from "./ExerciseProgress";
 import { ExerciseThumb } from "./ExercisePhoto";
 import { Insights } from "./Insights";
 import { BarRow } from "./ui/BarRow";
+import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { Columns, type Column } from "./ui/Columns";
 import { Chip } from "./ui/Chip";
 import { ChipRow } from "./ui/ChipRow";
 import { EmptyState } from "./ui/EmptyState";
@@ -27,7 +29,7 @@ import { NumberDisplay } from "./ui/NumberDisplay";
 import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
-import { RateTarget, WeeklyChange } from "./WeeklyChange";
+import { WeeklyChange } from "./WeeklyChange";
 import { useFocusedRead } from "./useFocusedRead";
 
 const VIEWS = ["Overview", "Hard Sets", "Per Exercise", "Volume", "Cardio"] as const;
@@ -55,43 +57,89 @@ const dayOf = (week: TrainingWeek) => new Date(week.weekStart).toLocaleDateStrin
 /** `index` 0 is this week. */
 const weekName = (week: TrainingWeek, index: number) => (index === 0 ? "This week" : `Week of ${dayOf(week)}`);
 
-/** The same, short enough for beside a bar. */
-const shortWeekName = (week: TrainingWeek, index: number) => (index === 0 ? "This week" : dayOf(week));
-
 const minutesText = (minutes: number) => formatDuration(Math.round(minutes * 60));
 
 function Note({ children }: { children: string }) {
   return <Text className="font-body text-caption text-text-muted">{children}</Text>;
 }
 
-/** The amounts of the last 12 weeks, one bar each, as full as the largest of them. */
-function WeekBars({
+/** The week shown, between a step back and a step on. */
+function WeekSwitch({ weeks, index, onChange }: { weeks: readonly TrainingWeek[]; index: number; onChange: (index: number) => void }) {
+  const week = weeks[index];
+  return (
+    <View className="flex-row items-center justify-between">
+      <RoundButton
+        look="plain"
+        icon="chevron-left"
+        accessibilityLabel="Week before"
+        disabled={index >= weeks.length - 1}
+        onPress={() => onChange(index + 1)}
+      />
+      <Text testID="week-shown" accessibilityLiveRegion="polite" className="font-strong text-row text-text">
+        {week && weekName(week, index)}
+      </Text>
+      <RoundButton
+        look="plain"
+        icon="chevron-right"
+        accessibilityLabel="Week after"
+        disabled={index === 0}
+        onPress={() => onChange(index - 1)}
+      />
+    </View>
+  );
+}
+
+/** What each of the last 12 weeks came to. */
+interface WeekAmount {
+  value: number;
+  /** The amount in figures, large for the week shown. */
+  text: string;
+  unit?: string | undefined;
+  /** The week's whole line, for a screen reader. */
+  spoken: string;
+  /** A short line under the number. */
+  detail?: string | undefined;
+}
+
+/** The last 12 weeks as columns, oldest first, with the number of the one shown above them. */
+function WeekColumns({
   weeks,
   testID,
-  kgOf,
-  unit,
+  amountOf,
+  range,
 }: {
   weeks: readonly TrainingWeek[];
   testID: string;
-  kgOf: (i: number) => Kg;
-  unit: WeightUnit;
+  amountOf: (week: TrainingWeek, index: number) => WeekAmount;
+  range?: { min: number; max: number } | undefined;
 }) {
-  const most = Math.max(...weeks.map((_, i) => kgOf(i)));
-  return weeks.map((w, i) => {
-    const text = formatWeight(kgOf(i), unit);
-    return (
-      <BarRow
-        key={w.weekStart}
+  const [shown, setShown] = useState(0);
+  const amounts = weeks.map((week, i) => ({ week, key: String(week.weekStart), name: weekName(week, i), ...amountOf(week, i) }));
+  const current = amounts[shown];
+  if (!current) return null;
+  const oldest = amounts.at(-1)!.week;
+  return (
+    <View className="gap-3">
+      <WeekSwitch weeks={weeks} index={shown} onChange={setShown} />
+      <View>
+        <NumberDisplay testID={`${testID}-shown`} value={current.text} unit={current.unit} size="title" />
+        {current.detail !== undefined && <Text className="text-center font-body text-caption text-text-muted">{current.detail}</Text>}
+      </View>
+      <Columns
         testID={testID}
-        label={shortWeekName(w, i)}
-        text={text}
-        unit={unit}
-        value={kgOf(i)}
-        most={most}
-        accessibilityLabel={`${weekName(w, i)}: ${text} ${unit}`}
+        selected={current.key}
+        range={range}
+        columns={amounts.reduce<Column[]>(
+          (later, { key, value, name, spoken }) => [{ key, value, accessibilityLabel: `${name}: ${spoken}` }, ...later],
+          [],
+        )}
       />
-    );
-  });
+      <View className="flex-row justify-between">
+        <Note>{dayOf(oldest)}</Note>
+        <Note>This week</Note>
+      </View>
+    </View>
+  );
 }
 
 /**
@@ -146,6 +194,11 @@ export function AnalyticsScreen() {
   const cardioRange = targets && `${targets.cardioMinutesPerWeek.min}–${targets.cardioMinutesPerWeek.max} min`;
   const healthMinimum = targets?.cardioMinutesPerWeek.healthMinimum;
 
+  const volumeOf = (volumeKg: Kg): WeekAmount => {
+    const text = formatWeight(volumeKg, unit);
+    return { value: volumeKg, text, unit, spoken: `${text} ${unit}` };
+  };
+
   // With its Load Type, when the Exercise has another row to tell it from or is of another Load Type now.
   const rowName = (row: ProgressRow) => {
     const name = row.exerciseName ?? row.exerciseId;
@@ -164,7 +217,6 @@ export function AnalyticsScreen() {
       {view === "Overview" && (
         <>
           <DeloadSuggestion suggestion={review?.deload ?? null} />
-          <ListRow icon="calendar-check-outline" title="Weekly Review" onPress={() => router.push("/weekly-review")} />
           <Insights title="Insights this week" insights={insights} empty="No Insights this week." />
           {targets && (
             <Card>
@@ -173,46 +225,27 @@ export function AnalyticsScreen() {
                 <WeeklyChange trend={trend} targets={targets} unit={unit} />
               ) : (
                 <>
-                  <Text className="font-body text-body text-text-muted">No Weigh-ins yet. Record one on Body.</Text>
-                  <RateTarget targets={targets} />
+                  <EmptyState quiet title="No Weigh-ins yet" />
+                  <Button icon="plus" label="Record Weigh-in" onPress={() => router.push("/weigh-ins/new", { withAnchor: true })} />
                 </>
               )}
             </Card>
           )}
+          <ListRow icon="calendar-check-outline" title="Weekly Review" onPress={() => router.push("/weekly-review")} />
         </>
       )}
       {view === "Hard Sets" && (
         <>
-          <View className="flex-row items-center justify-between">
-            <RoundButton
-              look="plain"
-              icon="chevron-left"
-              accessibilityLabel="Week before"
-              disabled={weekIndex === weeks.length - 1}
-              onPress={() => setWeekIndex(weekIndex + 1)}
-            />
-            <Text testID="week-shown" accessibilityLiveRegion="polite" className="font-strong text-row text-text">
-              {weekName(week, weekIndex)}
-            </Text>
-            <RoundButton
-              look="plain"
-              icon="chevron-right"
-              accessibilityLabel="Week after"
-              disabled={weekIndex === 0}
-              onPress={() => setWeekIndex(weekIndex - 1)}
-            />
-          </View>
+          <WeekSwitch weeks={weeks} index={weekIndex} onChange={setWeekIndex} />
           <Card>
             <ExplainedHeader title={targets ? `Hard Sets, target ${setsRange}` : "Hard Sets"} about="Hard Sets">
               <Note>
                 {`Working, drop and failure sets, Monday to Sunday. A primary muscle counts ${MUSCLE_WEIGHTS.primary}, a secondary muscle ${MUSCLE_WEIGHTS.secondary}; one side of a unilateral set counts half.`}
               </Note>
               {targets && (
-                <>
-                  <Note>
-                    {`${targets.goalProfile} target: ${setsRange} prime-mover sets per muscle per week. A prime-mover set counts only for the muscles it trains as primary ones. Sets where a muscle only helps are shown under its name, half each.`}
-                  </Note>
-                </>
+                <Note>
+                  {`${targets.goalProfile} target: ${setsRange} prime-mover sets per muscle per week. A prime-mover set counts only for the muscles it trains as primary ones. Sets where a muscle only helps are shown under its name beside an arm, half each.`}
+                </Note>
               )}
             </ExplainedHeader>
             {hardSets.map(({ muscle, sets, primeMoverSets }) => {
@@ -222,7 +255,8 @@ export function AnalyticsScreen() {
                   key={muscle}
                   testID="muscle-hard-sets"
                   label={sentence(muscle)}
-                  detail={targets && helping > 0 ? `+${helping} helping` : undefined}
+                  detail={targets && helping > 0 ? `+${helping}` : undefined}
+                  detailIcon="arm-flex-outline"
                   text={String(targets ? primeMoverSets : sets)}
                   value={targets ? primeMoverSets : sets}
                   range={targets?.hardSetsPerMusclePerWeek}
@@ -239,20 +273,14 @@ export function AnalyticsScreen() {
           <ExplainedHeader title="Total volume per week" about="volume">
             <Note>Load × reps of Hard Sets. Bodyweight Exercises count their added load only, assisted ones nothing.</Note>
           </ExplainedHeader>
-          <WeekBars weeks={weeks} testID="week-volume" kgOf={(i) => weeks[i]?.volumeKg ?? kg(0)} unit={unit} />
+          <WeekColumns weeks={weeks} testID="week-volume" amountOf={(w) => volumeOf(w.volumeKg)} />
         </Card>
       )}
       {view === "Per Exercise" && (
         // Not in a Card: an opened Exercise's progress has Cards of its own.
         <View className="gap-2">
-          <SectionHeader title="Progress per Exercise" />
-          {rows.length === 0 && (
-            <EmptyState
-              icon="chart-bar"
-              title="Nothing to show yet"
-              message="Progress comes from the Hard Sets and Cardio Log distances of finished Sessions."
-            />
-          )}
+          {rows.some((row) => row.volume) && <SectionHeader title="Volume in 12 weeks" />}
+          {rows.length === 0 && <EmptyState icon="chart-bar" title="Nothing to show yet" />}
           {rows.map((row) => {
             const key = `${row.exerciseId}:${row.loadType}`;
             const { volume } = row;
@@ -260,15 +288,14 @@ export function AnalyticsScreen() {
             return (
               <View key={key}>
                 <ListRow
-                  leading={<ExerciseThumb exerciseId={row.exerciseId} />}
+                  leading={<ExerciseThumb exerciseId={row.exerciseId} size="small" />}
                   title={rowName(row)}
-                  subtitle={volume ? "Total over 12 weeks" : "No volume in the last 12 weeks"}
                   // The row's own name hides what is inside it from a screen reader, so the total is part of the name.
-                  {...(total !== null && { name: `${total} ${unit} over 12 weeks` })}
+                  name={total === null ? "no volume in the last 12 weeks" : `${total} ${unit} over 12 weeks`}
                   trailing={
                     total !== null && (
                       <View testID="exercise-total">
-                        <NumberDisplay value={total} unit={unit} size="title" />
+                        <NumberDisplay value={total} unit={unit} size="heading" />
                       </View>
                     )
                   }
@@ -280,7 +307,11 @@ export function AnalyticsScreen() {
                     {volume && (
                       <Card>
                         <SectionHeader title="Volume per week" />
-                        <WeekBars weeks={weeks} testID="exercise-week-volume" kgOf={(i) => volume.weeklyKg[i] ?? kg(0)} unit={unit} />
+                        <WeekColumns
+                          weeks={weeks}
+                          testID="exercise-week-volume"
+                          amountOf={(_, i) => volumeOf(volume.weeklyKg[i] ?? kg(0))}
+                        />
                       </Card>
                     )}
                   </>
@@ -294,39 +325,32 @@ export function AnalyticsScreen() {
         <Card>
           <ExplainedHeader title={cardioRange ? `Cardio, target ${cardioRange}` : "Cardio"} about="cardio minutes">
             {targets ? (
-              <>
-                <Note>
-                  {`${targets.goalProfile} target: ${cardioRange} of moderate cardio per week. A moderate minute counts once, a vigorous one twice, an easy one not at all.`}
-                </Note>
-              </>
+              <Note>
+                {`${targets.goalProfile} target: ${cardioRange} of moderate cardio per week. A moderate minute counts once, a vigorous one twice, an easy one not at all.`}
+              </Note>
             ) : (
               <Note>Minutes of every Cardio Log, Monday to Sunday.</Note>
             )}
-            {healthMinimum && (
-              <>
-                <Note>{`Health guideline: at least ${healthMinimum.minutes} min a week.`}</Note>
-              </>
-            )}
+            {healthMinimum && <Note>{`Health guideline: at least ${healthMinimum.minutes} min a week.`}</Note>}
           </ExplainedHeader>
-          {weeks.map((w, i) => {
-            const { value, unit: minutesUnit } = cardioFigure(targets ? w.moderateCardioMinutes : w.cardioMinutes);
-            const total = cardioFigure(w.cardioMinutes);
-            const totalText = [total.value, total.unit].filter(Boolean).join(" ");
-            return (
-              <BarRow
-                key={w.weekStart}
-                testID="week-cardio"
-                label={shortWeekName(w, i)}
-                detail={targets && w.cardioMinutes !== w.moderateCardioMinutes ? `${totalText} done` : undefined}
-                text={value}
-                unit={minutesUnit}
-                value={targets ? w.moderateCardioMinutes : w.cardioMinutes}
-                range={targets?.cardioMinutesPerWeek}
-                most={Math.max(...weeks.map((other) => other.cardioMinutes))}
-                accessibilityLabel={`${weekName(w, i)}: ${totalText}${targets ? `. Moderate-equivalent: ${minutesText(w.moderateCardioMinutes)} · target ${cardioRange}` : ""}`}
-              />
-            );
-          })}
+          <WeekColumns
+            weeks={weeks}
+            testID="week-cardio"
+            range={targets?.cardioMinutesPerWeek}
+            amountOf={(w) => {
+              const value = targets ? w.moderateCardioMinutes : w.cardioMinutes;
+              const figure = cardioFigure(value);
+              const total = cardioFigure(w.cardioMinutes);
+              const totalText = [total.value, total.unit].filter(Boolean).join(" ");
+              return {
+                value,
+                text: figure.value,
+                unit: figure.unit,
+                detail: targets && w.cardioMinutes !== w.moderateCardioMinutes ? `${totalText} done` : undefined,
+                spoken: `${totalText}${targets ? `. Moderate-equivalent: ${minutesText(w.moderateCardioMinutes)} · target ${cardioRange}` : ""}`,
+              };
+            }}
+          />
         </Card>
       )}
     </Screen>

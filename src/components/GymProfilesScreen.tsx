@@ -1,16 +1,20 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Text, View } from "react-native";
-import { presetSettings } from "../domain/gym-profile";
+import { View } from "react-native";
+import { presetSettings, type GymProfile } from "../domain/gym-profile";
+import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
 import { sessionStoreOf } from "./session/sessionStore";
 import { GymProfilePresetPicker } from "./GymProfilePresetPicker";
+import { BottomSheet } from "./ui/BottomSheet";
 import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
-import { RoundButton } from "./ui/RoundButton";
+import { Icon } from "./ui/Icon";
+import { ItemMenu } from "./ui/ItemMenu";
+import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
-import { SectionHeader } from "./ui/SectionHeader";
+import { useUndoableDelete } from "./useUndoableDelete";
 
+/** Each Gym Profile on one row, the active one marked: a press edits it, and its ⋮ holds the rest. */
 export function GymProfilesScreen() {
   const api = useAppData();
   const router = useRouter();
@@ -18,70 +22,88 @@ export function GymProfilesScreen() {
   const [adding, setAdding] = useState(false);
   const refresh = () => setProfiles(api.listGymProfiles());
   useFocusEffect(useCallback(() => setProfiles(api.listGymProfiles()), [api]));
+  const deletion = useUndoableDelete();
+  const shown = profiles.filter(({ id }) => String(id) !== deletion.hidden);
+  const open = (id: number) => router.push({ pathname: "/gym-profiles/[id]", params: { id: String(id) } });
 
-  const footer = adding ? (
-    <GymProfilePresetPicker
-      onPick={(id) => {
-        const created = api.createGymProfile(presetSettings(id));
-        setAdding(false);
-        refresh();
-        router.push({ pathname: "/gym-profiles/[id]", params: { id: String(created.id) } });
-      }}
-    />
-  ) : (
-    <Button variant="primary" size="large" label="New Gym Profile" onPress={() => setAdding(true)} />
-  );
-
-  return (
-    <Screen footer={footer}>
-      {profiles.map((profile) => (
-        <Card key={profile.id}>
-          <View className="flex-row items-center gap-1">
-            <View className="flex-1">
-              <SectionHeader title={profile.active ? `${profile.name} (active)` : profile.name} />
-            </View>
-            <RoundButton
-              look="plain"
-              icon="pencil-outline"
-              accessibilityLabel={`Edit ${profile.name}`}
-              onPress={() => router.push({ pathname: "/gym-profiles/[id]", params: { id: String(profile.id) } })}
-            />
-            <RoundButton
-              look="plain"
-              icon="content-copy"
-              accessibilityLabel={`Duplicate ${profile.name}`}
-              onPress={() => {
+  const row = (profile: GymProfile) => {
+    return (
+      <View key={profile.id} className="flex-row items-center">
+        <View className="flex-1">
+          <ListRow
+            icon="map-marker-outline"
+            title={profile.name}
+            accessibilityLabel={`Edit ${profile.name}${profile.active ? ", active" : ""}`}
+            trailing={profile.active ? <Icon name="check-circle" size={20} color={colors["on-tonal"]} /> : undefined}
+            chevron={false}
+            onPress={() => open(profile.id)}
+          />
+        </View>
+        <ItemMenu
+          name={profile.name}
+          items={[
+            ...(profile.active
+              ? []
+              : [
+                  {
+                    label: "Activate",
+                    onPress: () => {
+                      api.setActiveGymProfile(profile.id);
+                      sessionStoreOf(api).changedElsewhere();
+                      refresh();
+                    },
+                  },
+                ]),
+            {
+              label: "Duplicate",
+              onPress: () => {
                 api.duplicateGymProfile(profile.id);
                 refresh();
-              }}
-            />
-            {profiles.length > 1 && (
-              <RoundButton
-                look="danger"
-                icon="trash-can-outline"
-                accessibilityLabel={`Delete ${profile.name}`}
-                onPress={() => {
-                  api.deleteGymProfile(profile.id);
-                  sessionStoreOf(api).changedElsewhere();
-                  refresh();
-                }}
-              />
-            )}
-          </View>
-          <Text className="font-body text-caption text-text-muted">{profile.equipment.join(", ") || "No equipment"}</Text>
-          {!profile.active && (
-            <Button
-              label="Activate"
-              name={profile.name}
-              onPress={() => {
-                api.setActiveGymProfile(profile.id);
-                sessionStoreOf(api).changedElsewhere();
-                refresh();
-              }}
-            />
-          )}
-        </Card>
-      ))}
+              },
+            },
+            // One always stays: loads are made from its plates.
+            ...(shown.length > 1
+              ? [
+                  {
+                    label: "Delete",
+                    danger: true,
+                    onPress: () =>
+                      deletion.remove(String(profile.id), `Deleted ${profile.name}`, () => {
+                        api.deleteGymProfile(profile.id);
+                        sessionStoreOf(api).changedElsewhere();
+                        refresh();
+                      }),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </View>
+    );
+  };
+
+  return (
+    <Screen
+      footer={
+        <>
+          {deletion.snackbar}
+          <Button variant="primary" size="large" icon="plus" label="New Gym Profile" onPress={() => setAdding(true)} />
+        </>
+      }
+    >
+      <View>{shown.map(row)}</View>
+      {adding && (
+        <BottomSheet title="New Gym Profile" onClose={() => setAdding(false)}>
+          <GymProfilePresetPicker
+            onPick={(id) => {
+              const created = api.createGymProfile(presetSettings(id));
+              setAdding(false);
+              refresh();
+              open(created.id);
+            }}
+          />
+        </BottomSheet>
+      )}
     </Screen>
   );
 }

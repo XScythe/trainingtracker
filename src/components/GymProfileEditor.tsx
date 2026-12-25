@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
-import { gymProfileEquipmentOptions, type GymProfileSettings, type PlatePair } from "../domain/gym-profile";
+import { gymProfileEquipmentOptions, PULL_UP_BAR, type GymProfileSettings, type PlatePair } from "../domain/gym-profile";
 import { displayToKg, kg, kgToDisplay, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { NumberField } from "./ui/NumberField";
 import { Screen } from "./ui/Screen";
+import { SectionHeader } from "./ui/SectionHeader";
+import { sentence } from "./sessionFormat";
 import { TextField } from "./ui/TextField";
 
 const show = (load: Kg, unit: WeightUnit) => String(Number(kgToDisplay(load, unit).toFixed(2)));
@@ -52,6 +55,22 @@ function WeightField({
   return <NumberField label={label} value={value} onChange={onChange} min={min} max={MAX_WEIGHT} step={step} />;
 }
 
+/** The Equipment by what it is looked for as; what is in no group comes last, so that a value the library gains is still listed. */
+const GROUPS: readonly { title: string; equipment: readonly string[] }[] = [
+  { title: "Free weights", equipment: ["barbell", "dumbbell", "e-z curl bar", "kettlebells"] },
+  { title: "Machines", equipment: ["cable", "machine"] },
+  { title: "Bodyweight", equipment: ["body only", PULL_UP_BAR] },
+];
+const grouped = (options: readonly string[]) => {
+  const known = GROUPS.map(({ title, equipment }) => ({ title, options: equipment.filter((e) => options.includes(e)) }));
+  const rest = options.filter((option) => !GROUPS.some(({ equipment }) => equipment.includes(option)));
+  return [...known, { title: "Small gear", options: rest }].filter((group) => group.options.length > 0);
+};
+
+/**
+ * A Gym Profile: its name, its Equipment and the loads that can be made with it. The loads of Equipment it does not have are left out of
+ * sight, and kept as they were.
+ */
 export function GymProfileEditor({
   title,
   initial,
@@ -85,6 +104,7 @@ export function GymProfileEditor({
   const [stackStep, setStackStep] = useState(show(initial.machineStackStepKg, unit));
   const [stackMax, setStackMax] = useState(show(initial.machineStackMaxKg, unit));
 
+  const has = (...kinds: string[]) => kinds.some((kind) => equipment.includes(kind));
   const toggle = (option: string) =>
     setEquipment((current) => (current.includes(option) ? current.filter((e) => e !== option) : [...current, option]));
 
@@ -117,38 +137,62 @@ export function GymProfileEditor({
     >
       {title !== undefined && <Text className="font-display text-title text-text">{title}</Text>}
       <TextField label="Name" value={name} onChangeText={setName} />
-      <View className="gap-1">
-        <Text className="font-body text-caption text-text-muted">Equipment</Text>
-        <View className="flex-row flex-wrap gap-2">
-          {equipmentOptions.map((option) => (
-            <Chip key={option} role="checkbox" label={option} selected={equipment.includes(option)} onPress={() => toggle(option)} />
-          ))}
+      {grouped(equipmentOptions).map(({ title: group, options }) => (
+        <View key={group} className="gap-2">
+          <Text className="font-strong text-caption text-text-muted">{group}</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {options.map((option) => (
+              <Chip
+                key={option}
+                role="checkbox"
+                label={sentence(option)}
+                accessibilityLabel={option}
+                selected={equipment.includes(option)}
+                onPress={() => toggle(option)}
+              />
+            ))}
+          </View>
         </View>
-      </View>
-      <WeightField label={`Barbell weight (${unit})`} value={barbell} step={steps.barbell} onChange={setBarbell} />
-      <TextField
-        label={`Plate pairs (${unit} x pairs, e.g. 20x2, 10x2)`}
-        accessibilityLabel="Plate pairs"
-        value={plates}
-        onChangeText={setPlates}
-        autoCorrect={false}
-      />
-      <WeightField
-        label={`Dumbbell increment (${unit})`}
-        value={dumbbellStep}
-        min={steps.increment}
-        step={steps.increment}
-        onChange={setDumbbellStep}
-      />
-      <WeightField label={`Heaviest dumbbell (${unit})`} value={dumbbellMax} step={steps.dumbbellMax} onChange={setDumbbellMax} />
-      <WeightField
-        label={`Machine stack step (${unit})`}
-        value={stackStep}
-        min={steps.increment}
-        step={steps.increment}
-        onChange={setStackStep}
-      />
-      <WeightField label={`Machine stack maximum (${unit})`} value={stackMax} step={steps.stackMax} onChange={setStackMax} />
+      ))}
+      {has("barbell", "e-z curl bar") && (
+        <Card>
+          <SectionHeader title="Barbell" />
+          <WeightField label={`Barbell weight (${unit})`} value={barbell} step={steps.barbell} onChange={setBarbell} />
+          <TextField
+            label={`Plate pairs (${unit} x pairs, e.g. 20x2, 10x2)`}
+            accessibilityLabel="Plate pairs"
+            value={plates}
+            onChangeText={setPlates}
+            autoCorrect={false}
+          />
+        </Card>
+      )}
+      {has("dumbbell") && (
+        <Card>
+          <SectionHeader title="Dumbbells" />
+          <WeightField label={`Heaviest dumbbell (${unit})`} value={dumbbellMax} step={steps.dumbbellMax} onChange={setDumbbellMax} />
+          <WeightField
+            label={`Dumbbell increment (${unit})`}
+            value={dumbbellStep}
+            min={steps.increment}
+            step={steps.increment}
+            onChange={setDumbbellStep}
+          />
+        </Card>
+      )}
+      {has("machine", "cable") && (
+        <Card>
+          <SectionHeader title="Weight stacks" />
+          <WeightField label={`Machine stack maximum (${unit})`} value={stackMax} step={steps.stackMax} onChange={setStackMax} />
+          <WeightField
+            label={`Machine stack step (${unit})`}
+            value={stackStep}
+            min={steps.increment}
+            step={steps.increment}
+            onChange={setStackStep}
+          />
+        </Card>
+      )}
     </Screen>
   );
 }

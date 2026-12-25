@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
 import { formatWeeklyChange } from "../domain/trend-weight";
 import { formatWeight } from "../domain/units";
@@ -8,6 +8,7 @@ import { useAppData } from "./AppDataProvider";
 import { DeloadSuggestion } from "./DeloadSuggestion";
 import { ChooseInSettings, InsightAction, Insights } from "./Insights";
 import { cardioFigure, sentence } from "./sessionFormat";
+import { TargetRange } from "./TargetRange";
 import { BarRow } from "./ui/BarRow";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -34,7 +35,7 @@ function Figure({
 }: {
   testID: string;
   label: string;
-  subtitle?: string;
+  subtitle?: string | undefined;
   value: string;
   unit?: string | undefined;
 }) {
@@ -74,8 +75,11 @@ function Review({ review }: { review: WeeklyReview }) {
       {trained && (
         <>
           <Card>
-            <IconHeader icon="dumbbell" title="Hard Sets" />
-            <Text className="font-body text-caption text-text-muted">{`Target ${rangeText} per muscle, marked on the bar`}</Text>
+            <IconHeader
+              icon="dumbbell"
+              title="Hard Sets"
+              action={<TargetRange text={rangeText} spoken={`Target ${rangeText} per muscle`} />}
+            />
             {(untrained ? hardSets : hardSets.filter(({ sets }) => sets > 0)).map(({ muscle, sets, standing }) => (
               <BarRow
                 key={muscle}
@@ -101,13 +105,16 @@ function Review({ review }: { review: WeeklyReview }) {
             )}
           </Card>
           <Card>
-            <IconHeader icon="heart-pulse" title="Cardio" />
+            <IconHeader
+              icon="heart-pulse"
+              title="Cardio"
+              action={cardioRange && <TargetRange text={cardioRange} spoken={`Target ${cardioRange} of moderate cardio`} />}
+            />
             <Figure testID="review-cardio" label="Total" {...cardioFigure(cardio.minutes)} />
             {targets && (
               <BarRow
                 testID="review-cardio-target"
                 label="Moderate"
-                detail={`Target ${cardioRange}`}
                 text={moderate}
                 value={cardio.moderateMinutes}
                 range={targets.cardioMinutesPerWeek}
@@ -126,7 +133,7 @@ function Review({ review }: { review: WeeklyReview }) {
             label="Trend Weight"
             subtitle={
               trend.weeklyChangeKg === null || trend.percent === null
-                ? "Under a week of Weigh-ins"
+                ? undefined
                 : `${formatWeeklyChange(trend.weeklyChangeKg, unit)} · ${trend.percent > 0 ? "+" : ""}${trend.percent}%`
             }
             value={formatWeight(trend.trendKg, unit)}
@@ -157,11 +164,7 @@ export function WeeklyReviewScreen() {
   return (
     <Screen>
       <SectionHeader title={range} />
-      {review.ready ? (
-        <Review review={review} />
-      ) : (
-        <EmptyState icon="calendar-blank" title="Nothing logged" message="A week with a Session or a Weigh-in is reviewed here." />
-      )}
+      {review.ready ? <Review review={review} /> : <EmptyState icon="calendar-blank" title="Nothing logged" />}
     </Screen>
   );
 }

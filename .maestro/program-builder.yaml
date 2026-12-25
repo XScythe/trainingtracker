@@ -1,7 +1,17 @@
 appId: app.trainingtracker
 ---
 - runFlow: subflows/start.yaml
-- assertVisible: "No Next Up yet.*"
+- assertVisible: "Nothing planned yet"
+# The suggested Program is offered again to whoever skipped it, and Back leaves it.
+- tapOn: "See a Starter Program"
+- extendedWaitUntil:
+    visible: "Accept"
+    timeout: 15000
+- takeScreenshot: starter-program-from-train
+- back
+- extendedWaitUntil:
+    visible: "Programs"
+    timeout: 15000
 - tapOn: "Programs"
 - takeScreenshot: programs-empty
 - tapOn: "New Program"

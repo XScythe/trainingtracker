@@ -3,8 +3,6 @@ appId: app.trainingtracker
 # Build a Program low on one muscle and see the Insight: its projected Hard Sets per muscle against the Goal Profile's
 # range, with what to add.
 - runFlow: subflows/start.yaml
-- scrollUntilVisible:
-    element: "Programs"
 - tapOn: "Programs"
 - tapOn: "New Program"
 - tapOn: "Program name"

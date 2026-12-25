@@ -97,7 +97,7 @@ The header, the tab bar and the mini player are `Glass` (`src/components/ui/Glas
 - A live Session's plan draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Last, load, amount and ✓, which needs no heading. Set and Last are the quiet ones; nothing is written between or under the rows but why a set cannot be logged. The accent is logging the set expected next, which its ✓ and the button at the bottom both do; once every prescribed set is logged, it is Finish Session.
 - An Exercise is shown by its photo wherever one is chosen or done: `ExerciseThumb` beside its name, `ExercisePhoto` filling the box around it (`src/components/ExercisePhoto.tsx`). Both mute it to the app's colours; never draw a library photo with a bare `Image` in a list. Text over a photo stands on a fade to `bg` or a `bg/70` pill.
 - How a section's numbers are counted is behind the info icon of its `ExplainedHeader` (`src/components/ExplainedHeader.tsx`), not a paragraph above them. A number that has a range or a list to stand in is a `BarRow`. A range's source is never on a screen: it is in the code beside the rule and in `docs/research/`.
-- The header (48 dp under the status bar) and the tab bar (56 dp) float over the screen, take no room from it, and leave together as it is read on. They are back when it is scrolled back, at its top, at its end and on the next screen. With a screen reader on they stay.
+- The header (48 dp under the status bar; 60 dp at the root of a tab, where the tab's name stands at `text-title` over the day and date) and the tab bar (56 dp) float over the screen, take no room from it, and leave together as it is read on. They are back when it is scrolled back, at its top, at its end and on the next screen. With a screen reader on they stay.
 - Only the live Session goes without a header: `RoundButton`s in its corners do the header's work.
 
 ## Feedback
@@ -246,7 +246,7 @@ How far something is, `value` from 0 to 1, as a bar 6 dp high filled in `accent`
 
 ### BarRow
 
-One line of a list of amounts to be compared at a glance: a name with an optional `detail` under it, a bar and the number. `range` marks on the bar where the amount should be, and the fill turns `warning` past it; without a range the bar is as full as `value` is of `most`. A screen reader reads the row as one, by `accessibilityLabel`.
+One line of a list of amounts to be compared at a glance: a name with an optional `detail` under it, a bar and the number. A detail that is only a number has a `detailIcon` before it. `range` marks on the bar where the amount should be, and the fill turns `warning` past it; without a range the bar is as full as `value` is of `most`. A screen reader reads the row as one, by `accessibilityLabel`.
 
 ```tsx
 // Do
@@ -254,6 +254,17 @@ One line of a list of amounts to be compared at a glance: a name with an optiona
 
 // Don't: a sentence for each amount.
 <Text>chest: 3 Hard Sets a week, Hypertrophy target 10–20: add 7</Text>
+```
+
+### Columns
+
+Amounts over time, one column a week, oldest first: for the shape of the weeks, not for reading each. The figure of the `selected` one stands beside them in text, and `range` is a band behind them. Each column says its week and amount to a screen reader. For amounts of different things, `BarRow`.
+
+```tsx
+// Do: the week's figure large, the weeks before it as columns.
+<Columns columns={weeks} selected={thisWeek} />
+
+// Don't: a row of text for each of twelve weeks.
 ```
 
 ### Scale
@@ -269,16 +280,18 @@ A question answered by how far along a bar the answer is: up to six stages of eq
 
 ### IconHeader
 
-A card's heading behind the icon of what the card is about, where several cards stand under each other.
+A card's heading behind the icon of what the card is about, where several cards stand under each other. `action` stands at its end, such as the range its bars are held against (`src/components/TargetRange.tsx`).
 
 ```tsx
 // Do
-<IconHeader icon="dumbbell" title="Hard Sets" />
+<IconHeader icon="dumbbell" title="Hard Sets" action={<TargetRange text="10–20" spoken="Target 10–20 sets per muscle a week" />} />
+
+// Don't: a grey line of text under the heading for the range.
 ```
 
 ### TextField
 
-A labelled single-line or multi-line text input. The label is its accessible name; `error` shows below it. Takes `TextInput`'s props.
+A labelled single-line or multi-line text input. The label is its accessible name; `error` shows below it. Takes `TextInput`'s props. `tall` gives a multi-line one the room of a few lines from the start, where writing is the screen's job.
 
 ```tsx
 // Do
@@ -301,7 +314,7 @@ What a list is searched for: a magnifier, the text and a ✕ that empties it and
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed. A drag that starts on the field scrolls the sheet or screen around it: keep its input `multiline`, as a single-line centred one keeps the drag on Android.
+A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. `inline` puts the label beside a narrower field, for one of several numbers in a form. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed. A drag that starts on the field scrolls the sheet or screen around it: keep its input `multiline`, as a single-line centred one keeps the drag on Android.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.
@@ -442,6 +455,16 @@ Rows that are reordered by dragging their handle, instead of Move up and Move do
 <Button label="Move up" name={t.name} onPress={() => up(t.id)} />
 ```
 
+### EditableRow
+
+A row of a list that is put together, inside a `ReorderList`: the handle, what the item is and its ⋮, with the two ends reaching into the screen's padding so that a photo and a name have room at 320 dp.
+
+```tsx
+<EditableRow handle={handle} menu={<ItemMenu name={t.name} items={items} />}>
+  <ListRow title={t.name} chevron={false} onPress={open} />
+</EditableRow>
+```
+
 ### SectionHeader
 
 The heading of a section of a screen or card, with an optional action beside it; `testID` marks the title. `variant="title"` (`text-title`) is for the title of a screen or sheet; the default is `text-heading`. `align="center"` centers the title, for a step whose content is centered, such as an onboarding question.
@@ -456,9 +479,20 @@ The heading of a section of a screen or card, with an optional action beside it;
 <Text className="font-strong text-body">Workout Templates</Text>
 ```
 
+### ChoiceRow
+
+One answer to a question that a screen or sheet is there to ask, with what it means: the units, a Goal Profile, a Training Experience. The chosen one is filled `chosen` and ticked, so it cannot be missed. `icon` only where one honestly stands for the answer. For options told apart by a name alone, a `ListRow` with `selected` or a `Chip`.
+
+```tsx
+// Do
+<ChoiceRow icon="weight-lifter" label="Strength" detail="Lift heavier" selected={goal === "Strength"} onPress={choose} />
+
+// Don't: for a list of things to open, which are ListRows.
+```
+
 ### SwitchRow
 
-A setting that is on or off: its label and a switch, on in `tonal`, never `accent`. The whole row is the switch. `accessibilityLabel` names it when the label says more.
+A setting that is on or off: its label and a switch, on in `tonal`, never `accent`. The whole row is the switch. `accessibilityLabel` names it when the label alone, short under its heading, says too little. `icon` stands in a tile as a `ListRow`'s does, for a switch among such rows.
 
 ```tsx
 // Do
@@ -470,7 +504,7 @@ A setting that is on or off: its label and a switch, on in `tonal`, never `accen
 
 ### EmptyState
 
-What a list or screen shows when it has nothing: what is missing and, when there is one, the action that fixes it.
+What a list or screen shows when it has nothing: what is missing and, when there is one, the action that fixes it. `quiet` makes it one muted line, for a part of a screen where nothing is missing yet, such as the past Sessions of a new user.
 
 ```tsx
 // Do
@@ -482,12 +516,12 @@ What a list or screen shows when it has nothing: what is missing and, when there
 
 ### HeaderButton
 
-An action in the navigation header that opens another part of the app, as Train's Programs and Settings do. It shows its label; with `icon` it shows the icon alone and the label is its accessible name, which only the Settings gear does.
+An action in the navigation header, or in a bar drawn like it. It shows its label; with `icon` it shows the icon alone and the label is its accessible name, as Train's Programs and Settings and a Program's rename do. `quiet` draws the icon smaller and in `text-muted`, for what is rarely opened: the gear.
 
 ```tsx
 // Do
-<HeaderButton label="Programs" onPress={openPrograms} />
-<HeaderButton label="Settings" icon="cog-outline" onPress={openSettings} />
+<HeaderButton label="Programs" icon="clipboard-list-outline" onPress={openPrograms} />
+<HeaderButton quiet label="Settings" icon="cog-outline" onPress={openSettings} />
 
 // Don't: an action on this screen's content; it belongs on the screen.
 <HeaderButton label="Record set" onPress={record} />
@@ -495,11 +529,11 @@ An action in the navigation header that opens another part of the app, as Train'
 
 ### HeaderMenu
 
-The navigation header's ⋮ menu, for actions about the whole screen, such as reporting a bug. Report a bug is in the header only where a bug is met mid-task, on the live Session, and on the not-found screen, which has no way to Settings; everywhere else it is a row of Settings. Each item is a secondary Button.
+The navigation header's ⋮ menu, for actions about the whole screen, such as reporting a bug. Report a bug is in the header only where a bug is met mid-task, on the live Session, and on the not-found screen, which has no way to Settings; everywhere else it is a row of Settings. Each item is a secondary Button, with an `icon` where one is known. `before` runs while the screen is still as it was, for at most 400 ms, and the menu opens after it: a bug report takes its picture there.
 
 ```tsx
 // Do
-<HeaderMenu items={[{ label: "Report a bug", onPress: report }]} />
+<HeaderMenu before={look} items={[{ label: "Report a bug", icon: "bug-outline", onPress: report }]} />
 
 // Don't: a screen's own actions in the header; they belong on the screen.
 <HeaderMenu items={[{ label: "Record set", onPress: record }]} />

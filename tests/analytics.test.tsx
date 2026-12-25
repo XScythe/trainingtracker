@@ -113,10 +113,11 @@ const expectTexts = (testID: string, texts: string[]) => {
 /** The same, as they are read out. */
 const expectSpoken = (testID: string, names: string[]) =>
   expect(screen.queryAllByTestId(testID).map((element) => element.props.accessibilityLabel)).toEqual(names);
-/** The first rows with `testID` read these, in order; the rest read `rest`. */
+/** The columns with `testID`, from this week back: the first read these, the rest read `rest`. */
 const expectWeeks = (testID: string, first: string[], rest: (week: string) => string) => {
   const earlier = ["2 Mar", "23 Feb", "16 Feb", "9 Feb", "2 Feb", "26 Jan", "19 Jan", "12 Jan", "5 Jan", "29 Dec", "22 Dec"];
-  expectSpoken(testID, [...first, ...earlier.slice(first.length - 1).map((day) => rest(`Week of ${day}`))]);
+  // They are drawn oldest first.
+  expectSpoken(testID, [...first, ...earlier.slice(first.length - 1).map((day) => rest(`Week of ${day}`))].toReversed());
 };
 
 describe("analytics", () => {
@@ -170,6 +171,22 @@ describe("analytics", () => {
     await choose("Cardio");
     expectWeeks("week-cardio", ["This week: 0 min", "Week of 2 Mar: 20 min"], (week) => `${week}: 0 min`);
     expect(textProblems()).toEqual([]);
+  });
+
+  it("shows one week's figure large, and steps through the weeks", async () => {
+    const { api, upper } = setup();
+    perform(api, upper.id, LAST_WEEK, [[60, 8]]);
+    perform(api, upper.id, THIS_WEEK, [[62.5, 8]]);
+    await openAt(api, "/analytics");
+    await choose("Volume");
+    expect(screen.getByTestId("week-shown")).toHaveTextContent("This week");
+    expect(screen.getByTestId("week-volume-shown")).toHaveTextContent("500kg");
+    expect(screen.getByRole("button", { name: "Week after" })).toBeDisabled();
+    await press("Week before");
+    expect(screen.getByTestId("week-shown")).toHaveTextContent("Week of 2 Mar");
+    expect(screen.getByTestId("week-volume-shown")).toHaveTextContent("480kg");
+    await press("Week after");
+    expect(screen.getByTestId("week-volume-shown")).toHaveTextContent("500kg");
   });
 
   it("reads volume in lb for a lifter who uses lb", async () => {
@@ -242,7 +259,9 @@ describe("analytics against the Goal Profile's ranges", () => {
     await openAt(api, "/analytics");
     await choose("Cardio");
 
-    const [thisWeek, lastWeek] = screen.getAllByTestId("week-cardio");
+    const [lastWeek, thisWeek] = screen.getAllByTestId("week-cardio").slice(-2);
+    expect(screen.getByTestId("week-cardio-shown")).toHaveTextContent("60min");
+    expect(screen.getByText("40 min done")).toBeTruthy();
     expect(thisWeek).toHaveAccessibleName("This week: 40 min. Moderate-equivalent: 60 min · target 60–150 min");
     expect(lastWeek).toHaveAccessibleName("Week of 2 Mar: 0 min. Moderate-equivalent: 0 min · target 60–150 min");
     await press("About cardio minutes");
@@ -260,7 +279,9 @@ describe("analytics against the Goal Profile's ranges", () => {
     expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets/)).toBeTruthy();
 
     await act(async () => router.push("/settings"));
+    await press("Goal Profile: Hypertrophy");
     await choose("Muscular Endurance");
+    await press("Training Experience: Intermediate");
     await choose("Beginner");
     await act(async () => testRouter.back());
     expect(screen.getByText(/Muscular Endurance target: 4–8 prime-mover sets/)).toBeTruthy();
@@ -299,7 +320,7 @@ describe("comparing Sessions", () => {
       [62.5, 6],
     ]);
     await openAt(api);
-    await press("Open Upper A Mon, 9 Mar 2026");
+    await press("Open Upper A Mon, 9 Mar 2026, 2 Hard Sets");
     await press("Compare Upper A");
 
     expect(screen).toHavePathname(`/history/compare/${second}`);
@@ -631,14 +652,14 @@ describe("the numbers of the analytics and comparison screens", () => {
     await choose("Hard Sets");
     expectNumeric("muscle-hard-sets", ["1", "0.5", "0"], "text-row");
     await choose("Volume");
-    expectNumeric("week-volume", [volume, "0"], "text-row");
+    expectNumeric("week-volume-shown", [volume]);
     await choose("Per Exercise");
-    expectNumeric("exercise-total", [volume]);
+    expectNumeric("exercise-total", [volume], "text-heading");
     expect(screen.getByRole("button", { name: `Bench Press ${volume} ${unit} over 12 weeks` })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /^Bench Press/ }));
-    expectNumeric("exercise-week-volume", [volume, "0"], "text-row");
+    expectNumeric("exercise-week-volume-shown", [volume]);
     await choose("Cardio");
-    expectNumeric("week-cardio", ["20 min 30 s", "0"], "text-row");
+    expectNumeric("week-cardio-shown", ["20 min 30 s"]);
     expect(screen.getByLabelText("This week: 20 min 30 s")).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
@@ -743,7 +764,7 @@ describe("analytics progress per Exercise, whatever the volume", () => {
     logged(api, name.replaceAll(" ", "_"), set as Logged, at);
     await insights(api);
     expect(screen.queryByTestId("personal-records")).toBeNull();
-    await press(name);
+    await press(`${name} no volume in the last 12 weeks`);
     expect(records().getByText(shown)).toBeTruthy();
     // No week has volume to list.
     expect(screen.queryAllByTestId("exercise-week-volume")).toHaveLength(0);
@@ -753,7 +774,7 @@ describe("analytics progress per Exercise, whatever the volume", () => {
     const { api } = setup();
     logged(api, "Curl", reps(8, 20), OLD);
     await insights(api);
-    await press("Curl");
+    await press("Curl no volume in the last 12 weeks");
     expect(within(screen.getByTestId("estimated-one-rep-max")).getByTestId("one-rep-max-chart")).toBeTruthy();
   });
 
@@ -771,10 +792,10 @@ describe("analytics progress per Exercise, whatever the volume", () => {
     expect(buttons.filter((label) => label !== "Open Settings" && label !== "Weekly Review")).toEqual([
       "Bench Press 480 kg over 12 weeks",
       "Curl 80 kg over 12 weeks",
-      "Dip",
-      "Plank",
+      "Dip no volume in the last 12 weeks",
+      "Plank no volume in the last 12 weeks",
     ]);
-    await press("Plank");
+    await press("Plank no volume in the last 12 weeks");
     expect(textProblems()).toEqual([]);
   });
 

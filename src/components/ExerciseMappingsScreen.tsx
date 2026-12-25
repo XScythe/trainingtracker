@@ -9,8 +9,6 @@ import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 
-const SOURCE_NAMES: Record<ExerciseMapping["source"], string> = { lyfta: "Lyfta" };
-
 /** The remembered Exercise Mappings; each can be pointed at another Exercise. */
 export function ExerciseMappingsScreen() {
   const api = useAppData();
@@ -28,15 +26,13 @@ export function ExerciseMappingsScreen() {
         />
       ) : (
         <>
-          <Text className="font-body text-body text-text-muted">
-            A change applies to later imports. Sessions already imported keep their Exercise.
-          </Text>
+          <Text className="font-body text-body text-text-muted">A change applies to later imports only.</Text>
           <Card>
             {mappings.map((mapping) => (
               <ListRow
                 key={`${mapping.source} ${mapping.name}`}
                 title={mapping.name}
-                subtitle={`${SOURCE_NAMES[mapping.source]} · ${mapping.exerciseName ?? "Exercise no longer exists"}`}
+                subtitle={mapping.exerciseName ?? "Exercise no longer exists"}
                 accessibilityLabel={`Change ${mapping.name}`}
                 onPress={() => setChanging(mapping)}
               />

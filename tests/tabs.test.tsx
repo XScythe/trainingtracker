@@ -135,12 +135,21 @@ describe("the three tabs", () => {
     expect(screen.getByRole("button", { name: "Start Push A" })).toBeTruthy();
     const sessions = screen.getAllByTestId("history-session");
     expect(sessions).toHaveLength(2);
-    expect(sessions[0]).toHaveTextContent(/10 Mar 2026/);
-    expect(sessions[1]).toHaveTextContent(/8 Mar 2026/);
+    expect(sessions[0]).toHaveAccessibleName(/10 Mar 2026/);
+    expect(sessions[1]).toHaveAccessibleName(/8 Mar 2026/);
 
     await fireEvent.press(sessions[0]);
     await settle();
     expect(shown.getPathname()).toBe(`/sessions/${later}/report`);
+  });
+
+  it("says the day under a tab's name, and not on the screens it opens", async () => {
+    setup();
+    await open();
+    const today = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(Date.now());
+    expect(within(screen.getAllByTestId("screen-header").at(-1)!).getByText(today)).toBeTruthy();
+    await press("Settings");
+    expect(within(screen.getAllByTestId("screen-header").at(-1)!).queryByText(today)).toBeNull();
   });
 
   it("opens Settings from the gear, and Programs from the header", async () => {
@@ -169,7 +178,7 @@ describe("every screen from the tabs, in at most one header action and one row",
     expect(shown.getPathname()).toBe(route);
   });
 
-  it("Programs leads to the Exercise library, and so does the Program Builder", async () => {
+  it("Programs leads to the Exercise library, and a Program's own screen does not", async () => {
     const { program } = setup();
     const shown = await open();
     await press("Programs");
@@ -181,10 +190,9 @@ describe("every screen from the tabs, in at most one header action and one row",
     expect(shown.getPathname()).toBe("/exercises/new");
     await goBack();
     await goBack();
-    // A Program's row opens its Program editor, which lists the Exercise library too.
     await press(`${program.name}, active`);
-    await press("Exercise library");
-    expect(shown.getPathname()).toBe("/exercises");
+    expect(shown.getPathname()).toBe(`/programs/${program.id}`);
+    expect(within(screen.getAllByTestId("screen-body").at(-1)!).queryByRole("button", { name: "Exercise library" })).toBeNull();
   });
 
   it("a past Session's Session Report leads to editing it and to comparing it", async () => {
@@ -249,7 +257,8 @@ const TITLES: Record<string, { url: (seed: Seed) => string; title: string | ((se
   "(tabs)/(train)/exercises/[id]": { url: () => `/exercises/${BENCH}`, title: "Exercise" },
   "(tabs)/(train)/exercises/edit/[id]": { url: () => `/exercises/edit/${BENCH}`, title: "Edit Exercise" },
   "(tabs)/(train)/programs/index": { url: () => "/programs", title: "Programs" },
-  // A Program and a Workout Template title their header with their own name, and the Name row shows it too.
+  // A Program and a Workout Template title their header with their own name.
+  "(tabs)/(train)/programs/starter": { url: () => "/programs/starter", title: "Starter Program" },
   "(tabs)/(train)/programs/[id]": { url: (s) => `/programs/${s.program}`, title: (s) => s.api.getProgram(s.program)!.name },
   "(tabs)/(train)/workout-templates/[id]/index": {
     url: (s) => `/workout-templates/${s.template}`,
@@ -521,14 +530,16 @@ describe("Insights", () => {
     expect(screen.getByRole("header", { name: "Trend Weight" })).toBeTruthy();
     expect(screen.getByTestId("weekly-change")).toHaveTextContent("0 kg per week");
     expect(screen.getByTestId("weekly-rate")).toHaveTextContent("0% of body weight per week: below the target range");
-    expect(screen.getByText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
+    expect(screen.getByLabelText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
   });
 
-  it("says when there is no Weigh-in yet", async () => {
+  it("says when there is no Weigh-in yet, and offers to record one", async () => {
     setup();
     await open("/analytics");
     expect(screen.getByRole("header", { name: "Trend Weight" })).toBeTruthy();
-    expect(screen.getByText("No Weigh-ins yet. Record one on Body.")).toBeTruthy();
+    expect(screen.getByText("No Weigh-ins yet")).toBeTruthy();
+    await press("Record Weigh-in");
+    expect(screen).toHavePathname("/weigh-ins/new");
   });
 
   it("gives an Exercise's Estimated 1RM and Personal Records under its volume", async () => {
