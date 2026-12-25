@@ -3,10 +3,11 @@ import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
 import { Icon } from "./ui/Icon";
 
-/** The library's photos are bright gym snapshots: without most of their colour and some of their light they sit in the dark screen. */
-const MUTED = [{ grayscale: 0.85 }, { brightness: 0.8 }];
-/** Drawn over a photo, for phones before Android 12, which draw no filter. */
-const VEIL = `${colors.bg}4D`;
+/**
+ * Drawn over a photo: the library's are bright gym snapshots, and sit in the dark screen with much of their light and colour taken
+ * away. A layer and no `filter`, which draws every photo a second time and costs a long list its frames.
+ */
+const VEIL = `${colors.bg}80`;
 
 /**
  * An Exercise by its photo, muted to the app's colours, filling the box around it; an Exercise without one shows a barbell. It is
@@ -25,7 +26,7 @@ export function ExercisePhoto({ exerciseId, iconSize = 24 }: { exerciseId: strin
         <Icon name="dumbbell" size={iconSize} color={colors["text-muted"]} />
       ) : (
         <>
-          <Image source={source} resizeMode="cover" style={{ width: "100%", height: "100%", filter: MUTED }} />
+          <Image source={source} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
           <View style={{ backgroundColor: VEIL }} className="absolute inset-0" />
         </>
       )}
