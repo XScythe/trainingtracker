@@ -5,7 +5,7 @@ import { durationText } from "../domain/duration";
 import { WEIGHT_UNITS } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
-import { useReportBug } from "./ReportBugMenu";
+import { useReportBugBeforeSettings } from "./ReportBugMenu";
 import { sessionStoreOf } from "./session/sessionStore";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
@@ -25,7 +25,7 @@ const DEFAULT_REST_STEP_SECONDS = 15;
 export function SettingsScreen() {
   const api = useAppData();
   const router = useRouter();
-  const reportBug = useReportBug();
+  const reportBug = useReportBugBeforeSettings();
   const [unit, setUnit] = useState(() => api.getWeightUnit() ?? "kg");
   const [goal, setGoal] = useState(() => api.getGoalProfile());
   const [experience, setExperience] = useState(() => api.getTrainingExperience());
