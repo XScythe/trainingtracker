@@ -1,4 +1,4 @@
-import { usePathname, useRouter } from "expo-router";
+import { usePathname, useRouter, useSegments } from "expo-router";
 import { useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 import { restProgress, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
@@ -50,6 +50,8 @@ export function MiniPlayer() {
 function RunningSession({ id }: { id: string }) {
   const api = useAppData();
   const router = useRouter();
+  // Leaving the Session comes back to the tab it is opened from.
+  const [, tab] = useSegments() as string[];
   const store = sessionStoreOf(api);
   const session = useSyncExternalStore(store.subscribe, () => store.session(id));
   const drafts = useSyncExternalStore(store.subscribe, () => store.drafts(id));
@@ -69,7 +71,10 @@ function RunningSession({ id }: { id: string }) {
       <PressArea
         testID="mini-player"
         accessibilityLabel={`Continue ${session.title}. Next: ${title}, ${detail}`}
-        onPress={() => router.push(liveSessionHref(id))}
+        onPress={() => {
+          const { pathname, params } = liveSessionHref(id);
+          router.push({ pathname, params: tab === undefined || tab === "(train)" ? params : { ...params, from: tab } });
+        }}
         className="flex-row items-center gap-3 overflow-hidden rounded-card bg-surface-raised p-2.5 pr-4"
       >
         {next && <ExerciseThumb exerciseId={next.exercise.exerciseId} size="small" />}

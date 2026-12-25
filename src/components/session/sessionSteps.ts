@@ -14,9 +14,10 @@ import { sessionStoreOf, type Past, type SessionDrafts, type SessionStore } from
 import {
   hasSetToLog,
   loggedAs,
+  movedSets,
   NO_DRAFT,
+  reopened,
   setRows,
-  typeInto,
   type ExerciseDraft,
   type ExerciseHistory,
   type LoggedRow,
@@ -154,6 +155,26 @@ export function logRow(
   const store = sessionStoreOf(api);
   const logged = record(api, sessionId, exerciseId, entry, row.previous ?? null, at);
   store.setDraft(sessionId, exerciseId, loggedAs(table, row.key, logged.id));
+  // Kept where its table shows it, also when a set after it was logged first and no table is on show.
+  const exercise = api.getSession(sessionId)!.exercises.find((e) => e.id === exerciseId)!;
+  const { rows } = setRows(exercise, store.past(exercise), store.drafts(sessionId)[exerciseId]!, api.getWeightUnit() ?? "kg");
+  const moved = movedSets(rows);
+  if (moved.length > 0) api.placeSetLogs(moved);
+  store.saved();
+}
+
+/** Swaps a Session Exercise for another; where it was the one being done, the other is. */
+export function swapExercise(
+  api: AppDataApi,
+  sessionId: string,
+  sessionExerciseId: string,
+  exerciseId: string,
+  options: { updateWorkoutTemplate: boolean },
+): void {
+  const store = sessionStoreOf(api);
+  const current = currentOf(store, activeOf(store.session(sessionId)), store.drafts(sessionId));
+  const swapped = api.swapSessionExercise(sessionExerciseId, exerciseId, options);
+  if (current?.id === sessionExerciseId) store.pick(swapped.id);
   store.saved();
 }
 
@@ -186,25 +207,20 @@ export function noteRir(api: AppDataApi, sessionId: string, log: SessionExercise
   updateSet(api, sessionId, id, { setType, loadKg, side, rir, ...measured(measure, { amount }) }, at);
 }
 
-/** Takes back the set just logged, with the rest it started: its numbers are in the next row again, to be put right. */
+/** Takes back the set just logged, with the rest it started: its row is there to log again, with its numbers to be put right. */
 export function undoSet(api: AppDataApi, sessionId: string, exercise: SessionExercise, log: SessionExercise["setLogs"][number]): void {
   const store = sessionStoreOf(api);
   const unit = api.getWeightUnit() ?? "kg";
-  api.deleteSetLog(log.id);
-  api.setRest(sessionId, null);
-  store.pick(exercise.id);
-  store.saved();
-  const { exercises } = sessionView(store, store.session(sessionId), store.drafts(sessionId), unit);
-  const { table, rows } = exercises.find((e) => e.exercise.id === exercise.id)!;
-  const row = rows.find((r) => r.kind === "open");
-  if (!row) return;
   const { setType, rir, side, note } = log;
   const load = log.loadKg === null ? undefined : formatWeight(log.loadKg, unit);
-  store.setDraft(
-    sessionId,
-    exercise.id,
-    typeInto(table, row.key, { load, amount: amountText(log, unit), setType, rir, side, note: note ?? "" }),
-  );
+  const typed = { load, amount: amountText(log, unit), setType, rir, side, note: note ?? "" };
+  // The rows as they read, so that the set has one also after the app was opened again.
+  const { table } = setRows(exercise, store.past(exercise), store.drafts(sessionId)[exercise.id] ?? NO_DRAFT, unit);
+  api.deleteSetLog(log.id);
+  api.setRest(sessionId, null);
+  store.setDraft(sessionId, exercise.id, reopened(table, log.id, typed));
+  store.pick(exercise.id);
+  store.saved();
 }
 
 /** Moves the end of the running rest by `seconds`; a rest that is over is left alone. */

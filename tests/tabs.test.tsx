@@ -371,7 +371,10 @@ describe("a live Session", () => {
       await press(/^Continue Push A\. Next: /);
       expect(shown.getPathname()).toBe(live);
       expect(load()).toHaveDisplayValue("72.5");
-      await goBack();
+      // Left again, it gives back the tab it was opened from.
+      await press("Minimise Session");
+      expect(shown.getPathname()).toBe(other === "Body" ? "/body-weight" : "/analytics");
+      expect(screen.getByTestId("mini-player")).toBeTruthy();
     }
     await tab("Train");
     await press("Programs");
@@ -392,6 +395,30 @@ describe("a live Session", () => {
     await tab("Body");
     expect(shown.getPathname()).toBe("/body-weight");
     expect(screen.getByTestId("mini-rest")).toHaveTextContent(/^\d+:\d\d$/);
+  });
+
+  it("shows the Exercise just swapped in or added", async () => {
+    const { shown, live } = await onLiveSession();
+    await press("More options");
+    await press(`Swap ${BENCH_NAME}`);
+    const [first] = screen.getAllByRole("button", { name: /^Swap to / });
+    const name = String(first.props.accessibilityLabel).replace("Swap to ", "");
+    await fireEvent.press(first);
+    await settle();
+    expect(shown.getPathname()).toBe(live);
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent(name);
+    expect(screen.getByRole("button", { name: `Log set 1 ${name}` })).toBeTruthy();
+  });
+
+  it("shows the first Exercise of a freestyle Session once it is added", async () => {
+    const { api } = setup();
+    api.startSession({ workoutTemplateId: null });
+    await open();
+    await press("Add Exercise");
+    await fireEvent.press(screen.getAllByTestId("picker-exercise")[0]);
+    await settle();
+    expect(screen.queryByText("No Exercises yet")).toBeNull();
+    expect(screen.getByTestId("session-exercise-name")).toBeTruthy();
   });
 
   it("does not take Train over again once it has been left", async () => {

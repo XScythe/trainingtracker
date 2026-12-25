@@ -6,7 +6,7 @@ import { Screen } from "../../../../../src/components/ui/Screen";
 
 /** @public Consumed by expo-router. */
 export default function SessionRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const session = useAppData().getSession(id);
   if (!session)
     return (
@@ -17,5 +17,5 @@ export default function SessionRoute() {
         </Screen>
       </>
     );
-  return <LiveSession sessionId={id} />;
+  return <LiveSession sessionId={id} from={from} />;
 }

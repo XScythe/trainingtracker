@@ -23,6 +23,7 @@ import { SetSheet } from "./SetSheet";
 import { EffectiveLoad, LoggedSetRow, OpenSetRow, SetTableHeading, type FocusField } from "./SetTable";
 import {
   addRow,
+  movedSets,
   removeRow,
   setRows,
   typeInto,
@@ -163,7 +164,7 @@ export function ExerciseSets({
   const leave = (id: string) => setEdits((all) => Object.fromEntries(Object.entries(all).filter(([other]) => other !== id)));
 
   // Where the table shows each Set Log is where it stays: kept whenever a row is logged, taken away or put in.
-  const moved = logged.filter((row) => row.log.place !== row.number - 1).map((row) => ({ id: row.log.id, place: row.number - 1 }));
+  const moved = movedSets(rows);
   const movedKey = moved.map(({ id, place }) => `${id}:${place}`).join();
   const keepPlaces = useEffectEvent(() => onPlace(moved));
   useEffect(() => {
