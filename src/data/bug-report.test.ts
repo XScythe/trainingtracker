@@ -201,6 +201,7 @@ const TEXT_COLUMNS: Record<string, "the user's" | "the app's"> = {
   "session_exercises.status": "the app's",
   "session_exercises.superset_id": "the app's",
   "sessions.id": "the app's",
+  "sessions.rest_reason": "the app's",
   "sessions.source_started_at": "the user's",
   "sessions.title": "the user's",
   "sessions.workout_template_id": "the app's",

@@ -27,7 +27,7 @@ function restDue(
   if (!api.getRestSettings().adaptRest) return { seconds: baseSeconds, reason: null };
   const before = setLogs
     .filter((log) => isHardSet(log) && log.side === logged.side)
-    .toSorted((a, b) => a.recordedAt - b.recordedAt)
+    .sort((a, b) => a.recordedAt - b.recordedAt)
     .at(-1);
   const setBefore = before ? { ...before, loadType } : null;
   return adaptRest({ baseSeconds, set: { ...logged, loadType }, prescription, lastTime, setBefore });

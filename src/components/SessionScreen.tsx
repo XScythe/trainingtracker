@@ -176,7 +176,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
 
   const table = (exercise: SessionExercise) => {
     const past = pastOf(exercise);
-    const setLogs = exercise.setLogs.toSorted((a, b) => a.recordedAt - b.recordedAt);
+    const setLogs = [...exercise.setLogs].sort((a, b) => a.recordedAt - b.recordedAt);
     const { startedAt } = session;
     const records = recordsBySet(past.performances, { sessionId, startedAt, bodyWeightKg, loadType: exercise.loadType, setLogs });
     return (
