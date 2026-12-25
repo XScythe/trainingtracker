@@ -213,7 +213,7 @@ describe("the live Session in thumb reach", () => {
   });
 
   it.each(FOOTER_STATES)(
-    "keeps each control 52 dp and in the bottom third on every screen and text size, with $state",
+    "keeps each control 54 dp or more and in the bottom third on every screen and text size, with $state",
     async ({ restEndsIn, expected, controls, late }) => {
       jest.spyOn(notification, "canAlertOnTime").mockReturnValue(!late);
       const { api, upper } = setup();
@@ -236,8 +236,8 @@ describe("the live Session in thumb reach", () => {
         for (const width of WIDTHS) {
           for (const fontScale of FONT_SCALES) {
             const { minHeight, height, width: across, topAboveBottom } = footerLayout(name, { width, fontScale });
-            expect(minHeight).toBeGreaterThanOrEqual(52);
-            expect(height).toBe(52);
+            expect(minHeight).toBeGreaterThanOrEqual(54);
+            expect(height).toBe(minHeight);
             expect(across).toBeGreaterThanOrEqual(52);
             for (const screenHeight of HEIGHTS) {
               for (const inset of BOTTOM_INSETS) {
