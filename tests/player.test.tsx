@@ -162,7 +162,7 @@ describe("the rest", () => {
     await pass(seconds);
     expect(screen.getByTestId("set-position")).toHaveTextContent("Set 2 of 3");
     await pass(5);
-    expect(screen.getByTestId("rest-chip")).toHaveTextContent("Rest over +0:05");
+    expect(screen.getByTestId("rest-chip")).toHaveAccessibleName("Rest over +0:05");
   });
 
   it("is made longer and shorter, and ended by starting the set", async () => {
@@ -174,6 +174,7 @@ describe("the rest", () => {
     await press("Add 15 seconds");
     await press("Subtract 15 seconds");
     expect(api.getSession(id)!.rest!.endsAt).toBe(before + 15_000);
+    await pass(1);
     await press("Start set");
     expect(api.getSession(id)!.rest).toBeNull();
     expect(screen.getByTestId("set-position")).toHaveTextContent("Set 2 of 3");
@@ -202,6 +203,36 @@ describe("the rest", () => {
     expect(api.getSession(id)!.rest).toBeNull();
     expect(load(1)).toHaveDisplayValue("72.5");
     expect(reps(1)).toHaveDisplayValue("5");
+  });
+
+  it("puts a set taken back in its own row, and leaves what is typed for the one after it", async () => {
+    const { api, id } = await setup();
+    await fill(1, "72.5", "5");
+    await logSet("set 1 Bench");
+    await press(/^Next, set 2 of 3/);
+    await fill(2, "80", "3");
+    await press(/^Rest \d+:\d\d$/);
+    await press("Undo set 1 Bench");
+    expect(load(1)).toHaveDisplayValue("72.5");
+    await logSet("set 1 Bench");
+    expect(logs(api, id)[0]).toMatchObject({ loadKg: 72.5, amount: 5 });
+    await pass(1);
+    await press("Start set");
+    expect(load(2)).toHaveDisplayValue("80");
+  });
+
+  it("is not ended, nor a set logged, by a press meant for the button that was there before", async () => {
+    const { api, id } = await setup();
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    await press("Start set");
+    const { rest } = api.getSession(id)!;
+    expect(rest).not.toBeNull();
+    await pass((rest!.endsAt - Date.now()) / 1000);
+    await press("Log set 2 Bench");
+    expect(logs(api, id)).toHaveLength(1);
+    await logSet("set 2 Bench");
+    expect(logs(api, id)).toHaveLength(2);
   });
 
   it("runs on while the next set is looked at, and is gone back to", async () => {
@@ -237,6 +268,18 @@ describe("the whole plan", () => {
     await press("Do Row now");
     expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
     expect(screen.getByTestId("set-position")).toHaveTextContent("Set 1 of 3");
+  });
+
+  it("keeps sets logged out of order where the plan showed them", async () => {
+    const { api, id } = await setup();
+    await press("Whole plan");
+    await fill(1, "60", "8");
+    await fill(2, "70", "5");
+    await press("Log set 2 Bench");
+    await press("Close plan");
+    await press(/^Next, /);
+    await logSet("set 1 Bench");
+    expect(logs(api, id).map((log) => log.loadKg)).toEqual([60, 70]);
   });
 
   it("is closed again without a change", async () => {

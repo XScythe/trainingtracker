@@ -40,6 +40,9 @@ function SetSegments({ next }: { next: NextSet }) {
 
 const SET_TYPE_TEXT = { working: "Working set", "warm-up": "Warm-up", drop: "Drop set", failure: "To failure" };
 
+/** What the whole of it takes while a number is typed, in dp, with the bars of the system. */
+const ROOM_TO_TYPE = 470;
+
 /** The set as the button that changes what is not a number of it. */
 const optionsText = ({ setType, rir, note }: NextSet["row"]) =>
   [SET_TYPE_TEXT[setType], rir === null ? null : `RIR ${rir}`, note.trim() === "" ? null : "Note"].filter(Boolean).join(" · ");
@@ -67,8 +70,11 @@ export function SetStage({
 }) {
   const api = useAppData();
   const store = sessionStoreOf(api);
-  const { width } = useWindowDimensions();
-  const typing = useKeyboardHeight() > 0;
+  const { width, height } = useWindowDimensions();
+  const keyboardHeight = useKeyboardHeight();
+  const typing = keyboardHeight > 0;
+  // Above the keyboard of a short phone there is room for the numbers and the button, and no more.
+  const tight = typing && height - keyboardHeight < ROOM_TO_TYPE;
   const { top } = useSafeAreaInsets();
   const { exercise, rows, table, row } = next;
   const { loadType, measure } = exercise;
@@ -137,7 +143,7 @@ export function SetStage({
       </View>
       {!typing && <View className="flex-1" />}
       <View className="gap-2 px-4 pb-4 pt-2">
-        {previous && (
+        {previous && !tight && (
           <PressArea
             testID="previous-set"
             accessibilityLabel={`Previous ${name}: ${previousText(previous, unit)}${compared ? `, now ${compared.spoken}` : ""}`}
@@ -159,6 +165,7 @@ export function SetStage({
           <NumberStepper
             label={`${LOAD_LABEL[loadType]} (${unit})`}
             name={name}
+            compact={tight}
             unit={`${LOAD_SIGN[loadType] ?? ""}${unit}`}
             value={row.load}
             onChangeText={(load) => type({ load })}
@@ -168,6 +175,7 @@ export function SetStage({
         <NumberStepper
           label={amountLabel(measure, unit)}
           name={name}
+          compact={tight}
           unit={measure === "km" ? distanceUnitFor(unit) : measure}
           value={row.amount}
           onChangeText={(amount) => type({ amount })}

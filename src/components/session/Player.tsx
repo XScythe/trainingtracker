@@ -34,6 +34,7 @@ import { activeOf, comparedSetsOf, endRest, logRow, logSet, moveRest, noteRir, s
 import { useNow } from "./useNow";
 import { useRestRunning } from "./useRestRunning";
 import { useSessionActions } from "./useSessionActions";
+import { useSettled } from "./useSettled";
 import { useSinglePress } from "./useSinglePress";
 import { useSwipe } from "./useSwipe";
 
@@ -45,16 +46,16 @@ function RestChip({ rest, onOpen }: { rest: Rest; onOpen: () => void }) {
   const now = useNow(rest.endsAt);
   const timer = restTimerAt(rest, now);
   const running = timer.status === "running";
-  const text = running ? `Rest ${restText(restRemainingSeconds(timer, now))}` : `Rest over +${restText(restOverSeconds(timer, now))}`;
+  const time = running ? restText(restRemainingSeconds(timer, now)) : `+${restText(restOverSeconds(timer, now))}`;
   return (
     <PressArea
       testID="rest-chip"
-      accessibilityLabel={text}
+      accessibilityLabel={running ? `Rest ${time}` : `Rest over ${time}`}
       onPress={running ? onOpen : undefined}
-      className="justify-center rounded-full bg-tonal px-4"
+      className="shrink justify-center rounded-full bg-tonal px-4"
     >
       <Text style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} className="font-strong text-body text-on-tonal">
-        {text}
+        {`Rest ${time}`}
       </Text>
     </PressArea>
   );
@@ -92,6 +93,7 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
   const [sheet, setSheet] = useState<Sheet>(null);
   const [demo, setDemo] = useState<SessionExercise | null>(null);
   const once = useSinglePress();
+  const settled = useSettled(resting);
   const swipe = useSwipe({ onUp: onPlan, onDown: onMinimise });
 
   const log = ({ exercise, table, row }: NextSet) => {
@@ -114,7 +116,7 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
         session={{ sessionId, startedAt: session.startedAt, bodyWeightKg }}
         unit={unit}
         onAdjust={(seconds) => moveRest(api, sessionId, seconds, currentTime())}
-        onStart={() => endRest(api, sessionId)}
+        onStart={() => settled(() => endRest(api, sessionId))}
         onPeek={() => setPeeking(rest.startedAt)}
         onRir={(logged, rir) => noteRir(api, sessionId, logged, rir, currentTime())}
         onUndo={(exercise, logged) => undoSet(api, sessionId, exercise, logged)}
@@ -128,7 +130,7 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
         unit={unit}
         bodyWeightKg={bodyWeightKg}
         onOptions={() => setSheet("set")}
-        onLog={once(() => log(next))}
+        onLog={once(() => settled(() => log(next)))}
       />
     );
   } else {

@@ -133,6 +133,14 @@ export const removeRow = (table: ExerciseDraft, key: number): ExerciseDraft => t
 export const loggedAs = (table: ExerciseDraft, key: number, logId: string): ExerciseDraft =>
   table.map((row) => (row.key === key ? { ...row, logId, typed: {} } : row));
 
+/** The row that became the Set Log `logId`, to log again with `typed` in it; the same table when no row did. */
+export const reopened = (table: ExerciseDraft, logId: string, typed: RowDraft): ExerciseDraft =>
+  table.map((row) => (row.logId === logId ? { ...row, logId: null, typed } : row));
+
+/** The Set Logs saved elsewhere than where the table shows them, with where that is. */
+export const movedSets = (rows: readonly (LoggedRow | OpenRow)[]) =>
+  rows.flatMap((row) => (row.kind === "logged" && row.log.place !== row.number - 1 ? [{ id: row.log.id, place: row.number - 1 }] : []));
+
 /**
  * Whether the user added a set and a set is still to log: the added one, or, when it was logged first, a prescribed one.
  */

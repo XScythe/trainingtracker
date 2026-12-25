@@ -6,6 +6,8 @@ import { TypedNumber } from "./NumberDisplay";
 
 /** The number at full size, in dp, and how wide a digit is of it. */
 const FULL_SIZE = 64;
+/** And where there is no room for that. */
+const COMPACT_SIZE = 40;
 const DIGIT_WIDTH = 0.62;
 /** What the row takes beside the number: the screen's edges and the two steppers. */
 const AROUND = 32 + 2 * LARGE_TOUCH_TARGET + 8;
@@ -19,6 +21,7 @@ export function NumberStepper({
   name,
   unit,
   value,
+  compact = false,
   onChangeText,
   onStep,
 }: {
@@ -26,11 +29,13 @@ export function NumberStepper({
   name: string;
   unit: string;
   value: string;
+  /** As high as its steppers, over the keyboard of a short phone. */
+  compact?: boolean;
   onChangeText: (text: string) => void;
   onStep: (direction: "up" | "down") => void;
 }) {
   const { width } = useWindowDimensions();
-  const size = Math.min(FULL_SIZE, Math.floor((width - AROUND) / (Math.max(3, value.length) * DIGIT_WIDTH)));
+  const size = Math.min(compact ? COMPACT_SIZE : FULL_SIZE, Math.floor((width - AROUND) / (Math.max(3, value.length) * DIGIT_WIDTH)));
   const step = (direction: "up" | "down") => (
     <Pressable
       accessibilityRole="button"
