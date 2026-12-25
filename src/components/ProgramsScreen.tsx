@@ -1,12 +1,15 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import type { Program } from "../data/api";
+import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { NameSheet } from "./NameSheet";
 import { ProgramForm } from "./ProgramForm";
 import { Button } from "./ui/Button";
 import { EmptyState } from "./ui/EmptyState";
+import { Icon } from "./ui/Icon";
 import { ItemMenu } from "./ui/ItemMenu";
 import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
@@ -25,15 +28,20 @@ export function ProgramsScreen() {
   const deletion = useUndoableDelete();
 
   const row = (program: Program) => {
-    const count = api.listWorkoutTemplates(program.id).length;
+    const templates = api.listWorkoutTemplates(program.id);
+    const count = templates.length;
+    const [first] = templates.flatMap(({ id }) => api.listExerciseSlots(id));
     return (
       <View key={program.id} className="flex-row items-center">
         <View className="flex-1">
           <ListRow
+            {...(first
+              ? { leading: <ExerciseThumb exerciseId={first.exerciseId} size="small" /> }
+              : { icon: "clipboard-list-outline" as const })}
             title={program.name}
-            subtitle={`${count} ${count === 1 ? "Workout Template" : "Workout Templates"} · ${program.goalProfile}`}
+            subtitle={`${program.active ? "Active · " : ""}${count} ${count === 1 ? "Workout Template" : "Workout Templates"} · ${program.goalProfile}`}
             accessibilityLabel={program.active ? `${program.name}, active` : program.name}
-            trailing={program.active ? <Text className="font-strong text-caption text-text">Active</Text> : undefined}
+            trailing={program.active ? <Icon name="check-circle" size={20} color={colors["on-tonal"]} /> : undefined}
             chevron={false}
             onPress={() => open(program.id)}
           />
@@ -84,9 +92,15 @@ export function ProgramsScreen() {
         }
       >
         {form}
+        {shown.length === 0 && (
+          <EmptyState
+            icon="clipboard-list-outline"
+            title="No Programs yet."
+            message="A Program is your workouts in the order you do them."
+          />
+        )}
+        <View>{shown.map(row)}</View>
         <ListRow icon="dumbbell" title="Exercise library" onPress={() => router.push("/exercises")} />
-        {shown.length === 0 && <EmptyState icon="clipboard-list-outline" title="No Programs yet." />}
-        {shown.map(row)}
         {renaming && (
           <NameSheet
             title="Rename Program"
@@ -105,7 +119,8 @@ export function ProgramsScreen() {
     );
   };
 
-  if (!adding) return screen(null, <Button variant="primary" size="large" label="New Program" onPress={() => setAdding(true)} />);
+  if (!adding)
+    return screen(null, <Button variant="primary" size="large" icon="plus" label="New Program" onPress={() => setAdding(true)} />);
   return (
     <ProgramForm
       initial={{ name: "", goalProfile: api.getGoalProfile() ?? "Hypertrophy" }}

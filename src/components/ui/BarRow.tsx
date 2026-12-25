@@ -1,4 +1,6 @@
 import { Text, View } from "react-native";
+import { colors } from "../../theme";
+import { Icon, type IconName } from "./Icon";
 import { NumberDisplay } from "./NumberDisplay";
 
 /** How much there is of something, on a bar with the range it should be in marked on it: `warning` past the range. */
@@ -21,6 +23,7 @@ function RangeBar({ value, range }: { value: number; range: { min: number; max: 
 export function BarRow({
   label,
   detail,
+  detailIcon,
   text,
   unit,
   value,
@@ -32,6 +35,8 @@ export function BarRow({
   label: string;
   /** A short second line under the name. */
   detail?: string | undefined;
+  /** A sign before it, where the detail is only a number. */
+  detailIcon?: IconName;
   /** The amount in figures. */
   text: string;
   unit?: string | undefined;
@@ -45,7 +50,12 @@ export function BarRow({
     <View testID={testID} accessible accessibilityLabel={accessibilityLabel} className="min-h-9 flex-row items-center gap-3">
       <View className="w-28">
         <Text className="font-body text-body text-text">{label}</Text>
-        {detail !== undefined && <Text className="font-body text-caption text-text-muted">{detail}</Text>}
+        {detail !== undefined && (
+          <View className="flex-row items-center gap-1">
+            {detailIcon && <Icon name={detailIcon} size={14} color={colors["text-muted"]} />}
+            <Text className="flex-1 font-body text-caption text-text-muted">{detail}</Text>
+          </View>
+        )}
       </View>
       <View className="flex-1">
         <RangeBar value={value} range={range ?? { min: Math.max(most, 1e-9), max: Math.max(most, 1e-9) }} />

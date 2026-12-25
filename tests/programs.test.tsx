@@ -18,8 +18,15 @@ jest.mock("expo-router", () => {
     useLocalSearchParams: () => mockRoute,
     useRouter: () => ({ push: mockPush, back: jest.fn() }),
     useFocusEffect: (effect: () => void | (() => void)) => void mockFocus.push(effect),
-    // The navigator's header, which shows what the screen sets as its title.
-    Stack: { Screen: ({ options }: { options: { title: string } }) => <Text testID="header-title">{options.title}</Text> },
+    // The navigator's header, which shows what the screen sets as its title and its actions.
+    Stack: {
+      Screen: ({ options }: { options: { title: string; headerRight?: (props: object) => React.ReactNode } }) => (
+        <>
+          <Text testID="header-title">{options.title}</Text>
+          {options.headerRight?.({})}
+        </>
+      ),
+    },
   };
 });
 jest.setTimeout(60000);
@@ -110,10 +117,9 @@ describe("Programs screen", () => {
     api.addWorkoutTemplate(alpha.id, "Upper A");
     api.addWorkoutTemplate(alpha.id, "Lower A");
     await renderWith(api, <ProgramsRoute />);
-    expect(screen.getByRole("button", { name: "Alpha, active" })).toHaveTextContent(/2 Workout Templates · Strength/);
-    expect(screen.getByRole("button", { name: "Alpha, active" })).toHaveTextContent(/Active$/);
+    expect(screen.getByRole("button", { name: "Alpha, active" })).toHaveTextContent(/Active · 2 Workout Templates · Strength/);
     expect(screen.getByRole("button", { name: "Beta" })).toHaveTextContent(/0 Workout Templates · Fat Loss$/);
-    expect(screen.getByRole("button", { name: "Beta" })).not.toHaveTextContent(/Active$/);
+    expect(screen.getByRole("button", { name: "Beta" })).not.toHaveTextContent(/Active/);
     for (const gone of ["Edit", "Delete", "Activate", "Deactivate", "Rename", "Duplicate"]) {
       expect(screen.queryByRole("button", { name: new RegExp(`^${gone}`) })).toBeNull();
     }
@@ -306,10 +312,10 @@ describe("Program editor", () => {
     expect(screen.getAllByText("Upper A")).toHaveLength(1);
   });
 
-  it("renames the Program from its Name row, and the header follows", async () => {
+  it("renames the Program from the header, which follows", async () => {
     const { api, program } = withProgram();
     await renderWith(api, <EditProgramRoute />);
-    await press("Program name: Upper Lower");
+    await press("Rename Program");
     await fireEvent.changeText(screen.getByLabelText("Program name"), "Peaking");
     await press("Save name");
     expect(api.getProgram(program.id)).toMatchObject({ name: "Peaking", goalProfile: "Hypertrophy" });
@@ -337,7 +343,7 @@ describe("Program editor", () => {
       await press("Add");
     }
     expectTemplates(["Upper A", "Lower A"]);
-    expect(screen.getByRole("button", { name: "Upper A" })).toHaveTextContent(/0 Exercises$/);
+    expect(screen.getByRole("button", { name: "Upper A" })).toHaveTextContent(/Tap to add Exercises$/);
     expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Upper A", "Lower A"]);
   });
 

@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import type { AppDataApi } from "../data/api";
 import type { BestPracticeCheck, CheckedExercise, Insight } from "../domain/best-practice-checks";
 import { sentence } from "./sessionFormat";
+import { TargetRange } from "./TargetRange";
 import { BarRow } from "./ui/BarRow";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -72,12 +73,17 @@ function InsightCards({ insights }: { insights: readonly Insight[] }) {
     const amount = ofCheck[0]?.amount;
     return (
       <Card key={check}>
-        <IconHeader {...CHECKS[check]} />
-        {amount && (
-          <Text className="font-body text-caption text-text-muted">
-            {`Target ${amount.min}–${amount.max} ${check === "cardio" ? "moderate min" : "sets per muscle"} a week, marked on the bar`}
-          </Text>
-        )}
+        <IconHeader
+          {...CHECKS[check]}
+          action={
+            amount && (
+              <TargetRange
+                text={`${amount.min}–${amount.max}${check === "cardio" ? " min" : ""}`}
+                spoken={`Target ${amount.min}–${amount.max} ${check === "cardio" ? "moderate min" : "sets per muscle"} a week`}
+              />
+            )
+          }
+        />
         {ofCheck.map((insight) =>
           insight.amount ? (
             <AmountInsight key={insight.text} insight={insight} amount={insight.amount} />

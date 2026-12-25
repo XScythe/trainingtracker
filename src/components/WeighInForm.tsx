@@ -1,30 +1,35 @@
 import { useState, type ReactNode } from "react";
+import { Text, View } from "react-native";
 import type { WeighIn } from "../data/weigh-ins";
 import { dateText, timeOnDate, weighInProblems, type WeighInInput } from "../domain/trend-weight";
 import { displayToKg, formatWeight, kg, kgToDisplay, typedNumber, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
 import { NumberField } from "./ui/NumberField";
+import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { TextField } from "./ui/TextField";
 
-/** No body weighs more; the field's upper bound. */
-const MAX_BODY_WEIGHT_KG = kg(1000);
-/** What a stepper adds or takes away, and the lowest it writes: a weight is above 0. */
+/** A weight outside these is a slip of the finger, such as 8 for 80. */
+const MIN_BODY_WEIGHT_KG = kg(20);
+const MAX_BODY_WEIGHT_KG = kg(500);
+/** What a stepper adds or takes away. */
 const WEIGHT_STEP = 0.1;
 
 // Outside the component: the clock is read when the user acts, which render purity rules cannot tell from render.
 const currentTime = () => Date.now();
 
 /**
- * The kg a typed weight stands for; null when blank, NaN when it is not a number or above any body weight. A weight left as
+ * The kg a typed weight stands for; null when blank, NaN when it is not a number or no body weight. A weight left as
  * it was filled from `filledFromKg` is that weight itself: neither the display unit nor its rounding would say it exactly.
  */
 function typedWeightKg(text: string, unit: WeightUnit, filledFromKg: Kg | null): Kg | null {
   if (text.trim() === "") return null;
   if (filledFromKg !== null && text === formatWeight(filledFromKg, unit)) return filledFromKg;
   const typed = typedNumber(text);
-  return typed <= kgToDisplay(MAX_BODY_WEIGHT_KG, unit) ? displayToKg(typed, unit) : kg(Number.NaN);
+  return typed >= kgToDisplay(MIN_BODY_WEIGHT_KG, unit) && typed <= kgToDisplay(MAX_BODY_WEIGHT_KG, unit)
+    ? displayToKg(typed, unit)
+    : kg(Number.NaN);
 }
 
 /** The Weigh-in as entered, judged at the time `now`; null while it cannot be saved. `kept` is the stored time of a date left as it was. */
@@ -41,6 +46,7 @@ function weighInFrom(weightKg: Kg | null, date: string, kept: number | null, now
  */
 export function WeighInForm({
   initial,
+  startKg,
   onSave,
   autoFocus = false,
   topInset = false,
@@ -49,6 +55,8 @@ export function WeighInForm({
   children,
 }: {
   initial: WeighIn | null;
+  /** What the steppers count from in a new one: the last weight. */
+  startKg?: Kg | undefined;
   onSave: (input: WeighInInput) => void;
   autoFocus?: boolean;
   topInset?: boolean;
@@ -63,14 +71,38 @@ export function WeighInForm({
   const [startDate] = useState(() => dateText(initial?.recordedAt ?? now));
   const [date, setDate] = useState(startDate);
 
+  // Said once Save was pressed: while a weight is being typed it is not wrong yet.
+  const [refused, setRefused] = useState(false);
+  const min = Math.ceil(kgToDisplay(MIN_BODY_WEIGHT_KG, unit));
+  const max = Math.floor(kgToDisplay(MAX_BODY_WEIGHT_KG, unit));
+
   // A date left as it was keeps what is stored: the day alone would not say it exactly.
   const weightKg = typedWeightKg(weight, unit, initial?.weightKg ?? null);
   const kept = initial && date === startDate ? initial.recordedAt : null;
   const dateReadable = kept !== null || timeOnDate(date, now) !== null;
+  const changeDate = (text: string) => {
+    setDate(text);
+    setNow(currentTime());
+  };
+  /** The day `by` days from the one entered; null when that is not a date or is after today. */
+  const dayFrom = (by: number) => {
+    const entered = timeOnDate(date, now);
+    if (entered === null) return null;
+    const day = new Date(entered);
+    day.setDate(day.getDate() + by);
+    return timeOnDate(dateText(day.getTime()), now) === null ? null : dateText(day.getTime());
+  };
+  const dayButton = (icon: "chevron-left" | "chevron-right", label: string, day: string | null) => (
+    // Beside the field itself, which stands under its label.
+    <View className="pt-[22px]">
+      <RoundButton look="plain" icon={icon} accessibilityLabel={label} disabled={day === null} onPress={() => day && changeDate(day)} />
+    </View>
+  );
   const save = () => {
     // Judged again now: a new Weigh-in dated today is recorded at the time it is saved.
     const input = weighInFrom(weightKg, date, kept, currentTime());
     if (input) onSave(input);
+    else setRefused(true);
   };
 
   return (
@@ -79,13 +111,7 @@ export function WeighInForm({
       footer={
         <>
           {actions}
-          <Button
-            variant="primary"
-            size="large"
-            label="Save Weigh-in"
-            disabled={weighInFrom(weightKg, date, kept, now) === null}
-            onPress={save}
-          />
+          <Button variant="primary" size="large" label="Save Weigh-in" disabled={weightKg === null || !dateReadable} onPress={save} />
         </>
       }
     >
@@ -93,22 +119,34 @@ export function WeighInForm({
       <NumberField
         label={`Weight (${unit})`}
         value={weight}
-        onChange={setWeight}
-        min={WEIGHT_STEP}
-        max={Math.floor(kgToDisplay(MAX_BODY_WEIGHT_KG, unit))}
+        onChange={(text) => {
+          setWeight(text);
+          setRefused(false);
+        }}
+        min={min}
+        max={max}
+        start={startKg === undefined ? undefined : Number(formatWeight(startKg, unit))}
         step={WEIGHT_STEP}
         autoFocus={autoFocus}
         onSubmit={save}
       />
-      <TextField
-        label="Date (year-month-day)"
-        value={date}
-        onChangeText={(text) => {
-          setDate(text);
-          setNow(currentTime());
-        }}
-        error={dateReadable ? undefined : `Enter a date up to today as year-month-day, e.g. ${dateText(now)}.`}
-      />
+      {refused && Number.isNaN(weightKg) && (
+        <Text accessibilityLiveRegion="polite" className="font-body text-caption text-danger">
+          {`Enter a weight from ${min} to ${max} ${unit}.`}
+        </Text>
+      )}
+      <View className="flex-row gap-2">
+        {dayButton("chevron-left", "Day before", dayFrom(-1))}
+        <View className="flex-1">
+          <TextField
+            label="Date (year-month-day)"
+            value={date}
+            onChangeText={changeDate}
+            error={dateReadable ? undefined : `Enter a date up to today as year-month-day, e.g. ${dateText(now)}.`}
+          />
+        </View>
+        {dayButton("chevron-right", "Day after", dayFrom(1))}
+      </View>
       {children}
     </Screen>
   );

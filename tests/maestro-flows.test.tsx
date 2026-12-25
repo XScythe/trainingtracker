@@ -14,7 +14,6 @@ import { SettingsScreen } from "../src/components/SettingsScreen";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
-import { GOAL_PROFILES } from "../src/domain/program";
 import { kg, WEIGHT_UNITS } from "../src/domain/units";
 
 const mockPush = jest.fn();
@@ -78,6 +77,10 @@ const clears = (command: unknown): boolean => {
   return typeof runFlow === "string" && runFlow.startsWith("subflows/clear-of-");
 };
 
+/** Whether a command only moves what is on screen, or waits for it to stand still. */
+const moves = (command: unknown): boolean =>
+  command === "waitForAnimationToEnd" || (typeof command === "object" && command !== null && "swipe" in command);
+
 /** The rows of Settings that open another screen. */
 const LEAVING = ["Gym Profiles", "Backup and export", "Import from Lyfta", "Exercise Mappings", "Report a bug"];
 
@@ -115,8 +118,8 @@ const textOf = (node: unknown): string =>
   typeof node === "string" ? node : (node as { children: unknown[] }).children.map(textOf).join("");
 
 /**
- * The first screen of Settings on the CI emulator holds the units and the Goal Profiles (the `journey` screenshot of
- * run 49261605433); every other line of text, row and marked part of the screen is below it.
+ * The first screen of Settings on the CI emulator holds its first card, of the training's settings; every other line of text, row and
+ * marked part of the screen is below it.
  */
 const settingsBelowTheFold = async (): Promise<BelowTheFold> => {
   await render(
@@ -125,13 +128,23 @@ const settingsBelowTheFold = async (): Promise<BelowTheFold> => {
     </AppDataProvider>,
   );
   const body = within(screen.getByTestId("screen-body"));
-  const firstScreen: string[] = ["Units", ...WEIGHT_UNITS, "Goal Profile", ...GOAL_PROFILES];
-  const rows = [...body.getAllByRole("radio"), ...body.getAllByRole("button")];
+  const firstScreen: string[] = [
+    "Training",
+    "Units",
+    ...WEIGHT_UNITS,
+    "Goal Profile",
+    "Goal Profile: Not chosen",
+    "Training Experience",
+    "Training Experience: Not chosen",
+    "Not chosen",
+    "Gym Profiles",
+  ];
+  const rows = (["radio", "button", "switch"] as const).flatMap((role) => body.getAllByRole(role));
   return {
     texts: [...body.getAllByText(/.*/).map(textOf), ...rows.map((row) => String(row.props.accessibilityLabel))].filter(
       (name) => !firstScreen.includes(name),
     ),
-    ids: body.getAllByTestId(/.*/).map((part) => String(part.props.testID)),
+    ids: body.queryAllByTestId(/.*/).map((part) => String(part.props.testID)),
   };
 };
 
@@ -259,37 +272,35 @@ describe("Maestro flows on a fresh install", () => {
 describe("Maestro flows", () => {
   it("scroll to what is below the first screen of Settings before looking for it", async () => {
     const below = await settingsBelowTheFold();
-    expect(below.texts).toEqual(expect.arrayContaining(["Training Experience", "Beginner", "Advanced", "Import from Lyfta"]));
-    expect(below.ids).toEqual(expect.arrayContaining(["default-rest", "default-rest-controls"]));
+    expect(below.texts).toEqual(expect.arrayContaining(["Rest between sets", "Vibrate at the end of a rest", "Import from Lyfta"]));
     const found = readFlows().flatMap(([file, flow]) => unscrolledOnSettings(flow, below).map((name) => `${file}: ${name}`));
     expect(found).toEqual([]);
   });
 
   const open = `- tapOn: "Settings"`;
   it.each([
-    ["a wait by id", `${open}\n- extendedWaitUntil:\n    visible:\n      id: "default-rest"`, ["default-rest"]],
-    ["an assert", `${open}\n- assertVisible: "Advanced"`, ["Advanced"]],
+    ["an assert", `${open}\n- assertVisible: "Exercise Mappings"`, ["Exercise Mappings"]],
     ["a tap, both by regex", `- tapOn: "Settings.*"\n- tapOn: "Backup and export.*"`, ["Backup and export.*"]],
-    ["a heading", `${open}\n- assertVisible: "Training Experience"`, ["Training Experience"]],
+    ["a heading", `${open}\n- assertVisible: "Rest between sets"`, ["Rest between sets"]],
     ["a heading by regex", `${open}\n- extendedWaitUntil:\n    visible: "Default rest.*"`, ["Default rest.*"]],
-    ["a caption", `${open}\n- assertVisible: "Rest after a set.*"`, ["Rest after a set.*"]],
-    ["a row's subtitle", `${open}\n- tapOn: "Save or restore a Backup.*"`, ["Save or restore a Backup.*"]],
-    ["by text and state", `${open}\n- assertVisible:\n    text: "Intermediate"\n    checked: true`, ["Intermediate"]],
+    ["a shown label", `${open}\n- assertVisible: "Vibrate at the end"`, ["Vibrate at the end"]],
+    ["a row's subtitle", `${open}\n- tapOn: "1m 30.*"`, ["1m 30.*"]],
+    ["by text and state", `${open}\n- assertVisible:\n    text: "Adapt to each set"\n    checked: true`, ["Adapt to each set"]],
     ["in another case", `${open}\n- tapOn: "import from lyfta"`, ["import from lyfta"]],
     [
       "a scroll to another row",
-      `${open}\n- scrollUntilVisible:\n    element: "Advanced"\n- tapOn: "Import from Lyfta"`,
+      `${open}\n- scrollUntilVisible:\n    element: "Exercise Mappings"\n- tapOn: "Import from Lyfta"`,
       ["Import from Lyfta"],
     ],
-    ["inside runFlow", `${open}\n- runFlow:\n    commands:\n      - tapOn: "Add 15 seconds.*"`, ["Add 15 seconds.*"]],
-    ["opened inside retry", `- retry:\n    commands:\n      - tapOn: "Settings"\n      - tapOn: "Beginner"`, ["Beginner"]],
-    ["scrolled", `${open}\n- scrollUntilVisible:\n    element:\n      id: "default-rest"\n- assertVisible:\n    id: "default-rest"`, []],
-    ["on the first screen", `${open}\n- assertVisible: "Goal Profile"\n- tapOn: "Fat Loss"`, []],
-    ["before Settings", `- tapOn: "Intermediate"\n${open}`, []],
-    ["after going back", `${open}\n- back\n- tapOn: "Intermediate"`, []],
+    ["inside runFlow", `${open}\n- runFlow:\n    commands:\n      - tapOn: "Default rest: .*"`, ["Default rest: .*"]],
+    ["opened inside retry", `- retry:\n    commands:\n      - tapOn: "Settings"\n      - tapOn: "Report a bug"`, ["Report a bug"]],
+    ["scrolled", `${open}\n- scrollUntilVisible:\n    element: "Default rest"\n- assertVisible: "Default rest"`, []],
+    ["on the first screen", `${open}\n- assertVisible: "Goal Profile"\n- tapOn: "Training Experience: .*"`, []],
+    ["before Settings", `- tapOn: "Exercise Mappings"\n${open}`, []],
+    ["after going back", `${open}\n- back\n- tapOn: "Exercise Mappings"`, []],
     [
       "after leaving by a row",
-      `${open}\n- scrollUntilVisible:\n    element: "Import from Lyfta"\n- tapOn: "Import from Lyfta"\n- assertVisible: "Advanced"`,
+      `${open}\n- scrollUntilVisible:\n    element: "Import from Lyfta"\n- tapOn: "Import from Lyfta"\n- assertVisible: "Exercise Mappings"`,
       [],
     ],
   ])("catch what is below the first screen of Settings: %s", async (_, commands, expected) => {
@@ -445,7 +456,8 @@ describe("Maestro flows' Estimated 1RM charts", () => {
       else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
       else if (assertVisible !== undefined) mustFind(assertVisible);
       else if (typeof tapOn === "string") await fireEvent.press(mustFind(tapOn));
-      else if (takeScreenshot === undefined && !clears(command)) throw new Error(`unknown command: ${JSON.stringify(command)}`);
+      else if (takeScreenshot === undefined && !clears(command) && !moves(command))
+        throw new Error(`unknown command: ${JSON.stringify(command)}`);
     }
   });
 });
@@ -468,6 +480,7 @@ const SHOWN_BY: Record<string, [flow: string, screenshot: string]> = {
   "(tabs)/(train)/exercises/[id]": ["exercise-library.yaml", "exercise-detail"],
   "(tabs)/(train)/exercises/edit/[id]": ["keyboard-footer.yaml", "edit-exercise"],
   "(tabs)/(train)/programs/index": ["program-builder.yaml", "programs"],
+  "(tabs)/(train)/programs/starter": ["program-builder.yaml", "starter-program-from-train"],
   "(tabs)/(train)/programs/[id]": ["program-builder.yaml", "program-builder"],
   "(tabs)/(train)/workout-templates/[id]/index": ["program-builder.yaml", "exercise-slots"],
   "(tabs)/(train)/workout-templates/[id]/add-exercise": ["program-builder.yaml", "add-exercise"],

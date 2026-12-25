@@ -1,4 +1,3 @@
-import { Text } from "react-native";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
 import { SectionHeader } from "./ui/SectionHeader";
@@ -11,14 +10,7 @@ export function FirstWeighInStep({ onDone }: { onDone: () => void }) {
     <WeighInForm
       initial={null}
       topInset
-      intro={
-        <>
-          <SectionHeader title="Your first Weigh-in" />
-          <Text className="font-body text-body text-text-muted">
-            Optional. It starts your Trend Weight, and bodyweight Exercises are measured with it.
-          </Text>
-        </>
-      }
+      intro={<SectionHeader title="Your first Weigh-in" />}
       actions={<Button label="Skip" onPress={onDone} />}
       onSave={(input) => {
         api.addWeighIn(input);

@@ -1,13 +1,11 @@
-import { useState } from "react";
-import { Keyboard, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { ExerciseSlot } from "../data/api";
 import { durationText } from "../domain/duration";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { isRangeEnd, MAX_RIR, measured, setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, typedNumber, type WeightUnit } from "../domain/units";
-import { BottomSheet } from "./ui/BottomSheet";
+import { RestRow } from "./RestRow";
 import { Button } from "./ui/Button";
-import { ListRow } from "./ui/ListRow";
 import { NumberField } from "./ui/NumberField";
 
 export const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "s", km: "km" };
@@ -115,49 +113,7 @@ function Field({
   integer?: boolean;
   onChange: (text: string) => void;
 }) {
-  return <NumberField label={label} value={value} onChange={onChange} min={min} max={max} step={step} integer={integer} />;
-}
-
-const seconds = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
-/** The rests offered, none to ten minutes: finest where rests are told apart, the shorter ones. */
-const REST_CHOICES = [...seconds(0, 180, 15), ...seconds(210, 300, 30), ...seconds(360, 600, 60)];
-
-/**
- * The rest as a value that opens a sheet of durations; choosing closes it. A rest of the slot's own that is not among
- * them, saved or chosen, is offered in its place.
- */
-function RestRow({ value, saved, onChange }: { value: number; saved: number; onChange: (restSeconds: number) => void }) {
-  const [choosing, setChoosing] = useState(false);
-  const choices = [...new Set([...REST_CHOICES, saved, value])].sort((a, b) => a - b);
-  return (
-    <>
-      <ListRow
-        title="Rest"
-        accessibilityLabel={`Rest: ${durationText(value)}`}
-        trailing={<Text className="font-body text-body text-text-muted">{durationText(value)}</Text>}
-        onPress={() => {
-          // The keyboard would leave the choices little room.
-          Keyboard.dismiss();
-          setChoosing(true);
-        }}
-      />
-      {choosing && (
-        <BottomSheet title="Rest" onClose={() => setChoosing(false)}>
-          {choices.map((choice) => (
-            <ListRow
-              key={choice}
-              title={durationText(choice)}
-              selected={choice === value}
-              onPress={() => {
-                setChoosing(false);
-                onChange(choice);
-              }}
-            />
-          ))}
-        </BottomSheet>
-      )}
-    </>
-  );
+  return <NumberField inline label={label} value={value} onChange={onChange} min={min} max={max} step={step} integer={integer} />;
 }
 
 /** What the user has typed into a Set Prescription form, field by field. */
@@ -227,7 +183,12 @@ export function SetPrescriptionForm({
       <Field label={`Max ${slot.measure}`} value={draft.max} onChange={set("max")} {...range} {...bounds.max} />
       <Field label="Reps to leave (RIR)" value={draft.rir} max={MAX_RIR} onChange={set("rir")} />
       {showRest && (
-        <RestRow value={typedNumber(draft.rest)} saved={slot.restSeconds} onChange={(restSeconds) => set("rest")(String(restSeconds))} />
+        <RestRow
+          title="Rest"
+          value={typedNumber(draft.rest)}
+          saved={slot.restSeconds}
+          onChange={(restSeconds) => set("rest")(String(restSeconds))}
+        />
       )}
       {loadLabel && (
         <Field label={`${loadLabel} (${unit})`} value={draft.load} step={unit === "kg" ? 2.5 : 5} integer={false} onChange={set("load")} />

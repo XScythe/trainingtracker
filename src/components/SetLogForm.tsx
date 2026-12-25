@@ -138,9 +138,6 @@ export function SetChoices({
           selected={rir}
           onChoose={(r) => onChange({ rir: r === rir ? null : r })}
         />
-        <Text className="font-body text-caption text-text-muted">
-          How many more you could have done, also called reps in reserve (RIR). Press the marked one again to clear it.
-        </Text>
       </View>
     </>
   );

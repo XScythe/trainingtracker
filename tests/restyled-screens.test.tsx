@@ -324,7 +324,8 @@ describe("what destroys data is drawn in the danger color", () => {
     const { api } = planned();
     api.createGymProfile(presetSettings("blank"));
     await show(api, <GymProfilesScreen />);
-    for (const { name } of api.listGymProfiles()) expect(iconGround(`Delete ${name}`)).toContain("bg-danger-tonal");
+    await press(`More options ${api.listGymProfiles()[0].name}`);
+    expect(colorsOf("Delete")).toEqual(["danger"]);
   });
 
   it("Delete, on a Program", async () => {
@@ -370,11 +371,11 @@ describe("what destroys data is drawn in the danger color", () => {
     expect(colorsOf("Delete Session")).toEqual(["danger"]);
   });
 
-  it("Discard, on an unfinished Session, and its confirmation", async () => {
+  it("Discard, on an unfinished Session, in its confirmation: its quiet bin destroys nothing yet", async () => {
     const { api, template } = planned();
     api.startSession({ workoutTemplateId: template.id });
     await show(api, <TrainScreen />);
-    expect(iconGround("Discard Lower A")).toContain("bg-danger-tonal");
+    expect(iconGround("Discard Lower A")).not.toContain("bg-danger-tonal");
     await press("Discard Lower A");
     expect(colorsOf("Discard Session")).toEqual(["danger"]);
   });
