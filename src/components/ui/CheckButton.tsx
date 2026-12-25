@@ -1,18 +1,18 @@
 import * as Haptics from "expo-haptics";
 import { Pressable, View } from "react-native";
-import { colors, LARGE_TOUCH_TARGET, ROW_HEIGHT } from "../../theme";
+import { CHECK_BOX, CHECK_TARGET, colors } from "../../theme";
 import { Icon } from "./Icon";
 
 /** `next` is the set expected now, the screen's one accent action; `open` any other still to log; `logged` one saved. */
 const LOOKS = {
   next: { box: "bg-accent", icon: colors["on-accent"] },
-  open: { box: "border border-text-muted", icon: colors["text-muted"] },
-  logged: { box: "bg-text-muted", icon: colors.bg },
+  open: { box: "bg-surface-raised", icon: colors["text-muted"] },
+  logged: { box: "bg-tonal", icon: colors["on-tonal"] },
 };
-const DISABLED = { box: "border border-border", icon: colors["text-subtle"] };
+const DISABLED = { box: "bg-surface", icon: colors["text-subtle"] };
 
 /**
- * The ✓ that logs a set: a light haptic, and a 52 dp press area around its 44 dp box, being pressed mid-set. Once `logged` it is filled and
+ * The ✓ that logs a set: a light haptic, and a 56 dp press area around its 48 dp box, being pressed mid-set. Once `logged` it is filled and
  * only says so: it takes a long press, for what can be done with the set.
  */
 export function CheckButton({
@@ -48,10 +48,10 @@ export function CheckButton({
         })
       }
       onLongPress={onLongPress}
-      style={{ minHeight: LARGE_TOUCH_TARGET, minWidth: LARGE_TOUCH_TARGET }}
+      style={{ minHeight: CHECK_TARGET, minWidth: CHECK_TARGET }}
       className="items-center justify-center active:opacity-80"
     >
-      <View style={{ height: ROW_HEIGHT, width: ROW_HEIGHT }} className={`items-center justify-center rounded-card ${look.box}`}>
+      <View style={{ height: CHECK_BOX, width: CHECK_BOX }} className={`items-center justify-center rounded-control ${look.box}`}>
         <Icon name="check" color={look.icon} />
       </View>
     </Pressable>

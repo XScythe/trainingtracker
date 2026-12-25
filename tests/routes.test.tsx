@@ -102,7 +102,7 @@ describe("routes", () => {
     api.createGymProfile(presetSettings(GYM_PROFILE_PRESETS[0].id));
     mockDatabase.current = ready;
     await render(<RootLayout />);
-    expect(mockNavigation.screenOptions?.headerTitleStyle).toEqual({ fontFamily: fonts.display, fontSize: 28 });
+    expect(mockNavigation.screenOptions?.headerTitleStyle).toEqual({ fontFamily: fonts.display, fontSize: 22 });
   });
 
   it("root layout asks for the Goal Profile and Training Experience after the units, before the Gym Profile", async () => {

@@ -10,18 +10,20 @@ const resolveConfig = require("tailwindcss/resolveConfig");
 const { theme } = resolveConfig(require(path.join(root, "tailwind.config.js")));
 const guide = () => fs.readFileSync(path.join(root, "docs/design/style-guide.md"), "utf8");
 
-// The tokens ticket #98 names.
 const COLORS = {
   bg: "#0F1211",
-  surface: "#171B1A",
-  "surface-raised": "#212625",
-  border: "#323A37",
-  text: "#ECEFEC",
-  "text-muted": "#A0A9A4",
-  "text-subtle": "#737D78",
+  surface: "#1A1F1D",
+  "surface-raised": "#262D2A",
+  border: "#353D39",
+  text: "#EEF1EE",
+  "text-muted": "#A8B1AC",
+  "text-subtle": "#7D8782",
   accent: "#8FB996",
   "on-accent": "#0F1211",
-  danger: "#E5847E",
+  tonal: "#24352A",
+  "on-tonal": "#C4DFC9",
+  danger: "#EC9089",
+  "danger-tonal": "#3A2523",
   warning: "#D9AC66",
   info: "#8AB2D0",
 };
@@ -63,11 +65,12 @@ describe("Tailwind theme", () => {
     const scale = Object.fromEntries(
       ["display", "timer", "title", "heading", "row", "body", "caption"].map((name) => [name, theme.fontSize[name][0]]),
     );
-    expect(scale).toEqual({ display: "56px", timer: "40px", title: "28px", heading: "20px", row: "17px", body: "16px", caption: "13px" });
+    expect(scale).toEqual({ display: "64px", timer: "40px", title: "26px", heading: "19px", row: "17px", body: "16px", caption: "13px" });
   });
 
-  it("gives cards a 12 radius", () => {
-    expect(theme.borderRadius.card).toBe("12px");
+  it("rounds what is held inside something less than what holds it", () => {
+    const { sheet, card, control, cell } = theme.borderRadius;
+    expect([sheet, card, control, cell]).toEqual(["28px", "24px", "18px", "14px"]);
   });
 });
 
@@ -83,7 +86,17 @@ describe("contrast of the text-on-background pairs the style guide allows", () =
 
   it("covers every color token that is used for text", () => {
     const texts = new Set(pairs.map((p) => p.text));
-    expect([...texts].sort()).toEqual(["accent", "bg", "danger", "info", "on-accent", "text", "text-muted", "text-subtle", "warning"]);
+    expect([...texts].sort()).toEqual([
+      "accent",
+      "danger",
+      "info",
+      "on-accent",
+      "on-tonal",
+      "text",
+      "text-muted",
+      "text-subtle",
+      "warning",
+    ]);
   });
 
   it.each(pairs)("$text on $background ($sizes size) meets AA", ({ text, background, sizes }) => {

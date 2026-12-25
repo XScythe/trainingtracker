@@ -1,5 +1,5 @@
 import { Text, TextInput, View, type TextInputProps } from "react-native";
-import { colors, TOUCH_TARGET } from "../../theme";
+import { BUTTON_HEIGHT, colors } from "../../theme";
 
 /** A labelled text input; the label is its accessible name. */
 export function TextField({
@@ -16,8 +16,8 @@ export function TextField({
         accessibilityState={{ disabled: !editable }}
         editable={editable}
         placeholderTextColor={colors["text-muted"]}
-        style={{ minHeight: TOUCH_TARGET }}
-        className={`rounded-card border bg-surface-raised px-3 py-2 font-body text-body ${error ? "border-danger" : "border-border"} ${
+        style={{ minHeight: BUTTON_HEIGHT }}
+        className={`rounded-control border bg-surface-raised px-4 py-2 font-body text-body ${error ? "border-danger" : "border-surface-raised"} ${
           editable ? "text-text" : "text-text-muted"
         }`}
         {...input}

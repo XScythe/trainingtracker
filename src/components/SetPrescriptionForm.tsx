@@ -105,7 +105,7 @@ function Field({
   integer?: boolean;
   onChange: (text: string) => void;
 }) {
-  return <NumberField shape="card" label={label} value={value} onChange={onChange} min={min} max={max} step={step} integer={integer} />;
+  return <NumberField label={label} value={value} onChange={onChange} min={min} max={max} step={step} integer={integer} />;
 }
 
 const seconds = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
@@ -227,13 +227,7 @@ export function SetPrescriptionForm({
           {problem}
         </Text>
       ))}
-      <Button
-        variant="primary"
-        shape="card"
-        label="Save Set Prescription"
-        disabled={problems.length > 0}
-        onPress={() => onSave(prescription)}
-      />
+      <Button variant="primary" label="Save Set Prescription" disabled={problems.length > 0} onPress={() => onSave(prescription)} />
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import { Pressable, Switch, Text, View } from "react-native";
-import { colors, TOUCH_TARGET } from "../../theme";
+import { BUTTON_HEIGHT, colors } from "../../theme";
 
 /**
  * A setting that is on or off, with its label. The whole row is the switch, so that it is a full touch target;
@@ -22,7 +22,7 @@ export function SwitchRow({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ checked: value }}
       onPress={() => onValueChange(!value)}
-      style={{ minHeight: TOUCH_TARGET }}
+      style={{ minHeight: BUTTON_HEIGHT }}
       className="flex-row items-center justify-between gap-3 active:opacity-80"
     >
       <Text className="flex-1 font-body text-body text-text">{label}</Text>
@@ -33,8 +33,8 @@ export function SwitchRow({
           focusable={false}
           value={value}
           // On is filled like a selected Chip, never accent.
-          trackColor={{ false: colors.border, true: colors["text-muted"] }}
-          thumbColor={colors.text}
+          trackColor={{ false: colors["surface-raised"], true: colors.tonal }}
+          thumbColor={colors[value ? "on-tonal" : "text-muted"]}
         />
       </View>
     </Pressable>

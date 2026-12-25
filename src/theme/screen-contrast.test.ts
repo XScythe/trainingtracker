@@ -128,7 +128,7 @@ describe("the check on screen source", () => {
   });
 
   it("passes a fill and a label chosen together", () => {
-    const body = '<View className={on ? "bg-black" : "border"}><Text className={on ? "text-white" : "text-black"} /></View>';
+    const body = '<View className={on ? "bg-tonal" : "border"}><Text className={on ? "text-on-tonal" : "text-text"} /></View>';
     expect(problems("a.tsx", view(body))).toEqual([]);
   });
 

@@ -112,7 +112,6 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
           {deletion.snackbar}
           <Button
             variant="primary"
-            shape="card"
             label="Add Exercise"
             onPress={() => router.push({ pathname: "/workout-templates/[id]/add-exercise", params: { id: template.id } })}
           />

@@ -1,24 +1,10 @@
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { typedNumber } from "../../domain/units";
-import { colors, TOUCH_TARGET } from "../../theme";
+import { BUTTON_HEIGHT, colors } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
-const SHAPES = { pill: "rounded-full", card: "rounded-card" };
-
-function Stepper({
-  label,
-  icon,
-  shape,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  icon: IconName;
-  shape: keyof typeof SHAPES;
-  disabled: boolean;
-  onPress: () => void;
-}) {
+function Stepper({ label, icon, disabled, onPress }: { label: string; icon: IconName; disabled: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -26,8 +12,8 @@ function Stepper({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
-      className={`items-center justify-center border border-border bg-surface-raised active:opacity-80 ${SHAPES[shape]}`}
+      style={{ minHeight: BUTTON_HEIGHT, minWidth: BUTTON_HEIGHT }}
+      className="items-center justify-center rounded-control bg-surface-raised active:opacity-80"
     >
       <Icon name={icon} color={disabled ? colors["text-subtle"] : colors.text} />
     </Pressable>
@@ -50,7 +36,6 @@ export function NumberField({
   integer = false,
   autoFocus = false,
   onSubmit,
-  shape = "pill",
 }: {
   label: string;
   name?: string | undefined;
@@ -65,8 +50,6 @@ export function NumberField({
   autoFocus?: boolean;
   /** The keyboard's done key. */
   onSubmit?: () => void;
-  /** The steppers' shape, as `Button`'s. */
-  shape?: keyof typeof SHAPES | undefined;
 }) {
   // Android selects all again at the first layout while focused, so the next key would replace what is typed (the field's
   // height changes with its first character). It has selected the old value by the time focus is reported here.
@@ -84,13 +67,7 @@ export function NumberField({
     <View className="gap-1">
       <Text className="font-body text-caption text-text-muted">{label}</Text>
       <View className="flex-row items-center gap-2">
-        <Stepper
-          shape={shape}
-          label={`Decrease ${accessibleName}`}
-          icon="minus"
-          disabled={unreadable || number <= min}
-          onPress={() => move(-step)}
-        />
+        <Stepper label={`Decrease ${accessibleName}`} icon="minus" disabled={unreadable || number <= min} onPress={() => move(-step)} />
         <TextInput
           accessibilityLabel={accessibleName}
           value={value}
@@ -107,16 +84,10 @@ export function NumberField({
           multiline
           submitBehavior="blurAndSubmit"
           textAlignVertical="center"
-          style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
-          className="flex-1 rounded-card border border-border bg-surface-raised px-3 text-center font-display text-title text-text"
+          style={{ minHeight: BUTTON_HEIGHT, fontVariant: ["tabular-nums"] }}
+          className="flex-1 rounded-control bg-surface-raised px-3 text-center font-display text-title text-text"
         />
-        <Stepper
-          shape={shape}
-          label={`Increase ${accessibleName}`}
-          icon="plus"
-          disabled={unreadable || number >= max}
-          onPress={() => move(step)}
-        />
+        <Stepper label={`Increase ${accessibleName}`} icon="plus" disabled={unreadable || number >= max} onPress={() => move(step)} />
       </View>
     </View>
   );

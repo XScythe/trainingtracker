@@ -52,7 +52,7 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
       footer={
         <>
           {deletion.snackbar}
-          <Button variant="primary" shape="card" label="Add Workout Template" onPress={() => setSheet({ kind: "add" })} />
+          <Button variant="primary" label="Add Workout Template" onPress={() => setSheet({ kind: "add" })} />
         </>
       }
     >

@@ -33,7 +33,7 @@ const navigationTheme = {
     // The header's back arrow and actions; accent is kept for each screen's primary action.
     primary: colors.text,
     background: colors.bg,
-    card: colors.surface,
+    card: colors.bg,
     text: colors.text,
     border: colors.border,
     notification: colors.danger,

@@ -1,6 +1,6 @@
 # Style guide
 
-How TrainingTracker is built: dark, compact, quiet. What to build, how dense and what to leave out is `DESIGN.md`; where this guide still describes larger controls than `DESIGN.md` asks for, `DESIGN.md` is the target and the restyle that closes the gap updates this guide. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors and react-native controls a primitive replaces.
+How TrainingTracker is built: dark, calm, one thing large. What to build and what to leave out is `DESIGN.md`. Every screen is built from the tokens and the primitives in `src/components/ui/` described here. It binds agents: `AGENTS.md` lists it under Read first, review judges against it, and `bun run guards` rejects raw palette colors and react-native controls a primitive replaces.
 
 ## Theme
 
@@ -12,28 +12,31 @@ Dark only. `app.json` sets `userInterfaceStyle: "dark"`, light status bar and na
 
 The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a value instead of a class, import `colors` from `src/theme`.
 
-| Token            | Value     | Use                                                           |
-| ---------------- | --------- | ------------------------------------------------------------- |
-| `bg`             | `#0F1211` | Screen background                                             |
-| `surface`        | `#171B1A` | Cards, navigation header                                      |
-| `surface-raised` | `#212625` | Controls on a card: secondary buttons, fields, steppers       |
-| `border`         | `#323A37` | Dividers and outlines                                         |
-| `text`           | `#ECEFEC` | Primary text; fill of a selected Chip                         |
-| `text-muted`     | `#A0A9A4` | Labels, secondary text, previous performance                  |
-| `text-subtle`    | `#737D78` | Large text only (a disabled Button's label); disabled icons   |
-| `accent`         | `#8FB996` | The one primary action per screen, Personal Records, progress |
-| `on-accent`      | `#0F1211` | Text and icons on `accent`                                    |
-| `danger`         | `#E5847E` | Destructive actions and errors                                |
-| `warning`        | `#D9AC66` | Something needs attention, e.g. an unfinished Session         |
-| `info`           | `#8AB2D0` | Neutral information                                           |
+| Token            | Value     | Use                                                                      |
+| ---------------- | --------- | ------------------------------------------------------------------------ |
+| `bg`             | `#0F1211` | Screen background and navigation header                                  |
+| `surface`        | `#1A1F1D` | Cards, sheets, the tab bar                                               |
+| `surface-raised` | `#262D2A` | Controls: secondary buttons, fields, steppers, an unselected Chip        |
+| `border`         | `#353D39` | A line between two things that share a surface                           |
+| `text`           | `#EEF1EE` | Primary text                                                             |
+| `text-muted`     | `#A8B1AC` | Labels, secondary text, previous performance                             |
+| `text-subtle`    | `#7D8782` | Large text only; disabled icons                                          |
+| `accent`         | `#8FB996` | The one primary action per screen, Personal Records, progress            |
+| `on-accent`      | `#0F1211` | Text and icons on `accent`                                               |
+| `tonal`          | `#24352A` | What is chosen or done: a selected Chip, the tab shown, a logged set's ✓ |
+| `on-tonal`       | `#C4DFC9` | Text and icons on `tonal`                                                |
+| `danger`         | `#EC9089` | Destructive actions and errors                                           |
+| `danger-tonal`   | `#3A2523` | Fill of a destructive Button                                             |
+| `warning`        | `#D9AC66` | Something needs attention, e.g. an unfinished Session                    |
+| `info`           | `#8AB2D0` | Neutral information                                                      |
 
-`accent` marks the one primary action per screen, Personal Records and progress. It is never decoration: not for links, selection or headings.
+`accent` marks the one primary action per screen, Personal Records and progress. It is never decoration: not for links, selection or headings. What is chosen or done is `tonal`, the same green nearly put out, so that a screen full of logged sets still has one thing that calls for a press.
 
 ### Allowed text and background pairs
 
 Every pair meets WCAG AA: 4.5:1 for body text, 3:1 for large text. `src/theme/theme.test.ts` reads this table and computes each ratio, so a new pair goes here first. "large" means `heading` size and up in the display font (`heading`, `title`, `timer`, `display`).
 
-A disabled control gets no exception: its body text and its read-only values are `text-muted`, never `text-subtle`. `bg` on `text-muted` is a disabled, selected Chip.
+A disabled control gets no exception: its label, its body text and its read-only values are `text-muted`, never `text-subtle`.
 
 `tests/ui-contrast.test.tsx` renders each state of each primitive against this table, and `src/theme/screen-contrast.test.ts` reads the classes of each state of the screens and other components, taking a background from the same file only. Neither measures the momentary dimming of a pressed control, the platform's own color for text that names none, or what a color prop draws (icons, a placeholder outside the primitives).
 
@@ -47,34 +50,35 @@ A disabled control gets no exception: its body text and its read-only values are
 | `warning`     | `bg`, `surface`, `surface-raised` | any   |
 | `info`        | `bg`, `surface`, `surface-raised` | any   |
 | `on-accent`   | `accent`                          | any   |
-| `bg`          | `text`, `text-muted`              | any   |
+| `on-tonal`    | `tonal`                           | any   |
+| `danger`      | `danger-tonal`                    | any   |
 
 ## Type
 
-Barlow Condensed (bold, tabular figures) for numbers and titles; Inter for body text. Both come from `@expo-google-fonts` and the root layout loads them before the first screen renders (`src/theme/fonts.ts`). Pick a family by class, never with `font-bold`: Android would fake the weight.
+Geist, in three weights with tabular figures. It comes from `@expo-google-fonts` and the root layout loads it before the first screen renders (`src/theme/fonts.ts`). Pick a weight by class, never with `font-bold`: Android would fake it. The larger a size, the tighter its letters: the size classes set it.
 
-| Class          | Family                |
-| -------------- | --------------------- |
-| `font-display` | Barlow Condensed Bold |
-| `font-body`    | Inter Regular         |
-| `font-strong`  | Inter Semi Bold       |
+| Class          | Family          |
+| -------------- | --------------- |
+| `font-display` | Geist Bold      |
+| `font-body`    | Geist Regular   |
+| `font-strong`  | Geist Semi Bold |
 
-| Size           | dp  | Use                                      |
-| -------------- | --- | ---------------------------------------- |
-| `text-display` | 56  | One number that is all a screen is about |
-| `text-timer`   | 40  | The Rest Timer's countdown               |
-| `text-title`   | 28  | Screen titles, key numbers               |
-| `text-heading` | 20  | Section and card headings                |
-| `text-row`     | 17  | The numbers of a set table's row         |
-| `text-body`    | 16  | Everything read                          |
-| `text-caption` | 13  | Labels and metadata                      |
+| Size           | dp  | Use                                               |
+| -------------- | --- | ------------------------------------------------- |
+| `text-display` | 64  | One number that is all a screen is about          |
+| `text-timer`   | 40  | The Rest Timer's countdown beside other things    |
+| `text-title`   | 26  | The name of what the screen is about, key numbers |
+| `text-heading` | 19  | Section and card headings, the primary action     |
+| `text-row`     | 17  | Other buttons; the numbers of a set table's row   |
+| `text-body`    | 16  | Everything read                                   |
+| `text-caption` | 13  | Labels and metadata                               |
 
 ## Layout
 
 - 4-point spacing grid: Tailwind's spacing scale, where `1` is 4 dp (`metro.config.js` sets a 16 dp rem).
-- Cards: 12 radius (`rounded-card`) on `surface`.
-- Pills are fully rounded (`rounded-full`). The Program Builder has none: its Buttons and steppers take `shape="card"`, a card's corners.
-- Touch targets are at least 48 dp (`TOUCH_TARGET`); what is pressed mid-set (a set's ✓, the Rest Timer's controls, the bottom action) at least 52 dp (`LARGE_TOUCH_TARGET`, `CheckButton`, `Button size="large"`). A list or set row looks 44 dp high (`ROW_HEIGHT`) inside a 48 dp press area. A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 8 dp between what shows.
+- Corners shrink as things nest: a sheet's top 28, `rounded-card` 24 (cards, the primary action), `rounded-control` 18 (buttons, fields, steppers), `rounded-cell` 14 (a cell of a table, an icon's tile). Only a Chip, which is a choice, and round icon buttons are `rounded-full`.
+- Things are set apart by their fill, one step lighter than what they sit on (`bg`, `surface`, `surface-raised`), not by an outline.
+- Touch targets are at least 48 dp (`TOUCH_TARGET`); a button is 54 dp (`BUTTON_HEIGHT`), the primary action at the bottom and the Rest Timer's controls 64 dp (`LARGE_TOUCH_TARGET`, `Button size="large"`), and a set's ✓ 56 dp (`CHECK_TARGET`). A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 4 dp between what shows.
 - The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the undo snackbar while there is one, the Rest Timer (a `ProgressBar`, why the rest is not the prescribed one and which set is next, a line each, then one slim row of the countdown, −15, +15 and Skip; once the rest is over, the time since and Close), and one button: it logs the next set and says what it will log ("Log 60 kg × 8 reps"), or, once every planned set is logged, it is Finish Session. The row never wraps and only that button is below it, so both stay in the bottom third of a short screen. Before the last set Finish Session is a secondary button below the Exercises, and asks when planned sets are left.
 - Above its tables, a live Session keeps one line in `Screen`'s `header`: its time, the sets done of those planned, and the volume so far against last time's same sets, over a `ProgressBar`.
 - A live Session draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is logging the set expected next, which its ✓ and the button at the bottom both do; once every prescribed set is logged, it is Finish Session.
@@ -89,7 +93,7 @@ One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primiti
 
 ## Charts
 
-victory-native charts, in token colors from `colors`: the smoothed or derived series is a line in `info` (while it has a single point, a ring in `info` around that day's dot), the raw measurements are dots in `text-muted` (a series charted alone marks its own points with dots in `info`), grid lines are `border` and axis labels `text-muted` in Inter at caption size. Sit a chart in a `Card` with a caption saying what the dots and the line (or ring) are. The canvas says nothing to a screen reader, so the box around it is `accessible` and describes what is charted. `src/components/WeightChart.tsx` and `src/components/OneRepMaxChart.tsx` are the examples.
+victory-native charts, in token colors from `colors`: the smoothed or derived series is a line in `info` (while it has a single point, a ring in `info` around that day's dot), the raw measurements are dots in `text-muted` (a series charted alone marks its own points with dots in `info`), grid lines are `border` and axis labels `text-muted` in Geist at caption size. Sit a chart in a `Card` with a caption saying what the dots and the line (or ring) are. The canvas says nothing to a screen reader, so the box around it is `accessible` and describes what is charted. `src/components/WeightChart.tsx` and `src/components/OneRepMaxChart.tsx` are the examples.
 
 ## Primitives
 
@@ -109,7 +113,7 @@ The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps wo
 
 ### Card
 
-Groups what belongs together on `surface`, with the 12 radius.
+Groups what belongs together on `surface`, with the 24 radius and 20 dp of padding.
 
 ```tsx
 // Do: one card per thing.
@@ -121,7 +125,7 @@ Groups what belongs together on `surface`, with the 12 radius.
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 52 dp, for what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 52 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). `shape="card"` draws it with a card's corners instead of a pill, as everything in the Program Builder is. For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 64 dp, for a screen's primary action and what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 64 dp holds. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
 
 ```tsx
 // Do
@@ -134,7 +138,7 @@ An action with a visible label. `variant="primary"` (the default is `secondary`)
 
 ### NumberDisplay
 
-A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for the one number of a screen, `size="title"` for summaries, `size="row"` for a number in a set table's row (a 44 dp box in a 48 dp press area; the column says what it is, so `label` is only its accessible name, and `muted` dims a logged set's); `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it. With `onChangeText` the number is typed straight into, as a set's load and reps are (`onBlur` says the field was left): a tap that brings the keyboard up selects all of it, so what is typed replaces it; `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
+A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for the one number of a screen, `size="title"` for summaries, `size="heading"` for figures side by side in columns, `size="row"` for a number in a set table's row (a 44 dp box in a 48 dp press area; the column says what it is, so `label` is only its accessible name, and `muted` dims a logged set's); `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it. With `onChangeText` the number is typed straight into, as a set's load and reps are (`onBlur` says the field was left): a tap that brings the keyboard up selects all of it, so what is typed replaces it; `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
 
 ```tsx
 // Do
@@ -148,7 +152,7 @@ A number to be read at a glance, in the display font with tabular figures, with 
 
 ### CheckButton
 
-The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open` for any other still to log, `logged` once saved (filled, and only a long press does anything). A light haptic on press, a 44 dp box with a 52 dp press area.
+The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open` for any other still to log, `logged` once saved (`tonal`, and only a long press does anything). A light haptic on press, a 48 dp box with a 56 dp press area.
 
 ```tsx
 // Do
@@ -169,7 +173,7 @@ One short cell of a set table, such as the set column or the previous set: a but
 
 ### ProgressBar
 
-How far something is, `value` from 0 to 1, as a bar 4 dp high filled in `accent`, which here is progress. It only draws, and a screen reader passes it by: the same always stands beside it as text.
+How far something is, `value` from 0 to 1, as a bar 6 dp high filled in `accent`, which here is progress. It only draws, and a screen reader passes it by: the same always stands beside it as text.
 
 ```tsx
 // Do: with the numbers it draws.
@@ -194,7 +198,7 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 
 ### NumberField
 
-A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. `shape="card"` squares its steppers, as `Button`'s does. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed. A drag that starts on the field scrolls the sheet or screen around it: keep its input `multiline`, as a single-line centred one keeps the drag on Android.
+A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed. A drag that starts on the field scrolls the sheet or screen around it: keep its input `multiline`, as a single-line centred one keeps the drag on Android.
 
 ```tsx
 // Do: the step the Gym Profile can actually load.
@@ -206,7 +210,7 @@ A number with − and + steppers, for load, reps and other bounded values. `valu
 
 ### ListRow
 
-One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `text`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮. `oneLineSubtitle` keeps a summary on one line, shrunk and then cut off, for a row whose press shows it in full, as an Exercise Slot's Set Prescription is.
+One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `on-tonal`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮. `oneLineSubtitle` keeps a summary on one line, shrunk and then cut off, for a row whose press shows it in full, as an Exercise Slot's Set Prescription is.
 
 ```tsx
 // Do
@@ -221,7 +225,7 @@ One item of a list: title, optional subtitle, icon and trailing content. With `o
 
 ### Chip
 
-A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is filled with `text`, never `accent`; disabled, the selected fill and the unselected label are `text-muted`. `accessibilityLabel` replaces the accessible name when the group gives it its meaning, e.g. "Equipment barbell".
+A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is `tonal`, never `accent`; disabled, an unselected label is `text-muted`. `accessibilityLabel` replaces the accessible name when the group gives it its meaning, e.g. "Equipment barbell".
 
 ```tsx
 // Do
@@ -235,7 +239,7 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 ### BottomSheet
 
-A choice with more than three options (`DESIGN.md`), or a few fields: a `title` and its rows on `surface`, from the bottom of the screen. It fades in over the dimmed screen and is open while it is rendered; `onClose` runs on Android back and on a tap above the sheet. Show the current value as a `ListRow` that opens it, and close it on a choice. It stands above the open keyboard and scrolls what it holds when that is taller than the room left, so a sheet of fields keeps its action in reach: put the sheet's one `variant="primary"` Button last in it. A sheet of fields passes `unsaved` while it holds a draft: Android back and a tap above then keep the sheet and what was typed, and only its "Discard changes" closes it without saving. A choice that shows a sheet's own value opens a sheet on top of it, as rest does in the Set Prescription sheet.
+A choice with more than three options (`DESIGN.md`), or a few fields: a `title` and its rows on `surface` under a grab bar, from the bottom of the screen. It fades in over the dimmed screen and is open while it is rendered; `onClose` runs on Android back and on a tap above the sheet. Show the current value as a `ListRow` that opens it, and close it on a choice. It stands above the open keyboard and scrolls what it holds when that is taller than the room left, so a sheet of fields keeps its action in reach: put the sheet's one `variant="primary"` Button last in it. A sheet of fields passes `unsaved` while it holds a draft: Android back and a tap above then keep the sheet and what was typed, and only its "Discard changes" closes it without saving. A choice that shows a sheet's own value opens a sheet on top of it, as rest does in the Set Prescription sheet.
 
 ```tsx
 // Do: the value on a row, the options in the sheet it opens.
@@ -316,7 +320,7 @@ The heading of a section of a screen or card, with an optional action beside it;
 
 ### SwitchRow
 
-A setting that is on or off: its label and a switch, on in `text-muted`, never `accent`. The whole row is the switch, at least 48 dp high. `accessibilityLabel` names it when the label says more.
+A setting that is on or off: its label and a switch, on in `tonal`, never `accent`. The whole row is the switch. `accessibilityLabel` names it when the label says more.
 
 ```tsx
 // Do

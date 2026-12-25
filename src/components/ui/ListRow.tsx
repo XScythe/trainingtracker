@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View, type GestureResponderEvent } from "react-native";
-import { colors, TOUCH_TARGET } from "../../theme";
+import { BUTTON_HEIGHT, colors } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
 /** How far a one-line subtitle shrinks before it is cut off: further, and a caption stops being readable. */
@@ -47,10 +47,17 @@ export function ListRow({
 }) {
   const row = "flex-row items-center gap-3 py-2";
   const choice = selected !== undefined;
-  const leading = choice ? (selected ? "radiobox-marked" : "radiobox-blank") : icon;
   const content = (
     <>
-      {leading && <Icon name={leading} color={colors[selected ? "text" : "text-muted"]} />}
+      {choice ? (
+        <Icon name={selected ? "radiobox-marked" : "radiobox-blank"} color={colors[selected ? "on-tonal" : "text-muted"]} />
+      ) : (
+        icon && (
+          <View className="h-11 w-11 items-center justify-center rounded-cell bg-surface-raised">
+            <Icon name={icon} size={22} />
+          </View>
+        )
+      )}
       <View className="flex-1">
         <Text className={`font-strong text-body ${disabled ? "text-text-muted" : tone === "danger" ? "text-danger" : "text-text"}`}>
           {title}
@@ -71,7 +78,7 @@ export function ListRow({
   );
   if (!onPress && role !== "link") {
     return (
-      <View testID={testID} style={{ minHeight: TOUCH_TARGET }} className={row}>
+      <View testID={testID} style={{ minHeight: BUTTON_HEIGHT }} className={row}>
         {content}
       </View>
     );
@@ -86,7 +93,7 @@ export function ListRow({
       accessibilityState={choice ? { checked: selected, disabled } : { disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={{ minHeight: TOUCH_TARGET }}
+      style={{ minHeight: BUTTON_HEIGHT }}
       className={`${row} active:opacity-80`}
     >
       {content}

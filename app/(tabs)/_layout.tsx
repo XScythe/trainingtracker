@@ -1,7 +1,8 @@
 import { usePathname, useRouter, useSegments } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useEffect, useRef, useState } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppData } from "../../src/components/AppDataProvider";
 import { LIVE_SESSION_ROUTE, liveSessionHref } from "../../src/components/liveSession";
 import { Icon, type IconName } from "../../src/components/ui/Icon";
@@ -10,6 +11,9 @@ import { colors } from "../../src/theme";
 /** A route in a navigator's state, with the state of the navigator it holds. */
 type Route = { name: string; state?: { routes: Route[] } | undefined };
 
+/** The bar above the system's own, in dp: an icon in its pill, then its label. */
+const TAB_BAR_HEIGHT = 72;
+
 const tab = (title: string, icon: IconName, testID: string) => ({
   title,
   tabBarButtonTestID: testID,
@@ -17,7 +21,11 @@ const tab = (title: string, icon: IconName, testID: string) => ({
   tabBarLabel: ({ focused }: { focused: boolean }) => (
     <Text className={`font-strong text-caption ${focused ? "text-text" : "text-text-muted"}`}>{title}</Text>
   ),
-  tabBarIcon: ({ color }: { color: unknown }) => <Icon name={icon} color={String(color)} />,
+  tabBarIcon: ({ focused }: { focused: boolean }) => (
+    <View className={`h-8 w-16 items-center justify-center rounded-full ${focused ? "bg-tonal" : ""}`}>
+      <Icon name={icon} color={colors[focused ? "on-tonal" : "text-muted"]} />
+    </View>
+  ),
 });
 
 /** @public Consumed by expo-router. The three tabs. While a Session is unfinished, Train opens on it. */
@@ -25,6 +33,7 @@ export default function TabsLayout() {
   const api = useAppData();
   const router = useRouter();
   const pathname = usePathname();
+  const { bottom } = useSafeAreaInsets();
   // Read once, as the app opens on Train: from then on coming back to the tab brings the Session back, and Back leaves it.
   const [takeOver] = useState(() => (pathname === "/" ? api.getUnfinishedSession()?.id : undefined));
   const taken = useRef(false);
@@ -49,9 +58,8 @@ export default function TabsLayout() {
         headerShown: false,
         // The keyboard is drawn over the app, and each screen ends above it: the bar would leave a gap there.
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: colors.text,
-        tabBarInactiveTintColor: colors["text-muted"],
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+        tabBarStyle: { height: TAB_BAR_HEIGHT + bottom, paddingTop: 8, backgroundColor: colors.surface, borderTopWidth: 0, elevation: 0 },
+        tabBarIconStyle: { height: 32, width: 64 },
       }}
       // Every tab's: the navigator tells a screen's own listeners only of the tab on show.
       screenListeners={({ navigation }) => ({

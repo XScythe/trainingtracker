@@ -10,9 +10,9 @@ import tokens from "../../src/theme/tokens.json";
 // font files. It reads only the classes named below and `minWidth`, and assumes the default font scale.
 
 const FONT_FILES: Record<string, string> = {
-  "font-display": "barlow-condensed/700Bold/BarlowCondensed_700Bold.ttf",
-  "font-body": "inter/400Regular/Inter_400Regular.ttf",
-  "font-strong": "inter/600SemiBold/Inter_600SemiBold.ttf",
+  "font-display": "geist/700Bold/Geist_700Bold.ttf",
+  "font-body": "geist/400Regular/Geist_400Regular.ttf",
+  "font-strong": "geist/600SemiBold/Geist_600SemiBold.ttf",
 };
 
 /** The advance of each character, in em: from the font's `cmap` (format 4) and `hmtx` tables. */
