@@ -178,10 +178,8 @@ describe("rep ranges of a Program", () => {
 
 describe("rest of a Program", () => {
   it("says how much to add to a short rest and cut from a long one", () => {
-    expect(textsOf([slot("bench", { restSeconds: 60 })], "rest")).toEqual(["Bench Press: rest 1:00, Hypertrophy target 2–3 min: add 1:00"]);
-    expect(textsOf([slot("bench", { restSeconds: 210 })], "rest")).toEqual([
-      "Bench Press: rest 3:30, Hypertrophy target 2–3 min: cut 0:30",
-    ]);
+    expect(textsOf([slot("bench", { restSeconds: 60 })], "rest")).toEqual(["Bench Press: rest 1m, Hypertrophy target 2–3m: add 1m"]);
+    expect(textsOf([slot("bench", { restSeconds: 210 })], "rest")).toEqual(["Bench Press: rest 3m 30s, Hypertrophy target 2–3m: cut 30s"]);
   });
 
   it("gives no Insight within the range, at both ends of it", () => {
@@ -200,7 +198,7 @@ describe("rest of a Program", () => {
     expect(textsOf([slot("bench", { sets: 2, restSeconds: 60 })], "rest")).toHaveLength(1);
     // The one-set slot's timer is not judged beside a slot of the same Exercise that does rest between sets.
     expect(textsOf([slot("bench", { sets: 3, restSeconds: 60 }), slot("bench", { sets: 1, restSeconds: 600 })], "rest")).toEqual([
-      "Bench Press: rest 1:00, Hypertrophy target 2–3 min: add 1:00",
+      "Bench Press: rest 1m, Hypertrophy target 2–3m: add 1m",
     ]);
   });
 
@@ -369,8 +367,8 @@ describe("rest of performed Sessions", () => {
   ];
 
   it("holds the rest the Rest Timer was set to against the range", () => {
-    expect(weekTexts({ sessions: rested(60) }, "rest")).toEqual(["Bench Press: rest 1:00, Hypertrophy target 2–3 min: add 1:00"]);
-    expect(weekTexts({ sessions: rested(200) }, "rest")).toEqual(["Bench Press: rest 3:20, Hypertrophy target 2–3 min: cut 0:20"]);
+    expect(weekTexts({ sessions: rested(60) }, "rest")).toEqual(["Bench Press: rest 1m, Hypertrophy target 2–3m: add 1m"]);
+    expect(weekTexts({ sessions: rested(200) }, "rest")).toEqual(["Bench Press: rest 3m 20s, Hypertrophy target 2–3m: cut 20s"]);
     expect(weekTexts({ sessions: rested(120) }, "rest")).toEqual([]);
   });
 
@@ -379,7 +377,7 @@ describe("rest of performed Sessions", () => {
     expect(weekTexts({ sessions }, "rest")).toEqual([]);
   });
 
-  const SHORT = ["Bench Press: rest 1:00, Hypertrophy target 2–3 min: add 1:00"];
+  const SHORT = ["Bench Press: rest 1m, Hypertrophy target 2–3m: add 1m"];
   /** Bench Press with these Set Logs, prescribed 60 s of rest. */
   const logged = (sets: [SetType, Side | null][]): Performed => {
     const short = performed(

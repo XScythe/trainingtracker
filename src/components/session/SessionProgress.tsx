@@ -1,12 +1,8 @@
 import { Text, View } from "react-native";
+import { durationText, spokenDuration, wholeMinutes } from "../../domain/duration";
 import { formatWeight, kg, type Kg, type WeightUnit } from "../../domain/units";
 import { ProgressBar } from "../ui/ProgressBar";
-import { restText } from "../SetPrescriptionForm";
 import { useNow } from "./useNow";
-
-/** Hours only once there is one, e.g. "42:07" and "1:02:07". */
-const elapsedText = (seconds: number) =>
-  seconds < 3600 ? restText(seconds) : `${Math.floor(seconds / 3600)}:${restText(seconds % 3600).padStart(5, "0")}`;
 
 /** The volume so far against last time's at the same point, e.g. "+120 kg vs last time". */
 export const aheadText = (aheadKg: Kg, unit: WeightUnit) => {
@@ -16,16 +12,15 @@ export const aheadText = (aheadKg: Kg, unit: WeightUnit) => {
 
 /** Its own component, so that a second passing draws nothing but itself. */
 export function Elapsed({ since, beat }: { since: number; beat: number }) {
-  const seconds = Math.max(0, Math.floor((useNow(beat) - since) / 1000));
-  const text = elapsedText(seconds);
+  const seconds = wholeMinutes(Math.max(0, Math.floor((useNow(beat) - since) / 1000)));
   return (
     <Text
       testID="session-elapsed"
-      accessibilityLabel={`Session time ${text}`}
+      accessibilityLabel={`Session time ${spokenDuration(seconds)}`}
       style={{ fontVariant: ["tabular-nums"] }}
       className="font-display text-row text-text"
     >
-      {text}
+      {durationText(seconds)}
     </Text>
   );
 }

@@ -3,6 +3,7 @@ import { Animated, StyleSheet, Text, useWindowDimensions, View } from "react-nat
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SessionExercise } from "../../data/sessions";
 import { compareSet } from "../../domain/live-comparison";
+import { durationParts, spokenDuration } from "../../domain/duration";
 import { REST_ADJUSTMENT_SECONDS, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
 import type { Kg, WeightUnit } from "../../domain/units";
 import { requestExactAlarmAccess } from "../../notifications/session-notification";
@@ -11,7 +12,6 @@ import { ExerciseThumb } from "../ExercisePhoto";
 import { recordText } from "../recordFormat";
 import { loadAndAmountText } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
-import { restText } from "../SetPrescriptionForm";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { PressArea } from "../ui/PressArea";
@@ -35,6 +35,8 @@ const COUNTDOWN_LEAST = 40;
 const CAPTION_LINE = 28;
 /** Below this height, in dp, the answer's line takes the place of the Personal Record read before it. */
 const TALL_ENOUGH = 700;
+/** What is left free at either side of the screen, in dp. */
+const SIDE = 16;
 /** What the buttons in the screen's corners take at its top, in dp. */
 const CORNERS = 60;
 /** How long the fill takes to rise as the rest begins, or to the new height when it is made longer or shorter. */
@@ -79,23 +81,50 @@ function RestFill({ rest: { startedAt, endsAt } }: { rest: Rest }) {
   );
 }
 
-/** Sized to the room there is, in dp: left to itself the system shrinks a line that is too high until it cannot be read. */
+/** How wide the digits and the units are drawn, in dp for each dp of the digits' size. */
+const DIGIT_WIDTH = 0.6;
+const UNIT_WIDTH = 0.36;
+/** The size of a unit, of its number's. */
+const UNIT_SIZE = 0.36;
+
+/**
+ * Sized to the room there is, in dp: left to itself the system shrinks a line that is too high until it cannot be read. Each unit is
+ * a text of its own, as Android gives a line the height of a smaller text nested in it.
+ */
 function Countdown({ rest, room }: { rest: Rest; room: number }) {
-  const size = Math.max(COUNTDOWN_LEAST, Math.min(COUNTDOWN_SIZE, Math.floor(room / COUNTDOWN_LINE)));
+  const { width } = useWindowDimensions();
   const now = useNow(rest.endsAt);
-  const time = restText(restRemainingSeconds(restTimerAt(rest, now), now));
+  const seconds = restRemainingSeconds(restTimerAt(rest, now), now);
+  const parts = durationParts(seconds);
+  const widths = parts.reduce((sum, { count }) => sum + String(count).length * DIGIT_WIDTH + UNIT_WIDTH, 0);
+  const fitting = Math.floor(Math.min(room / COUNTDOWN_LINE, (width - 2 * SIDE) / widths));
+  const size = Math.max(COUNTDOWN_LEAST, Math.min(COUNTDOWN_SIZE, fitting));
   return (
-    <Text
+    <View
       testID="rest-timer"
-      accessibilityLabel={`Rest ${time}`}
-      numberOfLines={1}
-      adjustsFontSizeToFit
-      allowFontScaling={false}
-      style={{ fontSize: size, lineHeight: size * COUNTDOWN_LINE, letterSpacing: size * -0.045, fontVariant: ["tabular-nums"] }}
-      className="text-center font-display text-display text-text"
+      accessible
+      accessibilityLabel={`Rest ${spokenDuration(seconds)}`}
+      className="flex-row items-baseline justify-center"
     >
-      {time}
-    </Text>
+      {parts.map(({ count, unit }, i) => (
+        <View key={unit} style={{ marginLeft: i === 0 ? 0 : size * 0.1 }} className="flex-row items-baseline">
+          <Text
+            allowFontScaling={false}
+            style={{ fontSize: size, lineHeight: size * COUNTDOWN_LINE, letterSpacing: size * -0.045, fontVariant: ["tabular-nums"] }}
+            className="font-display text-display text-text"
+          >
+            {count}
+          </Text>
+          <Text
+            allowFontScaling={false}
+            style={{ fontSize: size * UNIT_SIZE, lineHeight: size * UNIT_SIZE * 1.2, letterSpacing: 0 }}
+            className="font-display text-display text-text"
+          >
+            {unit}
+          </Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -301,11 +330,11 @@ export function RestStage({
           </View>
         </PressArea>
         <View testID="rest-timer-controls" className="flex-row gap-2">
-          {adjust("−15", "Subtract 15 seconds", -REST_ADJUSTMENT_SECONDS)}
+          {adjust("−15s", "Subtract 15 seconds", -REST_ADJUSTMENT_SECONDS)}
           <View style={{ flex: 1.6 }}>
             <Button variant="primary" size="large" label="Start set" onPress={onStart} />
           </View>
-          {adjust("+15", "Add 15 seconds", REST_ADJUSTMENT_SECONDS)}
+          {adjust("+15s", "Add 15 seconds", REST_ADJUSTMENT_SECONDS)}
         </View>
       </View>
     </View>

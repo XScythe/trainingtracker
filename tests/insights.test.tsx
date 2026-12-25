@@ -124,7 +124,7 @@ describe("Insights in the Program Builder", () => {
     expect(screen.getByRole("header", { name: "Insights" })).toBeTruthy();
     expectTexts("insight", [
       "Bench Press: 3–5 reps planned, Hypertrophy target 6–15: plan 6–15",
-      "Bench Press: rest 1:00, Hypertrophy target 2–3 min: add 1:00",
+      "Bench Press: rest 1m, Hypertrophy target 2–3m: add 1m",
     ]);
     expect(screen.getByText("Source: Schoenfeld 2017a, Lopez 2021, ACSM 2009")).toBeTruthy();
     expect(screen.getByText("Source: Schoenfeld 2016, ACSM 2009")).toBeTruthy();

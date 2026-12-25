@@ -1,6 +1,7 @@
 import { usePathname, useRouter, useSegments } from "expo-router";
 import { useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
+import { durationText } from "../../domain/duration";
 import { restProgress, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
 import { colors } from "../../theme";
 import { useAppData } from "../AppDataProvider";
@@ -8,7 +9,6 @@ import { ExerciseThumb } from "../ExercisePhoto";
 import { liveSessionHref } from "../liveSession";
 import { loadAndAmountText } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
-import { restText } from "../SetPrescriptionForm";
 import { Icon } from "../ui/Icon";
 import { PressArea } from "../ui/PressArea";
 import { ProgressBar } from "../ui/ProgressBar";
@@ -27,7 +27,7 @@ function RestLeft({ rest }: { rest: Rest }) {
   return (
     <>
       <Text testID="mini-rest" style={{ fontVariant: ["tabular-nums"] }} className="font-display text-title text-text">
-        {restText(restRemainingSeconds(timer, now))}
+        {durationText(restRemainingSeconds(timer, now))}
       </Text>
       <View className="absolute inset-x-4 bottom-0">
         <ProgressBar value={restProgress(timer, now)} />

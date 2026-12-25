@@ -98,7 +98,7 @@ describe("Session screen", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
     expectExerciseNames(["Bench Press", "Fly"]);
-    expect(screen.getAllByText("3 × 6–15 reps · rest 2:30")).toHaveLength(2);
+    expect(screen.getAllByText("3 × 6–15 reps · rest 2m 30s")).toHaveLength(2);
 
     await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "62.5");
     await fireEvent.changeText(nextField("Reps", "Bench Press"), "8");
@@ -128,7 +128,7 @@ describe("Session screen", () => {
     await openAt(api, `/sessions/${session.id}`);
     expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Bench Press + Fly");
     expect(screen.getByText("3 × 6–15 reps")).toBeTruthy();
-    expect(screen.getByText("3 × 6–15 reps · rest 2:30")).toBeTruthy();
+    expect(screen.getByText("3 × 6–15 reps · rest 2m 30s")).toBeTruthy();
   });
 
   it("records loads entered in lb as kg", async () => {

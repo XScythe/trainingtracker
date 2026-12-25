@@ -262,11 +262,11 @@ describe("the live Session in thumb reach", () => {
     await type("Reps set 1 Bench Press", "8");
     await press(LOG);
 
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2:30", { exact: true });
-    expect(footer().getByTestId("rest-timer")).toHaveAccessibleName("Rest 2:30");
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 30s", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveAccessibleName("Rest 2 minutes 30 seconds");
     expect(footer().getByTestId("rest-timer").props.className).toContain("text-timer");
-    expect(footer().getByRole("button", { name: "Add 15 seconds" })).toHaveTextContent("+15");
-    expect(footer().getByRole("button", { name: "Subtract 15 seconds" })).toHaveTextContent("−15");
+    expect(footer().getByRole("button", { name: "Add 15 seconds" })).toHaveTextContent("+15s");
+    expect(footer().getByRole("button", { name: "Subtract 15 seconds" })).toHaveTextContent("−15s");
   });
 
   it("shows load and reps as row numbers", async () => {
@@ -686,8 +686,8 @@ describe("live feedback on the set just logged", () => {
       { amount: 10, loadKg: 60 },
     ]);
     await log(1, "60", "8");
-    // The prescribed 2:30 and a quarter more, in steps of 15 seconds.
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("3:15", { exact: true });
+    // The prescribed 2m 30s and a quarter more, in steps of 15 seconds.
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent("3m 15s", { exact: true });
     expectCaptions(["Longer rest: fewer reps than last time", "Next: Bench Press"]);
   });
 
@@ -703,14 +703,14 @@ describe("live feedback on the set just logged", () => {
     const api = await startAfter([{ amount: 8, loadKg: 60 }]);
     await log(1, "60", "8");
     await fireEvent.press(footer().getByRole("button", { name: "Subtract 15 seconds" }));
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2:15", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 15s", { exact: true });
     await press("Options set 1 Bench Press");
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
-    // The prescribed 2:30 made 3:15, less the 15 seconds.
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("3:00", { exact: true });
+    // The prescribed 2m 30s made 3m 15s, less the 15 seconds.
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent("3m", { exact: true });
     expectCaptions(["Longer rest: set to failure", "Next: Bench Press"]);
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 3 set 1 Bench Press" }));
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2:15", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 15s", { exact: true });
     // A rest that was skipped does not begin again.
     await fireEvent.press(footer().getByRole("button", { name: "Skip rest" }));
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
@@ -720,7 +720,7 @@ describe("live feedback on the set just logged", () => {
   it("rests as prescribed after a set as planned, and says nothing of it", async () => {
     await startAfter([{ amount: 8, loadKg: 60 }]);
     await log(1, "60", "8");
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2:30", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 30s", { exact: true });
     expectCaptions(["Next: Bench Press"]);
   });
 

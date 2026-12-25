@@ -1,3 +1,4 @@
+import { durationText } from "./duration";
 import type { LoadType } from "./exercise-enrichment";
 import { trendWeightRate, type ActiveTargets, type Citation } from "./goal-profile-targets";
 import { isHardSet } from "./progression";
@@ -75,9 +76,6 @@ const insightOf = (check: BestPracticeCheck, standing: Insight["standing"], text
 
 const rangeText = (min: number, max: number) => (min === max ? `${min}` : `${min}–${max}`);
 
-/** Minutes and seconds, e.g. "1:00". */
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-
 /** The muscles to report on: the major ones, and any other in `trained`. */
 const musclesToCheck = (trained: Iterable<string>): string[] => [...new Set<string>([...MAJOR_MUSCLES, ...trained])];
 
@@ -118,10 +116,10 @@ function restInsight(name: string, restSeconds: number, targets: ActiveTargets):
   const range = targets.restMinutes;
   const [min, max] = [range.min * 60, range.max * 60];
   if (restSeconds >= min && restSeconds <= max) return null;
-  const found = `${name}: rest ${clock(restSeconds)}, ${targets.goalProfile} target ${rangeText(range.min, range.max)} min`;
+  const found = `${name}: rest ${durationText(restSeconds)}, ${targets.goalProfile} target ${rangeText(range.min, range.max)}m`;
   return restSeconds < min
-    ? insightOf("rest", "under", `${found}: add ${clock(min - restSeconds)}`, range)
-    : insightOf("rest", "over", `${found}: cut ${clock(restSeconds - max)}`, range);
+    ? insightOf("rest", "under", `${found}: add ${durationText(min - restSeconds)}`, range)
+    : insightOf("rest", "over", `${found}: cut ${durationText(restSeconds - max)}`, range);
 }
 
 /** The facts of a performed Session the checks read; a data-layer Session fits. */

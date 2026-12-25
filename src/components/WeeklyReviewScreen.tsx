@@ -4,6 +4,7 @@ import { formatDuration } from "../domain/cardio-log";
 import { formatWeeklyChange } from "../domain/trend-weight";
 import { formatWeight } from "../domain/units";
 import type { WeeklyReview } from "../domain/weekly-review";
+import { cardioFigure } from "./sessionFormat";
 import { useAppData } from "./AppDataProvider";
 import { DeloadSuggestion } from "./DeloadSuggestion";
 import { ChooseInSettings, Insights } from "./Insights";
@@ -48,7 +49,6 @@ function Review({ review }: { review: WeeklyReview }) {
   const targets = api.getActiveTargets();
   const { trained, hardSets, range, cardio, trend, insights, deload } = review;
   const cardioRange = targets && `${targets.cardioMinutesPerWeek.min}–${targets.cardioMinutesPerWeek.max} min`;
-  const [minutes = "", min] = formatDuration(Math.round(cardio.minutes * 60)).split(" ");
   const moderate = formatDuration(Math.round(cardio.moderateMinutes * 60));
   const rangeText = `${range.min}–${range.max}`;
   // A week with Weigh-ins alone has its Trend Weight, and what is judged from it, but no Hard Sets or cardio to show.
@@ -77,8 +77,7 @@ function Review({ review }: { review: WeeklyReview }) {
               testID="review-cardio"
               label="Total"
               subtitle={`Moderate-equivalent ${moderate} · target ${cardioRange}`}
-              value={minutes}
-              unit={min}
+              {...cardioFigure(cardio.minutes)}
             />
             {targets && <TargetSources {...targets.cardioMinutesPerWeek} />}
           </Card>

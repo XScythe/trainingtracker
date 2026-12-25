@@ -106,7 +106,7 @@ describe("the Session Report", () => {
 
     expect(screen).toHavePathname(`/sessions/${session.id}/report`);
     expect(screen.getByText("Upper A")).toBeTruthy();
-    expect(screen.getByTestId("report-duration")).toHaveAccessibleName("Duration 52 min");
+    expect(screen.getByTestId("report-duration")).toHaveAccessibleName("Duration 52m");
     expect(screen.getByTestId("report-hard-sets")).toHaveAccessibleName("Hard Sets 2");
     expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 840 kg");
     expect(screen.getByText("First Upper A Session: nothing to compare with yet.")).toBeTruthy();
@@ -325,7 +325,7 @@ describe("past Sessions on Train", () => {
     expect(screen).toHavePathname(`/sessions/${api.listSessions()[1].id}/report`);
     await press("Edit Session");
     expect(screen.getByText("Upper A")).toBeTruthy();
-    expect(screen.getByText(/Mon, 2 Mar 2026 · 52 min/)).toBeTruthy();
+    expect(screen.getByText(/Mon, 2 Mar 2026 · 52m/)).toBeTruthy();
     expectTexts("history-exercise-name", ["Bench Press", "Plank"]);
     expectTexts("set-log", ["1. 60 kg × 8 reps · working", "2. 65 kg × 6 reps · working"]);
   });
@@ -499,7 +499,7 @@ describe("editing past Sessions", () => {
       api.finishSession(session.id);
       await openAt(api, `/history/${session.id}`);
 
-      expectTexts("cardio-log", ["Rowing · 25 min · 4.2 km · moderate", "Rowing · 1:30 min · vigorous"]);
+      expectTexts("cardio-log", ["Rowing · 25 min · 4.2 km · moderate", "Rowing · 1 min 30 s · vigorous"]);
       await press("Delete Session");
       expect(screen.getByText(`Delete ${session.title} and its 0 Set Logs and 2 Cardio Logs? This cannot be undone.`)).toBeTruthy();
       await press(`Delete Session ${session.title}`);

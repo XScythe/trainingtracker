@@ -622,8 +622,8 @@ describe("the numbers of the analytics and comparison screens", () => {
     await fireEvent.press(screen.getByRole("button", { name: /^Bench Press/ }));
     expectNumeric("exercise-week-volume", [volume, "0"], "text-heading");
     await choose("Cardio");
-    expectNumeric("week-cardio", ["20:30", "0"], "text-heading");
-    expect(screen.getByLabelText("This week: 20:30 min")).toBeTruthy();
+    expectNumeric("week-cardio", ["20 min 30 s", "0"], "text-heading");
+    expect(screen.getByLabelText("This week: 20 min 30 s")).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
 

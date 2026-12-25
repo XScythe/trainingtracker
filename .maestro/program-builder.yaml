@@ -66,7 +66,7 @@ appId: app.trainingtracker
 - assertVisible: "Barbell Bench Press - Medium Grip"
 - assertVisible: "Pullups"
 # Strength, intermediate: 3-8 reps; rest 3-5 min, midpoint 4 min.
-- assertVisible: "3 × 3–8 · 4:00"
+- assertVisible: "3 × 3–8 · 4m"
 - takeScreenshot: exercise-slots
 # A tap on the row opens its Set Prescription in a sheet.
 - tapOn: "Pullups"

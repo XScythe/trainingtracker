@@ -8,6 +8,7 @@ import { trendWeight } from "../domain/trend-weight";
 import { formatWeight, kg } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
 import { weeklyReview } from "../domain/weekly-review";
+import { cardioFigure } from "./sessionFormat";
 import { useAppData } from "./AppDataProvider";
 import { DeloadSuggestion } from "./DeloadSuggestion";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
@@ -305,20 +306,16 @@ export function AnalyticsScreen() {
               </>
             )}
           </ExplainedHeader>
-          {weeks.map((w, i) => {
-            const [minutes = "", min] = minutesText(w.cardioMinutes).split(" ");
-            return (
-              <Figure
-                key={w.weekStart}
-                testID="week-cardio"
-                label={weekName(w, i)}
-                value={minutes}
-                unit={min}
-                against={targets ? `Moderate-equivalent: ${minutesText(w.moderateCardioMinutes)} · target ${cardioRange}` : undefined}
-                share={targets ? w.moderateCardioMinutes / targets.cardioMinutesPerWeek.min : undefined}
-              />
-            );
-          })}
+          {weeks.map((w, i) => (
+            <Figure
+              key={w.weekStart}
+              testID="week-cardio"
+              label={weekName(w, i)}
+              {...cardioFigure(w.cardioMinutes)}
+              against={targets ? `Moderate-equivalent: ${minutesText(w.moderateCardioMinutes)} · target ${cardioRange}` : undefined}
+              share={targets ? w.moderateCardioMinutes / targets.cardioMinutesPerWeek.min : undefined}
+            />
+          ))}
         </Card>
       )}
     </Screen>

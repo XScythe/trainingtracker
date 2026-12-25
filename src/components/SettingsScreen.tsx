@@ -2,13 +2,13 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { ADAPTIVE_REST_RULES } from "../domain/adaptive-rest";
+import { durationText } from "../domain/duration";
 import { REST_ADJUSTMENT_SECONDS } from "../domain/rest-timer";
 import { WEIGHT_UNITS } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
 import { useReportBug } from "./ReportBugMenu";
 import { sessionStoreOf } from "./session/sessionStore";
-import { restText } from "./SetPrescriptionForm";
 import { TargetSources } from "./TargetSources";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -95,7 +95,7 @@ export function SettingsScreen() {
         />
       </Card>
       <Card>
-        <SectionHeader testID="default-rest" title={`Default rest ${restText(rest)}`} />
+        <SectionHeader testID="default-rest" title={`Default rest ${durationText(rest)}`} />
         <Text className="font-body text-caption text-text-muted">
           Rest after a set of an Exercise without a Set Prescription. 0:00 starts no Rest Timer.
         </Text>

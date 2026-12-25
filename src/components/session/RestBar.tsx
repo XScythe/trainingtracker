@@ -1,4 +1,5 @@
 import { Text, View } from "react-native";
+import { durationText, spokenDuration } from "../../domain/duration";
 import {
   REST_ADJUSTMENT_SECONDS,
   restOverSeconds,
@@ -7,7 +8,6 @@ import {
   restTimerAt,
   type Rest,
 } from "../../domain/rest-timer";
-import { restText } from "../SetPrescriptionForm";
 import { Button } from "../ui/Button";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { ProgressBar } from "../ui/ProgressBar";
@@ -51,8 +51,7 @@ export function RestBar({
   const timer = restTimerAt(rest, now);
   if (timer.status === "idle") return null;
   const running = timer.status === "running";
-  const time = restText(restRemainingSeconds(timer, now));
-  const over = restText(restOverSeconds(timer, now));
+  const seconds = running ? restRemainingSeconds(timer, now) : restOverSeconds(timer, now);
   const captions = [timer.reason && REST_REASON_TEXT[timer.reason], next && `Next: ${next}`].filter(Boolean);
   return (
     <>
@@ -79,19 +78,19 @@ export function RestBar({
         */}
         <Text
           testID="rest-timer"
-          accessibilityLabel={running ? `Rest ${time}` : `Rest over for ${over}`}
+          accessibilityLabel={`Rest ${running ? "" : "over for "}${spokenDuration(seconds)}`}
           numberOfLines={1}
           adjustsFontSizeToFit
           maxFontSizeMultiplier={1.2}
           style={{ fontVariant: ["tabular-nums"] }}
           className={`flex-1 font-display ${running ? "text-timer text-text" : "text-heading text-text"}`}
         >
-          {running ? time : `Rest over +${over}`}
+          {running ? durationText(seconds) : `Rest over +${durationText(seconds)}`}
         </Text>
         {running && (
           <>
-            <RestControl label="−15" accessibilityLabel="Subtract 15 seconds" onPress={() => onAdjust(-REST_ADJUSTMENT_SECONDS)} />
-            <RestControl label="+15" accessibilityLabel="Add 15 seconds" onPress={() => onAdjust(REST_ADJUSTMENT_SECONDS)} />
+            <RestControl label="−15s" accessibilityLabel="Subtract 15 seconds" onPress={() => onAdjust(-REST_ADJUSTMENT_SECONDS)} />
+            <RestControl label="+15s" accessibilityLabel="Add 15 seconds" onPress={() => onAdjust(REST_ADJUSTMENT_SECONDS)} />
           </>
         )}
         <RestControl

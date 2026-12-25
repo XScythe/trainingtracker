@@ -37,15 +37,15 @@ A player. It fills the screen, without tabs or a header; what it does is one of 
 ```
      The set to do                 The rest                    The whole plan
 ┌───────────────────────┐   ┌───────────────────────┐   ┌───────────────────────┐
-│ ⌄    Push A 12:04  ≡ ⋮│   │ ⌄    Push A 12:09  ≡ ⋮│   │ Push A              ✕ │
-│  (photo of the        │   │                       │   │ 12:09     4 of 12 sets│
-│   Exercise)           │   │        1:48           │   │ ▣ Bench Press       ⋮ │
+│ ⌄    Push A  12m   ≡ ⋮│   │ ⌄    Push A  12m   ≡ ⋮│   │ Push A              ✕ │
+│  (photo of the        │   │                       │   │ 12m       4 of 12 sets│
+│   Exercise)           │   │        1m 48s         │   │ ▣ Bench Press       ⋮ │
 │ ▬▬▬ ▬▬▬ ───           │   │  Longer rest: …       │   │   1  60 × 8  60  8  ✓ │
 │ Bench Press           │   │░░░░░░░░░░░░░░░░░░░░░░░│   │   2  60 × 8  60  8  ○ │
 │ Last time 60 × 8  same│   │ 62.5 kg × 8      Undo │   │ ▣ Row             ▶ ⋮ │
 │   −      62.5      +  │   │ +2.5 kg on last time  │   │ ▣ Curl            ▶ ⋮ │
 │   −        8       +  │   │ Next, set 3 of 3      │   │                       │
-│ [      Log set      ] │   │ −15 [ Start set ] +15 │   │ [  Log 60 kg × 8    ] │
+│ [      Log set      ] │   │ −15s [Start set] +15s │   │ [  Log 60 kg × 8    ] │
 └───────────────────────┘   └───────────────────────┘   └───────────────────────┘
 ```
 
@@ -74,6 +74,7 @@ W                   40     10        ✓      ← a warm-up shows its Set Type a
 - History is reused only within one kind: the PREVIOUS set fills a row, as a prefill or by a tap, only when its Load Type and measure match the Exercise's now. Otherwise the row gets nothing from it and PREVIOUS is plain text. The Progression Suggestion, Estimated 1RM and Personal Records never mix in Set Logs of another Load Type or measure either.
 - Set Type defaults to Working and RIR to none. Both, and notes, live behind a tap on the set label (a bottom sheet), never as chips on the row.
 - A logged row dims its inputs and fills its ✓; the next unlogged row is where focus goes, and it alone sits on `surface`, so that it is found at a glance.
+- A length of time is written with its units, "25s", "2m" or "1m 25s", never "1:25" (`src/domain/duration.ts`), and read aloud in words. A Session's own time is in whole minutes. A Cardio Log says "25 min", since "25m" beside a distance would read as metres. The notification's timer stays "01:25": it is Android's own, the only one that counts on while the app does not run, and its format is fixed.
 - After ✓ the Rest Timer follows the domain rule (`restAfterSet`), and in the plan shows as a slim bar above the bottom action, not a panel. A rest is the Set Prescription's duration, or the default for an Exercise without one. A set of any Superset Exercise but the last leaves the Rest Timer as it was; where a rest is due and its duration is zero, none starts and the bar goes away.
 - The rest adapts to the set just logged (`src/domain/adaptive-rest.ts`): longer after a set to failure, below its rep range or with clearly fewer reps than last time or than the set before, shorter after a warm-up. Noting how hard a set was, or correcting its reps, while its rest runs changes that rest. It says why in one line, and one switch in Settings turns it off. Once the rest is over the bar counts the time since, until the next set.
 - The rest asks how many more reps the user could have done, in those words: RIR is the term for the answer, and belongs in a set's sheet and in history. The answer gets one line on the next set (more weight, less weight, more reps, or the same), and a button that puts it into the sets left. Nothing changes without that press (`src/domain/set-guidance.ts`). On a short phone it takes the place of the Personal Record, so that the countdown stays large.

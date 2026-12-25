@@ -121,7 +121,7 @@ appId: app.trainingtracker
 - tapOn: "Save Set Prescription"
 # Saved: the row under the sheet says so.
 - extendedWaitUntil:
-    visible: "4 × 3–8 · 4:00"
+    visible: "4 × 3–8 · 4m"
     timeout: 15000
 - tapOn: "Add Exercise"
 - extendedWaitUntil:

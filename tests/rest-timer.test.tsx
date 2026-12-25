@@ -35,7 +35,7 @@ const exercise = (name: string, loadType: LoadType = "external"): BundledExercis
   cues: [],
 });
 
-/** Home dumbbells; a Hypertrophy Program whose Upper A has Bench Press and Fly, each resting 2:30. Curl is in no template. */
+/** Home dumbbells; a Hypertrophy Program whose Upper A has Bench Press and Fly, each resting 2m 30s. Curl is in no template. */
 const setup = () => {
   const api = createAppDataApi(openTestDatabase(), [exercise("Bench Press"), exercise("Fly"), exercise("Curl")]);
   api.setWeightUnit("kg");
@@ -81,9 +81,9 @@ describe("Rest Timer on the Session screen", () => {
     expect(screen.queryByTestId("rest-timer")).toBeNull();
 
     await recordSet("Bench Press");
-    expect(remaining()).toHaveTextContent("2:30");
+    expect(remaining()).toHaveTextContent("2m 30s");
     await advance(30);
-    expect(remaining()).toHaveTextContent("2:00");
+    expect(remaining()).toHaveTextContent("2m");
   });
 
   it("adds and subtracts 15 seconds", async () => {
@@ -93,10 +93,10 @@ describe("Rest Timer on the Session screen", () => {
     await recordSet("Bench Press");
 
     await press("Add 15 seconds");
-    expect(remaining()).toHaveTextContent("2:45");
+    expect(remaining()).toHaveTextContent("2m 45s");
     await press("Subtract 15 seconds");
     await press("Subtract 15 seconds");
-    expect(remaining()).toHaveTextContent("2:15");
+    expect(remaining()).toHaveTextContent("2m 15s");
   });
 
   it("never subtracts below zero: it finishes the rest instead", async () => {
@@ -165,7 +165,7 @@ describe("Rest Timer on the Session screen", () => {
     await recordSet("Bench Press");
     await advance(100);
     await tapLog("Bench Press");
-    expect(remaining()).toHaveTextContent("2:30");
+    expect(remaining()).toHaveTextContent("2m 30s");
   });
 
   it("shows the correct remaining time when the app is reopened mid-rest", async () => {
@@ -177,9 +177,9 @@ describe("Rest Timer on the Session screen", () => {
 
     jest.setSystemTime(START + 60_000);
     await openSession(api, session.id);
-    expect(remaining()).toHaveTextContent("1:30");
+    expect(remaining()).toHaveTextContent("1m 30s");
     await advance(30);
-    expect(remaining()).toHaveTextContent("1:00");
+    expect(remaining()).toHaveTextContent("1m");
   });
 
   it("reopens to a finished rest when the time passed while the app was closed", async () => {
@@ -204,7 +204,7 @@ describe("Rest Timer on the Session screen", () => {
     await recordSet("Bench Press");
     expect(screen.queryByTestId("rest-timer")).toBeNull();
     await recordSet("Fly");
-    expect(remaining()).toHaveTextContent("2:30");
+    expect(remaining()).toHaveTextContent("2m 30s");
   });
 
   it("uses the default rest from settings for a freestyle Exercise", async () => {
@@ -214,7 +214,7 @@ describe("Rest Timer on the Session screen", () => {
     api.addSessionExercise(session.id, "Fly");
     await openSession(api, session.id);
     await recordSet("Fly");
-    expect(remaining()).toHaveTextContent("0:45");
+    expect(remaining()).toHaveTextContent("45s");
   });
 
   it("clears the rest when the Session is finished", async () => {
@@ -235,12 +235,12 @@ describe("default rest setting", () => {
         <SettingsScreen />
       </AppDataProvider>,
     );
-    expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 1:30");
+    expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 1m 30s");
     await press("Add 15 seconds to the default rest");
-    expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 1:45");
+    expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 1m 45s");
     expect(api.getDefaultRestSeconds()).toBe(105);
     for (let i = 0; i < 8; i++) await press("Subtract 15 seconds from the default rest");
-    expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 0:00");
+    expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 0s");
     expect(api.getDefaultRestSeconds()).toBe(0);
   });
 
@@ -260,7 +260,7 @@ describe("default rest setting", () => {
     await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
     await chooseSet("Bench Press", "Failure");
     await recordSet("Bench Press");
-    expect(remaining()).toHaveTextContent("2:30");
+    expect(remaining()).toHaveTextContent("2m 30s");
   });
 });
 
