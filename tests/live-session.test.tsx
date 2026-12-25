@@ -160,12 +160,13 @@ describe("the live Session in thumb reach", () => {
   it("asks before finishing with sets left, and says how many; with none left the button finishes", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
     await open(api, session.id);
     expect(footer().queryByRole("button", { name: FINISH })).toBeNull();
     await press(FINISH);
-    expect(screen.getByText("Finish with 6 sets left?")).toBeTruthy();
+    expect(screen.getByText("Finish with 5 sets left?")).toBeTruthy();
     await press("Continue Session");
-    expect(screen.queryByText("Finish with 6 sets left?")).toBeNull();
+    expect(screen.queryByText("Finish with 5 sets left?")).toBeNull();
     expect(api.getUnfinishedSession()).not.toBeNull();
     await press(FINISH);
     await press("Finish now");

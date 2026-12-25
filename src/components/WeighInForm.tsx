@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import type { WeighIn } from "../data/weigh-ins";
 import { dateText, timeOnDate, weighInProblems, type WeighInInput } from "../domain/trend-weight";
 import { displayToKg, formatWeight, kg, kgToDisplay, typedNumber, type Kg, type WeightUnit } from "../domain/units";
@@ -10,23 +10,26 @@ import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { TextField } from "./ui/TextField";
 
-/** No body weighs more; the field's upper bound. */
-const MAX_BODY_WEIGHT_KG = kg(1000);
-/** What a stepper adds or takes away, and the lowest it writes: a weight is above 0. */
+/** A weight outside these is a slip of the finger, such as 8 for 80. */
+const MIN_BODY_WEIGHT_KG = kg(20);
+const MAX_BODY_WEIGHT_KG = kg(500);
+/** What a stepper adds or takes away. */
 const WEIGHT_STEP = 0.1;
 
 // Outside the component: the clock is read when the user acts, which render purity rules cannot tell from render.
 const currentTime = () => Date.now();
 
 /**
- * The kg a typed weight stands for; null when blank, NaN when it is not a number or above any body weight. A weight left as
+ * The kg a typed weight stands for; null when blank, NaN when it is not a number or no body weight. A weight left as
  * it was filled from `filledFromKg` is that weight itself: neither the display unit nor its rounding would say it exactly.
  */
 function typedWeightKg(text: string, unit: WeightUnit, filledFromKg: Kg | null): Kg | null {
   if (text.trim() === "") return null;
   if (filledFromKg !== null && text === formatWeight(filledFromKg, unit)) return filledFromKg;
   const typed = typedNumber(text);
-  return typed <= kgToDisplay(MAX_BODY_WEIGHT_KG, unit) ? displayToKg(typed, unit) : kg(Number.NaN);
+  return typed >= kgToDisplay(MIN_BODY_WEIGHT_KG, unit) && typed <= kgToDisplay(MAX_BODY_WEIGHT_KG, unit)
+    ? displayToKg(typed, unit)
+    : kg(Number.NaN);
 }
 
 /** The Weigh-in as entered, judged at the time `now`; null while it cannot be saved. `kept` is the stored time of a date left as it was. */
@@ -43,6 +46,7 @@ function weighInFrom(weightKg: Kg | null, date: string, kept: number | null, now
  */
 export function WeighInForm({
   initial,
+  startKg,
   onSave,
   autoFocus = false,
   topInset = false,
@@ -51,6 +55,8 @@ export function WeighInForm({
   children,
 }: {
   initial: WeighIn | null;
+  /** What the steppers count from in a new one: the last weight. */
+  startKg?: Kg | undefined;
   onSave: (input: WeighInInput) => void;
   autoFocus?: boolean;
   topInset?: boolean;
@@ -64,6 +70,11 @@ export function WeighInForm({
   const [now, setNow] = useState(() => currentTime());
   const [startDate] = useState(() => dateText(initial?.recordedAt ?? now));
   const [date, setDate] = useState(startDate);
+
+  // Said once Save was pressed: while a weight is being typed it is not wrong yet.
+  const [refused, setRefused] = useState(false);
+  const min = Math.ceil(kgToDisplay(MIN_BODY_WEIGHT_KG, unit));
+  const max = Math.floor(kgToDisplay(MAX_BODY_WEIGHT_KG, unit));
 
   // A date left as it was keeps what is stored: the day alone would not say it exactly.
   const weightKg = typedWeightKg(weight, unit, initial?.weightKg ?? null);
@@ -91,6 +102,7 @@ export function WeighInForm({
     // Judged again now: a new Weigh-in dated today is recorded at the time it is saved.
     const input = weighInFrom(weightKg, date, kept, currentTime());
     if (input) onSave(input);
+    else setRefused(true);
   };
 
   return (
@@ -99,13 +111,7 @@ export function WeighInForm({
       footer={
         <>
           {actions}
-          <Button
-            variant="primary"
-            size="large"
-            label="Save Weigh-in"
-            disabled={weighInFrom(weightKg, date, kept, now) === null}
-            onPress={save}
-          />
+          <Button variant="primary" size="large" label="Save Weigh-in" disabled={weightKg === null || !dateReadable} onPress={save} />
         </>
       }
     >
@@ -113,13 +119,22 @@ export function WeighInForm({
       <NumberField
         label={`Weight (${unit})`}
         value={weight}
-        onChange={setWeight}
-        min={WEIGHT_STEP}
-        max={Math.floor(kgToDisplay(MAX_BODY_WEIGHT_KG, unit))}
+        onChange={(text) => {
+          setWeight(text);
+          setRefused(false);
+        }}
+        min={min}
+        max={max}
+        start={startKg === undefined ? undefined : Number(formatWeight(startKg, unit))}
         step={WEIGHT_STEP}
         autoFocus={autoFocus}
         onSubmit={save}
       />
+      {refused && Number.isNaN(weightKg) && (
+        <Text accessibilityLiveRegion="polite" className="font-body text-caption text-danger">
+          {`Enter a weight from ${min} to ${max} ${unit}.`}
+        </Text>
+      )}
       <View className="flex-row gap-2">
         {dayButton("chevron-left", "Day before", dayFrom(-1))}
         <View className="flex-1">

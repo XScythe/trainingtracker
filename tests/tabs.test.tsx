@@ -454,6 +454,9 @@ describe("a live Session", () => {
     await press("Start Push A");
     await press("Start Session");
     expect(shown.getPathname()).toMatch(/^\/sessions\/[^/]+$/);
+    await fireEvent.changeText(screen.getByLabelText(`Load (kg) set 1 ${BENCH_NAME}`), "60");
+    await fireEvent.changeText(screen.getByLabelText(`Reps set 1 ${BENCH_NAME}`), "8");
+    await press(`Done, set 1 ${BENCH_NAME}`);
     await press("More options");
     await finishSession();
     await settle();

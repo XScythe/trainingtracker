@@ -44,6 +44,7 @@ import {
   neighboursOf,
   noteAmount,
   noteRir,
+  nothingLogged,
   sessionView,
   setBegunAt,
   setsJustDone,
@@ -90,7 +91,17 @@ type Sheet = "set" | "menu" | "plates" | "warm-up" | "reorder" | "finish" | null
  * is over or the next set is started. A swipe to a side goes to another Exercise, the whole plan is a swipe up away, and a swipe down
  * leaves the Session running under the rest of the app.
  */
-export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; onPlan: () => void; onMinimise: () => void }) {
+export function Player({
+  sessionId,
+  onPlan,
+  onMinimise,
+  onDiscard,
+}: {
+  sessionId: string;
+  onPlan: () => void;
+  onMinimise: () => void;
+  onDiscard: () => void;
+}) {
   const api = useAppData();
   const store = sessionStoreOf(api);
   const actions = useSessionActions(sessionId);
@@ -175,7 +186,7 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
     </View>
   );
   const finish = () => {
-    if (left > 0) setSheet("finish");
+    if (left > 0 || nothingLogged(session)) setSheet("finish");
     else actions.finish();
   };
   const start = () => settled(() => endRest(api, sessionId, currentTime()));
@@ -247,13 +258,7 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
           {nothing ? (
             <Button variant="primary" size="player" icon="plus" label="Add Exercise" onPress={add} />
           ) : (
-            <Button
-              variant="primary"
-              size="player"
-              icon="flag-checkered"
-              label="Finish Session"
-              onPress={once(() => settled(actions.finish))}
-            />
+            <Button variant="primary" size="player" icon="flag-checkered" label="Finish Session" onPress={once(() => settled(finish))} />
           )}
         </Transport>
       </View>
@@ -334,7 +339,15 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
         </BottomSheet>
       )}
       {sheet === "reorder" && <ReorderSheet exercises={active} onReorder={reorder} onClose={close} />}
-      {sheet === "finish" && <FinishSheet setsLeft={left} onFinish={actions.finish} onClose={close} />}
+      {sheet === "finish" && (
+        <FinishSheet
+          nothingLogged={nothingLogged(session)}
+          setsLeft={left}
+          onFinish={actions.finish}
+          onDiscard={onDiscard}
+          onClose={close}
+        />
+      )}
       {demo && <DemoSheet exercise={store.past(demo).details!} visible onClose={() => setDemo(null)} />}
     </>
   );

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { typedNumber } from "../../domain/units";
+import { LONGEST_NUMBER, typedNumber } from "../../domain/units";
 import { BUTTON_HEIGHT, colors } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
@@ -35,6 +35,7 @@ export function NumberField({
   onChange,
   min,
   max,
+  start,
   step = 1,
   integer = false,
   inline = false,
@@ -47,6 +48,8 @@ export function NumberField({
   onChange: (text: string) => void;
   min: number;
   max: number;
+  /** What the steppers count from while the field is blank, and what stands in it dimmed, such as the last weight. */
+  start?: number | undefined;
   step?: number;
   /** Whole numbers only, e.g. reps. */
   integer?: boolean | undefined;
@@ -66,7 +69,7 @@ export function NumberField({
   const precision = integer ? 1 : 1_000_000;
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n * precision) / precision));
   const accessibleName = name ? `${label} ${name}` : label;
-  const move = (by: number) => onChange(String(blank ? min : clamp(number + by)));
+  const move = (by: number) => onChange(String(blank && start === undefined ? min : clamp((blank ? start! : number) + by)));
 
   return (
     <View className={inline ? "flex-row items-center gap-2" : "gap-1"}>
@@ -76,6 +79,9 @@ export function NumberField({
         <TextInput
           accessibilityLabel={accessibleName}
           value={value}
+          placeholder={start === undefined ? undefined : String(start)}
+          placeholderTextColor={colors["text-muted"]}
+          maxLength={LONGEST_NUMBER}
           onChangeText={onChange}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}

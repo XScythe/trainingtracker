@@ -351,6 +351,10 @@ export function noteAmount(
   if (setLogProblems(entry, loadType, unilateral).length === 0) updateSet(api, sessionId, id, entry, at);
 }
 
+/** Whether the Session holds nothing worth keeping: no set and no cardio. */
+export const nothingLogged = ({ exercises, cardioLogs }: Session): boolean =>
+  cardioLogs.length === 0 && exercises.every(({ setLogs }) => setLogs.length === 0);
+
 /** Adds an Exercise to the Session; with `go` it is the one to do next. */
 export function addExercise(api: AppDataApi, sessionId: string, exerciseId: string, { go }: { go: boolean }): void {
   const { id } = api.addSessionExercise(sessionId, exerciseId);

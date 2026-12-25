@@ -1,6 +1,10 @@
 import { useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from "react";
 import { Keyboard, Text, TextInput, View } from "react-native";
-import { TOUCH_TARGET } from "../../theme";
+import { LONGEST_NUMBER } from "../../domain/units";
+import { colors, TOUCH_TARGET } from "../../theme";
+
+/** Stands where a number is still to be typed, so that the field is seen. */
+const BLANK = "–";
 
 /**
  * The big number typed into. Focusing it selects what is there, so a pre-filled load or rep count is replaced, not typed
@@ -39,6 +43,9 @@ export function TypedNumber({
       ref={field}
       accessibilityLabel={accessibleName}
       value={value}
+      placeholder={BLANK}
+      placeholderTextColor={colors["text-muted"]}
+      maxLength={LONGEST_NUMBER}
       onChangeText={onChangeText}
       onPress={() => {
         if (!Keyboard.isVisible()) field.current?.setSelection(0, value.length);

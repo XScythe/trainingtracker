@@ -17,6 +17,7 @@ import { SessionTable, type TableActions } from "./session/SessionTable";
 import type { FocusField } from "./session/SetTable";
 import { sessionStoreOf } from "./session/sessionStore";
 import {
+  nothingLogged,
   activeOf,
   comparedSetsOf,
   currentOf,
@@ -49,10 +50,13 @@ const currentTime = () => Date.now();
 export function SessionScreen({
   sessionId,
   onPlay,
+  onDiscard = () => {},
 }: {
   sessionId: string;
   /** Goes to the player, for an Exercise picked to be done next. */
   onPlay?: () => void;
+  /** Leaves a Session with nothing logged, for good. */
+  onDiscard?: () => void;
 }) {
   const api = useAppData();
   const router = useRouter();
@@ -199,6 +203,10 @@ export function SessionScreen({
     commit();
     leads.finish();
   };
+  const askOrFinish = () => {
+    if (left > 0 || nothingLogged(session)) setFinishing(true);
+    else finish();
+  };
 
   const footer = (unfinished || deleted) && (
     <>
@@ -235,7 +243,7 @@ export function SessionScreen({
             onPress={once(() => actions.onLog(next.exercise.id, next.table, next.row))}
           />
         ) : (
-          <Button variant="primary" size="large" label="Finish Session" onPress={once(finish)} />
+          <Button variant="primary" size="large" label="Finish Session" onPress={once(askOrFinish)} />
         ))}
     </>
   );
@@ -292,13 +300,7 @@ export function SessionScreen({
           </View>
           {next && (
             <View className="flex-1">
-              <Button
-                size="stacked"
-                icon="flag-checkered"
-                label="Finish"
-                accessibilityLabel="Finish Session"
-                onPress={left > 0 ? () => setFinishing(true) : finish}
-              />
+              <Button size="stacked" icon="flag-checkered" label="Finish" accessibilityLabel="Finish Session" onPress={askOrFinish} />
             </View>
           )}
         </View>
@@ -320,7 +322,15 @@ export function SessionScreen({
         />
       ))}
       {reordering && <ReorderSheet exercises={active} onReorder={reorder} onClose={() => setReordering(false)} />}
-      {finishing && <FinishSheet setsLeft={left} onFinish={finish} onClose={() => setFinishing(false)} />}
+      {finishing && (
+        <FinishSheet
+          nothingLogged={nothingLogged(session)}
+          setsLeft={left}
+          onFinish={finish}
+          onDiscard={onDiscard}
+          onClose={() => setFinishing(false)}
+        />
+      )}
     </Screen>
   );
 }

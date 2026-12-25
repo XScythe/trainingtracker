@@ -15,6 +15,7 @@ export function RecordWeighInScreen() {
   return (
     <WeighInForm
       initial={null}
+      startKg={last?.weightKg}
       autoFocus
       onSave={(input) => {
         api.addWeighIn(input);

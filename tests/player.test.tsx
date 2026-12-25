@@ -759,12 +759,24 @@ describe("with animations left out", () => {
 describe("the end", () => {
   it("is asked about while there are sets left", async () => {
     const { api, id } = await setup();
+    await logSet("set 1 Bench");
     await press("More options");
     await press("Finish Session");
-    expect(screen.getByText("Finish with 6 sets left?")).toBeTruthy();
+    expect(screen.getByText("Finish with 5 sets left?")).toBeTruthy();
     expect(api.getSession(id)!.endedAt).toBeNull();
     await press("Finish now");
-    expect(api.getSession(id)!.endedAt).toBe(START);
+    expect(api.getSession(id)!.endedAt).toBe(START + 1000);
+  });
+
+  it("offers to discard a Session with nothing logged, which would count as a day trained", async () => {
+    const { api, id } = await setup();
+    await press("More options");
+    await press("Finish Session");
+    expect(screen.getByText("Nothing logged yet")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Finish now" })).toBeNull();
+    await press("Discard Session");
+    expect(api.getSession(id)).toBeNull();
+    expect(screen.queryByTestId("player")).toBeNull();
   });
 
   it("is one press once every set is logged, which says how much more it was than last time", async () => {

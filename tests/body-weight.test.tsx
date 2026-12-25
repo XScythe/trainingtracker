@@ -135,8 +135,6 @@ describe("recording a Weigh-in from the Body tab", () => {
     await openAt(api, "/weigh-ins/new");
     const save = () => screen.getByRole("button", { name: "Save Weigh-in" });
     expect(save()).toBeDisabled();
-    await type("Weight (kg)", "0");
-    expect(save()).toBeDisabled();
     await type("Weight (kg)", "80");
     expect(save()).toBeEnabled();
     await type("Date (year-month-day)", "2026-03-21");
@@ -147,11 +145,17 @@ describe("recording a Weigh-in from the Body tab", () => {
   });
 
   // The field hands over what is typed, unclamped: the form judges it.
-  it.each(["-80", "80..4", "1000.1"])("cannot be saved with %s typed as the weight", async (typed) => {
+  it.each(["-80", "80..4", "8", "0", "500.1"])("is refused with %s typed as the weight, and says why", async (typed) => {
     const api = setup();
     await openAt(api, "/weigh-ins/new");
     await type("Weight (kg)", typed);
-    expect(screen.getByRole("button", { name: "Save Weigh-in" })).toBeDisabled();
+    const why = "Enter a weight from 20 to 500 kg.";
+    expect(screen.queryByText(why)).toBeNull();
+    await press("Save Weigh-in");
+    expect(screen.getByText(why)).toBeTruthy();
+    expect(api.listWeighIns()).toEqual([]);
+    await type("Weight (kg)", "80");
+    expect(screen.queryByText(why)).toBeNull();
   });
 
   it("takes a decimal comma", async () => {
@@ -167,6 +171,9 @@ describe("recording a Weigh-in from the Body tab", () => {
     api.addWeighIn({ weightKg: kg(79.5), recordedAt: at(18) });
     await openAt(api, "/weigh-ins/new");
     expect(screen.getByText("Last Weigh-in: 79.5 kg on Wed, 18 Mar 2026")).toBeTruthy();
+    // The steppers count from it.
+    await press("Increase Weight (kg)");
+    expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("79.6");
     expect(textProblems()).toEqual([]);
   });
 });
