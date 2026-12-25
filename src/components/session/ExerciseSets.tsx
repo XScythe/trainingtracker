@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { Keyboard, Pressable, Text, View } from "react-native";
+import { Keyboard, Text, View } from "react-native";
 import type { Exercise } from "../../data/api";
 import type { SessionExercise, SetLogEntry } from "../../data/sessions";
 import type { GymProfile } from "../../domain/gym-profile";
@@ -16,6 +16,7 @@ import { ExerciseThumb } from "../ExercisePhoto";
 import { exerciseNameOf } from "../sessionFormat";
 import { Button } from "../ui/Button";
 import { MoreButton } from "../ui/HeaderMenu";
+import { PressArea } from "../ui/PressArea";
 import { RoundButton } from "../ui/RoundButton";
 import { ExerciseMenu, type PlanChanges } from "./ExerciseMenu";
 import { SetSheet } from "./SetSheet";
@@ -197,12 +198,11 @@ export function ExerciseSets({
   return (
     <View className="gap-1">
       <View className="flex-row items-center">
-        <Pressable
-          accessibilityRole="button"
+        <PressArea
           accessibilityLabel={`${shown ? "Hide" : "Show"} sets ${name}`}
-          accessibilityState={{ expanded: shown }}
+          expanded={shown}
           onPress={onToggle}
-          className="flex-1 flex-row items-center gap-3 active:opacity-80"
+          className="flex-1 flex-row items-center gap-3"
         >
           <ExerciseThumb exerciseId={exercise.exerciseId} />
           <View className="flex-1 gap-0.5">
@@ -213,7 +213,7 @@ export function ExerciseSets({
               {[logged.length > 0 ? `${logged.length} logged` : null, summary].filter(Boolean).join(" · ")}
             </Text>
           </View>
-        </Pressable>
+        </PressArea>
         {changes && !current && open.length > 0 && <RoundButton icon="play" accessibilityLabel={`Do ${name} now`} onPress={onPlay} />}
         <MoreButton accessibilityLabel={`Options ${name}`} onPress={() => showSheet({ of: "exercise" })} />
       </View>

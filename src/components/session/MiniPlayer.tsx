@@ -1,6 +1,6 @@
 import { usePathname, useRouter } from "expo-router";
 import { useSyncExternalStore } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { restProgress, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
 import { colors } from "../../theme";
 import { useAppData } from "../AppDataProvider";
@@ -10,6 +10,7 @@ import { loadAndAmountText } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
 import { restText } from "../SetPrescriptionForm";
 import { Icon } from "../ui/Icon";
+import { PressArea } from "../ui/PressArea";
 import { ProgressBar } from "../ui/ProgressBar";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { sessionStoreOf } from "./sessionStore";
@@ -65,12 +66,11 @@ function RunningSession({ id }: { id: string }) {
       : `Set ${next.row.number}`;
   return (
     <View className="bg-surface px-2 pt-2">
-      <Pressable
+      <PressArea
         testID="mini-player"
-        accessibilityRole="button"
         accessibilityLabel={`Continue ${session.title}. Next: ${title}, ${detail}`}
         onPress={() => router.push(liveSessionHref(id))}
-        className="flex-row items-center gap-3 overflow-hidden rounded-card bg-surface-raised p-2.5 pr-4 active:opacity-80"
+        className="flex-row items-center gap-3 overflow-hidden rounded-card bg-surface-raised p-2.5 pr-4"
       >
         {next && <ExerciseThumb exerciseId={next.exercise.exerciseId} size="small" />}
         <View className="flex-1">
@@ -82,7 +82,7 @@ function RunningSession({ id }: { id: string }) {
           </Text>
         </View>
         {session.rest ? <RestLeft rest={session.rest} /> : <Icon name="chevron-up" color={colors["text-muted"]} />}
-      </Pressable>
+      </PressArea>
     </View>
   );
 }

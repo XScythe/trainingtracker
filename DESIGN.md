@@ -30,9 +30,34 @@ The thumb zone is the bottom half of the screen: what is pressed goes there, wha
 
 Nothing pressable is under 48 dp.
 
+## The live Session
+
+A player. It fills the screen, without tabs or a header; what it does is one of three things, and each gives way to the next by itself.
+
+```
+     The set to do                 The rest                    The whole plan
+┌───────────────────────┐   ┌───────────────────────┐   ┌───────────────────────┐
+│ ⌄    Push A 12:04  ≡ ⋮│   │ ⌄    Push A 12:09  ≡ ⋮│   │ Push A              ✕ │
+│  (photo of the        │   │                       │   │ 12:09     4 of 12 sets│
+│   Exercise)           │   │        1:48           │   │ ▣ Bench Press       ⋮ │
+│ ▬▬▬ ▬▬▬ ───           │   │  Longer rest: …       │   │   1  60 × 8  60  8  ✓ │
+│ Bench Press           │   │░░░░░░░░░░░░░░░░░░░░░░░│   │   2  60 × 8  60  8  ○ │
+│ Last time 60 × 8  same│   │ 62.5 kg × 8      Undo │   │ ▣ Row             ▶ ⋮ │
+│   −      62.5      +  │   │ +2.5 kg on last time  │   │ ▣ Curl            ▶ ⋮ │
+│   −        8       +  │   │ Next, set 3 of 3      │   │                       │
+│ [      Log set      ] │   │ −15 [ Start set ] +15 │   │ [  Log 60 kg × 8    ] │
+└───────────────────────┘   └───────────────────────┘   └───────────────────────┘
+```
+
+- **The set to do.** The Exercise's photo, the load and the reps at 64 sp between steppers, and Log set. A stepper moves the load to the next one the Gym Profile can make. Under the name stands last time's set at the same position and how this one compares as it is typed, so the choice is made against it; a tap takes last time's numbers.
+- **The rest** opens as a set is logged. The countdown is read from the floor, over a fill that drains with it. Under it is how the set went against last time, the Personal Record it set, how many reps were left, which one press says and the rest adapts to, and Undo. The next set is shown, and a press opens it to be put right while the rest runs on in a chip at the top. When the rest is over the next set is there.
+- **The whole plan** is the queue: a swipe up, or ≡. Every Exercise with its photo and how far it is, only the sets of the one being done open, ▶ on another to do it next. Its set tables are where any set is typed, corrected or deleted.
+- **Minimised**, by a swipe down, Back or ⌄, the Session runs on under the rest of the app as a mini player above the tabs: what comes next and the rest counting down. A press goes back to it.
+- What a swipe does has a button too.
+
 ## The set row
 
-The heart of the app. A Session is a list of Exercises; each Exercise is a header and a table of its sets:
+Each Exercise of the whole plan is a header and a table of its sets:
 
 ```
 Barbell Bench Press                         ⋮
@@ -49,8 +74,8 @@ W                   40     10        ✓      ← a warm-up shows its Set Type a
 - History is reused only within one kind: the PREVIOUS set fills a row, as a prefill or by a tap, only when its Load Type and measure match the Exercise's now. Otherwise the row gets nothing from it and PREVIOUS is plain text. The Progression Suggestion, Estimated 1RM and Personal Records never mix in Set Logs of another Load Type or measure either.
 - Set Type defaults to Working and RIR to none. Both, and notes, live behind a tap on the set label (a bottom sheet), never as chips on the row.
 - A logged row dims its inputs and fills its ✓; the next unlogged row is where focus goes, and it alone sits on `surface`, so that it is found at a glance.
-- After ✓ the Rest Timer follows the domain rule (`restAfterSet`), and shows as a slim bar above the bottom action, not a panel. A rest is the Set Prescription's duration, or the default for an Exercise without one. A set of any Superset Exercise but the last leaves the Rest Timer as it was; where a rest is due and its duration is zero, none starts and the bar goes away.
-- The rest adapts to the set just logged (`src/domain/adaptive-rest.ts`): longer after a set to failure, below its rep range or with clearly fewer reps than last time or than the set before, shorter after a warm-up. Noting how hard a set was, or correcting its reps, while its rest runs changes that rest. The bar says why in one line, and one switch in Settings turns it off. Once the rest is over the bar counts the time since, until the next set.
+- After ✓ the Rest Timer follows the domain rule (`restAfterSet`), and in the plan shows as a slim bar above the bottom action, not a panel. A rest is the Set Prescription's duration, or the default for an Exercise without one. A set of any Superset Exercise but the last leaves the Rest Timer as it was; where a rest is due and its duration is zero, none starts and the bar goes away.
+- The rest adapts to the set just logged (`src/domain/adaptive-rest.ts`): longer after a set to failure, below its rep range or with clearly fewer reps than last time or than the set before, shorter after a warm-up. Noting how hard a set was, or correcting its reps, while its rest runs changes that rest. It says why in one line, and one switch in Settings turns it off. Once the rest is over the bar counts the time since, until the next set.
 - The button at the bottom logs the next set too, saying what it logs, so that a set takes one press of the thumb wherever its row is. It is Finish Session once every planned set is logged, which for an Exercise without a Set Prescription is as many as last time; until then Finish Session is below the Exercises and asks first, as a Session cannot be opened again once it is finished.
 - What is typed is kept while the app runs: leaving the Session and coming back finds it.
 - The live Session has one notification, also on the lock screen: the rest counting down with −15, +15 and skip, and the next set, which can be logged there. It vibrates shortly 10 seconds before the rest ends and longer at the end; Settings switches the vibration and the sound.
@@ -70,11 +95,11 @@ The screen shows what is touched every time; everything else is one tap away.
 
 Bottom tabs, three of them, each a stack:
 
-| Tab      | What it is for                                                    | Opens on                                                                                                                                                                                                                                                                                                                                    |
-| -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Train    | Doing the workout and seeing what you did, as one timeline        | Next Up: the next Workout Template of the active Program and one Start button. Below it, past Sessions newest first, each opening its Session Report. A live Session takes over this tab until it is finished. The header holds Programs (the Program Builder and the Exercise library) and a gear for Settings.                            |
-| Body     | Body weight on its own                                            | Record a Weigh-in (one tap), the Trend Weight chart and the weekly change.                                                                                                                                                                                                                                                                  |
-| Insights | Whether training and body weight are on track, and what to change | This week's Insights from the Best-Practice Check against the Goal Profile, then charts: Estimated 1RM and Personal Records per Exercise, Hard Sets per muscle per week, Trend Weight against the Goal Profile's target weekly change. Each recommendation, for training or diet, is an Insight that states its reason and the cited range. |
+| Tab      | What it is for                                                    | Opens on                                                                                                                                                                                                                                                                                                                                                |
+| -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Train    | Doing the workout and seeing what you did, as one timeline        | Next Up: the next Workout Template of the active Program and one Start button. Below it, past Sessions newest first, each opening its Session Report. The app opens on a live Session; once left it is a card here and a mini player everywhere else. The header holds Programs (the Program Builder and the Exercise library) and a gear for Settings. |
+| Body     | Body weight on its own                                            | Record a Weigh-in (one tap), the Trend Weight chart and the weekly change.                                                                                                                                                                                                                                                                              |
+| Insights | Whether training and body weight are on track, and what to change | This week's Insights from the Best-Practice Check against the Goal Profile, then charts: Estimated 1RM and Personal Records per Exercise, Hard Sets per muscle per week, Trend Weight against the Goal Profile's target weekly change. Each recommendation, for training or diet, is an Insight that states its reason and the cited range.             |
 
 - Settings (units, Gym Profiles, Goal Profile, Import, Backup, Report a bug) is set once and opened rarely: it sits behind the gear on Train, two taps deep, never as a tab.
 - Diet recommendations come from Trend Weight against the Goal Profile ("losing 0.3 %/week, Fat Loss target 0.5–1 %"). The app logs no food, so it gives no calorie or macro advice.

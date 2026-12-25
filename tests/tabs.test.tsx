@@ -314,11 +314,13 @@ describe("headers", () => {
     // With a live Session, Train opens on it instead.
     if (route === "(tabs)/(train)/index") seeded.api.discardSession(seeded.live);
     await open(url(seeded));
-    expect(headerTitle().at(-1)).toBe(title);
-    // The header holds the title, so no heading in the content repeats it (DESIGN.md).
-    expect(screen.queryAllByRole("header", { name: title })).toEqual([]);
-    // Report a bug is in the header only where a bug is met mid-task: the live Session, and an unknown address.
-    const reportable = route === "(tabs)/(train)/sessions/[id]/index" || route === "+not-found";
+    // The player fills the screen and draws its own title, over the set.
+    const player = route === "(tabs)/(train)/sessions/[id]/index";
+    expect(player ? title : headerTitle().at(-1)).toBe(title);
+    // The title is there once: no heading in the content repeats the header's (DESIGN.md).
+    expect(screen.queryAllByRole("header", { name: title })).toHaveLength(player ? 1 : 0);
+    // Report a bug is one press away only where a bug is met mid-task: the live Session, and an unknown address.
+    const reportable = player || route === "+not-found";
     expect(screen.queryAllByRole("button", { name: "More options" })).toHaveLength(reportable ? 1 : 0);
   });
 });
@@ -337,55 +339,6 @@ describe("a live Session", () => {
     expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
   });
 
-  it("is returned to on coming back to Train, whether it was left open or backed out of", async () => {
-    const { api, template } = setup();
-    const live = api.startSession({ workoutTemplateId: template.id });
-    const shown = await open();
-
-    await tab("Insights");
-    await tab("Train");
-    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
-
-    // Pressing the tab the Session is on keeps it.
-    await tab("Train");
-    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
-
-    await goBack();
-    await press("Programs");
-    await tab("Body");
-    await tab("Train");
-    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
-  });
-
-  it("takes Train over when started, and gives it back when finished", async () => {
-    setup();
-    const shown = await open();
-    await press("Start Push A");
-    await press("Start Session");
-    expect(shown.getPathname()).toMatch(/^\/sessions\/[^/]+$/);
-    await tab("Body");
-    await tab("Train");
-    expect(shown.getPathname()).toMatch(/^\/sessions\/[^/]+$/);
-    await finishSession();
-    await press("Done");
-    await tab("Body");
-    await tab("Train");
-    expect(shown.getPathname()).toBe("/");
-  });
-
-  /** Each screen the live Session opens in Train's stack, by the buttons that open it. */
-  const SUB_SCREENS = [
-    ["Add Exercise", "add-exercise", ["Add Exercise"]],
-    ["Add cardio", "add-cardio", ["Add cardio"]],
-    ["Swap Exercise", "swap", [`Options ${BENCH_NAME}`, `Swap ${BENCH_NAME}`]],
-  ] as const;
-  const OTHER_TABS = ["Body", "Insights"] as const;
-  /** Back from another tab's first screen leads to Train, as pressing its tab does. */
-  const RETURNS: [string, () => Promise<void>][] = [
-    ["its tab", () => tab("Train")],
-    ["Back", goBack],
-  ];
-
   /** The app, opened on a live Session. */
   const onLiveSession = async (url = "/") => {
     const { api, template } = setup();
@@ -394,80 +347,93 @@ describe("a live Session", () => {
     return { api, shown, live: `/sessions/${live.id}` };
   };
 
-  it.each(
-    SUB_SCREENS.flatMap((screenOf) =>
-      OTHER_TABS.flatMap((other) => RETURNS.map(([way, back]) => [screenOf[0], other, way, back, screenOf] as const)),
-    ),
-  )("is returned to from %s, left for %s and come back to by %s", async (_name, other, _way, comeBack, [, route, buttons]) => {
+  it("fills the screen, without the tabs or the mini player", async () => {
+    const { shown } = await onLiveSession();
+    expect(screen.getByRole("button", { name: `Log set 1 ${BENCH_NAME}` })).toBeTruthy();
+    expect(screen.queryByTestId("tab-body")).toBeNull();
+    expect(screen.queryByTestId("mini-player")).toBeNull();
+    expect(textProblems()).toEqual([]);
+    await press("Minimise Session");
+    expect(shown.getPathname()).toBe("/");
+    expect(screen.getByTestId("tab-body")).toBeTruthy();
+  });
+
+  it("goes on as a mini player under the rest of the app, and is gone back to from it with what was typed", async () => {
+    const { shown, live } = await onLiveSession();
+    const load = () => screen.getByLabelText(`Load (kg) set 1 ${BENCH_NAME}`);
+    await fireEvent.changeText(load(), "72.5");
+    await press("Minimise Session");
+    // Train's own card offers it there.
+    expect(screen.queryByTestId("mini-player")).toBeNull();
+    for (const other of ["Body", "Insights"] as const) {
+      await tab(other);
+      expect(screen.getByTestId("mini-player")).toHaveTextContent(new RegExp(BENCH_NAME));
+      await press(/^Continue Push A\. Next: /);
+      expect(shown.getPathname()).toBe(live);
+      expect(load()).toHaveDisplayValue("72.5");
+      await goBack();
+    }
+    await tab("Train");
+    await press("Programs");
+    expect(screen.getByTestId("mini-player")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("counts its rest down in the mini player", async () => {
+    const { api, shown, live } = await onLiveSession("/body-weight");
+    const { exercises } = api.getSession(live.split("/").at(-1)!)!;
+    expect(screen.queryByTestId("mini-rest")).toBeNull();
+    await press(/^Continue Push A\. Next: /);
+    await fireEvent.changeText(screen.getByLabelText(`Load (kg) set 1 ${BENCH_NAME}`), "60");
+    await fireEvent.changeText(screen.getByLabelText(`Reps set 1 ${BENCH_NAME}`), "8");
+    await press(`Log set 1 ${BENCH_NAME}`);
+    expect(exercises).toHaveLength(1);
+    await press("Minimise Session");
+    await tab("Body");
+    expect(shown.getPathname()).toBe("/body-weight");
+    expect(screen.getByTestId("mini-rest")).toHaveTextContent(/^\d+:\d\d$/);
+  });
+
+  it("does not take Train over again once it has been left", async () => {
+    const { shown } = await onLiveSession();
+    await press("Minimise Session");
+    await tab("Insights");
+    await tab("Train");
+    expect(shown.getPathname()).toBe("/");
+    await press("Continue Push A");
+    expect(shown.getPathname()).toMatch(/^\/sessions\/[^/]+$/);
+  });
+
+  it("is gone from under the app once it is finished", async () => {
+    setup();
+    const shown = await open();
+    await press("Start Push A");
+    await press("Start Session");
+    expect(shown.getPathname()).toMatch(/^\/sessions\/[^/]+$/);
+    await press("More options");
+    await finishSession();
+    await settle();
+    await press("Done");
+    await tab("Body");
+    expect(screen.queryByTestId("mini-player")).toBeNull();
+    await tab("Train");
+    expect(shown.getPathname()).toBe("/");
+  });
+
+  /** Each screen the live Session opens in Train's stack, by the buttons of its plan that open it. */
+  it.each([
+    ["Add Exercise", "add-exercise", ["Whole plan", "Add Exercise"]],
+    ["Add cardio", "add-cardio", ["Whole plan", "Add cardio"]],
+    ["Swap Exercise", "swap", ["More options", `Swap ${BENCH_NAME}`]],
+  ])("is under %s, which Back leaves for it", async (_name, route, buttons) => {
     const { shown, live } = await onLiveSession();
     for (const button of buttons) await press(button);
     expect(shown.getPathname()).toBe(`${live}/${route}`);
-
-    await tab(other);
-    await comeBack();
-    expect(shown.getPathname()).toBe(live);
-    // Nothing of the sub-screen is left above it: Back leaves the Session for Train's first screen.
+    expect(screen.queryByTestId("mini-player")).toBeNull();
     await goBack();
-    expect(shown.getPathname()).toBe("/");
-  });
-
-  it.each(OTHER_TABS.flatMap((other) => RETURNS.map(([way, back]) => [other, way, back] as const)))(
-    "is returned to after being backed out of, from %s by %s",
-    async (other, _way, comeBack) => {
-      const { shown, live } = await onLiveSession();
-      await goBack();
-      expect(shown.getPathname()).toBe("/");
-
-      await tab(other);
-      await comeBack();
-      expect(shown.getPathname()).toBe(live);
-    },
-  );
-
-  it.each(["Programs", "Settings"].flatMap((left) => RETURNS.map(([way, back]) => [left, way, back] as const)))(
-    "is returned to when Train was left on %s, by %s",
-    async (left, _way, comeBack) => {
-      const { shown, live } = await onLiveSession();
-      await goBack();
-      await press(left);
-      await tab("Insights");
-      await comeBack();
-      expect(shown.getPathname()).toBe(live);
-    },
-  );
-
-  it.each(["/body-weight", "/analytics"])("is returned to when the app was opened on %s", async (url) => {
-    const { shown, live } = await onLiveSession(url);
-    expect(shown.getPathname()).toBe(url);
-    await tab("Train");
     expect(shown.getPathname()).toBe(live);
     await goBack();
     expect(shown.getPathname()).toBe("/");
-  });
-
-  it("is returned to after both other tabs, and after a screen of Body left by Back twice", async () => {
-    const { shown, live } = await onLiveSession();
-    await press("Add cardio");
-    await tab("Body");
-    await tab("Insights");
-    await tab("Train");
-    expect(shown.getPathname()).toBe(live);
-
-    await tab("Body");
-    await press("Record Weigh-in");
-    await goBack();
-    expect(shown.getPathname()).toBe("/body-weight");
-    await goBack();
-    expect(shown.getPathname()).toBe(live);
-  });
-
-  it.each(RETURNS)("keeps what was typed into the Session screen, left for another tab and come back to by %s", async (_way, comeBack) => {
-    await onLiveSession();
-    const load = () => screen.getByLabelText(`Load (kg) set 1 ${BENCH_NAME}`);
-    await fireEvent.changeText(load(), "72.5");
-    await tab("Body");
-    await comeBack();
-    expect(load()).toHaveDisplayValue("72.5");
   });
 
   it("leaves Back within Train as the way out, also after a bug report", async () => {
@@ -492,7 +458,7 @@ describe("a live Session", () => {
     expect(shown.getPathname()).toBe("/");
   });
 
-  it("reports a bug from its header, with the Session id replaced", async () => {
+  it("reports a bug from its menu, with the Session id replaced", async () => {
     const { api, template } = setup();
     const live = api.startSession({ workoutTemplateId: template.id });
     const shown = await open(`/sessions/${live.id}`);

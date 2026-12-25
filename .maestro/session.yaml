@@ -16,20 +16,35 @@ appId: app.trainingtracker
 - tapOn: "Options Barbell Bench Press - Medium Grip"
 - takeScreenshot: session-exercise-menu
 - back
-# hideKeyboard is Android's back key: it leaves the Session when no keyboard is up, so it runs only while one is.
+# hideKeyboard is Android's back key: it closes the plan when no keyboard is up, so it runs only while one is.
 - runFlow:
     when:
       visible:
         id: "com.google.android.inputmethod.latin:id/keyboard_holder"
     commands:
       - hideKeyboard
-# Back leaves the Session for Train, whose card continues it as it was.
+# Back closes the plan, and then leaves the Session for Train, whose card continues it as it was.
+- back
+- assertVisible: "Whole plan"
 - back
 - extendedWaitUntil:
     visible: "Unfinished Session"
     timeout: 15000
 - takeScreenshot: session-left
-- tapOn: "Continue.*"
+# Everywhere else it is a mini player above the tabs.
+- tapOn:
+    id: "tab-body"
+- extendedWaitUntil:
+    visible:
+      id: "mini-player"
+    timeout: 15000
+- takeScreenshot: session-mini-player
+- tapOn:
+    id: "mini-player"
+- extendedWaitUntil:
+    visible: "Whole plan"
+    timeout: 15000
+- tapOn: "Whole plan"
 - extendedWaitUntil:
     visible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · RIR 1"
     timeout: 15000
@@ -59,39 +74,37 @@ appId: app.trainingtracker
     below: "Reorder Barbell Squat, 1 of 2"
 - takeScreenshot: session-reordered
 - tapOn: "Done reordering"
-# The unfinished Session is what Train is: coming back from another tab, and opening the app again, land on it.
-- tapOn:
-    id: "tab-body"
-- extendedWaitUntil:
-    visible: "Record Weigh-in"
-    timeout: 15000
-- tapOn:
-    id: "tab-train"
-- extendedWaitUntil:
-    visible:
-      id: "session-exercise-name"
-    timeout: 15000
-# Bench Press is now the second Exercise.
-- scrollUntilVisible:
-    element: "Logged set 1 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working"
+# The app opens on the unfinished Session: Barbell Squat is now the first with a set to do.
 - retry:
     maxRetries: 2
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible:
-            id: "session-exercise-name"
+          visible: "Whole plan"
           timeout: 30000
+- assertVisible: "Log set 1 Barbell Squat"
 - takeScreenshot: session-live
-- scrollUntilVisible:
-    element: "Options Barbell Bench Press - Medium Grip"
-- tapOn: "Options Barbell Bench Press - Medium Grip"
+# The plan shows only the name of an Exercise that is not being done; Do it now makes it the one.
+- tapOn: "Whole plan"
+- extendedWaitUntil:
+    visible: "Show sets Barbell Bench Press - Medium Grip"
+    timeout: 15000
+- takeScreenshot: session-plan
+- tapOn: "Do Barbell Bench Press - Medium Grip now"
+- extendedWaitUntil:
+    visible: "Log set 3 Barbell Bench Press - Medium Grip"
+    timeout: 15000
+- tapOn: "More options"
 - tapOn: "Swap Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
     visible: "Also update the Workout Template"
     timeout: 15000
 - takeScreenshot: swap-exercise
 - back
+- extendedWaitUntil:
+    visible: "Whole plan"
+    timeout: 15000
+- tapOn: "Whole plan"
 - scrollUntilVisible:
     element: "Add cardio"
 - tapOn: "Add cardio"

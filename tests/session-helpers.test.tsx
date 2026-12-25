@@ -1,6 +1,5 @@
 import { Stack } from "expo-router";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -8,6 +7,7 @@ import type { EquipmentCategory, LoadType } from "../src/domain/exercise-enrichm
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
 import { chooseExercise, offers } from "./support/set-table";
+import { showAllSets, WholePlanRoute } from "./support/whole-plan";
 
 jest.setTimeout(60000);
 
@@ -52,7 +52,8 @@ const openSession = async (api: AppDataApi, sessionId: string) => {
       <Stack />
     </AppDataProvider>
   );
-  return renderRouter({ _layout: Layout, "sessions/[id]/index": SessionRoute }, { initialUrl: `/sessions/${sessionId}` });
+  await renderRouter({ _layout: Layout, "sessions/[id]/index": WholePlanRoute }, { initialUrl: `/sessions/${sessionId}` });
+  await showAllSets();
 };
 
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));

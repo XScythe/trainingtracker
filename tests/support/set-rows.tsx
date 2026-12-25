@@ -7,6 +7,7 @@ import type { LoadType } from "../../src/domain/exercise-enrichment";
 import { presetSettings } from "../../src/domain/gym-profile";
 import { measureFor, measured } from "../../src/domain/set-prescription";
 import { kg } from "../../src/domain/units";
+import { showAllSets } from "./whole-plan";
 
 const exercise = (loadType: LoadType, unilateral: boolean, name = "Lift"): BundledExercise => ({
   id: name,
@@ -90,12 +91,14 @@ export const openLift = async ({
   return { api, sessionId: session.id };
 };
 
-const show = (api: AppDataApi, sessionId: string) =>
-  render(
+export const show = async (api: AppDataApi, sessionId: string) => {
+  await render(
     <AppDataProvider api={api}>
       <SessionScreen sessionId={sessionId} />
     </AppDataProvider>,
   );
+  await showAllSets();
+};
 
 export const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
 export const field = (name: string) => screen.getByLabelText(name);

@@ -1,5 +1,5 @@
 # From Train on a fresh install: create a Program with Push A and Pull A, start Push A, and record two sets.
-# Leaves the Session unfinished, on the Session screen.
+# Leaves the Session unfinished, on its whole plan.
 appId: app.trainingtracker
 ---
 - tapOn: "Programs"
@@ -67,20 +67,23 @@ appId: app.trainingtracker
     id: "com.google.android.inputmethod.latin:id/keyboard_holder"
 - takeScreenshot: session-keyboard
 - hideKeyboard
-# The set table mid-set: a row for each prescribed set, typed in place.
+# The set to do, filling the screen.
 - takeScreenshot: session-mid-set
 - tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
     visible:
       id: "rest-timer"
     timeout: 15000
-# ✓ moved the focus to the next set without bringing the keyboard up.
 - waitForAnimationToEnd
 - assertNotVisible:
     id: "com.google.android.inputmethod.latin:id/keyboard_holder"
-# The logged row, the next one filled from it, and the slim rest bar above the button that logs the next set.
+# The rest fills the screen by itself: the countdown, how the set went and what comes next.
 - takeScreenshot: session-rest-timer
-# Set Type, RIR and the note are in the sheet the set column opens.
+- tapOn: "Start set"
+# Set Type, RIR and the note are in the set's sheet.
+- extendedWaitUntil:
+    visible: "Options set 2 Barbell Bench Press - Medium Grip"
+    timeout: 15000
 - tapOn: "Options set 2 Barbell Bench Press - Medium Grip"
 - tapOn: "RIR 1 set 2 Barbell Bench Press - Medium Grip"
 - takeScreenshot: session-set-sheet
@@ -88,6 +91,14 @@ appId: app.trainingtracker
     element: "Done set 2 Barbell Bench Press - Medium Grip"
 - tapOn: "Done set 2 Barbell Bench Press - Medium Grip"
 - tapOn: "Log set 2 Barbell Bench Press - Medium Grip"
-- assertVisible: "Logged set 1 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working"
+- extendedWaitUntil:
+    visible:
+      id: "rest-timer"
+    timeout: 15000
+# The whole plan: a row for each prescribed set, and the slim rest bar above the button that logs the next one.
+- tapOn: "Whole plan"
+- extendedWaitUntil:
+    visible: "Logged set 1 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working"
+    timeout: 15000
 - assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · RIR 1"
 - takeScreenshot: session-two-sets
