@@ -8,7 +8,7 @@ import { formatDate } from "./sessionFormat";
 
 const CHART_HEIGHT = 200;
 /** The chart's labels are drawn by Skia, which takes the font file itself rather than a class. */
-const LABEL_FONT = require("@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf");
+const LABEL_FONT = require("@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf");
 const LABEL_SIZE = 13;
 const DAY = 86_400_000;
 

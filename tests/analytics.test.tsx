@@ -584,14 +584,14 @@ describe("a comparison on a compact screen", () => {
 });
 
 describe("the numbers of the analytics and comparison screens", () => {
-  /** Each element with `testID` draws every number as the numeric primitive does: display font, tabular, title size. */
-  const expectNumeric = (testID: string, values: string[]) => {
+  /** Each element with `testID` draws every number as the numeric primitive does: display font, tabular, at its size. */
+  const expectNumeric = (testID: string, values: string[], size = "text-title") => {
     const elements = screen.getAllByTestId(testID);
     expect(elements.length).toBeGreaterThanOrEqual(values.length);
     for (const [i, value] of values.entries()) {
       const number = within(elements[i]).getByText(value);
       expect(number).toHaveStyle({ fontVariant: ["tabular-nums"] });
-      expect(String(number.props.className).split(" ")).toEqual(expect.arrayContaining(["font-display", "text-title"]));
+      expect(String(number.props.className).split(" ")).toEqual(expect.arrayContaining(["font-display", size]));
     }
   };
 
@@ -629,8 +629,8 @@ describe("the numbers of the analytics and comparison screens", () => {
       ],
       [["Bench_Press", 60, 8]],
     );
-    expectNumeric("comparison-earlier", ["–", "–", "–", "–", "1", "<0.01", "1", "10", "45"]);
-    expectNumeric("comparison-later", ["1", "60", "8", "480", "–", "–", "–", "–", "–"]);
+    expectNumeric("comparison-earlier", ["–", "–", "–", "–", "1", "<0.01", "1", "10", "45"], "text-heading");
+    expectNumeric("comparison-later", ["1", "60", "8", "480", "–", "–", "–", "–", "–"], "text-heading");
     expect(textProblems()).toEqual([]);
   });
 });

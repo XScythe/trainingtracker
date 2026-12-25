@@ -31,16 +31,6 @@ const keepsDrag = (field: { props: { multiline?: boolean; className?: string } }
   !field.props.multiline && /(^| )text-(center|right)( |$)/.test(field.props.className ?? "");
 
 describe("NumberField", () => {
-  it.each([
-    [undefined, "rounded-full"],
-    ["card", "rounded-card"],
-  ] as const)("draws both steppers %s as %s", async (shape, drawn) => {
-    await render(<NumberField shape={shape} label="Reps" value="8" onChange={() => {}} min={0} max={100} />);
-    for (const stepper of [plus(), minus()]) {
-      expect(stepper.props.className.split(" ").filter((name: string) => name.startsWith("rounded"))).toEqual([drawn]);
-    }
-  });
-
   it("steps up and down", async () => {
     await render(<Held start="8" />);
     await fireEvent.press(plus());
@@ -152,9 +142,9 @@ describe("NumberField", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  it("has 48 dp steppers", async () => {
+  it("has 54 dp steppers", async () => {
     await render(<Held start="8" />);
-    for (const stepper of [plus(), minus()]) expect(stepper).toHaveStyle({ minHeight: 48, minWidth: 48 });
+    for (const stepper of [plus(), minus()]) expect(stepper).toHaveStyle({ minHeight: 54, minWidth: 54 });
   });
 });
 

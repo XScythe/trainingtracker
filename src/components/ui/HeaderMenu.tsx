@@ -38,7 +38,7 @@ export function HeaderMenu({ items }: { items: { label: string; onPress: () => v
           <View className="flex-1 items-end p-2">
             {/* Behind the menu: a tap anywhere else closes it. */}
             <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={close} className="absolute inset-0" />
-            <View className="mt-12 gap-2 rounded-card border border-border bg-surface p-2">
+            <View className="mt-12 gap-2 rounded-card bg-surface p-2">
               {items.map((item) => (
                 <Button
                   key={item.label}

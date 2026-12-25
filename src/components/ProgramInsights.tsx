@@ -24,7 +24,7 @@ export function readProgramChecks(api: AppDataApi, program: Program, without: st
 /** The Program's projected Hard Sets per muscle against its range, and the Insights on its rep ranges and rests. */
 export function ProgramInsights({ checks }: { checks: ReturnType<typeof readProgramChecks> }) {
   if (checks === null) {
-    return <ChooseInSettings shape="card" missing="Choose your Training Experience in Settings to see Insights." />;
+    return <ChooseInSettings missing="Choose your Training Experience in Settings to see Insights." />;
   }
   const { targets, hardSets, insights } = checks;
   return (

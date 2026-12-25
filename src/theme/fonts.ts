@@ -1,7 +1,7 @@
-import { BarlowCondensed_700Bold } from "@expo-google-fonts/barlow-condensed/700Bold";
-import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
-import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
+import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
+import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
+import { Geist_700Bold } from "@expo-google-fonts/geist/700Bold";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 /** Everything the root layout loads before the first screen: the families the theme names, and the icon set. */
-export const appFonts = { BarlowCondensed_700Bold, Inter_400Regular, Inter_600SemiBold, ...MaterialCommunityIcons.font };
+export const appFonts = { Geist_400Regular, Geist_600SemiBold, Geist_700Bold, ...MaterialCommunityIcons.font };

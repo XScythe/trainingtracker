@@ -106,7 +106,7 @@ export function SessionComparisonScreen({ sessionId }: { sessionId: string }) {
         ))}
       </View>
       {/* As far in from the edges as a Card's content, and split like each row, so the headings stand over their figures. */}
-      <View testID="comparison-dates" className="flex-row gap-2 px-4">
+      <View testID="comparison-dates" className="flex-row gap-2 px-5">
         <Text className="flex-1 text-right font-strong text-caption text-text">{nameOf(earlier)}</Text>
         <Text className="flex-1 text-right font-strong text-caption text-text">{nameOf(later)}</Text>
       </View>
@@ -133,10 +133,10 @@ export function SessionComparisonScreen({ sessionId }: { sessionId: string }) {
               </View>
               <View className="flex-row items-baseline gap-2">
                 <View testID="comparison-earlier" className="flex-1">
-                  <NumberDisplay {...m.earlier} size="title" align="end" />
+                  <NumberDisplay {...m.earlier} size="heading" align="end" />
                 </View>
                 <View testID="comparison-later" className="flex-1">
-                  <NumberDisplay {...m.later} size="title" align="end" />
+                  <NumberDisplay {...m.later} size="heading" align="end" />
                 </View>
               </View>
             </View>

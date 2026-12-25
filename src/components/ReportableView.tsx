@@ -27,7 +27,7 @@ export function ReportableView({ source, children }: { source: readonly string[]
 
   return (
     <>
-      <View ref={view} testID="reportable-view" collapsable={false} className="flex-1 bg-surface">
+      <View ref={view} testID="reportable-view" collapsable={false} className="flex-1 bg-bg">
         <SafeAreaView edges={["top", "right", "left"]}>
           <View className="flex-row justify-end">
             <HeaderMenu items={[{ label: "Report a bug", onPress: () => void report() }]} />
@@ -37,8 +37,8 @@ export function ReportableView({ source, children }: { source: readonly string[]
       </View>
       {reporting && (
         <Modal visible animationType="slide" onRequestClose={close}>
-          <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colors.surface }}>
-            <View className="flex-row items-center justify-between gap-2 bg-surface px-4 py-2">
+          <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colors.bg }}>
+            <View className="flex-row items-center justify-between gap-2 px-4 py-2">
               <Text accessibilityRole="header" className="font-display text-title text-text">
                 Report a bug
               </Text>

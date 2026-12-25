@@ -9,9 +9,14 @@ module.exports = {
     // Replaces Tailwind's palette: only the semantic tokens exist.
     colors: tokens.colors,
     extend: {
-      fontSize: tokens.fontSize,
+      fontSize: Object.fromEntries(
+        Object.entries(tokens.fontSize).map(([name, [size, lineHeight]]) => [
+          name,
+          [size, { lineHeight, letterSpacing: tokens.letterSpacing[name] ?? "0px" }],
+        ]),
+      ),
       fontFamily: Object.fromEntries(Object.entries(tokens.fontFamily).map(([name, family]) => [name, [family]])),
-      borderRadius: { card: tokens.cardRadius },
+      borderRadius: tokens.radius,
     },
   },
   plugins: [],

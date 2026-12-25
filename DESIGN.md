@@ -2,31 +2,33 @@
 
 What TrainingTracker should feel like, and what every screen leaves out. `docs/design/style-guide.md` says how to build it (tokens, primitives, contrast); this file says what to build. Where the two disagree, this file is the target and the style guide is updated with the restyle that closes the gap.
 
-Dial: ENERGY 1 / RHYTHM 1 / MOTION 1
+Dial: ENERGY 2 / RHYTHM 2 / MOTION 2
 
 ## Feel
 
-A gym notebook, not a dashboard. The reference is Hevy or Strong: one person, mid-workout, sweaty thumb, glancing at the phone between sets. The app answers "what do I lift next, and what did I lift last time", logs a set in one tap, and gets out of the way.
+A music player for a workout. The plan is mostly known before the Session starts, as a playlist is, so the screen is given to the one thing happening now: the set to do, or the rest running. The rest of the plan is a queue one swipe away. The user is mid-workout, with a sweaty thumb and the phone at arm's length or on the floor. The app answers "what do I lift next, and what did I lift last time", logs a set in one press, and says how long to rest.
 
-- **Small and dense.** Show more of the workout, not more decoration. Many sets fit on one screen.
-- **Quiet.** Dark, flat, few containers. The palette is muted: charcoal with a slight green cast and a sage `accent`, no neon and nothing fully saturated, so the screen does not glare in a dim gym. Colour only where it means something: `accent` for the one primary action, a Personal Record, progress.
-- **Obvious.** Each screen has one job, stated by its title. Nothing to learn, nothing to configure before the first Session.
+- **One thing, large.** Each screen has one job and gives it the room: the number that matters is the biggest thing on it, the action is a wide button under the thumb. What is needed less often is one tap or swipe away, not smaller print on the same screen.
+- **Calm.** Dark charcoal with a slight green cast and a sage `accent`: no neon and nothing fully saturated, so the screen does not glare in a dim gym. Shapes are filled, not outlined. Colour only where it means something.
+- **Real.** Exercises are recognised by their photo, muted to the app's colours, wherever one is chosen or done. Nothing is illustrated that is not in the data.
+- **Obvious.** Nothing to learn, nothing to configure before the first Session.
 
-## Density
+## Size
 
-Compact, with hit areas kept at 48 dp by padding the press area, never by making the visible control big.
+The thumb zone is the bottom half of the screen: what is pressed goes there, what is only read goes above it.
 
-| Element              | Visible size                                                 | Notes                                                     |
-| -------------------- | ------------------------------------------------------------ | --------------------------------------------------------- |
-| Body text            | 15 sp (Inter)                                                | Captions and labels 13 sp                                 |
-| Screen title         | 22 sp (Barlow Condensed)                                     | In the header, never repeated in the content              |
-| Numbers in a set row | 17 sp (Barlow Condensed, tabular)                            | Load, reps, previous performance                          |
-| The one big number   | 40 sp                                                        | Only the Rest Timer countdown                             |
-| List and set rows    | 44 dp                                                        | Press area 48 dp                                          |
-| Buttons              | 40 dp                                                        | Press area 48 dp; the primary action at the bottom: 52 dp |
-| Gaps                 | 8 dp between rows, 16 dp between sections, 16 dp screen edge | No card padding beyond 12 dp                              |
+| Element                | Size                                                     | Notes                                                           |
+| ---------------------- | -------------------------------------------------------- | --------------------------------------------------------------- |
+| The number of a screen | 64 sp                                                    | One a screen: the Trend Weight, the load of the set to do       |
+| Screen title           | 22 sp in the header                                      | Never repeated in the content                                   |
+| Body text              | 16 sp                                                    | Captions and labels 13 sp                                       |
+| The primary action     | 64 dp, full width                                        | Pinned at the bottom                                            |
+| Other buttons, fields  | 54 dp                                                    | Filled, with an 18 dp corner                                    |
+| List rows              | 54 dp and up                                             | With an icon or a photo in a 44 dp tile where one helps find it |
+| Set table rows         | 48 dp, their ✓ 56 dp                                     | Rows touch; what shows is drawn 2 dp inside                     |
+| Gaps                   | 8 dp in a group, 16 dp between groups, 16 dp screen edge | Cards are padded 20 dp                                          |
 
-Big controls are kept for what is pressed mid-set with a shaky hand: the log-set check and the Rest Timer's controls (52 dp).
+Nothing pressable is under 48 dp.
 
 ## The set row
 
@@ -91,8 +93,9 @@ Short, concrete, in the glossary's words. Labels are nouns ("Load", "Reps"), but
 ## Leave out
 
 - Cards around single items, cards inside cards, a card around a whole screen.
-- More than one `accent` element on a screen.
-- Rows of pill buttons; pills as actions.
+- More than one `accent` action on a screen.
+- Rows of buttons under every item; pills as actions (a pill is a choice, a Chip).
+- Outlines around buttons, fields and cards: a fill says it.
 - Chips for a choice the user makes on fewer than one set in ten.
 - Duplicate information: the Exercise name in both the header and a caption, the screen title in the content.
 - Decorative icons beside text that already says it.

@@ -31,12 +31,12 @@ describe("Button", () => {
 
   it("is at least a 48 dp touch target", async () => {
     await render(<Button label="Save" onPress={() => {}} />);
-    expect(screen.getByRole("button", { name: "Save" })).toHaveStyle({ minHeight: 48 });
+    expect(screen.getByRole("button", { name: "Save" })).toHaveStyle({ minHeight: 54 });
   });
 
   it("is at least 52 dp when large", async () => {
     await render(<Button size="large" label="Skip rest" onPress={() => {}} />);
-    expect(screen.getByRole("button", { name: "Skip rest" })).toHaveStyle({ minHeight: 52 });
+    expect(screen.getByRole("button", { name: "Skip rest" })).toHaveStyle({ minHeight: 64 });
   });
 
   it("can be named by more than it shows", async () => {
@@ -74,17 +74,6 @@ describe("Button", () => {
     await render(<Button variant="primary" label="Record set" onPress={onPress} />);
     await fireEvent.press(screen.getByRole("button", { name: "Record set" }));
     expect(onPress).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    [undefined, "rounded-full", "rounded-card"],
-    ["pill", "rounded-full", "rounded-card"],
-    ["card", "rounded-card", "rounded-full"],
-  ] as const)("is drawn %s as %s", async (shape, has, lacks) => {
-    await render(<Button shape={shape} label="Save" onPress={() => {}} />);
-    const { className } = screen.getByRole("button", { name: "Save" }).props;
-    expect(className.split(" ")).toContain(has);
-    expect(className.split(" ")).not.toContain(lacks);
   });
 
   it("keeps its name when it shows an icon", async () => {

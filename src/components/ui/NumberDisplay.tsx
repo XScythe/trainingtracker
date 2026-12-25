@@ -60,6 +60,8 @@ function TypedNumber({
   );
 }
 
+const SCALES = { display: "text-display", title: "text-title", heading: "text-heading", row: "text-row" };
+
 /**
  * A number to read at a glance; `highlight` for a Personal Record or progress. Without a `label` the row or column around it
  * says what it is, on screen and to a screen reader. `align="end"` right-aligns it in a column. With `onChangeText` it is typed straight
@@ -87,7 +89,7 @@ export function NumberDisplay({
   label?: string | undefined;
   value: string;
   unit?: string | undefined;
-  size?: "display" | "title" | "row";
+  size?: "display" | "title" | "heading" | "row";
   highlight?: boolean;
   align?: "center" | "end";
   testID?: string;
@@ -98,13 +100,13 @@ export function NumberDisplay({
   softKeyboard?: boolean | undefined;
   muted?: boolean;
 }) {
-  const scale = size === "display" ? "text-display" : size === "title" ? "text-title" : "text-row";
+  const scale = SCALES[size];
   const number = `font-display ${scale} ${highlight ? "text-accent" : muted ? "text-text-muted" : "text-text"}`;
   const accessibleName = name ? [label, name].filter(Boolean).join(" ") : label;
   if (onChangeText && size === "row") {
     return (
       <View testID={testID} className="justify-center">
-        <View className={`absolute inset-0.5 rounded-card border ${muted ? "border-bg" : "border-border bg-surface-raised"}`} />
+        <View className={`absolute inset-0.5 rounded-cell ${muted ? "" : "bg-surface-raised"}`} />
         <TypedNumber
           accessibleName={accessibleName}
           value={value}
@@ -125,7 +127,7 @@ export function NumberDisplay({
           accessibleName={accessibleName}
           value={value}
           onChangeText={onChangeText}
-          className={`self-stretch rounded-card border border-border bg-surface-raised px-2 py-0 text-center ${number}`}
+          className={`self-stretch rounded-card bg-surface-raised px-2 py-0 text-center ${number}`}
         />
       </View>
     );
@@ -142,7 +144,7 @@ export function NumberDisplay({
         <Text style={{ fontVariant: ["tabular-nums"] }} className={number}>
           {value}
         </Text>
-        {unit && <Text className="font-display text-heading text-text-muted">{unit}</Text>}
+        {unit && <Text className={`font-strong ${size === "heading" ? "text-body" : "text-heading"} text-text-muted`}>{unit}</Text>}
       </View>
     </View>
   );

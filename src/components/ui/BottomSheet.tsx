@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { colors } from "../../theme";
+import { colors, SHEET_RADIUS } from "../../theme";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { Button } from "./Button";
 import { SectionHeader } from "./SectionHeader";
@@ -35,18 +35,27 @@ export function BottomSheet({
       <View className="flex-1 justify-end">
         {/* Behind the sheet, dimming the screen: a tap anywhere else closes it. */}
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={dismiss} className="absolute inset-0 bg-bg/70" />
-        <SafeAreaView edges={["right", "bottom", "left"]} style={{ backgroundColor: colors.surface, marginBottom: keyboardHeight }}>
-          <View className="gap-2 border-t border-border p-4">
+        <SafeAreaView
+          edges={["right", "bottom", "left"]}
+          style={{
+            backgroundColor: colors.surface,
+            marginBottom: keyboardHeight,
+            borderTopLeftRadius: SHEET_RADIUS,
+            borderTopRightRadius: SHEET_RADIUS,
+          }}
+        >
+          <View className="gap-2 px-5 pb-4 pt-3">
+            <View className="mb-2 h-1 w-9 self-center rounded-full bg-border" />
             <SectionHeader title={title} />
             {/* Above what scrolls, so it is seen however far that is scrolled. */}
             {asked && unsaved && (
               <View accessibilityLiveRegion="polite" className="flex-row items-center justify-between gap-2">
                 <Text className="flex-1 font-body text-body text-text">Unsaved changes.</Text>
-                <Button variant="danger" shape="card" label="Discard changes" onPress={onClose} />
+                <Button variant="danger" label="Discard changes" onPress={onClose} />
               </View>
             )}
             <ScrollView
-              style={{ maxHeight: Math.max(160, height * 0.8 - keyboardHeight - 96) }}
+              style={{ maxHeight: Math.max(160, height * 0.8 - keyboardHeight - 112) }}
               contentContainerClassName="gap-2"
               keyboardShouldPersistTaps="handled"
             >

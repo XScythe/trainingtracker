@@ -105,7 +105,7 @@ export function ProgramsScreen() {
     );
   };
 
-  if (!adding) return screen(null, <Button variant="primary" shape="card" label="New Program" onPress={() => setAdding(true)} />);
+  if (!adding) return screen(null, <Button variant="primary" label="New Program" onPress={() => setAdding(true)} />);
   return (
     <ProgramForm
       initial={{ name: "", goalProfile: api.getGoalProfile() ?? "Hypertrophy" }}

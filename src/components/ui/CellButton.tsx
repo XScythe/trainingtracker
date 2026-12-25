@@ -68,7 +68,7 @@ export function CellButton({
       onPress={onPress}
       onLongPress={onLongPress}
       style={{ minHeight: TOUCH_TARGET }}
-      className="justify-center rounded-card active:opacity-80"
+      className="justify-center rounded-cell active:opacity-80"
     >
       {content}
     </Pressable>

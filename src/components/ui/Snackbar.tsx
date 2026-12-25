@@ -7,10 +7,10 @@ export function Snackbar({ message, actionLabel, onAction }: { message: string; 
     <View
       testID="snackbar"
       accessibilityLiveRegion="polite"
-      className="flex-row items-center justify-between gap-2 rounded-card border border-border bg-surface-raised px-3 py-1"
+      className="flex-row items-center justify-between gap-2 rounded-control bg-surface-raised py-1 pl-4 pr-1"
     >
       <Text className="flex-1 font-body text-body text-text">{message}</Text>
-      <Button shape="card" label={actionLabel} onPress={onAction} />
+      <Button label={actionLabel} onPress={onAction} />
     </View>
   );
 }

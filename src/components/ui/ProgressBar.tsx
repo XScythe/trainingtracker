@@ -11,9 +11,9 @@ export function ProgressBar({ value, testID }: { value: number; testID?: string 
       testID={testID}
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      className="h-1 overflow-hidden rounded-full bg-surface-raised"
+      className="h-1.5 overflow-hidden rounded-full bg-surface-raised"
     >
-      <View style={{ width: `${filled * 100}%` }} className="h-1 rounded-full bg-accent" />
+      <View style={{ width: `${filled * 100}%` }} className="h-1.5 rounded-full bg-accent" />
     </View>
   );
 }
