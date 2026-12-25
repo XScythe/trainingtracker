@@ -271,19 +271,18 @@ export function OpenSetRow({
 }) {
   const name = `set ${row.number} ${exercise.exerciseName ?? exercise.exerciseId}`;
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const hasLoad = LOAD_LABEL[exercise.loadType] !== undefined;
   const takeFocus = useEffectEvent(() => {
     input.current?.focus();
+    // A field given the focus before the set above it was logged gets its suggested number afterwards, not selected: a digit
+    // typed would be added to it. Android leaves out a selection older than the last key.
+    input.current?.setSelection(0, (hasLoad ? row.load : row.amount).length);
     onFocused();
   });
-  // Android runs a focus command before the frame that draws a new field, and answers its call for the keyboard with none
-  // while the field it replaced takes the keyboard away: a row a ✓ has just added waits as the one below does.
-  const drawn = useRef(false);
+  // Android answers a new field's call for the keyboard only once a frame has drawn it.
   const offerField = useEffectEvent((field: FocusField | null) => onField(field));
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      drawn.current = true;
-      offerField(input.current);
-    });
+    const frame = requestAnimationFrame(() => offerField(input.current));
     return () => {
       cancelAnimationFrame(frame);
       offerField(null);
@@ -291,12 +290,8 @@ export function OpenSetRow({
   }, []);
   useEffect(() => {
     if (!focus) return;
-    if (focus.keyboard && drawn.current) {
-      takeFocus();
-      return;
-    }
-    // Android also runs a focus command before the prop updates of its own frame, so the field still shows the keyboard for
-    // one issued now. The second frame comes after the one that told it not to.
+    // Android runs a focus command before the frame that draws a new field, and before the prop updates of its own frame, so the
+    // field would still show the keyboard for one issued now. The second frame comes after the one that told it not to.
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => takeFocus());
     });
@@ -305,7 +300,6 @@ export function OpenSetRow({
   // Read by the field as it takes the focus, then true again, so that a tap on it brings the keyboard up.
   const softKeyboard = focus?.keyboard !== false;
   const field = { exercise, unit, name };
-  const hasLoad = LOAD_LABEL[exercise.loadType] !== undefined;
   const { previous } = row;
   return (
     <View testID={current ? "current-set" : undefined} className={current ? "rounded-card bg-surface" : ""}>
