@@ -1,8 +1,9 @@
 import { AppState } from "react-native";
-import type { NotifiedSet, SessionNotificationAction, SessionNotificationState } from "../../../modules/session-notification";
+import type { NotifiedRest, NotifiedSet, SessionNotificationAction, SessionNotificationState } from "../../../modules/session-notification";
 import type { AppDataApi } from "../../data/api";
 import type { SetLogEntry } from "../../data/sessions";
-import { REST_WARNING_SECONDS } from "../../domain/rest-timer";
+import type { RestReason } from "../../domain/adaptive-rest";
+import { REST_WARNING_SECONDS, type Rest } from "../../domain/rest-timer";
 import { restAppliesAfter } from "../../domain/superset";
 import { formatWeight } from "../../domain/units";
 import { askToNotify, onSessionActions, showSession, takeSessionActions } from "../../notifications/session-notification";
@@ -74,20 +75,24 @@ function notificationState(api: AppDataApi, store: SessionStore): SessionNotific
   return {
     title: session.title,
     startedAt: session.startedAt,
-    rest: rest && { startedAt: rest.startedAt, endsAt: rest.endsAt },
+    loggedAt: session.exercises.flatMap((e) => e.setLogs).reduce<number | null>((last, log) => Math.max(last ?? 0, log.recordedAt), null),
+    rest: rest && { startedAt: rest.startedAt, endsAt: rest.endsAt, pausedAt: rest.pausedAt ?? null },
     restNote: rest?.reason ? REST_REASON_TEXT[rest.reason] : null,
     next: notifiedSet(api, sessionView(store, session, store.drafts(session.id), api.getWeightUnit() ?? "kg")),
     alert: { vibrate: restVibration, sound: restSound, warningSeconds: restVibration ? REST_WARNING_SECONDS : 0 },
   };
 }
 
+const restOf = ({ startedAt, endsAt, pausedAt }: NotifiedRest, reason: RestReason | null): Rest =>
+  pausedAt === null ? { startedAt, endsAt, reason } : { startedAt, endsAt, reason, pausedAt };
+
 /** Does to the Session what the user did in its notification. */
 function apply(api: AppDataApi, store: SessionStore, action: SessionNotificationAction): void {
   const session = api.getUnfinishedSession();
   if (!session) return;
   if (action.kind === "rest") {
-    const { endsAt, at } = action;
-    api.setRest(session.id, endsAt === null ? null : { startedAt: at, reason: null, ...session.rest, endsAt });
+    // As it was left there, not toggled here: an action given twice changes nothing the second time.
+    api.setRest(session.id, action.rest && restOf(action.rest, session.rest?.reason ?? null));
     store.saved();
     return;
   }
