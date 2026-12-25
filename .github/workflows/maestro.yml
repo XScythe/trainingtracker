@@ -131,6 +131,11 @@ jobs:
         run: |
           scripts/ci/bundle-js.sh js-bundle
           scripts/ci/swap-js-bundle.sh journey-apk/app-release.apk js-bundle/index.android.bundle app.apk
+      # A change to a module's Kotlin or its tests changes the APK's key (the native fingerprint hashes the module's folder),
+      # and the APK is saved further down: one that is cached passed these tests.
+      - name: Kotlin unit tests
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: (cd android && ./gradlew :session-notification:testDebugUnitTest --build-cache -PreactNativeArchitectures=x86_64)
       - name: Full APK build
         if: steps.apk.outputs.cache-hit != 'true'
         run: |

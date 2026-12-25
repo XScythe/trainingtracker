@@ -25,5 +25,5 @@ find android \( -type f -o -type l \) -print0 | LC_ALL=C sort -z | xargs -0 sha2
 sha256sum <"$work/app.config" >>"$work/inputs"
 git ls-files -s -- plugins >>"$work/inputs"
 native=$(sha256sum <"$work/inputs" | cut -c1-16)
-echo "key=journey-apk-v1-${fingerprint}-${media}-${native}"
+echo "key=journey-apk-v2-${fingerprint}-${media}-${native}"
 echo "gradle=gradle-v3-${fingerprint}"
