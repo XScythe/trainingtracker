@@ -91,9 +91,19 @@ const drawsAccent = (node: Drawn): boolean =>
   String(node.props.className).split(" ").includes("bg-accent") ||
   node.children.some((child) => typeof child !== "string" && drawsAccent(child));
 
-/** The accessible names of the buttons that show the accent, on themselves or on a box drawn inside them. */
+/** Finishes the live Session: at once when every set is logged, else past the question that asks. */
+export const finishSession = async () => {
+  await fireEvent.press(screen.getByRole("button", { name: "Finish Session" }));
+  const sure = screen.queryByRole("button", { name: "Finish now" });
+  if (sure) await fireEvent.press(sure);
+};
+
+/**
+ * The accessible names of the buttons that show the accent, on themselves or on a box drawn inside them; but not the button at the
+ * bottom of the live Session that logs the next set, which is its ✓ again.
+ */
 export const accented = () =>
   screen
     .queryAllByRole("button")
-    .filter(drawsAccent)
+    .filter((button) => button.props.testID !== "log-next-set" && drawsAccent(button))
     .map((button) => String(button.props.accessibilityLabel));

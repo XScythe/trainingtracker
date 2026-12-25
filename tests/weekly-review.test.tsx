@@ -553,7 +553,7 @@ describe("opening a screen reads the Sessions once", () => {
     const onHome = loads() - before;
     stop();
     expect(screen.getByText("New")).toBeTruthy();
-    expect(onHome).toBe(2 * list + badge);
+    expect(onHome).toBe(list + badge);
   });
 
   it("loads each once for the review", async () => {

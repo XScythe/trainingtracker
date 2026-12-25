@@ -84,25 +84,63 @@ const finishSets = (api: AppDataApi, sessionId: string) => {
 const RUNNING = ["Subtract 15 seconds", "Add 15 seconds", "Skip rest"];
 const FINISH = "Finish Session";
 const LOG = "Log set 1 Bench Press";
+const ENTER = "Enter set 1 of Bench Press";
 /** Every state the footer has: the rest (none, running or over), with or without a set expected. */
 const FOOTER_STATES = [
-  { state: "idle", restEndsIn: null, expected: true, controls: [FINISH] },
-  { state: "a rest running", restEndsIn: 90, expected: true, controls: [...RUNNING, FINISH] },
+  { state: "idle", restEndsIn: null, expected: true, controls: [ENTER] },
+  { state: "a rest running", restEndsIn: 90, expected: true, controls: [...RUNNING, ENTER] },
   { state: "a rest running, every set done", restEndsIn: 90, expected: false, controls: [...RUNNING, FINISH] },
-  { state: "a rest running whose alert may be late", restEndsIn: 90, expected: true, controls: [...RUNNING, FINISH], late: true },
-  { state: "the rest over", restEndsIn: -5, expected: true, controls: ["Close the Rest Timer", FINISH] },
+  { state: "a rest running whose alert may be late", restEndsIn: 90, expected: true, controls: [...RUNNING, ENTER], late: true },
+  { state: "the rest over", restEndsIn: -5, expected: true, controls: ["Close the Rest Timer", ENTER] },
   { state: "the rest over, every set done", restEndsIn: -5, expected: false, controls: ["Close the Rest Timer", FINISH] },
 ];
 
 describe("the live Session in thumb reach", () => {
-  it("pins Finish Session to the bottom, full width, and has the accent on the next set's ✓ alone", async () => {
+  it("pins the button that logs the next set to the bottom, full width, which does what the ✓ of its row does", async () => {
     const { api, upper } = setup();
     await open(api, api.startSession({ workoutTemplateId: upper.id }).id);
     // Accent once the set can be saved.
     await type("Load (kg) set 1 Bench Press", "40");
     await type("Reps set 1 Bench Press", "8");
     expect(accented()).toEqual([LOG]);
-    expect(footerLayout(FINISH, { width: 360, fontScale: 1 }).width).toBe(360 - 32);
+    expect(footerLayout("Log 40 kg × 8 reps", { width: 360, fontScale: 1 }).width).toBe(360 - 32);
+    await press("Log 40 kg × 8 reps");
+    expect(expected()).toBe("set 2 Bench Press");
+    expect(footer().getByTestId("rest-timer")).toBeTruthy();
+  });
+
+  it("asks before finishing with sets left, and says how many; with none left the button finishes", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await open(api, session.id);
+    expect(footer().queryByRole("button", { name: FINISH })).toBeNull();
+    await press(FINISH);
+    expect(screen.getByText("Finish with 6 sets left?")).toBeTruthy();
+    await press("Keep training");
+    expect(screen.queryByText("Finish with 6 sets left?")).toBeNull();
+    expect(api.getUnfinishedSession()).not.toBeNull();
+    await press(FINISH);
+    await press("Finish now");
+    expect(api.getUnfinishedSession()).toBeNull();
+    await screen.unmount();
+
+    const second = api.startSession({ workoutTemplateId: upper.id });
+    finishSets(api, second.id);
+    await open(api, second.id);
+    await fireEvent.press(footer().getByRole("button", { name: FINISH }));
+    expect(api.getUnfinishedSession()).toBeNull();
+  });
+
+  it("does not ask of an Exercise without a Set Prescription, whose table always has one more set", async () => {
+    const { api } = setup();
+    const session = api.startSession();
+    api.addSessionExercise(session.id, "Fly");
+    const [{ id }] = api.getSession(session.id)!.exercises;
+    api.recordSetLog(id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(20), rir: null });
+    await open(api, session.id);
+    expect(screen.getByTestId("session-sets")).toHaveTextContent("1 of 1 set");
+    await press(FINISH);
+    expect(api.getUnfinishedSession()).toBeNull();
   });
 
   it.each(FOOTER_STATES)(
@@ -542,14 +580,14 @@ describe("live feedback on the set just logged", () => {
     await log(1, "60", "8");
     // The prescribed 2:30 and a quarter more, in steps of 15 seconds.
     expect(footer().getByTestId("rest-timer")).toHaveTextContent("3:15", { exact: true });
-    expectCaptions(["Longer rest: fewer reps than last time", /^Next: Bench Press · 60 kg × \d+ reps$/]);
+    expectCaptions(["Longer rest: fewer reps than last time", "Next: Bench Press"]);
   });
 
   it("rests as prescribed after a set as planned, and says nothing of it", async () => {
     await startAfter([{ amount: 8, loadKg: 60 }]);
     await log(1, "60", "8");
     expect(footer().getByTestId("rest-timer")).toHaveTextContent("2:30", { exact: true });
-    expectCaptions([/^Next: Bench Press/]);
+    expectCaptions(["Next: Bench Press"]);
   });
 
   it("names a Personal Record below the set that is one, as soon as it is logged", async () => {

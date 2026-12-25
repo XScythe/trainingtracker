@@ -6,7 +6,16 @@ import { adjustRest, restAfterSet, restTimerAt, storedRest } from "../../domain/
 import { expectedExercise } from "../../domain/set-sequence";
 import type { WeightUnit } from "../../domain/units";
 import { sessionStoreOf, type SessionDrafts, type SessionStore } from "./sessionStore";
-import { hasSetToLog, loggedAs, NO_DRAFT, setRows, type ExerciseDraft, type LoggedRow, type OpenRow } from "./setRows";
+import {
+  hasSetToLog,
+  loggedAs,
+  NO_DRAFT,
+  setRows,
+  type ExerciseDraft,
+  type ExerciseHistory,
+  type LoggedRow,
+  type OpenRow,
+} from "./setRows";
 
 /** The Session Exercises still to do; those skipped or swapped out are shown apart. */
 export const activeOf = (session: Session): SessionExercise[] => session.exercises.filter((e) => e.status === "active");
@@ -27,7 +36,27 @@ export function sessionView(store: SessionStore, session: Session, drafts: Sessi
   );
   const upNext = exercises.find((e) => e.exercise.id === current?.id);
   const row = upNext?.rows.find((r): r is OpenRow => r.kind === "open");
-  return { exercises, next: upNext && row ? { ...upNext, row } : null };
+  return {
+    exercises,
+    next: upNext && row ? { ...upNext, row } : null,
+    ...setsOf(exercises.map((e) => ({ ...e, past: store.past(e.exercise) }))),
+  };
+}
+
+/**
+ * The Hard Sets done and those still planned: what the Set Prescriptions leave, the sets added by hand, and for an Exercise without
+ * a Set Prescription as many as last time. Its table always has one more to log, which nobody planned.
+ */
+function setsOf(exercises: readonly { exercise: SessionExercise; rows: readonly (LoggedRow | OpenRow)[]; past: ExerciseHistory }[]) {
+  let done = 0;
+  let left = 0;
+  for (const { exercise, rows, past } of exercises) {
+    for (const [at, row] of rows.filter(isHardRow).entries()) {
+      if (row.kind === "logged") done += 1;
+      else if (exercise.prescription || row.removable || at < (past.previous?.sets.length ?? 0)) left += 1;
+    }
+  }
+  return { done, left };
 }
 
 export const isHardRow = (row: LoggedRow | OpenRow): boolean => isHardSet(row.kind === "logged" ? row.log : row);

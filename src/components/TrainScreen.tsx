@@ -27,19 +27,23 @@ export function TrainScreen() {
   const [unfinished, setUnfinished] = useState(() => api.getUnfinishedSession());
   const [sessions, setSessions] = useState(() => api.listSessions());
   const [reviewIsNew, setReviewIsNew] = useState(() => api.hasNewWeeklyReview());
-  const badgeIsFresh = useRef(true);
+  const justOpened = useRef(true);
   // Discarding deletes the Session and its Set Logs for good, so it asks first.
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const refresh = useCallback(() => {
     setNext(api.getNextUp());
     setUnfinished(api.getUnfinishedSession());
     setSessions(api.listSessions());
-    // The first focus follows the first render, which read it.
-    if (!badgeIsFresh.current) setReviewIsNew(api.hasNewWeeklyReview());
-    badgeIsFresh.current = false;
+    setReviewIsNew(api.hasNewWeeklyReview());
     setConfirmingDiscard(false);
   }, [api]);
-  useFocusEffect(refresh);
+  useFocusEffect(
+    useCallback(() => {
+      // The focus the screen opens with follows its first render, which has just read it all.
+      if (!justOpened.current) refresh();
+      justOpened.current = false;
+    }, [refresh]),
+  );
   // Left in focus over Monday, the badge is of the week before until the app is read again.
   useOnForeground(useCallback(() => setReviewIsNew(api.hasNewWeeklyReview()), [api]));
   const nextTemplate = next?.workoutTemplate ?? null;

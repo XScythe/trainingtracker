@@ -7,7 +7,7 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { footerLayout } from "./support/layout";
-import { chooseSet, nextSet, tapLog } from "./support/set-table";
+import { chooseSet, finishSession, nextSet, tapLog } from "./support/set-table";
 
 jest.mock("expo-router", () => ({
   Link: () => null,
@@ -222,7 +222,7 @@ describe("Rest Timer on the Session screen", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openSession(api, session.id);
     await recordSet("Bench Press");
-    await press("Finish Session");
+    await finishSession();
     expect(api.getSession(session.id)?.rest).toBeNull();
   });
 });

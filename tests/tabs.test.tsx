@@ -9,6 +9,7 @@ import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
 import { textProblems } from "./support/rendered-text";
+import { finishSession } from "./support/set-table";
 
 // The whole app as expo-router lays it out: the three tabs, their stacks and every route's header.
 
@@ -365,7 +366,7 @@ describe("a live Session", () => {
     await tab("Body");
     await tab("Train");
     expect(shown.getPathname()).toMatch(/^\/sessions\/[^/]+$/);
-    await press("Finish Session");
+    await finishSession();
     await press("Done");
     await tab("Body");
     await tab("Train");

@@ -31,10 +31,10 @@ export function BottomSheet({
   if (asked && !unsaved) setAsked(false);
   const dismiss = () => (unsaved ? setAsked(true) : onClose());
   return (
-    <Modal testID="bottom-sheet" transparent visible animationType="slide" onRequestClose={dismiss}>
+    <Modal testID="bottom-sheet" transparent visible animationType="fade" onRequestClose={dismiss}>
       <View className="flex-1 justify-end">
-        {/* Behind the sheet: a tap anywhere else closes it. */}
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={dismiss} className="absolute inset-0" />
+        {/* Behind the sheet, dimming the screen: a tap anywhere else closes it. */}
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={dismiss} className="absolute inset-0 bg-bg/70" />
         <SafeAreaView edges={["right", "bottom", "left"]} style={{ backgroundColor: colors.surface, marginBottom: keyboardHeight }}>
           <View className="gap-2 border-t border-border p-4">
             <SectionHeader title={title} />

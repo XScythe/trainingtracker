@@ -61,7 +61,7 @@ appId: app.trainingtracker
 - inputText: "60"
 - tapOn: "Reps set 1 Barbell Bench Press - Medium Grip"
 - inputText: "8"
-# Typing: the keyboard is up, with the field and Finish Session above it. The keyboard's own window is what is looked for,
+# Typing: the keyboard is up, with the field and the button that logs the set above it. The keyboard's own window is what is looked for,
 # so that the check after ✓ below is one that can fail.
 - assertVisible:
     id: "com.google.android.inputmethod.latin:id/keyboard_holder"
@@ -78,7 +78,7 @@ appId: app.trainingtracker
 - waitForAnimationToEnd
 - assertNotVisible:
     id: "com.google.android.inputmethod.latin:id/keyboard_holder"
-# The logged row, the next one filled from it, and the slim rest bar above Finish Session.
+# The logged row, the next one filled from it, and the slim rest bar above the button that logs the next set.
 - takeScreenshot: session-rest-timer
 # Set Type, RIR and the note are in the sheet the set column opens.
 - tapOn: "Options set 2 Barbell Bench Press - Medium Grip"
