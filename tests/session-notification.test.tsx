@@ -163,10 +163,21 @@ describe("what the Session's notification says", () => {
         reps: 9,
         previous: "Last time 60 × 8",
         restSeconds: 150,
+        restNote: null,
         canLog: true,
       },
       alert: { vibrate: true, sound: true, warningSeconds: 10 },
     });
+  });
+
+  it("gives the set to do the rest it takes as it reads, which Android starts without the app", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await type("Reps", "Bench Press", "6");
+    await typingSettles();
+    // Last time had 8, and the prescribed 2:30 grows by a quarter.
+    expect(mockSystem.shown!.next).toMatchObject({ reps: 6, restSeconds: 195, restNote: "Longer rest: fewer reps than last time" });
   });
 
   it("is the rest, why it is longer, and the next set once one is logged", async () => {

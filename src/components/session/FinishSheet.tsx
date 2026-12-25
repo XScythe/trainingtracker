@@ -7,7 +7,7 @@ export function FinishSheet({ setsLeft, onFinish, onClose }: { setsLeft: number;
   return (
     <BottomSheet title={`Finish with ${setsLeft} ${setsLeft === 1 ? "set" : "sets"} left?`} onClose={onClose}>
       <Text className="font-body text-body text-text-muted">What you logged is saved. The sets left are not.</Text>
-      <Button label="Keep training" onPress={onClose} />
+      <Button label="Continue Session" onPress={onClose} />
       <Button variant="primary" label="Finish now" onPress={onFinish} />
     </BottomSheet>
   );

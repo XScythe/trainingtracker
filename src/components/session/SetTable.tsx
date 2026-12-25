@@ -16,7 +16,7 @@ import { CellButton } from "../ui/CellButton";
 import { CheckButton } from "../ui/CheckButton";
 import { Icon } from "../ui/Icon";
 import { NumberDisplay } from "../ui/NumberDisplay";
-import { comparisonCell, previousCell, previousText, type LoggedRow, type OpenRow, type RowDraft } from "./setRows";
+import { comparisonTexts, previousCell, previousText, type LoggedRow, type OpenRow, type RowDraft } from "./setRows";
 
 /** The column headed by what is typed into it: "kg", "+kg" for added load, "−kg" for assistance; "km", "Time", "Reps". */
 const loadHeading = (loadType: LoadType, unit: WeightUnit) => `${LOAD_SIGN[loadType] ?? ""}${unit}`;
@@ -120,15 +120,15 @@ function PreviousCell({
   const { previous } = row;
   if (!previous) return <CellButton muted text="–" accessibilityLabel={`Previous ${name}: none`} />;
   const comparison = row.kind === "logged" ? compareSet({ ...row.log, loadType: exercise.loadType }, previous, bodyWeightKg) : null;
-  const detail = comparison ? comparisonCell(comparison, unit) : undefined;
+  const compared = comparison && comparisonTexts(comparison, unit);
   return (
     <CellButton
       muted
       testID="previous-set"
       text={previousCell(previous, exercise, unit)}
-      detail={detail}
+      detail={compared?.short}
       progress={comparison?.verdict === "better"}
-      accessibilityLabel={`Previous ${name}: ${previousText(previous, unit)}${detail === undefined ? "" : `, now ${detail === "same" ? "the same" : detail}`}`}
+      accessibilityLabel={`Previous ${name}: ${previousText(previous, unit)}${compared ? `, now ${compared.spoken}` : ""}`}
       onPress={onCopy && isSameKind(previous, exercise) ? onCopy : undefined}
     />
   );
@@ -272,11 +272,13 @@ export function OpenSetRow({
   const name = `set ${row.number} ${exercise.exerciseName ?? exercise.exerciseId}`;
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const hasLoad = LOAD_LABEL[exercise.loadType] !== undefined;
+  const amountOrLoad = hasLoad ? "load" : "amount";
+  const typed = useRef(false);
   const takeFocus = useEffectEvent(() => {
     input.current?.focus();
     // A field given the focus before the set above it was logged gets its suggested number afterwards, not selected: a digit
-    // typed would be added to it. Android leaves out a selection older than the last key.
-    input.current?.setSelection(0, (hasLoad ? row.load : row.amount).length);
+    // typed would be added to it. What has been typed there by now stays as it is.
+    if (!typed.current) input.current?.setSelection(0, row[amountOrLoad].length);
     onFocused();
   });
   // Android answers a new field's call for the keyboard only once a frame has drawn it.
@@ -290,6 +292,7 @@ export function OpenSetRow({
   }, []);
   useEffect(() => {
     if (!focus) return;
+    typed.current = false;
     // Android runs a focus command before the frame that draws a new field, and before the prop updates of its own frame, so the
     // field would still show the keyboard for one issued now. The second frame comes after the one that told it not to.
     let frame = requestAnimationFrame(() => {
@@ -299,6 +302,10 @@ export function OpenSetRow({
   }, [focus]);
   // Read by the field as it takes the focus, then true again, so that a tap on it brings the keyboard up.
   const softKeyboard = focus?.keyboard !== false;
+  const type = (changes: RowDraft) => {
+    typed.current = true;
+    onDraft(changes);
+  };
   const field = { exercise, unit, name };
   const { previous } = row;
   return (
@@ -317,7 +324,7 @@ export function OpenSetRow({
         }
         load={
           hasLoad ? (
-            <LoadCell {...field} inputRef={input} softKeyboard={softKeyboard} value={row.load} onChangeText={(load) => onDraft({ load })} />
+            <LoadCell {...field} inputRef={input} softKeyboard={softKeyboard} value={row.load} onChangeText={(load) => type({ load })} />
           ) : null
         }
         amount={
@@ -326,7 +333,7 @@ export function OpenSetRow({
             inputRef={hasLoad ? undefined : input}
             softKeyboard={hasLoad ? undefined : softKeyboard}
             value={row.amount}
-            onChangeText={(amount) => onDraft({ amount })}
+            onChangeText={(amount) => type({ amount })}
           />
         }
         check={

@@ -11,7 +11,7 @@ import { loadAndAmountText } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 import { REST_REASON_TEXT } from "./restReason";
 import { sessionStoreOf, type SessionStore } from "./sessionStore";
-import { activeOf, isHardRow, logRow, logSet, sessionView } from "./sessionSteps";
+import { activeOf, isHardRow, logRow, logSet, restDue, sessionView } from "./sessionSteps";
 import { previousCell, typeInto } from "./setRows";
 
 /** The notification is drawn again this long after the last thing typed: Android drops updates that come faster than a few a second. */
@@ -35,23 +35,24 @@ function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): Not
   const { exercise, rows, row } = view.next;
   const unit = api.getWeightUnit() ?? "kg";
   const { entry } = row;
-  const { loadType, prescription } = exercise;
+  const { loadType } = exercise;
   const canLog = row.problems.length === 0;
   const hard = rows.filter(isHardRow);
   const place = isHardRow(row) ? `Set ${hard.indexOf(row) + 1} of ${hard.length}` : "Warm-up";
   const inReps = entry.measure === "reps";
   const load = entry.loadKg === null ? null : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(entry.loadKg, unit)} ${unit}`;
-  const restSeconds = restAppliesAfter(
+  // Adapted to the set as it is offered, for when Android starts the rest without the app.
+  const rest = restAppliesAfter(
     view.exercises.map((e) => e.exercise),
     exercise.id,
   )
-    ? (prescription?.restSeconds ?? api.getDefaultRestSeconds())
-    : 0;
+    ? restDue(api, exercise, { ...entry, side: row.side }, row.previous ?? null)
+    : { seconds: 0, reason: null };
   const token: Token = {
     exerciseId: exercise.id,
     logged: exercise.setLogs.length,
     entry: inReps ? { ...entry, amount: 0 } : entry,
-    restSeconds,
+    restSeconds: rest.seconds,
   };
   return {
     token: JSON.stringify(token),
@@ -60,7 +61,8 @@ function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): Not
     load: !canLog ? null : inReps ? load : loadAndAmountText(entry, loadType, unit),
     reps: canLog && inReps ? entry.amount : null,
     previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
-    restSeconds,
+    restSeconds: rest.seconds,
+    restNote: rest.reason && REST_REASON_TEXT[rest.reason],
     canLog,
   };
 }

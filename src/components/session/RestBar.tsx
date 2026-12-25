@@ -84,7 +84,7 @@ export function RestBar({
           adjustsFontSizeToFit
           maxFontSizeMultiplier={1.2}
           style={{ fontVariant: ["tabular-nums"] }}
-          className={`flex-1 font-display ${running ? "text-timer text-text" : "text-heading text-accent"}`}
+          className={`flex-1 font-display ${running ? "text-timer text-text" : "text-heading text-text"}`}
         >
           {running ? time : `Rest over +${over}`}
         </Text>
