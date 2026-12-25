@@ -185,10 +185,10 @@ appId: app.trainingtracker
     timeout: 15000
 - takeScreenshot: custom-exercise
 - scrollUntilVisible:
-    element: "Edit"
+    element: "Edit Mine Cart Shove"
     direction: UP
 - runFlow: subflows/clear-of-header.yaml
-- tapOn: "Edit"
+- tapOn: "Edit Mine Cart Shove"
 - extendedWaitUntil:
     visible: "Name"
     timeout: 15000

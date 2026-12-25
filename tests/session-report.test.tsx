@@ -395,7 +395,7 @@ describe("editing past Sessions", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
     await press("Save set 1 Bench Press");
 
-    expectTexts("set-log", ["1. 62.5 kg × 9 reps · failure · RIR 0", "2. 60 kg × 7 reps · working"]);
+    expectTexts("set-log", ["1. 62.5 kg × 9 reps · failure · no reps left", "2. 60 kg × 7 reps · working"]);
     expect(api.getSession(id)!.exercises[0].setLogs[0]).toMatchObject({ setType: "failure", amount: 9, loadKg: 62.5, rir: 0 });
   });
 

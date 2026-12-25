@@ -213,7 +213,7 @@ export interface ActiveTargets {
   trendWeightChangePercentPerWeek: ActiveTarget & { exclusive: boolean };
 }
 
-export const citationsOf = (sources: readonly Source[]): Citation[] => sources.map((source) => ({ source, reference: SOURCES[source] }));
+const citationsOf = (sources: readonly Source[]): Citation[] => sources.map((source) => ({ source, reference: SOURCES[source] }));
 
 /** The targets of a Goal Profile scaled by Training Experience, each with its citations. */
 export function activeTargets(goalProfile: GoalProfile, trainingExperience: TrainingExperience): ActiveTargets {

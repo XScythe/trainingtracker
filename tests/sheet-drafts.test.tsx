@@ -134,7 +134,7 @@ const SHEETS: Sheet[] = [
   slotField("Sets", "3", "5"),
   slotField("Min reps", "3", "4"),
   slotField("Max reps", "8", "9"),
-  slotField("Target RIR", "", "2"),
+  slotField("Reps to leave (RIR)", "", "2"),
   slotField("Target load (kg)", "", "60"),
 ];
 

@@ -54,14 +54,15 @@ export function RestBar({
   const seconds = running ? restRemainingSeconds(timer, now) : restOverSeconds(timer, now);
   const captions = [timer.reason && REST_REASON_TEXT[timer.reason], next && `Next: ${next}`].filter(Boolean);
   return (
-    <>
+    // Its own ground, so that a rest is never taken for a set.
+    <View className={`gap-2 ${running ? "rounded-control bg-rest p-2" : ""}`}>
       {running && alertMayBeLate && (
         <View className="gap-2">
           <Text className="font-body text-caption text-warning">The Rest Timer alert may be late: exact alarms are not allowed.</Text>
           <Button label="Allow exact alarms" onPress={requestExactAlarmAccess} />
         </View>
       )}
-      <ProgressBar value={restProgress(timer, now)} />
+      <ProgressBar tone="info" value={restProgress(timer, now)} />
       {!typing && captions.length > 0 && (
         <View>
           {captions.map((caption) => (
@@ -99,6 +100,6 @@ export function RestBar({
           onPress={onSkip}
         />
       </View>
-    </>
+    </View>
   );
 }

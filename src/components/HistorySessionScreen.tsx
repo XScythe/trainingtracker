@@ -8,6 +8,7 @@ import { cardioLogText, formatDuration, formatDate } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
+import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -77,15 +78,20 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                   onCancel={() => setEditing(null)}
                 />
               ) : (
-                <View key={log.id} className="flex-row flex-wrap items-center gap-2">
-                  <Text testID="set-log" className="grow font-strong text-body text-text">
+                <View key={log.id} className="flex-row flex-wrap items-center gap-1">
+                  <Text testID="set-log" className="flex-1 font-strong text-body text-text">
                     {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
                   </Text>
-                  <Button label="Edit" name={`set ${i + 1} ${name}`} onPress={() => setEditing({ id: log.id, typed: {} })} />
-                  <Button
-                    variant="danger"
-                    label="Delete"
-                    name={`set ${i + 1} ${name}`}
+                  <RoundButton
+                    look="plain"
+                    icon="pencil-outline"
+                    accessibilityLabel={`Edit set ${i + 1} ${name}`}
+                    onPress={() => setEditing({ id: log.id, typed: {} })}
+                  />
+                  <RoundButton
+                    look="danger"
+                    icon="trash-can-outline"
+                    accessibilityLabel={`Delete set ${i + 1} ${name}`}
                     onPress={() => {
                       api.deleteSetLog(log.id);
                       refresh();

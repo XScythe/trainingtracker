@@ -11,7 +11,7 @@ import { distanceUnitFor, formatWeight, type Kg, type WeightUnit } from "../../d
 import { colors } from "../../theme";
 import { recordText } from "../recordFormat";
 import { LOAD_LABEL, amountLabel, editedSetLog, setLogText, type SetDraft } from "../SetLogForm";
-import { LOAD_SIGN } from "../SetPrescriptionForm";
+import { leaveRepsText, LOAD_SIGN, repsLeftText } from "../SetPrescriptionForm";
 import { CellButton } from "../ui/CellButton";
 import { CheckButton } from "../ui/CheckButton";
 import { Icon } from "../ui/Icon";
@@ -134,11 +134,11 @@ function PreviousCell({
   );
 }
 
-/** What a set carries beyond its numbers, under its row. */
-function Extras({ rir, note }: { rir: number | null; note: string | null }) {
-  const parts = [rir === null ? null : `RIR ${rir}`, note?.trim()].filter(Boolean);
+/** What a set carries beyond its numbers, right under them. */
+function Extras({ reps, note }: { reps: string | null; note: string | null }) {
+  const parts = [reps, note?.trim()].filter(Boolean);
   if (parts.length === 0) return null;
-  return <Text className="pl-12 font-body text-caption text-text-muted">{parts.join(" · ")}</Text>;
+  return <Text className="-mt-1 pb-2 pl-12 pr-14 text-right font-body text-caption text-text-muted">{parts.join(" · ")}</Text>;
 }
 
 /**
@@ -205,7 +205,8 @@ export function LoggedSetRow({
   const { draft, problems } = editedSetLog({ name, loadType, unit, unilateral, initial: log, typed });
   const field = { exercise, unit, name, muted: true, onBlur };
   return (
-    <View>
+    // The line keeps what stands under a set's numbers with it, apart from the next set.
+    <View className="border-b border-surface-raised">
       <Cells
         testID="set-row"
         set={<CellButton muted text={row.label} accessibilityLabel={`Options ${name}`} onPress={onOptions} onLongPress={onOptions} />}
@@ -226,7 +227,7 @@ export function LoggedSetRow({
           {`Personal Record. ${recordText(records[0], loadType, unit)}`}
         </Text>
       )}
-      <Extras rir={log.rir} note={log.note} />
+      <Extras reps={log.rir === null ? null : repsLeftText(log.rir)} note={log.note} />
       <EffectiveLoad testID="effective-load" loadType={loadType} loadKg={log.loadKg} bodyWeightKg={bodyWeightKg} unit={unit} />
       {typed.load === undefined && typed.amount === undefined ? null : <Problems problems={problems} />}
     </View>
@@ -309,7 +310,7 @@ export function OpenSetRow({
   const field = { exercise, unit, name };
   const { previous } = row;
   return (
-    <View testID={current ? "current-set" : undefined} className={current ? "rounded-card bg-surface" : ""}>
+    <View testID={current ? "current-set" : undefined} className={current ? "rounded-control bg-tonal" : "border-b border-surface-raised"}>
       <Cells
         testID="set-row"
         set={<CellButton text={row.label} accessibilityLabel={`Options ${name}`} onPress={onOptions} onLongPress={onOptions} />}
@@ -345,7 +346,8 @@ export function OpenSetRow({
           />
         }
       />
-      <Extras rir={row.rir} note={row.note} />
+      {/* The sets after it are to end the same way, so it is said once. */}
+      <Extras reps={row.rir === null || !next ? null : leaveRepsText(row.rir)} note={row.note} />
       {next && (
         <EffectiveLoad
           testID="entry-effective-load"

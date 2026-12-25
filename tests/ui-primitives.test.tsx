@@ -130,7 +130,7 @@ describe("TextField", () => {
 
   it("is as tall as a button and can be read-only", async () => {
     await render(<TextField label="Name" value="Upper A" editable={false} onChangeText={() => {}} />);
-    expect(screen.getByLabelText("Name")).toHaveStyle({ minHeight: 54 });
+    expect(screen.getByLabelText("Name")).toHaveStyle({ minHeight: 48 });
     expect(screen.getByLabelText("Name")).toBeDisabled();
   });
 });
@@ -143,7 +143,7 @@ describe("ListRow", () => {
     const row = screen.getByRole("button", { name: "Back Squat" });
     expect(screen.getByHintText("Barbell")).toBe(row);
     expect(row).toHaveTextContent(/Back Squat.*Barbell/);
-    expect(row).toHaveStyle({ minHeight: 54 });
+    expect(row).toHaveStyle({ minHeight: 48 });
     await fireEvent.press(row);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -210,7 +210,7 @@ describe("SwitchRow", () => {
   it("is one switch, the whole row: its label toggles it, there and back", async () => {
     await render(<Held />);
     expect(screen.getAllByRole("switch")).toHaveLength(1);
-    expect(screen.getByRole("switch")).toHaveStyle({ minHeight: 54 });
+    expect(screen.getByRole("switch")).toHaveStyle({ minHeight: 48 });
     await fireEvent.press(screen.getByText("Unilateral (logged per side)"));
     expect(screen.getByRole("switch")).toBeChecked();
     await fireEvent.press(screen.getByRole("switch"));
@@ -336,7 +336,7 @@ describe("SwitchRow", () => {
     await render(<SwitchRow label="Show Excluded Exercises" value onValueChange={onValueChange} />);
     const row = screen.getByRole("switch", { name: "Show Excluded Exercises" });
     expect(row).toBeChecked();
-    expect(row).toHaveStyle({ minHeight: 54 });
+    expect(row).toHaveStyle({ minHeight: 48 });
     await fireEvent.press(screen.getByText("Show Excluded Exercises"));
     expect(onValueChange).toHaveBeenCalledWith(false);
   });

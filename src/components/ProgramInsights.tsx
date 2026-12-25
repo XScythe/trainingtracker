@@ -1,10 +1,12 @@
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import type { AppDataApi, Program } from "../data/api";
 import { programChecks } from "../domain/best-practice-checks";
 import { activeTargets } from "../domain/goal-profile-targets";
 import { checkedExercises, ChooseInSettings, Insights } from "./Insights";
-import { TargetSources } from "./TargetSources";
-import { SectionHeader } from "./ui/SectionHeader";
+import { sentence } from "./sessionFormat";
+import { BarRow } from "./ui/BarRow";
+import { Card } from "./ui/Card";
+import { IconHeader } from "./ui/IconHeader";
 
 /**
  * The checks of a Program before it is run, against its own Goal Profile, leaving out the Workout Template `without` (one
@@ -27,19 +29,28 @@ export function ProgramInsights({ checks }: { checks: ReturnType<typeof readProg
     return <ChooseInSettings missing="Choose your Training Experience in Settings to see Insights." />;
   }
   const { targets, hardSets, insights } = checks;
+  const range = targets.hardSetsPerMusclePerWeek;
   return (
     <>
       {hardSets.length > 0 && (
-        <View className="gap-1">
-          <SectionHeader title="Hard Sets per week" />
-          <Text className="font-body text-caption text-text-muted">With each Workout Template done once a week.</Text>
-          {hardSets.map(({ muscle, text, insight }) => (
-            <Text key={muscle} testID="projected-hard-sets" className={`font-body text-body ${insight ? "text-text" : "text-text-muted"}`}>
-              {text}
-            </Text>
+        <Card>
+          <IconHeader icon="dumbbell" title="Hard Sets per week" />
+          <Text className="font-body text-caption text-text-muted">
+            {`With each Workout Template done once a week. Target ${range.min}–${range.max} per muscle, marked on the bar`}
+          </Text>
+          {hardSets.map(({ muscle, sets, text, insight }) => (
+            <BarRow
+              key={muscle}
+              testID="projected-hard-sets"
+              label={sentence(muscle)}
+              detail={insight ? sentence(insight.action) : undefined}
+              text={String(sets)}
+              value={sets}
+              range={range}
+              accessibilityLabel={text}
+            />
           ))}
-          <TargetSources {...targets.hardSetsPerMusclePerWeek} />
-        </View>
+        </Card>
       )}
       {insights.length > 0 && <Insights title="Insights" insights={insights} empty="" />}
     </>

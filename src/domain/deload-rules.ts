@@ -1,5 +1,3 @@
-import { citationsOf, type Citation } from "./goal-profile-targets";
-
 /**
  * When the Weekly Review suggests a Deload. The cut-offs are editorial: Bell 2023 is a consensus of coaches that a
  * Deload manages fatigue and that falling performance and rising perceived effort are what call for one, and gives no
@@ -13,10 +11,3 @@ export const DELOAD_RULES = {
   sources: ["Bell 2023", "Zourdos 2016"] as const,
   note: "editorial",
 };
-
-export interface DeloadSources {
-  citations: Citation[];
-  note: string;
-}
-
-export const deloadSources = (): DeloadSources => ({ citations: citationsOf(DELOAD_RULES.sources), note: DELOAD_RULES.note });

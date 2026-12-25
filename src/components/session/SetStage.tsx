@@ -8,7 +8,7 @@ import { colors } from "../../theme";
 import { ExercisePhoto } from "../ExercisePhoto";
 import { amountLabel, LOAD_LABEL } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
-import { LOAD_SIGN } from "../SetPrescriptionForm";
+import { leaveRepsText, LOAD_SIGN } from "../SetPrescriptionForm";
 import { Button } from "../ui/Button";
 import { NumberStepper } from "../ui/NumberStepper";
 import { PressArea } from "../ui/PressArea";
@@ -48,7 +48,7 @@ const ROOM_TO_TYPE = 470;
 
 /** The set as the button that changes what is not a number of it. */
 const optionsText = ({ setType, rir, note }: NextSet["row"]) =>
-  [SET_TYPE_TEXT[setType], rir === null ? null : `RIR ${rir}`, note.trim() === "" ? null : "Note"].filter(Boolean).join(" · ");
+  [SET_TYPE_TEXT[setType], rir === null ? null : leaveRepsText(rir), note.trim() === "" ? null : "Note"].filter(Boolean).join(" · ");
 
 /**
  * The set to do, filling the screen: the Exercise by its photo and name, which set it is and what it was last time, then its load

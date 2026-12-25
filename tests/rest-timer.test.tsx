@@ -235,12 +235,12 @@ describe("default rest setting", () => {
         <SettingsScreen />
       </AppDataProvider>,
     );
-    expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 1m 30s");
+    expect(screen.getByTestId("default-rest")).toHaveTextContent("1m 30s");
     await press("Add 15 seconds to the default rest");
-    expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 1m 45s");
+    expect(screen.getByTestId("default-rest")).toHaveTextContent("1m 45s");
     expect(api.getDefaultRestSeconds()).toBe(105);
     for (let i = 0; i < 8; i++) await press("Subtract 15 seconds from the default rest");
-    expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 0s");
+    expect(screen.getByTestId("default-rest")).toHaveTextContent("0s");
     expect(api.getDefaultRestSeconds()).toBe(0);
   });
 
@@ -281,7 +281,7 @@ describe("Rest Timer controls on a narrow screen", () => {
         for (const fontScale of [1, 1.3, 1.6, 2]) {
           const bounds = footerLayout(name, { width, fontScale });
           expect(bounds.width).toBe(56);
-          expect(bounds.height).toBe(54);
+          expect(bounds.height).toBe(48);
           expect(bounds.topAboveBottom + 48).toBeLessThanOrEqual(568 / 3);
         }
       }
@@ -318,17 +318,5 @@ describe("Rest Timer controls on a narrow screen", () => {
     await openSession(api, session.id);
     await recordSet("Curl");
     expect(controls()).toEqual(shared(...running));
-  });
-
-  it("wrap for the default rest setting, at large font sizes", async () => {
-    const { api } = setup();
-    await render(
-      <AppDataProvider api={api}>
-        <SettingsScreen />
-      </AppDataProvider>,
-    );
-    expect(screen.getByTestId("default-rest-controls").props.className.split(" ")).toEqual(
-      expect.arrayContaining(["flex-row", "flex-wrap"]),
-    );
   });
 });

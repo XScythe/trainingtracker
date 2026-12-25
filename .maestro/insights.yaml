@@ -1,7 +1,7 @@
 appId: app.trainingtracker
 ---
 # Build a Program low on one muscle and see the Insight: its projected Hard Sets per muscle against the Goal Profile's
-# range, with what to add and where the range comes from.
+# range, with what to add.
 - runFlow: subflows/start.yaml
 - scrollUntilVisible:
     element: "Programs"
@@ -42,6 +42,3 @@ appId: app.trainingtracker
     centerElement: true
 - assertVisible: "chest: 3 Hard Sets a week, Hypertrophy target 10–20: add 7"
 - takeScreenshot: program-builder-insights
-- scrollUntilVisible:
-    element: "Source: Schoenfeld 2017b, Baz-Valle 2022, Pelland 2025"
-- takeScreenshot: program-builder-insights-source

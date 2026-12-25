@@ -4,7 +4,6 @@ import type { Exercise } from "../data/api";
 import type { SessionExercise } from "../data/sessions";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseThumb } from "./ExercisePhoto";
-import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
@@ -20,13 +19,11 @@ export function SwapExerciseScreen({
   exercise,
   canUpdateWorkoutTemplate,
   onSwap,
-  onCancel,
 }: {
   exercise: SessionExercise;
   /** False when the Exercise has no Exercise Slot left to update: added freestyle, or its slot was deleted. */
   canUpdateWorkoutTemplate: boolean;
   onSwap: (exerciseId: string, updateWorkoutTemplate: boolean) => void;
-  onCancel: () => void;
 }) {
   const api = useAppData();
   const [updateWorkoutTemplate, setUpdateWorkoutTemplate] = useState(false);
@@ -49,11 +46,7 @@ export function SwapExerciseScreen({
   );
   return (
     <Screen>
-      <SectionHeader
-        variant="title"
-        title={`Swap ${exercise.exerciseName ?? exercise.exerciseId}`}
-        action={<Button label="Cancel" onPress={onCancel} />}
-      />
+      <SectionHeader variant="title" title={`Swap ${exercise.exerciseName ?? exercise.exerciseId}`} />
       {canUpdateWorkoutTemplate && (
         <SwitchRow label="Also update the Workout Template" value={updateWorkoutTemplate} onValueChange={setUpdateWorkoutTemplate} />
       )}

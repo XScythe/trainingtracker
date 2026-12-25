@@ -181,14 +181,8 @@ describe("a Deload for stalled Exercises", () => {
   it("is suggested when no Estimated 1RM or rep progress shows across the last 3 Sessions of an Exercise", () => {
     const { deload } = review(benchThree([[set(60, 8)], [set(60, 8)], [set(60, 8)]]));
     expect(deload?.reasons).toEqual([
-      { check: "stall", exerciseId: "bench", text: "Bench Press: no Estimated 1RM or rep progress in its last 3 Sessions" },
+      { check: "stall", exerciseId: "bench", name: "Bench Press", text: "No Estimated 1RM or rep progress in its last 3 Sessions" },
     ]);
-  });
-
-  it("cites its source and says its thresholds are editorial", () => {
-    const { deload } = review(benchThree([[set(60, 8)], [set(60, 8)], [set(60, 8)]]));
-    expect(deload?.citations.map((c) => c.source)).toEqual(["Bell 2023", "Zourdos 2016"]);
-    expect(deload?.note).toBe("editorial");
   });
 
   it("is not suggested when a later Session lifted more", () => {
@@ -321,7 +315,8 @@ describe("a Deload for fatigue", () => {
       {
         check: "fatigue",
         exerciseId: "bench",
-        text: "Bench Press: RIR down from 3 to 1 at the same load and reps over its last 3 Sessions",
+        name: "Bench Press",
+        text: "Reps left at the end down from 3 to 1 at the same load and reps over its last 3 Sessions",
       },
     ]);
   });
@@ -350,7 +345,7 @@ describe("a Deload for fatigue", () => {
     const two = (a: number, b: number, back: number) => [set(60, 8, a), set(60, 8, b), set(40, back)];
     // 4, 3, 2 on average, over sets that differ by Session.
     expect(review(benchThree([two(5, 3, 15), two(4, 2, 16), two(3, 1, 17)])).deload?.reasons[0]?.text).toBe(
-      "Bench Press: RIR down from 4 to 2 at the same load and reps over its last 3 Sessions",
+      "Reps left at the end down from 4 to 2 at the same load and reps over its last 3 Sessions",
     );
   });
 
@@ -511,7 +506,9 @@ describe("a Deload for fatigue needs the same work at the same load", () => {
   it("reads the work and the RIR at the shared one among others", () => {
     const sets = (rir: number, back: number) => [set(60, 8, rir), set(60, 10, 3), set(40, back, null)];
     const fatigue = reasonsOf("bench", [sets(3, 15), sets(2, 16), sets(1, 17)])?.filter((r) => r.check === "fatigue");
-    expect(fatigue?.map((r) => r.text)).toEqual(["Bench Press: RIR down from 3 to 1 at the same load and reps over its last 3 Sessions"]);
+    expect(fatigue?.map((r) => r.text)).toEqual([
+      "Reps left at the end down from 3 to 1 at the same load and reps over its last 3 Sessions",
+    ]);
   });
 });
 

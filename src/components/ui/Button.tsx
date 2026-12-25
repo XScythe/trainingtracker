@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Pressable, Text, type GestureResponderEvent } from "react-native";
-import { BUTTON_HEIGHT, colors, LARGE_TOUCH_TARGET } from "../../theme";
+import { BUTTON_HEIGHT, colors, LARGE_BUTTON_HEIGHT } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
 const LOOKS = {
@@ -9,7 +9,7 @@ const LOOKS = {
   danger: { box: "bg-danger-tonal", label: "text-danger", color: colors.danger },
 };
 const DISABLED = { box: "bg-surface", label: "text-text-muted", color: colors["text-muted"] };
-/** How far the system's text size grows a large button's label: further, and the button grows past its 64 dp. */
+/** How far the system's text size grows a large button's label: further, and the button grows past its 52 dp. */
 const LARGE_LABEL_MAX_SCALE = 1.5;
 
 type Press = (event: GestureResponderEvent) => void;
@@ -18,8 +18,8 @@ type Press = (event: GestureResponderEvent) => void;
  * An action. `primary` is a screen's one accent action and gives a light haptic impact, as `haptic` does on another
  * button that logs sets; `danger` destroys data.
  * `name` completes the accessible name with what it acts on, e.g. "Discard Upper A";
- * `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is for what is pressed mid-set:
- * its label stays on one line, shrinking to fit, so the button is 64 dp at any width and text size. `size="compact"` keeps its label on one
+ * `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is a screen's main button and what is pressed
+ * mid-set: its label stays on one line, shrinking to fit, so the button is 52 dp at any width and text size. `size="compact"` keeps its label on one
  * line too, at a regular button's height, for a row of short ones. `role="link"` is for
  * navigation, where a `Link asChild` around the button gives it its press. `testID` is for a button whose words a header title
  * shows too, which a flow could not tell apart by text.
@@ -62,15 +62,15 @@ export function Button({
         if (haptic) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         onPress?.(event);
       }}
-      style={{ minHeight: large ? LARGE_TOUCH_TARGET : BUTTON_HEIGHT }}
-      className={`flex-row items-center justify-center gap-2 py-2 active:opacity-80 ${large ? "rounded-card" : "rounded-control"} ${oneLine ? "px-2" : "px-5"} ${look.box}`}
+      style={{ minHeight: large ? LARGE_BUTTON_HEIGHT : BUTTON_HEIGHT }}
+      className={`flex-row items-center justify-center gap-2 rounded-control py-1 active:opacity-80 ${oneLine ? "px-2" : "px-5"} ${look.box}`}
     >
       {icon && <Icon name={icon} size={20} color={look.color} />}
       <Text
         numberOfLines={oneLine ? 1 : undefined}
         adjustsFontSizeToFit={oneLine || undefined}
         maxFontSizeMultiplier={oneLine ? LARGE_LABEL_MAX_SCALE : undefined}
-        className={`${oneLine ? "shrink" : ""} ${large ? "font-display text-heading" : "font-strong text-row"} ${look.label}`}
+        className={`${oneLine ? "shrink" : ""} font-strong ${large ? "text-row" : "text-body"} ${look.label}`}
       >
         {label}
       </Text>

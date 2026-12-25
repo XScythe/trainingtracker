@@ -65,9 +65,9 @@ function RestChip({ rest, onOpen }: { rest: Rest; onOpen: () => void }) {
       testID="rest-chip"
       accessibilityLabel={running ? `Rest ${spokenDuration(seconds)}` : `Rest over for ${spokenDuration(seconds)}`}
       onPress={running ? onOpen : undefined}
-      className="shrink justify-center rounded-full bg-tonal px-4"
+      className="shrink justify-center rounded-full bg-rest px-4"
     >
-      <Text style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} className="font-strong text-body text-on-tonal">
+      <Text style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} className="font-strong text-body text-text">
         {`Rest ${running ? "" : "+"}${durationText(seconds)}`}
       </Text>
     </PressArea>

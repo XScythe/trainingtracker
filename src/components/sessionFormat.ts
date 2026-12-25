@@ -63,3 +63,6 @@ export function cardioLogText(log: CardioLog, unit: WeightUnit): string {
   parts.push(log.intensity);
   return parts.join(" · ");
 }
+
+/** With a capital, as it starts a line of its own. */
+export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

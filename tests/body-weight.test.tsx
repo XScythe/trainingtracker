@@ -349,7 +349,7 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
     return api;
   };
 
-  it("shows the range with its sources, and where this week's change stands in it", async () => {
+  it("shows the range, and where this week's change stands in it", async () => {
     await openAt(
       withWeighIns([
         [1, 80],
@@ -363,7 +363,6 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
       exact: true,
     });
     expect(screen.getByText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
-    expect(screen.getByText("Source: Iraki 2019, Helms 2023")).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
 
@@ -399,7 +398,6 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
       exact: true,
     });
     expect(screen.getByText("General Fitness target: between -0.25% and +0.25% per week")).toBeTruthy();
-    expect(screen.getByText("Source: Iraki 2019, Jensen 2014 (editorial)")).toBeTruthy();
   });
 
   it.each([

@@ -1,18 +1,20 @@
 import { useCallback } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
 import { formatWeeklyChange } from "../domain/trend-weight";
 import { formatWeight } from "../domain/units";
 import type { WeeklyReview } from "../domain/weekly-review";
-import { cardioFigure } from "./sessionFormat";
 import { useAppData } from "./AppDataProvider";
 import { DeloadSuggestion } from "./DeloadSuggestion";
-import { ChooseInSettings, Insights } from "./Insights";
-import { TargetSources } from "./TargetSources";
+import { ChooseInSettings, InsightAction, Insights } from "./Insights";
+import { cardioFigure, sentence } from "./sessionFormat";
+import { BarRow } from "./ui/BarRow";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
+import { IconHeader } from "./ui/IconHeader";
 import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
+import { ProgressBar } from "./ui/ProgressBar";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { useFocusedRead } from "./useFocusedRead";
@@ -51,41 +53,55 @@ function Review({ review }: { review: WeeklyReview }) {
   const cardioRange = targets && `${targets.cardioMinutesPerWeek.min}–${targets.cardioMinutesPerWeek.max} min`;
   const moderate = formatDuration(Math.round(cardio.moderateMinutes * 60));
   const rangeText = `${range.min}–${range.max}`;
+  // Said where their figures are; only what has no figures of its own here gets a card.
+  const hardSetInsights = new Map(insights.filter((i) => i.check === "hard-sets").map((i) => [i.subject, i]));
+  const cardioInsight = insights.find((i) => i.check === "cardio");
+  const trendInsight = insights.find((i) => i.check === "trend-weight");
+  const others = insights.filter((i) => i.check === "reps" || i.check === "rest");
   // A week with Weigh-ins alone has its Trend Weight, and what is judged from it, but no Hard Sets or cardio to show.
   return (
     <>
       <DeloadSuggestion suggestion={deload} />
-      {(trained || insights.length > 0) && <Insights title="Insights" insights={insights} empty="No Insights for this week." />}
+      {(others.length > 0 || (trained && insights.length === 0)) && (
+        <Insights title="Insights" insights={others} empty="No Insights for this week." />
+      )}
       {trained && (
         <>
           <Card>
-            <SectionHeader title="Hard Sets" />
+            <IconHeader icon="dumbbell" title="Hard Sets" />
+            <Text className="font-body text-caption text-text-muted">{`Target ${rangeText} per muscle, marked on the bar`}</Text>
             {hardSets.map(({ muscle, sets, standing }) => (
-              <Figure
+              <BarRow
                 key={muscle}
                 testID="review-hard-sets"
-                label={muscle}
-                subtitle={standing === null ? `${UNKNOWN_STANDING} · ${rangeText}` : `${STANDING_TEXT[standing]} ${rangeText}`}
-                value={String(sets)}
+                label={sentence(muscle)}
+                detail={standing === null ? UNKNOWN_STANDING : sentence(hardSetInsights.get(muscle)?.action ?? "") || undefined}
+                text={String(sets)}
+                value={sets}
+                range={range}
+                accessibilityLabel={
+                  hardSetInsights.get(muscle)?.text ??
+                  `${muscle}: ${sets}. ${standing === null ? `${UNKNOWN_STANDING} · ${rangeText}` : `${STANDING_TEXT[standing]} ${rangeText}`}`
+                }
               />
             ))}
-            {targets && <TargetSources {...targets.hardSetsPerMusclePerWeek} />}
           </Card>
           <Card>
-            <SectionHeader title="Cardio" />
+            <IconHeader icon="heart-pulse" title="Cardio" />
             <Figure
               testID="review-cardio"
               label="Total"
               subtitle={`Moderate-equivalent ${moderate} · target ${cardioRange}`}
               {...cardioFigure(cardio.minutes)}
             />
-            {targets && <TargetSources {...targets.cardioMinutesPerWeek} />}
+            {targets && <ProgressBar value={cardio.moderateMinutes / targets.cardioMinutesPerWeek.min} />}
+            {cardioInsight && <InsightAction insight={cardioInsight} />}
           </Card>
         </>
       )}
       {trend && (
         <Card>
-          <SectionHeader title="Body weight" />
+          <IconHeader icon="scale-bathroom" title="Body weight" />
           <Figure
             testID="review-trend"
             label="Trend Weight"
@@ -97,6 +113,7 @@ function Review({ review }: { review: WeeklyReview }) {
             value={formatWeight(trend.trendKg, unit)}
             unit={unit}
           />
+          {trendInsight && <InsightAction insight={trendInsight} />}
         </Card>
       )}
     </>

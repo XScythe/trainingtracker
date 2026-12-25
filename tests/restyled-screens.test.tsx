@@ -87,6 +87,8 @@ const backgroundsOf = (shown: string) =>
   renderedText()
     .filter((text) => text.shown === shown)
     .map((text) => text.background);
+/** The classes of the round button of this name, whose icon is no text. */
+const iconGround = (name: string | RegExp) => String(screen.getByRole("button", { name }).props.className).split(" ");
 /** In the footer, and drawn as the screen's one accent action. */
 const expectAccent = (name: string) => {
   expectPrimary(name);
@@ -306,7 +308,7 @@ describe("what destroys data is drawn in the danger color", () => {
     const { api } = planned();
     api.createGymProfile(presetSettings("blank"));
     await show(api, <GymProfilesScreen />);
-    expect(colorsOf("Delete")).toEqual(["danger", "danger"]);
+    for (const { name } of api.listGymProfiles()) expect(iconGround(`Delete ${name}`)).toContain("bg-danger-tonal");
   });
 
   it("Delete, on a Program", async () => {
@@ -346,7 +348,7 @@ describe("what destroys data is drawn in the danger color", () => {
     api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: 2 });
     api.finishSession(session.id);
     await show(api, <HistorySessionScreen sessionId={session.id} />);
-    expect(colorsOf("Delete")).toEqual(["danger"]);
+    expect(iconGround(/^Delete set 1 /)).toContain("bg-danger-tonal");
     expect(colorsOf("Delete Session")).toEqual(["danger"]);
     await press("Delete Session");
     expect(colorsOf("Delete Session")).toEqual(["danger"]);
@@ -356,7 +358,7 @@ describe("what destroys data is drawn in the danger color", () => {
     const { api, template } = planned();
     api.startSession({ workoutTemplateId: template.id });
     await show(api, <TrainScreen />);
-    expect(colorsOf("Discard")).toEqual(["danger"]);
+    expect(iconGround("Discard Lower A")).toContain("bg-danger-tonal");
     await press("Discard Lower A");
     expect(colorsOf("Discard Session")).toEqual(["danger"]);
   });

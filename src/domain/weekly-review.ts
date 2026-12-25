@@ -6,7 +6,7 @@ import {
   type MuscleWeek,
   type TrainingRecord,
 } from "./best-practice-checks";
-import { DELOAD_RULES, deloadSources, type DeloadSources } from "./deload-rules";
+import { DELOAD_RULES } from "./deload-rules";
 import { effectiveLoadKg } from "./effective-load";
 import { setEstimatedOneRepMaxKg } from "./estimated-one-rep-max";
 import type { LoadType } from "./exercise-enrichment";
@@ -35,12 +35,14 @@ export interface ReviewRecord extends Omit<TrainingRecord, "sessions"> {
 interface DeloadReason {
   check: "stall" | "fatigue";
   exerciseId: string;
-  /** The Exercise, what was found and over how many Sessions. */
+  /** The Exercise. */
+  name: string;
+  /** What was found and over how many Sessions. */
   text: string;
 }
 
-/** A Deload to plan, with why and where the reasoning comes from. */
-export interface DeloadSuggestion extends DeloadSources {
+/** A Deload to plan, with why. */
+export interface DeloadSuggestion {
   reasons: DeloadReason[];
 }
 
@@ -262,13 +264,14 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
     const stalled = first !== undefined && later.every((p) => !progressed(p, first));
     const drift = driftingRir(last, loadType);
     return [
-      ...(stalled ? [{ check: "stall" as const, exerciseId, text: `${name}: no Estimated 1RM or rep progress in ${found}` }] : []),
+      ...(stalled ? [{ check: "stall" as const, exerciseId, name, text: `No Estimated 1RM or rep progress in ${found}` }] : []),
       ...(drift
         ? [
             {
               check: "fatigue" as const,
               exerciseId,
-              text: `${name}: RIR down from ${rirText(drift.from)} to ${rirText(drift.to)} at the same load and ${measureFor(loadType)} over ${found}`,
+              name,
+              text: `Reps left at the end down from ${rirText(drift.from)} to ${rirText(drift.to)} at the same load and ${measureFor(loadType)} over ${found}`,
             },
           ]
         : []),
@@ -338,6 +341,6 @@ export function weeklyReview(record: ReviewRecord, now: number): WeeklyReview {
     cardio: { minutes: week?.cardioMinutes ?? 0, moderateMinutes: week?.moderateCardioMinutes ?? 0 },
     trend: trendOf(known, end),
     insights: weekInsights(known, end, "last week"),
-    deload: reasons.length === 0 ? null : { reasons, ...deloadSources() },
+    deload: reasons.length === 0 ? null : { reasons },
   };
 }

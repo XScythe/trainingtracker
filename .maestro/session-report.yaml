@@ -52,20 +52,15 @@ appId: app.trainingtracker
 - assertVisible: "Hard Sets 2"
 - assertVisible: "Total volume 960 kg"
 - takeScreenshot: session-report-from-train
-- scrollUntilVisible:
-    element: "First Push A Session: nothing to compare with yet."
-- scrollUntilVisible:
-    element: "Edit Session"
-- runFlow: subflows/clear-of-bars.yaml
 - tapOn: "Edit Session"
 - extendedWaitUntil:
     visible: "1\\. 60 kg × 8 reps · working"
     timeout: 15000
-- assertVisible: "2. 60 kg × 8 reps · working · RIR 1"
+- assertVisible: "2. 60 kg × 8 reps · working · 1 rep left"
 - takeScreenshot: history-session-detail
 # Deleting a Set Log changes what the Session Report says.
 - tapOn: "Delete set 2 Barbell Bench Press - Medium Grip"
-- assertNotVisible: "2. 60 kg × 8 reps · working · RIR 1"
+- assertNotVisible: "2. 60 kg × 8 reps · working · 1 rep left"
 - back
 - scrollUntilVisible:
     element: "Hard Sets 1"
