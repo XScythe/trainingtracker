@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Dimensions, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { LiveSession } from "../src/components/session/LiveSession";
@@ -45,7 +46,11 @@ beforeEach(() => {
   jest.useFakeTimers({ now: START });
   jest.clearAllMocks();
 });
-afterEach(() => jest.useRealTimers());
+const dimensions = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+afterEach(() => {
+  jest.useRealTimers();
+  Dimensions.set(dimensions);
+});
 
 const pass = (seconds: number) => act(async () => void (await jest.advanceTimersByTimeAsync(seconds * 1000)));
 
@@ -350,6 +355,25 @@ describe("what the reps left say of the next set", () => {
     expect(screen.getByTestId("set-guidance")).toHaveTextContent(/^You had more in you\. Next set: \d+ reps\.$/);
     await answer(1);
     expect(screen.getByTestId("set-guidance")).toHaveTextContent("Hard enough. Do the same again.");
+  });
+
+  it("leaves the countdown readable on a short phone", async () => {
+    Dimensions.set({ window: { width: 320, height: 640, scale: 2, fontScale: 1 } });
+    await setup();
+    await fill(1, "65", "8");
+    await logSet("set 1 Bench");
+    expect(screen.getByTestId("set-personal-record")).toBeTruthy();
+    await answer(4);
+    expect(screen.getByTestId("set-guidance")).toBeTruthy();
+    expect(screen.queryByTestId("set-personal-record")).toBeNull();
+    const countdownIn = async (height: number) => {
+      await fireEvent(screen.getByTestId("rest-room"), "layout", { nativeEvent: { layout: { height } } });
+      return StyleSheet.flatten(screen.getByTestId("rest-timer").props.style).fontSize;
+    };
+    expect(await countdownIn(300)).toBe(112);
+    expect(await countdownIn(100)).toBeLessThan(100);
+    expect(await countdownIn(100)).toBeGreaterThan(60);
+    expect(await countdownIn(10)).toBe(40);
   });
 });
 
