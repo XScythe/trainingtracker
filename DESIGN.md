@@ -92,7 +92,7 @@ The screen shows what is touched every time; everything else is one tap away.
 
 - **Defaults first.** Pick the value most people want (Working set, no RIR, the Gym Profile's plates) and show it as text, not as a choice.
 - **⋮ menu or long press** for actions on a thing: rename, duplicate, reorder, start, delete. Never a row of buttons under every item.
-- **Bottom sheets** for a choice with more than three options (Set Type, RIR, Equipment, swapping an Exercise). Chips only for a filter the user flips often, at most one row of them.
+- **Bottom sheets** for a choice with more than three options (Set Type, RIR, Equipment, swapping an Exercise). Chips only for a view or a filter the user flips often, on one line that scrolls sideways.
 - **Reorder by dragging** a handle, not with Move up / Move down buttons.
 - **Destructive actions** are the last menu item, in `danger`, with an undo snackbar instead of a confirmation dialog where the data can be restored.
 
@@ -129,5 +129,6 @@ Short, concrete, in the glossary's words. Labels are nouns ("Load", "Reps"), but
 - Outlines around buttons, fields and cards: a fill says it. The faint light on the rim of glass and cards is not one.
 - Chips for a choice the user makes on fewer than one set in ten.
 - Duplicate information: the Exercise name in both the header and a caption, the screen title in the content.
+- Words where a sign everybody knows says it: play, pause, next, close, edit, delete, undo and search are icons with an accessible name. A word stays where the icon would have to be learned.
 - Decorative icons beside text that already says it.
 - Explanatory paragraphs on a screen; put rare explanations behind an info icon.

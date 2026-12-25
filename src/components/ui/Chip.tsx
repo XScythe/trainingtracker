@@ -1,8 +1,9 @@
 import { Pressable, Text } from "react-native";
-import { TOUCH_TARGET } from "../../theme";
+import { colors, TOUCH_TARGET } from "../../theme";
+import { Icon } from "./Icon";
 
 /**
- * A pill for choosing: one of several (`radio`) or a filter (`checkbox`). `name` completes its accessible name;
+ * A pill for choosing: one of several (`radio`) or any number of them (`checkbox`, ticked where it is on). `name` completes its accessible name;
  * `accessibilityLabel` replaces it, e.g. "Equipment barbell" for the chip "barbell".
  */
 export function Chip({
@@ -31,9 +32,10 @@ export function Chip({
       disabled={disabled || undefined}
       onPress={onPress}
       style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
-      className={`items-center justify-center rounded-full px-4 active:opacity-80 ${selected ? "bg-tonal" : "bg-surface-raised"}`}
+      className={`flex-row items-center justify-center gap-1 rounded-full px-4 active:opacity-80 ${selected ? "bg-chosen" : "bg-surface-raised"}`}
     >
-      <Text className={`font-strong text-body ${selected ? "text-on-tonal" : disabled ? "text-text-muted" : "text-text"}`}>{label}</Text>
+      {selected && role === "checkbox" && <Icon name="check" size={18} color={colors["on-chosen"]} />}
+      <Text className={`font-strong text-body ${selected ? "text-on-chosen" : disabled ? "text-text-muted" : "text-text"}`}>{label}</Text>
     </Pressable>
   );
 }

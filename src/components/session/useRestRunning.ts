@@ -5,12 +5,13 @@ import type { Rest } from "../../domain/rest-timer";
 /** The clock, read when something happens, never while rendering. */
 const currentTime = () => Date.now();
 
-/** Whether the rest still runs: heard when it starts and ends, and when the app comes back, without a tick in between. */
+/** Whether the user still rests, also while the rest is paused: heard when it starts and ends, and when the app comes back, without a tick in between. */
 export function useRestRunning(rest: Rest | null): boolean {
   const [now, setNow] = useState(currentTime);
   const endsAt = rest?.endsAt;
+  const paused = rest?.pausedAt !== undefined;
   useEffect(() => {
-    if (endsAt === undefined) return;
+    if (endsAt === undefined || paused) return;
     const read = () => setNow(currentTime());
     // A timer may fire a hair early.
     const timeout = setTimeout(() => setNow(Math.max(currentTime(), endsAt)), Math.max(0, endsAt - currentTime()));
@@ -21,6 +22,6 @@ export function useRestRunning(rest: Rest | null): boolean {
       clearTimeout(timeout);
       subscription.remove();
     };
-  }, [endsAt]);
-  return endsAt !== undefined && now < endsAt;
+  }, [endsAt, paused]);
+  return endsAt !== undefined && (paused || now < endsAt);
 }
