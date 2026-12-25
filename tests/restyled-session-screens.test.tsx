@@ -310,7 +310,10 @@ describe("primary actions", () => {
     ["Start Session", (f: Fixture) => show(f.api, <SessionStart workoutTemplateId={f.upper.id} />)],
     ["Add Cardio Log", (f: Fixture) => show(f.api, <AddCardioLogScreen sessionId={f.api.startSession().id} />)],
     ["Done", (f: Fixture) => show(f.api, <SessionReportScreen sessionId={f.past} />)],
-    ["Finish Session", (f: Fixture) => show(f.api, <SessionScreen sessionId={f.api.startSession({ workoutTemplateId: f.upper.id }).id} />)],
+    [
+      "Log 62.5 kg × 9 reps",
+      (f: Fixture) => show(f.api, <SessionScreen sessionId={f.api.startSession({ workoutTemplateId: f.upper.id }).id} />),
+    ],
   ])("%s is pinned at the bottom", async (name, open) => {
     await open(setup());
     expect(placeOf(name)).toEqual(PINNED);

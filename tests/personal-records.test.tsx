@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 import { measured } from "../src/domain/set-prescription";
-import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { renderRouter, screen } from "expo-router/testing-library";
 import ExerciseDetailRoute from "../app/(tabs)/(train)/exercises/[id]";
 import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
@@ -11,6 +11,7 @@ import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { renderedText } from "./support/rendered-text";
 import { kg, km } from "../src/domain/units";
+import { finishSession } from "./support/set-table";
 
 jest.setTimeout(60000);
 
@@ -100,7 +101,7 @@ describe("the Session Report's new Personal Records", () => {
       { finish: false },
     );
     await openAt(api, `/sessions/${id}`);
-    await fireEvent.press(screen.getByRole("button", { name: "Finish Session" }));
+    await finishSession();
 
     expect(screen).toHavePathname(`/sessions/${id}/report`);
     expect(screen.getByRole("header", { name: "Personal Records" })).toBeTruthy();

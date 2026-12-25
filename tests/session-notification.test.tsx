@@ -11,7 +11,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
-import { expectSetLogs, nextSet, tapLog } from "./support/set-table";
+import { expectSetLogs, finishSession, nextSet, tapLog } from "./support/set-table";
 
 jest.mock("expo-router", () => ({
   Link: () => null,
@@ -238,7 +238,7 @@ describe("what the Session's notification says", () => {
     const first = await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
     await tapLog("Bench Press");
     expect(mockSystem.shown).not.toBeNull();
-    await press("Finish Session");
+    await finishSession();
     expect(mockSystem.shown).toBeNull();
     await first.unmount();
 

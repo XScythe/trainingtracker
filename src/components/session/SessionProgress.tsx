@@ -55,7 +55,7 @@ export function SessionProgress({
       <View className="flex-row items-baseline gap-4">
         <Elapsed since={startedAt} beat={beat} />
         <Text testID="session-sets" style={{ fontVariant: ["tabular-nums"] }} className="font-body text-caption text-text-muted">
-          {`${done} of ${planned} sets`}
+          {`${done} of ${planned} ${planned === 1 ? "set" : "sets"}`}
         </Text>
         <Text
           testID="session-ahead"

@@ -2,6 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { choose, field, fill, openLift, press, type } from "./support/set-rows";
+import { finishSession } from "./support/set-table";
 
 /** What leaving the screen runs: the cleanup of the screen's focus effect. */
 let mockLeave: (() => void) | undefined;
@@ -76,7 +77,7 @@ describe("a finished edit that never left its field", () => {
   afterEach(() => jest.restoreAllMocks());
 
   it.each<{ when: string; leave: () => unknown }>([
-    { when: "Finish Session is tapped", leave: () => press("Finish Session") },
+    { when: "Finish Session is tapped", leave: () => finishSession() },
     { when: "the Exercise's sheet opens", leave: () => press("Options Lift") },
     { when: "the set's sheet opens", leave: () => press("Options set 1 Lift") },
     { when: "another set is logged", leave: () => press("Log set 2 Lift") },
@@ -99,7 +100,7 @@ describe("a finished edit that never left its field", () => {
   });
 
   it.each<{ when: string; leave: () => unknown }>([
-    { when: "Finish Session is tapped", leave: () => press("Finish Session") },
+    { when: "Finish Session is tapped", leave: () => finishSession() },
     { when: "the screen goes away", leave: () => screen.unmount() },
     { when: "the screen is left", leave: () => act(() => mockLeave!()) },
     { when: "the set's sheet opens", leave: () => press("Options set 1 Lift") },

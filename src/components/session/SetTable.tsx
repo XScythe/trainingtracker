@@ -297,7 +297,7 @@ export function OpenSetRow({
   const hasLoad = LOAD_LABEL[exercise.loadType] !== undefined;
   const { previous } = row;
   return (
-    <View testID={current ? "current-set" : undefined}>
+    <View testID={current ? "current-set" : undefined} className={current ? "rounded-card bg-surface" : ""}>
       <Cells
         testID="set-row"
         set={<CellButton text={row.label} accessibilityLabel={`Options ${name}`} onPress={onOptions} onLongPress={onOptions} />}

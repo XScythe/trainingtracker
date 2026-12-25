@@ -7,6 +7,7 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"
+- tapOn: "Finish now"
 - extendedWaitUntil:
     visible:
       id: "report-hard-sets"
@@ -50,6 +51,7 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"
+- tapOn: "Finish now"
 - extendedWaitUntil:
     visible:
       id: "report-hard-sets"

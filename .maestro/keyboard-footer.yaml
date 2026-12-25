@@ -192,7 +192,7 @@ appId: app.trainingtracker
 
 # A live Session, typed and logged with the keyboard up: the Lower A built above, four sets of Bench Press. ✓ starts the
 # rest and moves the focus to the next set's load, so what is typed next lands there without a tap; that row, the Rest Bar
-# and Finish Session all stay above the keyboard. No keyboard is hidden until the step that says so.
+# and the button that logs the next set all stay above the keyboard. No keyboard is hidden until the step that says so.
 - retry:
     maxRetries: 2
     commands:
@@ -226,7 +226,7 @@ appId: app.trainingtracker
 - inputText: "62.5"
 - assertVisible: "Log set 2 Barbell Bench Press - Medium Grip"
 - assertVisible: "Add 15 seconds"
-- assertVisible: "Finish Session"
+- assertVisible: "Log 62.5 kg × 8 reps"
 - takeScreenshot: keyboard-footer-live-session
 # A swipe that starts on a number field scrolls the Session: the Exercise's header leaves the screen.
 - assertVisible: "Options Barbell Bench Press - Medium Grip"
@@ -297,12 +297,18 @@ appId: app.trainingtracker
     element: "Log set 3 Mine Cart Shove"
 - tapOn: "Log set 3 Mine Cart Shove"
 - assertVisible: "Logged set 3 Mine Cart Shove: 4 km · working"
-# Finish Session, tapped while still typing.
+# The button at the bottom logs the set still being typed.
 - scrollUntilVisible:
     element: "Distance \\(km\\) set 4 Mine Cart Shove"
 - tapOn: "Distance \\(km\\) set 4 Mine Cart Shove"
 - inputText: "5"
+- tapOn: "Log 5 km"
+- assertVisible: "Logged set 4 Mine Cart Shove: 5 km · working"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Finish Session"
 - tapOn: "Finish Session"
+- tapOn: "Finish now"
 - extendedWaitUntil:
     visible:
       id: "report-hard-sets"

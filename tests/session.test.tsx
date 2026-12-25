@@ -14,7 +14,7 @@ import type { LoadType } from "../src/domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../src/domain/exercise-metadata";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
-import { chooseSet, chosen, expectNames, expectSetLogs, nextCheck, nextField, nextSet, tapLog } from "./support/set-table";
+import { chooseSet, chosen, expectNames, expectSetLogs, finishSession, nextCheck, nextField, nextSet, tapLog } from "./support/set-table";
 
 jest.setTimeout(60000);
 
@@ -272,7 +272,7 @@ describe("starting, finishing and resuming", () => {
     await tapLog("Bench Press");
     await tapLog("Bench Press");
     expectSetLogs(["1. 60 kg × 10 reps · working", "2. 60 kg × 10 reps · working"]);
-    await press("Finish Session");
+    await finishSession();
     // Finishing opens the Session Report; Done goes back to Train, where Next Up has advanced.
     expect(screen).toHavePathname(`/sessions/${api.listSessions()[0].id}/report`);
     await press("Done");

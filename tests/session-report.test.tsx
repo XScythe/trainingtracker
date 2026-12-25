@@ -11,6 +11,7 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg, km } from "../src/domain/units";
+import { finishSession } from "./support/set-table";
 
 jest.setTimeout(60000);
 
@@ -100,7 +101,7 @@ describe("the Session Report", () => {
     api.recordSetLog(session.exercises[0].id, { setType: "failure", measure: "reps", amount: 6, loadKg: kg(60), rir: 0 });
     clock += 52 * MINUTE;
     await openAt(api, `/sessions/${session.id}`);
-    await press("Finish Session");
+    await finishSession();
 
     expect(screen).toHavePathname(`/sessions/${session.id}/report`);
     expect(screen.getByText("Upper A")).toBeTruthy();
