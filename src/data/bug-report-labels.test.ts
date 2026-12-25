@@ -57,7 +57,7 @@ describe("labelling the app's bug reports on GitHub", () => {
     for (const description of ["Stops", "Stops ".repeat(5000), "```\nunclosed fence", "<!-- unclosed comment"]) {
       for (const screenshot of [true, false]) {
         for (const state of [appState, null]) {
-          const { url } = issueFor({ description, expected: description, screenshot, appState: state });
+          const { url } = issueFor({ description, screenshot, appState: state });
           expect(new URL(url).searchParams.get("body")).toContain(BUG_REPORT_MARKER);
         }
       }

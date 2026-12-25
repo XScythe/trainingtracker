@@ -270,7 +270,7 @@ describe("the issue body, whatever personal value an error carries", () => {
       route: { segments: ["sessions", "[id]"], paramNames: ["id"] },
       errors: captureError([], thrown),
     });
-    const { url } = issueFor({ description: "Stops", expected: "", screenshot: false, appState });
+    const { url } = issueFor({ description: "Stops", screenshot: false, appState });
     return new URL(url).searchParams.get("body");
   };
 

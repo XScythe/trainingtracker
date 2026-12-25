@@ -18,11 +18,12 @@ appId: app.trainingtracker
     id: "bug-description"
 - inputText: "The Rest Timer stops"
 - hideKeyboard
-- scrollUntilVisible:
-    element: "Screenshot of the screen being reported"
-    direction: DOWN
-    timeout: 20000
+- assertVisible: "Screenshot of the screen being reported"
 - takeScreenshot: bug-report-screenshot
+# What will be sent is folded until it is asked for.
+- scrollUntilVisible:
+    element: "What will be sent"
+- tapOn: "What will be sent"
 # The preview is one block of text holding the whole issue body. The flow stops here, before leaving the app.
 - scrollUntilVisible:
     element: "(?s).*The Rest Timer stops.*## App state.*Route: /sessions/.*"
