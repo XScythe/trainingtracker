@@ -307,8 +307,8 @@ appId: app.trainingtracker
 - hideKeyboard
 - scrollUntilVisible:
     element: "Finish Session"
+# Every planned set is logged, so it finishes without asking.
 - tapOn: "Finish Session"
-- tapOn: "Finish now"
 - extendedWaitUntil:
     visible:
       id: "report-hard-sets"
