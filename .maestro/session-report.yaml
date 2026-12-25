@@ -83,6 +83,13 @@ appId: app.trainingtracker
     timeout: 15000
 # The fields are pre-filled from the first Session.
 - tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible:
+      id: "rest-timer"
+    timeout: 15000
+- waitForAnimationToEnd
+# Last time's set beside the one just logged, and what changed.
+- takeScreenshot: session-live-comparison
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"

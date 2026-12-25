@@ -103,6 +103,8 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"
+- assertVisible: "Finish now"
+- takeScreenshot: session-finish-question
 - tapOn: "Finish now"
 - extendedWaitUntil:
     visible:
