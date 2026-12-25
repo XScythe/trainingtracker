@@ -32,7 +32,7 @@ const SAME_KG = 1e-6;
 const normal = (load: number) => kg(Number(load.toFixed(6)));
 
 /** Which of the Gym Profile's loads an Exercise is loaded with, from the Equipment it effectively requires; null when none. */
-function loadKind(exercise: WarmUpExercise): keyof AchievableLoads | null {
+export function loadKind(exercise: WarmUpExercise): keyof AchievableLoads | null {
   const required = exercise.requiredEquipment ?? requiredEquipmentOf(exercise);
   if (required.some((tag) => EQUIPMENT_CATEGORY_TAGS.barbell!.includes(tag))) return "barbell";
   if (required.includes("dumbbell")) return "dumbbell";

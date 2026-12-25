@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useAppData } from "../../../../../src/components/AppDataProvider";
-import { SessionScreen } from "../../../../../src/components/SessionScreen";
+import { LiveSession } from "../../../../../src/components/session/LiveSession";
 import { EmptyState } from "../../../../../src/components/ui/EmptyState";
 import { Screen } from "../../../../../src/components/ui/Screen";
 
@@ -10,14 +10,12 @@ export default function SessionRoute() {
   const session = useAppData().getSession(id);
   if (!session)
     return (
-      <Screen>
-        <EmptyState title="Session not found." />
-      </Screen>
+      <>
+        <Stack.Screen options={{ headerShown: true }} />
+        <Screen>
+          <EmptyState title="Session not found." />
+        </Screen>
+      </>
     );
-  return (
-    <>
-      <Stack.Screen options={{ title: session.title }} />
-      <SessionScreen sessionId={id} />
-    </>
-  );
+  return <LiveSession sessionId={id} />;
 }

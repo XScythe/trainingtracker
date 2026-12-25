@@ -4,14 +4,19 @@ import { adaptRest, type AdaptedRest } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { adjustRest, restAfterSet, restTimerAt, storedRest } from "../../domain/rest-timer";
 import type { SetLogInput } from "../../domain/set-log";
+import { measured } from "../../domain/set-prescription";
 import { expectedExercise } from "../../domain/set-sequence";
-import type { WeightUnit } from "../../domain/units";
-import { sessionStoreOf, type SessionDrafts, type SessionStore } from "./sessionStore";
+import { slotBlocks } from "../../domain/superset";
+import { formatWeight, type Kg, type WeightUnit } from "../../domain/units";
+import { recordsBySet } from "../../domain/live-comparison";
+import { amountText } from "../SetLogForm";
+import { sessionStoreOf, type Past, type SessionDrafts, type SessionStore } from "./sessionStore";
 import {
   hasSetToLog,
   loggedAs,
   NO_DRAFT,
   setRows,
+  typeInto,
   type ExerciseDraft,
   type ExerciseHistory,
   type LoggedRow,
@@ -24,9 +29,19 @@ export const activeOf = (session: Session): SessionExercise[] => session.exercis
 /** The Hard Sets of the Exercise last time. */
 const setsLastTime = (past: ExerciseHistory) => past.previous?.sets.length ?? 0;
 
-/** The Exercise the next set is expected on; once every set planned is logged, one where a set added by hand leaves one to log. */
-export const currentOf = (store: SessionStore, active: readonly SessionExercise[], drafts: SessionDrafts): SessionExercise | null =>
-  expectedExercise(active, (e) => setsLastTime(store.past(e))) ?? active.find((e) => hasSetToLog(drafts[e.id] ?? NO_DRAFT)) ?? null;
+/**
+ * The Exercise the next set is expected on; once every set planned is logged, one where a set added by hand leaves one to log. The
+ * Exercise the user picked, or the Superset it is in, comes before the others while it has sets left.
+ */
+export function currentOf(store: SessionStore, active: readonly SessionExercise[], drafts: SessionDrafts): SessionExercise | null {
+  const nextOf = (exercises: readonly SessionExercise[]) =>
+    expectedExercise(exercises, (e) => setsLastTime(store.past(e))) ?? exercises.find((e) => hasSetToLog(drafts[e.id] ?? NO_DRAFT)) ?? null;
+  const pickedId = store.picked();
+  const picked = slotBlocks(active)
+    .map((block) => (block.kind === "slot" ? [block.slot] : block.slots))
+    .find((members) => members.some((e) => e.id === pickedId));
+  return (picked && nextOf(picked)) ?? nextOf(active);
+}
 
 /** Where the Session stands: the rows of each Exercise still to do as they read, and the set expected next. */
 export function sessionView(store: SessionStore, session: Session, drafts: SessionDrafts, unit: WeightUnit) {
@@ -49,6 +64,9 @@ export function sessionView(store: SessionStore, session: Session, drafts: Sessi
   };
 }
 
+/** The set expected next, with the Exercise and the table it is in. */
+export type NextSet = NonNullable<ReturnType<typeof sessionView>["next"]>;
+
 /**
  * The Hard Sets done and those still planned: what the Set Prescriptions leave, the sets added by hand, and for an Exercise without
  * a Set Prescription as many as last time. Its table always has one more to log, which nobody planned.
@@ -66,6 +84,27 @@ function setsOf(exercises: readonly { exercise: SessionExercise; rows: readonly 
 }
 
 export const isHardRow = (row: LoggedRow | OpenRow): boolean => isHardSet(row.kind === "logged" ? row.log : row);
+
+/** The sets logged so far, each beside last time's, for how the Session stands against it. */
+export const comparedSetsOf = (exercises: readonly { exercise: SessionExercise; rows: readonly (LoggedRow | OpenRow)[] }[]) =>
+  exercises.map(({ exercise, rows }) => ({
+    loadType: exercise.loadType,
+    sets: rows.flatMap((row) => (row.kind === "logged" ? [{ now: row.log, before: row.previous ?? null }] : [])),
+  }));
+
+/** Which of its Exercise's sets a row is, e.g. "Set 2 of 4". */
+export function placeOf(rows: readonly (LoggedRow | OpenRow)[], row: LoggedRow | OpenRow): string {
+  if (!isHardRow(row)) return "Warm-up";
+  const hard = rows.filter(isHardRow);
+  return `Set ${hard.indexOf(row) + 1} of ${hard.length}`;
+}
+
+/** The Personal Records the Exercise's sets set in this Session, by Set Log. */
+export const liveRecords = (
+  { loadType, setLogs }: SessionExercise,
+  { performances }: Past,
+  session: { sessionId: string; startedAt: number; bodyWeightKg: Kg | null },
+) => recordsBySet(performances, { ...session, loadType, setLogs: [...setLogs].sort((a, b) => a.recordedAt - b.recordedAt) });
 
 /** The rest due after `set`, done of `exercise` after its Set Logs in `earlier`. */
 export function restDue(
@@ -94,6 +133,8 @@ function record(api: AppDataApi, sessionId: string, exerciseId: string, entry: S
   const timer = restTimerAt(session.rest, at);
   const next = restAfterSet(timer, active, exerciseId, restDue(api, exercise, logged, lastTime), at);
   if (next !== timer) api.setRest(sessionId, storedRest(next));
+  // From here the Session follows the set just logged.
+  sessionStoreOf(api).pick(null);
   return logged;
 }
 
@@ -137,6 +178,33 @@ export function updateSet(api: AppDataApi, sessionId: string, setLogId: string, 
     }
   }
   store.saved();
+}
+
+/** Notes how hard a logged set was; its running rest follows. */
+export function noteRir(api: AppDataApi, sessionId: string, log: SessionExercise["setLogs"][number], rir: number | null, at: number): void {
+  const { id, setType, loadKg, side, measure, amount } = log;
+  updateSet(api, sessionId, id, { setType, loadKg, side, rir, ...measured(measure, { amount }) }, at);
+}
+
+/** Takes back the set just logged, with the rest it started: its numbers are in the next row again, to be put right. */
+export function undoSet(api: AppDataApi, sessionId: string, exercise: SessionExercise, log: SessionExercise["setLogs"][number]): void {
+  const store = sessionStoreOf(api);
+  const unit = api.getWeightUnit() ?? "kg";
+  api.deleteSetLog(log.id);
+  api.setRest(sessionId, null);
+  store.pick(exercise.id);
+  store.saved();
+  const { exercises } = sessionView(store, store.session(sessionId), store.drafts(sessionId), unit);
+  const { table, rows } = exercises.find((e) => e.exercise.id === exercise.id)!;
+  const row = rows.find((r) => r.kind === "open");
+  if (!row) return;
+  const { setType, rir, side, note } = log;
+  const load = log.loadKg === null ? undefined : formatWeight(log.loadKg, unit);
+  store.setDraft(
+    sessionId,
+    exercise.id,
+    typeInto(table, row.key, { load, amount: amountText(log, unit), setType, rir, side, note: note ?? "" }),
+  );
 }
 
 /** Moves the end of the running rest by `seconds`; a rest that is over is left alone. */

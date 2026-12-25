@@ -10,13 +10,14 @@ import { TOUCH_TARGET } from "../../theme";
  * A tap on the field that took the focus without the keyboard selects it all too, as a tap that brings the keyboard up always
  * does; Android alone would put the cursor inside the number, and 5 typed over 4 would read 54.
  */
-function TypedNumber({
+export function TypedNumber({
   accessibleName,
   value,
   onChangeText,
   onBlur,
   inputRef,
   softKeyboard = true,
+  fontSize,
   className,
 }: {
   accessibleName: string | undefined;
@@ -26,6 +27,8 @@ function TypedNumber({
   inputRef?: Ref<ComponentRef<typeof TextInput>> | undefined;
   /** False while focus is given without opening the keyboard. */
   softKeyboard?: boolean | undefined;
+  /** Replaces the size of `className`, in dp, for a number shrunk to fit; it does not grow with the system's text size then. */
+  fontSize?: number;
   className: string;
 }) {
   const [focused, setFocused] = useState(false);
@@ -54,7 +57,8 @@ function TypedNumber({
       multiline
       submitBehavior="blurAndSubmit"
       textAlignVertical="center"
-      style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"] }}
+      allowFontScaling={fontSize === undefined}
+      style={{ minHeight: TOUCH_TARGET, fontVariant: ["tabular-nums"], ...(fontSize && { fontSize, lineHeight: fontSize * 1.05 }) }}
       className={className}
     />
   );

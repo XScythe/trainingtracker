@@ -11,7 +11,7 @@ import { loadAndAmountText } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 import { REST_REASON_TEXT } from "./restReason";
 import { sessionStoreOf, type SessionStore } from "./sessionStore";
-import { activeOf, isHardRow, logRow, logSet, restDue, sessionView } from "./sessionSteps";
+import { activeOf, logRow, logSet, placeOf, restDue, sessionView } from "./sessionSteps";
 import { previousCell, typeInto } from "./setRows";
 
 /** The notification is drawn again this long after the last thing typed: Android drops updates that come faster than a few a second. */
@@ -37,8 +37,6 @@ function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): Not
   const { entry } = row;
   const { loadType } = exercise;
   const canLog = row.problems.length === 0;
-  const hard = rows.filter(isHardRow);
-  const place = isHardRow(row) ? `Set ${hard.indexOf(row) + 1} of ${hard.length}` : "Warm-up";
   const inReps = entry.measure === "reps";
   const load = entry.loadKg === null ? null : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(entry.loadKg, unit)} ${unit}`;
   // Adapted to the set as it is offered, for when Android starts the rest without the app.
@@ -57,7 +55,7 @@ function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): Not
   return {
     token: JSON.stringify(token),
     exercise: exerciseNameOf(exercise),
-    position: [place, row.side].filter(Boolean).join(" · "),
+    position: [placeOf(rows, row), row.side].filter(Boolean).join(" · "),
     load: !canLog ? null : inReps ? load : loadAndAmountText(entry, loadType, unit),
     reps: canLog && inReps ? entry.amount : null,
     previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
