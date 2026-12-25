@@ -12,7 +12,7 @@ import { loadAndAmountText } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 import { REST_REASON_TEXT } from "./restReason";
 import { sessionStoreOf, type SessionStore } from "./sessionStore";
-import { activeOf, logRow, logSet, placeOf, restDue, sessionView } from "./sessionSteps";
+import { activeOf, endRest, logRow, logSet, placeOf, restDue, sessionView } from "./sessionSteps";
 import { previousCell, typeInto } from "./setRows";
 
 /** The notification is drawn again this long after the last thing typed: Android drops updates that come faster than a few a second. */
@@ -91,8 +91,9 @@ function apply(api: AppDataApi, store: SessionStore, action: SessionNotification
   const session = api.getUnfinishedSession();
   if (!session) return;
   if (action.kind === "rest") {
+    if (action.rest === null) return endRest(api, session.id, action.at);
     // As it was left there, not toggled here: an action given twice changes nothing the second time.
-    api.setRest(session.id, action.rest && restOf(action.rest, session.rest?.reason ?? null));
+    api.setRest(session.id, restOf(action.rest, session.rest?.reason ?? null));
     store.saved();
     return;
   }

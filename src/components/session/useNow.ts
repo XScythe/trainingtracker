@@ -11,7 +11,7 @@ const currentTime = () => Date.now();
  */
 export function useNow(beat: number | null): number {
   const [now, setNow] = useState(currentTime);
-  // Adding 15 seconds to a rest leaves its beat as it was.
+  // A rest made longer by the set before it leaves its beat as it was.
   const phase = beat === null ? null : beat % 1000;
   useEffect(() => {
     if (phase === null) return;

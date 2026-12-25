@@ -247,7 +247,7 @@ appId: app.trainingtracker
 # Set 2's load has the focus, its text selected: this replaces it.
 - inputText: "62.5"
 - assertVisible: "Log set 2 Barbell Bench Press - Medium Grip"
-- assertVisible: "Add 15 seconds"
+- assertVisible: "Pause rest"
 - assertVisible: "Log 62.5 kg × 8 reps"
 - takeScreenshot: keyboard-footer-live-session
 # A swipe that starts on a number field scrolls the Session: the Exercise's header leaves the screen.
@@ -258,7 +258,7 @@ appId: app.trainingtracker
     direction: UP
 - assertNotVisible: "Options Barbell Bench Press - Medium Grip"
 # The bottom of the screen stays: it logs set 2, wherever its row is.
-- tapOn: "Add 15 seconds"
+- tapOn: "Pause rest"
 - tapOn: "Log 62.5 kg × 8 reps"
 # Set 3's load has the focus now.
 - inputText: "65"

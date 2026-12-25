@@ -13,7 +13,18 @@ import type { LoadType } from "../src/domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../src/domain/exercise-metadata";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
-import { chooseSet, chosen, expectNames, expectSetLogs, finishSession, nextCheck, nextField, nextSet, tapLog } from "./support/set-table";
+import {
+  chooseSet,
+  chosen,
+  expectNames,
+  expectPlan,
+  expectSetLogs,
+  finishSession,
+  nextCheck,
+  nextField,
+  nextSet,
+  tapLog,
+} from "./support/set-table";
 import { showAllSets, WholePlanRoute } from "./support/whole-plan";
 
 jest.setTimeout(60000);
@@ -100,7 +111,8 @@ describe("Session screen", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
     expectExerciseNames(["Bench Press", "Fly"]);
-    expect(screen.getAllByText("3 × 6–15 reps · rest 2m 30s")).toHaveLength(2);
+    expectPlan("Bench Press", "3 × 6–15 reps · rest 2m 30s");
+    expectPlan("Fly", "3 × 6–15 reps · rest 2m 30s");
 
     await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "62.5");
     await fireEvent.changeText(nextField("Reps", "Bench Press"), "8");
@@ -129,8 +141,8 @@ describe("Session screen", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openAt(api, `/sessions/${session.id}`);
     expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Bench Press + Fly");
-    expect(screen.getByText("3 × 6–15 reps")).toBeTruthy();
-    expect(screen.getByText("3 × 6–15 reps · rest 2m 30s")).toBeTruthy();
+    expectPlan("Bench Press", "3 × 6–15 reps");
+    expectPlan("Fly", "3 × 6–15 reps · rest 2m 30s");
   });
 
   it("records loads entered in lb as kg", async () => {

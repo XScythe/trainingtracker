@@ -139,7 +139,7 @@ describe("a set's place on resume after the table changes", () => {
 
   it("keeps the order of sets added by hand to a freestyle Exercise", async () => {
     const { api, sessionId } = await openLift({ sets: null });
-    await press("+ Add set Lift");
+    await press("Add set Lift");
     for (const [number, reps] of [
       [1, "11"],
       [2, "22"],

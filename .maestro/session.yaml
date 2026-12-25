@@ -86,7 +86,7 @@ appId: app.trainingtracker
     text: "Start set"
     optional: true
 - extendedWaitUntil:
-    visible: "Log set 3 Barbell Bench Press - Medium Grip"
+    visible: "Done, set 3 Barbell Bench Press - Medium Grip"
     timeout: 15000
 - takeScreenshot: session-live
 - tapOn: "More options"
@@ -107,9 +107,33 @@ appId: app.trainingtracker
 - takeScreenshot: session-plan
 - tapOn: "Do Barbell Squat now"
 - extendedWaitUntil:
-    visible: "Log set 1 Barbell Squat"
+    visible: "Done, set 1 Barbell Squat"
     timeout: 15000
+- tapOn: "Load \\(kg\\) set 1 Barbell Squat"
+- inputText: "80"
+- tapOn: "Reps set 1 Barbell Squat"
+- inputText: "5"
+- hideKeyboard
+- tapOn: "Done, set 1 Barbell Squat"
+# Nobody planned its sets: the rest offers another one and the next Exercise, side by side.
+- extendedWaitUntil:
+    visible:
+      id: "rest-other-exercise"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: session-next-exercise
+# An Exercise skipped is one quiet line at the end of the plan, and comes back from there.
 - tapOn: "Whole plan"
+- scrollUntilVisible:
+    element: "Options Barbell Squat"
+    direction: UP
+- tapOn: "Options Barbell Squat"
+- tapOn: "Skip Barbell Squat"
+- scrollUntilVisible:
+    element: "Bring back Barbell Squat"
+- takeScreenshot: session-skipped-exercise
+- tapOn: "Bring back Barbell Squat"
+- assertNotVisible: "Bring back Barbell Squat"
 - scrollUntilVisible:
     element: "Add cardio"
 - tapOn: "Add cardio"
@@ -136,7 +160,37 @@ appId: app.trainingtracker
 - tapOn: "Finish Session"
 - assertVisible: "Finish now"
 - takeScreenshot: session-finish-question
-- tapOn: "Finish now"
+# Back closes the question, and then the plan. After the last planned set there is nothing to ask.
+- back
+- back
+- extendedWaitUntil:
+    visible: "Whole plan"
+    timeout: 15000
+- tapOn: "Next Exercise: Barbell Bench Press - Medium Grip"
+- tapOn:
+    text: "Start set"
+    optional: true
+- extendedWaitUntil:
+    visible: "Done, set 3 Barbell Bench Press - Medium Grip"
+    timeout: 15000
+# The small button beside Done drops the planned set that is left, which can be taken back for a moment.
+- tapOn: "Skip the sets left"
+- extendedWaitUntil:
+    visible: "Undo"
+    timeout: 15000
+- takeScreenshot: session-skipped-sets
+- tapOn: "Undo"
+- extendedWaitUntil:
+    visible: "Done, set 3 Barbell Bench Press - Medium Grip"
+    timeout: 15000
+- tapOn: "Done, set 3 Barbell Bench Press - Medium Grip"
+# The Exercise added goes on for as long as wanted, and as nothing planned is left the Session can end here.
+- extendedWaitUntil:
+    visible: "Finish Session"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: session-nothing-planned-left
+- tapOn: "Finish Session"
 - extendedWaitUntil:
     visible:
       id: "report-hard-sets"

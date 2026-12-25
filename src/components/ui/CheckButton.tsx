@@ -12,7 +12,7 @@ const LOOKS = {
 const DISABLED = { box: "bg-surface", icon: colors["text-subtle"] };
 
 /**
- * The ✓ that logs a set: a light haptic, and a 56 dp press area around its 48 dp box, being pressed mid-set. Once `logged` it is filled and
+ * The ✓ that logs a set: a light haptic, and a 48 dp press area around its 36 dp box, being pressed mid-set. Once `logged` it is filled and
  * only says so: it takes a long press, for what can be done with the set.
  */
 export function CheckButton({
@@ -51,8 +51,8 @@ export function CheckButton({
       style={{ minHeight: CHECK_TARGET, minWidth: CHECK_TARGET }}
       className="items-center justify-center active:opacity-80"
     >
-      <View style={{ height: CHECK_BOX, width: CHECK_BOX }} className={`items-center justify-center rounded-control ${look.box}`}>
-        <Icon name="check" color={look.icon} />
+      <View style={{ height: CHECK_BOX, width: CHECK_BOX }} className={`items-center justify-center rounded-cell ${look.box}`}>
+        <Icon name="check" size={20} color={look.icon} />
       </View>
     </Pressable>
   );
