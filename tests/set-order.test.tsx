@@ -7,13 +7,6 @@ import { choose, expectTable, field, logLongPress, openLift, press, rowCount, ty
 
 jest.mock("expo-router", () => ({ useFocusEffect: () => undefined, useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
 jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(async () => undefined), ImpactFeedbackStyle: { Light: "light" } }));
-jest.mock("../src/notifications/rest-notification", () => ({
-  alertRestOver: jest.fn(async () => undefined),
-  canAlertOnTime: jest.fn(async () => true),
-  cancelRestEnd: jest.fn(async () => undefined),
-  requestExactAlarmAccess: jest.fn(async () => undefined),
-  scheduleRestEnd: jest.fn(async () => undefined),
-}));
 jest.setTimeout(60000);
 
 const reopen = async (api: AppDataApi, sessionId: string) => {

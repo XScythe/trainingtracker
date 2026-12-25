@@ -1,0 +1,69 @@
+import { requireOptionalNativeModule, type NativeModule } from "expo";
+
+/** The set the user is expected to do next, as the notification shows it and logs it. */
+export interface NotifiedSet {
+  /** Says which set this is; a `log` or `amount` action gives it back. */
+  token: string;
+  /** The Exercise, e.g. "Bench Press". */
+  exercise: string;
+  /** Where the set stands, e.g. "Set 2 of 3". */
+  position: string;
+  /** What to do, without its reps when `reps` is given: "60 kg", or "60 s" whole. Null when nothing is to be said. */
+  load: string | null;
+  /** The reps to do, which the notification can step by one; null for a set not counted in reps, or with none entered. */
+  reps: number | null;
+  /** The set it is compared with, e.g. "Last time 60 × 8"; null for none. */
+  previous: string | null;
+  /** The rest that starts when this set is logged while the app's JavaScript is not running; 0 for none. */
+  restSeconds: number;
+  /** Whether the set can be logged as it reads. */
+  canLog: boolean;
+}
+
+/** All the notification of the unfinished Session shows. Times are epoch milliseconds. */
+export interface SessionNotificationState {
+  /** The Session's title, e.g. "Push A". */
+  title: string;
+  startedAt: number;
+  /** The rest running, or over since `endsAt`; null when there is none. */
+  rest: { startedAt: number; endsAt: number } | null;
+  /** Why the rest is not the prescribed one, e.g. "+30 s: 2 reps fewer than last time"; null for nothing to say. */
+  restNote: string | null;
+  /** Null once no set is left to log. */
+  next: NotifiedSet | null;
+  alert: {
+    vibrate: boolean;
+    sound: boolean;
+    /** Seconds before the rest ends at which a short vibration says to get ready; 0 for none. */
+    warningSeconds: number;
+  };
+}
+
+/**
+ * What the user did in the notification, `at` a moment in epoch milliseconds. `rest`: the rest now ends at `endsAt`, or was
+ * skipped (null). `amount`: the next set's reps were stepped to `reps`. `log`: the next set was logged with `reps` (null as in
+ * its `NotifiedSet`), and native code has by itself started the rest of `restSeconds` from `at`.
+ */
+export type SessionNotificationAction =
+  | { kind: "rest"; endsAt: number | null; at: number }
+  | { kind: "amount"; token: string; reps: number; at: number }
+  | { kind: "log"; token: string; reps: number | null; at: number };
+
+declare class SessionNotificationModule extends NativeModule<{ actions: () => void }> {
+  /** Shows the notification, or replaces what it shows, and sets the alarms of its rest. */
+  show(state: SessionNotificationState): void;
+  /** Takes the notification away with its alarms, and forgets the actions not yet taken. */
+  clear(): void;
+  /**
+   * The actions done since the last call, oldest first, each given once. They are kept while the app's JavaScript is not running;
+   * the `actions` event says that there are some.
+   */
+  takeActions(): SessionNotificationAction[];
+  /** Whether Android lets the app set exact alarms, without which the end of a rest may be announced late. */
+  canScheduleExactAlarms(): boolean;
+  /** Opens the system setting that allows exact alarms. */
+  openExactAlarmSettings(): void;
+}
+
+/** Null where there is no such module: another platform, or a test. */
+export default requireOptionalNativeModule<SessionNotificationModule>("SessionNotification");

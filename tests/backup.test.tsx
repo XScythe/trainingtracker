@@ -5,6 +5,7 @@ import BackupRoute from "../app/(tabs)/(train)/backup";
 import SettingsRoute from "../app/(tabs)/(train)/settings";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { BackupScreen } from "../src/components/BackupScreen";
+import { sessionStoreOf } from "../src/components/session/sessionStore";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { BACKUP_VERSION, parseBackup, serializeBackup } from "../src/domain/backup";
@@ -102,9 +103,14 @@ jest.mock("expo", () => {
     requireNativeModule: (name: string) => (name === "CreateDocument" ? createDocument : actual.requireNativeModule(name)),
   };
 });
-const mockCancelRestEnd = jest.fn(async () => undefined);
-jest.mock("../src/notifications/rest-notification", () => ({ cancelRestEnd: () => mockCancelRestEnd() }));
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
+
+/** What the live Session's notification hears of `api` from now on. */
+const changesHeard = (api: AppDataApi) => {
+  const heard: string[] = [];
+  sessionStoreOf(api).observe((change) => heard.push(change));
+  return heard;
+};
 
 const bench: BundledExercise = {
   id: "Bench_Press",
@@ -158,7 +164,6 @@ beforeEach(() => {
   mockPhone.writeFails = false;
   mockPhone.fills = false;
   mockPhone.held = null;
-  mockCancelRestEnd.mockClear();
   jest.spyOn(Date, "now").mockReturnValue(new Date(2026, 2, 2, 12).getTime());
 });
 afterEach(() => jest.restoreAllMocks());
@@ -293,9 +298,10 @@ describe("restore a Backup", () => {
     return api;
   };
 
-  it("asks first, then replaces all data and stops the Rest Timer's notification", async () => {
+  it("asks first, then replaces all data and tells the Session's notification", async () => {
     await savedBackup();
     const api = other();
+    const heard = changesHeard(api);
     await open(api);
     await press("Restore a Backup");
     expect(screen.getByTestId("restore-warning")).toHaveTextContent(
@@ -309,7 +315,7 @@ describe("restore a Backup", () => {
     expect(api.listPrograms().map((p) => p.name)).toEqual(["Upper Lower"]);
     expect(api.getWeightUnit()).toBe("kg");
     expect(api.listSessions()).toHaveLength(1);
-    expect(mockCancelRestEnd).toHaveBeenCalled();
+    expect(heard).toEqual(["closed"]);
     expect(message()).toHaveTextContent("Backup restored.");
     expect(screen.queryByTestId("restore-warning")).toBeNull();
   });
@@ -472,6 +478,7 @@ describe("from Settings", () => {
 
       const api = empty();
       api.setWeightUnit("kg");
+      const heard = changesHeard(api);
       const Layout = () => (
         <AppDataProvider api={api}>
           <Stack />
@@ -483,6 +490,7 @@ describe("from Settings", () => {
       await confirm();
       return {
         api,
+        heard,
         finish: async () => {
           await act(async () => release());
         },
@@ -501,14 +509,14 @@ describe("from Settings", () => {
     const back = () => act(async () => router.back());
 
     it("keeps what the user changed after going back", async () => {
-      const { api, finish } = await restoring();
+      const { api, heard, finish } = await restoring();
       await back();
       expect(routerScreen).toHavePathname("/settings");
       await tap("Add 15 seconds to the default rest");
       await finish();
       expect(api.getDefaultRestSeconds()).toBe(105);
       expect(api.listPrograms()).toEqual([]);
-      expect(mockCancelRestEnd).not.toHaveBeenCalled();
+      expect(heard).toEqual([]);
     });
 
     it("keeps the Backup restored after going back and in again", async () => {

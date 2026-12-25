@@ -13,7 +13,6 @@ import { textProblems } from "./support/rendered-text";
 
 jest.setTimeout(60000);
 // Home cancels a discarded Session's rest alert; loading the real module warns about Expo Go.
-jest.mock("../src/notifications/rest-notification", () => ({ cancelRestEnd: jest.fn() }));
 
 const press = async (name: string | RegExp) => fireRouterEvent.press(screen.getByRole("button", { name }));
 /** Picks a number of training days from the bottom sheet its row opens. */

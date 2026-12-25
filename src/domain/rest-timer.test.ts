@@ -9,7 +9,6 @@ import {
   restRemainingSeconds,
   restTimerAt,
   settleRest,
-  skipRest,
   startRest as startAdaptedRest,
   storedRest,
 } from "./rest-timer";
@@ -73,11 +72,6 @@ describe("Rest Timer state machine", () => {
     expect(adjustRest(IDLE_REST_TIMER, 15, NOW)).toEqual(IDLE_REST_TIMER);
     const done = timerOf("done", NOW);
     expect(adjustRest(done, 15, NOW + sec(1))).toEqual(done);
-  });
-
-  it("skips to idle from running or done", () => {
-    expect(skipRest(startRest(60, NOW))).toEqual(IDLE_REST_TIMER);
-    expect(skipRest(timerOf("done", NOW))).toEqual(IDLE_REST_TIMER);
   });
 
   it("completes from a timestamp, not from ticks", () => {

@@ -21,14 +21,6 @@ jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: () => Promise.res
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
 jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => ({ success: true }) }));
 jest.mock("../src/data/client", () => ({ openAppDatabase: () => mockDatabase.current }));
-jest.mock("../src/notifications/rest-notification", () => ({
-  configureRestNotifications: async () => {},
-  cancelRestEnd: async () => {},
-  scheduleRestEnd: async () => {},
-  alertRestOver: async () => {},
-  canAlertOnTime: async () => true,
-  requestExactAlarmAccess: async () => {},
-}));
 jest.mock("react-native-view-shot", () => ({
   captureScreen: async () => "file:///cache/shot.png",
   captureRef: async () => "file:///v.png",

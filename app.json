@@ -12,8 +12,7 @@
       "expo-font",
       ["expo-splash-screen", { "backgroundColor": "#0F1211" }],
       ["expo-status-bar", { "style": "light" }],
-      ["expo-navigation-bar", { "style": "light", "enforceContrast": false }],
-      "expo-notifications"
+      ["expo-navigation-bar", { "style": "light", "enforceContrast": false }]
     ],
     "android": {
       "package": "app.trainingtracker",

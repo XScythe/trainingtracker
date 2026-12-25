@@ -78,7 +78,7 @@ export interface SessionExercise {
 }
 
 /** One training occasion: what was performed, with a reference to the Workout Template it followed. */
-interface Session {
+export interface Session {
   id: string;
   /** The Workout Template it followed, by id only; null for a freestyle Session. */
   workoutTemplateId: string | null;
@@ -153,7 +153,7 @@ export interface SessionApi {
    */
   reorderSessionExercises(sessionId: string, orderedIds: string[]): void;
   /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished and the Exercise active. */
-  recordSetLog(sessionExerciseId: string, entry: SetLogEntry): SetLog;
+  recordSetLog(sessionExerciseId: string, entry: SetLogEntry, recordedAt?: number): SetLog;
   /** Stores the Rest Timer's rest, or null for none, so resuming the Session shows the right remaining time; only while it is unfinished. */
   setRest(sessionId: string, rest: Rest | null): void;
   /** Saves a Cardio Log at once, after the Session's others; for a cardio Exercise, only while the Session is unfinished. */
@@ -603,7 +603,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         }
       });
     },
-    recordSetLog(sessionExerciseId, entry) {
+    recordSetLog(sessionExerciseId, entry, recordedAt = now()) {
       const exercise = findActive(sessionExerciseId);
       assertCounts(entry, measureFor(exercise.loadType));
       const { setType, measure, amount, loadKg, rir, side = null, note = null } = entry;
@@ -627,7 +627,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
             id: randomUuid(),
             sessionExerciseId,
             position: (last?.position ?? -1) + 1,
-            recordedAt: now(),
+            recordedAt,
           })
           .returning()
           .get();

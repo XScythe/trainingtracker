@@ -38,10 +38,6 @@ jest.mock("expo-router", () => ({
 jest.mock("expo-font", () => ({ ...jest.requireActual("expo-font"), useFonts: () => [true, null] }));
 jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: () => Promise.resolve(), hideAsync: () => Promise.resolve() }));
 jest.mock("../global.css", () => ({}), { virtual: true });
-jest.mock("../src/notifications/rest-notification", () => ({
-  configureRestNotifications: () => Promise.resolve(),
-  cancelRestEnd: () => Promise.resolve(),
-}));
 jest.mock("drizzle-orm/expo-sqlite/migrator", () => ({ useMigrations: () => ({ success: true }) }));
 jest.mock("../src/data/client", () => ({ openAppDatabase: () => jest.requireActual("../src/data/testing").openTestDatabase() }));
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));

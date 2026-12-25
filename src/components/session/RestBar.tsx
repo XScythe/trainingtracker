@@ -1,27 +1,20 @@
 import { Text, View } from "react-native";
-import type { RestReason } from "../../domain/adaptive-rest";
 import {
   REST_ADJUSTMENT_SECONDS,
   restOverSeconds,
   restProgress,
   restRemainingSeconds,
-  settleRest,
-  type RestTimer,
+  restTimerAt,
+  type Rest,
 } from "../../domain/rest-timer";
 import { restText } from "../SetPrescriptionForm";
 import { Button } from "../ui/Button";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { ProgressBar } from "../ui/ProgressBar";
+import { requestExactAlarmAccess } from "../../notifications/session-notification";
+import { REST_REASON_TEXT } from "./restReason";
+import { useAlertMayBeLate } from "./useAlertMayBeLate";
 import { useNow } from "./useNow";
-
-/** Why the rest is not the prescribed one. */
-const REST_REASON_TEXT: Record<RestReason, string> = {
-  "warm-up": "Shorter rest: warm-up",
-  "to-failure": "Longer rest: set to failure",
-  "below-range": "Longer rest: below the rep range",
-  "fewer-than-last-time": "Longer rest: fewer reps than last time",
-  "fewer-than-set-before": "Longer rest: reps dropped since the last set",
-};
 
 /** A control of fixed width beside the countdown, `accessibilityLabel` saying what its short label means. */
 function RestControl({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel: string; onPress: () => void }) {
@@ -35,29 +28,27 @@ function RestControl({ label, accessibilityLabel, onPress }: { label: string; ac
 /**
  * The Rest Timer in the Session's footer: how far the rest is and what comes after it, then one slim row of the countdown and
  * what adds or subtracts 15 seconds or skips it. Once the rest is over the row counts the time since. The row never wraps, so the
- * controls stay in thumb reach on a narrow screen and at a large text size. While `alertMayBeLate`, a running rest says so above the
- * row, so that the controls stay where they are, and offers the system setting that fixes it. An idle timer shows nothing.
+ * controls stay in thumb reach on a narrow screen and at a large text size. While its alert may be late, a running rest says so above the
+ * row, so that the controls stay where they are, and offers the system setting that fixes it. No rest shows nothing.
  */
 export function RestBar({
-  timer: latest,
+  rest,
   next,
-  alertMayBeLate,
-  onAllowExactAlarms,
   onAdjust,
   onSkip,
 }: {
-  timer: RestTimer;
+  /** The rest running, or over; null for none. */
+  rest: Rest | null;
   /** The set to do after the rest, e.g. "Bench Press · 60 kg × 8"; null when none is left. */
   next: string | null;
-  alertMayBeLate: boolean;
-  onAllowExactAlarms: () => void;
   onAdjust: (seconds: number) => void;
   onSkip: () => void;
 }) {
-  const now = useNow(latest.status === "idle" ? null : latest.endsAt);
+  const now = useNow(rest && rest.endsAt);
   // The keyboard leaves room for a row or two of the table: what only informs gives way to them.
   const typing = useKeyboardHeight() > 0;
-  const timer = settleRest(latest, now);
+  const alertMayBeLate = useAlertMayBeLate();
+  const timer = restTimerAt(rest, now);
   if (timer.status === "idle") return null;
   const running = timer.status === "running";
   const time = restText(restRemainingSeconds(timer, now));
@@ -68,7 +59,7 @@ export function RestBar({
       {running && alertMayBeLate && (
         <View className="gap-2">
           <Text className="font-body text-caption text-warning">The Rest Timer alert may be late: exact alarms are not allowed.</Text>
-          <Button label="Allow exact alarms" onPress={onAllowExactAlarms} />
+          <Button label="Allow exact alarms" onPress={requestExactAlarmAccess} />
         </View>
       )}
       <ProgressBar value={restProgress(timer, now)} />
