@@ -7,7 +7,7 @@ import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import * as notification from "../src/notifications/session-notification";
-import { focusedField, installPhone, keyboardIsUp, settle, tapField, typeOnKeyboard } from "./support/focus";
+import { focusedField, installPhone, keyboardHides, keyboardIsUp, settle, tapField, typeOnKeyboard } from "./support/focus";
 import { footerLayout } from "./support/layout";
 import { textProblems } from "./support/rendered-text";
 import { kg } from "../src/domain/units";
@@ -577,6 +577,24 @@ describe("the keyboard and an options sheet", () => {
     expect(keyboardIsUp()).toBe(true);
     await typeOnKeyboard("62");
     expect(screen.getByLabelText("Load (kg) set 2 Bench Press")).toHaveDisplayValue("62");
+  });
+
+  // Android was seen to keep the keyboard down when the logged row's field sent it away as the next one asked for it.
+  it.each([
+    { how: "the row's ✓", log: () => press("Log set 1 Bench Press") },
+    { how: "the button at the bottom", log: () => fireEvent.press(screen.getByTestId("log-next-set")) },
+  ])("is never sent away between two sets by $how", async ({ log }) => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await open(api, session.id);
+    await tapField("Load (kg) set 1 Bench Press");
+    await typeOnKeyboard("60");
+    await tapField("Reps set 1 Bench Press");
+    await typeOnKeyboard("8");
+    await log();
+    await settle();
+    expect(focusedField()).toBe("Load (kg) set 2 Bench Press");
+    expect(keyboardHides()).toBe(0);
   });
 });
 

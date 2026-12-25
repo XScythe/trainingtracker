@@ -5,12 +5,14 @@ import { recordsBySet } from "../../domain/live-comparison";
 import type { Kg, WeightUnit } from "../../domain/units";
 import { ExerciseSets, type FocusRequest } from "./ExerciseSets";
 import type { Past } from "./sessionStore";
+import type { FocusField } from "./SetTable";
 import type { ExerciseDraft, OpenRow } from "./setRows";
 
 /** What a table asks of the Session around it, each for the Session Exercise with the `id`. The same for as long as the screen is up. */
 export interface TableActions {
   onDraft: (id: string, draft: ExerciseDraft) => void;
   onFocused: () => void;
+  onField: (id: string, key: number, field: FocusField | null) => void;
   onRecord: (id: string, entry: SetLogEntry) => void;
   onLog: (id: string, table: ExerciseDraft, row: OpenRow) => void;
   onUpdate: (setLogId: string, entry: SetLogEntry) => void;
@@ -79,6 +81,7 @@ export const SessionTable = memo(function SessionTable({
       current={current}
       focus={focus}
       onFocused={actions.onFocused}
+      onField={(key, field) => actions.onField(id, key, field)}
       onRecord={(entry) => actions.onRecord(id, entry)}
       onLog={(table, row) => actions.onLog(id, table, row)}
       onUpdate={actions.onUpdate}

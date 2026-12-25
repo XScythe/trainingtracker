@@ -19,7 +19,7 @@ import { MoreButton } from "../ui/HeaderMenu";
 import { ListRow } from "../ui/ListRow";
 import { SectionHeader } from "../ui/SectionHeader";
 import { SetSheet } from "./SetSheet";
-import { EffectiveLoad, LoggedSetRow, OpenSetRow, SetTableHeading } from "./SetTable";
+import { EffectiveLoad, LoggedSetRow, OpenSetRow, SetTableHeading, type FocusField } from "./SetTable";
 import {
   addRow,
   removeRow,
@@ -73,6 +73,7 @@ export function ExerciseSets({
   current,
   focus,
   onFocused,
+  onField,
   onRecord,
   onLog,
   onUpdate,
@@ -101,6 +102,8 @@ export function ExerciseSets({
   /** The focus asked of this Exercise's next set, until it has been taken. */
   focus: FocusRequest | null;
   onFocused: () => void;
+  /** The field that takes the focus of the open row with the `key`; null when the row goes. */
+  onField: (key: number, field: FocusField | null) => void;
   onRecord: (entry: SetLogEntry) => void;
   /** Logs an open row of the table, which then is that Set Log. */
   onLog: (table: ExerciseDraft, row: OpenRow) => void;
@@ -240,6 +243,7 @@ export function ExerciseSets({
               next={row === open[0]}
               focus={row === open[0] ? focus : null}
               onFocused={onFocused}
+              onField={(field) => onField(row.key, field)}
               onDraft={(changed) => draftRow(row.key, changed)}
               onLog={() => onLog(table, row)}
               onOptions={() => {
