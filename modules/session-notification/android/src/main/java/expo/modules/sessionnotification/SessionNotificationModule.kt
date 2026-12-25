@@ -51,14 +51,21 @@ class SessionNotificationModule : Module() {
 
 // A JavaScript number is a double, which holds epoch milliseconds exactly.
 private fun toJavaScript(action: Action): Map<String, Any?> = when (action) {
-  is Action.RestMoved -> mapOf("kind" to "rest", "endsAt" to action.endsAt?.toDouble(), "at" to action.at.toDouble())
+  is Action.RestChanged -> mapOf("kind" to "rest", "rest" to action.rest?.let(::toJavaScript), "at" to action.at.toDouble())
   is Action.Amount -> mapOf("kind" to "amount", "token" to action.token, "reps" to action.reps, "at" to action.at.toDouble())
   is Action.Log -> mapOf("kind" to "log", "token" to action.token, "reps" to action.reps, "at" to action.at.toDouble())
 }
 
+private fun toJavaScript(rest: Rest): Map<String, Any?> = mapOf(
+  "startedAt" to rest.startedAt.toDouble(),
+  "endsAt" to rest.endsAt.toDouble(),
+  "pausedAt" to rest.pausedAt?.toDouble(),
+)
+
 internal class StateRecord : Record {
   @Field val title: String = ""
   @Field val startedAt: Double = 0.0
+  @Field val loggedAt: Double? = null
   @Field val rest: RestRecord? = null
   @Field val restNote: String? = null
   @Field val next: SetRecord? = null
@@ -67,7 +74,8 @@ internal class StateRecord : Record {
   fun toState() = SessionState(
     title = title,
     startedAt = startedAt.toLong(),
-    rest = rest?.let { Rest(it.startedAt.toLong(), it.endsAt.toLong()) },
+    loggedAt = loggedAt?.toLong(),
+    rest = rest?.let { Rest(it.startedAt.toLong(), it.endsAt.toLong(), it.pausedAt?.toLong()) },
     restNote = restNote,
     next = next?.toNextSet(),
     alert = AlertSettings(alert.vibrate, alert.sound, alert.warningSeconds.toInt()),
@@ -77,6 +85,7 @@ internal class StateRecord : Record {
 internal class RestRecord : Record {
   @Field val startedAt: Double = 0.0
   @Field val endsAt: Double = 0.0
+  @Field val pausedAt: Double? = null
 }
 
 internal class SetRecord : Record {
@@ -89,8 +98,9 @@ internal class SetRecord : Record {
   @Field val restSeconds: Double = 0.0
   @Field val restNote: String? = null
   @Field val canLog: Boolean = false
+  @Field val last: Boolean = false
 
-  fun toNextSet() = NextSet(token, exercise, position, load, reps?.toInt(), previous, restSeconds.toInt(), restNote, canLog)
+  fun toNextSet() = NextSet(token, exercise, position, load, reps?.toInt(), previous, restSeconds.toInt(), restNote, canLog, last)
 }
 
 internal class AlertRecord : Record {
