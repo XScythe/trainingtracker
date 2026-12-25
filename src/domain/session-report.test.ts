@@ -8,6 +8,7 @@ import {
   hardSetCount,
   sessionReport,
   setVolumeKg,
+  totalsChange,
   volumeKg,
   type ReportExercise,
   type ReportSession,
@@ -601,5 +602,31 @@ describe("volume and comparison edges", () => {
   it("compares an unweighted bodyweight Exercise's load as 0 kg on both sides", () => {
     const unweighted = exercise("pull-up", [set({ loadKg: null })], { loadType: "bodyweight" });
     expect(comparisons([unweighted], [unweighted])[0]?.load).toEqual({ kg: 0, previousKg: 0, verdict: "same" });
+  });
+});
+
+describe("a Session's totals against the one before", () => {
+  const bench = (amount: number) => exercise("bench", [set({ setType: "warm-up" }), set({ amount }), set({ amount })]);
+  const before = session([bench(8)], { startedAt: 0, endedAt: 50 * MINUTE });
+
+  it("are more or less by time, Hard Sets and volume, warm-ups apart", () => {
+    const now = session([bench(9), exercise("fly", [set({ loadKg: kg(10), amount: 10 })])]);
+    expect(totalsChange(now, before, () => null)).toEqual({ durationMs: 2 * MINUTE, hardSets: 1, volumeKg: 220 });
+    expect(totalsChange(session([]), before, () => null)).toEqual({ durationMs: 2 * MINUTE, hardSets: -2, volumeKg: -960 });
+  });
+
+  it("have no time to compare while either is unfinished", () => {
+    expect(totalsChange(session([], { endedAt: null }), before, () => null).durationMs).toBeNull();
+    expect(totalsChange(before, session([], { endedAt: null }), () => null).durationMs).toBeNull();
+  });
+
+  it("use the body weight of each day, and neither when one is unknown", () => {
+    const dips = (startedAt: number) =>
+      session([exercise("dip", [set({ loadKg: kg(10), amount: 5 })], { loadType: "bodyweight" })], { startedAt });
+    const change = (then: number | null, now: number | null) =>
+      totalsChange(dips(2), dips(1), (time) => (time === 1 ? then : now) as Kg | null).volumeKg;
+    expect(change(80, 82)).toBe(10);
+    expect(change(null, 82)).toBe(0);
+    expect(change(80, null)).toBe(0);
   });
 });

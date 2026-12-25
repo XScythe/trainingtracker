@@ -16,6 +16,10 @@ jest.mock("expo-router", () => {
     ),
     useFocusEffect: () => undefined,
     useRouter: () => ({ push: mockNavigate }),
+    // The system hides its header: the app's own draws what stands at its end.
+    Stack: {
+      Screen: ({ options }: { options: { headerRight?: (props: object) => React.ReactNode } }) => options.headerRight?.({}) ?? null,
+    },
   };
 });
 
@@ -106,20 +110,21 @@ describe("ExerciseLibraryScreen", () => {
 });
 
 describe("ExerciseDetailScreen", () => {
-  it("shows muscles, equipment and instructions", async () => {
+  it("shows the demo, tags and cues, and the instructions once asked for", async () => {
     await wrap(<ExerciseDetailScreen exerciseId="squat" />);
     expect(screen.getByText("Barbell Squat")).toBeTruthy();
-    expect(screen.getByText("quadriceps")).toBeTruthy();
-    expect(screen.getByText("glutes")).toBeTruthy();
-    expect(screen.getByText("barbell")).toBeTruthy();
-    expect(screen.getByText("2. Sit down.")).toBeTruthy();
-    expect(screen.getByLabelText("Exercise demonstration")).toBeTruthy();
-  });
-
-  it("shows Movement Pattern and cues", async () => {
-    await wrap(<ExerciseDetailScreen exerciseId="squat" />);
-    expect(screen.getByText("squat")).toBeTruthy();
-    expect(screen.getByText("• Brace hard")).toBeTruthy();
+    for (const tag of ["Primary muscle quadriceps", "Secondary muscle glutes", "Equipment barbell", "Movement pattern squat"])
+      expect(screen.getByLabelText(tag)).toBeTruthy();
+    expect(screen.getByTestId("exercise-demo")).toBeTruthy();
+    // The cues are in sight, the instructions a press away.
+    expect(screen.getByText("Brace hard")).toBeTruthy();
+    expect(screen.queryByText("Sit down.")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "How to, step by step" }));
+    const steps = screen.getAllByTestId("instruction-step");
+    expect(steps).toHaveLength(2);
+    expect(steps[1]).toHaveTextContent("2Sit down.", { exact: true });
+    await fireEvent.press(screen.getByRole("button", { name: "How to, step by step" }));
+    expect(screen.queryByTestId("instruction-step")).toBeNull();
   });
 
   it("shows Same Pattern and Same Muscles Alternatives the active Gym Profile supports, and opens one", async () => {
@@ -137,7 +142,7 @@ describe("ExerciseDetailScreen", () => {
 
   it("shows Not listed when Equipment is missing", async () => {
     await wrap(<ExerciseDetailScreen exerciseId="pullup" />);
-    expect(screen.getByText("Not listed")).toBeTruthy();
+    expect(screen.getByLabelText("Equipment not listed")).toBeTruthy();
     expect(screen.queryByText("None")).toBeNull();
   });
 });

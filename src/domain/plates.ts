@@ -164,7 +164,7 @@ export function plateCalculator(
 }
 
 /** A plate's weight in the user's unit to two decimal places, so a 1.25 kg plate is not read as 1.3. */
-const plateWeight = (load: Kg, unit: WeightUnit) => String(Math.round(kgToDisplay(load, unit) * 100) / 100);
+export const plateWeight = (load: Kg, unit: WeightUnit) => String(Math.round(kgToDisplay(load, unit) * 100) / 100);
 
 /** The plates per side as the user reads them, e.g. "2 × 20 + 5 kg per side", or "Bar only". */
 export function describePlateLoad({ perSide }: PlateLoad, unit: WeightUnit): string {

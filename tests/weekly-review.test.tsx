@@ -171,10 +171,14 @@ describe("the Weekly Review screen", () => {
     expect(screen.getAllByTestId("review-hard-sets")[0]).toHaveAccessibleName(
       "chest: 3 Hard Sets last week, Hypertrophy target 10–20: add 7",
     );
+    // What was not trained is a press away.
+    expect(screen.getAllByTestId("review-hard-sets")).toHaveLength(1);
+    await press("Show 10 muscles not trained");
     expect(screen.getAllByTestId("review-hard-sets")[1]).toHaveAccessibleName(
       "lats: 0 Hard Sets last week, Hypertrophy target 10–20: add 10",
     );
-    expectTexts("review-cardio", ["TotalModerate-equivalent 40 min · target 60–150 min40min"]);
+    expectTexts("review-cardio", ["Total40min"]);
+    expect(screen.getByTestId("review-cardio-target")).toHaveAccessibleName("Moderate-equivalent 40 min, target 60–150 min");
     expectTexts("review-trend", ["Trend Weight+1 kg per week · +1.23%81kg"]);
     expect(textProblems()).toEqual([]);
   });
@@ -429,6 +433,7 @@ describe("the Insights of last week", () => {
     const insights = api.getWeeklyReview()?.insights ?? [];
     expect(new Set(insights.map((i) => i.check))).toEqual(new Set(["hard-sets", "reps", "cardio", "trend-weight"]));
     await openAt(api, "/weekly-review");
+    await press("Show 10 muscles not trained");
     for (const { text } of insights) expect(screen.getAllByLabelText(text).length).toBeGreaterThan(0);
   });
 
@@ -477,6 +482,8 @@ describe("a Hard Set count with an unknown Exercise", () => {
     expect(rows.find((m) => m.muscle === "chest")).toMatchObject({ sets: 10, standing: "within" });
 
     await openAt(api, "/weekly-review");
+    const notTrained = screen.queryByRole("button", { name: /not trained$/ });
+    if (notTrained) await fireEvent.press(notTrained);
     const shown = screen.getAllByTestId("review-hard-sets");
     expect(shown).toHaveLength(rows.length);
     const labelled = rows.map((row, i) => ({ ...row, shown: shown[i] }));

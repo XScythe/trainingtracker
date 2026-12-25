@@ -204,6 +204,29 @@ export function sessionReport(session: ReportSession, previous: ReportSession | 
   };
 }
 
+/** How much more, or less when below 0, a Session was than the one before it. */
+export interface TotalsChange {
+  /** Null while either is unfinished. */
+  durationMs: number | null;
+  hardSets: number;
+  volumeKg: Kg;
+}
+
+/**
+ * A Session's totals against those of `previous`, the one before it from the same Workout Template. Each is measured with the body
+ * weight of its own day, as `compareSessions` does: known for only one of them, it is used for neither.
+ */
+export function totalsChange(session: ReportSession, previous: ReportSession, bodyWeightOn: (time: number) => Kg | null): TotalsChange {
+  const weights = [bodyWeightOn(session.startedAt), bodyWeightOn(previous.startedAt)] as const;
+  const [weightNow, weightThen] = weights.includes(null) ? [null, null] : weights;
+  const [now, then] = [sessionReport(session, null, weightNow), sessionReport(previous, null, weightThen)];
+  return {
+    durationMs: now.durationMs === null || then.durationMs === null ? null : now.durationMs - then.durationMs,
+    hardSets: now.hardSets - then.hardSets,
+    volumeKg: kg(clean(now.volumeKg - then.volumeKg)),
+  };
+}
+
 /** One Session's Hard Sets of an Exercise, as one side of a comparison. */
 export type ComparedPerformance = ComparedFigures & Measured<"amount">;
 

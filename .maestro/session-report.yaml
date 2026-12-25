@@ -15,6 +15,7 @@ appId: app.trainingtracker
 - assertVisible: "Push A"
 - assertVisible: "Hard Sets 2"
 - assertVisible: "Total volume 960 kg"
+- assertVisible: ".* · First Push A"
 - takeScreenshot: session-report
 # How hard it was: one answer is not enough yet to say anything about the plan.
 - scrollUntilVisible:
@@ -25,8 +26,18 @@ appId: app.trainingtracker
     element:
       id: "plan-advice"
 - takeScreenshot: session-report-effort
+# An Exercise opens to its numbers.
 - scrollUntilVisible:
-    element: "First Push A Session: nothing to compare with yet."
+    element:
+      id: "report-exercise"
+- runFlow: subflows/clear-of-bars.yaml
+- tapOn:
+    id: "report-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible: "2 Hard Sets · 960 kg"
+    timeout: 15000
+- takeScreenshot: session-report-exercise
 - scrollUntilVisible:
     element: "chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8"
 - takeScreenshot: session-report-insights
@@ -89,6 +100,22 @@ appId: app.trainingtracker
     visible:
       id: "session-exercise-name"
     timeout: 15000
+# The demo over the Session: its cues, then its instructions.
+- tapOn: "More options"
+- scrollUntilVisible:
+    element: "Demo Barbell Bench Press - Medium Grip"
+- tapOn: "Demo Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible: "Close demo Barbell Bench Press - Medium Grip"
+    timeout: 15000
+- takeScreenshot: session-demo
+- tapOn: "How to, step by step"
+- extendedWaitUntil:
+    visible:
+      id: "instruction-step"
+    timeout: 15000
+- takeScreenshot: session-demo-steps
+- tapOn: "Close demo Barbell Bench Press - Medium Grip"
 # The fields are pre-filled from the first Session.
 - tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
@@ -117,6 +144,10 @@ appId: app.trainingtracker
     visible:
       id: "report-hard-sets"
     timeout: 15000
+# Each total and each Exercise against the first Session.
+- assertVisible:
+    id: "report-hard-sets-change"
+- takeScreenshot: session-report-against-last
 - tapOn: "Done"
 # Done leads back to the Program editor: pressing the tab goes to Train's first screen.
 - tapOn:

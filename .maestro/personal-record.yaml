@@ -13,7 +13,8 @@ appId: app.trainingtracker
       id: "report-hard-sets"
     timeout: 15000
 # The first Session of an Exercise has nothing to beat.
-- assertNotVisible: "Personal Records"
+- assertNotVisible:
+    id: "report-personal-records"
 - tapOn: "Done"
 - extendedWaitUntil:
     visible:

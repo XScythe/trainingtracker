@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
 import { formatWeeklyChange } from "../domain/trend-weight";
@@ -9,12 +9,12 @@ import { DeloadSuggestion } from "./DeloadSuggestion";
 import { ChooseInSettings, InsightAction, Insights } from "./Insights";
 import { cardioFigure, sentence } from "./sessionFormat";
 import { BarRow } from "./ui/BarRow";
+import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { IconHeader } from "./ui/IconHeader";
 import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
-import { ProgressBar } from "./ui/ProgressBar";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { useFocusedRead } from "./useFocusedRead";
@@ -34,12 +34,16 @@ function Figure({
 }: {
   testID: string;
   label: string;
-  subtitle: string;
+  subtitle?: string;
   value: string;
   unit?: string | undefined;
 }) {
   return (
-    <View testID={testID} accessible accessibilityLabel={`${label}: ${unit ? `${value} ${unit}` : value}. ${subtitle}`}>
+    <View
+      testID={testID}
+      accessible
+      accessibilityLabel={`${label}: ${unit ? `${value} ${unit}` : value}${subtitle ? `. ${subtitle}` : ""}`}
+    >
       <ListRow title={label} subtitle={subtitle} trailing={<NumberDisplay value={value} unit={unit} size="title" />} />
     </View>
   );
@@ -53,6 +57,8 @@ function Review({ review }: { review: WeeklyReview }) {
   const cardioRange = targets && `${targets.cardioMinutesPerWeek.min}–${targets.cardioMinutesPerWeek.max} min`;
   const moderate = formatDuration(Math.round(cardio.moderateMinutes * 60));
   const rangeText = `${range.min}–${range.max}`;
+  const [untrained, setUntrained] = useState(false);
+  const notTrained = hardSets.filter(({ sets }) => sets === 0).length;
   // Said where their figures are; only what has no figures of its own here gets a card.
   const hardSetInsights = new Map(insights.filter((i) => i.check === "hard-sets").map((i) => [i.subject, i]));
   const cardioInsight = insights.find((i) => i.check === "cardio");
@@ -70,7 +76,7 @@ function Review({ review }: { review: WeeklyReview }) {
           <Card>
             <IconHeader icon="dumbbell" title="Hard Sets" />
             <Text className="font-body text-caption text-text-muted">{`Target ${rangeText} per muscle, marked on the bar`}</Text>
-            {hardSets.map(({ muscle, sets, standing }) => (
+            {(untrained ? hardSets : hardSets.filter(({ sets }) => sets > 0)).map(({ muscle, sets, standing }) => (
               <BarRow
                 key={muscle}
                 testID="review-hard-sets"
@@ -85,16 +91,29 @@ function Review({ review }: { review: WeeklyReview }) {
                 }
               />
             ))}
+            {!untrained && notTrained > 0 && (
+              <Button
+                label={`${notTrained} not trained`}
+                accessibilityLabel={`Show ${notTrained} ${notTrained === 1 ? "muscle" : "muscles"} not trained`}
+                icon="chevron-down"
+                onPress={() => setUntrained(true)}
+              />
+            )}
           </Card>
           <Card>
             <IconHeader icon="heart-pulse" title="Cardio" />
-            <Figure
-              testID="review-cardio"
-              label="Total"
-              subtitle={`Moderate-equivalent ${moderate} · target ${cardioRange}`}
-              {...cardioFigure(cardio.minutes)}
-            />
-            {targets && <ProgressBar value={cardio.moderateMinutes / targets.cardioMinutesPerWeek.min} />}
+            <Figure testID="review-cardio" label="Total" {...cardioFigure(cardio.minutes)} />
+            {targets && (
+              <BarRow
+                testID="review-cardio-target"
+                label="Moderate"
+                detail={`Target ${cardioRange}`}
+                text={moderate}
+                value={cardio.moderateMinutes}
+                range={targets.cardioMinutesPerWeek}
+                accessibilityLabel={`Moderate-equivalent ${moderate}, target ${cardioRange}`}
+              />
+            )}
             {cardioInsight && <InsightAction insight={cardioInsight} />}
           </Card>
         </>
@@ -138,7 +157,11 @@ export function WeeklyReviewScreen() {
   return (
     <Screen>
       <SectionHeader title={range} />
-      {review.ready ? <Review review={review} /> : <EmptyState title="Nothing logged" />}
+      {review.ready ? (
+        <Review review={review} />
+      ) : (
+        <EmptyState icon="calendar-blank" title="Nothing logged" message="A week with a Session or a Weigh-in is reviewed here." />
+      )}
     </Screen>
   );
 }

@@ -277,6 +277,16 @@ describe("analytics against the Goal Profile's ranges", () => {
   });
 });
 
+/** The lines of a comparison as they are read out, without the names of the Sessions: "Load: 60 kg, 62.5 kg, better". */
+const expectLines = (lines: string[]) =>
+  expect(
+    screen
+      .queryAllByTestId("comparison-row")
+      .map((row) =>
+        String(row.props.accessibilityLabel).replaceAll(/[A-Z][a-z]{2}, \d+ [A-Z][a-z]+ \d{4}(?: \d\d:\d\d)?(?: \(\d\))? /g, ""),
+      ),
+  ).toEqual(lines);
+
 describe("comparing Sessions", () => {
   it("is reached from a past Session's Session Report and puts two Sessions of the same Workout Template side by side", async () => {
     const { api, upper } = setup();
@@ -295,7 +305,7 @@ describe("comparing Sessions", () => {
     expect(screen).toHavePathname(`/history/compare/${second}`);
     expect(screen.getByTestId("comparison-dates")).toHaveTextContent("Mon, 2 Mar 2026Mon, 9 Mar 2026", { exact: true });
     expect(screen.getByRole("header", { name: "Bench Press" })).toBeTruthy();
-    expectTexts("comparison-row", ["Hard Setssame22", "Loadbetter60kg62.5kg", "Repsworse1612", "Volumeworse960kg750kg"]);
+    expectLines(["Hard Sets: 2, 2, same", "Load: 60 kg, 62.5 kg, better", "Reps: 16, 12, worse", "Volume: 960 kg, 750 kg, worse"]);
   });
 
   it("starts from the Session before and lets another of the same template be chosen, the earlier always first", async () => {
@@ -307,11 +317,11 @@ describe("comparing Sessions", () => {
 
     // The first Session has none before it, so the one after it is shown.
     expect(screen.getByRole("radio", { name: "Mon, 2 Mar 2026", checked: true })).toBeTruthy();
-    expectTexts("comparison-row", ["Hard Setssame11", "Loadbetter50kg60kg", "Repssame88", "Volumebetter400kg480kg"]);
+    expectLines(["Hard Sets: 1, 1, same", "Load: 50 kg, 60 kg, better", "Reps: 8, 8, same", "Volume: 400 kg, 480 kg, better"]);
     expect(textProblems()).toEqual([]);
 
     await choose("Mon, 9 Mar 2026");
-    expectTexts("comparison-row", ["Hard Setssame11", "Loadbetter50kg55kg", "Repssame88", "Volumebetter400kg440kg"]);
+    expectLines(["Hard Sets: 1, 1, same", "Load: 50 kg, 55 kg, better", "Reps: 8, 8, same", "Volume: 400 kg, 440 kg, better"]);
   });
 
   it("shows a dash and no verdict for an Exercise only one Session performed", async () => {
@@ -327,15 +337,15 @@ describe("comparing Sessions", () => {
 
     expect(screen.getByRole("header", { name: "Curl" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Bench Press" })).toBeTruthy();
-    expectTexts("comparison-row", [
-      "Hard Sets–1",
-      "Load–12kg",
-      "Reps–10",
-      "Volume–120kg",
-      "Hard Sets1–",
-      "Load60kg–",
-      "Reps8–",
-      "Volume480kg–",
+    expectLines([
+      "Hard Sets: –, 1",
+      "Load: –, 12 kg",
+      "Reps: –, 10",
+      "Volume: –, 120 kg",
+      "Hard Sets: 1, –",
+      "Load: 60 kg, –",
+      "Reps: 8, –",
+      "Volume: 480 kg, –",
     ]);
   });
 
@@ -407,8 +417,11 @@ describe("a comparison's verdict against the figures it shows", () => {
   ] as const)("is a tie for every Load Type's measure that reads the same: %s, %s", async (unit, direction, shown) => {
     const [load, assistance, held, distance, distanceUnit] = shown;
     await compareSets(unit, ...(direction === "rising" ? ([smaller, larger] as const) : ([larger, smaller] as const)));
-    const same = (label: string, value: string, suffix = "") => `${label}same${value}${suffix}${value}${suffix}`;
-    expectTexts("comparison-row", [
+    const same = (label: string, value: string, suffix?: string) => {
+      const figure = suffix ? `${value} ${suffix}` : value;
+      return `${label}: ${figure}, ${figure}, same`;
+    };
+    expectLines([
       same("Hard Sets", "1"),
       same("Load", load, unit),
       same("Reps", "1"),
@@ -431,22 +444,22 @@ describe("a comparison's verdict against the figures it shows", () => {
 
   it("is a tie for two distances too short to show", async () => {
     await compareSets("kg", [["Carry", null, 0.001]], [["Carry", null, 0.004]]);
-    expectTexts("comparison-row", ["Hard Setssame11", "Distancesame<0.01km<0.01km"]);
+    expectLines(["Hard Sets: 1, 1, same", "Distance: <0.01 km, <0.01 km, same"]);
     expect(textProblems()).toEqual([]);
   });
 
   it("still calls a volume that reads differently better while its load reads the same", async () => {
     await compareSets("kg", [["Bench_Press", 60.01, 10]], [["Bench_Press", 60.04, 10]]);
-    expectTexts("comparison-row", ["Hard Setssame11", "Loadsame60kg60kg", "Repssame1010", "Volumebetter600.1kg600.4kg"]);
+    expectLines(["Hard Sets: 1, 1, same", "Load: 60 kg, 60 kg, same", "Reps: 10, 10, same", "Volume: 600.1 kg, 600.4 kg, better"]);
     expect(textProblems()).toEqual([]);
   });
 
   it.each([
-    ["better", 60.04, 60.06, "60kg60.1kg"],
-    ["worse", 60.06, 60.04, "60.1kg60kg"],
+    ["better", 60.04, 60.06, "60 kg, 60.1 kg"],
+    ["worse", 60.06, 60.04, "60.1 kg, 60 kg"],
   ])("keeps %s for a load that crosses the shown precision", async (verdict, from, to, shown) => {
     await compareSets("kg", [["Bench_Press", from, 1]], [["Bench_Press", to, 1]]);
-    expectTexts("comparison-row", ["Hard Setssame11", `Load${verdict}${shown}`, "Repssame11", `Volume${verdict}${shown}`]);
+    expectLines(["Hard Sets: 1, 1, same", `Load: ${shown}, ${verdict}`, "Reps: 1, 1, same", `Volume: ${shown}, ${verdict}`]);
     expect(textProblems()).toEqual([]);
   });
 });
@@ -461,7 +474,7 @@ describe("choosing another Session to compare with", () => {
     const list = jest.spyOn(api, "listSessions");
     await fireEvent.press(screen.getAllByRole("radio").at(-1)!);
     expect(list).not.toHaveBeenCalled();
-    expect(screen.getAllByTestId("comparison-row")[1]).toHaveTextContent("Loadbetter57.5kg62.5kg", { exact: true });
+    expect(screen.getAllByTestId("comparison-row")[1]).toHaveAccessibleName(/57\.5 kg, .* 62\.5 kg, better$/);
   });
 });
 
@@ -480,13 +493,13 @@ describe("a comparison of bodyweight Exercises", () => {
       [82, THIS_WEEK - MINUTE],
     ]);
     await openAt(api, `/history/compare/${id}`);
-    expect(volume()).toHaveTextContent("Volumebetter450kg460kg", { exact: true });
+    expect(volume()).toHaveAccessibleName(/ 450 kg, .* 460 kg, better$/);
   });
 
   it("counts the added load alone when the body weight of either day is unknown", async () => {
     const { api, id } = dips([[82, THIS_WEEK - MINUTE]]);
     await openAt(api, `/history/compare/${id}`);
-    expect(volume()).toHaveTextContent("Volumesame50kg50kg", { exact: true });
+    expect(volume()).toHaveAccessibleName(/ 50 kg, .* 50 kg, same$/);
   });
 });
 
@@ -572,7 +585,7 @@ describe("a comparison on a compact screen", () => {
       expect(cells.length).toBeGreaterThan(0);
       // A number and its unit are each measured against the whole cell, which is what they have once wrapped.
       expect(cells.filter((c) => c.left !== left || c.width !== columnWidth)).toEqual([]);
-      expect(columnWidth).toBeGreaterThanOrEqual(112);
+      expect(columnWidth).toBeGreaterThanOrEqual(80);
     }
   };
 
@@ -641,8 +654,8 @@ describe("the numbers of the analytics and comparison screens", () => {
       ],
       [["Bench_Press", 60, 8]],
     );
-    expectNumeric("comparison-earlier", ["–", "–", "–", "–", "1", "<0.01", "1", "10", "45"], "text-heading");
-    expectNumeric("comparison-later", ["1", "60", "8", "480", "–", "–", "–", "–", "–"], "text-heading");
+    expectNumeric("comparison-earlier", ["–", "–", "–", "–", "1", "<0.01", "1", "10", "45"], "text-row");
+    expectNumeric("comparison-later", ["1", "60", "8", "480", "–", "–", "–", "–", "–"], "text-row");
     expect(textProblems()).toEqual([]);
   });
 });

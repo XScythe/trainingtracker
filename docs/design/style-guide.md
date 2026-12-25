@@ -181,7 +181,7 @@ The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open
 
 ### PressArea
 
-A composed thing pressed as one, such as an Exercise's photo with its name and its sets: use it only where no `ListRow`, `Button` or `Chip` draws what is needed. At least 48 dp high; without `onPress` it is only read. `expanded` says whether it shows what it opens.
+A composed thing pressed as one, such as an Exercise's photo with its name and its sets: use it only where no `ListRow`, `Button` or `Chip` draws what is needed. At least 48 dp high; without `onPress` it is only read. `expanded` says whether it shows what it opens, and `selected` which of several is shown.
 
 ```tsx
 // Do: say all of it in the label.
@@ -248,7 +248,7 @@ One line of a list of amounts to be compared at a glance: a name with an optiona
 
 ### Scale
 
-A question answered by how far along a bar the answer is: up to six stages of equal width in one bar, one press each, 48 dp high. `filled` fills every stage up to the chosen one, for how much of something, in the `tone` the answer calls for; without it only the chosen stage is marked. A stage without `text` is named by a line under the bar.
+A question answered by how far along a bar the answer is: up to six stages of equal width in one bar, one press each, 48 dp high. `filled` fills every stage up to the chosen one, for how much of something, in the `tone` the answer calls for; without it only the chosen stage is marked. A stage without `text` is named beside the question once chosen; `icon` puts a sign everybody knows on it, such as a face.
 
 ```tsx
 // Do
@@ -317,6 +317,18 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 // Don't: a Chip as an action.
 <Chip label="Delete" selected={false} onPress={remove} />;
+```
+
+### Tag
+
+A fact in a word or two behind the icon of its kind: a muscle, the Equipment, "Excluded". It is read and never pressed, so it is square where a Chip is round. `tonal` for the ones that matter most, `warning` for what needs attention. `accessibilityLabel` says what the icon does.
+
+```tsx
+// Do
+<Tag tone="tonal" icon="arm-flex" label="Chest" accessibilityLabel="Primary muscle chest" />
+
+// Don't: a choice, which is a Chip.
+<Tag icon="filter" label="Chest" accessibilityLabel="Filter by chest" />
 ```
 
 ### ChipRow

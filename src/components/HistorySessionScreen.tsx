@@ -2,17 +2,34 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { SessionExercise, SetLog } from "../data/sessions";
+import type { LoadType } from "../domain/exercise-enrichment";
+import type { WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
-import { SaveSetLogButton, SetLogForm, setLogText, type SetDraft, type SetLogEdit } from "./SetLogForm";
-import { cardioLogText, formatDuration, formatDate } from "./sessionFormat";
+import { SaveSetLogButton, SetLogForm, loadAndAmountText, setLogText, type SetDraft, type SetLogEdit } from "./SetLogForm";
+import { ExerciseThumb } from "./ExercisePhoto";
+import { repsLeftText } from "./SetPrescriptionForm";
+import { cardioLogText, formatDuration, formatDate, sentence } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
+import { IconHeader } from "./ui/IconHeader";
 import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
+
+/** What a set was beside its load and amount; that it was a working set, as nearly all are, goes without saying. */
+const aboutSet = ({ side, setType, rir }: SetLog) =>
+  sentence(
+    [side, setType === "working" ? null : setType, rir === null ? null : repsLeftText(rir)].filter((part) => part !== null).join(" · "),
+  );
+
+/** The load and the amount, on one line beside the buttons: after a load "× 8" is reps without saying so. */
+const numbersText = (log: SetLog, loadType: LoadType, unit: WeightUnit) => {
+  const text = loadAndAmountText(log, loadType, unit);
+  return log.loadKg === null ? text : text.replace(/ reps$/, "");
+};
 
 const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
 
@@ -67,7 +84,12 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
         const name = nameOf(exercise);
         return (
           <Card key={exercise.id}>
-            <SectionHeader testID="history-exercise-name" title={name} />
+            <View className="flex-row items-center gap-3">
+              <ExerciseThumb exerciseId={exercise.exerciseId} size="small" />
+              <View className="flex-1">
+                <SectionHeader testID="history-exercise-name" title={name} />
+              </View>
+            </View>
             {exercise.setLogs.length === 0 && <EmptyState title="No Set Logs." />}
             {exercise.setLogs.map((log, i) =>
               editing?.id === log.id ? (
@@ -78,10 +100,23 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                   onCancel={() => setEditing(null)}
                 />
               ) : (
-                <View key={log.id} className="flex-row flex-wrap items-center gap-1">
-                  <Text testID="set-log" className="flex-1 font-strong text-body text-text">
-                    {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
-                  </Text>
+                <View key={log.id} className="flex-row flex-wrap items-center gap-2">
+                  <View
+                    testID="set-log"
+                    accessible
+                    accessibilityLabel={`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+                    className="flex-1 flex-row items-center gap-3"
+                  >
+                    <Text style={{ fontVariant: ["tabular-nums"] }} className="min-w-4 font-strong text-caption text-text-muted">
+                      {i + 1}
+                    </Text>
+                    <View className="flex-1">
+                      <Text style={{ fontVariant: ["tabular-nums"] }} className="font-display text-row text-text">
+                        {numbersText(log, exercise.loadType, unit)}
+                      </Text>
+                      {aboutSet(log) !== "" && <Text className="font-body text-caption text-text-muted">{aboutSet(log)}</Text>}
+                    </View>
+                  </View>
                   <RoundButton
                     look="plain"
                     icon="pencil-outline"
@@ -106,7 +141,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
       })}
       {session.cardioLogs.length > 0 && (
         <Card>
-          <SectionHeader title="Cardio Logs" />
+          <IconHeader icon="heart-pulse" title="Cardio Logs" />
           {session.cardioLogs.map((log) => (
             <Text key={log.id} testID="cardio-log" className="font-body text-body text-text">
               {cardioLogText(log, unit)}

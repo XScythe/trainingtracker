@@ -598,16 +598,16 @@ describe("Report a bug where there is no navigation header", () => {
         // The report, over what it reports.
         "src/components/ReportableView.tsx",
         // The demo sheet, which holds a ReportableView.
-        "src/components/SessionHelpers.tsx",
+        "src/components/DemoSheet.tsx",
       ].sort(),
     );
     expect(using(/<ReportableView\b/)).toEqual([
       "app/_layout.tsx",
+      "src/components/DemoSheet.tsx",
       "src/components/ExerciseMappingsScreen.tsx",
       "src/components/GoalProfileGate.tsx",
       "src/components/GymProfileGate.tsx",
       "src/components/ImportReview.tsx",
-      "src/components/SessionHelpers.tsx",
       "src/components/StarterProgramStep.tsx",
       "src/components/UnitsGate.tsx",
     ]);
