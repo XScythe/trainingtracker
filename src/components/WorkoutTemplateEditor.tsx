@@ -1,6 +1,6 @@
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import type { ExerciseSlot, WorkoutTemplate } from "../data/api";
 import { restAppliesAfter, slotBlocks, type SlotBlock } from "../domain/superset";
 import { useAppData } from "./AppDataProvider";
@@ -12,6 +12,7 @@ import {
   slotSummary,
   type PrescriptionDraft,
 } from "./SetPrescriptionForm";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { Button } from "./ui/Button";
 import { BottomSheet } from "./ui/BottomSheet";
 import { EmptyState } from "./ui/EmptyState";
@@ -26,12 +27,16 @@ type Block = SlotBlock<ExerciseSlot>;
 const slotsOf = (block: Block) => (block.kind === "slot" ? [block.slot] : block.slots);
 const keyOf = (block: Block) => (block.kind === "slot" ? block.slot.id : block.supersetId);
 
+/** The narrowest screen, in dp, whose rows have room for a photo beside a whole summary. */
+const ROOM_FOR_PHOTOS = 360;
+
 /**
  * A Workout Template's Exercise Slots, one row each: the Exercise and a line summing up its Set Prescription. A row opens
  * the Set Prescription in a sheet; its ⋮ duplicates, groups into a Superset or deletes, and its handle drags it. A
  * Superset is one block that drags as a unit, its slots dragging within it.
  */
 export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate }) {
+  const { width } = useWindowDimensions();
   const api = useAppData();
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
@@ -91,6 +96,7 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
         <View className="flex-1">
           <ListRow
             testID="exercise-slot"
+            leading={width >= ROOM_FOR_PHOTOS && <ExerciseThumb exerciseId={slot.exerciseId} size="small" />}
             title={name}
             subtitle={slotSummary(slot, unit, restAppliesAfter(visible, slot.id))}
             oneLineSubtitle
@@ -112,6 +118,7 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
           {deletion.snackbar}
           <Button
             variant="primary"
+            size="large"
             label="Add Exercise"
             onPress={() => router.push({ pathname: "/workout-templates/[id]/add-exercise", params: { id: template.id } })}
           />

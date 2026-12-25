@@ -1,11 +1,15 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { restAppliesAfter } from "../domain/superset";
 import { useAppData } from "./AppDataProvider";
+import { ExerciseThumb } from "./ExercisePhoto";
+import { slotSummary } from "./SetPrescriptionForm";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
+import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -17,6 +21,8 @@ export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string 
   const api = useAppData();
   const router = useRouter();
   const template = workoutTemplateId === null ? null : api.getWorkoutTemplate(workoutTemplateId);
+  const unit = api.getWeightUnit() ?? "kg";
+  const slots = template ? api.listExerciseSlots(template.id) : [];
   const profiles = api.listGymProfiles();
   const [gymProfileId, setGymProfileId] = useState(() => api.getActiveGymProfile()?.id);
   const unfinished = api.getUnfinishedSession();
@@ -44,6 +50,7 @@ export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string 
   return (
     <Screen footer={action}>
       <SectionHeader variant="title" title={template?.name ?? "Freestyle"} />
+      {!template && !unfinished && <Text className="font-body text-body text-text-muted">Exercises are added as you go.</Text>}
       {unfinished ? (
         <Text className="font-body text-body text-warning">Finish or discard the unfinished Session first.</Text>
       ) : (
@@ -55,6 +62,18 @@ export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string 
             ))}
           </View>
         </Card>
+      )}
+      {template && !unfinished && (
+        <View>
+          {slots.map((slot) => (
+            <ListRow
+              key={slot.id}
+              leading={<ExerciseThumb exerciseId={slot.exerciseId} />}
+              title={slot.exerciseName ?? slot.exerciseId}
+              subtitle={slotSummary(slot, unit, restAppliesAfter(slots, slot.id))}
+            />
+          ))}
+        </View>
       )}
     </Screen>
   );

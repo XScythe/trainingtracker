@@ -103,7 +103,7 @@ export function BugReportScreen() {
       footer={
         <>
           {failure !== "" && <Text className="font-body text-body text-danger">{failure}</Text>}
-          <Button variant="primary" label="Open GitHub issue" disabled={opening} onPress={() => void open()} />
+          <Button variant="primary" size="large" label="Open GitHub issue" disabled={opening} onPress={() => void open()} />
         </>
       }
     >

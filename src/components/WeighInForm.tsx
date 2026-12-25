@@ -79,7 +79,13 @@ export function WeighInForm({
       footer={
         <>
           {actions}
-          <Button variant="primary" label="Save Weigh-in" disabled={weighInFrom(weightKg, date, kept, now) === null} onPress={save} />
+          <Button
+            variant="primary"
+            size="large"
+            label="Save Weigh-in"
+            disabled={weighInFrom(weightKg, date, kept, now) === null}
+            onPress={save}
+          />
         </>
       }
     >

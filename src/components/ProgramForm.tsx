@@ -27,6 +27,12 @@ export function ProgramForm({
       <TextField label="Program name" value={name} onChangeText={setName} placeholder="e.g. Upper Lower" />
       <GoalProfileRow value={goalProfile} onChange={setGoalProfile} />
     </View>,
-    <Button variant="primary" label={submitLabel} disabled={name.trim() === ""} onPress={() => onSubmit({ name, goalProfile })} />,
+    <Button
+      variant="primary"
+      size="large"
+      label={submitLabel}
+      disabled={name.trim() === ""}
+      onPress={() => onSubmit({ name, goalProfile })}
+    />,
   );
 }

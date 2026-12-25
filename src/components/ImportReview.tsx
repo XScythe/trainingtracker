@@ -75,7 +75,7 @@ export function ImportReview({
     <Screen
       footer={
         <>
-          <Button variant="primary" label="Save and import" disabled={chosen.size === 0} onPress={save} />
+          <Button variant="primary" size="large" label="Save and import" disabled={chosen.size === 0} onPress={save} />
           <Button label="Close" onPress={onClose} />
         </>
       }

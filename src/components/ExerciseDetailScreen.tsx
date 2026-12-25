@@ -5,6 +5,7 @@ import type { Exercise } from "../data/api";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseImageLoop } from "./ExerciseImageLoop";
 import { ExerciseProgress } from "./ExerciseProgress";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
@@ -19,7 +20,13 @@ function AlternativeList({ title, items }: { title: string; items: Exercise[] })
       {items.length === 0 ? <EmptyState title="None for this Gym Profile." /> : null}
       {items.map((alt) => (
         <Link key={alt.id} href={{ pathname: "/exercises/[id]", params: { id: alt.id } }} asChild>
-          <ListRow role="link" accessibilityLabel={`Alternative ${alt.name}`} title={alt.name} subtitle={alt.equipment ?? "No equipment"} />
+          <ListRow
+            role="link"
+            leading={<ExerciseThumb exerciseId={alt.id} />}
+            accessibilityLabel={`Alternative ${alt.name}`}
+            title={alt.name}
+            subtitle={alt.equipment ?? "No equipment"}
+          />
         </Link>
       ))}
     </Card>

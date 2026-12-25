@@ -4,6 +4,7 @@ import { FlatList, Text, View } from "react-native";
 import { hardSetCount } from "../domain/session-report";
 import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
+import { ExercisePhoto, ExerciseThumb } from "./ExercisePhoto";
 import { liveSessionHref } from "./liveSession";
 import { formatDate } from "./sessionFormat";
 import { useOnForeground } from "./useFocusedRead";
@@ -11,10 +12,20 @@ import { sessionStoreOf } from "./session/sessionStore";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
-import { Icon } from "./ui/Icon";
 import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { WeekStrip } from "./WeekStrip";
+
+/** Clear over the photo's upper half, and the card's own colour where its text begins. */
+const FADE = `linear-gradient(${colors.surface}00 20%, ${colors.surface}E6 65%, ${colors.surface} 100%)`;
+
+const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
+const planText = (slots: readonly { sets: number }[]) =>
+  `${counted(slots.length, "Exercise")} · ${counted(
+    slots.reduce((n, { sets }) => n + sets, 0),
+    "set",
+  )}`;
 
 /**
  * The Train tab's first screen: the Next Up with its Start, or Continue while a Session is unfinished, and below it every
@@ -27,6 +38,7 @@ export function TrainScreen() {
   const [unfinished, setUnfinished] = useState(() => api.getUnfinishedSession());
   const [sessions, setSessions] = useState(() => api.listSessions());
   const [reviewIsNew, setReviewIsNew] = useState(() => api.hasNewWeeklyReview());
+  const [openedAt, setOpenedAt] = useState(() => Date.now());
   const justOpened = useRef(true);
   // Discarding deletes the Session and its Set Logs for good, so it asks first.
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -35,6 +47,7 @@ export function TrainScreen() {
     setUnfinished(api.getUnfinishedSession());
     setSessions(api.listSessions());
     setReviewIsNew(api.hasNewWeeklyReview());
+    setOpenedAt(Date.now());
     setConfirmingDiscard(false);
   }, [api]);
   useFocusEffect(
@@ -44,15 +57,25 @@ export function TrainScreen() {
       justOpened.current = false;
     }, [refresh]),
   );
-  // Left in focus over Monday, the badge is of the week before until the app is read again.
-  useOnForeground(useCallback(() => setReviewIsNew(api.hasNewWeeklyReview()), [api]));
+  // Left in focus over Monday, the badge and the week are of the one before until the app is read again.
+  useOnForeground(
+    useCallback(() => {
+      setReviewIsNew(api.hasNewWeeklyReview());
+      setOpenedAt(Date.now());
+    }, [api]),
+  );
   const nextTemplate = next?.workoutTemplate ?? null;
   const setLogCount = unfinished?.exercises.reduce((n, e) => n + e.setLogs.length, 0) ?? 0;
 
   const resume = unfinished && (
     <Card>
-      <SectionHeader title="Unfinished Session" action={<Icon name="alert-circle-outline" color={colors.warning} />} />
-      <Text className="font-body text-body text-text-muted">{unfinished.title}</Text>
+      <View className="flex-row items-center gap-3">
+        {unfinished.exercises[0] && <ExerciseThumb exerciseId={unfinished.exercises[0].exerciseId} />}
+        <View className="flex-1">
+          <SectionHeader title={unfinished.title} />
+          <Text className="font-body text-body text-text-muted">Unfinished Session</Text>
+        </View>
+      </View>
       {confirmingDiscard ? (
         <>
           <Text className="font-body text-body text-danger">
@@ -72,7 +95,13 @@ export function TrainScreen() {
         </>
       ) : (
         <>
-          <Button variant="primary" label="Continue" name={unfinished.title} onPress={() => router.push(liveSessionHref(unfinished.id))} />
+          <Button
+            variant="primary"
+            size="large"
+            label="Continue"
+            name={unfinished.title}
+            onPress={() => router.push(liveSessionHref(unfinished.id))}
+          />
           <Button variant="danger" label="Discard" name={unfinished.title} onPress={() => setConfirmingDiscard(true)} />
         </>
       )}
@@ -83,22 +112,39 @@ export function TrainScreen() {
     <Button variant={variant} label="Start freestyle" onPress={() => router.push("/sessions/start")} />
   );
 
+  const slots = nextTemplate ? api.listExerciseSlots(nextTemplate.id) : [];
   const nextUp =
     next && nextTemplate ? (
-      <Card>
-        <SectionHeader title="Next Up" />
-        <Text testID="next-up" className="font-display text-title text-text">
-          {nextTemplate.name}
-        </Text>
-        <Text className="font-body text-body text-text-muted">{`${next.program.name} · ${next.program.goalProfile}`}</Text>
-        <Button
-          variant="primary"
-          label="Start"
-          name={nextTemplate.name}
-          onPress={() => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: nextTemplate.id } })}
-        />
+      <View className="gap-2">
+        <View className="overflow-hidden rounded-card bg-surface">
+          {slots[0] && (
+            <View className="absolute left-0 right-0 top-0 h-72">
+              <ExercisePhoto exerciseId={slots[0].exerciseId} />
+              {/* The photo goes over into the card, so that what is written on it is read. */}
+              <View style={{ backgroundImage: FADE }} className="absolute inset-0" />
+            </View>
+          )}
+          <View className={`gap-1 p-5 ${slots[0] ? "pt-44" : ""}`}>
+            <Text accessibilityRole="header" className="font-strong text-body text-text">
+              Next Up
+            </Text>
+            <Text testID="next-up" className="font-display text-timer text-text">
+              {nextTemplate.name}
+            </Text>
+            <Text className="pb-3 font-body text-body text-text-muted">
+              {[slots.length > 0 ? planText(slots) : "No Exercise Slots yet", next.program.name].join(" · ")}
+            </Text>
+            <Button
+              variant="primary"
+              size="large"
+              label="Start"
+              name={nextTemplate.name}
+              onPress={() => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: nextTemplate.id } })}
+            />
+          </View>
+        </View>
         {freestyle("secondary")}
-      </Card>
+      </View>
     ) : (
       // Nothing planned: no card around an empty state, and its own button to the way out.
       <View className="gap-2">
@@ -127,15 +173,14 @@ export function TrainScreen() {
         ListHeaderComponent={
           <View className="gap-4">
             {resume ?? nextUp}
-            <Card>
-              <ListRow
-                icon="calendar-check-outline"
-                title="Weekly Review"
-                accessibilityLabel={reviewIsNew ? "Weekly Review, new" : "Weekly Review"}
-                trailing={reviewIsNew ? <Text className="font-strong text-caption text-info">New</Text> : undefined}
-                onPress={() => router.push("/weekly-review")}
-              />
-            </Card>
+            <WeekStrip sessions={sessions} now={openedAt} />
+            <ListRow
+              icon="calendar-check-outline"
+              title="Weekly Review"
+              accessibilityLabel={reviewIsNew ? "Weekly Review, new" : "Weekly Review"}
+              trailing={reviewIsNew ? <Text className="font-strong text-caption text-info">New</Text> : undefined}
+              onPress={() => router.push("/weekly-review")}
+            />
             {sessions.length > 0 && <SectionHeader title="Past Sessions" />}
           </View>
         }
@@ -146,6 +191,7 @@ export function TrainScreen() {
           return (
             <ListRow
               testID="history-session"
+              leading={item.exercises[0] && <ExerciseThumb exerciseId={item.exercises[0].exerciseId} />}
               title={item.title}
               subtitle={`${date} · ${hardSets} Hard ${hardSets === 1 ? "Set" : "Sets"}`}
               accessibilityLabel={`Open ${item.title} ${date}`}

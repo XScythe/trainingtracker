@@ -20,6 +20,7 @@ export function ListRow({
   role = "button",
   testID,
   icon,
+  leading,
   trailing,
   disabled = false,
   selected,
@@ -36,6 +37,8 @@ export function ListRow({
   role?: "button" | "link";
   testID?: string;
   icon?: IconName;
+  /** Drawn in the place of an icon, such as an Exercise's photo. */
+  leading?: ReactNode;
   trailing?: ReactNode;
   disabled?: boolean;
   selected?: boolean;
@@ -52,11 +55,12 @@ export function ListRow({
       {choice ? (
         <Icon name={selected ? "radiobox-marked" : "radiobox-blank"} color={colors[selected ? "on-tonal" : "text-muted"]} />
       ) : (
-        icon && (
+        (leading ??
+        (icon && (
           <View className="h-11 w-11 items-center justify-center rounded-cell bg-surface-raised">
             <Icon name={icon} size={22} />
           </View>
-        )
+        )))
       )}
       <View className="flex-1">
         <Text className={`font-strong text-body ${disabled ? "text-text-muted" : tone === "danger" ? "text-danger" : "text-text"}`}>

@@ -7,6 +7,7 @@ import { comparableSessions, sessionReport, type ExerciseComparison, type Exerci
 import { distanceUnitFor, formatDistanceAmount, formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import { weekStart } from "../domain/weekly-analytics";
 import { useAppData } from "./AppDataProvider";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { checkedExercises, Insights } from "./Insights";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { SessionPersonalRecords } from "./SessionPersonalRecords";
@@ -36,16 +37,26 @@ function rowTitle(row: ExerciseReport, rows: readonly ExerciseReport[]): string 
 const against = (now: string, previous: string, verdict: Verdict) =>
   `${now}, ${verdict === "same" || now === previous ? "same as" : `${verdict} than`} ${previous}`;
 
+/** One line, and whether it is progress: read from its words, so that two figures that read the same never are. */
+interface ComparisonLine {
+  text: string;
+  verdict: Verdict;
+}
+
 /** The comparison lines, e.g. "Load 62.5 kg, better than 60 kg" and "Reps 12, worse than 16"; each only where the Sessions measured the same thing. */
-function comparisonLines(exercise: ExerciseReport, c: ExerciseComparison, unit: WeightUnit): string[] {
-  const lines: string[] = [];
+function comparisonLines(exercise: ExerciseReport, c: ExerciseComparison, unit: WeightUnit): ComparisonLine[] {
+  const lines: ComparisonLine[] = [];
   const loadName = LOAD_NAME[exercise.loadType];
-  if (c.load && loadName) lines.push(`${loadName} ${against(kg(c.load.kg, unit), kg(c.load.previousKg, unit), c.load.verdict)}`);
+  if (c.load && loadName) {
+    const { verdict } = c.load;
+    lines.push({ text: `${loadName} ${against(kg(c.load.kg, unit), kg(c.load.previousKg, unit), verdict)}`, verdict });
+  }
   if (c.amount?.measure === "km") {
     const [total, previous] = [formatDistanceAmount(c.amount.total, unit), formatDistanceAmount(c.amount.previous, unit)];
-    lines.push(`${distanceUnitFor(unit)} ${against(total, previous, c.amount.verdict)}`);
+    lines.push({ text: `${distanceUnitFor(unit)} ${against(total, previous, c.amount.verdict)}`, verdict: c.amount.verdict });
   } else if (c.amount) {
-    lines.push(`${AMOUNT_NAME[c.amount.measure]} ${against(String(c.amount.total), String(c.amount.previous), c.amount.verdict)}`);
+    const { measure, total, previous, verdict } = c.amount;
+    lines.push({ text: `${AMOUNT_NAME[measure]} ${against(String(total), String(previous), verdict)}`, verdict });
   }
   return lines;
 }
@@ -103,12 +114,21 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
       )}
       {report.exercises.map((exercise) => (
         <Card key={`${exercise.exerciseId}:${exercise.loadType}`} testID="report-exercise">
-          <SectionHeader title={rowTitle(exercise, report.exercises)} />
-          <Text className="font-body text-body text-text">{`${exercise.hardSets} Hard ${exercise.hardSets === 1 ? "Set" : "Sets"} · ${kg(exercise.volumeKg, unit)}`}</Text>
+          <View className="flex-row items-center gap-3">
+            <ExerciseThumb exerciseId={exercise.exerciseId} />
+            <View className="flex-1 gap-0.5">
+              <SectionHeader title={rowTitle(exercise, report.exercises)} />
+              <Text className="font-body text-body text-text-muted">{`${exercise.hardSets} Hard ${exercise.hardSets === 1 ? "Set" : "Sets"} · ${kg(exercise.volumeKg, unit)}`}</Text>
+            </View>
+          </View>
           {exercise.comparison &&
-            comparisonLines(exercise, exercise.comparison, unit).map((line) => (
-              <Text key={line} testID="report-comparison" className="font-body text-body text-text-muted">
-                {line}
+            comparisonLines(exercise, exercise.comparison, unit).map(({ text, verdict }) => (
+              <Text
+                key={text}
+                testID="report-comparison"
+                className={`font-strong text-body ${verdict === "better" && text.includes("better than") ? "text-accent" : "text-text-muted"}`}
+              >
+                {text}
               </Text>
             ))}
         </Card>

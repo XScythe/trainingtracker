@@ -2,6 +2,7 @@ import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { FlatList, ScrollView, Text, View } from "react-native";
 import { useAppData } from "./AppDataProvider";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { EmptyState } from "./ui/EmptyState";
@@ -75,7 +76,7 @@ export function ExerciseLibraryScreen() {
       scroll={false}
       footer={
         <Link href="/exercises/new" asChild>
-          <Button role="link" variant="primary" label="New Custom Exercise" />
+          <Button role="link" variant="primary" size="large" label="New Custom Exercise" />
         </Link>
       }
     >
@@ -107,12 +108,13 @@ export function ExerciseLibraryScreen() {
         windowSize={7}
         ListEmptyComponent={<EmptyState icon="magnify" title="No exercises match." />}
         renderItem={({ item }) => (
-          <View className="flex-row items-center gap-2 border-b border-border">
+          <View className="flex-row items-center gap-2">
             <View className="flex-1">
               <Link href={{ pathname: "/exercises/[id]", params: { id: item.id } }} asChild>
                 <ListRow
                   role="link"
                   testID="exercise-row"
+                  leading={<ExerciseThumb exerciseId={item.id} />}
                   title={item.name}
                   subtitle={`${item.primaryMuscles.join(", ")}${item.equipment ? ` · ${item.equipment}` : ""}${item.custom ? " · custom" : ""}`}
                 />

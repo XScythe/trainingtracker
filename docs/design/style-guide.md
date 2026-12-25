@@ -83,6 +83,7 @@ Geist, in three weights with tabular figures. It comes from `@expo-google-fonts`
 - Above its tables, a live Session's plan keeps one line in `Screen`'s `header`: its time, the sets done of those planned, and the volume so far against last time's same sets, over a `ProgressBar`.
 - A live Session's plan draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is logging the set expected next, which its ✓ and the button at the bottom both do; once every prescribed set is logged, it is Finish Session.
 - An Exercise is shown by its photo wherever one is chosen or done: `ExerciseThumb` beside its name, `ExercisePhoto` filling the box around it (`src/components/ExercisePhoto.tsx`). Both mute it to the app's colours; never draw a library photo with a bare `Image` in a list. Text over a photo stands on a fade to `bg` or a `bg/70` pill.
+- How a section's numbers are counted is behind the info icon of its `ExplainedHeader` (`src/components/ExplainedHeader.tsx`), not a paragraph above them. A number that has a range or a list to stand in gets a `ProgressBar` under it.
 - Only the live Session goes without a navigation header: `RoundButton`s in its corners do the header's work.
 
 ## Feedback
@@ -176,7 +177,7 @@ A composed thing pressed as one, such as an Exercise's photo with its name and i
 
 ### RoundButton
 
-An icon alone on a dark disc, 48 dp: for the corners of a screen that has no navigation header, where it also stands on a photo. `accessibilityLabel` says what it does.
+An icon alone on a dark disc, 48 dp: for the corners of a screen that has no navigation header, where it also stands on a photo, and for the info icon beside a heading. `accessibilityLabel` says what it does.
 
 ```tsx
 // Do
@@ -243,7 +244,7 @@ A number with − and + steppers, for load, reps and other bounded values. `valu
 
 ### ListRow
 
-One item of a list: title, optional subtitle, icon and trailing content. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `on-tonal`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮. `oneLineSubtitle` keeps a summary on one line, shrunk and then cut off, for a row whose press shows it in full, as an Exercise Slot's Set Prescription is.
+One item of a list: title, optional subtitle, icon and trailing content. `leading` takes the icon's place: an Exercise's `ExerciseThumb`. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `on-tonal`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮. `oneLineSubtitle` keeps a summary on one line, shrunk and then cut off, for a row whose press shows it in full, as an Exercise Slot's Set Prescription is.
 
 ```tsx
 // Do

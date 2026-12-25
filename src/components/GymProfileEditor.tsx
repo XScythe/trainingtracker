@@ -94,6 +94,7 @@ export function GymProfileEditor({
       footer={
         <Button
           variant="primary"
+          size="large"
           label={submitLabel}
           onPress={() =>
             onSubmit({

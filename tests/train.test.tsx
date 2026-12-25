@@ -49,13 +49,18 @@ describe("TrainScreen", () => {
   });
 
   it("shows the active Program's Next Up", async () => {
-    const api = createAppDataApi(openTestDatabase(), []);
+    const api = createAppDataApi(openTestDatabase(), [squat]);
     const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
-    api.addWorkoutTemplate(program.id, "Upper A");
+    const upper = api.addWorkoutTemplate(program.id, "Upper A");
     api.addWorkoutTemplate(program.id, "Lower A");
     await renderTrain(api);
     expect(screen.getByText("Upper A")).toBeTruthy();
-    expect(screen.getByText("Upper Lower · Hypertrophy")).toBeTruthy();
+    expect(screen.getByText("No Exercise Slots yet · Upper Lower")).toBeTruthy();
+    await screen.unmount();
+
+    const { sets } = api.addExerciseSlot(upper.id, squat.id);
+    await renderTrain(api);
+    expect(screen.getByText(`1 Exercise · ${sets} sets · Upper Lower`)).toBeTruthy();
     expect(screen.queryByText(/No Next Up yet/)).toBeNull();
   });
 
@@ -122,6 +127,27 @@ describe("TrainScreen", () => {
     expect(row).toHaveTextContent(/Freestyle.*1 Hard Set/);
     await fireEvent.press(row);
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/[id]/report", params: { id: done.id } });
+  });
+
+  it("shows on which days of this week a Session was done", async () => {
+    // Wednesday 11 March 2026.
+    const now = jest.spyOn(Date, "now").mockReturnValue(new Date(2026, 2, 11, 12).getTime());
+    const api = createAppDataApi(openTestDatabase(), []);
+    const doneOn = (day: number) => {
+      now.mockReturnValue(new Date(2026, 2, day, 12).getTime());
+      api.finishSession(api.startSession({ workoutTemplateId: null }).id);
+      now.mockReturnValue(new Date(2026, 2, 11, 12).getTime());
+    };
+    doneOn(8);
+    await renderTrain(api);
+    expect(screen.getByLabelText("This week: no Sessions yet")).toBeTruthy();
+    await screen.unmount();
+
+    doneOn(9);
+    doneOn(11);
+    await renderTrain(api);
+    expect(screen.getByLabelText("This week: Sessions on Monday, Wednesday")).toBeTruthy();
+    now.mockRestore();
   });
 
   it("writes everything in an allowed color pair, a family and a size, in each of its states", async () => {
