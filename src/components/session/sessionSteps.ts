@@ -26,10 +26,11 @@ export const currentOf = (active: readonly SessionExercise[], drafts: SessionDra
 
 /** Where the Session stands: the rows of each Exercise still to do as they read, and the set expected next. */
 export function sessionView(store: SessionStore, session: Session, drafts: SessionDrafts, unit: WeightUnit) {
-  const exercises = activeOf(session).map((exercise) => ({
-    exercise,
-    ...setRows(exercise, store.past(exercise), drafts[exercise.id] ?? NO_DRAFT, unit),
-  }));
+  const held = store.held();
+  const exercises = activeOf(session).map((exercise) => {
+    const asTyped = exercise.setLogs.map((log) => ({ ...log, ...held.get(log.id) }));
+    return { exercise, ...setRows(exercise, store.past(exercise), drafts[exercise.id] ?? NO_DRAFT, unit, asTyped) };
+  });
   const current = currentOf(
     exercises.map((e) => e.exercise),
     drafts,

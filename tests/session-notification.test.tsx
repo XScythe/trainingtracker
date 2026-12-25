@@ -73,7 +73,9 @@ const exercise = (name: string, changes: Partial<BundledExercise> = {}): Bundled
 
 /** Upper A with Bench Press and Fly, three sets each, resting 2:30; last time Bench Press did 60 kg × 8. */
 const setup = () => {
-  const api = createAppDataApi(openTestDatabase(), [exercise("Bench Press"), exercise("Fly"), exercise("Curl")]);
+  const db = openTestDatabase();
+  const startApp = () => createAppDataApi(db, [exercise("Bench Press"), exercise("Fly"), exercise("Curl")]);
+  const api = startApp();
   api.setWeightUnit("kg");
   api.createGymProfile(presetSettings("home-dumbbells"));
   const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
@@ -85,7 +87,8 @@ const setup = () => {
   api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
   api.finishSession(before.id);
   jest.setSystemTime(START);
-  return { api, upper };
+  /** `startApp` is the app started anew over the same data, with nothing left in memory. */
+  return { api, upper, startApp };
 };
 
 let stops: (() => void)[] = [];
@@ -347,6 +350,49 @@ describe("what is done in the notification", () => {
     expect(mockSystem.shown).toMatchObject({ rest: { endsAt: START + 200_000 }, next: { position: "Set 2 of 3" } });
   });
 
+  it("logs a set added by hand when the app starts, though its row went with the app", async () => {
+    const { api, upper, startApp } = setup();
+    const stop = launch(api);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.skipSessionExercise(session.exercises[1].id);
+    const view = await openSession(api, session.id);
+    for (let i = 0; i < 3; i++) await tapLog("Bench Press");
+    await press("+ Add set Bench Press");
+    await typingSettles();
+    expect(mockSystem.shown?.next?.position).toBe("Set 4 of 4");
+    const action = logAction(START + 1000, 12);
+    await view.unmount();
+    stop();
+    mockSystem.waiting = [action];
+
+    launch(startApp());
+    expect(logged(api)).toHaveLength(4);
+    expect(logged(api)[3]).toMatchObject({ loadKg: 60, amount: 12 });
+  });
+
+  it("does not run a rest again that Android has run and announced while the app was gone", async () => {
+    const { api, upper } = setup();
+    api.startSession({ workoutTemplateId: upper.id });
+    launch(api)();
+    // Three reps are below the range, for which the app rests longer than the 2:30 Android ran.
+    mockSystem.waiting = [logAction(START, 3)];
+    jest.setSystemTime(START + 151_000);
+    launch(api);
+    expect(logged(api)).toMatchObject([{ amount: 3 }]);
+    expect(api.getUnfinishedSession()!.rest).toMatchObject({ endsAt: START + 150_000 });
+  });
+
+  it("keeps its button good while the reps are stepped, so that quick taps all count", async () => {
+    const { api, upper } = setup();
+    api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    const { token, reps } = mockSystem.shown!.next!;
+    await tap({ kind: "amount", token, reps: reps! - 1, at: START });
+    expect(mockSystem.shown!.next).toMatchObject({ token, reps: reps! - 1 });
+    await tap({ kind: "log", token, reps: reps! - 1, at: START });
+    expect(logged(api)).toMatchObject([{ amount: reps! - 1 }]);
+  });
+
   it("does nothing to a Session that is over, or to an Exercise skipped since", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
@@ -371,6 +417,47 @@ describe("what was typed", () => {
     await view.unmount();
     await openSession(api, id);
     expect(screen.getByLabelText("Load (kg) set 1 Bench Press")).toHaveDisplayValue("71");
+  });
+});
+
+describe("what changes outside the Session screen", () => {
+  it("is in the notification at once: the default rest and the unit, in which a load typed before is not read", async () => {
+    const { api } = setup();
+    const session = api.startSession();
+    const bench = api.addSessionExercise(session.id, "Curl");
+    api.recordSetLog(bench.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(50), rir: null });
+    launch(api);
+    const view = await openSession(api, session.id);
+    await type("Load (kg)", "Curl", "60");
+    await typingSettles();
+    await view.unmount();
+    expect(mockSystem.shown?.next).toMatchObject({ load: "60 kg", restSeconds: 90 });
+    await render(
+      <AppDataProvider api={api}>
+        <SettingsScreen />
+      </AppDataProvider>,
+    );
+    await press("Add 15 seconds to the default rest");
+    expect(mockSystem.shown?.next).toMatchObject({ load: "60 kg", restSeconds: 105 });
+    await fireEvent.press(screen.getByRole("radio", { name: "lb" }));
+    expect(mockSystem.shown?.next?.load).toBe("110.2 lb");
+  });
+
+  it("is in the notification once the app is left, with the last digit typed", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    // oxlint-disable-next-line typescript/unbound-method
+    const { calls } = jest.mocked(AppState.addEventListener).mock;
+    const before = calls.length;
+    launch(api);
+    const changed = calls.slice(before).map(([, listener]) => listener as (state: AppStateStatus) => void);
+    await openSession(api, session.id);
+    await type("Reps", "Bench Press", "6");
+    expect(mockSystem.shown?.next?.reps).toBe(9);
+    await act(() => {
+      for (const listener of changed) listener("background");
+    });
+    expect(mockSystem.shown?.next?.reps).toBe(6);
   });
 });
 

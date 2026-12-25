@@ -11,7 +11,7 @@ import { loadAndAmountText } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 import { REST_REASON_TEXT } from "./restReason";
 import { sessionStoreOf, type SessionStore } from "./sessionStore";
-import { activeOf, isHardRow, logRow, sessionView } from "./sessionSteps";
+import { activeOf, isHardRow, logRow, logSet, sessionView } from "./sessionSteps";
 import { previousCell, typeInto } from "./setRows";
 
 /** The notification is drawn again this long after the last thing typed: Android drops updates that come faster than a few a second. */
@@ -20,11 +20,14 @@ const TYPING_MS = 500;
 /**
  * Which set the notification stands for, and all of it: a set logged there while the app was gone is recorded as it read, though
  * what was typed into the screen went with the app. `logged` counts the Exercise's sets before it, so that it is logged once.
+ * The reps are not in it but beside it: they are stepped there, and a button is only good for the token it was drawn with.
  */
 interface Token {
   exerciseId: string;
   logged: number;
   entry: SetLogEntry;
+  /** The rest Android runs after it by itself, 0 for none. */
+  restSeconds: number;
 }
 
 function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): NotifiedSet | null {
@@ -38,7 +41,18 @@ function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): Not
   const place = isHardRow(row) ? `Set ${hard.indexOf(row) + 1} of ${hard.length}` : "Warm-up";
   const inReps = entry.measure === "reps";
   const load = entry.loadKg === null ? null : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(entry.loadKg, unit)} ${unit}`;
-  const token: Token = { exerciseId: exercise.id, logged: exercise.setLogs.length, entry };
+  const restSeconds = restAppliesAfter(
+    view.exercises.map((e) => e.exercise),
+    exercise.id,
+  )
+    ? (prescription?.restSeconds ?? api.getDefaultRestSeconds())
+    : 0;
+  const token: Token = {
+    exerciseId: exercise.id,
+    logged: exercise.setLogs.length,
+    entry: inReps ? { ...entry, amount: 0 } : entry,
+    restSeconds,
+  };
   return {
     token: JSON.stringify(token),
     exercise: exerciseNameOf(exercise),
@@ -46,12 +60,7 @@ function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): Not
     load: !canLog ? null : inReps ? load : loadAndAmountText(entry, loadType, unit),
     reps: canLog && inReps ? entry.amount : null,
     previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
-    restSeconds: restAppliesAfter(
-      view.exercises.map((e) => e.exercise),
-      exercise.id,
-    )
-      ? (prescription?.restSeconds ?? api.getDefaultRestSeconds())
-      : 0,
+    restSeconds,
     canLog,
   };
 }
@@ -89,15 +98,23 @@ function apply(api: AppDataApi, store: SessionStore, action: SessionNotification
   const unit = api.getWeightUnit() ?? "kg";
   const { table, rows } = sessionView(store, session, store.drafts(session.id), unit).exercises.find((e) => e.exercise.id === exercise.id)!;
   const row = rows.find((r) => r.kind === "open");
-  if (!row) return;
   if (action.kind === "amount") {
-    store.setDraft(session.id, exercise.id, typeInto(table, row.key, { amount: String(action.reps) }));
+    if (row) store.setDraft(session.id, exercise.id, typeInto(table, row.key, { amount: String(action.reps) }));
     return;
   }
   const { entry } = token;
   const { reps, at } = action;
   const done = reps !== null && entry.measure === "reps" ? { ...entry, amount: reps } : entry;
-  logRow(api, session.id, { exerciseId: exercise.id, table, row, entry: done }, at);
+  if (row) logRow(api, session.id, { exerciseId: exercise.id, table, row, entry: done }, at);
+  // A set added by hand, whose row went with the app.
+  else logSet(api, session.id, exercise.id, done, at);
+  // Its rest is over and announced, though the app would have made it longer: it does not begin again.
+  const ranUntil = at + token.restSeconds * 1000;
+  const { rest } = api.getSession(session.id)!;
+  if (rest?.startedAt === at && rest.endsAt > Date.now() && ranUntil <= Date.now()) {
+    api.setRest(session.id, { startedAt: at, endsAt: ranUntil, reason: null });
+    store.saved();
+  }
 }
 
 /**
@@ -151,7 +168,11 @@ export function startSessionNotifier(api: AppDataApi): () => void {
   });
   const stopActions = onSessionActions(takeActions);
   const foreground = AppState.addEventListener("change", (state) => {
-    if (state !== "active") return;
+    if (state !== "active") {
+      // The notification is what the user sees from here on: with the last digit typed, and what changed anywhere in the app.
+      if (state === "background") store.changedElsewhere();
+      return;
+    }
     takeActions();
     republish();
   });

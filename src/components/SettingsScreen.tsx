@@ -45,6 +45,7 @@ export function SettingsScreen() {
     const next = Math.max(0, rest + seconds);
     api.setDefaultRestSeconds(next);
     setRest(next);
+    sessionStoreOf(api).changedElsewhere();
   };
   const changeRest = (changes: Partial<typeof restSettings>) => {
     api.setRestSettings(changes);
@@ -64,8 +65,10 @@ export function SettingsScreen() {
               label={option}
               selected={option === unit}
               onPress={() => {
+                if (option === unit) return;
                 api.setWeightUnit(option);
                 setUnit(option);
+                sessionStoreOf(api).unitChanged();
               }}
             />
           ))}

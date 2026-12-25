@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { presetSettings } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
+import { sessionStoreOf } from "./session/sessionStore";
 import { GymProfilePresetPicker } from "./GymProfilePresetPicker";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -43,6 +44,7 @@ export function GymProfilesScreen() {
                 name={profile.name}
                 onPress={() => {
                   api.setActiveGymProfile(profile.id);
+                  sessionStoreOf(api).changedElsewhere();
                   refresh();
                 }}
               />

@@ -1,5 +1,5 @@
 import type { AppDataApi, Exercise } from "../../data/api";
-import type { Session, SessionExercise } from "../../data/sessions";
+import type { Session, SessionExercise, SetLogEntry } from "../../data/sessions";
 import type { GymProfile } from "../../domain/gym-profile";
 import type { ExercisePerformance } from "../../domain/personal-records";
 import type { Kg } from "../../domain/units";
@@ -31,6 +31,12 @@ export interface SessionStore {
   bodyWeightKg: (session: Session) => Kg | null;
   drafts: (id: string) => SessionDrafts;
   setDraft: (sessionId: string, exerciseId: string, draft: ExerciseDraft) => void;
+  /** What logged sets being edited now read, by Set Log: what follows from them does so before the edit is saved. */
+  held: () => ReadonlyMap<string, SetLogEntry>;
+  /** Holds what a logged set now reads until its edit is completed; null while that cannot be saved. */
+  hold: (setLogId: string, entry: SetLogEntry | null) => void;
+  /** What is held, to be saved, and held no longer. */
+  takeHeld: () => ReadonlyMap<string, SetLogEntry>;
   /** What history says of a Session Exercise. Derived when it is first asked for, never stored. */
   past: (exercise: SessionExercise) => Past;
   /**
@@ -40,6 +46,10 @@ export interface SessionStore {
   reread: () => void;
   /** Something saved of the Session changed. */
   saved: () => void;
+  /** Something the Session's sets are filled from changed outside it: a setting, the Gym Profile, history. */
+  changedElsewhere: () => void;
+  /** The user now measures in another unit: a load or distance typed in the old one would read as the new. */
+  unitChanged: () => void;
   /** The live Session was finished, discarded or replaced: what was typed is forgotten. The screen, on its way out, stays as it is. */
   closed: () => void;
   /** Hears that the screen must be drawn again. */
@@ -49,6 +59,7 @@ export interface SessionStore {
 }
 
 const NONE: SessionDrafts = {};
+const NONE_HELD: ReadonlyMap<string, SetLogEntry> = new Map();
 
 /** `earlier` when it reads the same as `now`, so that what is drawn from it need not be drawn again. */
 const unlessSame = <T>(earlier: T | undefined, now: T): T =>
@@ -65,6 +76,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
     weights = new Map();
   };
   let typed: { sessionId: string; drafts: SessionDrafts } | null = null;
+  let held = NONE_HELD;
   let pasts = new Map<string, Past>();
   const screens = new Set<() => void>();
   const observers = new Set<(change: SessionChange) => void>();
@@ -78,6 +90,10 @@ function createSessionStore(api: AppDataApi): SessionStore {
     return () => {
       listeners.delete(listener);
     };
+  };
+  const reread = () => {
+    forget();
+    pasts = new Map();
   };
   return {
     session(id) {
@@ -101,6 +117,17 @@ function createSessionStore(api: AppDataApi): SessionStore {
       typed = { sessionId, drafts: { ...drafts(sessionId), [exerciseId]: draft } };
       tell("typed");
     },
+    held: () => held,
+    hold(setLogId, entry) {
+      const others = [...held].filter(([id]) => id !== setLogId);
+      held = new Map(entry ? [...others, [setLogId, entry]] : others);
+      tell("typed");
+    },
+    takeHeld() {
+      const taken = held;
+      held = NONE_HELD;
+      return taken;
+    },
     past({ id, exerciseId }) {
       const past = pasts.get(id) ?? {
         previous: api.getPreviousPerformance(id),
@@ -111,16 +138,33 @@ function createSessionStore(api: AppDataApi): SessionStore {
       pasts.set(id, past);
       return past;
     },
-    reread() {
-      forget();
-      pasts = new Map();
-    },
+    reread,
     saved() {
       forget();
       tell("saved");
     },
+    changedElsewhere() {
+      reread();
+      tell("saved");
+    },
+    unitChanged() {
+      if (typed) {
+        const inKm = new Set(api.getSession(typed.sessionId)?.exercises.flatMap((e) => (e.measure === "km" ? e.id : [])));
+        const rows = Object.entries(typed.drafts).map(([id, table]): [string, ExerciseDraft] => [
+          id,
+          table.map((row) => {
+            const { load: _load, amount, ...rest } = row.typed;
+            return { ...row, typed: amount === undefined || inKm.has(id) ? rest : { ...rest, amount } };
+          }),
+        ]);
+        typed = { ...typed, drafts: Object.fromEntries(rows) };
+      }
+      reread();
+      tell("saved");
+    },
     closed() {
       typed = null;
+      held = NONE_HELD;
       pasts = new Map();
       tell("closed");
     },
