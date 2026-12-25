@@ -20,6 +20,7 @@
     "check": "bun scripts/check.ts",
     "check:quick": "bun scripts/check.ts --quick",
     "push": "bun scripts/push.ts",
+    "shots": "bun scripts/shots.ts",
     "guards": "bun scripts/guards.ts",
     "setup-tools": "bun scripts/setup-tools.ts",
     "factory:check": "bun test --parallel=4 --timeout 60000 ./factory/scripts && bun factory/scripts/check-workflows.ts",

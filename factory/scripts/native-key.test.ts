@@ -91,7 +91,7 @@ describe("native-key.sh, the journey's APK cache decision", () => {
   });
 
   test("stdout holds only the two output lines", () => {
-    expect(runFixture().stdout).toMatch(/^key=journey-apk-v1-fingerprint-[0-9a-f]+-[0-9a-f]+\ngradle=gradle-v3-fingerprint\n$/);
+    expect(runFixture().stdout).toMatch(/^key=journey-apk-v2-fingerprint-[0-9a-f]+-[0-9a-f]+\ngradle=gradle-v3-fingerprint\n$/);
   });
 
   test.each<[string, Files]>([

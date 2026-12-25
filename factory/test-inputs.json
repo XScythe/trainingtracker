@@ -103,6 +103,7 @@
     "reads": ["jest.config.js", "babel.config.js", "drizzle", "tests/support/shared-cache-transformer.js"]
   },
   "factory/scripts/shell-tools.test.ts": {},
+  "factory/scripts/shots.test.ts": {},
   "factory/scripts/spend.test.ts": {},
   "factory/scripts/status.test.ts": {},
   "factory/scripts/sync.test.ts": {
