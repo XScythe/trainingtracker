@@ -77,6 +77,7 @@ class SessionRulesTest {
     val (after, action) = stepped.tap(Tap.LogSet("set-2"))!!
     assertEquals(Action.Log("set-2", 7, NOW), action)
     assertEquals(Rest(NOW, NOW + 120_000), after.state.rest)
+    assertEquals("Longer rest: below the rep range", after.state.restNote)
     assertNull(after.state.next)
     assertEquals(AlarmPlan(AlarmChange.Set(NOW + 120_000), AlarmChange.Set(NOW + 110_000)), alarmPlan(stepped, after, NOW))
   }

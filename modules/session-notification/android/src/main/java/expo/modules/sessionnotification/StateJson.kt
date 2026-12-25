@@ -44,6 +44,7 @@ internal object StateJson {
     .put("reps", next.reps)
     .put("previous", next.previous)
     .put("restSeconds", next.restSeconds)
+    .put("restNote", next.restNote)
     .put("canLog", next.canLog)
 
   private fun nextFromJson(json: JSONObject) = NextSet(
@@ -54,6 +55,7 @@ internal object StateJson {
     reps = json.intOrNull("reps"),
     previous = json.stringOrNull("previous"),
     restSeconds = json.getInt("restSeconds"),
+    restNote = json.stringOrNull("restNote"),
     canLog = json.getBoolean("canLog"),
   )
 

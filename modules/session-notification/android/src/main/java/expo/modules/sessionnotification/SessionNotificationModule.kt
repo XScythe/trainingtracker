@@ -87,9 +87,10 @@ internal class SetRecord : Record {
   @Field val reps: Double? = null
   @Field val previous: String? = null
   @Field val restSeconds: Double = 0.0
+  @Field val restNote: String? = null
   @Field val canLog: Boolean = false
 
-  fun toNextSet() = NextSet(token, exercise, position, load, reps?.toInt(), previous, restSeconds.toInt(), canLog)
+  fun toNextSet() = NextSet(token, exercise, position, load, reps?.toInt(), previous, restSeconds.toInt(), restNote, canLog)
 }
 
 internal class AlertRecord : Record {

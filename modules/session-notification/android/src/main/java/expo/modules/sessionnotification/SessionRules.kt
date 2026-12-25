@@ -57,7 +57,7 @@ private fun Held.logSet(tap: Tap.LogSet, untaken: List<Action>, now: Long): Pair
   val next = state.next?.takeIf { it.token == tap.token && it.canLog } ?: return null
   if (untaken.any { it is Action.Log && it.token == next.token }) return null
   val rest = if (next.restSeconds > 0) Rest(now, now + next.restSeconds * 1000L) else null
-  val after = held(this, state.copy(rest = rest, restNote = null, next = null), now).copy(logged = next.amount.orEmpty())
+  val after = held(this, state.copy(rest = rest, restNote = next.restNote, next = null), now).copy(logged = next.amount.orEmpty())
   return after to Action.Log(next.token, next.reps, now)
 }
 

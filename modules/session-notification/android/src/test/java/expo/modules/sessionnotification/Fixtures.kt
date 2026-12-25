@@ -10,6 +10,7 @@ internal val bench = NextSet(
   reps = 8,
   previous = "Last time 60 × 8",
   restSeconds = 120,
+  restNote = "Longer rest: below the rep range",
   canLog = true,
 )
 

@@ -37,9 +37,11 @@ internal class NotificationPoster(private val context: Context) {
    * update the user is to notice.
    */
   fun post(content: NotificationContent, announced: Boolean, announce: Boolean) {
-    val channel = if (announced && !isBlocked(ALERT_CHANNEL)) ALERT_CHANNEL else QUIET_CHANNEL
-    val next = Posted(content, channel)
     try {
+      // An announcement the user swiped away does not come back on top of the screen when the app draws the notification again.
+      val alerts = announce || (announced && isShown())
+      val channel = if (alerts && !isBlocked(ALERT_CHANNEL)) ALERT_CHANNEL else QUIET_CHANNEL
+      val next = Posted(content, channel)
       if (!announce && next == posted && isShown()) return
       // Android drops it without an error when the user does not allow notifications.
       manager.notify(NOTIFICATION_ID, build(content, channel, announce))
