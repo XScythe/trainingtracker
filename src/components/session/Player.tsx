@@ -26,6 +26,8 @@ import { FinishSheet } from "./FinishSheet";
 import { ReorderSheet } from "./ReorderSheet";
 import { RestStage } from "./RestStage";
 import { aheadText, Elapsed } from "./SessionProgress";
+import { SetSheet } from "./SetSheet";
+import { typeInto } from "./setRows";
 import { SetStage } from "./SetStage";
 import { sessionStoreOf } from "./sessionStore";
 import { activeOf, comparedSetsOf, endRest, logRow, logSet, moveRest, noteRir, sessionView, undoSet, type NextSet } from "./sessionSteps";
@@ -59,7 +61,7 @@ function RestChip({ rest, onOpen }: { rest: Rest; onOpen: () => void }) {
 }
 
 /** The player's sheets, one at a time. */
-type Sheet = "menu" | "plates" | "warm-up" | "reorder" | "finish" | null;
+type Sheet = "set" | "menu" | "plates" | "warm-up" | "reorder" | "finish" | null;
 
 /**
  * The Session as a player: the set to do fills the screen, and once it is logged the rest does, by itself, until it is over or the
@@ -119,7 +121,16 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
       />
     );
   } else if (next) {
-    stage = <SetStage sessionId={sessionId} next={next} unit={unit} bodyWeightKg={bodyWeightKg} onLog={once(() => log(next))} />;
+    stage = (
+      <SetStage
+        sessionId={sessionId}
+        next={next}
+        unit={unit}
+        bodyWeightKg={bodyWeightKg}
+        onOptions={() => setSheet("set")}
+        onLog={once(() => log(next))}
+      />
+    );
   } else {
     const nothing = active.length === 0 && session.cardioLogs.length === 0;
     const ahead = volumeAheadKg(comparedSetsOf(view.exercises), bodyWeightKg);
@@ -159,6 +170,19 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
   const warmUps = sheet === "warm-up" && profile && details && target?.kind === "load" ? warmUpSets(profile, details, target, unit) : [];
   const sheets = (
     <>
+      {sheet === "set" && next && (
+        <SetSheet
+          exercise={next.exercise}
+          number={next.row.number}
+          setType={next.row.setType}
+          side={next.row.side}
+          rir={next.row.rir}
+          note={next.row.note}
+          onChange={(changes) => store.setDraft(sessionId, next.exercise.id, typeInto(next.table, next.row.key, changes))}
+          remove={null}
+          onClose={close}
+        />
+      )}
       {sheet === "menu" && (
         <ExerciseMenu
           name={name}
@@ -230,13 +254,14 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
 
   return (
     <SafeAreaView
-      testID="player"
       edges={["right", "bottom", "left"]}
       // The keyboard's height is measured from above the bottom inset, as in `Screen`.
       style={{ flex: 1, backgroundColor: colors.bg, paddingBottom: keyboardHeight }}
-      {...swipe}
     >
-      {stage}
+      {/* The sheets stay outside: a touch in one is heard by what they are drawn in. */}
+      <View testID="player" className="flex-1" {...swipe}>
+        {stage}
+      </View>
       {keyboardHeight === 0 && (
         <View pointerEvents="box-none" style={{ top }} className="absolute left-0 right-0">
           <View pointerEvents="box-none" className="flex-row items-center justify-between gap-2 px-4 pt-2">

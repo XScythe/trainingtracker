@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Text, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { compareSet } from "../../domain/live-comparison";
@@ -15,7 +14,6 @@ import { NumberStepper } from "../ui/NumberStepper";
 import { PressArea } from "../ui/PressArea";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { useAppData } from "../AppDataProvider";
-import { SetSheet } from "./SetSheet";
 import { sessionStoreOf } from "./sessionStore";
 import { isHardRow, placeOf, type NextSet } from "./sessionSteps";
 import { comparisonTexts, previousCell, previousText, typeInto, type RowDraft } from "./setRows";
@@ -56,12 +54,15 @@ export function SetStage({
   next,
   unit,
   bodyWeightKg,
+  onOptions,
   onLog,
 }: {
   sessionId: string;
   next: NextSet;
   unit: WeightUnit;
   bodyWeightKg: Kg | null;
+  /** Opens the set's sheet. */
+  onOptions: () => void;
   onLog: (event: GestureResponderEvent) => void;
 }) {
   const api = useAppData();
@@ -69,7 +70,6 @@ export function SetStage({
   const { width } = useWindowDimensions();
   const typing = useKeyboardHeight() > 0;
   const { top } = useSafeAreaInsets();
-  const [choosing, setChoosing] = useState(false);
   const { exercise, rows, table, row } = next;
   const { loadType, measure } = exercise;
   const exerciseName = exerciseNameOf(exercise);
@@ -124,7 +124,7 @@ export function SetStage({
               <PressArea
                 accessibilityLabel={`Options ${name}`}
                 accessibilityHint={optionsText(row)}
-                onPress={() => setChoosing(true)}
+                onPress={onOptions}
                 className="justify-center rounded-control bg-surface-raised px-4"
               >
                 <Text numberOfLines={1} className="font-strong text-body text-text">
@@ -189,19 +189,6 @@ export function SetStage({
           onPress={onLog}
         />
       </View>
-      {choosing && (
-        <SetSheet
-          exercise={exercise}
-          number={row.number}
-          setType={row.setType}
-          side={row.side}
-          rir={row.rir}
-          note={row.note}
-          onChange={type}
-          remove={null}
-          onClose={() => setChoosing(false)}
-        />
-      )}
     </View>
   );
 }
