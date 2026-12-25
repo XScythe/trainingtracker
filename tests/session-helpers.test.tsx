@@ -57,7 +57,7 @@ const openSession = async (api: AppDataApi, sessionId: string) => {
 };
 
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
-const texts = (testID: string) => screen.queryAllByTestId(testID).map((e) => e.props.children as string);
+const texts = (testID: string) => screen.queryAllByTestId(testID).map((e) => e.props.accessibilityLabel as string);
 
 describe("plate calculator in a Session", () => {
   it("opens from a barbell set and shows the plates per side for the entered load", async () => {
@@ -68,10 +68,10 @@ describe("plate calculator in a Session", () => {
     await chooseExercise("Plates", "Back Squat");
     expect(screen.getByText("Enter a load to see the plates.")).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "100");
-    expect(screen.getByText("100 kg: 25 + 15 kg per side")).toBeTruthy();
+    expect(screen.getByLabelText("100 kg: 25 + 15 kg per side")).toBeTruthy();
 
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "20");
-    expect(screen.getByText("20 kg: Bar only")).toBeTruthy();
+    expect(screen.getByLabelText("20 kg: Bar only")).toBeTruthy();
   });
 
   it("says when the exact load can't be built, with the nearest loads below and above", async () => {
@@ -81,13 +81,13 @@ describe("plate calculator in a Session", () => {
 
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "61");
     expect(screen.getByText("Can't make 61 kg exactly.")).toBeTruthy();
-    expect(screen.getByText("Nearest below 60 kg: 20 kg per side")).toBeTruthy();
-    expect(screen.getByText("Nearest above 62.5 kg: 20 + 1.25 kg per side")).toBeTruthy();
+    expect(screen.getByLabelText("Nearest below 60 kg: 20 kg per side")).toBeTruthy();
+    expect(screen.getByLabelText("Nearest above 62.5 kg: 20 + 1.25 kg per side")).toBeTruthy();
 
     // Lighter than the bar: nothing below.
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "15");
     expect(screen.getByText("Nothing lighter: the bar weighs 20 kg.")).toBeTruthy();
-    expect(screen.getByText("Nearest above 20 kg: Bar only")).toBeTruthy();
+    expect(screen.getByLabelText("Nearest above 20 kg: Bar only")).toBeTruthy();
 
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "400");
     expect(screen.getByText("Nothing heavier with your plates.")).toBeTruthy();
@@ -99,7 +99,7 @@ describe("plate calculator in a Session", () => {
     await chooseExercise("Plates", "Back Squat");
     await fireEvent.changeText(screen.getByLabelText("Load (lb) set 1 Back Squat"), "225");
     expect(screen.getByText("Can't make 225 lb exactly.")).toBeTruthy();
-    expect(screen.getByText("Nearest below 220.5 lb: 55.12 + 33.07 lb per side")).toBeTruthy();
+    expect(screen.getByLabelText("Nearest below 220.5 lb: 55.12 + 33.07 lb per side")).toBeTruthy();
   });
 
   it("is offered for barbell Exercises only", async () => {
@@ -201,15 +201,20 @@ describe("demo sheet in a Session", () => {
     await press("Done set 1 Back Squat");
     await press("Log set 1 Back Squat");
     await fireEvent.changeText(screen.getByLabelText("Reps set 2 Back Squat"), "6");
-    expect(screen.queryByText("• Chest up on the Back Squat")).toBeNull();
+    expect(screen.queryByText("Chest up on the Back Squat")).toBeNull();
 
     await chooseExercise("Demo", "Back Squat");
-    expect(screen.getByText("• Chest up on the Back Squat")).toBeTruthy();
-    expect(screen.getByText("1. Set up for the Back Squat.")).toBeTruthy();
-    expect(screen.getByText("2. Brace and lift.")).toBeTruthy();
+    expect(screen.getByText("Chest up on the Back Squat")).toBeTruthy();
+    expect(screen.queryByTestId("instruction-step")).toBeNull();
+    await press("How to, step by step");
+    const steps = screen.getAllByTestId("instruction-step");
+    expect(steps[0]).toHaveTextContent("1Set up for the Back Squat.", { exact: true });
+    expect(steps[1]).toHaveTextContent("2Brace and lift.", { exact: true });
+    await press("Back to the cues");
+    expect(screen.getByText("Chest up on the Back Squat")).toBeTruthy();
 
     await press("Close demo Back Squat");
-    expect(screen.queryByText("• Chest up on the Back Squat")).toBeNull();
+    expect(screen.queryByText("Chest up on the Back Squat")).toBeNull();
     // The Session is where it was: the logged set, and the row of the next one with its typed values.
     expect(screen.getByLabelText("Logged set 1 Back Squat: 62.5 kg × 8 reps · drop")).toBeTruthy();
     expect(screen.getByLabelText("Load (kg) set 2 Back Squat")).toHaveDisplayValue("62.5");
@@ -247,17 +252,17 @@ describe("helpers' target load on the card", () => {
   it("plates start from the Set Prescription while the field is blank, in kg and lb, and a typed load wins", async () => {
     await prescribed("Back Squat", ["barbell"]);
     await chooseExercise("Plates", "Back Squat");
-    expect(screen.getByText("60 kg: 20 kg per side")).toBeTruthy();
+    expect(screen.getByLabelText("60 kg: 20 kg per side")).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "100");
-    expect(screen.getByText("100 kg: 25 + 15 kg per side")).toBeTruthy();
+    expect(screen.getByLabelText("100 kg: 25 + 15 kg per side")).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "");
-    expect(screen.getByText("60 kg: 20 kg per side")).toBeTruthy();
+    expect(screen.getByLabelText("60 kg: 20 kg per side")).toBeTruthy();
   });
 
   it("reads the prescription in lb as the card shows it", async () => {
     await prescribed("Back Squat", ["barbell"], { unit: "lb" });
     await chooseExercise("Plates", "Back Squat");
-    expect(screen.getByText("132.3 lb: 44.09 lb per side")).toBeTruthy();
+    expect(screen.getByLabelText("132.3 lb: 44.09 lb per side")).toBeTruthy();
   });
 
   it("treats an entered 0 as the load, for plates and warm-ups, with or without a prescription", async () => {
@@ -306,7 +311,7 @@ describe("helpers and the Equipment an Exercise needs", () => {
     const commercialTags = presetSettings("commercial").equipment;
     await prescribed("EZ Curl", ["barbell"], { listedAs: "e-z curl bar", equipment: commercialTags.filter((t) => t !== "barbell") });
     await chooseExercise("Plates", "EZ Curl");
-    expect(screen.getByText("60 kg: 20 kg per side")).toBeTruthy();
+    expect(screen.getByLabelText("60 kg: 20 kg per side")).toBeTruthy();
     await chooseExercise("Warm-up", "EZ Curl");
     expect(texts("warm-up-suggestion")).toEqual(["20 kg × 10 reps", "30 kg × 5 reps", "42.5 kg × 3 reps", "50 kg × 1 rep"]);
   });
@@ -335,6 +340,6 @@ describe("helpers and the Equipment an Exercise needs", () => {
     expect(await offers("Warm-up", "Hang Clean")).toBe(false);
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Hang Clean"), "100");
     await chooseExercise("Plates", "Hang Clean");
-    expect(screen.getByText("100 kg: 25 + 15 kg per side")).toBeTruthy();
+    expect(screen.getByLabelText("100 kg: 25 + 15 kg per side")).toBeTruthy();
   });
 });

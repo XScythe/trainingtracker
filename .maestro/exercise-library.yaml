@@ -31,17 +31,38 @@ appId: app.trainingtracker
     id: "exercise-row"
     index: 0
 - extendedWaitUntil:
-    visible: "Bundled Exercise"
+    visible:
+      id: "exercise-demo"
     timeout: 15000
 - takeScreenshot: exercise-detail-top
+# The emulator runs with animations off, so both photos stand side by side, each with its label.
+- assertVisible: "Demo, 1 Start"
+- assertVisible: "Demo, 2 End"
+# Each opens full screen, where a tap goes to the other.
+- tapOn: "Demo, 1 Start"
+- extendedWaitUntil:
+    visible: "Full screen demo, 1 Start"
+    timeout: 15000
+- tapOn: "Full screen demo, 1 Start"
+- extendedWaitUntil:
+    visible: "Full screen demo, 2 End"
+    timeout: 15000
+- takeScreenshot: demo-full-screen
+- tapOn: "Close full screen"
+- extendedWaitUntil:
+    visible: "Demo, 1 Start"
+    timeout: 15000
+# The instructions are folded until asked for.
 - scrollUntilVisible:
-    element: "Primary muscles"
+    element: "How to, step by step"
     direction: DOWN
     timeout: 20000
-- scrollUntilVisible:
-    element: "Instructions"
-    direction: DOWN
-    timeout: 20000
+- runFlow: subflows/clear-of-bars.yaml
+- tapOn: "How to, step by step"
+- extendedWaitUntil:
+    visible:
+      id: "instruction-step"
+    timeout: 15000
 - takeScreenshot: exercise-detail
 - scrollUntilVisible:
     element: "Same Pattern"
@@ -51,10 +72,15 @@ appId: app.trainingtracker
     element: "Alternative .*"
     direction: DOWN
     timeout: 20000
+- runFlow: subflows/clear-of-bars.yaml
 - takeScreenshot: exercise-alternatives
 - tapOn: "Alternative .*"
-- scrollUntilVisible:
-    element: "Primary muscles"
-    direction: DOWN
-    timeout: 20000
-- assertVisible: "Primary muscles"
+- extendedWaitUntil:
+    visible: "Primary muscle .*"
+    timeout: 15000
+# What changes the Exercise is in the header.
+- tapOn: "More options .*"
+- extendedWaitUntil:
+    visible: "Exclude .*"
+    timeout: 15000
+- takeScreenshot: exercise-menu

@@ -10,6 +10,7 @@ export function PressArea({
   accessibilityLabel,
   accessibilityHint,
   expanded,
+  selected,
   testID,
   className = "",
   onPress,
@@ -19,6 +20,8 @@ export function PressArea({
   accessibilityHint?: string;
   /** For one that shows and hides something under it. */
   expanded?: boolean;
+  /** For one of several of which one is shown. */
+  selected?: boolean;
   testID?: string;
   className?: string;
   onPress?: (() => void) | undefined;
@@ -30,7 +33,7 @@ export function PressArea({
       accessibilityRole={onPress ? "button" : "text"}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
-      accessibilityState={expanded === undefined ? undefined : { expanded }}
+      accessibilityState={expanded === undefined && selected === undefined ? undefined : { expanded, selected }}
       disabled={!onPress}
       onPress={onPress}
       style={{ minHeight: TOUCH_TARGET }}

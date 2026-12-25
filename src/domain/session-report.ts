@@ -99,8 +99,6 @@ export interface SessionReport {
   durationMs: number | null;
   hardSets: number;
   volumeKg: Kg;
-  /** False for the first Session of its Workout Template, and for a freestyle Session. */
-  comparesWithPrevious: boolean;
   exercises: ExerciseReport[];
 }
 
@@ -199,8 +197,30 @@ export function sessionReport(session: ReportSession, previous: ReportSession | 
     durationMs: session.endedAt === null ? null : session.endedAt - session.startedAt,
     hardSets: exercises.reduce((n, e) => n + e.hardSets, 0),
     volumeKg: kg(exercises.reduce((n, e) => n + e.volumeKg, 0)),
-    comparesWithPrevious: previous !== null,
     exercises,
+  };
+}
+
+/** How much more, or less when below 0, a Session was than the one before it. */
+export interface TotalsChange {
+  /** Null while either is unfinished. */
+  durationMs: number | null;
+  hardSets: number;
+  volumeKg: Kg;
+}
+
+/**
+ * A Session's totals against those of `previous`, the one before it from the same Workout Template. Each is measured with the body
+ * weight of its own day, as `compareSessions` does: known for only one of them, it is used for neither.
+ */
+export function totalsChange(session: ReportSession, previous: ReportSession, bodyWeightOn: (time: number) => Kg | null): TotalsChange {
+  const weights = [bodyWeightOn(session.startedAt), bodyWeightOn(previous.startedAt)] as const;
+  const [weightNow, weightThen] = weights.includes(null) ? [null, null] : weights;
+  const [now, then] = [sessionReport(session, null, weightNow), sessionReport(previous, null, weightThen)];
+  return {
+    durationMs: now.durationMs === null || then.durationMs === null ? null : now.durationMs - then.durationMs,
+    hardSets: now.hardSets - then.hardSets,
+    volumeKg: kg(clean(now.volumeKg - then.volumeKg)),
   };
 }
 
