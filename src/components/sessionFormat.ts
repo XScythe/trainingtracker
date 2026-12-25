@@ -1,5 +1,6 @@
 import type { CardioLog, SessionExercise } from "../data/sessions";
 import { formatDuration as formatCardioDuration } from "../domain/cardio-log";
+import { durationText } from "../domain/duration";
 import { formatDistance, type WeightUnit } from "../domain/units";
 
 /** The name a Session Exercise is shown under; its id once the Exercise is gone. */
@@ -7,11 +8,9 @@ export function exerciseNameOf(exercise: SessionExercise): string {
   return exercise.exerciseName ?? exercise.exerciseId;
 }
 
-/** Milliseconds as "52 min", or "1 h 05 min" from an hour on. */
+/** A Session's length in milliseconds, to the minute: "52m", or "1h 5m" from an hour on. */
 export function formatDuration(ms: number): string {
-  const minutes = Math.round(ms / 60_000);
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+  return ms < 30_000 ? durationText(Math.round(ms / 1000)) : durationText(Math.round(ms / 60_000) * 60);
 }
 
 /** An epoch-millisecond time, such as a Session's start, as a date the user reads, e.g. "Mon, 2 Mar 2026". */
@@ -48,6 +47,13 @@ export function sessionNames(sessions: readonly { id: string; startedAt: number 
       return [id, `${name} (${numbered.get(name)})`];
     }),
   );
+}
+
+/** Minutes of cardio as a large number and its unit; one that is not whole has its units within it. */
+export function cardioFigure(minutes: number): { value: string; unit?: string } {
+  const text = formatCardioDuration(Math.round(minutes * 60));
+  const [value = "", unit, ...more] = text.split(" ");
+  return unit === undefined || more.length > 0 ? { value: text } : { value, unit };
 }
 
 /** One Cardio Log as the user reads it, e.g. "Rowing · 25 min · 4.2 km · moderate"; the distance is left out when none was recorded. */

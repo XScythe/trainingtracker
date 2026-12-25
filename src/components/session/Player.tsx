@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Keyboard, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SessionExercise } from "../../data/sessions";
+import { durationText, spokenDuration } from "../../domain/duration";
 import { helperTarget } from "../../domain/helper-target";
 import { volumeAheadKg } from "../../domain/live-comparison";
 import { platesApply } from "../../domain/plates";
@@ -13,7 +14,6 @@ import { useAppData } from "../AppDataProvider";
 import { useReportBug } from "../ReportBugMenu";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "../SessionHelpers";
 import { exerciseNameOf } from "../sessionFormat";
-import { restText } from "../SetPrescriptionForm";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
@@ -59,16 +59,16 @@ function RestChip({ rest, onOpen }: { rest: Rest; onOpen: () => void }) {
   const now = useNow(rest.endsAt);
   const timer = restTimerAt(rest, now);
   const running = timer.status === "running";
-  const time = running ? restText(restRemainingSeconds(timer, now)) : `+${restText(restOverSeconds(timer, now))}`;
+  const seconds = running ? restRemainingSeconds(timer, now) : restOverSeconds(timer, now);
   return (
     <PressArea
       testID="rest-chip"
-      accessibilityLabel={running ? `Rest ${time}` : `Rest over ${time}`}
+      accessibilityLabel={running ? `Rest ${spokenDuration(seconds)}` : `Rest over for ${spokenDuration(seconds)}`}
       onPress={running ? onOpen : undefined}
       className="shrink justify-center rounded-full bg-tonal px-4"
     >
       <Text style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} className="font-strong text-body text-on-tonal">
-        {`Rest ${time}`}
+        {`Rest ${running ? "" : "+"}${durationText(seconds)}`}
       </Text>
     </PressArea>
   );

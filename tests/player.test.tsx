@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { Dimensions, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -159,7 +159,7 @@ describe("the rest", () => {
     expect(logs(api, id)).toHaveLength(1);
     const { rest } = api.getSession(id)!;
     const seconds = (rest!.endsAt - rest!.startedAt) / 1000;
-    expect(screen.getByLabelText(/^Rest \d+:\d\d$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Rest \d+ minutes?( \d+ seconds?)?$/)).toBeTruthy();
     expect(screen.getByTestId("set-comparison")).toHaveTextContent("+2.5 kg on last time");
     expect(button(/^Next, set 2 of 3: Bench/)).toBeTruthy();
     expect(textProblems()).toEqual([]);
@@ -167,7 +167,7 @@ describe("the rest", () => {
     await pass(seconds);
     expect(screen.getByTestId("set-position")).toHaveTextContent("Set 2 of 3");
     await pass(5);
-    expect(screen.getByTestId("rest-chip")).toHaveAccessibleName("Rest over +0:05");
+    expect(screen.getByTestId("rest-chip")).toHaveAccessibleName("Rest over for 5 seconds");
   });
 
   it("is made longer and shorter, and ended by starting the set", async () => {
@@ -216,7 +216,7 @@ describe("the rest", () => {
     await logSet("set 1 Bench");
     await press(/^Next, set 2 of 3/);
     await fill(2, "80", "3");
-    await press(/^Rest \d+:\d\d$/);
+    await press(/^Rest \d+ minutes?( \d+ seconds?)?$/);
     await press("Undo set 1 Bench");
     expect(load(1)).toHaveDisplayValue("72.5");
     await logSet("set 1 Bench");
@@ -246,7 +246,7 @@ describe("the rest", () => {
     await logSet("set 1 Bench");
     await press(/^Next, set 2 of 3/);
     await fireEvent.changeText(load(2), "65");
-    await press(/^Rest \d+:\d\d$/);
+    await press(/^Rest \d+ minutes?( \d+ seconds?)?$/);
     expect(button(/^Next, set 2 of 3: Bench, 65 kg × 9 reps$/)).toBeTruthy();
   });
 
@@ -368,12 +368,12 @@ describe("what the reps left say of the next set", () => {
     expect(screen.queryByTestId("set-personal-record")).toBeNull();
     const countdownIn = async (height: number) => {
       await fireEvent(screen.getByTestId("rest-room"), "layout", { nativeEvent: { layout: { height } } });
-      return StyleSheet.flatten(screen.getByTestId("rest-timer").props.style).fontSize;
+      return StyleSheet.flatten(within(screen.getByTestId("rest-timer")).getByText("m").props.style).fontSize / 0.36;
     };
-    expect(await countdownIn(300)).toBe(112);
+    expect(await countdownIn(300)).toBeCloseTo(112);
     expect(await countdownIn(100)).toBeLessThan(100);
     expect(await countdownIn(100)).toBeGreaterThan(60);
-    expect(await countdownIn(10)).toBe(40);
+    expect(await countdownIn(10)).toBeCloseTo(40);
   });
 });
 

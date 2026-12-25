@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Keyboard, Text, View } from "react-native";
 import type { ExerciseSlot } from "../data/api";
+import { durationText } from "../domain/duration";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { isRangeEnd, MAX_RIR, measured, setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, typedNumber, type WeightUnit } from "../domain/units";
@@ -28,8 +29,6 @@ export function loadTypeChange(slot: ExerciseSlot): string | null {
     : null;
 }
 
-export const restText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-
 /** A Set Prescription's parts on one line, around the range and the rest as the caller words them. */
 function summaryLine(slot: Prescribed, unit: WeightUnit, range: string, rest: string | null): string {
   const parts = [`${slot.sets} × ${range}`];
@@ -50,7 +49,7 @@ export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest
     slot.measure === "km" && distancesFor
       ? `${formatDistanceAmount(slot.min, distancesFor)}–${formatDistanceAmount(slot.max, distancesFor)} ${distanceUnitFor(distancesFor)}`
       : `${slot.min}–${slot.max} ${MEASURE_LABEL[slot.measure]}`;
-  return summaryLine(slot, unit, range, showRest ? `rest ${restText(slot.restSeconds)}` : null);
+  return summaryLine(slot, unit, range, showRest ? `rest ${durationText(slot.restSeconds)}` : null);
 }
 
 /**
@@ -59,7 +58,7 @@ export function prescriptionSummary(slot: Prescribed, unit: WeightUnit, showRest
  */
 export function slotSummary(slot: Prescribed, unit: WeightUnit, showRest: boolean): string {
   const range = `${slot.min}–${slot.max}${slot.measure === "reps" ? "" : ` ${MEASURE_LABEL[slot.measure]}`}`;
-  return summaryLine(slot, unit, range, showRest ? restText(slot.restSeconds) : null);
+  return summaryLine(slot, unit, range, showRest ? durationText(slot.restSeconds) : null);
 }
 
 /** A blank optional field sets none; anything else is read as typed, for `setPrescriptionProblems` to judge. */
@@ -123,8 +122,8 @@ function RestRow({ value, saved, onChange }: { value: number; saved: number; onC
     <>
       <ListRow
         title="Rest"
-        accessibilityLabel={`Rest: ${restText(value)}`}
-        trailing={<Text className="font-body text-body text-text-muted">{restText(value)}</Text>}
+        accessibilityLabel={`Rest: ${durationText(value)}`}
+        trailing={<Text className="font-body text-body text-text-muted">{durationText(value)}</Text>}
         onPress={() => {
           // The keyboard would leave the choices little room.
           Keyboard.dismiss();
@@ -136,7 +135,7 @@ function RestRow({ value, saved, onChange }: { value: number; saved: number; onC
           {choices.map((choice) => (
             <ListRow
               key={choice}
-              title={restText(choice)}
+              title={durationText(choice)}
               selected={choice === value}
               onPress={() => {
                 setChoosing(false);

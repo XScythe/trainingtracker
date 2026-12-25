@@ -46,9 +46,10 @@ describe("formatDuration", () => {
   it("reads whole minutes as minutes, otherwise as minutes and seconds", () => {
     expect(formatDuration(1500)).toBe("25 min");
     expect(formatDuration(60)).toBe("1 min");
-    expect(formatDuration(1530)).toBe("25:30 min");
-    expect(formatDuration(65)).toBe("1:05 min");
-    expect(formatDuration(45)).toBe("0:45 min");
+    expect(formatDuration(1530)).toBe("25 min 30 s");
+    expect(formatDuration(65)).toBe("1 min 5 s");
+    expect(formatDuration(45)).toBe("45 s");
+    expect(formatDuration(0)).toBe("0 min");
     expect(formatDuration(3720)).toBe("62 min");
   });
 });

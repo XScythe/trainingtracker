@@ -394,7 +394,7 @@ describe("a live Session", () => {
     await press("Minimise Session");
     await tab("Body");
     expect(shown.getPathname()).toBe("/body-weight");
-    expect(screen.getByTestId("mini-rest")).toHaveTextContent(/^\d+:\d\d$/);
+    expect(screen.getByTestId("mini-rest")).toHaveTextContent(/^\d+m \d+s$/);
   });
 
   it("shows the Exercise just swapped in or added", async () => {

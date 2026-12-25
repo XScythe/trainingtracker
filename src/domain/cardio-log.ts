@@ -26,9 +26,9 @@ export function cardioLogProblems(c: CardioLogInput): string[] {
   return problems;
 }
 
-/** A duration as the user reads it: "25 min", or "25:30 min" when it is not a whole number of minutes. */
+/** A duration as the user reads it: "25 min", or "25 min 30 s" when it is not a whole number of minutes. In words, as "25m" beside a distance would read as metres. */
 export function formatDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
-  return rest === 0 ? `${minutes} min` : `${minutes}:${String(rest).padStart(2, "0")} min`;
+  return [(minutes > 0 || rest === 0) && `${minutes} min`, rest > 0 && `${rest} s`].filter(Boolean).join(" ");
 }

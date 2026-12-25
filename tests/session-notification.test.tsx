@@ -71,7 +71,7 @@ const exercise = (name: string, changes: Partial<BundledExercise> = {}): Bundled
   ...changes,
 });
 
-/** Upper A with Bench Press and Fly, three sets each, resting 2:30; last time Bench Press did 60 kg × 8. */
+/** Upper A with Bench Press and Fly, three sets each, resting 2m 30s; last time Bench Press did 60 kg × 8. */
 const setup = () => {
   const db = openTestDatabase();
   const startApp = () => createAppDataApi(db, [exercise("Bench Press"), exercise("Fly"), exercise("Curl")]);
@@ -176,7 +176,7 @@ describe("what the Session's notification says", () => {
     await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
     await type("Reps", "Bench Press", "6");
     await typingSettles();
-    // Last time had 8, and the prescribed 2:30 grows by a quarter.
+    // Last time had 8, and the prescribed 2m 30s grows by a quarter.
     expect(mockSystem.shown!.next).toMatchObject({ reps: 6, restSeconds: 195, restNote: "Longer rest: fewer reps than last time" });
   });
 
@@ -337,7 +337,7 @@ describe("what is done in the notification", () => {
     await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
     await tapLog("Bench Press");
     await tap({ kind: "rest", endsAt: START + 60_000, at: START });
-    expect(screen.getByTestId("rest-timer")).toHaveTextContent("1:00");
+    expect(screen.getByTestId("rest-timer")).toHaveTextContent("1m");
     expect(api.getUnfinishedSession()!.rest!.endsAt).toBe(START + 60_000);
     await tap({ kind: "rest", endsAt: null, at: START });
     expect(screen.queryByTestId("rest-timer")).toBeNull();
@@ -385,7 +385,7 @@ describe("what is done in the notification", () => {
     const { api, upper } = setup();
     api.startSession({ workoutTemplateId: upper.id });
     launch(api)();
-    // Three reps are below the range, for which the app rests longer than the 2:30 Android ran.
+    // Three reps are below the range, for which the app rests longer than the 2m 30s Android ran.
     mockSystem.waiting = [logAction(START, 3)];
     jest.setSystemTime(START + 151_000);
     launch(api);

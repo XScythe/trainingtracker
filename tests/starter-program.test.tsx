@@ -76,7 +76,7 @@ describe("the Starter Program that ends onboarding", () => {
     expect(screen.queryAllByRole("radio")).toEqual([]);
     for (const name of ["Full Body A", "Full Body B", "Full Body C"]) expect(screen.getByRole("header", { name })).toBeTruthy();
     expect(screen.getAllByText("Barbell Squat")[0]).toBeTruthy();
-    expect(screen.getAllByText("3 × 6–15 reps · rest 2:15")[0]).toBeTruthy();
+    expect(screen.getAllByText("3 × 6–15 reps · rest 2m 15s")[0]).toBeTruthy();
     expect(screen.queryByText(/No Exercise for/)).toBeNull();
     expect(textProblems()).toEqual([]);
 

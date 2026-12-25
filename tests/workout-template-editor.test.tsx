@@ -145,7 +145,7 @@ describe("Exercise picker", () => {
     await addSlot("Dumbbell Bench Press");
     expect(screen).toHavePathname(`/workout-templates/${template.id}`);
     // Strength, intermediate: 3-8 reps; rest 3-5 min, midpoint 4 min.
-    expectSlots(["Dumbbell Bench Press: 3 × 3–8 · 4:00"]);
+    expectSlots(["Dumbbell Bench Press: 3 × 3–8 · 4m"]);
     expect(api.listExerciseSlots(template.id)).toHaveLength(1);
   });
 
@@ -157,7 +157,7 @@ describe("Exercise picker", () => {
     expect(screen.queryByTestId("picker-exercise")).toBeNull();
     expect(screen.getByText("No Exercise Slots yet.")).toBeTruthy();
     await addSlot("Plank");
-    expectSlots(["Plank: 3 × 30–60 s · 2:30"]);
+    expectSlots(["Plank: 3 × 30–60 s · 2m 30s"]);
     await testRouter.back(`/programs/${program.id}`);
   });
 
@@ -193,7 +193,7 @@ describe("Workout Template editor", () => {
     await openTemplate(api, program.id);
     await addSlot("Dumbbell Bench Press");
     await addSlot("Plank");
-    expectSlots(["Dumbbell Bench Press: 3 × 6–15 · 2:30", "Plank: 3 × 30–60 s · 2:30"]);
+    expectSlots(["Dumbbell Bench Press: 3 × 6–15 · 2m 30s", "Plank: 3 × 30–60 s · 2m 30s"]);
     for (const gone of ["Edit", "Move up", "Move down", "Duplicate", "Delete", "Select"]) {
       expect(screen.queryByRole("button", { name: new RegExp(`^${gone}`) })).toBeNull();
     }
@@ -340,11 +340,11 @@ describe("Workout Template editor", () => {
     await fireEvent.changeText(screen.getByLabelText("Min reps"), "8");
     await fireEvent.changeText(screen.getByLabelText("Max reps"), "12");
     await fireEvent.changeText(screen.getByLabelText("Target RIR"), "2");
-    await chooseRest("2:30", "1:30");
+    await chooseRest("2m 30s", "1m 30s");
     await fireEvent.changeText(screen.getByLabelText("Target load (lb)"), "135");
     await press("Save Set Prescription");
     expect(screen.queryByTestId("bottom-sheet")).toBeNull();
-    expectSlots(["Dumbbell Bench Press: 4 × 8–12 · RIR 2 · 1:30 · 135 lb"]);
+    expectSlots(["Dumbbell Bench Press: 4 × 8–12 · RIR 2 · 1m 30s · 135 lb"]);
     const [slot] = api.listExerciseSlots(template.id);
     expect(slot).toMatchObject({ sets: 4, min: 8, max: 12, rir: 2, restSeconds: 90 });
     // 135 lb = 61.235 kg.
@@ -382,7 +382,7 @@ describe("Workout Template editor", () => {
     await press("Discard changes");
     expect(screen.queryByTestId("bottom-sheet")).toBeNull();
     expect(api.listExerciseSlots(template.id)[0].sets).toBe(3);
-    expectSlots(["Dumbbell Bench Press: 3 × 6–15 · 2:30"]);
+    expectSlots(["Dumbbell Bench Press: 3 × 6–15 · 2m 30s"]);
     // Reopened, the draft is gone: the saved values show.
     await edit("Dumbbell Bench Press");
     expect(screen.getByLabelText("Sets")).toHaveDisplayValue("3");
@@ -406,7 +406,7 @@ describe("Workout Template editor", () => {
     await fireEvent.changeText(screen.getByLabelText("Min km"), "0.5");
     await fireEvent.changeText(screen.getByLabelText("Max km"), "1.5");
     await press("Save Set Prescription");
-    expectSlots(["Plank: 3 × 30–45 s · 2:30", "Rowing Stationary: 3 × 0.5–1.5 km · 2:30"]);
+    expectSlots(["Plank: 3 × 30–45 s · 2m 30s", "Rowing Stationary: 3 × 0.5–1.5 km · 2m 30s"]);
   });
 
   it("labels a bodyweight Exercise's load as added load", async () => {
@@ -416,7 +416,7 @@ describe("Workout Template editor", () => {
     await edit("Weighted Dip");
     await fireEvent.changeText(screen.getByLabelText("Added load (kg)"), "10");
     await press("Save Set Prescription");
-    expectSlots(["Weighted Dip: 3 × 6–15 · 2:30 · +10 kg"]);
+    expectSlots(["Weighted Dip: 3 × 6–15 · 2m 30s · +10 kg"]);
     expect(api.listExerciseSlots(template.id)[0].loadKg).toBe(10);
   });
 
@@ -427,7 +427,7 @@ describe("Workout Template editor", () => {
     const slot = before.addExerciseSlot(template.id, "Weighted_Dip");
     before.updateSetPrescription(slot.id, { ...slot, loadKg: kg(12.5) });
     await openAt(createAppDataApi(db, []), `/workout-templates/${template.id}`);
-    expectSlots(["Weighted_Dip: 3 × 6–15 · 2:30 · +12.5 kg"]);
+    expectSlots(["Weighted_Dip: 3 × 6–15 · 2m 30s · +12.5 kg"]);
     expect(screen.queryByText(/Load Type changed/)).toBeNull();
     await edit("Weighted_Dip");
     expect(screen.getByLabelText("Added load (kg)")).toHaveDisplayValue("12.5");
@@ -490,7 +490,7 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
     await openAt(api, `/workout-templates/${template.id}`);
 
     const range = fromMeasure === toMeasure ? "20–25" : DEFAULT_RANGE[toMeasure];
-    expectSlots([`Sled: 5 × ${range}${MEASURE_UNIT[toMeasure]} · RIR 1 · 3:20`]);
+    expectSlots([`Sled: 5 × ${range}${MEASURE_UNIT[toMeasure]} · RIR 1 · 3m 20s`]);
     expect(screen.getByText(`Load Type changed from ${from} to ${to}: check this Set Prescription.`)).toBeTruthy();
 
     await edit("Sled");
@@ -553,7 +553,7 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
       loadKg: load === null ? null : kg(load),
     });
     await openAt(api, `/workout-templates/${template.id}`);
-    const rest = position === "an earlier Superset member" ? [] : ["2:30"];
+    const rest = position === "an earlier Superset member" ? [] : ["2m 30s"];
     const summary = [range, ...(rir === null ? [] : [`RIR ${rir}`]), ...rest, ...(load === null ? [] : [`${load} kg`])].join(" · ");
     const row = screen.getAllByTestId("exercise-slot")[at];
     expect(row).toHaveTextContent(new RegExp(`${summary.replaceAll(" ", "\\s")}$`));
@@ -564,7 +564,7 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
     expect(screen.getByLabelText(`Min ${measure}`)).toHaveDisplayValue(String(ends.min));
     expect(screen.getByLabelText(`Max ${measure}`)).toHaveDisplayValue(String(ends.max));
     expect(screen.getByLabelText("Target RIR")).toHaveDisplayValue(rir === null ? "" : String(rir));
-    expect(screen.queryAllByRole("button", { name: "Rest: 2:30" })).toHaveLength(rest.length);
+    expect(screen.queryAllByRole("button", { name: "Rest: 2m 30s" })).toHaveLength(rest.length);
     // Only a count of reps has a load field.
     const loadFields = screen.queryAllByLabelText("Target load (kg)").map((field) => field.props.value as string);
     expect(loadFields).toEqual(measure === "reps" ? [load === null ? "" : String(load)] : []);
@@ -572,10 +572,10 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
 
   // Long summaries of each kind, each on the narrowest row: the last member of a Superset.
   it.each([
-    ["a heavy load in lb", "Dumbbell_Bench_Press", "lb", 5, { min: 10, max: 15 }, 225.5, "5 × 10–15 · RIR 2 · 10:00 · 225.5 lb"],
-    ["a bodyweight load in lb", "Weighted_Dip", "lb", 5, { min: 10, max: 15 }, 45.5, "5 × 10–15 · RIR 2 · 10:00 · +45.5 lb"],
-    ["a long hold", "Plank", "kg", 10, { min: 90, max: 120 }, null, "10 × 90–120 s · RIR 2 · 10:00"],
-    ["a fractional distance", "Rowing_Stationary", "kg", 10, { min: 1.25, max: 2.75 }, null, "10 × 1.25–2.75 km · RIR 2 · 10:00"],
+    ["a heavy load in lb", "Dumbbell_Bench_Press", "lb", 5, { min: 10, max: 15 }, 225.5, "5 × 10–15 · RIR 2 · 10m · 225.5 lb"],
+    ["a bodyweight load in lb", "Weighted_Dip", "lb", 5, { min: 10, max: 15 }, 45.5, "5 × 10–15 · RIR 2 · 10m · +45.5 lb"],
+    ["a long hold", "Plank", "kg", 10, { min: 90, max: 120 }, null, "10 × 90–120 s · RIR 2 · 10m"],
+    ["a fractional distance", "Rowing_Stationary", "kg", 10, { min: 1.25, max: 2.75 }, null, "10 × 1.25–2.75 km · RIR 2 · 10m"],
   ] as const)("has room for %s", async (_, id, unit, sets, ends, load, summary) => {
     const { api, template } = setup();
     api.setWeightUnit(unit);
@@ -624,13 +624,13 @@ describe("rest in the Set Prescription sheet", () => {
     const { saved } = await openSlot(150, id, name);
     expect(screen.queryByLabelText(/Rest \(|Decrease Rest|Increase Rest/)).toBeNull();
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
-    await press("Rest: 2:30");
+    await press("Rest: 2m 30s");
     expect(offered().length).toBeGreaterThan(3);
-    expect(screen.getByRole("radio", { name: "2:30" })).toBeChecked();
-    await fireEvent.press(screen.getByRole("radio", { name: "1:00" }));
+    expect(screen.getByRole("radio", { name: "2m 30s" })).toBeChecked();
+    await fireEvent.press(screen.getByRole("radio", { name: "1m" }));
     // The choice closes its sheet and waits in the draft for Save.
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Rest: 1:00" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Rest: 1m" })).toBeTruthy();
     expect(saved()).toBe(150);
     await press("Save Set Prescription");
     expect(saved()).toBe(60);
@@ -651,13 +651,13 @@ describe("rest in the Set Prescription sheet", () => {
 
   it("offers every duration in order, none to ten minutes, and each one saves", async () => {
     const { saved } = await openSlot(150);
-    await press("Rest: 2:30");
+    await press("Rest: 2m 30s");
     const choices = offered();
-    const seconds = choices.map((text) => Number(text.split(":")[0]) * 60 + Number(text.split(":")[1]));
+    const seconds = choices.map((text) => Number(/(\d+)m/.exec(text)?.[1] ?? 0) * 60 + Number(/(\d+)s/.exec(text)?.[1] ?? 0));
     expect(seconds).toEqual([...seconds].sort((a, b) => a - b));
     expect([seconds[0], seconds.at(-1)]).toEqual([0, 600]);
     await fireEvent(screen.getAllByTestId("bottom-sheet").at(-1)!, "requestClose");
-    let now = "2:30";
+    let now = "2m 30s";
     for (const [i, choice] of choices.entries()) {
       await chooseRest(now, choice);
       await press("Save Set Prescription");
@@ -668,9 +668,9 @@ describe("rest in the Set Prescription sheet", () => {
   });
 
   it.each([
-    [200, "3:20"],
-    [1, "0:01"],
-    [5400, "90:00"],
+    [200, "3m 20s"],
+    [1, "1s"],
+    [5400, "1h 30m"],
   ])("keeps a custom duration of %i s: shown, offered beside the others and saved untouched", async (rest, shown) => {
     const { saved } = await openSlot(rest);
     expect(screen.getByRole("button", { name: `Rest: ${shown}` })).toBeTruthy();
@@ -679,22 +679,22 @@ describe("rest in the Set Prescription sheet", () => {
     expect(saved()).toBe(rest);
 
     await edit("Dumbbell Bench Press");
-    await chooseRest(shown, "1:00");
+    await chooseRest(shown, "1m");
     // Still offered after another is picked, so it can be had back.
-    await chooseRest("1:00", shown);
+    await chooseRest("1m", shown);
     await press("Save Set Prescription");
     expect(saved()).toBe(rest);
   });
 
   it("changes nothing when its sheet is closed, and counts a new choice as a draft", async () => {
     await openSlot(150);
-    await press("Rest: 2:30");
+    await press("Rest: 2m 30s");
     await fireEvent(screen.getAllByTestId("bottom-sheet").at(-1)!, "requestClose");
     expect(screen.getAllByTestId("bottom-sheet")).toHaveLength(1);
-    await chooseRest("2:30", "4:00");
+    await chooseRest("2m 30s", "4m");
     await closeSheet();
     expect(screen.getByText("Unsaved changes.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Rest: 4:00" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Rest: 4m" })).toBeTruthy();
   });
 });
 
@@ -757,9 +757,9 @@ describe("Supersets in the Workout Template editor", () => {
     await openAt(api, `/workout-templates/${template.id}`);
     expectSlots([
       "Dumbbell Bench Press: 3 × 6–15",
-      "Dumbbell Fly: 3 × 6–15 · 2:30",
-      "Plank: 3 × 30–60 s · 2:30",
-      "Weighted Dip: 3 × 6–15 · 2:30",
+      "Dumbbell Fly: 3 × 6–15 · 2m 30s",
+      "Plank: 3 × 30–60 s · 2m 30s",
+      "Weighted Dip: 3 × 6–15 · 2m 30s",
     ]);
     await edit("Dumbbell Bench Press");
     expect(screen.queryByRole("button", { name: /^Rest/ })).toBeNull();
@@ -768,7 +768,7 @@ describe("Supersets in the Workout Template editor", () => {
     // The hidden rest keeps its value.
     expect(api.listExerciseSlots(template.id)[0]).toMatchObject({ sets: 4, restSeconds: 150 });
     await edit("Dumbbell Fly");
-    expect(screen.getByRole("button", { name: "Rest: 2:30" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Rest: 2m 30s" })).toBeTruthy();
   });
 
   it("moves a Superset as a block, a single slot past it, and a slot within it", async () => {
@@ -830,7 +830,7 @@ describe("Supersets in the Workout Template editor", () => {
     expect(screen.getByTestId("superset")).toHaveAccessibleName("Superset Dumbbell Bench Press + Dumbbell Fly");
     await choose("Dumbbell Fly", "Delete");
     expect(screen.queryByTestId("superset")).toBeNull();
-    expectSlots(["Dumbbell Bench Press: 3 × 6–15 · 2:30", "Plank: 3 × 30–60 s · 2:30", "Weighted Dip: 3 × 6–15 · 2:30"]);
+    expectSlots(["Dumbbell Bench Press: 3 × 6–15 · 2m 30s", "Plank: 3 × 30–60 s · 2m 30s", "Weighted Dip: 3 × 6–15 · 2m 30s"]);
     // Undo puts the Superset back as it was.
     await press("Undo");
     expectSupersets(["Superset Dumbbell Bench Press + Dumbbell Fly"]);

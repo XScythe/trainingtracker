@@ -500,7 +500,7 @@ describe("Cardio Logs in the Session screen", () => {
     await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "20.5");
     await fireEvent.press(screen.getByRole("radio", { name: "Easy" }));
     await press("Add Cardio Log");
-    expectNames("cardio-log", ["Cycling · 20:30 min · easy"]);
+    expectNames("cardio-log", ["Cycling · 20 min 30 s · easy"]);
     expect(api.getSession(followed.id)?.cardioLogs[0]).toMatchObject({ durationSeconds: 1230, distanceKm: null });
   });
 
