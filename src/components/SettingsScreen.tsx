@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { ADAPTIVE_REST_RULES } from "../domain/adaptive-rest";
-import { REST_ADJUSTMENT_SECONDS, REST_WARNING_SECONDS } from "../domain/rest-timer";
+import { REST_ADJUSTMENT_SECONDS } from "../domain/rest-timer";
 import { WEIGHT_UNITS } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
@@ -108,9 +108,6 @@ export function SettingsScreen() {
           value={restSettings.adaptRest}
           onValueChange={(adaptRest) => changeRest({ adaptRest })}
         />
-        <Text className="font-body text-caption text-text-muted">
-          Longer after a set to failure or one with fewer reps than expected, shorter after a warm-up. The Rest Timer says why.
-        </Text>
         <TargetSources {...ADAPTIVE_REST_RULES} />
         <SwitchRow
           label="Vibrate at the end of a rest"
@@ -122,9 +119,6 @@ export function SettingsScreen() {
           value={restSettings.restSound}
           onValueChange={(restSound) => changeRest({ restSound })}
         />
-        <Text className="font-body text-caption text-text-muted">
-          {`A short vibration ${REST_WARNING_SECONDS} seconds before says to get ready.`}
-        </Text>
       </Card>
       <Card>
         <ListRow icon="map-marker-outline" title="Gym Profiles" onPress={() => router.push("/gym-profiles")} />
