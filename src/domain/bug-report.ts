@@ -142,7 +142,6 @@ export function formatAppState(state: RedactedAppState, keep = state.errors.leng
 
 export interface BugReport {
   description: string;
-  expected: string;
   /** Whether a screenshot is to be attached to the issue. */
   screenshot: boolean;
   /** Null when the user leaves the app state out. */
@@ -166,13 +165,11 @@ const wellFormed = (text: string) => text.replace(/[\uD800-\uDBFF](?![\uDC00-\uD
 
 function compose(report: BugReport, keepErrors: number, shortened: boolean): Issue {
   const description = report.description.trim();
-  const expected = report.expected.trim();
   const title = cut((description.split("\n")[0] ?? "").trim(), MAX_TITLE_LENGTH);
   const body = [
     `## Description\n\n${description}`,
-    ...(expected ? [`## Expected\n\n${expected}`] : []),
     ...(shortened ? [`_Text shortened ${LIMIT_REASON}_`] : []),
-    ...(report.screenshot ? ["## Screenshot\n\nAttach here the screenshot saved on the phone."] : []),
+    ...(report.screenshot ? ["## Screenshot\n\nAttach here the picture the app just saved, with the paperclip."] : []),
     ...(report.appState ? [`## App state\n\n\`\`\`text\n${formatAppState(report.appState, keepErrors)}\n\`\`\``] : []),
     BUG_REPORT_MARKER,
   ].join("\n\n");
@@ -200,18 +197,17 @@ function longestFitting(text: string, issueWith: (start: string) => Issue): Issu
 }
 
 /**
- * The new issue to open. When its link would be too long, the oldest errors are left out first, then the expectation is
- * shortened, then the description; the body says what was cut.
+ * The new issue to open. When its link would be too long, the oldest errors are left out first, then the description is shortened;
+ * the body says what was cut.
  */
 export function issueFor(typed: BugReport): Issue {
-  const report = { ...typed, description: wellFormed(typed.description), expected: wellFormed(typed.expected) };
+  const report = { ...typed, description: wellFormed(typed.description) };
   for (let keep = report.appState?.errors.length ?? 0; keep >= 0; keep -= 1) {
     const issue = compose(report, keep, false);
     if (fits(issue)) return issue;
   }
   return (
-    longestFitting(report.expected, (expected) => compose({ ...report, expected }, 0, true)) ??
-    longestFitting(report.description, (description) => compose({ ...report, description, expected: "" }, 0, true)) ??
-    compose({ ...report, description: "", expected: "" }, 0, true)
+    longestFitting(report.description, (description) => compose({ ...report, description }, 0, true)) ??
+    compose({ ...report, description: "" }, 0, true)
   );
 }

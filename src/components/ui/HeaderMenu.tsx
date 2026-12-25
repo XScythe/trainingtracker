@@ -2,7 +2,10 @@ import { useState } from "react";
 import { Keyboard, Modal, Pressable, View } from "react-native";
 import { TOUCH_TARGET } from "../../theme";
 import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
+
+/** The longest a menu waits for what comes before it. A tap must not seem lost. */
+const BEFORE_MS = 400;
 
 /** The ⋮ that opens what else can be done, Android's own sign for it. */
 export function MoreButton({ accessibilityLabel, onPress }: { accessibilityLabel: string; onPress: () => void }) {
@@ -19,8 +22,17 @@ export function MoreButton({ accessibilityLabel, onPress }: { accessibilityLabel
   );
 }
 
-/** The navigation header's overflow menu: actions that belong to no one screen's content. */
-export function HeaderMenu({ items }: { items: { label: string; onPress: () => void }[] }) {
+/**
+ * The navigation header's overflow menu: actions that belong to no one screen's content. `before` runs with the screen still as it was,
+ * and the menu opens once it is done.
+ */
+export function HeaderMenu({
+  items,
+  before,
+}: {
+  items: { label: string; icon?: IconName; onPress: () => void }[];
+  before?: () => Promise<unknown>;
+}) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -28,9 +40,13 @@ export function HeaderMenu({ items }: { items: { label: string; onPress: () => v
       <MoreButton
         accessibilityLabel="More options"
         onPress={() => {
-          // A focused field gets the keyboard back on Android when the menu's window closes.
-          Keyboard.dismiss();
-          setOpen(true);
+          const show = () => {
+            // A focused field gets the keyboard back on Android when the menu's window closes.
+            Keyboard.dismiss();
+            setOpen(true);
+          };
+          if (before) void Promise.race([before(), new Promise((done) => setTimeout(done, BEFORE_MS))]).then(show, show);
+          else show();
         }}
       />
       {open && (
@@ -43,6 +59,7 @@ export function HeaderMenu({ items }: { items: { label: string; onPress: () => v
                 <Button
                   key={item.label}
                   label={item.label}
+                  {...(item.icon && { icon: item.icon })}
                   onPress={() => {
                     close();
                     item.onPress();

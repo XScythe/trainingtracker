@@ -1,6 +1,7 @@
 import { Stack, useRouter } from "expo-router";
 import { View } from "react-native";
 import { glassStack, headerActions } from "../../../src/components/navigation";
+import { useOpenSettings } from "../../../src/components/ReportBugMenu";
 import { HeaderRest } from "../../../src/components/session/RestChip";
 import { HeaderButton } from "../../../src/components/ui/HeaderButton";
 
@@ -9,10 +10,11 @@ export const unstable_settings = { anchor: "index" };
 
 function TrainActions() {
   const router = useRouter();
+  const openSettings = useOpenSettings();
   return (
     <View className="flex-row items-center">
       <HeaderButton label="Programs" onPress={() => router.push("/programs")} />
-      <HeaderButton label="Settings" icon="cog-outline" onPress={() => router.push("/settings")} />
+      <HeaderButton label="Settings" icon="cog-outline" onPress={() => void openSettings()} />
     </View>
   );
 }

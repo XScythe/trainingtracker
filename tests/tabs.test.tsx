@@ -503,6 +503,7 @@ describe("a live Session", () => {
     await press("More options");
     await press("Report a bug");
     expect(shown.getPathname()).toBe("/report-bug");
+    await press("What will be sent");
     expect(screen.getByTestId("issue-preview")).toHaveTextContent(/Route: \/sessions\/<id>/);
   });
 });
