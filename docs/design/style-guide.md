@@ -79,9 +79,11 @@ Geist, in three weights with tabular figures. It comes from `@expo-google-fonts`
 - Corners shrink as things nest: a sheet's top 28, `rounded-card` 24 (cards, the primary action), `rounded-control` 18 (buttons, fields, steppers), `rounded-cell` 14 (a cell of a table, an icon's tile). Only a Chip, which is a choice, and round icon buttons are `rounded-full`.
 - Things are set apart by their fill, one step lighter than what they sit on (`bg`, `surface`, `surface-raised`), not by an outline.
 - Touch targets are at least 48 dp (`TOUCH_TARGET`); a button is 54 dp (`BUTTON_HEIGHT`), the primary action at the bottom and the Rest Timer's controls 64 dp (`LARGE_TOUCH_TARGET`, `Button size="large"`), and a set's ✓ 56 dp (`CHECK_TARGET`). A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 4 dp between what shows.
-- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session the footer holds, from the top: the undo snackbar while there is one, the Rest Timer (a `ProgressBar`, why the rest is not the prescribed one and which set is next, a line each, then one slim row of the countdown, −15, +15 and Skip; once the rest is over, the time since and Close), and one button: it logs the next set and says what it will log ("Log 60 kg × 8 reps"), or, once every planned set is logged, it is Finish Session. The row never wraps and only that button is below it, so both stay in the bottom third of a short screen. Before the last set Finish Session is a secondary button below the Exercises, and asks when planned sets are left.
-- Above its tables, a live Session keeps one line in `Screen`'s `header`: its time, the sets done of those planned, and the volume so far against last time's same sets, over a `ProgressBar`.
-- A live Session draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is logging the set expected next, which its ✓ and the button at the bottom both do; once every prescribed set is logged, it is Finish Session.
+- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session's plan the footer holds, from the top: the undo snackbar while there is one, the Rest Timer (a `ProgressBar`, why the rest is not the prescribed one and which set is next, a line each, then one slim row of the countdown, −15, +15 and Skip; once the rest is over, the time since and Close), and one button: it logs the next set and says what it will log ("Log 60 kg × 8 reps"), or, once every planned set is logged, it is Finish Session. The row never wraps and only that button is below it, so both stay in the bottom third of a short screen. Before the last set Finish Session is a secondary button below the Exercises, and asks when planned sets are left.
+- Above its tables, a live Session's plan keeps one line in `Screen`'s `header`: its time, the sets done of those planned, and the volume so far against last time's same sets, over a `ProgressBar`.
+- A live Session's plan draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is logging the set expected next, which its ✓ and the button at the bottom both do; once every prescribed set is logged, it is Finish Session.
+- An Exercise is shown by its photo wherever one is chosen or done: `ExerciseThumb` beside its name, `ExercisePhoto` filling the box around it (`src/components/ExercisePhoto.tsx`). Both mute it to the app's colours; never draw a library photo with a bare `Image` in a list. Text over a photo stands on a fade to `bg` or a `bg/70` pill.
+- Only the live Session goes without a navigation header: `RoundButton`s in its corners do the header's work.
 
 ## Feedback
 
@@ -159,6 +161,37 @@ The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open
 <CheckButton state="next" accessibilityLabel="Log set 1 Bench Press" onPress={log} />
 
 // Don't: a second accent ✓ on the same screen.
+```
+
+### PressArea
+
+A composed thing pressed as one, such as an Exercise's photo with its name and its sets: use it only where no `ListRow`, `Button` or `Chip` draws what is needed. At least 48 dp high; without `onPress` it is only read. `expanded` says whether it shows what it opens.
+
+```tsx
+// Do: say all of it in the label.
+<PressArea accessibilityLabel="Next, set 2 of 3: Bench Press, 60 kg × 8 reps" className="flex-row rounded-card bg-surface" onPress={open}>
+  <ExerciseThumb exerciseId={id} />
+</PressArea>
+```
+
+### RoundButton
+
+An icon alone on a dark disc, 48 dp: for the corners of a screen that has no navigation header, where it also stands on a photo. `accessibilityLabel` says what it does.
+
+```tsx
+// Do
+<RoundButton icon="close" accessibilityLabel="Close plan" onPress={close} />
+
+// Don't: beside text that is already a button, or where a Button has room.
+```
+
+### NumberStepper
+
+One number of the set to do, as large as fits up to 64 dp, between a − and a + of 64 dp. A tap on the number types it. At most two on a screen, and nowhere but the live Session: a form uses `NumberField`.
+
+```tsx
+// Do
+<NumberStepper label="Reps" name="set 1 Bench Press" unit="reps" value={reps} onChangeText={type} onStep={step} />
 ```
 
 ### CellButton

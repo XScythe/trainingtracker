@@ -1,7 +1,6 @@
 import { router, Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import AddCardioLogRoute from "../app/(tabs)/(train)/sessions/[id]/add-cardio";
-import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { migrateToLatest, openTestDatabase } from "../src/data/testing";
@@ -10,6 +9,7 @@ import type { EquipmentCategory, LoadType, MovementPattern } from "../src/domain
 import { presetSettings } from "../src/domain/gym-profile";
 import { displayToKg, km, kg } from "../src/domain/units";
 import { chooseExercise, expectNames, expectSetLogs, offers } from "./support/set-table";
+import { showAllSets, WholePlanRoute } from "./support/whole-plan";
 
 jest.setTimeout(60000);
 
@@ -56,10 +56,11 @@ const openAt = async (api: AppDataApi, url: string) => {
       <Stack />
     </AppDataProvider>
   );
-  return renderRouter(
-    { _layout: Layout, "sessions/[id]/index": SessionRoute, "sessions/[id]/add-cardio": AddCardioLogRoute },
+  await renderRouter(
+    { _layout: Layout, "sessions/[id]/index": WholePlanRoute, "sessions/[id]/add-cardio": AddCardioLogRoute },
     { initialUrl: url },
   );
+  await showAllSets();
 };
 
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));

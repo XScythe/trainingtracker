@@ -3,7 +3,6 @@ import { measured } from "../src/domain/set-prescription";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import HomeScreen from "../app/(tabs)/(train)/index";
 import HistorySessionRoute from "../app/(tabs)/(train)/history/[id]";
-import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -12,6 +11,7 @@ import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg, km } from "../src/domain/units";
 import { finishSession } from "./support/set-table";
+import { showAllSets, WholePlanRoute } from "./support/whole-plan";
 
 jest.setTimeout(60000);
 
@@ -72,16 +72,17 @@ const openAt = async (api: AppDataApi, url = "/") => {
       <Stack />
     </AppDataProvider>
   );
-  return renderRouter(
+  await renderRouter(
     {
       _layout: Layout,
       index: HomeScreen,
       "history/[id]": HistorySessionRoute,
-      "sessions/[id]/index": SessionRoute,
+      "sessions/[id]/index": WholePlanRoute,
       "sessions/[id]/report": SessionReportRoute,
     },
     { initialUrl: url },
   );
+  await showAllSets();
 };
 
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));

@@ -14,6 +14,7 @@ import { HeaderButton } from "../src/components/ui/HeaderButton";
 import { ListRow } from "../src/components/ui/ListRow";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
 import { NumberField } from "../src/components/ui/NumberField";
+import { NumberStepper } from "../src/components/ui/NumberStepper";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
 import { Snackbar } from "../src/components/ui/Snackbar";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
@@ -72,6 +73,10 @@ const STATES: Record<string, [string, ReactElement][]> = {
     `value ${value} of 0 to 10`,
     <NumberField key="n" value={value} min={0} max={10} label="Reps" onChange={none} />,
   ]),
+  NumberStepper: ["", "8", "102.5"].map((value): [string, ReactElement] => [
+    `value "${value}"`,
+    <NumberStepper key="n" label="Load (kg)" name="set 1 Bench Press" unit="kg" value={value} onChangeText={none} onStep={none} />,
+  ]),
   NumberDisplay: (["display", "title"] as const)
     .flatMap((size) =>
       BOTH.flatMap((highlight) =>
@@ -126,10 +131,21 @@ describe.each(Object.entries(STATES))("text of %s", (_, states) => {
 
 it("has the states of every primitive that draws text", () => {
   const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(".tsx", ""));
-  // Screen and Card hold what they are given, Icon, CheckButton and ProgressBar are not text, HeaderMenu's only text is its Buttons',
+  // Screen, Card and PressArea hold what they are given, Icon, RoundButton, CheckButton and ProgressBar are not text, HeaderMenu's only text is its Buttons',
   // ItemMenu's is a BottomSheet's ListRows and ReorderList draws only a handle.
   expect(files.sort()).toEqual(
-    [...Object.keys(STATES), "Screen", "Card", "Icon", "CheckButton", "ProgressBar", "HeaderMenu", "ItemMenu", "ReorderList"].sort(),
+    [
+      ...Object.keys(STATES),
+      "Screen",
+      "Card",
+      "Icon",
+      "RoundButton",
+      "CheckButton",
+      "ProgressBar",
+      "HeaderMenu",
+      "ItemMenu",
+      "ReorderList",
+    ].sort(),
   );
 });
 

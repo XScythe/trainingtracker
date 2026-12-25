@@ -1,7 +1,6 @@
 import { Stack } from "expo-router";
 import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import AddSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/add-exercise";
-import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import SwapSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/swap";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { sql } from "drizzle-orm";
@@ -11,6 +10,7 @@ import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
 import { chooseExercise, offers, reorder } from "./support/set-table";
+import { showAllSets, WholePlanRoute } from "./support/whole-plan";
 
 jest.setTimeout(60000);
 
@@ -59,15 +59,16 @@ const openAt = async (api: AppDataApi, url: string) => {
       <Stack />
     </AppDataProvider>
   );
-  return renderRouter(
+  await renderRouter(
     {
       _layout: Layout,
-      "sessions/[id]/index": SessionRoute,
+      "sessions/[id]/index": WholePlanRoute,
       "sessions/[id]/add-exercise": AddSessionExerciseRoute,
       "sessions/[id]/swap": SwapSessionExerciseRoute,
     },
     { initialUrl: url },
   );
+  await showAllSets();
 };
 
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));

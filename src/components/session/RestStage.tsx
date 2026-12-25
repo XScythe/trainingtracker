@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Animated, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SessionExercise } from "../../data/sessions";
 import { compareSet } from "../../domain/live-comparison";
@@ -14,6 +14,7 @@ import { exerciseNameOf } from "../sessionFormat";
 import { restText } from "../SetPrescriptionForm";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
+import { PressArea } from "../ui/PressArea";
 import { REST_REASON_TEXT } from "./restReason";
 import { liveRecords, placeOf, type NextSet, type sessionView } from "./sessionSteps";
 import type { Past } from "./sessionStore";
@@ -119,20 +120,19 @@ function JustLogged({
           <Text numberOfLines={1} className="font-strong text-row text-text">
             {loadAndAmountText(log, loadType, unit)}
           </Text>
-          {record ? (
+          {compared && (
+            <Text
+              testID="set-comparison"
+              accessibilityLabel={`${compared.spoken} against last time`}
+              className={`font-strong text-caption ${comparison.verdict === "better" ? "text-accent" : "text-text-muted"}`}
+            >
+              {compared.short === "same" ? "Same as last time" : `${compared.short} on last time`}
+            </Text>
+          )}
+          {record && (
             <Text testID="set-personal-record" accessibilityLiveRegion="polite" className="font-strong text-caption text-accent">
               {`Personal Record. ${recordText(record, loadType, unit)}`}
             </Text>
-          ) : (
-            compared && (
-              <Text
-                testID="set-comparison"
-                accessibilityLabel={`${compared.spoken} against last time`}
-                className={`font-strong text-caption ${comparison.verdict === "better" ? "text-accent" : "text-text-muted"}`}
-              >
-                {compared.short === "same" ? "Same as last time" : `${compared.short} on last time`}
-              </Text>
-            )
           )}
         </View>
         <Button label="Undo" name={name} onPress={onUndo} />
@@ -216,9 +216,9 @@ export function RestStage({
       </View>
       <View className="gap-3 px-4 pb-4">
         {alertMayBeLate && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Allow exact alarms" onPress={requestExactAlarmAccess} className="py-2">
+          <PressArea accessibilityLabel="Allow exact alarms" onPress={requestExactAlarmAccess} className="py-2">
             <Text className="text-center font-strong text-caption text-warning">The alert may be late. Allow exact alarms</Text>
-          </Pressable>
+          </PressArea>
         )}
         {logged && (
           <JustLogged
@@ -230,13 +230,12 @@ export function RestStage({
             onUndo={() => onUndo(logged.exercise, logged.row.log)}
           />
         )}
-        <Pressable
+        <PressArea
           testID="rest-next"
-          accessibilityRole="button"
           accessibilityLabel={`Next, ${place}: ${exerciseNameOf(exercise)}, ${nextText}`}
           accessibilityHint="Shows the set while the rest runs on"
           onPress={onPeek}
-          className="flex-row items-center gap-3 rounded-card bg-surface p-2.5 active:opacity-80"
+          className="flex-row items-center gap-3 rounded-card bg-surface p-2.5"
         >
           <ExerciseThumb exerciseId={exercise.exerciseId} />
           <View className="flex-1">
@@ -250,7 +249,7 @@ export function RestStage({
               </Text>
             )}
           </View>
-        </Pressable>
+        </PressArea>
         <View testID="rest-timer-controls" className="flex-row gap-2">
           {adjust("−15", "Subtract 15 seconds", -REST_ADJUSTMENT_SECONDS)}
           <View style={{ flex: 1.6 }}>

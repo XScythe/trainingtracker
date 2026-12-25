@@ -190,7 +190,7 @@ appId: app.trainingtracker
     timeout: 15000
 - takeScreenshot: edit-exercise
 
-# A live Session, typed and logged with the keyboard up: the Lower A built above, four sets of Bench Press. ✓ starts the
+# A live Session, typed and logged with the keyboard up in the tables of its whole plan: the Lower A built above, four sets of Bench Press. ✓ starts the
 # rest and moves the focus to the next set's load, so what is typed next lands there without a tap; that row, the Rest Bar
 # and the button that logs the next set all stay above the keyboard. No keyboard is hidden until the step that says so.
 - retry:
@@ -212,6 +212,10 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible:
       id: "session-exercise-name"
+    timeout: 15000
+- tapOn: "Whole plan"
+- extendedWaitUntil:
+    visible: "Close plan"
     timeout: 15000
 - tapOn: "Load \\(kg\\) set 1 Barbell Bench Press - Medium Grip"
 - inputText: "60"
@@ -235,23 +239,19 @@ appId: app.trainingtracker
       text: "Reps set 2 Barbell Bench Press - Medium Grip"
     direction: UP
 - assertNotVisible: "Options Barbell Bench Press - Medium Grip"
-# Back up by a drag inside the list: the screen's centre, where scrollUntilVisible swipes from, is now on the Rest Bar.
-- swipe:
-    start: "50%, 20%"
-    end: "50%, 46%"
-    duration: 800
+# The bottom of the screen stays: it logs set 2, wherever its row is.
 - tapOn: "Add 15 seconds"
-- tapOn: "Log set 2 Barbell Bench Press - Medium Grip"
-- assertVisible: "Logged set 2 Barbell Bench Press - Medium Grip: 62.5 kg × 8 reps · working"
+- tapOn: "Log 62.5 kg × 8 reps"
 # Set 3's load has the focus now.
 - inputText: "65"
 - tapOn: "Skip rest"
-- assertVisible: "Log set 3 Barbell Bench Press - Medium Grip"
 # With the keyboard away, ✓ moves the focus on without bringing it up: what is typed next lands in set 4's load.
 - hideKeyboard
 - scrollUntilVisible:
-    element: "Log set 3 Barbell Bench Press - Medium Grip"
+    element: "Logged set 2 Barbell Bench Press - Medium Grip: 62.5 kg × 8 reps · working"
     direction: UP
+- scrollUntilVisible:
+    element: "Log set 3 Barbell Bench Press - Medium Grip"
 - tapOn: "Log set 3 Barbell Bench Press - Medium Grip"
 - waitForAnimationToEnd
 - assertNotVisible:

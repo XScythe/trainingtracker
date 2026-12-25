@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { Keyboard, Pressable, Text, View } from "react-native";
+import { Keyboard, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SessionExercise } from "../../data/sessions";
 import { helperTarget } from "../../domain/helper-target";
@@ -8,7 +8,7 @@ import { platesApply } from "../../domain/plates";
 import { restOverSeconds, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
 import { SIDES } from "../../domain/set-log";
 import { warmUpSets } from "../../domain/warm-up";
-import { colors, TOUCH_TARGET } from "../../theme";
+import { colors } from "../../theme";
 import { useAppData } from "../AppDataProvider";
 import { useReportBug } from "../ReportBugMenu";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "../SessionHelpers";
@@ -18,6 +18,7 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
 import { ListRow } from "../ui/ListRow";
+import { PressArea } from "../ui/PressArea";
 import { RoundButton } from "../ui/RoundButton";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { ExerciseMenu } from "./ExerciseMenu";
@@ -44,19 +45,16 @@ function RestChip({ rest, onOpen }: { rest: Rest; onOpen: () => void }) {
   const running = timer.status === "running";
   const text = running ? `Rest ${restText(restRemainingSeconds(timer, now))}` : `Rest over +${restText(restOverSeconds(timer, now))}`;
   return (
-    <Pressable
+    <PressArea
       testID="rest-chip"
-      accessibilityRole={running ? "button" : "text"}
       accessibilityLabel={text}
-      disabled={!running}
-      onPress={onOpen}
-      style={{ minHeight: TOUCH_TARGET }}
-      className="justify-center rounded-full bg-tonal px-4 active:opacity-80"
+      onPress={running ? onOpen : undefined}
+      className="justify-center rounded-full bg-tonal px-4"
     >
       <Text style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} className="font-strong text-body text-on-tonal">
         {text}
       </Text>
-    </Pressable>
+    </PressArea>
   );
 }
 

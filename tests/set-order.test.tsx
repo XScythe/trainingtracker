@@ -1,9 +1,7 @@
-import { render, screen } from "@testing-library/react-native";
-import { AppDataProvider } from "../src/components/AppDataProvider";
-import { SessionScreen } from "../src/components/SessionScreen";
+import { screen } from "@testing-library/react-native";
 import type { AppDataApi } from "../src/data/api";
 import type { LoadType } from "../src/domain/exercise-enrichment";
-import { choose, expectTable, field, logLongPress, openLift, press, rowCount, type } from "./support/set-rows";
+import { choose, expectTable, field, logLongPress, openLift, press, rowCount, show, type } from "./support/set-rows";
 
 jest.mock("expo-router", () => ({ useFocusEffect: () => undefined, useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
 jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(async () => undefined), ImpactFeedbackStyle: { Light: "light" } }));
@@ -11,11 +9,7 @@ jest.setTimeout(60000);
 
 const reopen = async (api: AppDataApi, sessionId: string) => {
   await screen.unmount();
-  await render(
-    <AppDataProvider api={api}>
-      <SessionScreen sessionId={sessionId} />
-    </AppDataProvider>,
-  );
+  await show(api, sessionId);
 };
 
 const AMOUNT: Record<LoadType, string> = {
@@ -58,11 +52,7 @@ describe.each(CASES)("the order of $loadType sets, unilateral $unilateral", ({ l
     await screen.unmount();
     const program = api.listPrograms()[0];
     const next = api.startSession({ workoutTemplateId: api.listWorkoutTemplates(program.id)[0].id });
-    await render(
-      <AppDataProvider api={api}>
-        <SessionScreen sessionId={next.id} />
-      </AppDataProvider>,
-    );
+    await show(api, next.id);
     const previous = () => screen.getAllByRole("button", { name: /^Previous set \d+ Lift:/ });
     expect(previous()[0]).toHaveAccessibleName(/\b11 /);
     expect(previous()[1]).toHaveAccessibleName(/\b22 /);

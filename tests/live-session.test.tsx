@@ -12,6 +12,7 @@ import { footerLayout } from "./support/layout";
 import { textProblems } from "./support/rendered-text";
 import { kg } from "../src/domain/units";
 import { accented, chooseExercise, expectNames, reorder } from "./support/set-table";
+import { showAllSets } from "./support/whole-plan";
 
 jest.mock("react-native/Libraries/Components/TextInput/TextInput", () => require("./support/focus").focusableTextInput());
 jest.mock("expo-router", () => ({
@@ -63,12 +64,14 @@ const trainOnce = (api: AppDataApi, workoutTemplateId: string) => {
   api.finishSession(session.id);
 };
 
-const open = (api: AppDataApi, sessionId: string) =>
-  render(
+const open = async (api: AppDataApi, sessionId: string) => {
+  await render(
     <AppDataProvider api={api}>
       <SessionScreen sessionId={sessionId} />
     </AppDataProvider>,
   );
+  await showAllSets();
+};
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
 const type = (label: string, text: string) => fireEvent.changeText(screen.getByLabelText(label), text);
 const footer = () => within(screen.getByTestId("screen-footer"));

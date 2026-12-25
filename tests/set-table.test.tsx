@@ -1,7 +1,6 @@
 import { Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import HistorySessionRoute from "../app/(tabs)/(train)/history/[id]";
-import SessionRoute from "../app/(tabs)/(train)/sessions/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -9,6 +8,7 @@ import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
 import { accented } from "./support/set-table";
+import { showAllSets, WholePlanRoute } from "./support/whole-plan";
 
 jest.setTimeout(60000);
 
@@ -52,18 +52,20 @@ const performed = (api: AppDataApi, workoutTemplateId: string, sets: [number, nu
   clock.mockRestore();
 };
 
-const open = async (api: AppDataApi, sessionId: string) =>
-  renderRouter(
+const open = async (api: AppDataApi, sessionId: string) => {
+  await renderRouter(
     {
       _layout: () => (
         <AppDataProvider api={api}>
           <Stack />
         </AppDataProvider>
       ),
-      "sessions/[id]/index": SessionRoute,
+      "sessions/[id]/index": WholePlanRoute,
     },
     { initialUrl: `/sessions/${sessionId}` },
   );
+  await showAllSets();
+};
 
 const start = async (api: AppDataApi, workoutTemplateId: string) => {
   const session = api.startSession({ workoutTemplateId });

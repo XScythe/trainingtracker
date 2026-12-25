@@ -88,8 +88,11 @@ appId: app.trainingtracker
       id: "rest-timer"
     timeout: 15000
 - waitForAnimationToEnd
-# Last time's set beside the one just logged, and what changed.
+# What changed since last time, on the screen of the rest.
+- assertVisible:
+    id: "set-comparison"
 - takeScreenshot: session-live-comparison
+- tapOn: "More options"
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"

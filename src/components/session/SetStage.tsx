@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { Pressable, Text, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
+import { Text, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { compareSet } from "../../domain/live-comparison";
 import { AMOUNT_STEP, steppedBy, steppedLoad, type StepDirection } from "../../domain/load-step";
 import { isSameKind, storedSetOf } from "../../domain/progression";
 import { distanceUnitFor, displayToKg, formatWeight, kg, typedNumber, type Kg, type WeightUnit } from "../../domain/units";
-import { colors, TOUCH_TARGET } from "../../theme";
+import { colors } from "../../theme";
 import { ExercisePhoto } from "../ExercisePhoto";
 import { amountLabel, LOAD_LABEL } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 import { Button } from "../ui/Button";
 import { NumberStepper } from "../ui/NumberStepper";
+import { PressArea } from "../ui/PressArea";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { useAppData } from "../AppDataProvider";
 import { SetSheet } from "./SetSheet";
@@ -120,18 +121,16 @@ export function SetStage({
               <Text testID="set-position" className="shrink font-strong text-body text-text">
                 {position}
               </Text>
-              <Pressable
-                accessibilityRole="button"
+              <PressArea
                 accessibilityLabel={`Options ${name}`}
                 accessibilityHint={optionsText(row)}
                 onPress={() => setChoosing(true)}
-                style={{ minHeight: TOUCH_TARGET }}
-                className="justify-center rounded-control bg-surface-raised px-4 active:opacity-80"
+                className="justify-center rounded-control bg-surface-raised px-4"
               >
                 <Text numberOfLines={1} className="font-strong text-body text-text">
                   {optionsText(row)}
                 </Text>
-              </Pressable>
+              </PressArea>
             </View>
           </>
         )}
@@ -139,14 +138,11 @@ export function SetStage({
       {!typing && <View className="flex-1" />}
       <View className="gap-2 px-4 pb-4 pt-2">
         {previous && (
-          <Pressable
+          <PressArea
             testID="previous-set"
-            accessibilityRole={copy ? "button" : "text"}
             accessibilityLabel={`Previous ${name}: ${previousText(previous, unit)}${compared ? `, now ${compared.spoken}` : ""}`}
-            disabled={!copy}
             onPress={copy}
-            style={{ minHeight: TOUCH_TARGET }}
-            className="flex-row items-center justify-center gap-2 active:opacity-80"
+            className="flex-row items-center justify-center gap-2"
           >
             <Text className="font-body text-body text-text-muted">{`Last time ${previousCell(previous, exercise, unit)}`}</Text>
             {compared && (
@@ -157,7 +153,7 @@ export function SetStage({
                 {compared.short}
               </Text>
             )}
-          </Pressable>
+          </PressArea>
         )}
         {LOAD_LABEL[loadType] && (
           <NumberStepper
