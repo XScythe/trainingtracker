@@ -40,18 +40,18 @@ A disabled control gets no exception: its label, its body text and its read-only
 
 `tests/ui-contrast.test.tsx` renders each state of each primitive against this table, and `src/theme/screen-contrast.test.ts` reads the classes of each state of the screens and other components, taking a background from the same file only. Neither measures the momentary dimming of a pressed control, the platform's own color for text that names none, or what a color prop draws (icons, a placeholder outside the primitives).
 
-| Text          | Background                        | Sizes |
-| ------------- | --------------------------------- | ----- |
-| `text`        | `bg`, `surface`, `surface-raised` | any   |
-| `text-muted`  | `bg`, `surface`, `surface-raised` | any   |
-| `text-subtle` | `bg`, `surface`, `surface-raised` | large |
-| `accent`      | `bg`, `surface`, `surface-raised` | any   |
-| `danger`      | `bg`, `surface`, `surface-raised` | any   |
-| `warning`     | `bg`, `surface`, `surface-raised` | any   |
-| `info`        | `bg`, `surface`, `surface-raised` | any   |
-| `on-accent`   | `accent`                          | any   |
-| `on-tonal`    | `tonal`                           | any   |
-| `danger`      | `danger-tonal`                    | any   |
+| Text          | Background                                 | Sizes |
+| ------------- | ------------------------------------------ | ----- |
+| `text`        | `bg`, `surface`, `surface-raised`, `tonal` | any   |
+| `text-muted`  | `bg`, `surface`, `surface-raised`          | any   |
+| `text-subtle` | `bg`, `surface`, `surface-raised`          | large |
+| `accent`      | `bg`, `surface`, `surface-raised`          | any   |
+| `danger`      | `bg`, `surface`, `surface-raised`          | any   |
+| `warning`     | `bg`, `surface`, `surface-raised`          | any   |
+| `info`        | `bg`, `surface`, `surface-raised`          | any   |
+| `on-accent`   | `accent`                                   | any   |
+| `on-tonal`    | `tonal`                                    | any   |
+| `danger`      | `danger-tonal`                             | any   |
 
 ## Type
 

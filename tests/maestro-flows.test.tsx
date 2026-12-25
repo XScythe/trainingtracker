@@ -72,12 +72,18 @@ const isBelow = ({ text, id }: Selector, below: BelowTheFold): boolean => {
   return pattern !== undefined && names.some((name) => new RegExp(`^(?:${pattern})$`, "i").test(name));
 };
 
+/** Whether a command only brings what was scrolled to out from under the bars. */
+const clears = (command: unknown): boolean => {
+  const { runFlow } = (command ?? {}) as { runFlow?: unknown };
+  return typeof runFlow === "string" && runFlow.startsWith("subflows/clear-of-");
+};
+
 /** The rows of Settings that open another screen. */
 const LEAVING = ["Gym Profiles", "Backup and export", "Import from Lyfta", "Exercise Mappings", "Report a bug"];
 
 /**
  * After a tap on Settings, each `tapOn`, `assertVisible` and `extendedWaitUntil` for something `below` the fold that
- * does not come right after a `scrollUntilVisible` for the same selector. Settings is left by a tap on one of its `LEAVING` rows, `back`, `stopApp`
+ * does not come right after a `scrollUntilVisible` for the same selector, or the subflow that clears it of the bars. Settings is left by a tap on one of its `LEAVING` rows, `back`, `stopApp`
  * or `launchApp`; nested command lists start where their parent is.
  */
 const unscrolledOnSettings = (node: unknown, below: BelowTheFold, onSettings = false): string[] => {
@@ -91,7 +97,8 @@ const unscrolledOnSettings = (node: unknown, below: BelowTheFold, onSettings = f
       extendedWaitUntil?: { visible?: unknown };
     };
     const target = asSelector(tapOn ?? assertVisible ?? extendedWaitUntil?.visible);
-    const before = asSelector((node[i - 1] as { scrollUntilVisible?: { element?: unknown } } | undefined)?.scrollUntilVisible?.element);
+    const scroll = node[clears(node[i - 1]) ? i - 2 : i - 1] as { scrollUntilVisible?: { element?: unknown } } | undefined;
+    const before = asSelector(scroll?.scrollUntilVisible?.element);
     const scrolled = before.text === target.text && before.id === target.id;
     const found = on && isBelow(target, below) && !scrolled ? [String(target.id ?? target.text)] : [];
     const nested = unscrolledOnSettings(command, below, on);
@@ -433,13 +440,12 @@ describe("Maestro flows' chart captions", () => {
     const opened = commands.findIndex(({ tapOn }) => typeof tapOn === "object" && tapOn.id === "tab-insights");
     expect(opened).toBeGreaterThan(-1);
     for (const command of commands.slice(opened + 1)) {
-      const { extendedWaitUntil, scrollUntilVisible, assertVisible, tapOn, takeScreenshot, runFlow } = command;
+      const { extendedWaitUntil, scrollUntilVisible, assertVisible, tapOn, takeScreenshot } = command;
       if (extendedWaitUntil) mustFind(extendedWaitUntil.visible);
       else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
       else if (assertVisible !== undefined) mustFind(assertVisible);
       else if (typeof tapOn === "string") await fireEvent.press(mustFind(tapOn));
-      else if (takeScreenshot === undefined && runFlow !== "subflows/clear-of-bars.yaml")
-        throw new Error(`unknown command: ${JSON.stringify(command)}`);
+      else if (takeScreenshot === undefined && !clears(command)) throw new Error(`unknown command: ${JSON.stringify(command)}`);
     }
   });
 });

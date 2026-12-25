@@ -1,0 +1,9 @@
+# After a scrollUntilVisible upwards, before a tap on what it found: clear-of-bars.yaml the other way. The scroll up brings the header
+# back, and Maestro takes what is under it for visible.
+appId: app.trainingtracker
+---
+- swipe:
+    start: 50%, 40%
+    end: 50%, 60%
+    duration: 800
+- waitForAnimationToEnd
