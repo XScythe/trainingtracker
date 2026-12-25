@@ -31,6 +31,9 @@ export interface SessionStore {
   bodyWeightKg: (session: Session) => Kg | null;
   drafts: (id: string) => SessionDrafts;
   setDraft: (sessionId: string, exerciseId: string, draft: ExerciseDraft) => void;
+  /** The Session Exercise the user picked to do next, by its id, until a set is logged; null for the order the Session has. */
+  picked: () => string | null;
+  pick: (exerciseId: string | null) => void;
   /** What logged sets being edited now read, by Set Log: what follows from them does so before the edit is saved. */
   held: () => ReadonlyMap<string, SetLogEntry>;
   /** Holds what a logged set now reads until its edit is completed; null while that cannot be saved. */
@@ -77,6 +80,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
   };
   let typed: { sessionId: string; drafts: SessionDrafts } | null = null;
   let held = NONE_HELD;
+  let picked: string | null = null;
   let pasts = new Map<string, Past>();
   const screens = new Set<() => void>();
   const observers = new Set<(change: SessionChange) => void>();
@@ -115,6 +119,12 @@ function createSessionStore(api: AppDataApi): SessionStore {
     drafts,
     setDraft(sessionId, exerciseId, draft) {
       typed = { sessionId, drafts: { ...drafts(sessionId), [exerciseId]: draft } };
+      tell("typed");
+    },
+    picked: () => picked,
+    pick(exerciseId) {
+      if (picked === exerciseId) return;
+      picked = exerciseId;
       tell("typed");
     },
     held: () => held,
@@ -164,6 +174,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
     },
     closed() {
       typed = null;
+      picked = null;
       held = NONE_HELD;
       pasts = new Map();
       tell("closed");

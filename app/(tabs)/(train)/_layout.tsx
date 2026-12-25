@@ -1,7 +1,6 @@
 import { Stack, useRouter } from "expo-router";
 import { View } from "react-native";
 import { stackScreenOptions } from "../../../src/components/navigation";
-import { ReportBugMenu } from "../../../src/components/ReportBugMenu";
 import { HeaderButton } from "../../../src/components/ui/HeaderButton";
 
 /** @public Consumed by expo-router. Keeps Train beneath a screen opened by its address. */
@@ -18,7 +17,6 @@ function TrainActions() {
 }
 
 const trainActions = () => <TrainActions />;
-const reportBugMenu = () => <ReportBugMenu />;
 
 /** Each route's title, by its file. */
 const TITLES = {
@@ -50,8 +48,8 @@ export default function TrainLayout() {
   return (
     <Stack screenOptions={stackScreenOptions}>
       <Stack.Screen name="index" options={{ title: "Train", headerRight: trainActions }} />
-      {/* The one screen where a bug is met mid-task, so the one with the header's Report a bug. Its title is the Session's. */}
-      <Stack.Screen name="sessions/[id]/index" options={{ title: "Session", headerRight: reportBugMenu }} />
+      {/* It fills the screen and comes up over it, as a player does; Report a bug is in its own menu. */}
+      <Stack.Screen name="sessions/[id]/index" options={{ title: "Session", headerShown: false, animation: "slide_from_bottom" }} />
       {Object.entries(TITLES).map(([name, title]) => (
         <Stack.Screen key={name} name={name} options={{ title }} />
       ))}

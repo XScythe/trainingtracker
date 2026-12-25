@@ -9,13 +9,13 @@ const elapsedText = (seconds: number) =>
   seconds < 3600 ? restText(seconds) : `${Math.floor(seconds / 3600)}:${restText(seconds % 3600).padStart(5, "0")}`;
 
 /** The volume so far against last time's at the same point, e.g. "+120 kg vs last time". */
-const aheadText = (aheadKg: Kg, unit: WeightUnit) => {
+export const aheadText = (aheadKg: Kg, unit: WeightUnit) => {
   const size = formatWeight(kg(Math.abs(aheadKg)), unit);
   return size === "0" ? "level with last time" : `${aheadKg > 0 ? "+" : "−"}${size} ${unit} vs last time`;
 };
 
 /** Its own component, so that a second passing draws nothing but itself. */
-function Elapsed({ since, beat }: { since: number; beat: number }) {
+export function Elapsed({ since, beat }: { since: number; beat: number }) {
   const seconds = Math.max(0, Math.floor((useNow(beat) - since) / 1000));
   const text = elapsedText(seconds);
   return (

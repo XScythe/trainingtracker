@@ -11,11 +11,12 @@ import { FinishSheet } from "./session/FinishSheet";
 import { ReorderSheet } from "./session/ReorderSheet";
 import { RestBar } from "./session/RestBar";
 import { SessionProgress } from "./session/SessionProgress";
+import { useSessionActions } from "./session/useSessionActions";
 import { useSinglePress } from "./session/useSinglePress";
 import { SessionTable, type TableActions } from "./session/SessionTable";
 import type { FocusField } from "./session/SetTable";
 import { sessionStoreOf } from "./session/sessionStore";
-import { activeOf, currentOf, endRest, logRow, logSet, moveRest, sessionView, updateSet } from "./session/sessionSteps";
+import { activeOf, comparedSetsOf, currentOf, endRest, logRow, logSet, moveRest, sessionView, updateSet } from "./session/sessionSteps";
 import { NO_DRAFT } from "./session/setRows";
 import { exerciseNameOf } from "./sessionFormat";
 import { loadAndAmountText } from "./SetLogForm";
@@ -35,7 +36,14 @@ const currentTime = () => Date.now();
  * is logged it finishes the Session. Before that Finish Session is below the Exercises, and asks. Every Set Log is saved the moment
  * it is recorded, and one deleted can be restored from the snackbar; finishing stamps the end time.
  */
-export function SessionScreen({ sessionId }: { sessionId: string }) {
+export function SessionScreen({
+  sessionId,
+  onPlay,
+}: {
+  sessionId: string;
+  /** Goes to the player, for an Exercise picked to be done next. */
+  onPlay?: () => void;
+}) {
   const api = useAppData();
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
@@ -46,6 +54,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   });
   const session = useSyncExternalStore(store.subscribe, () => store.session(sessionId));
   const drafts = useSyncExternalStore(store.subscribe, () => store.drafts(sessionId));
+  useSyncExternalStore(store.subscribe, store.picked);
   const refresh = store.saved;
   // Edits of logged sets that can be saved are held: written once completed, never keystroke by keystroke, so that one that
   // ends in something that cannot be saved leaves the Set Log as it was.
@@ -68,6 +77,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   // The fields that can take it: the first of each open row, by Session Exercise and row.
   const [fields] = useState(() => new Map<string, Map<number, FocusField>>());
   const [reordering, setReordering] = useState(false);
+  // The Exercises whose sets are shown: the one being done, and those opened by hand or by having been it.
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
   // The Set Log deleted last, while it can still be brought back.
   const [deleted, setDeleted] = useState<DeletedSetLog | null>(null);
   useEffect(() => {
@@ -77,6 +88,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   }, [deleted]);
   const [finishing, setFinishing] = useState(false);
   // The footer's button is the next set's as soon as one is logged, and then Finish Session.
+  const leads = useSessionActions(sessionId);
   const once = useSinglePress();
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added. A Weigh-in recorded meanwhile counts.
   useFocusEffect(
@@ -103,6 +115,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   // what comes next.
   const { exercises, next, done, left } = sessionView(store, session, drafts, unit);
   const current = next?.exercise ?? null;
+  if (current && opened[current.id] === undefined) setOpened({ ...opened, [current.id]: true });
   const actions = useMemo<TableActions>(
     () => ({
       onDraft: (id, draft) => store.setDraft(sessionId, id, draft),
@@ -144,13 +157,14 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         store.saved();
       },
       onReorder: () => setReordering(true),
+      onToggle: (id) => setOpened((all) => ({ ...all, [id]: !all[id] })),
+      onPlay: (id) => {
+        store.pick(id);
+        onPlay?.();
+      },
     }),
-    [api, store, sessionId, router, commit, fields, setFocus, setDeleted, setReordering],
+    [onPlay, api, store, sessionId, router, commit, fields, setFocus, setDeleted, setReordering],
   );
-  const comparedSets = exercises.map(({ exercise, rows }) => ({
-    loadType: exercise.loadType,
-    sets: rows.flatMap((row) => (row.kind === "logged" ? [{ now: row.log, before: row.previous ?? null }] : [])),
-  }));
   const table = (exercise: SessionExercise) => (
     <SessionTable
       key={exercise.id}
@@ -164,6 +178,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
       showRest={restAppliesAfter(active, exercise.id)}
       draft={drafts[exercise.id] ?? NO_DRAFT}
       current={exercise.id === current?.id}
+      open={opened[exercise.id] ?? false}
       focus={focus?.exerciseId === exercise.id ? focus : null}
       unfinished={unfinished}
       canReorder={active.length > 1}
@@ -172,9 +187,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   );
   const finish = () => {
     commit();
-    api.finishSession(sessionId);
-    store.closed();
-    router.replace({ pathname: "/sessions/[id]/report", params: { id: sessionId } });
+    leads.finish();
   };
 
   const footer = (unfinished || deleted) && (
@@ -227,7 +240,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
             beat={session.rest?.endsAt ?? session.startedAt}
             done={done}
             planned={done + left}
-            aheadKg={volumeAheadKg(comparedSets, bodyWeightKg)}
+            aheadKg={volumeAheadKg(comparedSetsOf(exercises), bodyWeightKg)}
             unit={unit}
           />
         )
@@ -258,11 +271,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
       ))}
       {unfinished && (
         <View className="gap-2">
-          <Button
-            label="Add Exercise"
-            onPress={() => router.push({ pathname: "/sessions/[id]/add-exercise", params: { id: sessionId } })}
-          />
-          <Button label="Add cardio" onPress={() => router.push({ pathname: "/sessions/[id]/add-cardio", params: { id: sessionId } })} />
+          <Button label="Add Exercise" onPress={leads.addExercise} />
+          <Button label="Add cardio" onPress={leads.addCardio} />
           {next && <Button label="Finish Session" onPress={left > 0 ? () => setFinishing(true) : finish} />}
         </View>
       )}

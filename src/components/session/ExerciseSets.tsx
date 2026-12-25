@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { Keyboard, Text, View } from "react-native";
+import { Keyboard, Pressable, Text, View } from "react-native";
 import type { Exercise } from "../../data/api";
 import type { SessionExercise, SetLogEntry } from "../../data/sessions";
 import type { GymProfile } from "../../domain/gym-profile";
@@ -12,12 +12,12 @@ import { warmUpSets } from "../../domain/warm-up";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "../SessionHelpers";
 import { editedSetLog, setLogText, type SetDraft } from "../SetLogForm";
 import { prescriptionSummary } from "../SetPrescriptionForm";
+import { ExerciseThumb } from "../ExercisePhoto";
 import { exerciseNameOf } from "../sessionFormat";
-import { BottomSheet } from "../ui/BottomSheet";
 import { Button } from "../ui/Button";
 import { MoreButton } from "../ui/HeaderMenu";
-import { ListRow } from "../ui/ListRow";
-import { SectionHeader } from "../ui/SectionHeader";
+import { RoundButton } from "../ui/RoundButton";
+import { ExerciseMenu, type PlanChanges } from "./ExerciseMenu";
 import { SetSheet } from "./SetSheet";
 import { EffectiveLoad, LoggedSetRow, OpenSetRow, SetTableHeading, type FocusField } from "./SetTable";
 import {
@@ -33,14 +33,6 @@ import {
 } from "./setRows";
 
 const NOT_PERFORMED_LABEL = { skipped: "Skipped", swapped: "Swapped out" } as const;
-
-/** What can still be changed of an unfinished Session's plan. */
-export interface PlanChanges {
-  onSwap: () => void;
-  onSkip: () => void;
-  /** Opens the reordering of the Session's Exercises; null when there is only one. */
-  onReorder: (() => void) | null;
-}
 
 /** A ✓ asking the next set to take the focus, and whether the keyboard was up for it. */
 export interface FocusRequest {
@@ -71,6 +63,9 @@ export function ExerciseSets({
   draft,
   onDraft,
   current,
+  open: shown,
+  onToggle,
+  onPlay,
   focus,
   onFocused,
   onField,
@@ -99,6 +94,11 @@ export function ExerciseSets({
   onDraft: (draft: ExerciseDraft) => void;
   /** Whether the next set of the Session is expected on this Exercise. */
   current: boolean;
+  /** Whether its sets are shown, not only its name and how far it is. */
+  open: boolean;
+  onToggle: () => void;
+  /** Makes it the Exercise to do next. */
+  onPlay: () => void;
   /** The focus asked of this Exercise's next set, until it has been taken. */
   focus: FocusRequest | null;
   onFocused: () => void;
@@ -188,76 +188,85 @@ export function ExerciseSets({
     setEdits({});
     setSheet(opened);
   };
-  const choose = (action: () => void) => () => {
-    setSheet(null);
-    action();
-  };
+  const summary =
+    exercise.prescription &&
+    prescriptionSummary({ ...exercise.prescription, loadType: exercise.loadType, prescribedFor: exercise.loadType }, unit, showRest, unit);
   const openSheet = sheet?.of === "open" ? open.find((row) => row.key === sheet.key) : undefined;
   const loggedSheet = sheet?.of === "logged" ? logged.find((row) => row.log.id === sheet.id) : undefined;
 
   return (
     <View className="gap-1">
-      <SectionHeader
-        testID="session-exercise-name"
-        title={name}
-        action={<MoreButton accessibilityLabel={`Options ${name}`} onPress={() => showSheet({ of: "exercise" })} />}
-      />
-      {exercise.prescription && (
-        <Text className="font-body text-caption text-text-muted">
-          {prescriptionSummary(
-            { ...exercise.prescription, loadType: exercise.loadType, prescribedFor: exercise.loadType },
-            unit,
-            showRest,
-            unit,
-          )}
-        </Text>
+      <View className="flex-row items-center">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${shown ? "Hide" : "Show"} sets ${name}`}
+          accessibilityState={{ expanded: shown }}
+          onPress={onToggle}
+          className="flex-1 flex-row items-center gap-3 active:opacity-80"
+        >
+          <ExerciseThumb exerciseId={exercise.exerciseId} />
+          <View className="flex-1 gap-0.5">
+            <Text testID="session-exercise-name" accessibilityRole="header" numberOfLines={2} className="font-strong text-row text-text">
+              {name}
+            </Text>
+            <Text testID="session-exercise-summary" className="font-body text-caption text-text-muted">
+              {[logged.length > 0 ? `${logged.length} logged` : null, summary].filter(Boolean).join(" · ")}
+            </Text>
+          </View>
+        </Pressable>
+        {changes && !current && open.length > 0 && <RoundButton icon="play" accessibilityLabel={`Do ${name} now`} onPress={onPlay} />}
+        <MoreButton accessibilityLabel={`Options ${name}`} onPress={() => showSheet({ of: "exercise" })} />
+      </View>
+      {shown && (
+        <>
+          {/* The rows touch: each draws 4 dp inside its press area, which leaves 8 dp between what shows. */}
+          <View>
+            <SetTableHeading exercise={exercise} unit={unit} />
+            {rows.map((row) =>
+              row.kind === "logged" ? (
+                <LoggedSetRow
+                  key={row.log.id}
+                  row={row}
+                  exercise={exercise}
+                  unit={unit}
+                  bodyWeightKg={bodyWeightKg}
+                  records={records.get(row.log.id) ?? []}
+                  typed={edits[row.log.id] ?? {}}
+                  onType={(changed) => onHold(row.log.id, edit(row.log, changed))}
+                  onBlur={() => {
+                    onCommit();
+                    leave(row.log.id);
+                  }}
+                  onOptions={() => showSheet({ of: "logged", id: row.log.id })}
+                />
+              ) : (
+                <OpenSetRow
+                  key={row.key}
+                  row={row}
+                  exercise={exercise}
+                  unit={unit}
+                  bodyWeightKg={bodyWeightKg}
+                  current={current && row === open[0]}
+                  next={row === open[0]}
+                  focus={row === open[0] ? focus : null}
+                  onFocused={onFocused}
+                  onField={(field) => onField(row.key, field)}
+                  onDraft={(changed) => draftRow(row.key, changed)}
+                  onLog={() => onLog(table, row)}
+                  onOptions={() => {
+                    // Kept, so that the sheet stays on this row whatever it chooses.
+                    onDraft(table);
+                    showSheet({ of: "open", key: row.key });
+                  }}
+                />
+              ),
+            )}
+          </View>
+          <View className="items-start">
+            <Button label="+ Add set" name={name} onPress={() => onDraft(addRow(table, exercise))} />
+          </View>
+        </>
       )}
-      {/* The rows touch: each draws 4 dp inside its press area, which leaves 8 dp between what shows. */}
-      <View>
-        <SetTableHeading exercise={exercise} unit={unit} />
-        {rows.map((row) =>
-          row.kind === "logged" ? (
-            <LoggedSetRow
-              key={row.log.id}
-              row={row}
-              exercise={exercise}
-              unit={unit}
-              bodyWeightKg={bodyWeightKg}
-              records={records.get(row.log.id) ?? []}
-              typed={edits[row.log.id] ?? {}}
-              onType={(changed) => onHold(row.log.id, edit(row.log, changed))}
-              onBlur={() => {
-                onCommit();
-                leave(row.log.id);
-              }}
-              onOptions={() => showSheet({ of: "logged", id: row.log.id })}
-            />
-          ) : (
-            <OpenSetRow
-              key={row.key}
-              row={row}
-              exercise={exercise}
-              unit={unit}
-              bodyWeightKg={bodyWeightKg}
-              current={current && row === open[0]}
-              next={row === open[0]}
-              focus={row === open[0] ? focus : null}
-              onFocused={onFocused}
-              onField={(field) => onField(row.key, field)}
-              onDraft={(changed) => draftRow(row.key, changed)}
-              onLog={() => onLog(table, row)}
-              onOptions={() => {
-                // Kept, so that the sheet stays on this row whatever it chooses.
-                onDraft(table);
-                showSheet({ of: "open", key: row.key });
-              }}
-            />
-          ),
-        )}
-      </View>
-      <View className="items-start">
-        <Button label="+ Add set" name={name} onPress={() => onDraft(addRow(table, exercise))} />
-      </View>
       {profile && hasPlates && helper === "plates" && <PlateCalculatorPanel target={target} profile={profile} unit={unit} />}
       {canWarmUp && helper === "warm-up" && (
         <WarmUpPanel
@@ -278,40 +287,14 @@ export function ExerciseSets({
       )}
       {details && <DemoSheet exercise={details} visible={demoOpen} onClose={() => setDemoOpen(false)} />}
       {sheet?.of === "exercise" && (
-        <BottomSheet title={name} onClose={() => setSheet(null)}>
-          <View>
-            {details && <ListRow chevron={false} title="Demo" name={name} onPress={choose(() => setDemoOpen(true))} />}
-            {hasPlates && (
-              <ListRow
-                chevron={false}
-                title="Plates"
-                name={name}
-                onPress={choose(() => setHelper(helper === "plates" ? null : "plates"))}
-              />
-            )}
-            {canWarmUp && (
-              <ListRow
-                chevron={false}
-                title="Warm-up"
-                name={name}
-                onPress={choose(() => setHelper(helper === "warm-up" ? null : "warm-up"))}
-              />
-            )}
-            {changes && (
-              <>
-                <ListRow chevron={false} title="Swap" name={name} onPress={choose(changes.onSwap)} />
-                <ListRow
-                  chevron={false}
-                  title="Reorder"
-                  name={name}
-                  disabled={changes.onReorder === null}
-                  onPress={choose(() => changes.onReorder?.())}
-                />
-                <ListRow chevron={false} title="Skip" name={name} onPress={choose(changes.onSkip)} />
-              </>
-            )}
-          </View>
-        </BottomSheet>
+        <ExerciseMenu
+          name={name}
+          onDemo={details && (() => setDemoOpen(true))}
+          onPlates={hasPlates ? () => setHelper(helper === "plates" ? null : "plates") : null}
+          onWarmUp={canWarmUp ? () => setHelper(helper === "warm-up" ? null : "warm-up") : null}
+          changes={changes}
+          onClose={() => setSheet(null)}
+        />
       )}
       {openSheet && (
         <SetSheet
