@@ -6,7 +6,7 @@ import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/
 import { openTestDatabase } from "../src/data/testing";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
-import { canAlertOnTime } from "../src/notifications/rest-notification";
+import * as notification from "../src/notifications/session-notification";
 import { focusedField, installPhone, keyboardIsUp, settle, tapField, typeOnKeyboard } from "./support/focus";
 import { footerLayout } from "./support/layout";
 import { textProblems } from "./support/rendered-text";
@@ -19,13 +19,6 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(async () => undefined), ImpactFeedbackStyle: { Light: "light" } }));
-jest.mock("../src/notifications/rest-notification", () => ({
-  alertRestOver: jest.fn(async () => undefined),
-  canAlertOnTime: jest.fn(async () => true),
-  cancelRestEnd: jest.fn(async () => undefined),
-  requestExactAlarmAccess: jest.fn(async () => undefined),
-  scheduleRestEnd: jest.fn(async () => undefined),
-}));
 jest.setTimeout(60000);
 
 /** Compact and common portrait screens in dp, Android's bottom insets (gesture bar and three buttons) and system text sizes. */
@@ -115,7 +108,7 @@ describe("the live Session in thumb reach", () => {
   it.each(FOOTER_STATES)(
     "keeps each control 52 dp and in the bottom third on every screen and text size, with $state",
     async ({ restEndsIn, expected, controls, late }) => {
-      jest.mocked(canAlertOnTime).mockResolvedValue(!late);
+      jest.spyOn(notification, "canAlertOnTime").mockReturnValue(!late);
       const { api, upper } = setup();
       const session = api.startSession({ workoutTemplateId: upper.id });
       if (!expected) finishSets(api, session.id);

@@ -1,12 +1,8 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Keyboard, View } from "react-native";
-import type { DeletedSetLog, PreviousSet, SessionExercise, SetLogEntry } from "../data/sessions";
+import type { DeletedSetLog, SessionExercise, SetLogEntry } from "../data/sessions";
 import { recordsBySet, volumeAheadKg } from "../domain/live-comparison";
-import type { ExercisePerformance } from "../domain/personal-records";
-import { isHardSet } from "../domain/progression";
-import { IDLE_REST_TIMER } from "../domain/rest-timer";
-import { expectedExercise } from "../domain/set-sequence";
 import { restAppliesAfter, slotBlocks } from "../domain/superset";
 import { useAppData } from "./AppDataProvider";
 import { CardioLogRow } from "./session/CardioLogRow";
@@ -14,17 +10,9 @@ import { ExerciseSets, NotPerformedExercise, type FocusRequest } from "./session
 import { ReorderSheet } from "./session/ReorderSheet";
 import { RestBar } from "./session/RestBar";
 import { SessionProgress } from "./session/SessionProgress";
-import {
-  hasSetToLog,
-  loggedAs,
-  NO_DRAFT,
-  setRows,
-  type ExerciseDraft,
-  type ExerciseHistory,
-  type LoggedRow,
-  type OpenRow,
-} from "./session/setRows";
-import { useRestTimer } from "./session/useRestTimer";
+import { sessionStoreOf } from "./session/sessionStore";
+import { activeOf, currentOf, endRest, isHardRow, logRow, logSet, moveRest, sessionView } from "./session/sessionSteps";
+import { NO_DRAFT, type ExerciseDraft, type OpenRow } from "./session/setRows";
 import { exerciseNameOf } from "./sessionFormat";
 import { loadAndAmountText } from "./SetLogForm";
 import { Button } from "./ui/Button";
@@ -34,32 +22,8 @@ import { SectionHeader } from "./ui/SectionHeader";
 import { Snackbar } from "./ui/Snackbar";
 import { UNDO_MS } from "./useUndoableDelete";
 
-/** What the screen reads of a Session Exercise's past: what fills and compares its sets, and the performances its records stand against. */
-interface Past extends ExerciseHistory {
-  performances: ExercisePerformance[];
-}
-
-/**
- * What history says of each Session Exercise. Derived when the Exercise first appears, never stored. Past Sessions are edited from
- * History, which this screen is not beneath, so it appears again, and derives again, after any such edit.
- */
-function usePast(): (exercise: SessionExercise) => Past {
-  const api = useAppData();
-  const [known] = useState(() => new Map<string, Past>());
-  return ({ id, exerciseId }) => {
-    const past = known.get(id) ?? {
-      previous: api.getPreviousPerformance(id),
-      suggestion: api.getProgressionSuggestion(id),
-      performances: api.getExerciseHistory(exerciseId),
-    };
-    known.set(id, past);
-    return past;
-  };
-}
-
-/** The Exercise the next set is expected on; once as many sets as prescribed are logged, one where a set added by hand leaves one to log. */
-const currentOf = (active: readonly SessionExercise[], drafts: Record<string, ExerciseDraft>) =>
-  expectedExercise(active) ?? active.find((e) => hasSetToLog(drafts[e.id] ?? NO_DRAFT)) ?? null;
+/** The clock, read when the user acts, never while rendering. */
+const currentTime = () => Date.now();
 
 /**
  * The live Session: its Exercises in order, Supersets grouped, each a set table whose rows are typed and logged in place.
@@ -71,10 +35,14 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const api = useAppData();
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
-  const [session, setSession] = useState(() => api.getSession(sessionId)!);
-  const refresh = useCallback(() => setSession(api.getSession(sessionId)!), [api, sessionId]);
-  const rest = useRestTimer(sessionId);
-  const pastOf = usePast();
+  const [store] = useState(() => {
+    const opened = sessionStoreOf(api);
+    opened.reread();
+    return opened;
+  });
+  const session = useSyncExternalStore(store.subscribe, () => store.session(sessionId));
+  const drafts = useSyncExternalStore(store.subscribe, () => store.drafts(sessionId));
+  const refresh = store.saved;
   // Edits of logged sets that can be saved, by Set Log: written once completed, never keystroke by keystroke, so that one
   // that ends in something that cannot be saved leaves the Set Log as it was.
   const held = useRef(new Map<string, SetLogEntry>());
@@ -97,9 +65,6 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     });
     return () => subscription.remove();
   }, [commit]);
-  // Each Exercise's table rows and what is typed into them, by Session Exercise, so they outlive a table drawn elsewhere.
-  const [drafts, setDrafts] = useState<Record<string, ExerciseDraft>>({});
-  const setDraft = (id: string, draft: ExerciseDraft) => setDrafts((all) => ({ ...all, [id]: draft }));
   // Asks the next set's field to take the focus after a ✓; the row that takes it ends the request.
   const [focus, setFocus] = useState<(FocusRequest & { exerciseId: string }) | null>(null);
   const [reordering, setReordering] = useState(false);
@@ -115,67 +80,53 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added. A Weigh-in recorded meanwhile counts.
   useFocusEffect(
     useCallback(() => {
-      const current = api.getSession(sessionId)!;
-      setSession(current);
-      setBodyWeightKg(api.getBodyWeightKg(current.startedAt));
+      store.saved();
+      setBodyWeightKg(api.getBodyWeightKg(store.session(sessionId).startedAt));
       // Leaving the screen, for another one or for good, completes an edit whose field was never left.
       return () => commit();
-    }, [api, sessionId, commit]),
+    }, [api, store, sessionId, commit]),
   );
 
   const profile = api.getActiveGymProfile();
   const unfinished = session.endedAt === null;
   // Skipped and swapped-out Exercises are shown apart, so Supersets and rest follow the Exercises still to do.
-  const active = session.exercises.filter((e) => e.status === "active");
+  const active = activeOf(session);
   const notPerformed = session.exercises.filter((e) => e.status !== "active");
   const reorder = (orderedIds: string[]) => {
     api.reorderSessionExercises(sessionId, orderedIds);
     refresh();
   };
 
-  const current = currentOf(active, drafts);
-  const record = (exercise: SessionExercise, lastTime: PreviousSet | null) => (entry: SetLogEntry) => {
-    const recorded = api.recordSetLog(exercise.id, entry);
-    refresh();
-    rest.afterSet(exercise, active, recorded, lastTime);
-    return recorded;
-  };
-  const log = (exercise: SessionExercise) => (table: ExerciseDraft, row: OpenRow) => {
+  // Each Exercise's rows as they read, for its table and for what the screen says around the tables: where the Session stands and
+  // what comes next.
+  const { exercises, next } = sessionView(store, session, drafts, unit);
+  const current = next?.exercise ?? null;
+  const log = (exercise: SessionExercise) => (rows: ExerciseDraft, row: OpenRow) => {
     const keyboard = Keyboard.isVisible();
     // ✓ leaves whatever logged set was being edited.
     commit();
-    const draft = loggedAs(table, row.key, record(exercise, row.previous ?? null)(row.entry).id);
-    setDraft(exercise.id, draft);
-    const logged = api.getSession(sessionId)!.exercises.filter((e) => e.status === "active");
-    const next = currentOf(logged, { ...drafts, [exercise.id]: draft });
-    setFocus(next && { exerciseId: next.id, keyboard });
+    logRow(api, sessionId, { exerciseId: exercise.id, table: rows, row }, currentTime());
+    const upNext = currentOf(activeOf(store.session(sessionId)), store.drafts(sessionId));
+    setFocus(upNext && { exerciseId: upNext.id, keyboard });
   };
-
-  // Each Exercise's rows as they read, for what the screen says around the tables: where the Session stands and what comes next.
-  const rowsOf = new Map(active.map((e) => [e.id, setRows(e, pastOf(e), drafts[e.id] ?? NO_DRAFT, unit).rows]));
-  const comparedSets = active.map((e) => ({
-    loadType: e.loadType,
-    sets: rowsOf
-      .get(e.id)!
-      .filter((row): row is LoggedRow => row.kind === "logged")
-      .map((row) => ({ now: row.log, before: row.previous ?? null })),
+  const comparedSets = exercises.map(({ exercise, rows }) => ({
+    loadType: exercise.loadType,
+    sets: rows.flatMap((row) => (row.kind === "logged" ? [{ now: row.log, before: row.previous ?? null }] : [])),
   }));
-  const hardRows = [...rowsOf.values()].flat().filter((row) => isHardSet(row.kind === "logged" ? row.log : row));
+  const hardRows = exercises.flatMap((e) => e.rows.filter(isHardRow));
   const done = hardRows.filter((row) => row.kind === "logged").length;
-  const nextRow = current && rowsOf.get(current.id)!.find((row): row is OpenRow => row.kind === "open");
   const nextText =
-    current && nextRow
-      ? [
-          exerciseNameOf(current),
-          nextRow.problems.length === 0 ? loadAndAmountText(nextRow.entry, current.loadType, unit) : null,
-          nextRow.side,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : null;
+    next &&
+    [
+      exerciseNameOf(next.exercise),
+      next.row.problems.length === 0 && loadAndAmountText(next.row.entry, next.exercise.loadType, unit),
+      next.row.side,
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
   const table = (exercise: SessionExercise) => {
-    const past = pastOf(exercise);
+    const past = store.past(exercise);
     const setLogs = [...exercise.setLogs].sort((a, b) => a.recordedAt - b.recordedAt);
     const { startedAt } = session;
     const records = recordsBySet(past.performances, { sessionId, startedAt, bodyWeightKg, loadType: exercise.loadType, setLogs });
@@ -191,11 +142,11 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         bodyWeightKg={bodyWeightKg}
         showRest={restAppliesAfter(active, exercise.id)}
         draft={drafts[exercise.id] ?? NO_DRAFT}
-        onDraft={(draft) => setDraft(exercise.id, draft)}
+        onDraft={(draft) => store.setDraft(sessionId, exercise.id, draft)}
         current={exercise.id === current?.id}
         focus={focus?.exerciseId === exercise.id ? focus : null}
         onFocused={() => setFocus(null)}
-        onRecord={record(exercise, null)}
+        onRecord={(entry) => logSet(api, sessionId, exercise.id, entry, currentTime())}
         onLog={log(exercise)}
         onUpdate={(setLogId, entry) => {
           api.updateSetLog(setLogId, entry);
@@ -227,8 +178,6 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     );
   };
 
-  // A finished Session shows no rest.
-  const timer = unfinished ? rest.timer : IDLE_REST_TIMER;
   const footer = (unfinished || deleted) && (
     <>
       {deleted && (
@@ -243,12 +192,10 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         />
       )}
       <RestBar
-        timer={timer}
+        rest={unfinished ? session.rest : null}
         next={nextText}
-        alertMayBeLate={rest.alertMayBeLate}
-        onAllowExactAlarms={rest.allowExactAlarms}
-        onAdjust={rest.adjust}
-        onSkip={rest.skip}
+        onAdjust={(seconds) => moveRest(api, sessionId, seconds, currentTime())}
+        onSkip={() => endRest(api, sessionId)}
       />
       {unfinished && (
         <Button
@@ -258,7 +205,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
           onPress={() => {
             commit();
             api.finishSession(sessionId);
-            rest.cancelAlert();
+            store.closed();
             router.replace({ pathname: "/sessions/[id]/report", params: { id: sessionId } });
           }}
         />
@@ -273,7 +220,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         hardRows.length > 0 && (
           <SessionProgress
             startedAt={session.startedAt}
-            beat={rest.timer.status === "idle" ? session.startedAt : rest.timer.endsAt}
+            beat={session.rest?.endsAt ?? session.startedAt}
             done={done}
             planned={hardRows.length}
             aheadKg={volumeAheadKg(comparedSets, bodyWeightKg)}

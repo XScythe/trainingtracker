@@ -13,11 +13,11 @@ import { GoalProfileGate } from "../src/components/GoalProfileGate";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { ReportableView } from "../src/components/ReportableView";
 import { stackScreenOptions } from "../src/components/navigation";
+import { startSessionNotifier } from "../src/components/session/sessionNotifier";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi } from "../src/data/api";
 import { exerciseImages } from "../src/data/exerciseImages";
 import { openAppDatabase } from "../src/data/client";
-import { configureRestNotifications } from "../src/notifications/rest-notification";
 import { colors } from "../src/theme";
 import { appFonts } from "../src/theme/fonts";
 
@@ -43,9 +43,6 @@ const navigationTheme = {
 /** @public Consumed by expo-router. */
 export default function RootLayout() {
   const db = useMemo(() => openAppDatabase(), []);
-  useEffect(() => {
-    void configureRestNotifications();
-  }, []);
   const { success, error } = useMigrations(db, migrations);
   const api = useMemo(() => createAppDataApi(db, undefined, exerciseImages), [db]);
   const [fontsLoaded, fontError] = useFonts(appFonts);
@@ -55,6 +52,9 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
+
+  // Only over a database that is up to date: what was done in the notification while the app was gone is read here.
+  useEffect(() => (success ? startSessionNotifier(api) : undefined), [success, api]);
 
   if (!ready) return null;
   if (error) {

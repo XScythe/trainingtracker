@@ -1,0 +1,22 @@
+<!-- A dumbbell. The system uses only its shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <path
+    android:fillColor="#FFFFFFFF"
+    android:pathData="M8.5,11h7v2h-7z" />
+  <path
+    android:fillColor="#FFFFFFFF"
+    android:pathData="M6,6h1.5a1,1 0 0 1 1,1v10a1,1 0 0 1 -1,1h-1.5a1,1 0 0 1 -1,-1v-10a1,1 0 0 1 1,-1z" />
+  <path
+    android:fillColor="#FFFFFFFF"
+    android:pathData="M16.5,6h1.5a1,1 0 0 1 1,1v10a1,1 0 0 1 -1,1h-1.5a1,1 0 0 1 -1,-1v-10a1,1 0 0 1 1,-1z" />
+  <path
+    android:fillColor="#FFFFFFFF"
+    android:pathData="M3,9h1v6h-1a1,1 0 0 1 -1,-1v-4a1,1 0 0 1 1,-1z" />
+  <path
+    android:fillColor="#FFFFFFFF"
+    android:pathData="M20,9h1a1,1 0 0 1 1,1v4a1,1 0 0 1 -1,1h-1z" />
+</vector>

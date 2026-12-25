@@ -20,6 +20,9 @@ export const IDLE_REST_TIMER: RestTimer = { status: "idle" };
 /** How much the user adds to or subtracts from a running rest with one press. */
 export const REST_ADJUSTMENT_SECONDS = 15;
 
+/** How long before the end of a rest a short vibration says to get ready. */
+export const REST_WARNING_SECONDS = 10;
+
 /** A rest of `seconds` from `now` (epoch milliseconds); a rest of zero does not start. */
 export function startRest({ seconds, reason }: AdaptedRest, now: number): RestTimer {
   return seconds > 0 ? { status: "running", startedAt: now, endsAt: now + seconds * 1000, reason } : IDLE_REST_TIMER;
@@ -30,10 +33,6 @@ export function adjustRest(timer: RestTimer, deltaSeconds: number, now: number):
   if (timer.status !== "running") return timer;
   const endsAt = timer.endsAt + deltaSeconds * 1000;
   return endsAt > now ? { ...timer, endsAt } : { ...timer, status: "done", endsAt: now };
-}
-
-export function skipRest(_timer: RestTimer): RestTimer {
-  return IDLE_REST_TIMER;
 }
 
 /** A running rest whose end has come is done, with the moment it ended. */

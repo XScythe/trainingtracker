@@ -1,0 +1,425 @@
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from "react-native";
+import appConfig from "../app.json";
+import type { SessionNotificationAction, SessionNotificationState } from "../modules/session-notification";
+import { AppDataProvider } from "../src/components/AppDataProvider";
+import { startSessionNotifier } from "../src/components/session/sessionNotifier";
+import { SettingsScreen } from "../src/components/SettingsScreen";
+import { SessionScreen } from "../src/components/SessionScreen";
+import { TrainScreen } from "../src/components/TrainScreen";
+import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
+import { openTestDatabase } from "../src/data/testing";
+import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
+import { expectSetLogs, nextSet, tapLog } from "./support/set-table";
+
+jest.mock("expo-router", () => ({
+  Link: () => null,
+  useFocusEffect: () => undefined,
+  useRouter: () => ({ push: jest.fn(), dismissTo: jest.fn(), replace: jest.fn() }),
+  useSegments: () => [],
+  useGlobalSearchParams: () => ({}),
+}));
+/** Android's side: what it shows, the actions waiting to be taken, and whether it lets the app set exact alarms. */
+const mockSystem = {
+  shown: null as SessionNotificationState | null,
+  shows: 0,
+  waiting: [] as SessionNotificationAction[],
+  listeners: new Set<() => void>(),
+  exact: true,
+  settingsOpened: 0,
+};
+jest.mock("../modules/session-notification", () => ({
+  __esModule: true,
+  default: {
+    show: (state: SessionNotificationState) => {
+      mockSystem.shown = state;
+      mockSystem.shows += 1;
+    },
+    clear: () => {
+      mockSystem.shown = null;
+      mockSystem.waiting = [];
+    },
+    takeActions: () => mockSystem.waiting.splice(0),
+    canScheduleExactAlarms: () => mockSystem.exact,
+    openExactAlarmSettings: () => {
+      mockSystem.settingsOpened += 1;
+    },
+    addListener: (_: "actions", listener: () => void) => {
+      mockSystem.listeners.add(listener);
+      return { remove: () => mockSystem.listeners.delete(listener) };
+    },
+  },
+}));
+jest.setTimeout(60000);
+
+const START = new Date("2026-03-02T10:00:00Z").getTime();
+const exercise = (name: string, changes: Partial<BundledExercise> = {}): BundledExercise => ({
+  id: name.replaceAll(" ", "_"),
+  name,
+  equipment: "dumbbell",
+  level: null,
+  category: "strength",
+  primaryMuscles: ["chest"],
+  secondaryMuscles: [],
+  instructions: [],
+  movementPattern: "horizontal push",
+  equipmentCategories: [],
+  loadType: "external",
+  unilateral: false,
+  cues: [],
+  ...changes,
+});
+
+/** Upper A with Bench Press and Fly, three sets each, resting 2:30; last time Bench Press did 60 kg × 8. */
+const setup = () => {
+  const api = createAppDataApi(openTestDatabase(), [exercise("Bench Press"), exercise("Fly"), exercise("Curl")]);
+  api.setWeightUnit("kg");
+  api.createGymProfile(presetSettings("home-dumbbells"));
+  const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
+  const upper = api.addWorkoutTemplate(program.id, "Upper A");
+  api.addExerciseSlot(upper.id, "Bench_Press");
+  api.addExerciseSlot(upper.id, "Fly");
+  jest.setSystemTime(START - 2 * 86_400_000);
+  const before = api.startSession({ workoutTemplateId: upper.id });
+  api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+  api.finishSession(before.id);
+  jest.setSystemTime(START);
+  return { api, upper };
+};
+
+let stops: (() => void)[] = [];
+/** Starts the app over `api`, without a screen. */
+const launch = (api: AppDataApi) => {
+  const stop = startSessionNotifier(api);
+  stops.push(stop);
+  return stop;
+};
+const openSession = (api: AppDataApi, sessionId: string) =>
+  render(
+    <AppDataProvider api={api}>
+      <SessionScreen sessionId={sessionId} />
+    </AppDataProvider>,
+  );
+const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+const type = async (field: string, name: string, text: string) =>
+  fireEvent.changeText(screen.getByLabelText(`${field} ${await nextSet(name)}`), text);
+/** The user does `action` in the notification, with the app's JavaScript running. */
+const tap = (action: SessionNotificationAction) =>
+  act(() => {
+    mockSystem.waiting.push(action);
+    for (const listener of mockSystem.listeners) listener();
+  });
+const logAction = (at = Date.now(), reps = mockSystem.shown!.next!.reps): SessionNotificationAction => ({
+  kind: "log",
+  token: mockSystem.shown!.next!.token,
+  reps,
+  at,
+});
+const typingSettles = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 600)));
+/** Sets logged of the Session's first Exercise. */
+const logged = (api: AppDataApi) => api.getUnfinishedSession()!.exercises[0].setLogs;
+
+beforeEach(() => {
+  // Only the clock and intervals are faked; the test renderer needs real timeouts to settle.
+  jest.useFakeTimers({
+    now: START,
+    doNotFake: ["setTimeout", "clearTimeout", "setImmediate", "clearImmediate", "nextTick", "queueMicrotask"],
+  });
+  Object.assign(mockSystem, { shown: null, shows: 0, waiting: [], exact: true, settingsOpened: 0 });
+});
+afterEach(() => {
+  for (const stop of stops) stop();
+  stops = [];
+  jest.useRealTimers();
+});
+
+describe("what the Session's notification says", () => {
+  it("is nothing without a live Session", () => {
+    launch(setup().api);
+    expect(mockSystem.shown).toBeNull();
+  });
+
+  it("is the Session and the set to do, with what it was last time, as soon as it starts", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openSession(api, session.id);
+    // The mocked router never focuses a screen, which is what says that a Session is there.
+    await type("Load (kg)", "Bench Press", "62.5");
+    await typingSettles();
+    expect(mockSystem.shown).toMatchObject({
+      title: "Upper A",
+      startedAt: START,
+      rest: null,
+      restNote: null,
+      next: {
+        exercise: "Bench Press",
+        position: "Set 1 of 3",
+        load: "62.5 kg",
+        reps: 9,
+        previous: "Last time 60 × 8",
+        restSeconds: 150,
+        canLog: true,
+      },
+      alert: { vibrate: true, sound: true, warningSeconds: 10 },
+    });
+  });
+
+  it("is the rest, why it is longer, and the next set once one is logged", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await type("Reps", "Bench Press", "6");
+    await tapLog("Bench Press");
+    expect(mockSystem.shown).toMatchObject({
+      rest: { startedAt: START, endsAt: api.getUnfinishedSession()!.rest!.endsAt },
+      restNote: expect.stringMatching(/^Longer rest: /),
+      next: { exercise: "Bench Press", position: "Set 2 of 3" },
+    });
+    expect(mockSystem.shown!.rest!.endsAt).toBeGreaterThan(START + 150_000);
+  });
+
+  it("follows the rest as it is moved and skipped on the screen", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await tapLog("Bench Press");
+    const { endsAt } = mockSystem.shown!.rest!;
+    await press("Add 15 seconds");
+    expect(mockSystem.shown!.rest!.endsAt).toBe(endsAt + 15_000);
+    await press("Subtract 15 seconds");
+    await press("Subtract 15 seconds");
+    expect(mockSystem.shown!.rest!.endsAt).toBe(endsAt - 15_000);
+    await press("Skip rest");
+    expect(mockSystem.shown!.rest).toBeNull();
+  });
+
+  it("cannot log a set whose load is not known yet", async () => {
+    const { api } = setup();
+    launch(api);
+    const session = api.startSession();
+    api.addSessionExercise(session.id, "Curl");
+    await openSession(api, session.id);
+    await type("Reps", "Curl", "8");
+    await typingSettles();
+    expect(mockSystem.shown!.next).toMatchObject({ exercise: "Curl", canLog: false, load: null, reps: null });
+  });
+
+  it("rests nothing after a set of a Superset that is not its last", async () => {
+    const { api, upper } = setup();
+    api.groupSuperset(
+      upper.id,
+      api.listExerciseSlots(upper.id).map((s) => s.id),
+    );
+    api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    expect(mockSystem.shown!.next).toMatchObject({ exercise: "Bench Press", restSeconds: 0 });
+  });
+
+  it("has no vibration and no sound once they are switched off in Settings", async () => {
+    const { api, upper } = setup();
+    api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    await render(
+      <AppDataProvider api={api}>
+        <SettingsScreen />
+      </AppDataProvider>,
+    );
+    await fireEvent.press(screen.getByRole("switch", { name: "Vibrate at the end of a rest" }));
+    expect(mockSystem.shown!.alert).toEqual({ vibrate: false, sound: true, warningSeconds: 0 });
+    await fireEvent.press(screen.getByRole("switch", { name: "Play a sound at the end of a rest" }));
+    expect(mockSystem.shown!.alert).toEqual({ vibrate: false, sound: false, warningSeconds: 0 });
+  });
+
+  it("goes away when the Session is finished, and when it is discarded", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    const first = await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await tapLog("Bench Press");
+    expect(mockSystem.shown).not.toBeNull();
+    await press("Finish Session");
+    expect(mockSystem.shown).toBeNull();
+    await first.unmount();
+
+    const second = await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await tapLog("Bench Press");
+    expect(mockSystem.shown).not.toBeNull();
+    await second.unmount();
+    await render(
+      <AppDataProvider api={api}>
+        <TrainScreen />
+      </AppDataProvider>,
+    );
+    await press("Discard Upper A");
+    await press("Discard Session Upper A");
+    expect(mockSystem.shown).toBeNull();
+  });
+
+  it("is shown again on return to the app, which the system may have dropped it since", async () => {
+    // oxlint-disable-next-line typescript/unbound-method
+    const listen = jest.mocked(AppState.addEventListener);
+    listen.mockClear();
+    const { api, upper } = setup();
+    api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    const { shows } = mockSystem;
+    for (const [, listener] of listen.mock.calls) (listener as (state: AppStateStatus) => void)("active");
+    expect(mockSystem.shows).toBe(shows + 1);
+  });
+});
+
+describe("what is done in the notification", () => {
+  it("logs the set as it reads there, starts its rest and moves the screen on", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await type("Load (kg)", "Bench Press", "65");
+    await typingSettles();
+    await tap(logAction(START + 5000, 7));
+    expect(logged(api)).toMatchObject([{ loadKg: 65, amount: 7, recordedAt: START + 5000 }]);
+    expectSetLogs(["1. 65 kg × 7 reps · working"]);
+    expect(screen.getByTestId("rest-timer")).toBeTruthy();
+    expect(api.getUnfinishedSession()!.rest).toMatchObject({ startedAt: START + 5000 });
+    expect(mockSystem.shown!.next).toMatchObject({ position: "Set 2 of 3" });
+  });
+
+  it("logs a set once, however often it is tapped", async () => {
+    const { api, upper } = setup();
+    api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    const action = logAction();
+    await tap(action);
+    await tap(action);
+    expect(logged(api)).toHaveLength(1);
+  });
+
+  it("is answered with what the Session is, also when it changes nothing", async () => {
+    const { api, upper } = setup();
+    api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    const { token } = mockSystem.shown!.next!;
+    const stale = JSON.stringify({ ...(JSON.parse(token) as object), logged: 7 });
+    const { shows } = mockSystem;
+    await tap({ kind: "log", token: stale, reps: 8, at: START });
+    expect(mockSystem.shows).toBe(shows + 1);
+    expect(mockSystem.shown?.next?.token).toBe(token);
+  });
+  it("types the reps stepped there into the row", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openSession(api, session.id);
+    await type("Load (kg)", "Bench Press", "65");
+    await typingSettles();
+    await tap({ kind: "amount", token: mockSystem.shown!.next!.token, reps: 11, at: Date.now() });
+    expect(screen.getByLabelText("Reps set 1 Bench Press")).toHaveDisplayValue("11");
+    expect(mockSystem.shown!.next!.reps).toBe(11);
+  });
+
+  it("moves and skips the rest", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await tapLog("Bench Press");
+    await tap({ kind: "rest", endsAt: START + 60_000, at: START });
+    expect(screen.getByTestId("rest-timer")).toHaveTextContent("1:00");
+    expect(api.getUnfinishedSession()!.rest!.endsAt).toBe(START + 60_000);
+    await tap({ kind: "rest", endsAt: null, at: START });
+    expect(screen.queryByTestId("rest-timer")).toBeNull();
+    expect(api.getUnfinishedSession()!.rest).toBeNull();
+  });
+
+  it("is done to the Session when the app starts, if the app was gone: with the load typed before", async () => {
+    const { api, upper } = setup();
+    const stop = launch(api);
+    const view = await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await type("Load (kg)", "Bench Press", "67.5");
+    await typingSettles();
+    await view.unmount();
+    stop();
+    mockSystem.waiting = [logAction(START + 1000, 8), { kind: "rest", endsAt: START + 200_000, at: START + 2000 }];
+
+    jest.setSystemTime(START + 60_000);
+    launch(api);
+    expect(logged(api)).toMatchObject([{ loadKg: 67.5, amount: 8, recordedAt: START + 1000 }]);
+    expect(api.getUnfinishedSession()!.rest).toMatchObject({ startedAt: START + 1000, endsAt: START + 200_000 });
+    expect(mockSystem.shown).toMatchObject({ rest: { endsAt: START + 200_000 }, next: { position: "Set 2 of 3" } });
+  });
+
+  it("does nothing to a Session that is over, or to an Exercise skipped since", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    const action = logAction();
+    api.skipSessionExercise(session.exercises[0].id);
+    await tap(action);
+    expect(logged(api)).toEqual([]);
+    api.finishSession(session.id);
+    await tap(action);
+    await tap({ kind: "rest", endsAt: START + 60_000, at: START });
+    expect(api.getSession(session.id)!.rest).toBeNull();
+  });
+});
+
+describe("what was typed", () => {
+  it("is still there when the Session is opened again", async () => {
+    const { api, upper } = setup();
+    const { id } = api.startSession({ workoutTemplateId: upper.id });
+    const view = await openSession(api, id);
+    await type("Load (kg)", "Bench Press", "71");
+    await view.unmount();
+    await openSession(api, id);
+    expect(screen.getByLabelText("Load (kg) set 1 Bench Press")).toHaveDisplayValue("71");
+  });
+});
+
+describe("leave to notify and exact alarms", () => {
+  const onAndroid13 = () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    jest.spyOn(Platform, "Version", "get").mockReturnValue(34);
+    return jest.spyOn(PermissionsAndroid, "request").mockResolvedValue("granted");
+  };
+  afterEach(() => jest.restoreAllMocks());
+
+  it("is asked once, when the first rest starts, and the notification then shown again", async () => {
+    const request = onAndroid13();
+    const { api, upper } = setup();
+    launch(api);
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    expect(request).not.toHaveBeenCalled();
+    await tapLog("Bench Press");
+    await typingSettles();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(mockSystem.shows).toBe(2);
+    await tapLog("Bench Press");
+    await typingSettles();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("are declared for Android 12 (SCHEDULE_EXACT_ALARM) and 13 up (USE_EXACT_ALARM)", () => {
+    expect(appConfig.expo.android).toMatchObject({
+      permissions: expect.arrayContaining(["android.permission.SCHEDULE_EXACT_ALARM", "android.permission.USE_EXACT_ALARM"]),
+    });
+  });
+
+  it("when withheld, are warned of during a rest alone, with the system setting, until they are allowed", async () => {
+    // oxlint-disable-next-line typescript/unbound-method
+    const listen = jest.mocked(AppState.addEventListener);
+    listen.mockClear();
+    mockSystem.exact = false;
+    const { api, upper } = setup();
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    const notice = () => screen.queryByText(/alert may be late/);
+    expect(notice()).toBeNull();
+    await tapLog("Bench Press");
+    expect(notice()).toBeTruthy();
+    await press("Allow exact alarms");
+    expect(mockSystem.settingsOpened).toBe(1);
+    mockSystem.exact = true;
+    await act(async () => {
+      for (const [, listener] of listen.mock.calls) (listener as (state: AppStateStatus) => void)("active");
+    });
+    expect(notice()).toBeNull();
+  });
+});

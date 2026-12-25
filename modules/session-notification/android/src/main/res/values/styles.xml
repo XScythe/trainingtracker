@@ -1,0 +1,18 @@
+<resources>
+  <!-- The platform's notification text colors, which follow the light or dark shade. -->
+  <style name="SessionNotification.Headline" parent="TextAppearance.Compat.Notification.Title" />
+  <style name="SessionNotification.Line" parent="TextAppearance.Compat.Notification">
+    <item name="android:textSize">14sp</item>
+  </style>
+  <style name="SessionNotification.Next" parent="TextAppearance.Compat.Notification.Title">
+    <item name="android:textSize">16sp</item>
+  </style>
+  <style name="SessionNotification.Timer" parent="TextAppearance.Compat.Notification.Title">
+    <item name="android:textSize">30sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:fontFeatureSettings">tnum</item>
+  </style>
+  <style name="SessionNotification.Timer.Large">
+    <item name="android:textSize">48sp</item>
+  </style>
+</resources>

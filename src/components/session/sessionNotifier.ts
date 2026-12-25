@@ -1,0 +1,165 @@
+import { AppState } from "react-native";
+import type { NotifiedSet, SessionNotificationAction, SessionNotificationState } from "../../../modules/session-notification";
+import type { AppDataApi } from "../../data/api";
+import type { SetLogEntry } from "../../data/sessions";
+import { REST_WARNING_SECONDS } from "../../domain/rest-timer";
+import { restAppliesAfter } from "../../domain/superset";
+import { formatWeight } from "../../domain/units";
+import { askToNotify, onSessionActions, showSession, takeSessionActions } from "../../notifications/session-notification";
+import { exerciseNameOf } from "../sessionFormat";
+import { loadAndAmountText } from "../SetLogForm";
+import { LOAD_SIGN } from "../SetPrescriptionForm";
+import { REST_REASON_TEXT } from "./restReason";
+import { sessionStoreOf, type SessionStore } from "./sessionStore";
+import { activeOf, isHardRow, logRow, sessionView } from "./sessionSteps";
+import { previousCell, typeInto } from "./setRows";
+
+/** The notification is drawn again this long after the last thing typed: Android drops updates that come faster than a few a second. */
+const TYPING_MS = 500;
+
+/**
+ * Which set the notification stands for, and all of it: a set logged there while the app was gone is recorded as it read, though
+ * what was typed into the screen went with the app. `logged` counts the Exercise's sets before it, so that it is logged once.
+ */
+interface Token {
+  exerciseId: string;
+  logged: number;
+  entry: SetLogEntry;
+}
+
+function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): NotifiedSet | null {
+  if (!view.next) return null;
+  const { exercise, rows, row } = view.next;
+  const unit = api.getWeightUnit() ?? "kg";
+  const { entry } = row;
+  const { loadType, prescription } = exercise;
+  const canLog = row.problems.length === 0;
+  const hard = rows.filter(isHardRow);
+  const place = isHardRow(row) ? `Set ${hard.indexOf(row) + 1} of ${hard.length}` : "Warm-up";
+  const inReps = entry.measure === "reps";
+  const load = entry.loadKg === null ? null : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(entry.loadKg, unit)} ${unit}`;
+  const token: Token = { exerciseId: exercise.id, logged: exercise.setLogs.length, entry };
+  return {
+    token: JSON.stringify(token),
+    exercise: exerciseNameOf(exercise),
+    position: [place, row.side].filter(Boolean).join(" · "),
+    load: !canLog ? null : inReps ? load : loadAndAmountText(entry, loadType, unit),
+    reps: canLog && inReps ? entry.amount : null,
+    previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
+    restSeconds: restAppliesAfter(
+      view.exercises.map((e) => e.exercise),
+      exercise.id,
+    )
+      ? (prescription?.restSeconds ?? api.getDefaultRestSeconds())
+      : 0,
+    canLog,
+  };
+}
+
+/** What the notification shows of the live Session; null without one. */
+function notificationState(api: AppDataApi, store: SessionStore): SessionNotificationState | null {
+  const session = api.getUnfinishedSession();
+  if (!session) return null;
+  const { restVibration, restSound } = api.getRestSettings();
+  const { rest } = session;
+  return {
+    title: session.title,
+    startedAt: session.startedAt,
+    rest: rest && { startedAt: rest.startedAt, endsAt: rest.endsAt },
+    restNote: rest?.reason ? REST_REASON_TEXT[rest.reason] : null,
+    next: notifiedSet(api, sessionView(store, session, store.drafts(session.id), api.getWeightUnit() ?? "kg")),
+    alert: { vibrate: restVibration, sound: restSound, warningSeconds: restVibration ? REST_WARNING_SECONDS : 0 },
+  };
+}
+
+/** Does to the Session what the user did in its notification. */
+function apply(api: AppDataApi, store: SessionStore, action: SessionNotificationAction): void {
+  const session = api.getUnfinishedSession();
+  if (!session) return;
+  if (action.kind === "rest") {
+    const { endsAt, at } = action;
+    api.setRest(session.id, endsAt === null ? null : { startedAt: at, reason: null, ...session.rest, endsAt });
+    store.saved();
+    return;
+  }
+  const token = JSON.parse(action.token) as Token;
+  const exercise = activeOf(session).find((e) => e.id === token.exerciseId);
+  // Already logged, on the screen or by a second tap, or its Exercise swapped or skipped since.
+  if (exercise?.setLogs.length !== token.logged) return;
+  const unit = api.getWeightUnit() ?? "kg";
+  const { table, rows } = sessionView(store, session, store.drafts(session.id), unit).exercises.find((e) => e.exercise.id === exercise.id)!;
+  const row = rows.find((r) => r.kind === "open");
+  if (!row) return;
+  if (action.kind === "amount") {
+    store.setDraft(session.id, exercise.id, typeInto(table, row.key, { amount: String(action.reps) }));
+    return;
+  }
+  const { entry } = token;
+  const { reps, at } = action;
+  const done = reps !== null && entry.measure === "reps" ? { ...entry, amount: reps } : entry;
+  logRow(api, session.id, { exerciseId: exercise.id, table, row, entry: done }, at);
+}
+
+/**
+ * Keeps the notification saying what the live Session is, and does to the Session what is done in the notification, on whichever
+ * screen the app is, or on none. Started once the database is ready; returns what stops it.
+ */
+export function startSessionNotifier(api: AppDataApi): () => void {
+  const store = sessionStoreOf(api);
+  let shown: string | null = null;
+  let typing: ReturnType<typeof setTimeout> | undefined;
+  let asked = false;
+  let applying = false;
+  const publish = () => {
+    clearTimeout(typing);
+    const state = notificationState(api, store);
+    const text = JSON.stringify(state);
+    if (text === shown) return;
+    shown = text;
+    showSession(state);
+    // Asked when the first rest starts, which is when it is worth something.
+    if (state?.rest && !asked) {
+      asked = true;
+      void askToNotify().then(republish);
+    }
+  };
+  /** Shows it whatever was shown last: the system may have dropped it, or its alarms, since. */
+  const republish = () => {
+    shown = null;
+    publish();
+  };
+  const takeActions = () => {
+    const actions = takeSessionActions();
+    applying = true;
+    for (const action of actions) {
+      try {
+        apply(api, store, action);
+      } catch (error) {
+        console.warn("Session notification action failed", error);
+      }
+    }
+    applying = false;
+    // The notification has moved ahead of the app with each tap and waits for the answer, also to a tap that changed nothing here.
+    if (actions.length > 0) republish();
+    else publish();
+  };
+  const stopObserving = store.observe((change) => {
+    if (applying) return;
+    clearTimeout(typing);
+    if (change === "typed") typing = setTimeout(publish, TYPING_MS);
+    else publish();
+  });
+  const stopActions = onSessionActions(takeActions);
+  const foreground = AppState.addEventListener("change", (state) => {
+    if (state !== "active") return;
+    takeActions();
+    republish();
+  });
+  takeActions();
+  return () => {
+    clearTimeout(typing);
+    stopObserving();
+    stopActions();
+    foreground.remove();
+  };
+}

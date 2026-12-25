@@ -39,13 +39,6 @@ jest.mock("expo-router", () => {
 });
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
 jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: async () => null }));
-jest.mock("../src/notifications/rest-notification", () => ({
-  alertRestOver: async () => undefined,
-  canAlertOnTime: async () => true,
-  cancelRestEnd: async () => undefined,
-  requestExactAlarmAccess: async () => undefined,
-  scheduleRestEnd: async () => undefined,
-}));
 jest.setTimeout(60000);
 
 const exercise = (id: string, name: string, equipment: string): BundledExercise => ({

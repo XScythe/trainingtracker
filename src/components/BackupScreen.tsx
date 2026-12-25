@@ -2,10 +2,10 @@ import { useState } from "react";
 import { Text } from "react-native";
 import { BackupError, parseBackup, serializeBackup, type Backup } from "../domain/backup";
 import { setLogsCsv } from "../domain/set-log-csv";
-import { cancelRestEnd } from "../notifications/rest-notification";
 import { useAppData } from "./AppDataProvider";
 import { devicePhotoFiles, readChosenFile, saveToChosenFile } from "./backupFiles";
 import { formatDate } from "./sessionFormat";
+import { sessionStoreOf } from "./session/sessionStore";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Screen } from "./ui/Screen";
@@ -55,8 +55,8 @@ export function BackupScreen() {
     setPicked(null);
     run("Could not restore the Backup", async () => {
       await api.restoreBackup(backup, devicePhotoFiles);
-      // The notification belongs to a Session that has just been replaced.
-      await cancelRestEnd();
+      // What was typed, and the notification, belong to a Session that has just been replaced.
+      sessionStoreOf(api).closed();
       return "Backup restored.";
     });
   };

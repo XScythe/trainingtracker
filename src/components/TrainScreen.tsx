@@ -2,12 +2,12 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { FlatList, Text, View } from "react-native";
 import { hardSetCount } from "../domain/session-report";
-import { cancelRestEnd } from "../notifications/rest-notification";
 import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
 import { liveSessionHref } from "./liveSession";
 import { formatDate } from "./sessionFormat";
 import { useOnForeground } from "./useFocusedRead";
+import { sessionStoreOf } from "./session/sessionStore";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
@@ -60,7 +60,7 @@ export function TrainScreen() {
             name={unfinished.title}
             onPress={() => {
               api.discardSession(unfinished.id);
-              void cancelRestEnd();
+              sessionStoreOf(api).closed();
               refresh();
             }}
           />

@@ -15,13 +15,6 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(async () => undefined), ImpactFeedbackStyle: { Light: "light" } }));
-jest.mock("../src/notifications/rest-notification", () => ({
-  alertRestOver: jest.fn(async () => undefined),
-  canAlertOnTime: jest.fn(async () => true),
-  cancelRestEnd: jest.fn(async () => undefined),
-  requestExactAlarmAccess: jest.fn(async () => undefined),
-  scheduleRestEnd: jest.fn(async () => undefined),
-}));
 jest.setTimeout(60000);
 
 /** Every numeric field of a logged row, by Load Type: what is saved, a valid keystroke on the way, and an invalid end. */
