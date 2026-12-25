@@ -8,6 +8,9 @@ appId: app.trainingtracker
     timeout: 15000
 - takeScreenshot: settings
 - scrollUntilVisible:
+    element: "Play a sound at the end of a rest"
+- takeScreenshot: settings-rest
+- scrollUntilVisible:
     element: "Gym Profiles"
 - tapOn: "Gym Profiles"
 - extendedWaitUntil:
