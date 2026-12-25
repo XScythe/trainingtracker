@@ -5,7 +5,7 @@ import { slotBlocks, type SupersetMember } from "./superset";
 /** The facts of a Session Exercise that say which set comes next; a data-layer Session Exercise fits. */
 export interface SequencedExercise extends SupersetMember {
   unilateral: boolean;
-  /** Null for an Exercise added freestyle, which has no number of sets to finish. */
+  /** Null for an Exercise added freestyle: as many Hard Sets as last time are then its sets, and any number without a last time. */
   prescription: { sets: number } | null;
   setLogs: readonly (Pick<SetLogInput, "setType" | "side"> & { recordedAt: number })[];
 }
@@ -25,8 +25,6 @@ function setsDone(exercise: SequencedExercise): number {
   const { hard, left, right } = sides(exercise);
   return hard - left - right + Math.min(left, right);
 }
-
-const hasSetsLeft = (e: SequencedExercise) => e.prescription === null || setsDone(e) < e.prescription.sets;
 
 export const otherSide = (side: Side): Side => (side === "left" ? "right" : "left");
 
@@ -86,13 +84,18 @@ function latest<T extends SequencedExercise>(exercises: readonly T[], counts: (l
 
 /**
  * The Exercise the next set of a Session is expected on, of its active Exercises in order; null when every Set
- * Prescription is done. It reads only what has been recorded, so a resumed Session expects the same:
+ * Prescription is done, and as many sets as `lastTime` of an Exercise without one. It reads only what has been recorded, so a resumed Session expects the same:
  *
  * - the Exercise, or Superset, of the last Set Log, while it has Hard Sets left; else the first that has any;
  * - in it, the other side of a unilateral Exercise's set just started;
  * - else the member after the one of its last Hard Set, going round, so that a Superset alternates.
  */
-export function expectedExercise<T extends SequencedExercise>(exercises: readonly T[]): T | null {
+export function expectedExercise<T extends SequencedExercise>(exercises: readonly T[], lastTime: (exercise: T) => number): T | null {
+  const hasSetsLeft = (e: T) => {
+    if (e.prescription !== null) return setsDone(e) < e.prescription.sets;
+    const before = lastTime(e);
+    return before === 0 || sides(e).hard < before || midSet(e);
+  };
   const blocks = slotBlocks(exercises).map((block) => (block.kind === "slot" ? [block.slot] : block.slots));
   const last = latest(exercises, () => true);
   const lastBlock = blocks.find((block) => last !== null && block.includes(last));

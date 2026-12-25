@@ -15,7 +15,7 @@ import { useSinglePress } from "./session/useSinglePress";
 import { SessionTable, type TableActions } from "./session/SessionTable";
 import type { FocusField } from "./session/SetTable";
 import { sessionStoreOf } from "./session/sessionStore";
-import { activeOf, currentOf, endRest, logRow, logSet, moveRest, sessionView } from "./session/sessionSteps";
+import { activeOf, currentOf, endRest, logRow, logSet, moveRest, sessionView, updateSet } from "./session/sessionSteps";
 import { NO_DRAFT } from "./session/setRows";
 import { exerciseNameOf } from "./sessionFormat";
 import { loadAndAmountText } from "./SetLogForm";
@@ -54,9 +54,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const commit = useCallback(() => {
     const edits = store.takeHeld();
     if (edits.size === 0) return;
-    for (const [setLogId, entry] of edits) api.updateSetLog(setLogId, entry);
-    refresh();
-  }, [api, store, refresh]);
+    for (const [setLogId, entry] of edits) updateSet(api, sessionId, setLogId, entry, currentTime());
+  }, [api, store, sessionId]);
   // A field still focused is not left when the app goes to the background, so its edit is completed here.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -120,7 +119,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         // ✓ leaves whatever logged set was being edited.
         commit();
         logRow(api, sessionId, { exerciseId: id, table: rows, row }, currentTime());
-        const upNext = currentOf(activeOf(store.session(sessionId)), store.drafts(sessionId));
+        const upNext = currentOf(store, activeOf(store.session(sessionId)), store.drafts(sessionId));
         setFocus(upNext && { exerciseId: upNext.id, keyboard });
         if (!upNext || !keyboard) return;
         // A focused field sends the keyboard away as its row goes, and Android may then not bring it back for the next one: the
@@ -128,10 +127,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         const waiting = [...(fields.get(upNext.id) ?? [])].filter(([key]) => upNext.id !== id || key !== row.key);
         waiting.sort(([a], [b]) => a - b)[0]?.[1].focus();
       },
-      onUpdate: (setLogId, entry) => {
-        api.updateSetLog(setLogId, entry);
-        store.saved();
-      },
+      onUpdate: (setLogId, entry) => updateSet(api, sessionId, setLogId, entry, currentTime()),
       onHold: store.hold,
       onCommit: commit,
       onPlace: (places) => {

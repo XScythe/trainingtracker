@@ -212,15 +212,26 @@ export function previousCell(previous: PreviousSet, exercise: SessionExercise, u
   return side ? `${shown} ${SIDE_LETTER[side]}` : shown;
 }
 
-/** What a set did more or less than its previous one, short under the PREVIOUS column: "+1 rep", "−2.5 kg", "same". */
-export function comparisonCell({ loadKg, amount, measure }: SetComparison, unit: WeightUnit): string {
+/**
+ * What a set did more or less than its previous one: short, for under the PREVIOUS column ("+1 rep", "−2.5 kg", "same", or
+ * "+2.5 · −3" when both load and reps changed), and in words, which say which way it went when that is not plain.
+ */
+export function comparisonTexts(comparison: SetComparison, unit: WeightUnit): { short: string; spoken: string } {
+  const { loadKg, verdict } = comparison;
   const signed = (value: number, text: string) => `${value > 0 ? "+" : "−"}${text}`;
-  if (loadKg !== 0) return signed(loadKg, `${formatWeight(kg(Math.abs(loadKg)), unit)} ${unit}`);
-  if (amount === 0) return "same";
-  const size = Math.abs(amount);
-  if (measure === "km") return signed(amount, formatDistance(km(size), unit));
-  if (measure === "seconds") return signed(amount, `${size} s`);
-  return signed(amount, `${size} ${size === 1 ? "rep" : "reps"}`);
+  const load = loadKg === 0 ? null : signed(loadKg, formatWeight(kg(Math.abs(loadKg)), unit));
+  const size = Math.abs(comparison.amount);
+  const counted =
+    comparison.measure === "km"
+      ? formatDistance(km(size), unit)
+      : comparison.measure === "seconds"
+        ? `${size} s`
+        : `${size} ${size === 1 ? "rep" : "reps"}`;
+  const amount = comparison.amount === 0 ? null : signed(comparison.amount, counted);
+  if (load === null) return amount === null ? { short: "same", spoken: "the same" } : { short: amount, spoken: amount };
+  if (amount === null) return { short: `${load} ${unit}`, spoken: `${load} ${unit}` };
+  const shortAmount = comparison.measure === "reps" ? signed(comparison.amount, String(size)) : amount;
+  return { short: `${load} · ${shortAmount}`, spoken: `${load} ${unit}, ${amount}, ${verdict} overall` };
 }
 
 /** The Hard Set just logged, on `side` when one was: what a set with nothing else to start from repeats. */

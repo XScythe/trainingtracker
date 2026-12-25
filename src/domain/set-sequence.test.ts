@@ -63,7 +63,8 @@ describe("the sides of a unilateral Exercise's sets still to log", () => {
   });
 });
 
-const next = (exercises: SequencedExercise[]) => expectedExercise(exercises)?.id ?? null;
+const next = (exercises: SequencedExercise[], lastTime: Record<string, number> = {}) =>
+  expectedExercise(exercises, ({ id }) => lastTime[id] ?? 0)?.id ?? null;
 /** What is expected before each set, when every set is recorded where it is expected. */
 const walk = (exercises: SequencedExercise[], sideOf: (id: string, done: number) => string = (id) => id) => {
   const logged: string[] = [];
@@ -149,7 +150,21 @@ describe("the Exercise the next set of a Session is expected on", () => {
     expect(next(after([exercise("A", { sets: 2, unilateral: true }), exercise("B")], "A", "A"))).toBe("B");
   });
 
-  it("stays on an Exercise added freestyle, which has no number of sets to finish", () => {
+  it("goes on from an Exercise added freestyle after as many Hard Sets as last time", () => {
+    const freestyle = [exercise("A", { sets: null }), exercise("B", { sets: null })];
+    const lastTime = { A: 2, B: 1 };
+    expect(next(after(freestyle, "A:warm-up", "A"), lastTime)).toBe("A");
+    expect(next(after(freestyle, "A", "A"), lastTime)).toBe("B");
+    expect(next(after(freestyle, "A", "A", "B"), lastTime)).toBeNull();
+  });
+
+  it("does the other side of a freestyle unilateral set, however many sides last time had", () => {
+    const freestyle = [exercise("A", { sets: null, unilateral: true }), exercise("B")];
+    expect(next(after(freestyle, "A:left"), { A: 1 })).toBe("A");
+    expect(next(after(freestyle, "A:left", "A:right"), { A: 1 })).toBe("B");
+  });
+
+  it("stays on an Exercise added freestyle with no last time, which has no number of sets to finish", () => {
     expect(next(after([exercise("A", { sets: null }), exercise("B", { sets: null })], "B", "B"))).toBe("B");
   });
 

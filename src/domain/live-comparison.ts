@@ -4,21 +4,18 @@ import { personalRecordsSet, type ExercisePerformance, type NewPersonalRecord } 
 import { isHardSet, isSameKind } from "./progression";
 import { setVolumeKg, type ReportSetLog, type Verdict } from "./session-report";
 import type { SetLogInput } from "./set-log";
-import type { Measure } from "./set-prescription";
+import { measured, type Measured } from "./set-prescription";
 import { kg, type Kg } from "./units";
 
 /** A set with the Load Type it was done as, which says what its load means. */
 type DoneSet = SetLogInput & { loadType: LoadType };
 
 /** A set against last Session's at the same position: more, less or the same, of load and of amount. */
-export interface SetComparison {
+export type SetComparison = {
   /** kg more than last time, as logged: added load for a bodyweight Exercise, assistance for an assisted one. 0 without a load. */
   loadKg: Kg;
-  /** Reps, seconds or km more than last time, by `measure`. */
-  amount: number;
-  measure: Measure;
   verdict: Verdict;
-}
+} & Measured<"amount">;
 
 /** Far below any load or distance logged; floating point leaves equal ones differing in the last bits, or by −0. */
 const clean = (value: number) => Number(value.toFixed(6)) + 0;
@@ -34,7 +31,7 @@ export function compareSet(now: DoneSet, before: DoneSet | null, bodyWeightKg: K
   if (before === null || !isHardSet(now) || !isSameKind(before, now)) return null;
   const loadKg = kg(clean((now.loadKg ?? 0) - (before.loadKg ?? 0)));
   const amount = clean(now.amount - before.amount);
-  const compared = { loadKg, amount, measure: now.measure };
+  const compared = { loadKg, ...measured(now.measure, { amount }) };
   if (loadKg === 0) return { ...compared, verdict: verdictOf(amount) };
   const [estimate, estimateBefore] = [now, before].map((set) => setEstimatedOneRepMaxKg(set, set.loadType, bodyWeightKg));
   if (estimate != null && estimateBefore != null) return { ...compared, verdict: verdictOf(clean(estimate - estimateBefore)) };
