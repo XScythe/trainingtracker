@@ -74,7 +74,7 @@ appId: app.trainingtracker
     below: "Reorder Barbell Squat, 1 of 2"
 - takeScreenshot: session-reordered
 - tapOn: "Done reordering"
-# The app opens on the unfinished Session: Barbell Squat is now the first with a set to do.
+# The app opens on the unfinished Session, on the Exercise that was begun, wherever it stands now: its rest first, if that still runs.
 - retry:
     maxRetries: 2
     commands:
@@ -82,18 +82,13 @@ appId: app.trainingtracker
       - extendedWaitUntil:
           visible: "Whole plan"
           timeout: 30000
-- assertVisible: "Log set 1 Barbell Squat"
-- takeScreenshot: session-live
-# The plan shows only the name of an Exercise that is not being done; Do it now makes it the one.
-- tapOn: "Whole plan"
-- extendedWaitUntil:
-    visible: "Show sets Barbell Bench Press - Medium Grip"
-    timeout: 15000
-- takeScreenshot: session-plan
-- tapOn: "Do Barbell Bench Press - Medium Grip now"
+- tapOn:
+    text: "Start set"
+    optional: true
 - extendedWaitUntil:
     visible: "Log set 3 Barbell Bench Press - Medium Grip"
     timeout: 15000
+- takeScreenshot: session-live
 - tapOn: "More options"
 - tapOn: "Swap Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
@@ -103,6 +98,16 @@ appId: app.trainingtracker
 - back
 - extendedWaitUntil:
     visible: "Whole plan"
+    timeout: 15000
+# The plan shows only the name of an Exercise that is not being done; Do it now makes it the one.
+- tapOn: "Whole plan"
+- scrollUntilVisible:
+    element: "Do Barbell Squat now"
+    direction: UP
+- takeScreenshot: session-plan
+- tapOn: "Do Barbell Squat now"
+- extendedWaitUntil:
+    visible: "Log set 1 Barbell Squat"
     timeout: 15000
 - tapOn: "Whole plan"
 - scrollUntilVisible:
