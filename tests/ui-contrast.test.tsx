@@ -19,7 +19,9 @@ import { SectionHeader } from "../src/components/ui/SectionHeader";
 import { Snackbar } from "../src/components/ui/Snackbar";
 import { BarRow } from "../src/components/ui/BarRow";
 import { IconHeader } from "../src/components/ui/IconHeader";
+import { RoundButton } from "../src/components/ui/RoundButton";
 import { Scale } from "../src/components/ui/Scale";
+import { SearchField } from "../src/components/ui/SearchField";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { Tag } from "../src/components/ui/Tag";
 import { TextField } from "../src/components/ui/TextField";
@@ -30,6 +32,13 @@ const BOTH = [false, true];
 
 /** Every state of every primitive that draws text: each value of each prop that changes a color, font or size. */
 const STATES: Record<string, [string, ReactElement][]> = {
+  RoundButton: [
+    ["with a count", <RoundButton key="r" look="plain" icon="tune-variant" accessibilityLabel="Filters" count={2} onPress={none} />],
+  ],
+  SearchField: ["", "squat"].map((value) => [
+    `holding "${value}"`,
+    <SearchField key="f" label="Search" value={value} onChangeText={none} />,
+  ]),
   HeaderButton: [["a label", <HeaderButton key="h" label="Programs" onPress={none} />]],
   Button: (["primary", "secondary", "danger"] as const).flatMap((variant) =>
     BOTH.map((disabled): [string, ReactElement] => [
@@ -63,6 +72,7 @@ const STATES: Record<string, [string, ReactElement][]> = {
         <ListRow key="l" selected={selected} onPress={none} title="Back Squat" subtitle="Barbell" />,
       ]),
     )
+    .concat([["marked", <ListRow key="l" marked={[[5, 10]]} onPress={none} title="Back Squat" />]])
     .concat([["danger", <ListRow key="l" tone="danger" chevron={false} onPress={none} title="Delete" />]]),
   Tag: (["plain", "tonal", "warning"] as const).map((tone): [string, ReactElement] => [
     tone,
@@ -162,7 +172,7 @@ describe.each(Object.entries(STATES))("text of %s", (_, states) => {
 
 it("has the states of every primitive that draws text", () => {
   const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(/\.tsx?$/, ""));
-  // Screen, Card, ChipRow and PressArea hold what they are given, Icon, RoundButton, CheckButton and ProgressBar are not text, HeaderMenu's only text is its Buttons',
+  // Screen, Card, ChipRow and PressArea hold what they are given, Icon, CheckButton and ProgressBar are not text, HeaderMenu's only text is its Buttons',
   // ItemMenu's is a BottomSheet's ListRows and ReorderList draws only a handle. Glass holds what it is given, over what bars, barSpace and
   // glassEdge say; src/theme/theme.test.ts measures the text of ScreenFrame and TabBar on it.
   expect(files.sort()).toEqual(
@@ -173,7 +183,6 @@ it("has the states of every primitive that draws text", () => {
       "ChipRow",
       "PressArea",
       "Icon",
-      "RoundButton",
       "CheckButton",
       "ProgressBar",
       "HeaderMenu",

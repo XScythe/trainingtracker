@@ -47,7 +47,11 @@ export function Scale<Value extends string | number>({
             className={`flex-1 items-center justify-center active:opacity-80 ${ends} ${on ? TONES[tone] : "bg-surface-raised"}`}
           >
             {icon && <Icon name={icon} color={colors[on ? (tone === "tonal" ? "on-tonal" : "on-chosen") : "text-muted"]} />}
-            {text !== undefined && <Text className={`font-strong text-body ${on ? "text-on-tonal" : "text-text"}`}>{text}</Text>}
+            {text !== undefined && (
+              <Text numberOfLines={1} adjustsFontSizeToFit className={`font-strong text-body ${on ? "text-on-tonal" : "text-text"}`}>
+                {text}
+              </Text>
+            )}
           </Pressable>
         );
       })}

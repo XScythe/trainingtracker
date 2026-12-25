@@ -1,10 +1,20 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Pressable, Text, View, type GestureResponderEvent } from "react-native";
 import { BUTTON_HEIGHT, colors } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
 /** How far a one-line subtitle shrinks before it is cut off: further, and a caption stops being readable. */
 const SMALLEST_SUBTITLE = 0.8;
+
+function Marked({ text, parts }: { text: string; parts: readonly (readonly [number, number])[] }) {
+  return parts.map(([from, to], i) => (
+    <Fragment key={from}>
+      {text.slice(i === 0 ? 0 : parts[i - 1]![1], from)}
+      <Text className="text-text">{text.slice(from, to)}</Text>
+      {i === parts.length - 1 && text.slice(to)}
+    </Fragment>
+  ));
+}
 
 /**
  * One item of a list; with `onPress` the whole row is the button. `name` completes its accessible name and
@@ -13,6 +23,8 @@ const SMALLEST_SUBTITLE = 0.8;
  */
 export function ListRow({
   title,
+  marked,
+  titleLines,
   subtitle,
   oneLineSubtitle = false,
   name,
@@ -29,6 +41,10 @@ export function ListRow({
   onPress,
 }: {
   title: string;
+  /** The parts of the title to stand out, from and to a letter, such as what was searched for: the rest is dimmed. */
+  marked?: readonly (readonly [from: number, to: number])[] | undefined;
+  /** The most lines the title takes, for a list whose rows are to stay alike. */
+  titleLines?: number;
   subtitle?: string | undefined;
   /** The subtitle stays on one line, made smaller and then cut off; for one that the row's action shows in full. */
   oneLineSubtitle?: boolean;
@@ -63,8 +79,11 @@ export function ListRow({
         )))
       )}
       <View className="flex-1">
-        <Text className={`font-strong text-body ${disabled ? "text-text-muted" : tone === "danger" ? "text-danger" : "text-text"}`}>
-          {title}
+        <Text
+          numberOfLines={titleLines}
+          className={`font-strong text-body ${disabled || marked?.length ? "text-text-muted" : tone === "danger" ? "text-danger" : "text-text"}`}
+        >
+          {marked?.length ? <Marked text={title} parts={marked} /> : title}
         </Text>
         {subtitle && (
           <Text

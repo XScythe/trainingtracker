@@ -45,6 +45,7 @@ appId: app.trainingtracker
 - tapOn:
     id: "exercise-search"
 - inputText: "Barbell Squat"
+- takeScreenshot: lyfta-import-search
 - hideKeyboard
 - tapOn:
     id: "search-result"

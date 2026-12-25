@@ -420,8 +420,8 @@ describe("distances in the Session screen follow the user's unit", () => {
   it("takes a Cardio Log's duration and distance typed with a decimal comma", async () => {
     const { api, session } = setup("kg");
     await openAt(api, `/sessions/${session.id}/add-cardio`);
-    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
-    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "12,5");
+    await press("Treadmill");
+    await fireEvent.changeText(screen.getByLabelText("Duration (min) Treadmill"), "12,5");
     await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "2,4");
     await press("Add Cardio Log");
     expect(api.getSession(session.id)!.cardioLogs).toMatchObject([{ durationSeconds: 750, distanceKm: 2.4 }]);
@@ -439,8 +439,8 @@ describe("distances in the Session screen follow the user's unit", () => {
   it("names miles in the message for a Cardio Log distance of 0 when the unit is lb", async () => {
     const { api, session } = setup("lb");
     await openAt(api, `/sessions/${session.id}/add-cardio`);
-    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
-    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "10");
+    await press("Treadmill");
+    await fireEvent.changeText(screen.getByLabelText("Duration (min) Treadmill"), "10");
     await fireEvent.changeText(screen.getByLabelText("Distance (mi)"), "0");
     expect(screen.getByText("distance must be above 0 mi")).toBeTruthy();
   });
@@ -472,10 +472,11 @@ describe("Cardio Logs in the Session screen", () => {
     await openAt(api, `/sessions/${session.id}`);
     await press("Add cardio");
     // Only cardio Exercises are offered.
-    expect(screen.queryByRole("radio", { name: "Bench Press" })).toBeNull();
+    expect(screen.getAllByTestId("cardio-choice").map((tile) => String(tile.props.accessibilityLabel))).toEqual(["Cycling", "Treadmill"]);
+    expect(screen.queryByRole("button", { name: "Add Cardio Log" })).toBeNull();
+    await press("Treadmill");
     expect(screen.getByRole("button", { name: "Add Cardio Log" })).toBeDisabled();
-    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
-    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "25");
+    await fireEvent.changeText(screen.getByLabelText("Duration (min) Treadmill"), "25");
     await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "4.2");
     await fireEvent.press(screen.getByRole("radio", { name: "Vigorous" }));
     await press("Add Cardio Log");
@@ -496,8 +497,8 @@ describe("Cardio Logs in the Session screen", () => {
     const followed = api.startSession({ workoutTemplateId: template.id });
     await openAt(api, `/sessions/${followed.id}`);
     await press("Add cardio");
-    await fireEvent.press(screen.getByRole("radio", { name: "Cycling" }));
-    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "20.5");
+    await press("Cycling");
+    await fireEvent.changeText(screen.getByLabelText("Duration (min) Cycling"), "20.5");
     await fireEvent.press(screen.getByRole("radio", { name: "Easy" }));
     await press("Add Cardio Log");
     expectNames("cardio-log", ["Cycling · 20 min 30 s · easy"]);
@@ -508,8 +509,8 @@ describe("Cardio Logs in the Session screen", () => {
     const { api, session } = setup("lb");
     await openAt(api, `/sessions/${session.id}`);
     await press("Add cardio");
-    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
-    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "30");
+    await press("Treadmill");
+    await fireEvent.changeText(screen.getByLabelText("Duration (min) Treadmill"), "30");
     await fireEvent.changeText(screen.getByLabelText("Distance (mi)"), "3");
     await press("Add Cardio Log");
     expectNames("cardio-log", ["Treadmill · 30 min · 3 mi · moderate"]);
@@ -519,15 +520,69 @@ describe("Cardio Logs in the Session screen", () => {
   it("will not add one without an Exercise or a duration", async () => {
     const { api, session } = setup();
     await openAt(api, `/sessions/${session.id}/add-cardio`);
-    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "0");
+    await press("Treadmill");
+    await fireEvent.changeText(screen.getByLabelText("Duration (min) Treadmill"), "0");
     expect(screen.getByText("duration must be a whole number of seconds from 1")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add Cardio Log" })).toBeDisabled();
-    await fireEvent.press(screen.getByRole("radio", { name: "Treadmill" }));
-    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "10");
+    await fireEvent.changeText(screen.getByLabelText("Duration (min) Treadmill"), "10");
     await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "0");
     expect(screen.getByText("distance must be above 0 km")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add Cardio Log" })).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "");
     expect(screen.getByRole("button", { name: "Add Cardio Log" })).toBeEnabled();
+  });
+
+  it("goes by last time's: its Exercise first, its values filled in", async () => {
+    const { api, session } = setup();
+    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 1500, distanceKm: km(4.2), intensity: "vigorous" });
+    await openAt(api, `/sessions/${session.id}/add-cardio`);
+    expect(screen.getAllByTestId("cardio-choice")[0]).toHaveAccessibleName("Treadmill");
+    await press("Treadmill");
+    expect(screen.getByText("Last time 25 min · 4.2 km · vigorous")).toBeTruthy();
+    expect(screen.getByLabelText("Duration (min) Treadmill")).toHaveDisplayValue("25");
+    expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("4.2");
+    expect(screen.getByRole("radio", { name: "Vigorous" })).toBeChecked();
+    // Another one starts from its own.
+    await press("Change cardio");
+    await press("Cycling");
+    expect(screen.queryByText(/^Last time/)).toBeNull();
+    expect(screen.getByLabelText("Duration (min) Cycling")).toHaveDisplayValue("");
+    expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("");
+    expect(screen.getByRole("radio", { name: "Moderate" })).toBeChecked();
+  });
+
+  it("sets the duration by a press: the usual ones, then five minutes at a time", async () => {
+    const { api, session } = setup();
+    await openAt(api, `/sessions/${session.id}/add-cardio`);
+    await press("Treadmill");
+    const duration = () => screen.getByLabelText("Duration (min) Treadmill");
+    await press("Increase Duration (min) Treadmill");
+    expect(duration()).toHaveDisplayValue("5");
+    await fireEvent.press(screen.getByRole("radio", { name: "30 min" }));
+    expect(duration()).toHaveDisplayValue("30");
+    expect(screen.getByRole("radio", { name: "30 min" })).toBeChecked();
+    await press("Increase Duration (min) Treadmill");
+    expect(duration()).toHaveDisplayValue("35");
+    await fireEvent.changeText(duration(), "22");
+    await press("Decrease Duration (min) Treadmill");
+    expect(duration()).toHaveDisplayValue("20");
+    await fireEvent.changeText(duration(), "3");
+    await press("Decrease Duration (min) Treadmill");
+    expect(duration()).toHaveDisplayValue("3");
+  });
+
+  it("says how each intensity is told", async () => {
+    const { api, session } = setup();
+    await openAt(api, `/sessions/${session.id}/add-cardio`);
+    await press("Treadmill");
+    expect(screen.getByText("You can talk, but not sing.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Easy" }));
+    expect(screen.getByText("You can talk and sing.")).toBeTruthy();
+  });
+
+  it("says when its Session is not there", async () => {
+    const { api } = setup();
+    await openAt(api, "/sessions/gone/add-cardio");
+    expect(screen.getByText("Session not found.")).toBeTruthy();
   });
 });

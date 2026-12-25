@@ -93,7 +93,9 @@ function joined(words: readonly Spelt[], at: number): (Spelt & { second: Spelt }
 }
 
 /** Reads every name once, so that a search over the whole library keeps up with typing. */
-export function indexExercises<T extends LibraryExercise>(exercises: readonly T[]): ExerciseIndex<T> {
+export function indexExercises<T extends LibraryExercise & { category?: string; movementPattern?: string }>(
+  exercises: readonly T[],
+): ExerciseIndex<T> {
   return exercises.map((exercise) => {
     const named = wordsIn(exercise.name);
     const other = (text: string, weight: number): Word[] => wordsIn(text).map((word) => ({ text: word.text, weight, part: null }));
@@ -105,6 +107,7 @@ export function indexExercises<T extends LibraryExercise>(exercises: readonly T[
       }),
       ...alsoCalled(exercise.id).flatMap((name) => other(name, OF_ANOTHER_NAME)),
       ...exercise.primaryMuscles.flatMap((muscle) => other(`${muscle} ${MUSCLE_ALSO[muscle] ?? ""}`, OF_MUSCLE)),
+      ...(exercise.category === "cardio" || exercise.movementPattern === "cardio" ? other("cardio", OF_MUSCLE) : []),
       ...(exercise.equipment ? other(EQUIPMENT_ALSO[exercise.equipment] ?? exercise.equipment, OF_EQUIPMENT) : []),
     ];
     const rank = stapleRank(exercise.id);

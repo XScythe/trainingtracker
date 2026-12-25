@@ -47,7 +47,26 @@ appId: app.trainingtracker
     visible: "Search exercises"
     timeout: 15000
 - takeScreenshot: add-exercise
+# Several can be gathered; here they are let go again.
+- tapOn:
+    text: "Select .*"
+    index: 0
+- tapOn:
+    text: "Select .*"
+    index: 0
+- assertVisible: "Add 2 Exercises"
+- takeScreenshot: add-exercise-several
+- tapOn:
+    text: "Deselect .*"
+    index: 0
+- tapOn:
+    text: "Deselect .*"
+    index: 0
+- assertNotVisible: "Add \\d Exercises?"
 - tapOn: "Search exercises"
+- inputText: "bb bench"
+- takeScreenshot: add-exercise-search
+- tapOn: "Clear search"
 # The result is picked while still typing.
 - inputText: "Barbell Bench Press - Medium"
 - tapOn:

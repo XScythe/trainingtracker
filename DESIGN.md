@@ -109,6 +109,17 @@ The screen shows what is touched every time; everything else is one tap away.
 - **Reorder by dragging** a handle, not with Move up / Move down buttons.
 - **Destructive actions** are the last menu item, in `danger`, with an undo snackbar instead of a confirmation dialog where the data can be restored.
 
+## Finding an Exercise
+
+An Exercise is found the same way wherever one is looked for: adding to a Session or a Workout Template, the library, a name in an import (`ExerciseFinder`).
+
+- **Before typing**, what is likely wanted: what was done beside today's Exercises last time, the recent ones with their best set, the common ones, then the rest.
+- **The search forgives**: any order of words, short names ("db bench", "rdl"), plurals, a slip of the finger. The best match is first, and it says when only the Gym Profile's Equipment hides it.
+- The search field stays at the top. Muscles are Chips; everything set rarely (Equipment, show all, Excluded Exercises) is behind one filter button that counts what is on.
+- **A press on a row does what one came for** and leaves: add, swap, open. ＋ gathers several. The photo with a ▶ shows the Exercise and does nothing else.
+
+Cardio is few enough to choose from tiles, those done last first, and then starts from last time's values.
+
 ## Navigation
 
 Bottom tabs, three of them, each a stack:

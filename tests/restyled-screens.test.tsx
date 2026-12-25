@@ -164,9 +164,12 @@ describe("Exercise library", () => {
     await show(api, <ExerciseLibraryScreen />);
     await press("Muscle quadriceps", "checkbox");
     expect(styleProblems()).toEqual([]);
-    expectPrimary("New Custom Exercise", "link");
-    await fireEvent.press(screen.getByLabelText("Show Excluded Exercises"));
+    await press("Filters");
     expect(styleProblems()).toEqual([]);
+    await fireEvent.press(screen.getByLabelText("Show Excluded Exercises"));
+    await fireEvent.press(screen.getByRole("button", { name: /^Show \d+ Exercises?$/ }));
+    expect(styleProblems()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Filters, 1 on" })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Search exercises"), "nothing like this");
     expect(styleProblems()).toEqual([]);
   });
@@ -191,7 +194,16 @@ describe("Exercise library", () => {
     expect(styleProblems()).toEqual([]);
   });
 
-  it.each(["", "nothing like this"])("picks an Exercise (search %j)", async (search) => {
+  it("gathers several Exercises, added from the footer", async () => {
+    const { api, template } = planned();
+    mockRoute.id = template.id;
+    await show(api, <AddExerciseRoute />);
+    await press("Select Hack Squat");
+    expect(styleProblems()).toEqual([]);
+    expectPrimary("Add 1 Exercise");
+  });
+
+  it.each(["", "squat", "nothing like this"])("picks an Exercise (search %j)", async (search) => {
     const { api, template } = planned();
     mockRoute.id = template.id;
     await show(api, <AddExerciseRoute />);

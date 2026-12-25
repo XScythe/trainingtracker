@@ -1,11 +1,15 @@
 /** Short forms, spellings and synonyms, each written the way the library writes it. */
 export const SAID_AS: Record<string, string> = {
+  1: "one",
+  2: "two",
   alt: "alternate",
   alternating: "alternate",
   barbel: "barbell",
   bb: "barbell",
+  bike: "bicycling",
   bw: "bodyweight",
   cg: "close grip",
+  cycling: "bicycling",
   db: "dumbbell",
   dec: "decline",
   delt: "deltoid",
@@ -18,6 +22,7 @@ export const SAID_AS: Record<string, string> = {
   military: "overhead",
   ohp: "overhead press",
   rdl: "romanian deadlift",
+  sldl: "stiff legged deadlift",
   wg: "wide grip",
 };
 
