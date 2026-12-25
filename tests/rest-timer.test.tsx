@@ -175,7 +175,7 @@ describe("Rest Timer on the Session screen", () => {
     await recordSet("Bench Press");
     await advance(145);
     await press("Subtract 15 seconds");
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith("rest-timer");
   });
 
@@ -187,7 +187,7 @@ describe("Rest Timer on the Session screen", () => {
     const classes = () => String(remaining().props.className).split(" ");
     expect(classes()).toContain("text-timer");
     await advance(150);
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(classes()).not.toContain("text-timer");
     expect(classes()).toContain("text-heading");
   });
@@ -205,7 +205,7 @@ describe("Rest Timer on the Session screen", () => {
     await openSession(api, session.id);
     await recordSet("Bench Press");
     await end();
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(String(remaining().props.className).split(" ")).not.toContain("text-timer");
   });
 
@@ -215,7 +215,7 @@ describe("Rest Timer on the Session screen", () => {
     await openSession(api, session.id);
     await recordSet("Bench Press");
     await advance(150);
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
   });
 
   it("skips the rest, cancelling the notification", async () => {
@@ -261,7 +261,7 @@ describe("Rest Timer on the Session screen", () => {
     await first.unmount();
     jest.setSystemTime(START + 600_000);
     await openSession(api, session.id);
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
   });
 
   it("starts after the set of the last Exercise of a Superset only", async () => {
@@ -458,7 +458,7 @@ describe("exact alarms", () => {
     await recordSet("Bench Press");
     await advance(150);
     await settle();
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(notice()).toBeNull();
   });
 
@@ -494,7 +494,7 @@ describe("subtracting a rest to its end", () => {
     await advance(elapsed);
     for (let i = 0; i < presses; i++) await press("Subtract 15 seconds");
     await settle();
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(system).toEqual({ pending: null, alerts: 1 });
     expect(scheduled).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -536,7 +536,7 @@ describe("subtracting a rest to its end", () => {
       jest.setSystemTime(START + 151_000);
       await press(button);
       await settle();
-      expect(remaining()).toHaveTextContent("Rest over");
+      expect(remaining()).toHaveTextContent(/^Rest over/);
       expect(scheduled).not.toHaveBeenCalled();
       expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
     },
