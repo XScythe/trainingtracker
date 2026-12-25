@@ -14,12 +14,13 @@ const mockDatabase = { current: undefined as unknown };
 const mockMigrations = { current: { success: true } as { success: boolean; error?: Error } };
 const mockCapture = jest.fn(async () => "file:///cache/shot.png");
 const mockCaptureView = jest.fn(async (_view: unknown) => "file:///cache/view.png");
-/** The folder the user picks for the screenshot; rejects when they pick none. */
+/** The phone's gallery: whether this Android lets the app add to it, and what adding does. */
+const mockCanSave = jest.fn(() => true);
+const mockSavePicture = jest.fn(async (_uri: string, _fileName: string) => {});
+/** The folder the user picks for the screenshot where the gallery takes none; rejects when they pick none. */
 const mockPickFolder = jest.fn<Promise<unknown>, []>();
 /** What is in the folders the user can browse: name to contents. */
 const mockSaved = new Map<string, string>();
-const mockShare = jest.fn(async (_url: string) => {});
-const mockCopied: string[] = [];
 const mockOpened: string[] = [];
 
 jest.mock("../global.css", () => ({}), { virtual: true });
@@ -32,13 +33,19 @@ jest.mock("react-native-view-shot", () => ({
   captureScreen: () => mockCapture(),
   captureRef: (view: unknown) => mockCaptureView(view),
 }));
-jest.mock("expo-sharing", () => ({ shareAsync: (url: string) => mockShare(url) }));
+jest.mock("expo", () => {
+  const actual = jest.requireActual("expo");
+  const gallery = { canSave: () => mockCanSave(), save: (uri: string, fileName: string) => mockSavePicture(uri, fileName) };
+  return {
+    ...actual,
+    requireOptionalNativeModule: (name: string) => (name === "SavePicture" ? gallery : actual.requireOptionalNativeModule(name)),
+  };
+});
 jest.mock("expo-application", () => ({ nativeApplicationVersion: "9.8.7", nativeBuildVersion: "42" }));
 // /body-weight draws its chart with Skia on a native canvas; the report only needs the screen around it.
 jest.mock("@shopify/react-native-skia", () => ({ useFont: () => null }));
 jest.mock("victory-native", () => ({ CartesianChart: () => null, Line: () => null, Scatter: () => null }));
 jest.mock("expo-file-system", () => ({
-  Paths: { document: "file:///documents" },
   Directory: { pickDirectoryAsync: () => mockPickFolder() },
   File: class {
     /** The system file picker hands over the synthetic Lyfta export. */
@@ -50,9 +57,6 @@ jest.mock("expo-file-system", () => ({
     uri: string;
     constructor(...parts: string[]) {
       this.uri = parts.join("/");
-    }
-    async copy(to: { uri: string }) {
-      mockCopied.push(`${this.uri} -> ${to.uri}`);
     }
     async bytes() {
       return `bytes of ${this.uri}`;
@@ -103,9 +107,9 @@ beforeEach(() => {
   mockSaved.clear();
   mockCapture.mockReset();
   mockCapture.mockImplementation(async () => "file:///cache/shot.png");
-  mockShare.mockReset();
-  mockShare.mockImplementation(async () => {});
-  mockCopied.length = 0;
+  mockCanSave.mockReturnValue(true);
+  mockSavePicture.mockReset();
+  mockSavePicture.mockImplementation(async () => {});
   mockOpened.length = 0;
   const { Linking } = jest.requireActual("react-native");
   jest.spyOn(Linking, "openURL").mockImplementation(async (url) => {
@@ -119,11 +123,23 @@ const settle = () =>
     await jest.advanceTimersByTimeAsync(500);
   });
 
+/** Opens what the report keeps folded. */
+const unfold = () => fireEvent.press(screen.getByRole("button", { name: "What will be sent" }));
+
+/** The same, as far as the press on Report a bug. */
+const reportSlowly = async () => {
+  await fireEvent.press(screen.getByRole("button", { name: "More options" }));
+  await settle();
+  await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
+};
+
 /** Reports from the header menu, which only the live Session and an unknown address have. */
 const reportFromMenu = async () => {
   await fireEvent.press(screen.getByRole("button", { name: "More options" }));
+  await settle();
   await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
   await settle();
+  await unfold();
 };
 
 /** Reports from the row in Settings. */
@@ -132,6 +148,7 @@ async function openReport() {
   await settle();
   await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
   await settle();
+  await unfold();
   return router;
 }
 
@@ -155,9 +172,85 @@ describe("Report a bug", () => {
     await settle();
     await reportFromMenu();
     expect(capturedAt).toBe(`/sessions/${id}`);
+    expect(mockCapture).toHaveBeenCalledTimes(1);
     expect(preview()).toHaveTextContent(/Route: \/sessions\/<id>/);
     expect(preview()).not.toHaveTextContent(id);
     expect(screen.getByLabelText("Screenshot of the screen being reported")).toBeTruthy();
+  });
+
+  it("captures the screen before the header menu opens over it, once", async () => {
+    await renderRouter(app, { initialUrl: "/nowhere/at-all" });
+    await settle();
+    let menuWasOpen = true;
+    mockCapture.mockImplementation(async () => {
+      menuWasOpen = screen.queryByRole("button", { name: "Report a bug" }) !== null;
+      return "file:///cache/shot.png";
+    });
+    await reportFromMenu();
+    expect(menuWasOpen).toBe(false);
+    expect(mockCapture).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("report-screenshot").props.source).toEqual({ uri: "file:///cache/shot.png" });
+  });
+
+  it("does not hold the menu up for a capture that never ends", async () => {
+    await renderRouter(app, { initialUrl: "/nowhere/at-all" });
+    await settle();
+    mockCapture.mockImplementation(() => new Promise(() => {}));
+    await fireEvent.press(screen.getByRole("button", { name: "More options" }));
+    expect(screen.queryByRole("button", { name: "Report a bug" })).toBeNull();
+    await settle();
+    expect(screen.getByRole("button", { name: "Report a bug" })).toBeTruthy();
+  });
+
+  it("waits for a slow capture, and never reports an earlier screen in its place", async () => {
+    await renderRouter(app, { initialUrl: "/nowhere/at-all" });
+    await settle();
+    mockCapture.mockImplementation(() => new Promise((done) => setTimeout(() => done("file:///cache/slow.png"), 1200)));
+    await reportSlowly();
+    expect(screen.queryByLabelText("What went wrong?")).toBeNull();
+    await settle();
+    await settle();
+    expect(mockCapture).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("report-screenshot").props.source).toEqual({ uri: "file:///cache/slow.png" });
+  });
+
+  it("is, from Settings, about the screen Settings was opened from", async () => {
+    let capturedAt = "";
+    const router = await renderRouter(app, { initialUrl: "/" });
+    await settle();
+    mockCapture.mockImplementation(async () => {
+      capturedAt = router.getPathname();
+      return "file:///cache/train.png";
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
+    await settle();
+    expect(router.getPathname()).toBe("/settings");
+    await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
+    await settle();
+    await unfold();
+    expect(capturedAt).toBe("/");
+    expect(mockCapture).toHaveBeenCalledTimes(1);
+    expect(preview()).toHaveTextContent(/Route: \/ /);
+  });
+
+  it("shows the screenshot whole", async () => {
+    await openReport();
+    expect(screen.queryByLabelText("The whole screenshot")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Screenshot of the screen being reported"));
+    expect(screen.getByLabelText("The whole screenshot").props.source).toEqual({ uri: "file:///cache/shot.png" });
+  });
+
+  it("asks for one thing, and keeps what will be sent folded", async () => {
+    await renderRouter(app, { initialUrl: "/settings" });
+    await settle();
+    await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
+    await settle();
+    expect(screen.getByLabelText("What went wrong?").props.autoFocus).toBe(true);
+    expect(screen.getByText("Issues are public: send nothing private.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "What will be sent" })).toBeCollapsed();
+    expect(screen.queryByTestId("issue-preview")).toBeNull();
+    await unfold();
+    expect(preview()).toHaveTextContent(/## App state/);
   });
 
   it("previews the app state without anything personal", async () => {
@@ -188,6 +281,7 @@ describe("Report a bug", () => {
     });
     await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
     await settle();
+    await unfold();
     expect(preview()).toHaveTextContent(/RangeError: message withheld/);
     expect(preview()).not.toHaveTextContent(/no room|137|Zebra/);
   });
@@ -198,89 +292,109 @@ describe("Report a bug", () => {
     await submit();
     expect(screen.getByText("Say what went wrong.")).toBeTruthy();
     expect(mockOpened).toEqual([]);
-    expect(mockShare).not.toHaveBeenCalled();
+    expect(mockSavePicture).not.toHaveBeenCalled();
     await describeBug("The timer stops");
     expect(screen.queryByText("Say what went wrong.")).toBeNull();
   });
 
-  it("saves the screenshot where the user can browse to it, then opens the issue showing exactly the previewed text", async () => {
-    const order: string[] = [];
-    mockShare.mockImplementation(async (url) => void order.push(`share ${url}, ${mockSaved.size} saved, ${mockOpened.length} opened`));
+  it("saves the screenshot to the gallery, then opens the issue showing exactly the previewed text", async () => {
+    mockSavePicture.mockImplementation(async () => expect(mockOpened).toEqual([]));
     await openReport();
     await describeBug("The timer stops");
-    await fireEvent.changeText(screen.getByLabelText("What did you expect? (optional)"), "It keeps running");
     await submit();
-    expect([...mockSaved]).toEqual([
-      [expect.stringMatching(/^image\/png Pictures\/trainingtracker-bug-report-\d+\.png$/), "bytes of file:///cache/shot.png"],
+    expect(mockSavePicture.mock.calls).toEqual([
+      ["file:///cache/shot.png", expect.stringMatching(/^trainingtracker-bug-report-\d+\.png$/)],
     ]);
-    expect(order).toEqual(["share file:///documents/trainingtracker-bug-report.png, 1 saved, 0 opened"]);
+    expect(mockPickFolder).not.toHaveBeenCalled();
     expect(mockOpened).toHaveLength(1);
     expect(mockOpened[0]).toContain("https://github.com/XScythe/trainingtracker/issues/new?");
     expect(new URL(mockOpened[0]).searchParams.get("title")).toBe("The timer stops");
     expect(new URL(mockOpened[0]).searchParams.has("labels")).toBe(false);
     expect(preview()).toHaveTextContent(openedBody()!, { normalizer: (text) => text });
-    expect(openedBody()).toContain("## Expected\n\nIt keeps running");
     expect(openedBody()).toContain("## Screenshot");
     expect(openedBody()).toContain("## App state");
     expect(openedBody()).toContain("<!-- trainingtracker:bug-report -->");
+
+    // Back from the browser and sent again: the gallery already has the picture.
+    await submit();
+    expect(mockSavePicture).toHaveBeenCalledTimes(1);
+    expect(mockOpened).toHaveLength(2);
   });
 
-  const NOT_SAVED = "The screenshot was not saved. Choose a folder for it, or turn it off to open the issue without it.";
+  const NOT_SAVED = "The screenshot was not saved. Try again, or leave it out.";
 
-  it.each([
-    ["the user picks no folder", () => Promise.reject(new Error("cancelled"))],
-    [
-      "the folder takes no new file",
-      async () => ({
-        createFile: () => {
-          throw new Error("read only");
-        },
-      }),
-    ],
-    ["the file cannot be written", async () => mockFolder(() => Promise.reject(new Error("no space")))],
-  ])("stays, leaving nothing behind, when %s", async (_, pick) => {
-    mockPickFolder.mockImplementation(pick);
+  it("stays when the gallery takes no picture, and sends without it once it is left out", async () => {
+    mockSavePicture.mockRejectedValue(new Error("no space"));
     await openReport();
     await describeBug("The timer stops");
     await submit();
     expect(screen.getByText(NOT_SAVED)).toBeTruthy();
-    expect([...mockSaved]).toEqual([]);
-    expect(mockShare).not.toHaveBeenCalled();
     expect(mockOpened).toEqual([]);
-    mockPickFolder.mockImplementation(async () => mockFolder());
+    await fireEvent.press(screen.getByRole("button", { name: "Leave out the screenshot" }));
     await submit();
     expect(screen.queryByText(NOT_SAVED)).toBeNull();
-    expect(mockSaved.size).toBe(1);
-    expect(mockOpened).toHaveLength(1);
+    expect(openedBody()).not.toContain("## Screenshot");
   });
 
-  it.each([
-    ["is dismissed", async () => {}],
-    ["cannot be shown", () => Promise.reject(new Error("no share sheet"))],
-  ])("has the screenshot saved and opens the issue when the share sheet %s", async (_, share) => {
-    mockShare.mockImplementation(share);
-    await openReport();
-    await describeBug("The timer stops");
-    await submit();
-    expect(mockSaved.size).toBe(1);
-    expect(mockOpened).toHaveLength(1);
+  describe("before Android 10, where the gallery takes a permission", () => {
+    beforeEach(() => mockCanSave.mockReturnValue(false));
+
+    it("saves the screenshot into the folder the user picks", async () => {
+      await openReport();
+      await describeBug("The timer stops");
+      await submit();
+      expect(mockSavePicture).not.toHaveBeenCalled();
+      expect([...mockSaved]).toEqual([
+        [expect.stringMatching(/^image\/png Pictures\/trainingtracker-bug-report-\d+\.png$/), "bytes of file:///cache/shot.png"],
+      ]);
+      expect(mockOpened).toHaveLength(1);
+    });
+
+    it.each([
+      ["the user picks no folder", () => Promise.reject(new Error("cancelled"))],
+      [
+        "the folder takes no new file",
+        async () => ({
+          createFile: () => {
+            throw new Error("read only");
+          },
+        }),
+      ],
+      ["the file cannot be written", async () => mockFolder(() => Promise.reject(new Error("no space")))],
+    ])("stays, leaving nothing behind, when %s", async (_, pick) => {
+      mockPickFolder.mockImplementation(pick);
+      await openReport();
+      await describeBug("The timer stops");
+      await submit();
+      expect(screen.getByText(NOT_SAVED)).toBeTruthy();
+      expect([...mockSaved]).toEqual([]);
+      expect(mockOpened).toEqual([]);
+      mockPickFolder.mockImplementation(async () => mockFolder());
+      await submit();
+      expect(screen.queryByText(NOT_SAVED)).toBeNull();
+      expect(mockSaved.size).toBe(1);
+      expect(mockOpened).toHaveLength(1);
+    });
   });
 
-  it("leaves the screenshot and the app state out of the preview and the body when toggled off", async () => {
+  it("leaves the screenshot and the app state out of the preview and the body, and takes the screenshot back", async () => {
     await openReport();
     await describeBug("The timer stops");
     expect(preview()).toHaveTextContent(/## Screenshot/);
     expect(preview()).toHaveTextContent(/## App state/);
-    await fireEvent.press(screen.getByRole("checkbox", { name: "Include screenshot" }));
-    await fireEvent.press(screen.getByRole("checkbox", { name: "Include app state" }));
+    const leaveOut = () => fireEvent.press(screen.getByRole("button", { name: "Leave out the screenshot" }));
+    await leaveOut();
     expect(preview()).not.toHaveTextContent(/## Screenshot/);
+    await fireEvent.press(screen.getByRole("button", { name: "Attach the screenshot" }));
+    expect(preview()).toHaveTextContent(/## Screenshot/);
+    await leaveOut();
+    await fireEvent.press(screen.getByRole("switch", { name: "Include app state" }));
     expect(preview()).not.toHaveTextContent(/## App state|Schema migration/);
     expect(screen.queryByLabelText("Screenshot of the screen being reported")).toBeNull();
     await submit();
     expect(openedBody()).toBe("## Description\n\nThe timer stops\n\n<!-- trainingtracker:bug-report -->");
+    expect(mockSavePicture).not.toHaveBeenCalled();
     expect(mockPickFolder).not.toHaveBeenCalled();
-    expect(mockShare).not.toHaveBeenCalled();
-    expect(mockCopied).toEqual([]);
   });
 
   it("works without a screenshot when the screen cannot be captured", async () => {
@@ -289,7 +403,7 @@ describe("Report a bug", () => {
     });
     await openReport();
     expect(screen.getByText("No screenshot could be taken.")).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "Include screenshot" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /screenshot/ })).toBeNull();
     expect(preview()).not.toHaveTextContent(/## Screenshot/);
   });
 
@@ -306,9 +420,10 @@ describe("Report a bug", () => {
     await renderRouter(app, { initialUrl: "/nowhere/at-all" });
     await settle();
     await fireEvent.press(screen.getByRole("button", { name: "More options" }));
+    await settle();
     await fireEvent.press(screen.getByRole("button", { name: "Close menu" }));
     expect(screen.queryByRole("button", { name: "Report a bug" })).toBeNull();
-    expect(mockCapture).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("What went wrong?")).toBeNull();
   });
 });
 
@@ -324,7 +439,9 @@ describe("Report a bug where there is no navigation header", () => {
   };
   const reportFromHere = async () => {
     await fireEvent.press(within(screen.getByTestId("reportable-view")).getByRole("button", { name: "More options" }));
+    await settle();
     await press("Report a bug");
+    await unfold();
   };
 
   /** Each visible state outside the navigator: how to reach it, what it shows, and how the report names it. */
@@ -486,12 +603,14 @@ describe("Report a bug where there is no navigation header", () => {
       // The state's own menu: a navigation header under a sheet cannot be reached.
       const view = screen.getByTestId("reportable-view");
       await fireEvent.press(within(view).getByRole("button", { name: "More options" }));
+      await settle();
       await press("Report a bug");
+      await unfold();
 
       // A capture of the view itself, since a capture of the screen misses what a sheet draws over it.
       expect(mockCaptureView).toHaveBeenCalledTimes(1);
       expect(mockCapture).not.toHaveBeenCalled();
-      expect(screen.getByLabelText("Screenshot of the screen being reported").props.source).toEqual({ uri: "file:///cache/view.png" });
+      expect(screen.getByTestId("report-screenshot").props.source).toEqual({ uri: "file:///cache/view.png" });
       expect(preview()).toHaveTextContent(new RegExp(`Route: ${state.route} `));
       expect(preview()).not.toHaveTextContent(/Zebra/);
       // The report's own bar; the state behind it is not all restyled yet.
@@ -499,7 +618,7 @@ describe("Report a bug where there is no navigation header", () => {
 
       await describeBug("It stops");
       await submit();
-      expect(mockSaved.size).toBe(1);
+      expect(mockSavePicture).toHaveBeenCalledTimes(1);
       expect(openedBody()).toContain(`Route: ${state.route}\n`);
 
       await press("Close report");
@@ -573,7 +692,8 @@ describe("Report a bug where there is no navigation header", () => {
     await press("Skip");
     await press("Settings");
     await press("Report a bug");
-    expect(preview()).toHaveTextContent(/Route: \/settings /);
+    await unfold();
+    expect(preview()).toHaveTextContent(/Route: \/ /);
   });
 
   // A new full-screen sheet needs the action and a state above.
