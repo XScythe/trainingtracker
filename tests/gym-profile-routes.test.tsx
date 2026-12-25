@@ -1,17 +1,19 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
 import GymProfilesRoute from "../app/(tabs)/(train)/gym-profiles/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import { UNDO_MS } from "../src/components/useUndoableDelete";
 import { presetSettings } from "../src/domain/gym-profile";
 
 const mockRoute = { id: "1" };
 const mockBack = jest.fn();
+const mockPush = jest.fn();
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockRoute,
-  useRouter: () => ({ back: mockBack, push: jest.fn() }),
+  useRouter: () => ({ back: mockBack, push: mockPush }),
   useFocusEffect: () => undefined,
 }));
 jest.setTimeout(60000);
@@ -32,6 +34,58 @@ describe("Gym Profile routes", () => {
     );
     expect(screen.getByText(/^Garage/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Edit Garage" })).toBeTruthy();
+  });
+
+  const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+  const showList = async () => {
+    const { api, profile } = withProfile();
+    const second = api.createGymProfile({ ...presetSettings("commercial"), name: "Work" });
+    await render(
+      <AppDataProvider api={api}>
+        <GymProfilesRoute />
+      </AppDataProvider>,
+    );
+    return { api, profile, second };
+  };
+
+  it("marks the active one, and activates and duplicates another from its menu", async () => {
+    const { api, second } = await showList();
+    expect(screen.getByRole("button", { name: "Edit Garage" })).toHaveTextContent(/Active · No equipment/);
+    await press("More options Garage");
+    expect(screen.queryByRole("button", { name: "Activate Garage" })).toBeNull();
+    await press("Close");
+    await press("More options Work");
+    await press("Activate Work");
+    expect(api.getActiveGymProfile()?.id).toBe(second.id);
+    expect(screen.getByRole("button", { name: "Edit Work" })).toHaveTextContent(/Active · /);
+    await press("More options Work");
+    await press("Duplicate Work");
+    expect(api.listGymProfiles()).toHaveLength(3);
+  });
+
+  it("deletes from the menu with an undo, for good when its time is up, and never the last one", async () => {
+    jest.useFakeTimers();
+    const { api, second } = await showList();
+    await press("More options Work");
+    await press("Delete Work");
+    expect(screen.queryByRole("button", { name: "Edit Work" })).toBeNull();
+    await press("Undo");
+    expect(screen.getByRole("button", { name: "Edit Work" })).toBeTruthy();
+    await press("More options Work");
+    await press("Delete Work");
+    await act(async () => jest.advanceTimersByTime(UNDO_MS));
+    expect(api.listGymProfiles().map((p) => p.id)).not.toContain(second.id);
+    await press("More options Garage");
+    expect(screen.queryByRole("button", { name: "Delete Garage" })).toBeNull();
+    jest.useRealTimers();
+  });
+
+  it("adds one from a preset and opens it", async () => {
+    const { api } = await showList();
+    await press("New Gym Profile");
+    await press("Home dumbbells");
+    const created = api.listGymProfiles().find((p) => p.name === "Home dumbbells")!;
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/gym-profiles/[id]", params: { id: String(created.id) } });
   });
 
   it("edit route saves the changed Gym Profile and goes back", async () => {

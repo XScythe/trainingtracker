@@ -1,35 +1,34 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Text, View } from "react-native";
-import { durationText } from "../domain/duration";
+import { View } from "react-native";
 import { WEIGHT_UNITS } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
-import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
-import { useReportBug } from "./ReportBugMenu";
+import { experienceLabel, TrainingExperienceChoice } from "./GoalChoices";
+import { GoalProfileRow } from "./GoalProfileRow";
+import { useReportBugBeforeSettings } from "./ReportBugMenu";
+import { RestRow } from "./RestRow";
 import { sessionStoreOf } from "./session/sessionStore";
 import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
 import { ListRow } from "./ui/ListRow";
-import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { SwitchRow } from "./ui/SwitchRow";
-
-/** How much one press makes the default rest longer or shorter. */
-const DEFAULT_REST_STEP_SECONDS = 15;
+import { ValueRow } from "./ValueRow";
 
 /**
- * The app's settings: units, Goal Profile, Training Experience, the default rest, and the way to Gym Profiles, Backups,
- * importing, Exercise Mappings and reporting a bug. Each setting is saved as it is changed.
+ * The app's settings, a row each that says what is chosen, in three groups: what the training is measured by, the rest between sets, and
+ * the data. Each is saved as it is changed.
  */
 export function SettingsScreen() {
   const api = useAppData();
   const router = useRouter();
-  const reportBug = useReportBug();
+  const reportBug = useReportBugBeforeSettings();
   const [unit, setUnit] = useState(() => api.getWeightUnit() ?? "kg");
   const [goal, setGoal] = useState(() => api.getGoalProfile());
   const [experience, setExperience] = useState(() => api.getTrainingExperience());
   const [rest, setRest] = useState(() => api.getDefaultRestSeconds());
+  const [gym, setGym] = useState(() => api.getActiveGymProfile()?.name);
   const [restSettings, setRestSettings] = useState(() => api.getRestSettings());
   // A restored Backup brings its own settings.
   useFocusEffect(
@@ -39,14 +38,9 @@ export function SettingsScreen() {
       setExperience(api.getTrainingExperience());
       setRest(api.getDefaultRestSeconds());
       setRestSettings(api.getRestSettings());
+      setGym(api.getActiveGymProfile()?.name);
     }, [api]),
   );
-  const change = (seconds: number) => {
-    const next = Math.max(0, rest + seconds);
-    api.setDefaultRestSeconds(next);
-    setRest(next);
-    sessionStoreOf(api).changedElsewhere();
-  };
   const changeRest = (changes: Partial<typeof restSettings>) => {
     api.setRestSettings(changes);
     setRestSettings(api.getRestSettings());
@@ -57,91 +51,90 @@ export function SettingsScreen() {
   return (
     <Screen>
       <Card>
-        <SectionHeader title="Units" />
-        <View accessibilityRole="radiogroup" className="flex-row gap-2">
-          {WEIGHT_UNITS.map((option) => (
-            <Chip
-              key={option}
-              label={option}
-              selected={option === unit}
-              onPress={() => {
-                if (option === unit) return;
-                api.setWeightUnit(option);
-                setUnit(option);
-                sessionStoreOf(api).unitChanged();
-              }}
-            />
-          ))}
-        </View>
-      </Card>
-      <Card>
-        <SectionHeader title="Goal Profile" />
-        <GoalProfileChoice
-          selected={goal}
-          onChoose={(chosen) => {
+        <SectionHeader title="Training" />
+        <ListRow
+          icon="scale-balance"
+          title="Units"
+          trailing={
+            <View accessibilityRole="radiogroup" className="flex-row gap-2">
+              {WEIGHT_UNITS.map((option) => (
+                <Chip
+                  key={option}
+                  label={option}
+                  selected={option === unit}
+                  onPress={() => {
+                    if (option === unit) return;
+                    api.setWeightUnit(option);
+                    setUnit(option);
+                    sessionStoreOf(api).unitChanged();
+                  }}
+                />
+              ))}
+            </View>
+          }
+        />
+        <GoalProfileRow
+          value={goal}
+          onChange={(chosen) => {
             api.setGoalProfile(chosen);
             setGoal(chosen);
           }}
         />
+        <ValueRow icon="signal-cellular-2" title="Training Experience" value={experience ? experienceLabel(experience) : "Not chosen"}>
+          {(close) => (
+            <TrainingExperienceChoice
+              selected={experience}
+              onChoose={(chosen) => {
+                close();
+                api.setTrainingExperience(chosen);
+                setExperience(chosen);
+              }}
+            />
+          )}
+        </ValueRow>
+        <ListRow icon="map-marker-outline" title="Gym Profiles" subtitle={gym} onPress={() => router.push("/gym-profiles")} />
       </Card>
       <Card>
-        <SectionHeader title="Training Experience" />
-        <TrainingExperienceChoice
-          selected={experience}
-          onChoose={(chosen) => {
-            api.setTrainingExperience(chosen);
-            setExperience(chosen);
+        <SectionHeader title="Rest between sets" />
+        <RestRow
+          icon="timer-outline"
+          title="Default rest"
+          value={rest}
+          saved={rest}
+          onChange={(seconds) => {
+            api.setDefaultRestSeconds(seconds);
+            setRest(seconds);
+            sessionStoreOf(api).changedElsewhere();
           }}
         />
-      </Card>
-      <Card>
-        <SectionHeader title="Default rest" />
-        <Text className="font-body text-caption text-text-muted">
-          Rest after a set of an Exercise without a Set Prescription. With 0s no Rest Timer starts.
-        </Text>
-        <View testID="default-rest-controls" className="flex-row items-center justify-between">
-          <RoundButton
-            look="plain"
-            icon="minus"
-            accessibilityLabel="Subtract 15 seconds from the default rest"
-            onPress={() => change(-DEFAULT_REST_STEP_SECONDS)}
-          />
-          <Text
-            testID="default-rest"
-            accessibilityLabel={`Default rest ${durationText(rest)}`}
-            className="font-display text-title text-text"
-          >
-            {durationText(rest)}
-          </Text>
-          <RoundButton
-            look="plain"
-            icon="plus"
-            accessibilityLabel="Add 15 seconds to the default rest"
-            onPress={() => change(DEFAULT_REST_STEP_SECONDS)}
-          />
-        </View>
         <SwitchRow
-          label="Adapt the rest to each set"
+          icon="tune-variant"
+          label="Adapt to each set"
+          accessibilityLabel="Adapt the rest to each set"
           value={restSettings.adaptRest}
           onValueChange={(adaptRest) => changeRest({ adaptRest })}
         />
         <SwitchRow
-          label="Vibrate at the end of a rest"
+          icon="vibrate"
+          label="Vibrate at the end"
+          accessibilityLabel="Vibrate at the end of a rest"
           value={restSettings.restVibration}
           onValueChange={(restVibration) => changeRest({ restVibration })}
         />
         <SwitchRow
-          label="Play a sound at the end of a rest"
+          icon="volume-high"
+          label="Sound at the end"
+          accessibilityLabel="Play a sound at the end of a rest"
           value={restSettings.restSound}
           onValueChange={(restSound) => changeRest({ restSound })}
         />
       </Card>
       <Card>
-        <ListRow icon="map-marker-outline" title="Gym Profiles" onPress={() => router.push("/gym-profiles")} />
+        <SectionHeader title="Data" />
         <ListRow
           icon="content-save-outline"
           title="Backup and export"
-          subtitle="Save or restore a Backup, export CSV"
+          subtitle="Save, restore, CSV"
           onPress={() => router.push("/backup")}
         />
         <ListRow icon="file-upload-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />

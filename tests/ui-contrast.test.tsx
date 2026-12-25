@@ -9,6 +9,7 @@ import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
 import { CellButton } from "../src/components/ui/CellButton";
 import { Chip } from "../src/components/ui/Chip";
+import { ChoiceRow } from "../src/components/ui/ChoiceRow";
 import { EmptyState } from "../src/components/ui/EmptyState";
 import { HeaderButton } from "../src/components/ui/HeaderButton";
 import { ListRow } from "../src/components/ui/ListRow";
@@ -112,6 +113,10 @@ const STATES: Record<string, [string, ReactElement][]> = {
         ]),
       ),
     ),
+  ChoiceRow: BOTH.map((selected): [string, ReactElement] => [
+    `chosen ${selected}`,
+    <ChoiceRow key="c" icon="weight-lifter" label="Strength" detail="Lift heavier" selected={selected} onPress={none} />,
+  ]),
   SwitchRow: BOTH.map((value): [string, ReactElement] => [
     `on ${value}`,
     <SwitchRow key="w" value={value} label="Also update the Workout Template" onValueChange={none} />,
@@ -154,7 +159,10 @@ const STATES: Record<string, [string, ReactElement][]> = {
     />,
   ]),
   IconHeader: [["with its icon", <IconHeader key="i" icon="dumbbell" title="Hard Sets" />]],
-  EmptyState: [["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />]],
+  EmptyState: [
+    ["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />],
+    ["quiet", <EmptyState key="e" quiet title="No Sessions yet." />],
+  ],
 };
 
 const SURFACES = ["bg-bg", "bg-surface", "bg-surface-raised"];
@@ -173,7 +181,7 @@ describe.each(Object.entries(STATES))("text of %s", (_, states) => {
 it("has the states of every primitive that draws text", () => {
   const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(/\.tsx?$/, ""));
   // Screen, Card, ChipRow and PressArea hold what they are given, Icon, CheckButton and ProgressBar are not text, HeaderMenu's only text is its Buttons',
-  // ItemMenu's is a BottomSheet's ListRows and ReorderList draws only a handle. Glass holds what it is given, over what bars, barSpace and
+  // ItemMenu's is a BottomSheet's ListRows, ReorderList and EditableRow draw only a handle and a ⋮, and Columns draws no text. Glass holds what it is given, over what bars, barSpace and
   // glassEdge say; src/theme/theme.test.ts measures the text of ScreenFrame and TabBar on it.
   expect(files.sort()).toEqual(
     [
@@ -188,6 +196,8 @@ it("has the states of every primitive that draws text", () => {
       "HeaderMenu",
       "ItemMenu",
       "ReorderList",
+      "EditableRow",
+      "Columns",
       "Glass",
       "glassEdge",
       "bars",

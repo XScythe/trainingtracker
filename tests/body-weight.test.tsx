@@ -117,6 +117,19 @@ describe("recording a Weigh-in from the Body tab", () => {
     expect(api.listWeighIns()).toMatchObject([{ recordedAt: at(18, 12) }]);
   });
 
+  it("steps the date by a day, never past today", async () => {
+    await openAt(setup(), "/weigh-ins/new");
+    const date = () => screen.getByLabelText("Date (year-month-day)");
+    expect(screen.getByRole("button", { name: "Day after" })).toBeDisabled();
+    await press("Day before");
+    await press("Day before");
+    expect(date()).toHaveDisplayValue("2026-03-18");
+    await press("Day after");
+    expect(date()).toHaveDisplayValue("2026-03-19");
+    await type("Date (year-month-day)", "yesterday");
+    expect(screen.getByRole("button", { name: "Day before" })).toBeDisabled();
+  });
+
   it("cannot be saved without a weight, or with a date after today", async () => {
     const api = setup();
     await openAt(api, "/weigh-ins/new");

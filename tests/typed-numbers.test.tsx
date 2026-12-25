@@ -435,7 +435,7 @@ describe("Gym Profile steppers, at the end of their field", () => {
     const api = newApi();
     api.setWeightUnit(unit);
     await show(api, <GymProfileGate>{null}</GymProfileGate>);
-    await press("Home dumbbells");
+    await press("Commercial gym");
     const floor = floorOf("dumbbellIncrementKg", unit);
     for (const label of ["Dumbbell increment", "Machine stack step"]) {
       await pressToTheEnd(`Decrease ${label} (${unit})`, 500);

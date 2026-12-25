@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
+import { View } from "react-native";
 import type { WeighIn } from "../data/weigh-ins";
 import { dateText, timeOnDate, weighInProblems, type WeighInInput } from "../domain/trend-weight";
 import { displayToKg, formatWeight, kg, kgToDisplay, typedNumber, type Kg, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
 import { NumberField } from "./ui/NumberField";
+import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { TextField } from "./ui/TextField";
 
@@ -67,6 +69,24 @@ export function WeighInForm({
   const weightKg = typedWeightKg(weight, unit, initial?.weightKg ?? null);
   const kept = initial && date === startDate ? initial.recordedAt : null;
   const dateReadable = kept !== null || timeOnDate(date, now) !== null;
+  const changeDate = (text: string) => {
+    setDate(text);
+    setNow(currentTime());
+  };
+  /** The day `by` days from the one entered; null when that is not a date or is after today. */
+  const dayFrom = (by: number) => {
+    const entered = timeOnDate(date, now);
+    if (entered === null) return null;
+    const day = new Date(entered);
+    day.setDate(day.getDate() + by);
+    return timeOnDate(dateText(day.getTime()), now) === null ? null : dateText(day.getTime());
+  };
+  const dayButton = (icon: "chevron-left" | "chevron-right", label: string, day: string | null) => (
+    // Beside the field itself, which stands under its label.
+    <View className="pt-[22px]">
+      <RoundButton look="plain" icon={icon} accessibilityLabel={label} disabled={day === null} onPress={() => day && changeDate(day)} />
+    </View>
+  );
   const save = () => {
     // Judged again now: a new Weigh-in dated today is recorded at the time it is saved.
     const input = weighInFrom(weightKg, date, kept, currentTime());
@@ -100,15 +120,18 @@ export function WeighInForm({
         autoFocus={autoFocus}
         onSubmit={save}
       />
-      <TextField
-        label="Date (year-month-day)"
-        value={date}
-        onChangeText={(text) => {
-          setDate(text);
-          setNow(currentTime());
-        }}
-        error={dateReadable ? undefined : `Enter a date up to today as year-month-day, e.g. ${dateText(now)}.`}
-      />
+      <View className="flex-row gap-2">
+        {dayButton("chevron-left", "Day before", dayFrom(-1))}
+        <View className="flex-1">
+          <TextField
+            label="Date (year-month-day)"
+            value={date}
+            onChangeText={changeDate}
+            error={dateReadable ? undefined : `Enter a date up to today as year-month-day, e.g. ${dateText(now)}.`}
+          />
+        </View>
+        {dayButton("chevron-right", "Day after", dayFrom(1))}
+      </View>
       {children}
     </Screen>
   );

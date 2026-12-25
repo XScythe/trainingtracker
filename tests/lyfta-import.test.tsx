@@ -90,7 +90,7 @@ describe("importing from Lyfta", () => {
 
     expect(await screen.findByLabelText("Skipped as duplicates 2")).toBeTruthy();
     expect(screen.getByLabelText("Imported 0")).toBeTruthy();
-    expect(screen.getByText("No warnings.")).toBeTruthy();
+    expect(screen.queryByText(/^Warnings/)).toBeNull();
   });
 
   it("says why a file cannot be imported, and drops the last summary", async () => {

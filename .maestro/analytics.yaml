@@ -46,6 +46,22 @@ appId: app.trainingtracker
     element: "triceps: 1\\. Prime-mover sets: 0 · target 10–20"
 - assertVisible: "triceps: 1\\. Prime-mover sets: 0 · target 10–20"
 - takeScreenshot: analytics-hard-sets
+# Twelve weeks as columns, the shown one's figure large.
+- scrollUntilVisible:
+    element: "Per Exercise"
+    direction: UP
+- runFlow: subflows/clear-of-header.yaml
+# The chips after it are past the edge of a narrow screen.
+- swipe:
+    from: "Per Exercise"
+    direction: LEFT
+    duration: 400
+- waitForAnimationToEnd
+- tapOn: "Volume"
+- extendedWaitUntil:
+    visible: "Total volume per week"
+    timeout: 15000
+- takeScreenshot: analytics-volume
 # An Exercise's Estimated 1RM and Personal Records open from its row under Per Exercise. One Session draws one dot.
 - scrollUntilVisible:
     element: "Per Exercise"

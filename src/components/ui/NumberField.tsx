@@ -20,10 +20,13 @@ function Stepper({ label, icon, disabled, onPress }: { label: string; icon: Icon
   );
 }
 
+/** The steppers and the number of an inline field, in dp: half a sheet on a 320 dp screen is left to its label. */
+const INLINE_WIDTH = 176;
+
 /**
  * A number with steppers, held as the field's text: `""` when empty. Typing reaches `onChange` as typed, never clamped
  * or rounded, so the screen judges what is shown (`typedNumber` reads it). `min`, `max` and `integer` bound what the
- * steppers write; they are off while the text is not a number.
+ * steppers write; they are off while the text is not a number. `inline` puts the label beside it, for one of several in a form.
  */
 export function NumberField({
   label,
@@ -34,6 +37,7 @@ export function NumberField({
   max,
   step = 1,
   integer = false,
+  inline = false,
   autoFocus = false,
   onSubmit,
 }: {
@@ -46,6 +50,7 @@ export function NumberField({
   step?: number;
   /** Whole numbers only, e.g. reps. */
   integer?: boolean | undefined;
+  inline?: boolean;
   /** Opens the keyboard on arrival, for a screen whose one job is this number. */
   autoFocus?: boolean;
   /** The keyboard's done key. */
@@ -64,9 +69,9 @@ export function NumberField({
   const move = (by: number) => onChange(String(blank ? min : clamp(number + by)));
 
   return (
-    <View className="gap-1">
-      <Text className="font-body text-caption text-text-muted">{label}</Text>
-      <View className="flex-row items-center gap-2">
+    <View className={inline ? "flex-row items-center gap-2" : "gap-1"}>
+      <Text className={inline ? "flex-1 font-body text-body text-text" : "font-body text-caption text-text-muted"}>{label}</Text>
+      <View style={inline ? { width: INLINE_WIDTH } : undefined} className={`flex-row items-center ${inline ? "gap-1.5" : "gap-2"}`}>
         <Stepper label={`Decrease ${accessibleName}`} icon="minus" disabled={unreadable || number <= min} onPress={() => move(-step)} />
         <TextInput
           accessibilityLabel={accessibleName}
@@ -85,7 +90,7 @@ export function NumberField({
           submitBehavior="blurAndSubmit"
           textAlignVertical="center"
           style={{ minHeight: BUTTON_HEIGHT, fontVariant: ["tabular-nums"] }}
-          className="flex-1 rounded-control bg-surface-raised px-3 text-center font-display text-title text-text"
+          className={`flex-1 rounded-control bg-surface-raised text-center font-display text-text ${inline ? "px-1 text-heading" : "px-3 text-title"}`}
         />
         <Stepper label={`Increase ${accessibleName}`} icon="plus" disabled={unreadable || number >= max} onPress={() => move(step)} />
       </View>

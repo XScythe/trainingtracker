@@ -4,12 +4,16 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import { Animated, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, TOUCH_TARGET } from "../../theme";
+import { useOnForeground } from "../useFocusedRead";
+import { useBarSpace } from "./barSpace";
 import { barsGone, setBlurTarget, showBars } from "./bars";
 import { Glass } from "./Glass";
 import { HeaderButton } from "./HeaderButton";
 
 /** The header below the system's status bar, in dp. */
 const HEADER_HEIGHT = TOUCH_TARGET;
+/** The header of a tab's own first screen, which holds a larger title and the day. */
+const ROOT_HEADER_HEIGHT = 60;
 const FADE_MS = 150;
 
 interface Frame {
@@ -21,6 +25,24 @@ interface Frame {
 const FrameContext = createContext<Frame | null>(null);
 /** The header over this screen; null where there is none. */
 export const useFrame = () => use(FrameContext);
+
+const dayName = () => new Date(Date.now()).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+/** The title of a tab's first screen, large, with what day it is under it: where a tab begins, told at a glance from a screen within it. */
+function RootTitle({ title }: { title: string }) {
+  const [day, setDay] = useState(dayName);
+  useOnForeground(useCallback(() => setDay(dayName()), []));
+  return (
+    <View className="flex-1 pl-3">
+      <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={1.2} className="font-display text-title text-text">
+        {title}
+      </Text>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.2} className="font-body text-caption text-text-muted">
+        {day}
+      </Text>
+    </View>
+  );
+}
 
 /**
  * A screen of a stack under its header: the title and what stands beside it, on nothing while the screen is at its top, and on glass
@@ -38,7 +60,8 @@ export function ScreenFrame({
   children: ReactNode;
 }) {
   const { top: inset } = useSafeAreaInsets();
-  const top = inset + HEADER_HEIGHT;
+  const root = useBarSpace() !== null && onBack === null;
+  const top = inset + (root ? ROOT_HEADER_HEIGHT : HEADER_HEIGHT);
   const target = useRef<ComponentRef<typeof View>>(null);
   const [over, onOver] = useState(false);
   const [glass] = useState(() => new Animated.Value(0));
@@ -74,13 +97,17 @@ export function ScreenFrame({
         </Animated.View>
         <Animated.View style={[styles.row, { transform: [{ scale: away([1, 0.9]) }] }]}>
           {onBack && <HeaderButton label="Back" icon="arrow-left" onPress={onBack} />}
-          <Text
-            accessibilityRole="header"
-            numberOfLines={1}
-            className={`flex-1 font-display text-heading text-text ${onBack ? "" : "pl-3"}`}
-          >
-            {title}
-          </Text>
+          {root ? (
+            <RootTitle title={title} />
+          ) : (
+            <Text
+              accessibilityRole="header"
+              numberOfLines={1}
+              className={`flex-1 font-display text-heading text-text ${onBack ? "" : "pl-3"}`}
+            >
+              {title}
+            </Text>
+          )}
           {actions}
         </Animated.View>
       </Animated.View>

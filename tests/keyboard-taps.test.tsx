@@ -27,7 +27,10 @@ jest.mock("expo-router", () => {
     useLocalSearchParams: () => mockRoute,
     useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
     useFocusEffect: () => undefined,
-    Stack: { Screen: () => null },
+    // The navigator's header, which shows the screen's own actions.
+    Stack: {
+      Screen: ({ options }: { options: { headerRight?: (props: object) => React.ReactNode } }) => options.headerRight?.({}) ?? null,
+    },
   };
 });
 jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: async () => null }));
@@ -65,12 +68,12 @@ describe("Taps with the keyboard open", () => {
     expect(api.listPrograms()).toMatchObject([{ name: "Upper Lower", goalProfile: "Strength" }]);
   });
 
-  it("reach the Name row and the Goal Profile in the Program editor", async () => {
+  it("reach the new name and the Goal Profile in the Program editor", async () => {
     const api = newApi();
     const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
     mockRoute.id = program.id;
     await renderWith(api, <EditProgramRoute />);
-    await fireEvent.press(screen.getByRole("button", { name: "Program name: Upper Lower" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Rename Program" }));
     await typeWithKeyboardOpen(screen.getByLabelText("Program name"), "Peaking");
     await fireEvent.press(screen.getByRole("button", { name: "Save name" }));
     await closeKeyboard();

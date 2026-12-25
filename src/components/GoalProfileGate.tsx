@@ -37,7 +37,7 @@ function GoalProfileStep({ onDone }: { onDone: (goal: GoalProfile) => void }) {
   return (
     <Step
       question="What is your Goal Profile?"
-      explanation="Your targets follow it. You can change it later in Settings."
+      explanation="It sets your targets. Change it any time in Settings."
       onContinue={selected && (() => onDone(selected))}
     >
       <GoalProfileChoice selected={selected} onChoose={setSelected} />
@@ -50,7 +50,7 @@ function TrainingExperienceStep({ onDone }: { onDone: (experience: TrainingExper
   return (
     <Step
       question="What is your Training Experience?"
-      explanation="It scales your targets. You can change it later in Settings."
+      explanation="It scales your targets. Change it any time in Settings."
       onContinue={selected && (() => onDone(selected))}
     >
       <TrainingExperienceChoice selected={selected} onChoose={setSelected} />

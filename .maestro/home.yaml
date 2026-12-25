@@ -3,9 +3,13 @@ appId: app.trainingtracker
 - runFlow: subflows/start.yaml
 - assertVisible: "Next Up"
 - assertVisible: "Start freestyle"
-- assertVisible: "No Sessions yet."
 # The three tabs on a fresh install, for review: CI uploads them with its shard's maestro-screenshots-<shard> artifact.
 - takeScreenshot: train
+- scrollUntilVisible:
+    element: "No Sessions yet."
+# The tab bar left with the scroll; it returns on the way up.
+- swipe:
+    direction: DOWN
 - tapOn:
     id: "tab-body"
 - extendedWaitUntil:
@@ -15,10 +19,13 @@ appId: app.trainingtracker
 - tapOn:
     id: "tab-insights"
 - extendedWaitUntil:
-    visible: "Trend Weight"
+    visible: "Overview"
     timeout: 15000
-- assertVisible: "No Weigh-ins yet\\. Record one on Body\\."
 - takeScreenshot: insights-empty
+- scrollUntilVisible:
+    element: "No Weigh-ins yet\\. Record one on Body\\."
+- swipe:
+    direction: DOWN
 - tapOn:
     id: "tab-train"
 - extendedWaitUntil:

@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { trendWeight } from "../domain/trend-weight";
 import { formatWeight } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
@@ -33,16 +33,17 @@ export function BodyWeightScreen() {
   // `toReversed` is missing on the phone's runtime.
   const newestFirst = weighIns.map((_, i) => weighIns[weighIns.length - 1 - i]!);
 
-  const footer = <Button variant="primary" size="large" label="Record Weigh-in" onPress={() => router.push("/weigh-ins/new")} />;
+  const footer = (
+    <Button variant="primary" size="large" icon="plus" label="Record Weigh-in" onPress={() => router.push("/weigh-ins/new")} />
+  );
   if (!latest) {
     return (
       <Screen footer={footer}>
         <EmptyState icon="scale-bathroom" title="No Weigh-ins yet" message="Record one to start your Trend Weight." />
         {targets && (
-          <Card>
-            <SectionHeader title="Weekly change" />
+          <View className="items-center">
             <RateTarget targets={targets} />
-          </Card>
+          </View>
         )}
       </Screen>
     );
@@ -71,9 +72,13 @@ export function BodyWeightScreen() {
         ListHeaderComponent={summary}
         renderItem={({ item }) => (
           <ListRow
-            title={`${formatWeight(item.weightKg, unit)} ${unit}`}
-            name={`Weigh-in of ${formatDate(item.recordedAt)}`}
-            subtitle={formatDate(item.recordedAt)}
+            title={formatDate(item.recordedAt)}
+            accessibilityLabel={`${formatWeight(item.weightKg, unit)} ${unit} Weigh-in of ${formatDate(item.recordedAt)}`}
+            trailing={
+              <Text style={{ fontVariant: ["tabular-nums"] }} className="font-display text-row text-text">
+                {`${formatWeight(item.weightKg, unit)} ${unit}`}
+              </Text>
+            }
             onPress={() => router.push({ pathname: "/weigh-ins/[id]", params: { id: item.id } })}
           />
         )}

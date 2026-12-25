@@ -8,10 +8,12 @@ appId: app.trainingtracker
     timeout: 15000
 - takeScreenshot: settings
 - scrollUntilVisible:
-    element: "Play a sound at the end of a rest"
-- takeScreenshot: settings-rest
+    element: "Report a bug"
+- takeScreenshot: settings-data
 - scrollUntilVisible:
     element: "Gym Profiles"
+    direction: UP
+- runFlow: subflows/clear-of-header.yaml
 - tapOn: "Gym Profiles"
 - extendedWaitUntil:
     visible: "Edit Commercial gym"
@@ -22,3 +24,15 @@ appId: app.trainingtracker
     visible: "Save"
     timeout: 15000
 - takeScreenshot: gym-profile-editor
+- scrollUntilVisible:
+    element: "Dumbbells"
+- takeScreenshot: gym-profile-loads
+- back
+- extendedWaitUntil:
+    visible: "New Gym Profile"
+    timeout: 15000
+- tapOn: "New Gym Profile"
+- extendedWaitUntil:
+    visible: "Home dumbbells"
+    timeout: 15000
+- takeScreenshot: gym-profile-presets

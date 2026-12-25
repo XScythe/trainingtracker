@@ -490,7 +490,8 @@ describe("what changes outside the Session screen", () => {
         <SettingsScreen />
       </AppDataProvider>,
     );
-    await press("Add 15 seconds to the default rest");
+    await press("Default rest: 1m 30s");
+    await fireEvent.press(screen.getByRole("radio", { name: "1m 45s" }));
     expect(mockSystem.shown?.next).toMatchObject({ load: "60 kg", restSeconds: 105 });
     await fireEvent.press(screen.getByRole("radio", { name: "lb" }));
     expect(mockSystem.shown?.next?.load).toBe("110.2 lb");

@@ -8,6 +8,7 @@ import { ImportReview } from "./ImportReview";
 import { pickLyftaExport } from "./pickLyftaExport";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { IconHeader } from "./ui/IconHeader";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
@@ -30,15 +31,16 @@ function Summary({ summary: { imported, duplicates, waitingForReview, warnings }
         )}
         <Button label="View history" onPress={() => router.dismissTo("/")} />
       </Card>
-      <Card>
-        <SectionHeader title={`Warnings (${warnings.length})`} />
-        {warnings.length === 0 && <Text className="font-body text-body text-text-muted">No warnings.</Text>}
-        {warnings.map((warning) => (
-          <Text key={warning} testID="import-warning" className="font-body text-body text-warning">
-            {warning}
-          </Text>
-        ))}
-      </Card>
+      {warnings.length > 0 && (
+        <Card>
+          <IconHeader icon="alert-outline" title={`Warnings (${warnings.length})`} />
+          {warnings.map((warning) => (
+            <Text key={warning} testID="import-warning" className="font-body text-body text-warning">
+              {warning}
+            </Text>
+          ))}
+        </Card>
+      )}
     </>
   );
 }
@@ -77,9 +79,9 @@ export function LyftaImportScreen() {
       }
     >
       <Card>
-        <SectionHeader title="From Lyfta" />
+        <IconHeader icon="file-excel-outline" title="From Lyfta" />
         <Text className="font-body text-body text-text-muted">
-          Choose the .xlsx file Lyfta exported. Weights are read as kg and distances as km. Sessions already imported are skipped.
+          The .xlsx file Lyfta exported, in kg and km. Sessions already imported are skipped.
         </Text>
       </Card>
       {outcome && "problem" in outcome && (

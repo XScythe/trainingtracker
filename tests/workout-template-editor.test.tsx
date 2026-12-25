@@ -453,7 +453,7 @@ describe("Workout Template editor", () => {
     await openTemplate(api, program.id);
     await addSlot("Plank");
     await testRouter.back(`/programs/${program.id}`);
-    expect(screen.getByRole("button", { name: "Upper A" })).toHaveTextContent(/1 Exercise$/);
+    expect(screen.getByRole("button", { name: "Upper A" })).toHaveTextContent(/1 Exercise · \d+ sets$/);
   });
 });
 
@@ -508,7 +508,7 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
   });
 });
 
-describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a %i dp phone", (phone) => {
+describe.each([320, 360])("an Exercise Slot's summary, at most two lines beside its photo on a %i dp phone", (phone) => {
   const { window, screen: device } = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
   beforeEach(() => Dimensions.set({ window: { ...window, width: phone }, screen: { ...device, width: phone } }));
   afterEach(() => Dimensions.set({ window, screen: device }));
@@ -528,18 +528,15 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
   const CASES = (["reps", "seconds", "km"] as const).flatMap((measure) =>
     POSITIONS.flatMap((position) => OPTIONAL.map(([named, rir, load]) => [measure, position, named, rir, load] as const)),
   );
-  /** The smallest a summary is drawn, against its full size, before it is cut off. */
-  const SMALLEST_SCALE = 0.8;
-  /**
-   * The summaries on screen too wide for their row on the phone even at the smallest scale, by the shipped font's
-   * widths. That Android then shrinks one and holds it to its line is not laid out here: it shows only on a device.
-   */
+  /** What a line can lose where it breaks, in dp: the widest word of a summary. */
+  const WIDEST_WORD = 50;
+  /** The summaries on screen that two lines beside their photo on the phone may not hold, by the shipped font's widths. */
   const tooWide = () => {
     const summaries = placedText(phone).filter((t) => t.testID === "exercise-slot" && /^\d+ × /.test(t.shown));
     expect(summaries).toHaveLength(screen.getAllByTestId("exercise-slot").length);
     return summaries
-      .filter((t) => t.line * SMALLEST_SCALE > t.width)
-      .map((t) => `"${t.shown}" needs ${t.line * SMALLEST_SCALE} of ${t.width} dp`);
+      .filter((t) => t.line > 2 * t.width - WIDEST_WORD)
+      .map((t) => `"${t.shown}" needs ${t.line} of two lines of ${t.width} dp`);
   };
 
   it.each(CASES)("%s, %s with %s", async (measure, position, _, rir, load) => {
@@ -605,9 +602,9 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
   it("counts a summary longer than its row as too wide", async () => {
     const { api, template } = setup();
     const slot = api.addExerciseSlot(template.id, "Dumbbell_Bench_Press");
-    api.updateSetPrescription(slot.id, { ...slot, loadKg: kg(123456789012345.5) });
+    api.updateSetPrescription(slot.id, { ...slot, rir: 2, restSeconds: 150, loadKg: kg(1e20) });
     await openAt(api, `/workout-templates/${template.id}`);
-    expect(tooWide()).toEqual([expect.stringContaining("123456789012345.5 kg")]);
+    expect(tooWide()).toEqual([expect.stringContaining("100000000000000000000 kg")]);
   });
 });
 

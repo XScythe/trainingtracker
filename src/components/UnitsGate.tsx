@@ -4,17 +4,26 @@ import { WEIGHT_UNITS, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { ReportableView } from "./ReportableView";
 import { Button } from "./ui/Button";
-import { Chip } from "./ui/Chip";
+import { ChoiceRow } from "./ui/ChoiceRow";
 import { Screen } from "./ui/Screen";
+
+const NAMES: Record<WeightUnit, string> = { kg: "Kilograms", lb: "Pounds" };
 
 function UnitsStep({ onChoose }: { onChoose: (unit: WeightUnit) => void }) {
   const [unit, setUnit] = useState<WeightUnit>("kg");
   return (
     <Screen topInset footer={<Button variant="primary" size="large" label="Continue" onPress={() => onChoose(unit)} />}>
       <Text className="text-center font-display text-title text-text">Which units do you use?</Text>
-      <View className="flex-row justify-center gap-3">
+      <View accessibilityRole="radiogroup" className="gap-2">
         {WEIGHT_UNITS.map((option) => (
-          <Chip key={option} label={option} selected={unit === option} onPress={() => setUnit(option)} />
+          <ChoiceRow
+            key={option}
+            icon={option === "kg" ? "weight-kilogram" : "weight-pound"}
+            label={option}
+            detail={NAMES[option]}
+            selected={unit === option}
+            onPress={() => setUnit(option)}
+          />
         ))}
       </View>
     </Screen>

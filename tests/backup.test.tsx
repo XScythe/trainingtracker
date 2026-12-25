@@ -423,7 +423,7 @@ describe("from Settings", () => {
   };
 
   it.each([
-    ["/settings", ["Subtract 15 seconds from the default rest", "Add 15 seconds to the default rest", "Backup and export"]],
+    ["/settings", ["Default rest: 1m 30s", "Backup and export"]],
     ["/backup", ["Restore a Backup", "Export CSV"]],
   ] as const)("puts all of %s's actions in the screen's body", async (url, buttons) => {
     await route(url);
@@ -443,7 +443,7 @@ describe("from Settings", () => {
       </AppDataProvider>
     );
     await renderRouter({ _layout: Layout, settings: SettingsRoute, backup: BackupRoute }, { initialUrl: "/settings" });
-    expect(routerScreen.getByTestId("default-rest")).toHaveTextContent("1m 30s");
+    expect(routerScreen.getByRole("button", { name: "Default rest: 1m 30s" })).toBeTruthy();
 
     await routerFireEvent.press(routerScreen.getByRole("button", { name: "Backup and export" }));
     expect(routerScreen).toHavePathname("/backup");
@@ -452,7 +452,7 @@ describe("from Settings", () => {
     await routerFireEvent.press(routerScreen.getByRole("button", { name: "Replace all data" }));
     await act(async () => {});
     await act(async () => router.back());
-    expect(routerScreen.getByTestId("default-rest")).toHaveTextContent("2m 15s");
+    expect(routerScreen.getByRole("button", { name: "Default rest: 2m 15s" })).toBeTruthy();
   });
 
   describe("leaving while a photo is still being restored", () => {
@@ -512,7 +512,8 @@ describe("from Settings", () => {
       const { api, heard, finish } = await restoring();
       await back();
       expect(routerScreen).toHavePathname("/settings");
-      await tap("Add 15 seconds to the default rest");
+      await tap("Default rest: 1m 30s");
+      await routerFireEvent.press(routerScreen.getByRole("radio", { name: "1m 45s" }));
       await finish();
       expect(api.getDefaultRestSeconds()).toBe(105);
       expect(api.listPrograms()).toEqual([]);

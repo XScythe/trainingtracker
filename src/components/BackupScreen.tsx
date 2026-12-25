@@ -8,8 +8,8 @@ import { formatDate } from "./sessionFormat";
 import { sessionStoreOf } from "./session/sessionStore";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { IconHeader } from "./ui/IconHeader";
 import { Screen } from "./ui/Screen";
-import { SectionHeader } from "./ui/SectionHeader";
 
 /** Today in the phone's time zone, as 2026-03-02, for a file name. */
 const today = () => {
@@ -85,13 +85,11 @@ export function BackupScreen() {
         </Card>
       )}
       <Card>
-        <SectionHeader title="Backup" />
-        <Text className="font-body text-body text-text-muted">
-          A Backup is one file with all your data. Save it somewhere safe, such as Drive.
-        </Text>
+        <IconHeader icon="cloud-upload-outline" title="Backup" />
+        <Text className="font-body text-body text-text-muted">All your data in one file. Keep it off the phone, such as in Drive.</Text>
       </Card>
       <Card>
-        <SectionHeader title="Restore" />
+        <IconHeader icon="backup-restore" title="Restore" />
         {picked ? (
           <>
             <Text testID="restore-warning" className="font-body text-body text-danger">
@@ -104,16 +102,14 @@ export function BackupScreen() {
           </>
         ) : (
           <>
-            <Text className="font-body text-body text-text-muted">
-              Restoring replaces everything in TrainingTracker with what the Backup holds.
-            </Text>
+            <Text className="font-body text-body text-text-muted">Replaces everything in TrainingTracker.</Text>
             <Button label="Restore a Backup" disabled={busy} onPress={pickBackup} />
           </>
         )}
       </Card>
       <Card>
-        <SectionHeader title="Spreadsheet" />
-        <Text className="font-body text-body text-text-muted">A CSV file with every Set Log, in your unit. It cannot be restored.</Text>
+        <IconHeader icon="table" title="Spreadsheet" />
+        <Text className="font-body text-body text-text-muted">Every Set Log as CSV. It cannot be restored.</Text>
         <Button label="Export CSV" disabled={busy} onPress={exportCsv} />
       </Card>
     </Screen>

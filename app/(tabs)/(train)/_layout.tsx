@@ -1,6 +1,7 @@
 import { Stack, useRouter } from "expo-router";
 import { View } from "react-native";
 import { glassStack, headerActions } from "../../../src/components/navigation";
+import { useOpenSettings } from "../../../src/components/ReportBugMenu";
 import { HeaderButton } from "../../../src/components/ui/HeaderButton";
 
 /** @public Consumed by expo-router. Keeps Train beneath a screen opened by its address. */
@@ -8,10 +9,11 @@ export const unstable_settings = { anchor: "index" };
 
 function TrainActions() {
   const router = useRouter();
+  const openSettings = useOpenSettings();
   return (
     <View className="flex-row items-center">
-      <HeaderButton label="Programs" onPress={() => router.push("/programs")} />
-      <HeaderButton label="Settings" icon="cog-outline" onPress={() => router.push("/settings")} />
+      <HeaderButton label="Programs" icon="clipboard-list-outline" onPress={() => router.push("/programs")} />
+      <HeaderButton label="Settings" icon="cog-outline" quiet onPress={() => void openSettings()} />
     </View>
   );
 }
@@ -37,6 +39,7 @@ const TITLES = {
   "exercises/[id]": "Exercise",
   "exercises/edit/[id]": "Edit Exercise",
   "programs/index": "Programs",
+  "programs/starter": "Starter Program",
   "programs/[id]": "Program",
   "workout-templates/[id]/index": "Workout Template",
   "workout-templates/[id]/add-exercise": "Add Exercise",

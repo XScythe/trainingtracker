@@ -98,7 +98,10 @@ describe("Insights in the Program Builder", () => {
     await openAt(api, `/programs/${program.id}`);
 
     expect(screen.getByRole("header", { name: "Hard Sets per week" })).toBeTruthy();
-    expect(screen.getByText(/With each Workout Template done once a week\. Target 10–20/)).toBeTruthy();
+    expect(screen.getByText("Each Workout Template once a week. Target 10–20 a muscle")).toBeTruthy();
+    // The five that matter first, and the rest on request.
+    expect(screen.getAllByTestId("projected-hard-sets")).toHaveLength(5);
+    await press("6 more muscles");
     expectNames("projected-hard-sets", [
       "chest: 3 Hard Sets a week, Hypertrophy target 10–20: add 7",
       ...["lats", "middle back", "shoulders", "biceps", "triceps", "quadriceps", "hamstrings", "glutes", "calves", "abdominals"].map(rest),
@@ -229,7 +232,9 @@ describe("Insights before the Goal Profile and Training Experience are chosen", 
     expect(screen.getByText(missing)).toBeTruthy();
 
     await press("Open Settings");
+    await press("Goal Profile: Not chosen");
     await fireEvent.press(screen.getByRole("radio", { name: "Hypertrophy" }));
+    await press("Training Experience: Not chosen");
     await fireEvent.press(screen.getByRole("radio", { name: /intermediate/i }));
     await act(() => testRouter.back());
 
@@ -249,6 +254,6 @@ describe("Insights before the Goal Profile and Training Experience are chosen", 
     await screen.unmount();
     await openAt(api, `/sessions/${perform(api, upper.id, [10])}/report`);
     await press("Open Settings");
-    expect(screen.getByRole("header", { name: "Training Experience" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Training Experience: Intermediate" })).toBeTruthy();
   });
 });

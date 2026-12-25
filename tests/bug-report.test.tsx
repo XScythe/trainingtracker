@@ -126,6 +126,13 @@ const settle = () =>
 /** Opens what the report keeps folded. */
 const unfold = () => fireEvent.press(screen.getByRole("button", { name: "What will be sent" }));
 
+/** The same, as far as the press on Report a bug. */
+const reportSlowly = async () => {
+  await fireEvent.press(screen.getByRole("button", { name: "More options" }));
+  await settle();
+  await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
+};
+
 /** Reports from the header menu, which only the live Session and an unknown address have. */
 const reportFromMenu = async () => {
   await fireEvent.press(screen.getByRole("button", { name: "More options" }));
@@ -182,7 +189,7 @@ describe("Report a bug", () => {
     await reportFromMenu();
     expect(menuWasOpen).toBe(false);
     expect(mockCapture).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText("Screenshot of the screen being reported").props.source).toEqual({ uri: "file:///cache/shot.png" });
+    expect(screen.getByTestId("report-screenshot").props.source).toEqual({ uri: "file:///cache/shot.png" });
   });
 
   it("does not hold the menu up for a capture that never ends", async () => {
@@ -193,6 +200,44 @@ describe("Report a bug", () => {
     expect(screen.queryByRole("button", { name: "Report a bug" })).toBeNull();
     await settle();
     expect(screen.getByRole("button", { name: "Report a bug" })).toBeTruthy();
+  });
+
+  it("waits for a slow capture, and never reports an earlier screen in its place", async () => {
+    await renderRouter(app, { initialUrl: "/nowhere/at-all" });
+    await settle();
+    mockCapture.mockImplementation(() => new Promise((done) => setTimeout(() => done("file:///cache/slow.png"), 1200)));
+    await reportSlowly();
+    expect(screen.queryByLabelText("What went wrong?")).toBeNull();
+    await settle();
+    await settle();
+    expect(mockCapture).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("report-screenshot").props.source).toEqual({ uri: "file:///cache/slow.png" });
+  });
+
+  it("is, from Settings, about the screen Settings was opened from", async () => {
+    let capturedAt = "";
+    const router = await renderRouter(app, { initialUrl: "/" });
+    await settle();
+    mockCapture.mockImplementation(async () => {
+      capturedAt = router.getPathname();
+      return "file:///cache/train.png";
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
+    await settle();
+    expect(router.getPathname()).toBe("/settings");
+    await fireEvent.press(screen.getByRole("button", { name: "Report a bug" }));
+    await settle();
+    await unfold();
+    expect(capturedAt).toBe("/");
+    expect(mockCapture).toHaveBeenCalledTimes(1);
+    expect(preview()).toHaveTextContent(/Route: \/ /);
+  });
+
+  it("shows the screenshot whole", async () => {
+    await openReport();
+    expect(screen.queryByLabelText("The whole screenshot")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Screenshot of the screen being reported"));
+    expect(screen.getByLabelText("The whole screenshot").props.source).toEqual({ uri: "file:///cache/shot.png" });
   });
 
   it("asks for one thing, and keeps what will be sent folded", async () => {
@@ -565,7 +610,7 @@ describe("Report a bug where there is no navigation header", () => {
       // A capture of the view itself, since a capture of the screen misses what a sheet draws over it.
       expect(mockCaptureView).toHaveBeenCalledTimes(1);
       expect(mockCapture).not.toHaveBeenCalled();
-      expect(screen.getByLabelText("Screenshot of the screen being reported").props.source).toEqual({ uri: "file:///cache/view.png" });
+      expect(screen.getByTestId("report-screenshot").props.source).toEqual({ uri: "file:///cache/view.png" });
       expect(preview()).toHaveTextContent(new RegExp(`Route: ${state.route} `));
       expect(preview()).not.toHaveTextContent(/Zebra/);
       // The report's own bar; the state behind it is not all restyled yet.
@@ -648,7 +693,7 @@ describe("Report a bug where there is no navigation header", () => {
     await press("Settings");
     await press("Report a bug");
     await unfold();
-    expect(preview()).toHaveTextContent(/Route: \/settings /);
+    expect(preview()).toHaveTextContent(/Route: \/ /);
   });
 
   // A new full-screen sheet needs the action and a state above.
