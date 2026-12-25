@@ -663,7 +663,11 @@ describe("the newest Rest Timer action wins over a slower older one", () => {
     { title: "adding", needsRunning: true, act: () => press("Add 15 seconds") },
     { title: "subtracting", needsRunning: true, act: () => press("Subtract 15 seconds") },
     { title: "a later set", act: () => recordSet("Fly") },
-    { title: "Skip rest", act: () => press("Skip rest") },
+    {
+      title: "Skip rest",
+      // Once the rest is over, the same button closes it.
+      act: () => fireEvent.press(screen.getByRole("button", { name: /^(Skip rest|Close the Rest Timer)$/ })),
+    },
     { title: "Finish Session", act: () => press("Finish Session") },
     {
       title: "Discard Session",
