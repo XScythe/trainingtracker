@@ -309,6 +309,50 @@ describe("the whole plan", () => {
   });
 });
 
+describe("what the reps left say of the next set", () => {
+  const answer = (rir: number) => fireEvent.press(screen.getByRole("radio", { name: `RIR ${rir} set 1 Bench` }));
+
+  it("offers more weight after an easy set, and puts it into every set left", async () => {
+    await setup();
+    await fill(1, "60", "15");
+    await logSet("set 1 Bench");
+    expect(screen.queryByTestId("set-guidance")).toBeNull();
+    await answer(4);
+    expect(screen.getByTestId("set-guidance")).toHaveTextContent("Light for you. Next set: 62.5 kg.");
+    await press("Use 62.5 kg after set 1 Bench");
+    expect(screen.queryByRole("button", { name: /^Use / })).toBeNull();
+    expect(textProblems()).toEqual([]);
+    await pass(1);
+    await press("Start set");
+    expect(load(2)).toHaveDisplayValue("62.5");
+    await logSet("set 2 Bench");
+    await pass(1);
+    await press("Start set");
+    expect(load(3)).toHaveDisplayValue("62.5");
+  });
+
+  it("offers less weight after a set that fell short, and leaves the plan alone until told", async () => {
+    await setup();
+    await fill(1, "60", "4");
+    await logSet("set 1 Bench");
+    await answer(0);
+    expect(screen.getByTestId("set-guidance")).toHaveTextContent("Heavy for you. Next set: 57.5 kg.");
+    await pass(1);
+    await press("Start set");
+    expect(load(2)).toHaveDisplayValue("60");
+  });
+
+  it("offers more reps inside the range, and says when a set was right", async () => {
+    await setup();
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    await answer(4);
+    expect(screen.getByTestId("set-guidance")).toHaveTextContent(/^You had more in you\. Next set: \d+ reps\.$/);
+    await answer(1);
+    expect(screen.getByTestId("set-guidance")).toHaveTextContent("Hard enough. Do the same again.");
+  });
+});
+
 describe("the end", () => {
   it("is asked about while there are sets left", async () => {
     const { api, id } = await setup();

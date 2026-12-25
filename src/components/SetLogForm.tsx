@@ -28,6 +28,13 @@ export const LOAD_LABEL: Partial<Record<LoadType, string>> = {
 };
 const SIDE_LABEL: Record<Side, string> = { left: "Left", right: "Right" };
 const SET_TYPE_LABEL: Record<SetType, string> = { "warm-up": "Warm-up", working: "Working", drop: "Drop", failure: "Failure" };
+/** What each Set Type is, for someone who never heard of it. That neither a drop set nor failure is needed to grow: Sødal 2023, Refalo 2023. */
+const SET_TYPE_ABOUT: Record<SetType, string> = {
+  "warm-up": "A light set to get ready. Not a Hard Set.",
+  working: "A normal set, stopped before you have to.",
+  drop: "Less weight straight after a set, without rest. Saves time, builds as much muscle as normal sets.",
+  failure: "Until no rep is left. Stopping a little sooner builds about as much muscle.",
+};
 const RIRS = [0, 1, 2, 3, 4, 5];
 
 /** A distance is typed in the user's distance unit, which goes with the weight unit. */
@@ -113,6 +120,9 @@ export function SetChoices({
           <Chip key={t} label={SET_TYPE_LABEL[t]} name={name} selected={setType === t} onPress={() => onChange({ setType: t })} />
         ))}
       </View>
+      <Text testID="set-type-about" className="font-body text-caption text-text-muted">
+        {SET_TYPE_ABOUT[setType]}
+      </Text>
       {unilateral && (
         <View className="flex-row flex-wrap gap-2">
           {SIDES.map((x) => (
@@ -120,6 +130,7 @@ export function SetChoices({
           ))}
         </View>
       )}
+      <Text className="font-body text-caption text-text-muted">RIR, reps in reserve: how many more you could have done.</Text>
       <View className="flex-row flex-wrap gap-2">
         <Chip label="No RIR" name={name} selected={rir === null} onPress={() => onChange({ rir: null })} />
         {RIRS.map((r) => (

@@ -31,7 +31,7 @@ export interface ProgressionInput {
 const SECONDS_STEP = 5;
 
 /** More RIR than the target by this much on a set at the top of the range means the load, not another rep, is next. */
-const EASY_RIR_MARGIN = 2;
+export const EASY_RIR_MARGIN = 2;
 
 /** Hard Sets are every Set Type but warm-up. */
 export const isHardSet = (s: Pick<SetLogInput, "setType">) => s.setType !== "warm-up";

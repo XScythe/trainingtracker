@@ -1,3 +1,4 @@
+import type { RirAim } from "../../domain/set-guidance";
 import type { AppDataApi, Exercise } from "../../data/api";
 import type { Session, SessionExercise, SetLogEntry } from "../../data/sessions";
 import type { GymProfile } from "../../domain/gym-profile";
@@ -13,6 +14,8 @@ export interface Past extends ExerciseHistory {
   performances: ExercisePerformance[];
   /** The Exercise's metadata; null if it no longer exists. */
   details: Exercise | null;
+  /** The RIR its sets are to end with; null for one added freestyle. */
+  rirAim: RirAim | null;
 }
 
 /** What a listener outside the screen hears: something was typed, something was saved, or the live Session is no more. */
@@ -144,6 +147,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
         suggestion: api.getProgressionSuggestion(id),
         performances: api.getExerciseHistory(exerciseId),
         details: api.getExercise(exerciseId),
+        rirAim: api.getRirAim(id),
       };
       pasts.set(id, past);
       return past;

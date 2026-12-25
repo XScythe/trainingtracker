@@ -17,6 +17,7 @@ import {
 } from "../domain/set-prescription";
 import { activeTargets, isTrainingExperience, type ActiveTargets, type TrainingExperience } from "../domain/goal-profile-targets";
 import { and, asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
+import { planAdvice, type PlanAdvice, type SetsChange } from "../domain/plan-advice";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
 import { starterProgram, type StarterProgram, type TrainingDays } from "../domain/starter-program";
 import {
@@ -230,6 +231,13 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
    * new for when Sessions are added to it later. Like the onboarding step, what was seen is in no table and no Backup.
    */
   openWeeklyReview(): WeeklyReview | null;
+  /**
+   * What the answers to how a finished Session and the one before it felt say about its Workout Template's plan. Null for any but the
+   * Workout Template's newest Session, and once the Workout Template is gone. Nothing changes until `updateSetPrescription`.
+   */
+  getPlanAdvice(sessionId: string): PlanAdvice | null;
+  /** Changes an Exercise Slot's sets as advised. */
+  applyPlanAdvice(change: SetsChange): void;
   /** Saves what `suggestStarterProgram` suggests for those training days as a Program, and makes it the active one. */
   createStarterProgram(trainingDays: TrainingDays): Program;
   /**
@@ -1032,6 +1040,47 @@ export function createAppDataApi(
       saveSettings({ trainingExperience });
     },
     getActiveTargets,
+    getPlanAdvice(sessionId) {
+      const session = sessions.getSession(sessionId);
+      const templateId = session?.workoutTemplateId ?? null;
+      const template = templateId && db.select().from(schema.workoutTemplates).where(eq(schema.workoutTemplates.id, templateId)).get();
+      if (!session || !template) return null;
+      const newest = db
+        .select({ id: schema.sessions.id })
+        .from(schema.sessions)
+        .where(and(eq(schema.sessions.workoutTemplateId, template.id), isNotNull(schema.sessions.endedAt)))
+        .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
+        .get();
+      if (newest?.id !== sessionId) return null;
+      const before = sessions.getPreviousSession(sessionId);
+      const exercises = new Map(allExercises().map((e) => [e.id, e]));
+      const slotsOf = (id: string) => toExerciseSlots(exerciseSlotRows(id));
+      const weeklySets = new Map<string, number>();
+      for (const { id } of db
+        .select()
+        .from(schema.workoutTemplates)
+        .where(eq(schema.workoutTemplates.programId, template.programId))
+        .all()) {
+        for (const { exerciseId, sets } of slotsOf(id)) {
+          for (const muscle of new Set(exercises.get(exerciseId)?.primaryMuscles)) {
+            weeklySets.set(muscle, (weeklySets.get(muscle) ?? 0) + sets);
+          }
+        }
+      }
+      return planAdvice({
+        sessions: before ? [session, before] : [session],
+        slots: slotsOf(template.id).flatMap(({ id, exerciseId, sets, supersetId }) => {
+          const exercise = exercises.get(exerciseId);
+          return exercise ? [{ id, sets, supersetId, exerciseName: exercise.name, primaryMuscles: exercise.primaryMuscles }] : [];
+        }),
+        weeklySets,
+        range: activeTargets(goalProfileOf(template.id), experienceInUse()).hardSetsPerMusclePerWeek,
+      });
+    },
+    applyPlanAdvice({ slotId, to }) {
+      findExerciseSlot(slotId);
+      db.update(schema.exerciseSlots).set({ sets: to }).where(eq(schema.exerciseSlots.id, slotId)).run();
+    },
     getDefaultRestSeconds() {
       return db.select().from(schema.settings).get()?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
     },

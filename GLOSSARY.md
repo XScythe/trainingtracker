@@ -57,6 +57,10 @@ _Avoid_: Effective set, counted set
 Reps in reserve: the reps a lifter estimates they could still have done at the end of a set (0–5).
 _Avoid_: RPE, effort score
 
+**Session Effort**:
+How hard the user says a finished **Session** was as a whole, from easy to maximal, on the session RPE scale.
+_Avoid_: Feeling, mood, rating
+
 **Rest Timer**:
 The countdown between sets, started automatically when a **Set Log** is recorded, lasting the **Set Prescription**'s rest duration, made longer or shorter by how the set went.
 
@@ -93,6 +97,14 @@ _Avoid_: Warning, tip, feedback
 **Session Report**:
 The summary shown after a **Session** ends, with comparisons, **Personal Records** and **Insights**.
 _Avoid_: Workout summary
+
+**Set Guidance**:
+What the app says of the next set from the **RIR** of the one just logged: more load, less load, more reps or the same. It changes nothing until accepted.
+_Avoid_: Coaching, tip
+
+**Plan Advice**:
+One change to the sets of an **Exercise Slot**, offered in the **Session Report** from the **Session Effort** of the last two **Sessions** of its **Workout Template**.
+_Avoid_: Recommendation
 
 **Weekly Review**:
 The summary of one training week: volume per muscle, cardio, body weight trend and **Insights**.
