@@ -1,4 +1,4 @@
-import { createContext, use, useState, type ReactNode } from "react";
+import { createContext, use, useState, type ReactNode, type Ref } from "react";
 import { Animated, FlatList, ScrollView, View, type FlatListProps } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaView } from "react-native-safe-area-context";
 import { colors } from "../../theme";
@@ -40,14 +40,14 @@ function Scrolled({ children }: { children: ReactNode }) {
 }
 
 /** A list too long to draw at once, which fills a `Screen` with `scroll={false}`. What goes above its rows is its `ListHeaderComponent`. */
-export function ScreenList<Item>(props: FlatListProps<Item>) {
+export function ScreenList<Item>(props: FlatListProps<Item> & { ref?: Ref<FlatList<Item>> }) {
   return <FlatList className="flex-1" contentContainerClassName="px-4" {...useScrolled()} {...props} />;
 }
 
 /**
  * A screen's root: dark background, and the footer (the primary action) pinned at the bottom, in thumb reach.
  * What scrolls goes on under the header, the footer and the tab bar, which leave as it is read on. `header` stays above what scrolls,
- * while the keyboard leaves room for it; with one, what scrolls is worked in rather than read, and ends above the footer. `scroll={false}` for a `ScreenList`; `topInset` when there is no navigation header.
+ * while the keyboard leaves room for it, or with `headerStays` always, as a search field must; with one, what scrolls is worked in rather than read, and ends above the footer. `scroll={false}` for a `ScreenList`; `topInset` when there is no navigation header.
  *
  * Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer
  * stays in reach and what scrolls can be scrolled above it. Nothing then covers what scrolls, so that no field is typed into unseen.
@@ -55,12 +55,14 @@ export function ScreenList<Item>(props: FlatListProps<Item>) {
 export function Screen({
   children,
   header,
+  headerStays = false,
   footer,
   scroll = true,
   topInset = false,
 }: {
   children: ReactNode;
   header?: ReactNode;
+  headerStays?: boolean;
   footer?: ReactNode;
   scroll?: boolean;
   topInset?: boolean;
@@ -87,7 +89,7 @@ export function Screen({
       }}
     >
       <View pointerEvents="none" style={LIGHT} className="absolute inset-x-0 top-0" />
-      {!typing && header}
+      {(!typing || headerStays) && header}
       <Covered value={covered}>
         {scroll ? (
           <Scrolled>{children}</Scrolled>

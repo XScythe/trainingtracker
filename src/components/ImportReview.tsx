@@ -4,7 +4,8 @@ import type { AppDataApi, CustomExerciseInput, Exercise } from "../data/api";
 import type { ImportResult } from "../data/imports";
 import { useAppData } from "./AppDataProvider";
 import { blankExercise, ExerciseEditor } from "./ExerciseEditor";
-import { ExerciseSearch, exerciseDetails } from "./ExerciseSearch";
+import { exerciseDetails } from "./ExerciseFinder";
+import { ExerciseSearch } from "./ExerciseSearch";
 import { ReportableView } from "./ReportableView";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -81,9 +82,7 @@ export function ImportReview({
       }
     >
       <SectionHeader variant="title" title="Review exercise names" />
-      <Text className="font-body text-body text-text-muted">
-        Choose what each name means. Its Sessions are then imported, and later imports know it.
-      </Text>
+      <Text className="font-body text-body text-text-muted">Choose the Exercise each name stands for.</Text>
       {result.unmatched.map(({ name, waitingSessions }) => {
         const suggested = suggestions.get(name) ?? [];
         const own = chosen.get(name);

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import type { Program } from "../data/api";
 import { TRAINING_DAYS, type TrainingDays } from "../domain/starter-program";
@@ -23,24 +23,23 @@ export function StarterProgramStep({ onDone }: { onDone: (programToEdit?: Progra
   const [choosingDays, setChoosingDays] = useState(false);
   const program = useMemo(() => api.suggestStarterProgram(trainingDays), [api, trainingDays]);
   const unit = api.getWeightUnit() ?? "kg";
+  const made = useRef(false);
+  /** Makes the Program once, however often a button is tapped. */
+  const make = (then: (program: Program) => void) => {
+    if (made.current) return;
+    made.current = true;
+    then(api.createStarterProgram(trainingDays));
+  };
 
   return (
     <ReportableView source={["first-run", "starter-program"]}>
       <Screen
         footer={
           <>
-            <Button
-              variant="primary"
-              size="large"
-              label="Accept"
-              onPress={() => {
-                api.createStarterProgram(trainingDays);
-                onDone();
-              }}
-            />
+            <Button variant="primary" size="large" label="Accept" onPress={() => make(() => onDone())} />
             <View className="flex-row gap-2">
               <View className="flex-1">
-                <Button label="Edit" onPress={() => onDone(api.createStarterProgram(trainingDays).id)} />
+                <Button label="Edit" onPress={() => make(({ id }) => onDone(id))} />
               </View>
               <View className="flex-1">
                 <Button label="Skip" onPress={() => onDone()} />

@@ -117,7 +117,7 @@ All in `src/components/ui/`. Screens compose them; a screen that needs something
 
 ### Screen
 
-The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. What scrolls passes under the header, the footer and the tab bar, and its first and last lines come clear of them. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. `header` stays above what scrolls, for what must be seen all the way down, as a live Session's progress is; it gives way to the open keyboard, and what scrolls then ends at the footer instead of passing under it. For a list too long to draw at once, pass `scroll={false}` and fill the screen with a `ScreenList`, a `FlatList` that knows the bars; what goes above its rows is its `ListHeaderComponent`. Pass `topInset` when there is no header.
+The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. What scrolls passes under the header, the footer and the tab bar, and its first and last lines come clear of them. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. `header` stays above what scrolls, for what must be seen all the way down, as a live Session's progress is; it gives way to the open keyboard, unless `headerStays`, as a search field must, and what scrolls then ends at the footer instead of passing under it. For a list too long to draw at once, pass `scroll={false}` and fill the screen with a `ScreenList`, a `FlatList` that knows the bars; what goes above its rows is its `ListHeaderComponent`. Pass `topInset` when there is no header.
 
 The header itself is `ScreenFrame`, which `glassStack` (`src/components/navigation.tsx`) puts around every screen of a stack: a screen only sets its `title` and, with `headerActions`, its `headerRight`.
 
@@ -192,7 +192,7 @@ A composed thing pressed as one, such as an Exercise's photo with its name and i
 
 ### RoundButton
 
-An action whose icon says it all, on a disc of 48 dp: a pencil edits, a bin deletes, two sheets duplicate, a bent arrow undoes. `look="glass"` (the default) is for the corners of a screen that has no navigation header, where it also stands on a photo, and for the info icon beside a heading; `plain` stands beside what it acts on, and `danger` is for what destroys data. `accessibilityLabel` says what it does, and to which item.
+An action whose icon says it all, on a disc of 48 dp: a pencil edits, a bin deletes, two sheets duplicate, a bent arrow undoes. `look="glass"` (the default) is for the corners of a screen that has no navigation header, where it also stands on a photo, and for the info icon beside a heading; `plain` stands beside what it acts on, `chosen` is for one that has taken what it stands beside (＋ turned to ✓), and `danger` is for what destroys data. `count` puts a number on its corner, for how many filters are on. `accessibilityLabel` says what it does, and to which item.
 
 ```tsx
 // Do
@@ -204,11 +204,20 @@ An action whose icon says it all, on a disc of 48 dp: a pencil edits, a bin dele
 
 ### NumberStepper
 
-One number of the set to do, as large as fits up to 64 dp, between a − and a + of 56 dp. A tap on the number types it. At most two on a screen, and nowhere but the live Session: a form uses `NumberField`.
+One number of the set to do, as large as fits up to 64 dp, between a − and a + of 56 dp. A tap on the number types it. At most two on a screen, and only for the numbers of a set in the live Session. One number alone is a `FigureStepper`; a form uses `NumberField`.
 
 ```tsx
 // Do
 <NumberStepper label="Reps" name="set 1 Bench Press" unit="reps" value={reps} onChangeText={type} onStep={step} />
+```
+
+### FigureStepper
+
+One number between its − and its +, with its unit under it: `large` for what a screen is about, as the minutes of a Cardio Log are, `small` for one that goes with it and lines up under it. A tap on the number types it. `label` is the whole accessible name.
+
+```tsx
+// Do
+<FigureStepper label="Duration (min) Rowing" unit="min" value={minutes} onChangeText={type} onStep={step} />
 ```
 
 ### CellButton
@@ -248,7 +257,7 @@ One line of a list of amounts to be compared at a glance: a name with an optiona
 
 ### Scale
 
-A question answered by how far along a bar the answer is: up to six stages of equal width in one bar, one press each, 48 dp high. `filled` fills every stage up to the chosen one, for how much of something, in the `tone` the answer calls for; without it only the chosen stage is marked. A stage without `text` is named beside the question once chosen; `icon` puts a sign everybody knows on it, such as a face.
+A question answered by how far along a bar the answer is: up to six stages of equal width in one bar, one press each, 48 dp high. `filled` fills every stage up to the chosen one, for how much of something, in the `tone` the answer calls for; without it only the chosen stage is marked. A stage without `text` is named beside the question once chosen; `icon` puts a sign everybody knows on it, such as a face, or stands over its `text`. `tone="chosen"` is for a choice of one, such as how many minutes, filled as a chosen Chip is.
 
 ```tsx
 // Do
@@ -278,6 +287,17 @@ A labelled single-line or multi-line text input. The label is its accessible nam
 <TextInput placeholder="Program name" />
 ```
 
+### SearchField
+
+What a list is searched for: a magnifier, the text and a ✕ that empties it and keeps the keyboard. `label` stands in it until something is typed and is its accessible name; there is no label above, as the magnifier says it. Put it in the `header` of a `Screen` with `headerStays`, so that it stays while the results scroll. `autoFocus` only where typing is what one comes for.
+
+```tsx
+// Do
+<Screen scroll={false} headerStays header={<SearchField label="Search exercises" value={search} onChangeText={setSearch} />}>
+
+// Don't: a search field that scrolls away with its results.
+```
+
 ### NumberField
 
 A number with − and + steppers, for load, reps and other bounded values. `value` is the field's text (`""` when empty) and `onChange` gives it back as typed: typing is never clamped or rounded, so the screen reads it (`typedNumber` in `src/domain/units.ts`) and judges what is shown. `min`…`max` bounds what the steppers write, and `integer` keeps that whole, for values such as reps; the steppers are off while the text is not a number. Pass `autoFocus` on a screen whose one job is this number, and `onSubmit` to act on the keyboard's done key. On Android the field selects its text on focus only once, so a relayout while typing never replaces what is typed. A drag that starts on the field scrolls the sheet or screen around it: keep its input `multiline`, as a single-line centred one keeps the drag on Android.
@@ -292,7 +312,7 @@ A number with − and + steppers, for load, reps and other bounded values. `valu
 
 ### ListRow
 
-One item of a list: title, optional subtitle, icon and trailing content. `leading` takes the icon's place: an Exercise's `ExerciseThumb`. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `on-tonal`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮. `oneLineSubtitle` keeps a summary on one line, shrunk and then cut off, for a row whose press shows it in full, as an Exercise Slot's Set Prescription is.
+One item of a list: title, optional subtitle, icon and trailing content. `leading` takes the icon's place: an Exercise's `ExerciseThumb`. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `on-tonal`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮. `oneLineSubtitle` keeps a summary on one line, shrunk and then cut off, for a row whose press shows it in full, as an Exercise Slot's Set Prescription is. `titleLines` limits the title, for a list whose rows are to stay alike, and `marked` lets the parts of it that were searched for stand out in `text` from the rest in `text-muted`.
 
 ```tsx
 // Do
@@ -341,6 +361,17 @@ Chips on one line that scrolls sideways, fading out where more follow: the views
     <Chip key={view} label={view} selected={view === shown} onPress={() => show(view)} />
   ))}
 </ChipRow>
+```
+
+### PhotoTile
+
+A filter known by its photo rather than its word: a photo 64 dp high as wide as what holds the tile, its name on one line under it, and on a chosen one a ring in `chosen` with a tick. In a row that scrolls sideways or a grid of three.
+
+```tsx
+// Do
+<PhotoTile label="Chest" accessibilityLabel="Muscle chest" photo={<ExercisePhoto exerciseId={id} />} selected={on} onPress={toggle} />
+
+// Don't: for choices no photo tells apart, which are Chips.
 ```
 
 ### BottomSheet
