@@ -138,6 +138,7 @@ it("has the states of every primitive that draws text", () => {
       ...Object.keys(STATES),
       "Screen",
       "Card",
+      "PressArea",
       "Icon",
       "RoundButton",
       "CheckButton",
