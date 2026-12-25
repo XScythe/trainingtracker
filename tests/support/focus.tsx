@@ -124,4 +124,7 @@ function FocusableTextInput({ ref, ...props }: Props) {
   return createElement("TextInput", props);
 }
 
+/** React Native's own answer to which field has the focus. */
+FocusableTextInput.State = { currentlyFocusedInput: () => device.field };
+
 export const focusableTextInput = () => ({ __esModule: true, default: FocusableTextInput });

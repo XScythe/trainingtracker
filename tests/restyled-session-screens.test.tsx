@@ -115,7 +115,9 @@ describe("the screens around a Session, in the style guide", () => {
   it("Cardio Log entry, with Add Cardio Log pinned at the bottom", async () => {
     const { api } = setup();
     await show(api, <AddCardioLogScreen sessionId={api.startSession().id} />);
-    await fireEvent.changeText(screen.getByLabelText("Duration (min)"), "0");
+    expect(textProblems()).toEqual([]);
+    await press("Rowing");
+    await fireEvent.changeText(screen.getByLabelText("Duration (min) Rowing"), "0");
     expect(footer().getByRole("button", { name: "Add Cardio Log" })).toBeDisabled();
     expect(textProblems()).toEqual([]);
   });
@@ -209,18 +211,10 @@ const EMPTY_STATE_TITLE = ["text-center", "font-display", "text-heading", "text-
 const classesOf = (title: string) => String(screen.getByText(title).props.className).split(" ");
 
 describe("empty lists", () => {
-  it("Cardio Log entry: no cardio Exercise matches the search", async () => {
-    const { api } = setup();
-    await show(api, <AddCardioLogScreen sessionId={api.startSession().id} />);
-    await fireEvent.changeText(screen.getByLabelText("Search cardio exercises"), "zzz");
-    expect(classesOf("No cardio exercises match.")).toEqual(expect.arrayContaining(EMPTY_STATE_TITLE));
-    expect(textProblems()).toEqual([]);
-  });
-
   it("Cardio Log entry: the library has no cardio Exercise at all", async () => {
     const api = createAppDataApi(openTestDatabase(), [exercise("Bench Press")]);
     await show(api, <AddCardioLogScreen sessionId={api.startSession().id} />);
-    expect(classesOf("No cardio exercises match.")).toEqual(expect.arrayContaining(EMPTY_STATE_TITLE));
+    expect(classesOf("No cardio Exercises")).toEqual(expect.arrayContaining(EMPTY_STATE_TITLE));
   });
 
   it.each([
@@ -305,7 +299,13 @@ describe("primary actions", () => {
 
   it.each([
     ["Start Session", (f: Fixture) => show(f.api, <SessionStart workoutTemplateId={f.upper.id} />)],
-    ["Add Cardio Log", (f: Fixture) => show(f.api, <AddCardioLogScreen sessionId={f.api.startSession().id} />)],
+    [
+      "Add Cardio Log",
+      async (f: Fixture) => {
+        await show(f.api, <AddCardioLogScreen sessionId={f.api.startSession().id} />);
+        await press("Rowing");
+      },
+    ],
     ["Done", (f: Fixture) => show(f.api, <SessionReportScreen sessionId={f.past} />)],
     [
       "Log 62.5 kg × 9 reps",

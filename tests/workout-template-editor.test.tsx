@@ -131,11 +131,14 @@ describe("Exercise picker", () => {
     await openAt(api, `/workout-templates/${template.id}`);
     await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
     expect(screen).toHavePathname(`/workout-templates/${template.id}/add-exercise`);
-    expectPicker(["Add Dumbbell Bench Press", "Add Plank", "Add Weighted Dip"]);
-    await fireEvent.press(screen.getByText(/^Show all exercises \(not just/));
-    expectPicker(["Add Barbell Bench Press", "Add Dumbbell Bench Press", "Add Plank", "Add Rowing Stationary", "Add Weighted Dip"]);
+    // The common ones first, then the others by name.
+    expectPicker(["Add Plank", "Add Dumbbell Bench Press", "Add Weighted Dip"]);
+    await press("Filters");
+    await fireEvent.press(screen.getByText(/^Show all, not just/));
+    await press("Show 5 Exercises");
+    expectPicker(["Add Plank", "Add Dumbbell Bench Press", "Add Rowing Stationary", "Add Barbell Bench Press", "Add Weighted Dip"]);
     await fireEvent.changeText(screen.getByLabelText("Search exercises"), "bench");
-    expectPicker(["Add Barbell Bench Press", "Add Dumbbell Bench Press"]);
+    expectPicker(["Add Dumbbell Bench Press", "Add Barbell Bench Press"]);
   });
 
   it("adds the picked Exercise as a slot with the Goal Profile's defaults", async () => {

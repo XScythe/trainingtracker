@@ -53,6 +53,8 @@ describe("searchExercises over the library", () => {
     ["pec deck", "Butterfly"],
     ["ab wheel", "Ab Roller"],
     ["rowing machine", "Rowing, Stationary"],
+    ["1 arm db row", "One-Arm Dumbbell Row"],
+    ["sldl", "Stiff-Legged Dumbbell Deadlift"],
   ])("knows what %s is short for or also called", (search, name) => {
     expect(names(search)[0]).toBe(name);
   });
@@ -81,6 +83,13 @@ describe("searchExercises over the library", () => {
     ["shoudler pres", "Standing Military Press"],
   ])("forgives the slip in %s", (search, name) => {
     expect(names(search)[0]).toBe(name);
+  });
+
+  it("finds what a bike does under either word, and cardio by what it is", () => {
+    const bikes = ["Bicycling", "Bicycling, Stationary", "Recumbent Bike"];
+    expect(names("bike")).toEqual(expect.arrayContaining(bikes));
+    expect(names("cycling")).toEqual(expect.arrayContaining(bikes.slice(0, 2)));
+    expect(names("cardio")).toEqual(expect.arrayContaining([...bikes, "Running, Treadmill", "Rowing, Stationary"]));
   });
 
   it("finds a word that is only begun, at each letter of it", () => {

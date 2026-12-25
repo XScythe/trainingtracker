@@ -6,24 +6,27 @@ export interface Stage<Value> {
   value: Value;
   /** On the stage itself, for a number; a stage without one is named by the line under the bar. */
   text?: string;
-  /** In place of `text`, a sign everybody knows, such as a face. */
+  /** A sign everybody knows, such as a face; or one that goes with `text`. */
   icon?: IconName | undefined;
   accessibilityLabel: string;
 }
 
-const TONES = { tonal: "bg-tonal", info: "bg-info", accent: "bg-accent", warning: "bg-warning", danger: "bg-danger" };
+const TONES = { tonal: "bg-tonal", chosen: "bg-chosen", info: "bg-info", accent: "bg-accent", warning: "bg-warning", danger: "bg-danger" };
 
 /**
  * A question answered by how far along a bar the answer is: stages of equal width in one bar, one press each. With `filled` every stage
- * up to the chosen one is filled, for how much of something; without it only the chosen one is.
+ * up to the chosen one is filled, for how much of something; without it only the chosen one is. An `icon` stands over its `text`.
+ * `label` says to a screen reader what is asked, where no heading does.
  */
 export function Scale<Value extends string | number>({
   stages,
   selected,
   tone = "tonal",
   filled = false,
+  label,
   onChoose,
 }: {
+  label?: string;
   stages: readonly Stage<Value>[];
   selected: Value | null;
   tone?: keyof typeof TONES;
@@ -32,7 +35,7 @@ export function Scale<Value extends string | number>({
 }) {
   const at = stages.findIndex(({ value }) => value === selected);
   return (
-    <View accessibilityRole="radiogroup" className="flex-row gap-1">
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} className="flex-row gap-1">
       {stages.map(({ value, text, icon, accessibilityLabel }, i) => {
         const on = i === at || (filled && i < at);
         const ends = `${i === 0 ? "rounded-l-control" : "rounded-l-md"} ${i === stages.length - 1 ? "rounded-r-control" : "rounded-r-md"}`;
@@ -44,10 +47,18 @@ export function Scale<Value extends string | number>({
             accessibilityState={{ checked: i === at }}
             onPress={() => onChoose(value)}
             style={{ minHeight: TOUCH_TARGET }}
-            className={`flex-1 items-center justify-center active:opacity-80 ${ends} ${on ? TONES[tone] : "bg-surface-raised"}`}
+            className={`flex-1 items-center justify-center py-1 active:opacity-80 ${ends} ${on ? TONES[tone] : "bg-surface-raised"}`}
           >
             {icon && <Icon name={icon} color={colors[on ? (tone === "tonal" ? "on-tonal" : "on-chosen") : "text-muted"]} />}
-            {text !== undefined && <Text className={`font-strong text-body ${on ? "text-on-tonal" : "text-text"}`}>{text}</Text>}
+            {text !== undefined && (
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                className={`font-strong ${icon ? "text-caption" : "text-body"} ${on ? (tone === "chosen" ? "text-on-chosen" : "text-on-tonal") : "text-text"}`}
+              >
+                {text}
+              </Text>
+            )}
           </Pressable>
         );
       })}
