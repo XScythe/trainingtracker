@@ -200,6 +200,7 @@ describe("effective load in the Session screen", () => {
     api.swapSessionExercise(added[1].id, "Bench_Press");
     await act(() => router.push(`/sessions/${session.id}/add-cardio`));
     await act(() => router.back());
+    await showAllSets();
     expectEffective([], ["90 kg", "70 kg"]);
     expect(screen.getAllByTestId("not-performed-set-log")).toHaveLength(2);
   });

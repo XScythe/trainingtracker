@@ -6,8 +6,8 @@ import { useAppData } from "./AppDataProvider";
 import { ExerciseThumb } from "./ExercisePhoto";
 import { slotSummary } from "./SetPrescriptionForm";
 import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
 import { Chip } from "./ui/Chip";
+import { ChipRow } from "./ui/ChipRow";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
 import { Screen } from "./ui/Screen";
@@ -36,11 +36,19 @@ export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string 
     );
   }
   const action = unfinished ? (
-    <Button variant="primary" size="large" label="Continue" name={unfinished.title} onPress={() => openSession(unfinished.id)} />
+    <Button
+      variant="primary"
+      size="large"
+      icon="play"
+      label="Continue"
+      name={unfinished.title}
+      onPress={() => openSession(unfinished.id)}
+    />
   ) : (
     <Button
       variant="primary"
       size="large"
+      icon="play"
       label="Start Session"
       // The header's title is "Start Session" too.
       testID="start-session"
@@ -54,14 +62,17 @@ export function SessionStart({ workoutTemplateId }: { workoutTemplateId: string 
       {unfinished ? (
         <Text className="font-body text-body text-warning">Finish or discard the unfinished Session first.</Text>
       ) : (
-        <Card>
-          <Text className="font-body text-caption text-text-muted">Gym Profile</Text>
-          <View className="flex-row flex-wrap gap-2">
-            {profiles.map((p) => (
-              <Chip key={p.id} label={p.name} selected={p.id === gymProfileId} onPress={() => setGymProfileId(p.id)} />
-            ))}
+        // One Gym Profile leaves nothing to choose.
+        profiles.length > 1 && (
+          <View className="gap-2">
+            <Text className="font-body text-caption text-text-muted">Gym Profile</Text>
+            <ChipRow label="Gym Profile">
+              {profiles.map((p) => (
+                <Chip key={p.id} label={p.name} selected={p.id === gymProfileId} onPress={() => setGymProfileId(p.id)} />
+              ))}
+            </ChipRow>
           </View>
-        </Card>
+        )
       )}
       {template && !unfinished && (
         <View>

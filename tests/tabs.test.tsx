@@ -343,7 +343,7 @@ describe("a live Session", () => {
 
   it("fills the screen, without the tabs or the mini player", async () => {
     const { shown } = await onLiveSession();
-    expect(screen.getByRole("button", { name: `Log set 1 ${BENCH_NAME}` })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `Done, set 1 ${BENCH_NAME}` })).toBeTruthy();
     expect(screen.queryByTestId("tab-body")).toBeNull();
     expect(screen.queryByTestId("mini-player")).toBeNull();
     expect(textProblems()).toEqual([]);
@@ -362,7 +362,7 @@ describe("a live Session", () => {
     for (const other of ["Body", "Insights"] as const) {
       await tab(other);
       expect(screen.getByTestId("mini-player")).toHaveTextContent(new RegExp(BENCH_NAME));
-      await press(/^Continue Push A\. Next: /);
+      await press(/^Continue Push A\. Now: /);
       expect(shown.getPathname()).toBe(live);
       expect(load()).toHaveDisplayValue("72.5");
       // Left again, it gives back the tab it was opened from.
@@ -380,15 +380,29 @@ describe("a live Session", () => {
     const { api, shown, live } = await onLiveSession("/body-weight");
     const { exercises } = api.getSession(live.split("/").at(-1)!)!;
     expect(screen.queryByTestId("mini-rest")).toBeNull();
-    await press(/^Continue Push A\. Next: /);
+    await press(/^Continue Push A\. Now: /);
     await fireEvent.changeText(screen.getByLabelText(`Load (kg) set 1 ${BENCH_NAME}`), "60");
     await fireEvent.changeText(screen.getByLabelText(`Reps set 1 ${BENCH_NAME}`), "8");
-    await press(`Log set 1 ${BENCH_NAME}`);
+    await press(`Done, set 1 ${BENCH_NAME}`);
     expect(exercises).toHaveLength(1);
     await press("Minimise Session");
     await tab("Body");
     expect(shown.getPathname()).toBe("/body-weight");
     expect(screen.getByTestId("mini-rest")).toHaveTextContent(/^\d+m \d+s$/);
+    // Held from here, without going back to the Session.
+    await press("Pause rest");
+    expect(screen.getByTestId("mini-player")).toHaveTextContent(/Paused/);
+    expect(api.getUnfinishedSession()!.rest!.pausedAt).toBeDefined();
+    await press("Continue rest");
+    expect(api.getUnfinishedSession()!.rest!.pausedAt).toBeUndefined();
+    expect(textProblems()).toEqual([]);
+    // Once it is over the next set is under way, with its clock.
+    await press(/^Continue Push A\. Next: /);
+    await press("Start set");
+    await press("Minimise Session");
+    await tab("Body");
+    expect(screen.queryByTestId("mini-rest")).toBeNull();
+    expect(screen.getByTestId("set-clock")).toHaveTextContent(/^\d+s$/);
   });
 
   it("shows the Exercise just swapped in or added", async () => {
@@ -401,7 +415,7 @@ describe("a live Session", () => {
     await settle();
     expect(shown.getPathname()).toBe(live);
     expect(screen.getByTestId("session-exercise-name")).toHaveTextContent(name);
-    expect(screen.getByRole("button", { name: `Log set 1 ${name}` })).toBeTruthy();
+    expect(screen.getByRole("button", { name: `Done, set 1 ${name}` })).toBeTruthy();
   });
 
   it("shows the first Exercise of a freestyle Session once it is added", async () => {

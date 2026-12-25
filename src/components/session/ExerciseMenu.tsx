@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { BottomSheet } from "../ui/BottomSheet";
+import type { IconName } from "../ui/Icon";
 import { ListRow } from "../ui/ListRow";
 
 /** What can still be changed of an unfinished Session's plan. */
@@ -31,9 +32,10 @@ export function ExerciseMenu({
   children?: ReactNode;
   onClose: () => void;
 }) {
-  const row = (title: string, action: (() => void) | null) => (
+  const row = (icon: IconName, title: string, action: (() => void) | null) => (
     <ListRow
       chevron={false}
+      icon={icon}
       title={title}
       name={name}
       disabled={action === null}
@@ -46,14 +48,14 @@ export function ExerciseMenu({
   return (
     <BottomSheet title={name} onClose={onClose}>
       <View>
-        {onDemo && row("Demo", onDemo)}
-        {onPlates && row("Plates", onPlates)}
-        {onWarmUp && row("Warm-up", onWarmUp)}
+        {onDemo && row("play-circle-outline", "Demo", onDemo)}
+        {onPlates && row("weight", "Plates", onPlates)}
+        {onWarmUp && row("fire", "Warm-up", onWarmUp)}
         {changes && (
           <>
-            {row("Swap", changes.onSwap)}
-            {row("Reorder", changes.onReorder)}
-            {row("Skip", changes.onSkip)}
+            {row("swap-horizontal", "Swap", changes.onSwap)}
+            {row("swap-vertical", "Reorder", changes.onReorder)}
+            {row("skip-forward-outline", "Skip", changes.onSkip)}
           </>
         )}
         {children}

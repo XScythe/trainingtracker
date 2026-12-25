@@ -16,7 +16,17 @@ import { useSinglePress } from "./session/useSinglePress";
 import { SessionTable, type TableActions } from "./session/SessionTable";
 import type { FocusField } from "./session/SetTable";
 import { sessionStoreOf } from "./session/sessionStore";
-import { activeOf, comparedSetsOf, currentOf, endRest, logRow, logSet, moveRest, sessionView, updateSet } from "./session/sessionSteps";
+import {
+  activeOf,
+  comparedSetsOf,
+  currentOf,
+  endRest,
+  logRow,
+  insertWarmUps,
+  sessionView,
+  toggleRestPause,
+  updateSet,
+} from "./session/sessionSteps";
 import { NO_DRAFT } from "./session/setRows";
 import { exerciseNameOf } from "./sessionFormat";
 import { loadAndAmountText } from "./SetLogForm";
@@ -113,7 +123,7 @@ export function SessionScreen({
 
   // Each Exercise's rows as they read, for its table and for what the screen says around the tables: where the Session stands and
   // what comes next.
-  const { exercises, next, done, left } = sessionView(store, session, drafts, unit);
+  const { exercises, next, done, left } = sessionView(store, session, drafts, unit, { planned: true });
   const current = next?.exercise ?? null;
   if (current && opened[current.id] === undefined) setOpened({ ...opened, [current.id]: true });
   const actions = useMemo<TableActions>(
@@ -126,7 +136,7 @@ export function SessionScreen({
         else rows.delete(key);
         fields.set(id, rows);
       },
-      onRecord: (id, entry) => logSet(api, sessionId, id, entry, currentTime()),
+      onWarmUps: (exercise, warmUps) => insertWarmUps(api, sessionId, exercise, warmUps, currentTime()),
       onLog: (id, rows, row) => {
         const keyboard = Keyboard.isVisible();
         // ✓ leaves whatever logged set was being edited.
@@ -206,8 +216,8 @@ export function SessionScreen({
       <RestBar
         rest={unfinished ? session.rest : null}
         next={next && [exerciseNameOf(next.exercise), next.row.side].filter(Boolean).join(" · ")}
-        onAdjust={(seconds) => moveRest(api, sessionId, seconds, currentTime())}
-        onSkip={() => endRest(api, sessionId)}
+        onPause={() => toggleRestPause(api, sessionId, currentTime())}
+        onSkip={() => endRest(api, sessionId, currentTime())}
       />
       {unfinished &&
         (next ? (
@@ -263,19 +273,52 @@ export function SessionScreen({
           </View>
         ),
       )}
-      {notPerformed.map((e) => (
-        <NotPerformedExercise key={e.id} exercise={e} unit={unit} bodyWeightKg={bodyWeightKg} />
-      ))}
       {session.cardioLogs.map((cardio) => (
         <CardioLogRow key={cardio.id} log={cardio} unit={unit} />
       ))}
       {unfinished && (
-        <View className="gap-2">
-          <Button label="Add Exercise" onPress={leads.addExercise} />
-          <Button label="Add cardio" onPress={leads.addCardio} />
-          {next && <Button label="Finish Session" onPress={left > 0 ? () => setFinishing(true) : finish} />}
+        <View testID="plan-actions" className="flex-row gap-2">
+          <View className="flex-1">
+            <Button
+              size="stacked"
+              icon="plus"
+              label="Exercise"
+              accessibilityLabel="Add Exercise"
+              onPress={() => leads.addExercise({ go: false })}
+            />
+          </View>
+          <View className="flex-1">
+            <Button size="stacked" icon="run" label="Cardio" accessibilityLabel="Add cardio" onPress={leads.addCardio} />
+          </View>
+          {next && (
+            <View className="flex-1">
+              <Button
+                size="stacked"
+                icon="flag-checkered"
+                label="Finish"
+                accessibilityLabel="Finish Session"
+                onPress={left > 0 ? () => setFinishing(true) : finish}
+              />
+            </View>
+          )}
         </View>
       )}
+      {notPerformed.map((e) => (
+        <NotPerformedExercise
+          key={e.id}
+          exercise={e}
+          unit={unit}
+          bodyWeightKg={bodyWeightKg}
+          onBringBack={
+            unfinished && e.status === "skipped"
+              ? () => {
+                  api.unskipSessionExercise(e.id);
+                  refresh();
+                }
+              : null
+          }
+        />
+      ))}
       {reordering && <ReorderSheet exercises={active} onReorder={reorder} onClose={() => setReordering(false)} />}
       {finishing && <FinishSheet setsLeft={left} onFinish={finish} onClose={() => setFinishing(false)} />}
     </Screen>

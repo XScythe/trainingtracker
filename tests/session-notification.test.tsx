@@ -3,8 +3,9 @@ import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from "rea
 import appConfig from "../app.json";
 import type { SessionNotificationAction, SessionNotificationState } from "../modules/session-notification";
 import { AppDataProvider } from "../src/components/AppDataProvider";
-import { endRest, toggleRestPause } from "../src/components/session/sessionSteps";
+import { addExercise, endRest, toggleRestPause } from "../src/components/session/sessionSteps";
 import { startSessionNotifier } from "../src/components/session/sessionNotifier";
+import { sessionStoreOf } from "../src/components/session/sessionStore";
 import { SettingsScreen } from "../src/components/SettingsScreen";
 import { SessionScreen } from "../src/components/SessionScreen";
 import { TrainScreen } from "../src/components/TrainScreen";
@@ -244,6 +245,22 @@ describe("what the Session's notification says", () => {
     expect(mockSystem.shown!.next).toMatchObject({ exercise: "Bench Press", restSeconds: 0 });
   });
 
+  it("offers one more set of an Exercise nobody planned, in the rest after as many as last time and after it", async () => {
+    const { api } = setup();
+    const { id } = api.startSession();
+    addExercise(api, id, "Bench_Press", { go: true });
+    launch(api);
+    await tap(logAction());
+    expect(mockSystem.shown).toMatchObject({
+      rest: { pausedAt: null },
+      next: { exercise: "Bench Press", position: "Set 2 of 2", canLog: true },
+    });
+    await tap({ kind: "rest", rest: null, at: Date.now() });
+    expect(mockSystem.shown).toMatchObject({ rest: null, next: { position: "Set 2 of 2" } });
+    await tap(logAction(Date.now() + 1));
+    expect(logged(api)).toHaveLength(2);
+  });
+
   it("has no vibration and no sound once they are switched off in Settings", async () => {
     const { api, upper } = setup();
     api.startSession({ workoutTemplateId: upper.id });
@@ -362,6 +379,8 @@ describe("what is done in the notification", () => {
     await tap({ kind: "rest", rest: null, at: START });
     expect(screen.queryByTestId("rest-timer")).toBeNull();
     expect(api.getUnfinishedSession()!.rest).toBeNull();
+    // The set after it is under way, as after Start in the app.
+    expect(sessionStoreOf(api).begun()).toBe(START);
   });
 
   it("is done to the Session when the app starts, if the app was gone: with the load typed before", async () => {

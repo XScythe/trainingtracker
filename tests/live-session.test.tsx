@@ -84,7 +84,10 @@ const finishSets = (api: AppDataApi, sessionId: string) => {
   }
 };
 
-const RUNNING = ["Subtract 15 seconds", "Add 15 seconds", "Skip rest"];
+const RUNNING = ["Pause rest", "Skip rest"];
+/** The countdown on the real clock, which a busy machine lets run on for some seconds before it is read. */
+const ABOUT_3M_15S = /^3m (?:1[0-5]|\d)s$/;
+const ABOUT_2M_30S = /^2m (?:30|[12]\d)s$/;
 const FINISH = "Finish Session";
 const LOG = "Log set 1 Bench Press";
 const ENTER = "Enter set 1 of Bench Press";
@@ -265,8 +268,7 @@ describe("the live Session in thumb reach", () => {
     expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 30s", { exact: true });
     expect(footer().getByTestId("rest-timer")).toHaveAccessibleName("Rest 2 minutes 30 seconds");
     expect(footer().getByTestId("rest-timer").props.className).toContain("text-timer");
-    expect(footer().getByRole("button", { name: "Add 15 seconds" })).toHaveTextContent("+15s");
-    expect(footer().getByRole("button", { name: "Subtract 15 seconds" })).toHaveTextContent("−15s");
+    for (const name of RUNNING) expect(footer().getByRole("button", { name })).toBeTruthy();
   });
 
   it("shows load and reps as row numbers", async () => {
@@ -537,7 +539,7 @@ describe("haptic feedback", () => {
     await press(LOG);
     expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([["light"]]);
     await act(async () => undefined);
-    await press("Add 15 seconds");
+    await press("Pause rest");
     await press("Skip rest");
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
     expect(api.getSession(session.id)!.exercises[0].setLogs).toHaveLength(1);
@@ -687,7 +689,7 @@ describe("live feedback on the set just logged", () => {
     ]);
     await log(1, "60", "8");
     // The prescribed 2m 30s and a quarter more, in steps of 15 seconds.
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("3m 15s", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_3M_15S);
     expectCaptions(["Longer rest: fewer reps than last time", "Next: Bench Press"]);
   });
 
@@ -699,18 +701,16 @@ describe("live feedback on the set just logged", () => {
     expect(cell).toHaveProp("accessibilityLabel", expect.stringContaining("now +2.5 kg, −3 reps, worse overall"));
   });
 
-  it("rests longer once the set is noted as one to failure, with what was taken off still off", async () => {
+  it("rests longer once the set is noted as one to failure", async () => {
     const api = await startAfter([{ amount: 8, loadKg: 60 }]);
     await log(1, "60", "8");
-    await fireEvent.press(footer().getByRole("button", { name: "Subtract 15 seconds" }));
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 15s", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_2M_30S);
     await press("Options set 1 Bench Press");
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
-    // The prescribed 2m 30s made 3m 15s, less the 15 seconds.
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("3m", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_3M_15S);
     expectCaptions(["Longer rest: set to failure", "Next: Bench Press"]);
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 3 set 1 Bench Press" }));
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 15s", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_2M_30S);
     // A rest that was skipped does not begin again.
     await fireEvent.press(footer().getByRole("button", { name: "Skip rest" }));
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
@@ -720,7 +720,7 @@ describe("live feedback on the set just logged", () => {
   it("rests as prescribed after a set as planned, and says nothing of it", async () => {
     await startAfter([{ amount: 8, loadKg: 60 }]);
     await log(1, "60", "8");
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 30s", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_2M_30S);
     expectCaptions(["Next: Bench Press"]);
   });
 

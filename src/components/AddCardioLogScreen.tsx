@@ -159,7 +159,9 @@ export function AddCardioLogScreen({ sessionId }: { sessionId: string }) {
         <Button label="Change" name="cardio" onPress={() => setExercise(null)} />
       </View>
       <Card>
-        <NumberStepper label="Duration (min)" name={exercise.name} unit="min" value={minutes} onChangeText={setMinutes} onStep={step} />
+        <View className="flex-row">
+          <NumberStepper label="Duration (min)" name={exercise.name} unit="min" value={minutes} onChangeText={setMinutes} onStep={step} />
+        </View>
         <View accessibilityRole="radiogroup" accessibilityLabel="Duration" className="flex-row flex-wrap justify-center gap-2">
           {QUICK_MINUTES.map((quick) => (
             <Chip

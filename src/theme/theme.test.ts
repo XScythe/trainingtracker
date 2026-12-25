@@ -25,6 +25,7 @@ const COLORS = {
   chosen: "#C4DFC9",
   "on-chosen": "#0F1211",
   rest: "#203C54",
+  set: "#20402D",
   danger: "#EC9089",
   "danger-tonal": "#3A2523",
   warning: "#D9AC66",

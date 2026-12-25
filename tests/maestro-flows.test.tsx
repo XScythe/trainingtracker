@@ -626,7 +626,7 @@ const scrollsFromTheRestBar = (commands: unknown): string[] => {
     const { tapOn, scrollUntilVisible, ...nested } = node as { tapOn?: unknown; scrollUntilVisible?: { element?: unknown } };
     const tapped = tapOn === undefined ? "" : (asSelector(tapOn).text ?? "");
     if (/^(Load|Reps|Time|Distance)\b.* set \d/.test(tapped)) keyboard = true;
-    if (/^Log set \d/.test(tapped)) resting = true;
+    if (/^(?:Log|Done,) set \d/.test(tapped)) resting = true;
     if (tapped === "Skip rest") resting = false;
     const found = scrollUntilVisible && keyboard && resting ? [asSelector(scrollUntilVisible.element).text ?? "an id"] : [];
     return [...found, ...Object.values(nested).flatMap(walk)];

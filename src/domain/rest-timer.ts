@@ -20,9 +20,6 @@ export type RestTimer =
 
 export const IDLE_REST_TIMER: RestTimer = { status: "idle" };
 
-/** How much the user adds to or subtracts from a running rest with one press. */
-export const REST_ADJUSTMENT_SECONDS = 15;
-
 /** How long before the end of a rest a short vibration says to get ready. */
 export const REST_WARNING_SECONDS = 10;
 

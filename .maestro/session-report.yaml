@@ -117,7 +117,7 @@ appId: app.trainingtracker
 - takeScreenshot: session-demo-steps
 - tapOn: "Close demo Barbell Bench Press - Medium Grip"
 # The fields are pre-filled from the first Session.
-- tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
+- tapOn: "Done, set 1 Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
     visible:
       id: "rest-timer"

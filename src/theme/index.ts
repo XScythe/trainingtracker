@@ -14,5 +14,7 @@ export const CHECK_TARGET = 56;
 export const CHECK_BOX = 48;
 /** What is pressed mid-set, without looking closely, in dp. */
 export const LARGE_TOUCH_TARGET = tokens.largeTouchTarget;
+/** The one button of the player: Done and Start, in dp. */
+export const PLAYER_BUTTON_HEIGHT = tokens.playerButtonHeight;
 /** The top corners of a sheet, in dp, for a view that takes no class. */
 export const SHEET_RADIUS = Number.parseInt(tokens.radius.sheet, 10);

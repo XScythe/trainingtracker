@@ -47,13 +47,18 @@ appId: app.trainingtracker
 - tapOn: "Reps set 1 Barbell Bench Press - Medium Grip"
 - inputText: "8"
 - hideKeyboard
-- tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
+- tapOn: "Done, set 1 Barbell Bench Press - Medium Grip"
 # The Personal Record is said at once, on the screen of the rest.
 - extendedWaitUntil:
     visible: "Personal Record\\. .*"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: session-personal-record
+# Nobody planned this Exercise's sets: another one and another Exercise are both offered, also with an answer above them.
+- tapOn: "RIR 2 set 1 Barbell Bench Press - Medium Grip"
+- assertVisible: "Another set: .*"
+- assertVisible: "Change to a new Exercise"
+- takeScreenshot: session-freestyle-rest
 - tapOn: "More options"
 - scrollUntilVisible:
     element: "Finish Session"

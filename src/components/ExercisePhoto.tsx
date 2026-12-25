@@ -34,14 +34,14 @@ export function ExercisePhoto({ exerciseId, iconSize = 24 }: { exerciseId: strin
   );
 }
 
-const THUMB_SIZES = { regular: 56, small: 44 };
+const THUMB_SIZES = { regular: 56, small: 44, tiny: 24 };
 
 /** The photo as a small tile beside an Exercise's name. */
 export function ExerciseThumb({ exerciseId, size = "regular" }: { exerciseId: string; size?: keyof typeof THUMB_SIZES }) {
   const side = THUMB_SIZES[size];
   return (
-    <View style={{ width: side, height: side }} className="overflow-hidden rounded-cell">
-      <ExercisePhoto exerciseId={exerciseId} />
+    <View style={{ width: side, height: side }} className={`overflow-hidden ${size === "tiny" ? "rounded-md" : "rounded-cell"}`}>
+      <ExercisePhoto exerciseId={exerciseId} iconSize={Math.min(24, side * 0.6)} />
     </View>
   );
 }

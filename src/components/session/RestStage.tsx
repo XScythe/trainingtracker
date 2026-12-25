@@ -1,30 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
-import { Animated, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { SessionExercise } from "../../data/sessions";
-import { compareSet } from "../../domain/live-comparison";
 import { durationParts, spokenDuration } from "../../domain/duration";
-import { REST_ADJUSTMENT_SECONDS, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
-import type { Kg, WeightUnit } from "../../domain/units";
+import { restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
+import type { SessionExercise } from "../../data/sessions";
+import type { WeightUnit } from "../../domain/units";
 import { requestExactAlarmAccess } from "../../notifications/session-notification";
-import { colors } from "../../theme";
 import { ExerciseThumb } from "../ExercisePhoto";
-import { recordText } from "../recordFormat";
 import { loadAndAmountText } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 import { PressArea } from "../ui/PressArea";
 import { RoundButton } from "../ui/RoundButton";
-import { Scale } from "../ui/Scale";
+import { DemoPhoto } from "./DemoPhoto";
+import { Arrival } from "./Ground";
 import { REST_REASON_TEXT } from "./restReason";
-import { guidanceText } from "./guidanceText";
-import { liveRecords, placeOf, type GuidedSets, type NextSet, type sessionView } from "./sessionSteps";
-import type { Past } from "./sessionStore";
-import { comparisonTexts, type LoggedRow } from "./setRows";
+import { placeOf, type NextSet } from "./sessionSteps";
+import { NextExercise, Transport, type Turns } from "./Transport";
 import { useAlertMayBeLate } from "./useAlertMayBeLate";
 import { useNow } from "./useNow";
-
-type ViewedExercise = ReturnType<typeof sessionView>["exercises"][number];
 
 /** The countdown, in dp: read from the floor. */
 const COUNTDOWN_SIZE = 112;
@@ -34,59 +29,18 @@ const COUNTDOWN_LINE = 1.05;
 const COUNTDOWN_LEAST = 40;
 /** What the line under it takes at the usual text size, in dp. */
 const CAPTION_LINE = 28;
-/** Below this height, in dp, the answer's line takes the place of the Personal Record read before it. */
-const TALL_ENOUGH = 700;
 /** What is left free at either side of the screen, in dp. */
 const SIDE = 16;
 /** What the buttons in the screen's corners take at its top, in dp. */
 const CORNERS = 60;
-/** How long the fill takes to rise as the rest begins, or to the new height when it is made longer or shorter. */
-const RISE_MS = 350;
-const EASE_OUT = (t: number) => 1 - (1 - t) ** 3;
-const LINEAR = (t: number) => t;
-/** The RIR offered here, which one press says; the set's own sheet has the rest. */
-const QUICK_RIRS = [0, 1, 2, 3, 4];
-const MOST_QUICK_RIR = 4;
-
-/** The rest as the screen's own background: full as it starts, and empty when it is over. */
-function RestFill({ rest: { startedAt, endsAt } }: { rest: Rest }) {
-  const { height } = useWindowDimensions();
-  const [level] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    const left = endsAt - Date.now();
-    const rise = Math.min(RISE_MS, Math.max(0, left));
-    const animation = Animated.sequence([
-      Animated.timing(level, {
-        toValue: Math.max(0, left - rise) / Math.max(1, endsAt - startedAt),
-        duration: rise,
-        easing: EASE_OUT,
-        useNativeDriver: true,
-      }),
-      Animated.timing(level, { toValue: 0, duration: Math.max(0, left - rise), easing: LINEAR, useNativeDriver: true }),
-    ]);
-    animation.start();
-    return () => animation.stop();
-  }, [level, startedAt, endsAt]);
-  return (
-    <View accessible={false} importantForAccessibility="no-hide-descendants" className="absolute inset-0 overflow-hidden">
-      <Animated.View
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            backgroundColor: colors.rest,
-            transform: [{ translateY: level.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }],
-          },
-        ]}
-      />
-    </View>
-  );
-}
 
 /** How wide the digits and the units are drawn, in dp for each dp of the digits' size. */
 const DIGIT_WIDTH = 0.6;
 const UNIT_WIDTH = 0.36;
 /** The size of a unit, of its number's. */
 const UNIT_SIZE = 0.36;
+/** The largest text scale of a tile that is one of three, where a longer word would break. */
+const TILE_MAX_SCALE = 1.1;
 
 /**
  * Sized to the room there is, in dp: left to itself the system shrinks a line that is too high until it cannot be read. Each unit is
@@ -94,7 +48,8 @@ const UNIT_SIZE = 0.36;
  */
 function Countdown({ rest, room }: { rest: Rest; room: number }) {
   const { width } = useWindowDimensions();
-  const now = useNow(rest.endsAt);
+  // A rest that is held stands still.
+  const now = useNow(rest.pausedAt === undefined ? rest.endsAt : null);
   const seconds = restRemainingSeconds(restTimerAt(rest, now), now);
   const parts = durationParts(seconds);
   const widths = parts.reduce((sum, { count }) => sum + String(count).length * DIGIT_WIDTH + UNIT_WIDTH, 0);
@@ -129,152 +84,205 @@ function Countdown({ rest, room }: { rest: Rest; room: number }) {
   );
 }
 
-/** What the answer makes of the sets still to do, and the button that puts it into them. */
-function Guidance({ guided, unit, name, onFollow }: { guided: GuidedSets; unit: WeightUnit; name: string; onFollow: () => void }) {
-  const { typed, rows } = guided;
-  const to = typed && ("load" in typed ? `${typed.load} ${unit}` : `${typed.amount} reps`);
+/** One line saying which set comes, under what says of which Exercise. */
+interface Coming {
+  next: NextSet;
+  /** Which set it is, e.g. "Set 2 of 3". */
+  place: string;
+  /** What it lifts, as far as that is known. */
+  numbers: string | null;
+}
+
+/** Another Exercise comes next: a change of station, so its photo and its name are what is seen. */
+function OtherExercise({
+  next: { exercise },
+  place,
+  numbers,
+  onDemo,
+  onPeek,
+}: Coming & { onDemo: (() => void) | null; onPeek: () => void }) {
+  const name = exerciseNameOf(exercise);
   return (
-    <View className="flex-row items-center gap-2 pl-1 pt-1">
-      <Text testID="set-guidance" accessibilityLiveRegion="polite" className="flex-1 font-body text-body text-text">
-        {guidanceText(guided, to)}
-      </Text>
-      {to && rows.length > 0 && <Button label={`Use ${to}`} name={`after ${name}`} onPress={onFollow} />}
+    <View testID="next-station" className="flex-row overflow-hidden rounded-card bg-surface" style={{ minHeight: 112 }}>
+      <View className="w-28">
+        <DemoPhoto exerciseId={exercise.exerciseId} name={name} onDemo={onDemo} />
+      </View>
+      <PressArea
+        testID="rest-next"
+        accessibilityLabel={`Next Exercise, ${place.toLowerCase()}: ${[name, numbers].filter(Boolean).join(", ")}`}
+        accessibilityHint="Shows the set while the rest runs on"
+        onPress={onPeek}
+        className="flex-1 justify-center p-3"
+      >
+        <Text className="font-strong text-caption text-text-muted">Next Exercise</Text>
+        <Text numberOfLines={2} className="font-display text-heading text-text">
+          {name}
+        </Text>
+        <Text numberOfLines={2} className="font-body text-caption text-text-muted">
+          {[place, numbers].filter(Boolean).join(" · ")}
+        </Text>
+      </PressArea>
     </View>
   );
 }
 
-/** The set the rest follows: what it was against last time, the record it set, and how hard it was, which the rest adapts to. */
-function JustLogged({
-  exercise,
-  row,
-  guided,
-  past,
-  session,
-  unit,
-  onRir,
-  onFollow,
-  onUndo,
-}: {
-  exercise: SessionExercise;
-  row: LoggedRow;
-  guided: GuidedSets | null;
-  past: Past;
-  session: { sessionId: string; startedAt: number; bodyWeightKg: Kg | null };
-  unit: WeightUnit;
-  onRir: (rir: number | null) => void;
-  onFollow: (guided: GuidedSets) => void;
-  onUndo: () => void;
-}) {
-  const { height } = useWindowDimensions();
-  const { log } = row;
-  const { loadType } = exercise;
-  const { sessionId, startedAt, bodyWeightKg } = session;
-  const comparison = compareSet({ ...log, loadType }, row.previous ?? null, bodyWeightKg);
-  const compared = comparison && comparisonTexts(comparison, unit);
-  const [record] = useMemo(
-    () => liveRecords(exercise, past, { sessionId, startedAt, bodyWeightKg }).get(log.id) ?? [],
-    [exercise, past, sessionId, startedAt, bodyWeightKg, log.id],
-  );
-  const name = `set ${row.number} ${exerciseNameOf(exercise)}`;
-  // The last one stands for every RIR from it up, which the set's own sheet tells apart.
-  const said = log.rir === null ? null : Math.min(log.rir, MOST_QUICK_RIR);
+/** The next set of the same Exercise, or of the Superset it is in. */
+function SameExercise({
+  next: { exercise },
+  place,
+  numbers,
+  named,
+  onDemo,
+  onPeek,
+}: Coming & { named: boolean; onDemo: (() => void) | null; onPeek: () => void }) {
+  const name = exerciseNameOf(exercise);
   return (
-    <View testID="just-logged" className="gap-2 rounded-card bg-surface p-3">
-      <View className="flex-row items-center justify-between gap-2 pl-1">
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-strong text-row text-text">
-            {loadAndAmountText(log, loadType, unit)}
-          </Text>
-          {compared && (
-            <Text
-              testID="set-comparison"
-              accessibilityLabel={`${compared.spoken} against last time`}
-              className={`font-strong text-caption ${comparison.verdict === "better" ? "text-accent" : "text-text-muted"}`}
-            >
-              {compared.short === "same" ? "Same as last time" : `${compared.short} on last time`}
-            </Text>
-          )}
-          {record && (guided === null || height >= TALL_ENOUGH) && (
-            <Text testID="set-personal-record" accessibilityLiveRegion="polite" className="font-strong text-caption text-accent">
-              {`Personal Record. ${recordText(record, loadType, unit)}`}
-            </Text>
-          )}
-        </View>
-        <RoundButton look="plain" icon="undo-variant" accessibilityLabel={`Undo ${name}`} onPress={onUndo} />
+    <View className="flex-row items-center rounded-card bg-surface p-2">
+      <View className="h-12 w-12 overflow-hidden rounded-cell">
+        <DemoPhoto exerciseId={exercise.exerciseId} name={name} onDemo={onDemo} />
       </View>
-      {log.setType !== "warm-up" && log.measure === "reps" && (
-        <View className="gap-1">
-          <Text className="pl-1 font-body text-caption text-text-muted">How many more reps could you have done?</Text>
-          <Scale
-            stages={QUICK_RIRS.map((rir) => ({
-              value: rir,
-              text: rir === MOST_QUICK_RIR ? `${rir}+` : String(rir),
-              accessibilityLabel: `RIR ${rir} ${name}`,
-            }))}
-            selected={said}
-            onChoose={(rir) => onRir(rir === said ? null : rir)}
-          />
-          {guided && <Guidance guided={guided} unit={unit} name={name} onFollow={() => onFollow(guided)} />}
-        </View>
+      <PressArea
+        testID="rest-next"
+        accessibilityLabel={`Next, ${place.toLowerCase()}: ${[name, numbers].filter(Boolean).join(", ")}`}
+        accessibilityHint="Shows the set while the rest runs on"
+        onPress={onPeek}
+        className="flex-1 justify-center pl-3"
+      >
+        <Text numberOfLines={1} className="font-body text-caption text-text-muted">
+          {[`Next, ${place.toLowerCase()}`, named ? name : null].filter(Boolean).join(" · ")}
+        </Text>
+        <Text numberOfLines={1} className="font-strong text-row text-text">
+          {numbers ?? name}
+        </Text>
+      </PressArea>
+    </View>
+  );
+}
+
+/**
+ * An Exercise nobody planned the sets of goes on for as long as the user likes: another set and another Exercise, side by side, and
+ * the end of the Session where no other Exercise waits.
+ */
+function EitherWay({
+  numbers,
+  turns,
+  onPeek,
+  onFinish,
+}: {
+  numbers: string | null;
+  turns: Turns;
+  onPeek: () => void;
+  onFinish: () => void;
+}) {
+  const { next: other, onNext } = turns;
+  return (
+    <View className="flex-row gap-2">
+      <PressArea
+        testID="rest-next"
+        accessibilityLabel={["Another set", numbers].filter(Boolean).join(": ")}
+        accessibilityHint="Shows the set while the rest runs on"
+        onPress={onPeek}
+        className="min-h-20 flex-1 justify-center gap-0.5 rounded-card bg-surface p-2"
+      >
+        <Icon name="repeat" />
+        <Text maxFontSizeMultiplier={TILE_MAX_SCALE} className="font-strong text-body text-text">
+          Another set
+        </Text>
+        {numbers && (
+          <Text numberOfLines={1} adjustsFontSizeToFit className="font-body text-caption text-text-muted">
+            {numbers}
+          </Text>
+        )}
+      </PressArea>
+      <PressArea
+        testID="rest-other-exercise"
+        accessibilityLabel={other ? `Change to ${exerciseNameOf(other)}` : "Change to a new Exercise"}
+        onPress={onNext}
+        className="min-h-20 flex-1 justify-center gap-0.5 rounded-card bg-surface p-2"
+      >
+        {other ? <ExerciseThumb exerciseId={other.exerciseId} size="tiny" /> : <Icon name="plus" />}
+        <Text maxFontSizeMultiplier={TILE_MAX_SCALE} className="font-strong text-body text-text">
+          {other ? "Next Exercise" : "New Exercise"}
+        </Text>
+        {other && (
+          <Text numberOfLines={1} className="font-body text-caption text-text-muted">
+            {exerciseNameOf(other)}
+          </Text>
+        )}
+      </PressArea>
+      {!other && (
+        <PressArea
+          accessibilityLabel="Finish Session"
+          onPress={onFinish}
+          className="min-h-20 flex-1 justify-center gap-0.5 rounded-card bg-surface p-2"
+        >
+          <Icon name="flag-checkered" />
+          <Text maxFontSizeMultiplier={TILE_MAX_SCALE} className="font-strong text-body text-text">
+            Finish
+          </Text>
+        </PressArea>
       )}
     </View>
   );
 }
 
 /**
- * The rest between two sets, filling the screen: a countdown to be read from the floor over a fill that drains with it, how the set
- * just logged went, and the set that comes next, which a press opens to put its numbers right meanwhile.
+ * The rest between two sets, filling the screen: a countdown to be read from the floor over a ground that drains with it, how the set
+ * just logged went, and what comes next: a set of the same Exercise, or another Exercise, which looks like the change it is.
  */
 export function RestStage({
   rest,
-  view,
   next,
-  pastOf,
-  session,
+  comes,
   unit,
-  onAdjust,
+  turns,
+  justLogged,
+  onDemo,
+  onPause,
   onStart,
   onPeek,
-  onRir,
-  guide,
-  onFollow,
-  onUndo,
+  onAnotherSet,
+  nothingPlanned,
+  onFinish,
 }: {
   rest: Rest;
-  view: ReturnType<typeof sessionView>;
   next: NextSet;
-  pastOf: (exercise: SessionExercise) => Past;
-  session: { sessionId: string; startedAt: number; bodyWeightKg: Kg | null };
+  /**
+   * What comes after the rest: the `same` Exercise's next set, the next `round` of a Superset, another set or another Exercise as the
+   * user likes (`either`), or a change to `another` Exercise.
+   */
+  comes: "same" | "round" | "either" | "another";
   unit: WeightUnit;
-  onAdjust: (seconds: number) => void;
+  turns: Turns;
+  /** The set the rest follows; null where that is not known. */
+  justLogged: ReactNode;
+  onDemo: (() => void) | null;
+  /** Holds the rest, or lets it run on. */
+  onPause: () => void;
   /** Ends the rest. */
   onStart: () => void;
   /** Shows the next set while the rest runs on. */
   onPeek: () => void;
-  onRir: (log: LoggedRow["log"], rir: number | null) => void;
-  /** What the set just logged says of the ones after it. */
-  guide: (of: ViewedExercise, row: LoggedRow) => GuidedSets | null;
-  onFollow: (of: ViewedExercise, guided: GuidedSets) => void;
-  onUndo: (exercise: SessionExercise, log: LoggedRow["log"]) => void;
+  /** Stays with the Exercise just done, where nobody planned how many sets it has; null where it has none left. */
+  onAnotherSet: { of: SessionExercise; go: () => void } | null;
+  /** Whether every set planned is done, so that the Session may as well end here. */
+  nothingPlanned: boolean;
+  onFinish: () => void;
 }) {
   const alertMayBeLate = useAlertMayBeLate();
   const { top } = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const [room, setRoom] = useState(Infinity);
-  const logged = view.exercises.flatMap((of) =>
-    of.rows.flatMap((row) => (row.kind === "logged" && row.log.recordedAt === rest.startedAt ? [{ of, exercise: of.exercise, row }] : [])),
-  )[0];
   const { exercise, row } = next;
-  const nextText = row.problems.length === 0 ? loadAndAmountText(row.entry, exercise.loadType, unit) : exerciseNameOf(exercise);
-  const place = [placeOf(next.rows, row).toLowerCase(), row.side].filter(Boolean).join(" · ");
-  const adjust = (label: string, accessibilityLabel: string, seconds: number) => (
-    <View className="flex-1">
-      <Button size="large" label={label} accessibilityLabel={accessibilityLabel} onPress={() => onAdjust(seconds)} />
-    </View>
-  );
+  const paused = rest.pausedAt !== undefined;
+  const caption = paused ? "Paused" : rest.reason && REST_REASON_TEXT[rest.reason];
+  const coming = {
+    next,
+    place: [placeOf(next.rows, row), row.side].filter(Boolean).join(" · "),
+    numbers: row.problems.length === 0 ? loadAndAmountText(row.entry, exercise.loadType, unit) : null,
+  };
   return (
-    <View className="flex-1 bg-rest/40">
-      <RestFill rest={rest} />
+    <View className="flex-1">
       {/* As high as the buttons in the screen's corners, which stand over this. */}
       <View style={{ height: top + CORNERS }} />
       <View
@@ -282,59 +290,66 @@ export function RestStage({
         onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.height)}
         className="flex-1 justify-center gap-1 px-4"
       >
-        <Countdown rest={rest} room={room - (rest.reason ? CAPTION_LINE * fontScale : 0)} />
-        {rest.reason && (
-          <Text testID="rest-caption" className="text-center font-body text-body text-text">
-            {REST_REASON_TEXT[rest.reason]}
+        <Arrival>
+          <Countdown rest={rest} room={room - (caption ? CAPTION_LINE * fontScale : 0)} />
+        </Arrival>
+        {caption && (
+          <Text testID="rest-caption" className={`text-center text-body text-text ${paused ? "font-strong" : "font-body"}`}>
+            {caption}
           </Text>
         )}
       </View>
-      <View className="gap-3 px-4 pb-4">
+      <View className="gap-3 px-4 pb-3">
         {alertMayBeLate && (
           <PressArea accessibilityLabel="Allow exact alarms" onPress={requestExactAlarmAccess} className="py-2">
             <Text className="text-center font-strong text-caption text-warning">The alert may be late. Allow exact alarms</Text>
           </PressArea>
         )}
-        {logged && (
-          <JustLogged
-            exercise={logged.exercise}
-            row={logged.row}
-            guided={guide(logged.of, logged.row)}
-            past={pastOf(logged.exercise)}
-            session={session}
-            unit={unit}
-            onRir={(rir) => onRir(logged.row.log, rir)}
-            onFollow={(guided) => onFollow(logged.of, guided)}
-            onUndo={() => onUndo(logged.exercise, logged.row.log)}
-          />
-        )}
-        <PressArea
-          testID="rest-next"
-          accessibilityLabel={`Next, ${place}: ${exerciseNameOf(exercise)}, ${nextText}`}
-          accessibilityHint="Shows the set while the rest runs on"
-          onPress={onPeek}
-          className="flex-row items-center gap-3 rounded-card bg-surface p-2.5"
-        >
-          <ExerciseThumb exerciseId={exercise.exerciseId} />
-          <View className="flex-1">
-            <Text numberOfLines={1} className="font-body text-caption text-text-muted">{`Next, ${place}`}</Text>
-            <Text numberOfLines={1} className="font-strong text-row text-text">
-              {nextText}
-            </Text>
-            {logged?.exercise.id !== exercise.id && row.problems.length === 0 && (
-              <Text numberOfLines={1} className="font-body text-caption text-text-muted">
-                {exerciseNameOf(exercise)}
-              </Text>
+        {justLogged}
+        {comes === "another" ? (
+          <>
+            <OtherExercise {...coming} onDemo={onDemo} onPeek={onPeek} />
+            {(onAnotherSet || nothingPlanned) && (
+              <View className="flex-row gap-2">
+                {onAnotherSet && (
+                  <View className="flex-1">
+                    <Button
+                      icon="repeat"
+                      label="Another set"
+                      accessibilityLabel={`Another set of ${exerciseNameOf(onAnotherSet.of)}`}
+                      onPress={onAnotherSet.go}
+                    />
+                  </View>
+                )}
+                {nothingPlanned && (
+                  <View className="flex-1">
+                    <Button icon="flag-checkered" label="Finish" accessibilityLabel="Finish Session" onPress={onFinish} />
+                  </View>
+                )}
+              </View>
             )}
-          </View>
-        </PressArea>
-        <View testID="rest-timer-controls" className="flex-row gap-2">
-          {adjust("−15s", "Subtract 15 seconds", -REST_ADJUSTMENT_SECONDS)}
-          <View style={{ flex: 1.6 }}>
-            <Button variant="primary" size="large" label="Start set" onPress={onStart} />
-          </View>
-          {adjust("+15s", "Add 15 seconds", REST_ADJUSTMENT_SECONDS)}
-        </View>
+          </>
+        ) : comes === "either" ? (
+          <EitherWay numbers={coming.numbers} turns={turns} onPeek={onPeek} onFinish={onFinish} />
+        ) : (
+          <SameExercise {...coming} named={comes === "round"} onDemo={onDemo} onPeek={onPeek} />
+        )}
+        <Transport
+          left={
+            <RoundButton
+              look="plain"
+              size="large"
+              // Not ▶, which is Start beside it.
+              icon={paused ? "timer-play-outline" : "pause"}
+              accessibilityLabel={paused ? "Continue rest" : "Pause rest"}
+              onPress={onPause}
+            />
+          }
+          right={<NextExercise {...turns} />}
+          {...(comes !== "either" && { turns })}
+        >
+          <Button variant="primary" size="player" icon="play" label="Start" accessibilityLabel="Start set" onPress={onStart} />
+        </Transport>
       </View>
     </View>
   );

@@ -66,13 +66,21 @@ const press = (name: string) => fireEvent.press(screen.getByRole("button", { nam
 const footer = () => within(screen.getByTestId("screen-footer"));
 
 describe("the screens around a Session, in the style guide", () => {
-  it("Session start: the Gym Profile in chips, Start Session pinned at the bottom", async () => {
+  it("Session start: the Gym Profiles in chips, Start Session pinned at the bottom", async () => {
     const { api, upper } = setup();
+    api.createGymProfile(presetSettings("home-dumbbells"));
     await show(api, <SessionStart workoutTemplateId={upper.id} />);
     expect(footer().getByRole("button", { name: "Start Session" })).toBeTruthy();
     // The header's title says the same words, so a flow taps the button by its id.
     expect(footer().getByTestId("start-session")).toBe(footer().getByRole("button", { name: "Start Session" }));
     expect(screen.getByRole("radio", { name: "Commercial gym" })).toBeChecked();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("Session start with one Gym Profile: nothing to choose", async () => {
+    const { api, upper } = setup();
+    await show(api, <SessionStart workoutTemplateId={upper.id} />);
+    expect(screen.queryByRole("radio")).toBeNull();
     expect(textProblems()).toEqual([]);
   });
 

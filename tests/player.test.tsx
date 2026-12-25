@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
-import { Dimensions, StyleSheet } from "react-native";
+import { AccessibilityInfo, Animated, Dimensions, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { LiveSession } from "../src/components/session/LiveSession";
+import { addExercise, undoSet } from "../src/components/session/sessionSteps";
+import { sessionStoreOf } from "../src/components/session/sessionStore";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
@@ -48,6 +50,7 @@ beforeEach(() => {
 });
 const dimensions = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
 afterEach(() => {
+  jest.restoreAllMocks();
   jest.useRealTimers();
   Dimensions.set(dimensions);
 });
@@ -55,14 +58,25 @@ afterEach(() => {
 const pass = (seconds: number) => act(async () => void (await jest.advanceTimersByTimeAsync(seconds * 1000)));
 
 /** Push A with three sets of Bench and of Row; Bench was done last week, 60 kg × 8 each time. */
-const setup = async ({ freestyle = false, done = false }: { freestyle?: boolean; done?: boolean } = {}) => {
-  const api = createAppDataApi(openTestDatabase(), [exercise("Bench", "barbell"), exercise("Row", "dumbbell")]);
+const setup = async ({
+  freestyle = false,
+  done = false,
+  before: doneBefore = !freestyle,
+  superset = false,
+  unilateral = false,
+}: { freestyle?: boolean; done?: boolean; before?: boolean; superset?: boolean; unilateral?: boolean } = {}) => {
+  const api = createAppDataApi(openTestDatabase(), [{ ...exercise("Bench", "barbell"), unilateral }, exercise("Row", "dumbbell")]);
   api.setWeightUnit("kg");
   api.createGymProfile(presetSettings("commercial"));
   const program = api.createProgram({ name: "Push Pull", goalProfile: "Hypertrophy" });
   const push = api.addWorkoutTemplate(program.id, "Push A");
   for (const id of ["Bench", "Row"]) api.addExerciseSlot(push.id, id);
-  if (!freestyle) {
+  if (superset)
+    api.groupSuperset(
+      push.id,
+      api.listExerciseSlots(push.id).map(({ id }) => id),
+    );
+  if (doneBefore) {
     jest.setSystemTime(START - 7 * 86_400_000);
     const before = api.startSession({ workoutTemplateId: push.id });
     for (let i = 0; i < 3; i++) {
@@ -90,15 +104,33 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const press = (name: string | RegExp) => fireEvent.press(button(name));
 const load = (set: number, name = "Bench") => screen.getByLabelText(`Load (kg) set ${set} ${name}`);
 const reps = (set: number, name = "Bench") => screen.getByLabelText(`Reps set ${set} ${name}`);
-const fill = async (set: number, loadText: string, repsText: string) => {
-  await fireEvent.changeText(load(set), loadText);
-  await fireEvent.changeText(reps(set), repsText);
+const fill = async (set: number, loadText: string, repsText: string, name = "Bench") => {
+  await fireEvent.changeText(load(set, name), loadText);
+  await fireEvent.changeText(reps(set, name), repsText);
+};
+/** The load of an Exercise's first set, seen while the rest before it runs. */
+const peekLoad = async (name: string) => {
+  await press(/^Next/);
+  return load(1, name);
 };
 const logs = (api: AppDataApi, id: string, at = 0) => api.getSession(id)!.exercises[at].setLogs;
+const expectTexts = (testID: string, texts: string[]) => {
+  const shown = screen.getAllByTestId(testID);
+  expect(shown).toHaveLength(texts.length);
+  for (const [i, text] of texts.entries()) expect(shown[i]).toHaveTextContent(text);
+};
 /** Longer than a double tap. */
 const logSet = async (name: string) => {
   await pass(1);
-  await press(`Log ${name}`);
+  await press(`Done, ${name}`);
+};
+
+/** A finger moved over the player by `dx` and `dy`, as Android reports it. */
+const swipe = async (dy: number, dx = 0) => {
+  const at = (pageX: number, pageY: number) => ({ nativeEvent: { pageX, pageY } });
+  const player = screen.getByTestId("player");
+  await fireEvent(player, "startShouldSetResponderCapture", at(200, 300));
+  await fireEvent(player, "responderRelease", at(200 + dx, 300 + dy));
 };
 
 describe("the set to do", () => {
@@ -144,15 +176,53 @@ describe("the set to do", () => {
     expect(logs(api, id)[0]).toMatchObject({ rir: 2, setType: "working" });
   });
 
+  it("has no clock before the first rest", async () => {
+    await setup();
+    expect(screen.getByTestId("set-position")).toHaveTextContent("Set 1 of 3");
+    expect(screen.queryByTestId("set-clock")).toBeNull();
+  });
+
+  it("shows the Exercise's demo at a press on its photo", async () => {
+    await setup();
+    await press("How to do Bench");
+    expect(button(/^Close/)).toBeTruthy();
+  });
+
+  it("goes to the Exercise after and before with the controls and a swipe, and leaves the sets of the other to do", async () => {
+    const { api, id } = await setup();
+    expect(button("Previous Exercise")).toBeDisabled();
+    expect(screen.getByTestId("next-exercise", { includeHiddenElements: true })).toHaveTextContent("Next: Row");
+    await press("Next Exercise: Row");
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    expect(screen.getByTestId("next-exercise", { includeHiddenElements: true })).toHaveTextContent("Add Exercise");
+    await press("Previous Exercise: Bench");
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Bench");
+    await swipe(10, -120);
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    await swipe(10, 120);
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Bench");
+    expect(api.getSession(id)!.exercises.map(({ status, setLogs }) => [status, setLogs.length])).toEqual([
+      ["active", 0],
+      ["active", 0],
+    ]);
+  });
+
+  it("has Add Exercise after the last one", async () => {
+    await setup();
+    await press("Next Exercise: Row");
+    await press("Add Exercise");
+    expect(mockRouter.push).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ go: "1" }) }));
+  });
+
   it("cannot be logged without a number", async () => {
     await setup();
     await fireEvent.changeText(reps(1), "");
-    expect(button("Log set 1 Bench")).toBeDisabled();
+    expect(button("Done, set 1 Bench")).toBeDisabled();
   });
 });
 
 describe("the rest", () => {
-  it("opens once a set is logged, counts down, and gives way to the next set when it is over", async () => {
+  it("opens once a set is done, counts down, and gives way by itself to the next set, with its clock, when it is over", async () => {
     const { api, id } = await setup();
     await fill(1, "62.5", "8");
     await logSet("set 1 Bench");
@@ -166,23 +236,65 @@ describe("the rest", () => {
 
     await pass(seconds);
     expect(screen.getByTestId("set-position")).toHaveTextContent("Set 2 of 3");
-    await pass(5);
-    expect(screen.getByTestId("rest-chip")).toHaveAccessibleName("Rest over for 5 seconds");
+    expect(screen.queryByTestId("rest-timer")).toBeNull();
+    await pass(12);
+    expect(screen.getByTestId("set-clock")).toHaveTextContent("12s");
+    expect(screen.getByTestId("set-clock")).toHaveAccessibleName("Set under way for 12 seconds");
   });
 
-  it("is made longer and shorter, and ended by starting the set", async () => {
+  it("is ended early by Start, from which the set's clock runs", async () => {
     const { api, id } = await setup();
     await fill(1, "60", "8");
     await logSet("set 1 Bench");
-    const before = api.getSession(id)!.rest!.endsAt;
-    await press("Add 15 seconds");
-    await press("Add 15 seconds");
-    await press("Subtract 15 seconds");
-    expect(api.getSession(id)!.rest!.endsAt).toBe(before + 15_000);
     await pass(1);
     await press("Start set");
     expect(api.getSession(id)!.rest).toBeNull();
     expect(screen.getByTestId("set-position")).toHaveTextContent("Set 2 of 3");
+    await pass(7);
+    expect(screen.getByTestId("set-clock")).toHaveTextContent("7s");
+  });
+
+  it("is held where it is, says so, and runs on from there", async () => {
+    const { api, id } = await setup();
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    await pass(30);
+    const left = screen.getByTestId("rest-timer").props.accessibilityLabel;
+    await press("Pause rest");
+    expect(screen.getByTestId("rest-caption")).toHaveTextContent("Paused");
+    await pass(600);
+    expect(screen.getByTestId("rest-timer")).toHaveAccessibleName(left);
+    expect(textProblems()).toEqual([]);
+    await press("Continue rest");
+    expect(screen.queryByTestId("rest-caption")).toBeNull();
+    expect(screen.getByTestId("rest-timer")).toHaveAccessibleName(left);
+    await pass((api.getSession(id)!.rest!.endsAt - Date.now()) / 1000);
+    expect(screen.getByTestId("set-position")).toHaveTextContent("Set 2 of 3");
+  });
+
+  it("asks how many reps were done, and follows the answer", async () => {
+    const { api, id } = await setup();
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    const before = api.getSession(id)!.rest!.endsAt;
+    expect(screen.getByTestId("reps-done")).toHaveTextContent("8");
+    await press("Decrease Reps done set 1 Bench");
+    await press("Decrease Reps done set 1 Bench");
+    expect(screen.getByTestId("reps-done")).toHaveTextContent("6");
+    expect(logs(api, id)).toHaveLength(1);
+    expect(logs(api, id)[0].amount).toBe(6);
+    expect(api.getSession(id)!.rest!.endsAt).toBeGreaterThan(before);
+    await press("Increase Reps done set 1 Bench");
+    await press("Increase Reps done set 1 Bench");
+    expect(api.getSession(id)!.rest!.endsAt).toBe(before);
+  });
+
+  it("offers no reps below one", async () => {
+    const { api, id } = await setup();
+    await fill(1, "60", "1");
+    await logSet("set 1 Bench");
+    await press("Decrease Reps done set 1 Bench");
+    expect(logs(api, id)[0].amount).toBe(1);
   });
 
   it("adapts to how hard the set was, said with one press", async () => {
@@ -234,7 +346,7 @@ describe("the rest", () => {
     const { rest } = api.getSession(id)!;
     expect(rest).not.toBeNull();
     await pass((rest!.endsAt - Date.now()) / 1000);
-    await press("Log set 2 Bench");
+    await press("Done, set 2 Bench");
     expect(logs(api, id)).toHaveLength(1);
     await logSet("set 2 Bench");
     expect(logs(api, id)).toHaveLength(2);
@@ -258,7 +370,263 @@ describe("the rest", () => {
   });
 });
 
+describe("what comes after the rest", () => {
+  it("is another Exercise after the last planned set, shown as the change it is", async () => {
+    await setup();
+    for (const n of [1, 2, 3]) {
+      if (n > 1) {
+        await pass(1);
+        await press("Start set");
+      }
+      await fill(n, "60", "8");
+      await logSet(`set ${n} Bench`);
+      expect(screen.queryByTestId("next-station") !== null).toBe(n === 3);
+    }
+    const card = within(screen.getByTestId("next-station"));
+    expect(card.getByText("Next Exercise")).toBeTruthy();
+    expect(card.getByText("Row")).toBeTruthy();
+    expect(card.getByText(/^Set 1 of 3/)).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+    await pass(1);
+    await press("Start set");
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+  });
+
+  it("is another set or a new Exercise when nothing was planned", async () => {
+    const { api, id } = await setup({ freestyle: true });
+    await act(async () => addExercise(api, id, "Row", { go: true }));
+    await fireEvent.changeText(load(1, "Row"), "40");
+    await fireEvent.changeText(reps(1, "Row"), "10");
+    await logSet("set 1 Row");
+    expect(button("Another set: 40 kg × 10 reps")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+    await press("Change to a new Exercise");
+    expect(mockRouter.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: "/sessions/[id]/add-exercise" }));
+    // The Exercise added is the one to do next, and the one left can be gone back to.
+    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    expect(button(/^Next Exercise, set 1 of 1: Bench/)).toBeTruthy();
+    await pass(1);
+    await press("Start set");
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Bench");
+    await press("Previous Exercise: Row");
+    expect(screen.getByTestId("set-position")).toHaveTextContent("Set 2 of 2");
+  });
+});
+
+describe("what the rest never leaves out", () => {
+  it("offers another set of an Exercise nobody planned, also past as many as last time", async () => {
+    const { api, id } = await setup({ freestyle: true, before: true });
+    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    for (const n of [1, 2, 3]) {
+      if (n > 1) {
+        await pass(1);
+        await press("Start set");
+      }
+      await logSet(`set ${n} Bench`);
+    }
+    expect(screen.getByTestId("rest-timer")).toBeTruthy();
+    expect(button("Another set: 60 kg × 9 reps")).toBeTruthy();
+    expect(button("Change to a new Exercise")).toBeTruthy();
+    // Begun early, it is the fourth set, and not the end.
+    await pass(1);
+    await press("Start set");
+    expect(button("Done, set 4 Bench")).toBeTruthy();
+    await logSet("set 4 Bench");
+    await press("Finish Session");
+    expect(api.getSession(id)!.endedAt).not.toBeNull();
+  });
+
+  it("offers another set beside the Exercise that follows one nobody planned", async () => {
+    const { api, id } = await setup({ freestyle: true });
+    await act(async () => addExercise(api, id, "Row", { go: true }));
+    await fill(1, "40", "10", "Row");
+    await logSet("set 1 Row");
+    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await press("Another set of Row");
+    expect(button("Another set: 40 kg × 10 reps")).toBeTruthy();
+    expect(button("Change to Bench")).toBeTruthy();
+  });
+
+  it("asks for the reps of every set of a Superset's round", async () => {
+    const { api, id } = await setup({ superset: true });
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    expect(screen.queryByTestId("rest-timer")).toBeNull();
+    await fill(1, "40", "10", "Row");
+    await logSet("set 1 Row");
+    expect(screen.getAllByTestId("just-logged")).toHaveLength(2);
+    await press("Decrease Reps done set 1 Bench");
+    expect(logs(api, id)[0].amount).toBe(7);
+    await press("Increase Reps done set 1 Row");
+    expect(logs(api, id, 1)[0].amount).toBe(11);
+    // The rest is the one of the round's last set.
+    expect(screen.getAllByRole("button", { name: /^Undo/ })).toHaveLength(1);
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("offers to finish once every planned set is done, though an Exercise added goes on", async () => {
+    const { api, id } = await setup();
+    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    await act(async () => {
+      const [bench, row] = api.getSession(id)!.exercises;
+      api.addSessionExercise(id, "Row");
+      for (const at of [1, 2, 3]) api.recordSetLog(row.id, set, START + at);
+      for (const at of [4, 5]) api.recordSetLog(bench.id, set, START + at);
+      sessionStoreOf(api).saved();
+    });
+    expect(screen.queryByRole("button", { name: "Finish Session" })).toBeNull();
+    await logSet("set 3 Bench");
+    expect(screen.getByTestId("next-station")).toBeTruthy();
+    await press("Finish Session");
+    expect(api.getSession(id)!.endedAt).not.toBeNull();
+  });
+
+  it("asks for both sides of a Superset's round that ends with a set of both", async () => {
+    const { api, id } = await setup({ superset: true, unilateral: true, before: false });
+    const [bench, row] = api.getSession(id)!.exercises;
+    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    await act(async () => {
+      api.recordSetLog(bench.id, { ...set, side: "left" }, START + 1);
+      api.recordSetLog(bench.id, { ...set, side: "right" }, START + 2);
+      api.recordSetLog(row.id, set, START + 3);
+      api.setRest(id, { startedAt: START + 3, endsAt: START + 90_000, reason: null });
+      sessionStoreOf(api).saved();
+    });
+    expect(screen.getAllByTestId("just-logged")).toHaveLength(3);
+  });
+
+  it("still asks about the set of an Exercise skipped in its rest, and shows the change", async () => {
+    const { api, id } = await setup();
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    await act(async () => {
+      api.skipSessionExercise(api.getSession(id)!.exercises[0].id);
+      sessionStoreOf(api).saved();
+    });
+    expect(within(screen.getByTestId("next-station")).getByText("Row")).toBeTruthy();
+    await press("Decrease Reps done set 1 Bench");
+    expect(logs(api, id)[0].amount).toBe(7);
+  });
+
+  it("leaves the running rest alone when warm-ups are put before the next Exercise", async () => {
+    const { api, id } = await setup();
+    for (const n of [1, 2, 3]) {
+      if (n > 1) {
+        await pass(1);
+        await press("Start set");
+      }
+      await logSet(`set ${n} Bench`);
+    }
+    await fireEvent.changeText(await peekLoad("Row"), "60");
+    const { rest } = api.getSession(id)!;
+    await press("More options");
+    await press("Warm-up Row");
+    await press(/^Insert/);
+    expect(logs(api, id, 1).length).toBeGreaterThan(0);
+    expect(api.getSession(id)!.rest).toEqual(rest);
+  });
+
+  it("asks at the end about the set logged last, not the one a rest followed", async () => {
+    const { api, id } = await setup({ superset: true });
+    const [bench, row] = api.getSession(id)!.exercises;
+    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    await act(async () => {
+      for (const at of [1, 2, 3]) api.recordSetLog(row.id, set, START + at);
+      for (const at of [4, 5]) api.recordSetLog(bench.id, set, START + at);
+      api.setRest(id, { startedAt: START + 3, endsAt: START + 4, reason: null });
+      sessionStoreOf(api).saved();
+    });
+    await pass(1);
+    await logSet("set 3 Bench");
+    expect(button("Undo set 3 Bench")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Undo.*Row/ })).toBeNull();
+  });
+
+  it("pauses once for a double tap", async () => {
+    const { api, id } = await setup();
+    await logSet("set 1 Bench");
+    await pass(1);
+    await press("Pause rest");
+    await press("Continue rest");
+    expect(api.getSession(id)!.rest!.pausedAt).toBeDefined();
+  });
+
+  it("finishes from the extra set nobody planned, once for a double tap", async () => {
+    const { api, id } = await setup({ freestyle: true, before: true });
+    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    for (const n of [1, 2, 3]) {
+      if (n > 1) {
+        await pass(1);
+        await press("Start set");
+      }
+      expect(screen.queryByRole("button", { name: "Finish Session" })).toBeNull();
+      await logSet(`set ${n} Bench`);
+    }
+    await pass(400);
+    expect(button("Done, set 4 Bench")).toBeTruthy();
+    const finish = button("Finish Session");
+    await fireEvent.press(finish);
+    await fireEvent.press(finish);
+    expect(api.getSession(id)!.endedAt).not.toBeNull();
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no more of an Exercise once the one done after it is skipped", async () => {
+    const { api, id } = await setup({ freestyle: true, before: true });
+    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    await act(async () => {
+      const [bench] = api.getSession(id)!.exercises;
+      for (const at of [1, 2, 3]) api.recordSetLog(bench.id, set, START + at);
+      addExercise(api, id, "Row", { go: true });
+    });
+    await fill(1, "40", "10", "Row");
+    await logSet("set 1 Row");
+    await act(async () => {
+      api.skipSessionExercise(api.getSession(id)!.exercises[1].id);
+      sessionStoreOf(api).saved();
+    });
+    expect(screen.getByText("All sets logged")).toBeTruthy();
+  });
+
+  it("keeps the field being typed into as the rest runs out", async () => {
+    await setup();
+    await logSet("set 1 Bench");
+    await press(/^Next, set 2 of 3/);
+    const field = load(2);
+    await pass(200);
+    expect(button("Done, set 2 Bench")).toBeTruthy();
+    expect(load(2)).toBe(field);
+  });
+});
+
 describe("the whole plan", () => {
+  it("shows how far each Exercise is, and which is being done", async () => {
+    await setup();
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    await press("Whole plan");
+    expectTexts("session-exercise-summary", ["1 of 3 sets", "0 of 3 sets"]);
+    const current = within(screen.getByTestId("current-exercise"));
+    expect(current.getByTestId("session-exercise-name")).toHaveTextContent("Bench");
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("keeps an Exercise skipped as one line at the end, from which it is brought back", async () => {
+    const { api, id } = await setup();
+    await press("More options");
+    await press("Skip Bench");
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    await press("Whole plan");
+    expectTexts("session-exercise-name", ["Row"]);
+    expect(within(screen.getByTestId("not-performed")).getByText("Skipped")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+    await press("Bring back Bench");
+    expect(screen.queryByTestId("not-performed")).toBeNull();
+    expectTexts("session-exercise-name", ["Bench", "Row"]);
+    expect(api.getSession(id)!.exercises.map((e) => e.status)).toEqual(["active", "active"]);
+  });
+
   it("opens over the player, and picks the Exercise to do next", async () => {
     await setup();
     await press("Whole plan");
@@ -282,7 +650,8 @@ describe("the whole plan", () => {
     await fill(2, "70", "5");
     await press("Log set 2 Bench");
     await press("Close plan");
-    await press(/^Next, /);
+    await pass(1);
+    await press("Start set");
     await logSet("set 1 Bench");
     expect(logs(api, id).map((log) => log.loadKg)).toEqual([60, 70]);
   });
@@ -293,14 +662,6 @@ describe("the whole plan", () => {
     await press("Close plan");
     expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Bench");
   });
-
-  /** A finger moved over the player by `dy`, as Android reports it. */
-  const swipe = async (dy: number) => {
-    const at = (pageY: number) => ({ nativeEvent: { pageX: 100, pageY } });
-    const player = screen.getByTestId("player");
-    await fireEvent(player, "startShouldSetResponderCapture", at(300));
-    await fireEvent(player, "responderRelease", at(300 + dy));
-  };
 
   it("is a swipe up away, and the rest of the app a swipe down", async () => {
     await setup();
@@ -377,6 +738,24 @@ describe("what the reps left say of the next set", () => {
   });
 });
 
+describe("with animations left out", () => {
+  it("changes from the set to the rest and back all the same", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    const timing = jest.spyOn(Animated, "timing");
+    const { api, id } = await setup();
+    await fill(1, "60", "8");
+    timing.mockClear();
+    await logSet("set 1 Bench");
+    expect(screen.getByTestId("rest-timer")).toBeTruthy();
+    // Only the fill still moves, which is the rest itself.
+    const { rest } = api.getSession(id)!;
+    const whole = rest!.endsAt - rest!.startedAt;
+    for (const [, { duration }] of timing.mock.calls.slice(-1)) expect([0, whole]).toContain(duration);
+    await pass(whole / 1000);
+    expect(screen.getByTestId("set-position")).toHaveTextContent("Set 2 of 3");
+  });
+});
+
 describe("the end", () => {
   it("is asked about while there are sets left", async () => {
     const { api, id } = await setup();
@@ -395,6 +774,18 @@ describe("the end", () => {
     expect(textProblems()).toEqual([]);
     await press("Finish Session");
     expect(api.getSession(id)!.endedAt).toBe(START);
+  });
+
+  it("still asks about the last set, once every set is logged", async () => {
+    const { api, id } = await setup({ done: true });
+    const row = api.getSession(id)!.exercises[1];
+    await act(async () => undoSet(api, id, row, row.setLogs[2]));
+    await logSet("set 3 Row");
+    expect(screen.getByText("All sets logged")).toBeTruthy();
+    await press("Decrease Reps done set 3 Row");
+    expect(logs(api, id, 1)[2].amount).toBe(7);
+    await press("Undo set 3 Row");
+    expect(screen.getByTestId("set-position")).toHaveTextContent("Set 3 of 3");
   });
 
   it("starts empty when freestyle, with the way to the first Exercise", async () => {

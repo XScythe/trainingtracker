@@ -100,10 +100,13 @@ export const finishSession = async () => {
 
 /**
  * The accessible names of the buttons that show the accent, on themselves or on a box drawn inside them; but not the button at the
- * bottom of the live Session that logs the next set, which is its ✓ again.
+ * bottom of the live Session that logs the next set, which is its ✓ again, nor how far an
+ * Exercise is, which its header draws.
  */
 export const accented = () =>
   screen
     .queryAllByRole("button")
-    .filter((button) => button.props.testID !== "log-next-set" && drawsAccent(button))
+    .filter(
+      (button) => button.props.testID !== "log-next-set" && button.props.accessibilityState?.expanded === undefined && drawsAccent(button),
+    )
     .map((button) => String(button.props.accessibilityLabel));
