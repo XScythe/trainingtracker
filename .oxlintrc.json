@@ -1,5 +1,5 @@
 {
-  "plugins": ["typescript", "react", "import", "unicorn", "vitest", "jest"],
+  "plugins": ["typescript", "react", "import", "unicorn", "vitest", "jest", "oxc", "promise"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
@@ -35,6 +35,39 @@
     "react/set-state-in-render": "error",
     "react/component-hook-factories": "error",
     "react/incompatible-library": "error",
+    "array-callback-return": "error",
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-case-declarations": "error",
+    "no-empty": "error",
+    "no-fallthrough": "error",
+    "no-new-wrappers": "error",
+    "no-self-compare": "error",
+    "no-var": "error",
+    "prefer-promise-reject-errors": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-asserted-nullish-coalescing": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/return-await": "error",
+    "typescript/use-unknown-in-catch-callback-variable": "error",
+    "unicorn/no-abusive-eslint-disable": "error",
+    "unicorn/no-typeof-undefined": "error",
+    "no-array-constructor": "error",
+    "no-prototype-builtins": "error",
+    "no-regex-spaces": "error",
+    "no-useless-assignment": "error",
+    "prefer-const": "error",
+    "import/export": "error",
+    "oxc/bad-bitwise-operator": "error",
+    "promise/no-return-in-finally": "error",
+    "react/require-render-return": "error",
+    "react/unsupported-syntax": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "unicorn/consistent-empty-array-spread": "error",
+    "unicorn/no-useless-promise-resolve-reject": "error",
     "react/react-in-jsx-scope": "off",
     "unicorn/no-array-sort": "off",
     "unicorn/consistent-function-scoping": "off",
@@ -48,6 +81,10 @@
     "typescript/consistent-return": "off"
   },
   "overrides": [
+    {
+      "files": ["**/*.test.{ts,tsx}"],
+      "rules": { "typescript/no-explicit-any": "off" }
+    },
     {
       "files": ["src/domain/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
       "rules": {

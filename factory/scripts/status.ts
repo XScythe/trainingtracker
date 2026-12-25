@@ -124,7 +124,7 @@ if (import.meta.main) {
       expected = { error: String(error) };
     }
   }
-  let link: { target: string; changedMs: number } | null = null;
+  let link: { target: string; changedMs: number } | null;
   try {
     link = { target: readlinkSync(WORKFLOW_LINK), changedMs: lstatSync(WORKFLOW_LINK).mtimeMs };
   } catch {

@@ -449,7 +449,7 @@ function installFakes(): () => void {
   };
 }
 
-let loading: Registered[] = [];
+const loading: Registered[] = [];
 const restoreLoad = installFakes();
 const savedEnv = { TT_PROJECT: process.env.TT_PROJECT, BUN_BIN: process.env.BUN_BIN };
 // The workflow reads both when it loads: its checkout is this one, and its `bun` prints the arguments it was given.
@@ -851,7 +851,13 @@ describe.each(NAMES)("%s: the verify round after an accepted dispute", (name) =>
 const failureOf = (run: Promise<World>) =>
   run.then(
     () => "it finished",
-    (error) => String(error),
+    (error: unknown) => String(error),
+  );
+/** The message of the error that ended a run; empty when it finished. */
+const stopReason = (run: Promise<World>) =>
+  run.then(
+    () => "",
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
   );
 
 const NOT_NAMED = "(rework named none; read its PR reply)";
@@ -1288,11 +1294,6 @@ describe("a conflict no agent resolved", () => {
   const NOTES = "Resolved package.json; scripts/check.ts needs a decision on which runner picks the factory tests.";
   const question = (w: World) => w.questions.find((q) => q.choices?.includes("resolved"));
   const lightBriefs = (w: World) => w.briefs.filter((b) => roleOf(b) === LIGHT_REWORK);
-  const stopReason = (run: Promise<World>) =>
-    run.then(
-      () => "",
-      (error: Error) => error.message,
-    );
 
   test.each(NAMES)("%s: an unfinished agent gets one more go, told where the first one stopped", async (name) => {
     const w = await runWorkflow(newest(name), conflict([{ outcome: "unfinished", notes: NOTES }]));
@@ -1370,11 +1371,6 @@ describe("checks no CI fix turned green", () => {
   const question = (w: World) => w.questions.filter((q) => q.choices?.includes("resolved"));
   const fixBriefs = (w: World) => w.briefs.filter((b) => b.includes("These CI checks fail"));
   const labelled = (w: World) => w.commands.some((c) => c.args.join(" ") === LABEL);
-  const stopReason = (run: Promise<World>) =>
-    run.then(
-      () => "",
-      (error: Error) => error.message,
-    );
   const RED = ["failing", "failing", "failing"] as const;
   const red = (more: Partial<Scenario>): Scenario => ({
     checkRuns: [...RED],

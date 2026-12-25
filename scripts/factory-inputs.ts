@@ -121,7 +121,7 @@ const RESOLVED_AS = ["", ".ts", ".tsx", ".js", ".json", "/index.ts", "/index.tsx
 /** Every path a relative import of `file` may resolve to: one that appears or disappears changes what is imported. */
 const imported = (file: string, source: string): string[] => {
   const loader = file.endsWith("x") ? "tsx" : /\.[cm]?ts$/.test(file) ? "ts" : "js";
-  let imports: { path: string }[] = [];
+  let imports: { path: string }[];
   try {
     // Static and dynamic imports, re-exports and `require` calls with a literal path.
     imports = new Bun.Transpiler({ loader }).scanImports(source);

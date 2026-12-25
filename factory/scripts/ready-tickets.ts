@@ -43,7 +43,9 @@ function implementRuns(): ImplementRun[] {
   const listed = runIn(factoryDir, ["t3", "workflow", "list", "--json"]);
   try {
     if (listed.ok) return JSON.parse(listed.out) as ImplementRun[];
-  } catch {}
+  } catch {
+    // Not JSON: reported below, like a failed command.
+  }
   console.error(`ready-tickets: t3 workflow list failed, so no back-off applies: ${listed.err || listed.out}`);
   return [];
 }

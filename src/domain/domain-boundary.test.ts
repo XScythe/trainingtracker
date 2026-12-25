@@ -96,7 +96,7 @@ describe("domain layer import boundary", () => {
       rmSync(controlDir, { recursive: true, force: true });
       for (const [i, f] of fixtures.entries()) writeFileSync(f, originals[i]);
     }
-    const tsc = run(["check", "--no-script", "--listFilesOnly"]);
+    const tsc = run(["run", "tsrs", "--listFilesOnly", "-p", "tsconfig.json"]);
     expect(tsc.status).toBe(0);
     expect(tsc.stdout).not.toContain(".boundary-fixture-");
   }, 120_000);
