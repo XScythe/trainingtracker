@@ -13,6 +13,7 @@ import { RestBar } from "./session/RestBar";
 import { SessionProgress } from "./session/SessionProgress";
 import { useSinglePress } from "./session/useSinglePress";
 import { SessionTable, type TableActions } from "./session/SessionTable";
+import type { FocusField } from "./session/SetTable";
 import { sessionStoreOf } from "./session/sessionStore";
 import { activeOf, currentOf, endRest, logRow, logSet, moveRest, sessionView } from "./session/sessionSteps";
 import { NO_DRAFT } from "./session/setRows";
@@ -65,6 +66,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   }, [commit]);
   // Asks the next set's field to take the focus after a ✓; the row that takes it ends the request.
   const [focus, setFocus] = useState<(FocusRequest & { exerciseId: string }) | null>(null);
+  // The fields that can take it: the first of each open row, by Session Exercise and row.
+  const [fields] = useState(() => new Map<string, Map<number, FocusField>>());
   const [reordering, setReordering] = useState(false);
   // The Set Log deleted last, while it can still be brought back.
   const [deleted, setDeleted] = useState<DeletedSetLog | null>(null);
@@ -105,6 +108,12 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     () => ({
       onDraft: (id, draft) => store.setDraft(sessionId, id, draft),
       onFocused: () => setFocus(null),
+      onField: (id, key, field) => {
+        const rows = fields.get(id) ?? new Map<number, FocusField>();
+        if (field) rows.set(key, field);
+        else rows.delete(key);
+        fields.set(id, rows);
+      },
       onRecord: (id, entry) => logSet(api, sessionId, id, entry, currentTime()),
       onLog: (id, rows, row) => {
         const keyboard = Keyboard.isVisible();
@@ -113,6 +122,11 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         logRow(api, sessionId, { exerciseId: id, table: rows, row }, currentTime());
         const upNext = currentOf(activeOf(store.session(sessionId)), store.drafts(sessionId));
         setFocus(upNext && { exerciseId: upNext.id, keyboard });
+        if (!upNext || !keyboard) return;
+        // A focused field sends the keyboard away as its row goes, and Android may then not bring it back for the next one: the
+        // focus moves on while the logged row is still there. A row this ✓ adds takes it once drawn.
+        const waiting = [...(fields.get(upNext.id) ?? [])].filter(([key]) => upNext.id !== id || key !== row.key);
+        waiting.sort(([a], [b]) => a - b)[0]?.[1].focus();
       },
       onUpdate: (setLogId, entry) => {
         api.updateSetLog(setLogId, entry);
@@ -135,7 +149,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
       },
       onReorder: () => setReordering(true),
     }),
-    [api, store, sessionId, router, commit, setFocus, setDeleted, setReordering],
+    [api, store, sessionId, router, commit, fields, setFocus, setDeleted, setReordering],
   );
   const comparedSets = exercises.map(({ exercise, rows }) => ({
     loadType: exercise.loadType,

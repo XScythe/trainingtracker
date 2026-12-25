@@ -233,6 +233,9 @@ export function LoggedSetRow({
   );
 }
 
+/** A field that can be given the focus. */
+export type FocusField = Pick<ComponentRef<typeof TextInput>, "focus">;
+
 /** A set still to log: load and amount typed in place, ✓ logs it. */
 export function OpenSetRow({
   row,
@@ -243,6 +246,7 @@ export function OpenSetRow({
   next,
   focus,
   onFocused,
+  onField,
   onDraft,
   onLog,
   onOptions,
@@ -259,6 +263,8 @@ export function OpenSetRow({
   focus: { keyboard: boolean } | null;
   /** The focus has been taken: the request is over. */
   onFocused: () => void;
+  /** The field that takes this row's focus, once it is drawn; null when the row goes. */
+  onField: (field: FocusField | null) => void;
   onDraft: (changes: RowDraft) => void;
   onLog: () => void;
   onOptions: () => void;
@@ -272,11 +278,16 @@ export function OpenSetRow({
   // Android runs a focus command before the frame that draws a new field, and answers its call for the keyboard with none
   // while the field it replaced takes the keyboard away: a row a ✓ has just added waits as the one below does.
   const drawn = useRef(false);
+  const offerField = useEffectEvent((field: FocusField | null) => onField(field));
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       drawn.current = true;
+      offerField(input.current);
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      offerField(null);
+    };
   }, []);
   useEffect(() => {
     if (!focus) return;
