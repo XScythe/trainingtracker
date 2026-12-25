@@ -1,4 +1,5 @@
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { RestReason } from "../domain/adaptive-rest";
 import type { PlatePair } from "../domain/gym-profile";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
@@ -21,6 +22,11 @@ export const settings = sqliteTable(
     weightUnit: text("weight_unit", { enum: ["kg", "lb"] }),
     /** The Rest Timer's rest for an Exercise without a Set Prescription, in seconds; null until changed. */
     defaultRestSeconds: integer("default_rest_seconds"),
+    /** Whether the Rest Timer adapts the prescribed rest to the set just logged; null until changed, as the two below. */
+    adaptRest: integer("adapt_rest", { mode: "boolean" }),
+    /** How the end of a rest is announced. */
+    restVibration: integer("rest_vibration", { mode: "boolean" }),
+    restSound: integer("rest_sound", { mode: "boolean" }),
     /** The user's Goal Profile; null until chosen at onboarding. A Program keeps its own. */
     goalProfile: text("goal_profile").$type<GoalProfile>(),
     /** The user's Training Experience; null until chosen at onboarding. */
@@ -159,6 +165,10 @@ export const sessions = sqliteTable(
     endedAt: integer("ended_at"),
     /** Epoch milliseconds when the running Rest Timer's rest ends (or ended); null when it is idle. */
     restEndsAt: integer("rest_ends_at"),
+    /** Epoch milliseconds when that rest started; null when idle, and for a rest from before this was recorded. */
+    restStartedAt: integer("rest_started_at"),
+    /** Why that rest is not the prescribed one; null when it is. */
+    restReason: text("rest_reason").$type<RestReason>(),
   },
   (t) => [
     index("sessions_started_at").on(t.startedAt),

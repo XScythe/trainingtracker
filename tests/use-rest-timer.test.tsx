@@ -5,6 +5,7 @@ import { AppDataProvider } from "../src/components/AppDataProvider";
 import { useRestTimer } from "../src/components/session/useRestTimer";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import { kg } from "../src/domain/units";
 
 jest.mock("expo-notifications", () => ({
   AndroidImportance: { MAX: 5 },
@@ -48,8 +49,9 @@ const setup = () => {
     renderHook(() => useRestTimer(id), {
       wrapper: ({ children }: { children: ReactNode }) => <AppDataProvider api={api}>{children}</AppDataProvider>,
     });
-  const storedEnd = () => api.getSession(id)!.restEndsAt;
-  return { api, id, exercises, mount, storedEnd };
+  const logged = () => api.recordSetLog(exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(20), rir: null });
+  const storedEnd = () => api.getSession(id)!.rest?.endsAt ?? null;
+  return { api, id, exercises, mount, storedEnd, logged };
 };
 
 const advance = (seconds: number) => act(() => jest.advanceTimersByTime(seconds * 1000));
@@ -71,38 +73,38 @@ afterEach(() => jest.useRealTimers());
 
 describe("useRestTimer", () => {
   it("starts a rest after a Set Log, stores its end, schedules the alert and ticks until it is over", async () => {
-    const { exercises, mount, storedEnd } = setup();
+    const { exercises, mount, storedEnd, logged } = setup();
     const { result } = await mount();
     expect(result.current.timer).toEqual({ status: "idle" });
 
-    await act(() => result.current.afterSet(exercises[0], exercises));
+    await act(() => result.current.afterSet(exercises[0], exercises, logged(), null));
     await settle();
-    expect(result.current.timer).toEqual({ status: "running", endsAt: START + 90_000 });
+    expect(result.current.timer).toEqual({ status: "running", startedAt: START, endsAt: START + 90_000, reason: null });
     expect(storedEnd()).toBe(START + 90_000);
     expect(scheduled).toHaveBeenLastCalledWith(scheduledFor(START + 90_000));
 
     await advance(30);
-    expect(result.current.now).toBe(START + 30_000);
+    expect(result.current.timer.status).toBe("running");
     await advance(60);
-    expect(result.current.timer).toEqual({ status: "done", endsAt: START + 90_000 });
+    expect(result.current.timer).toEqual({ status: "done", startedAt: START, endsAt: START + 90_000, reason: null });
   });
 
   it("adjusts a running rest, moving its stored end and its alert", async () => {
-    const { exercises, mount, storedEnd } = setup();
+    const { exercises, mount, storedEnd, logged } = setup();
     const { result } = await mount();
-    await act(() => result.current.afterSet(exercises[0], exercises));
+    await act(() => result.current.afterSet(exercises[0], exercises, logged(), null));
 
     await act(() => result.current.adjust(15));
     await settle();
-    expect(result.current.timer).toEqual({ status: "running", endsAt: START + 105_000 });
+    expect(result.current.timer).toEqual({ status: "running", startedAt: START, endsAt: START + 105_000, reason: null });
     expect(storedEnd()).toBe(START + 105_000);
     expect(scheduled).toHaveBeenLastCalledWith(scheduledFor(START + 105_000));
   });
 
   it("skips the rest, forgetting its end and cancelling the alert", async () => {
-    const { exercises, mount, storedEnd } = setup();
+    const { exercises, mount, storedEnd, logged } = setup();
     const { result } = await mount();
-    await act(() => result.current.afterSet(exercises[0], exercises));
+    await act(() => result.current.afterSet(exercises[0], exercises, logged(), null));
     await settle();
 
     await act(() => result.current.skip());
@@ -114,26 +116,26 @@ describe("useRestTimer", () => {
 
   it("resumes a rest still running when it mounts, scheduling its alert again", async () => {
     const { api, id, mount } = setup();
-    api.setRestEndsAt(id, START + 40_000);
+    api.setRest(id, { startedAt: START - 50_000, endsAt: START + 40_000, reason: null });
     const { result } = await mount();
     await settle();
-    expect(result.current.timer).toEqual({ status: "running", endsAt: START + 40_000 });
+    expect(result.current.timer).toEqual({ status: "running", startedAt: START - 50_000, endsAt: START + 40_000, reason: null });
     expect(scheduled).toHaveBeenCalledTimes(1);
     expect(scheduled).toHaveBeenLastCalledWith(scheduledFor(START + 40_000));
 
     await advance(40);
-    expect(result.current.timer).toEqual({ status: "done", endsAt: START + 40_000 });
+    expect(result.current.timer).toEqual({ status: "done", startedAt: START - 50_000, endsAt: START + 40_000, reason: null });
   });
 
   it("cancels only the alert of a finished Session, leaving the countdown as it shows", async () => {
-    const { exercises, mount } = setup();
+    const { exercises, mount, logged } = setup();
     const { result } = await mount();
-    await act(() => result.current.afterSet(exercises[0], exercises));
+    await act(() => result.current.afterSet(exercises[0], exercises, logged(), null));
     await settle();
 
     await act(() => result.current.cancelAlert());
     await settle();
     expect(cancelled).toHaveBeenCalledWith("rest-timer");
-    expect(result.current.timer).toEqual({ status: "running", endsAt: START + 90_000 });
+    expect(result.current.timer).toEqual({ status: "running", startedAt: START, endsAt: START + 90_000, reason: null });
   });
 });

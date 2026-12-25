@@ -4,6 +4,7 @@ import type { Exercise } from "../../data/api";
 import type { SessionExercise, SetLogEntry } from "../../data/sessions";
 import type { GymProfile } from "../../domain/gym-profile";
 import { helperTarget } from "../../domain/helper-target";
+import type { NewPersonalRecord } from "../../domain/personal-records";
 import { platesApply } from "../../domain/plates";
 import { SIDES } from "../../domain/set-log";
 import type { Kg, WeightUnit } from "../../domain/units";
@@ -62,6 +63,7 @@ export function ExerciseSets({
   exercise,
   details,
   history,
+  records,
   profile,
   unit,
   bodyWeightKg,
@@ -84,6 +86,8 @@ export function ExerciseSets({
   /** The Exercise's metadata; null if it no longer exists. */
   details: Exercise | null;
   history: ExerciseHistory;
+  /** The Personal Records this Session's sets of the Exercise set, by Set Log. */
+  records: ReadonlyMap<string, readonly NewPersonalRecord[]>;
   /** The active Gym Profile; null when none is active. */
   profile: GymProfile | null;
   unit: WeightUnit;
@@ -216,6 +220,7 @@ export function ExerciseSets({
               exercise={exercise}
               unit={unit}
               bodyWeightKg={bodyWeightKg}
+              records={records.get(row.log.id) ?? []}
               typed={edits[row.log.id] ?? {}}
               onType={(changed) => onHold(row.log.id, edit(row.log, changed))}
               onBlur={() => {

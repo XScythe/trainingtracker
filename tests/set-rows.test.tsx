@@ -154,7 +154,7 @@ describe("a row keeps its place, its values and its side", () => {
     await press("Log set 2 Lift");
     expect(screen.getAllByTestId("previous-set").map((e) => e.props.accessibilityLabel as string)).toEqual([
       "Previous set 1 Lift: 20 kg × 8 reps",
-      "Previous set 2 Lift: 22 kg × 7 reps",
+      "Previous set 2 Lift: 22 kg × 7 reps, now the same",
       "Previous set 3 Lift: 24 kg × 6 reps",
     ]);
     expect(screen.getByRole("button", { name: /^Logged set 2 Lift: 22 kg × 7 reps/ })).toBeTruthy();

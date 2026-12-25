@@ -4,17 +4,23 @@ import {
   REST_ADJUSTMENT_SECONDS,
   adjustRest,
   restAfterSet,
-  restEndsAt,
+  restOverSeconds,
+  restProgress,
   restRemainingSeconds,
   restTimerAt,
   settleRest,
   skipRest,
-  startRest,
+  startRest as startAdaptedRest,
+  storedRest,
 } from "./rest-timer";
 import type { SupersetMember } from "./superset";
 
 const NOW = 1_000_000;
 const sec = (n: number) => n * 1000;
+const prescribed = (seconds: number) => ({ seconds, reason: null });
+const startRest = (seconds: number, now: number) => startAdaptedRest(prescribed(seconds), now);
+/** A timer whose rest started at `startedAt`. */
+const timerOf = (status: "running" | "done", endsAt: number, startedAt = NOW) => ({ status, startedAt, endsAt, reason: null });
 
 describe("Rest Timer state machine", () => {
   it("starts idle", () => {
@@ -24,7 +30,7 @@ describe("Rest Timer state machine", () => {
 
   it("runs for the rest from the moment it starts", () => {
     const timer = startRest(90, NOW);
-    expect(timer).toEqual({ status: "running", endsAt: NOW + sec(90) });
+    expect(timer).toEqual(timerOf("running", NOW + sec(90)));
     expect(restRemainingSeconds(timer, NOW)).toBe(90);
     expect(restRemainingSeconds(timer, NOW + sec(30))).toBe(60);
   });
@@ -40,13 +46,13 @@ describe("Rest Timer state machine", () => {
   });
 
   it("restarts from the new moment when started again", () => {
-    expect(startRest(60, NOW + sec(5))).toEqual({ status: "running", endsAt: NOW + sec(65) });
+    expect(startRest(60, NOW + sec(5))).toEqual(timerOf("running", NOW + sec(65), NOW + sec(5)));
   });
 
   it("adds and subtracts 15 seconds while running", () => {
     expect(REST_ADJUSTMENT_SECONDS).toBe(15);
     const timer = startRest(60, NOW);
-    expect(adjustRest(timer, 15, NOW + sec(10))).toEqual({ status: "running", endsAt: NOW + sec(75) });
+    expect(adjustRest(timer, 15, NOW + sec(10))).toEqual(timerOf("running", NOW + sec(75)));
     const less = adjustRest(timer, -15, NOW + sec(10));
     expect(restRemainingSeconds(less, NOW + sec(10))).toBe(35);
   });
@@ -54,7 +60,7 @@ describe("Rest Timer state machine", () => {
   it("never goes below zero: subtracting more than remains finishes the rest now", () => {
     const timer = startRest(60, NOW);
     const adjusted = adjustRest(timer, -15, NOW + sec(50));
-    expect(adjusted).toEqual({ status: "done", endsAt: NOW + sec(50) });
+    expect(adjusted).toEqual(timerOf("done", NOW + sec(50)));
     expect(restRemainingSeconds(adjusted, NOW + sec(50))).toBe(0);
     expect(restRemainingSeconds(adjusted, NOW + sec(99))).toBe(0);
   });
@@ -65,41 +71,68 @@ describe("Rest Timer state machine", () => {
 
   it("leaves an idle or finished timer alone when adjusted", () => {
     expect(adjustRest(IDLE_REST_TIMER, 15, NOW)).toEqual(IDLE_REST_TIMER);
-    const done = { status: "done", endsAt: NOW } as const;
+    const done = timerOf("done", NOW);
     expect(adjustRest(done, 15, NOW + sec(1))).toEqual(done);
   });
 
   it("skips to idle from running or done", () => {
     expect(skipRest(startRest(60, NOW))).toEqual(IDLE_REST_TIMER);
-    expect(skipRest({ status: "done", endsAt: NOW })).toEqual(IDLE_REST_TIMER);
+    expect(skipRest(timerOf("done", NOW))).toEqual(IDLE_REST_TIMER);
   });
 
   it("completes from a timestamp, not from ticks", () => {
     const timer = startRest(60, NOW);
     expect(settleRest(timer, NOW + sec(59))).toBe(timer);
-    expect(settleRest(timer, NOW + sec(60))).toEqual({ status: "done", endsAt: NOW + sec(60) });
+    expect(settleRest(timer, NOW + sec(60))).toEqual(timerOf("done", NOW + sec(60)));
     // The app was killed for ten minutes: the next look still finds a finished rest that ended on time.
-    expect(settleRest(timer, NOW + sec(600))).toEqual({ status: "done", endsAt: NOW + sec(60) });
+    expect(settleRest(timer, NOW + sec(600))).toEqual(timerOf("done", NOW + sec(60)));
     expect(settleRest(IDLE_REST_TIMER, NOW)).toEqual(IDLE_REST_TIMER);
   });
 });
 
 describe("Rest Timer persistence", () => {
-  it("is stored as the moment the rest ends, or nothing when idle", () => {
-    expect(restEndsAt(IDLE_REST_TIMER)).toBeNull();
-    expect(restEndsAt(startRest(60, NOW))).toBe(NOW + sec(60));
-    expect(restEndsAt({ status: "done", endsAt: NOW })).toBe(NOW);
+  const rest = { startedAt: NOW, endsAt: NOW + sec(60), reason: "warm-up" as const };
+
+  it("is stored as its rest, running or over, or nothing when idle", () => {
+    expect(storedRest(IDLE_REST_TIMER)).toBeNull();
+    expect(storedRest(startAdaptedRest({ seconds: 60, reason: "warm-up" }, NOW))).toEqual(rest);
+    expect(storedRest({ status: "done", ...rest })).toEqual(rest);
   });
 
-  it("comes back from the stored moment with the right remaining time", () => {
-    const timer = restTimerAt(NOW + sec(60), NOW + sec(20));
-    expect(timer.status).toBe("running");
+  it("comes back from the stored rest with the right remaining time and its reason", () => {
+    const timer = restTimerAt(rest, NOW + sec(20));
+    expect(timer).toEqual({ status: "running", ...rest });
     expect(restRemainingSeconds(timer, NOW + sec(20))).toBe(40);
   });
 
-  it("comes back done when the stored moment has passed, and idle when nothing was stored", () => {
-    expect(restTimerAt(NOW, NOW + sec(5))).toEqual({ status: "done", endsAt: NOW });
+  it("comes back done when its end has passed, and idle when nothing was stored", () => {
+    expect(restTimerAt(rest, NOW + sec(65))).toEqual({ status: "done", ...rest });
     expect(restTimerAt(null, NOW)).toEqual(IDLE_REST_TIMER);
+  });
+});
+
+describe("how far the rest is", () => {
+  it("goes from 0 to 1 as it runs, over the time it has after an adjustment", () => {
+    const timer = startRest(60, NOW);
+    expect(restProgress(timer, NOW)).toBe(0);
+    expect(restProgress(timer, NOW + sec(30))).toBe(0.5);
+    expect(restProgress(timer, NOW + sec(90))).toBe(1);
+    expect(restProgress(timer, NOW - sec(5))).toBe(0);
+    expect(restProgress(adjustRest(timer, 15, NOW + sec(30)), NOW + sec(30))).toBeCloseTo(0.4);
+  });
+
+  it("is whole once over, and nothing when idle", () => {
+    expect(restProgress(timerOf("done", NOW), NOW)).toBe(1);
+    expect(restProgress(timerOf("running", NOW), NOW)).toBe(1);
+    expect(restProgress(IDLE_REST_TIMER, NOW)).toBe(0);
+  });
+
+  it("counts whole seconds since it was over, and none before", () => {
+    const over = timerOf("done", NOW + sec(60));
+    expect(restOverSeconds(over, NOW + sec(60))).toBe(0);
+    expect(restOverSeconds(over, NOW + sec(83) + 999)).toBe(23);
+    expect(restOverSeconds(startRest(60, NOW), NOW + sec(10))).toBe(0);
+    expect(restOverSeconds(IDLE_REST_TIMER, NOW)).toBe(0);
   });
 });
 
@@ -111,59 +144,40 @@ const slots = (...specs: string[]): SupersetMember[] =>
   });
 
 describe("Rest Timer after a Set Log", () => {
-  const DEFAULT_REST = 120;
-
   it("starts the Exercise Slot's prescribed rest after a single slot's set", () => {
-    const timer = restAfterSet(IDLE_REST_TIMER, slots("a", "b"), "a", 75, DEFAULT_REST, NOW);
-    expect(timer).toEqual({ status: "running", endsAt: NOW + sec(75) });
-  });
-
-  it("uses the default rest for an Exercise without a Set Prescription", () => {
-    const timer = restAfterSet(IDLE_REST_TIMER, slots("a"), "a", null, DEFAULT_REST, NOW);
-    expect(timer).toEqual({ status: "running", endsAt: NOW + sec(DEFAULT_REST) });
+    const timer = restAfterSet(IDLE_REST_TIMER, slots("a", "b"), "a", prescribed(75), NOW);
+    expect(timer).toEqual(timerOf("running", NOW + sec(75)));
   });
 
   it("restarts a running timer from the new set", () => {
     const running = startRest(30, NOW);
-    expect(restAfterSet(running, slots("a"), "a", 60, DEFAULT_REST, NOW + sec(10))).toEqual({
-      status: "running",
-      endsAt: NOW + sec(70),
-    });
+    expect(restAfterSet(running, slots("a"), "a", prescribed(60), NOW + sec(10))).toEqual(timerOf("running", NOW + sec(70), NOW + sec(10)));
   });
 
   it("starts only after the set of the last slot of a Superset", () => {
     const block = slots("a:s1", "b:s1", "c:s1", "d");
-    expect(restAfterSet(IDLE_REST_TIMER, block, "a", 60, DEFAULT_REST, NOW)).toEqual(IDLE_REST_TIMER);
-    expect(restAfterSet(IDLE_REST_TIMER, block, "b", 60, DEFAULT_REST, NOW)).toEqual(IDLE_REST_TIMER);
-    expect(restAfterSet(IDLE_REST_TIMER, block, "c", 60, DEFAULT_REST, NOW)).toEqual({ status: "running", endsAt: NOW + sec(60) });
+    expect(restAfterSet(IDLE_REST_TIMER, block, "a", prescribed(60), NOW)).toEqual(IDLE_REST_TIMER);
+    expect(restAfterSet(IDLE_REST_TIMER, block, "b", prescribed(60), NOW)).toEqual(IDLE_REST_TIMER);
+    expect(restAfterSet(IDLE_REST_TIMER, block, "c", prescribed(60), NOW)).toEqual(timerOf("running", NOW + sec(60)));
   });
 
   it("leaves a running timer alone after a set that does not end a Superset round", () => {
     const running = startRest(90, NOW);
-    expect(restAfterSet(running, slots("a:s1", "b:s1"), "a", 60, DEFAULT_REST, NOW + sec(10))).toBe(running);
+    expect(restAfterSet(running, slots("a:s1", "b:s1"), "a", prescribed(60), NOW + sec(10))).toBe(running);
   });
 
   it("does not start for a prescribed rest of zero", () => {
-    expect(restAfterSet(IDLE_REST_TIMER, slots("a"), "a", 0, DEFAULT_REST, NOW)).toEqual(IDLE_REST_TIMER);
+    expect(restAfterSet(IDLE_REST_TIMER, slots("a"), "a", prescribed(0), NOW)).toEqual(IDLE_REST_TIMER);
   });
 
   it("ends a running rest when a rest of zero is due, after a single slot or a Superset's last", () => {
     const running = startRest(90, NOW);
-    expect(restAfterSet(running, slots("a"), "a", 0, DEFAULT_REST, NOW)).toEqual(IDLE_REST_TIMER);
-    expect(restAfterSet(running, slots("a:s1", "b:s1"), "b", 0, DEFAULT_REST, NOW)).toEqual(IDLE_REST_TIMER);
+    expect(restAfterSet(running, slots("a"), "a", prescribed(0), NOW)).toEqual(IDLE_REST_TIMER);
+    expect(restAfterSet(running, slots("a:s1", "b:s1"), "b", prescribed(0), NOW)).toEqual(IDLE_REST_TIMER);
   });
 
   it("keeps a running rest after an earlier Superset slot whose own rest is zero", () => {
     const running = startRest(90, NOW);
-    expect(restAfterSet(running, slots("a:s1", "b:s1"), "a", 0, DEFAULT_REST, NOW)).toBe(running);
-  });
-
-  it("uses the default rest after the last slot of a Superset without a Set Prescription", () => {
-    const timer = restAfterSet(IDLE_REST_TIMER, slots("a:s1", "b:s1"), "b", null, DEFAULT_REST, NOW);
-    expect(timer).toEqual({ status: "running", endsAt: NOW + sec(DEFAULT_REST) });
-  });
-
-  it("starts none without a Set Prescription when the default rest is zero", () => {
-    expect(restAfterSet(IDLE_REST_TIMER, slots("a"), "a", null, 0, NOW)).toEqual(IDLE_REST_TIMER);
+    expect(restAfterSet(running, slots("a:s1", "b:s1"), "a", prescribed(0), NOW)).toBe(running);
   });
 });

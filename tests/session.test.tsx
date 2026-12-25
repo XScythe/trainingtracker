@@ -454,7 +454,10 @@ describe("previous performance and Progression Suggestions", () => {
     api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 15, loadKg: kg(20), rir: null });
     await openAt(api, `/sessions/${session.id}`);
     // The warm-up in set 1 has none.
-    expectNames("previous-set", ["Previous set 2 Bench Press: 20 kg × 15 reps", "Previous set 3 Bench Press: 22 kg × 12 reps"]);
+    expectNames("previous-set", [
+      "Previous set 2 Bench Press: 20 kg × 15 reps, now the same",
+      "Previous set 3 Bench Press: 22 kg × 12 reps",
+    ]);
     expect(screen.getAllByTestId("set-log")).toHaveLength(2);
   });
 

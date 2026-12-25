@@ -102,6 +102,11 @@ const STATES: Record<string, [string, ReactElement][]> = {
       `muted ${muted}, pressable ${pressable}`,
       <CellButton key="c" muted={muted} onPress={pressable ? none : undefined} accessibilityLabel="Previous set 1" text="60 × 8" />,
     ]),
+  ).concat(
+    BOTH.map((progress): [string, ReactElement] => [
+      `with a detail, progress ${progress}`,
+      <CellButton key="c" muted detail="+1 rep" progress={progress} accessibilityLabel="Previous set 1" text="60 × 8" />,
+    ]),
   ),
   EmptyState: [["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />]],
 };
@@ -121,10 +126,10 @@ describe.each(Object.entries(STATES))("text of %s", (_, states) => {
 
 it("has the states of every primitive that draws text", () => {
   const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(".tsx", ""));
-  // Screen and Card hold what they are given, Icon and CheckButton are not text, HeaderMenu's only text is its Buttons',
+  // Screen and Card hold what they are given, Icon, CheckButton and ProgressBar are not text, HeaderMenu's only text is its Buttons',
   // ItemMenu's is a BottomSheet's ListRows and ReorderList draws only a handle.
   expect(files.sort()).toEqual(
-    [...Object.keys(STATES), "Screen", "Card", "Icon", "CheckButton", "HeaderMenu", "ItemMenu", "ReorderList"].sort(),
+    [...Object.keys(STATES), "Screen", "Card", "Icon", "CheckButton", "ProgressBar", "HeaderMenu", "ItemMenu", "ReorderList"].sort(),
   );
 });
 

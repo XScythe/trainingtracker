@@ -64,6 +64,22 @@ describe("default rest setting", () => {
 });
 
 describe("migrations", () => {
+  it("keeps a rest that was running, and turns every Rest Timer switch on", () => {
+    const db = openTestDatabase({ version: 14 });
+    setWeightUnitAtOldVersion(db, "kg");
+    db.run(sql`INSERT INTO sessions (id, title, started_at, rest_ends_at) VALUES ('s1', 'Freestyle', 1000, 90000)`);
+    db.run(sql`INSERT INTO sessions (id, title, started_at, ended_at) VALUES ('s0', 'Freestyle', 100, 500)`);
+    migrateToLatest(db);
+
+    const api = createAppDataApi(db);
+    expect(api.getSession("s1")!.rest).toMatchObject({ endsAt: 90_000, reason: null });
+    expect(api.getSession("s0")!.rest).toBeNull();
+    expect(api.getRestSettings()).toEqual({ adaptRest: true, restVibration: true, restSound: true });
+    api.setRestSettings({ adaptRest: false });
+    expect(api.getRestSettings()).toEqual({ adaptRest: false, restVibration: true, restSound: true });
+    expect(api.getWeightUnit()).toBe("kg");
+  });
+
   it("upgrades a populated version-0 database to the latest schema", () => {
     const db = openTestDatabase({ version: 0 });
     db.run(sql`CREATE TABLE seed (id integer PRIMARY KEY, name text)`);

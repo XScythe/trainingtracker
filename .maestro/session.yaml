@@ -16,13 +16,23 @@ appId: app.trainingtracker
 - tapOn: "Options Barbell Bench Press - Medium Grip"
 - takeScreenshot: session-exercise-menu
 - back
-# Opening the sheet put the keyboard away, so Add Exercise is in view. hideKeyboard is Android's back key: it leaves the Session
-# when no keyboard is up, so it runs only while the keyboard has pushed Add Exercise out of view.
+# hideKeyboard is Android's back key: it leaves the Session when no keyboard is up, so it runs only while one is.
 - runFlow:
     when:
-      notVisible: "Add Exercise"
+      visible:
+        id: "com.google.android.inputmethod.latin:id/keyboard_holder"
     commands:
       - hideKeyboard
+# Back leaves the Session for Train, whose card continues it as it was.
+- back
+- extendedWaitUntil:
+    visible: "Unfinished Session"
+    timeout: 15000
+- takeScreenshot: session-left
+- tapOn: "Continue.*"
+- extendedWaitUntil:
+    visible: "Logged set 2 Barbell Bench Press - Medium Grip: 60 kg × 8 reps · working · RIR 1"
+    timeout: 15000
 # Reorder drags an Exercise by its handle: a second Exercise, and Bench Press dragged below it.
 - scrollUntilVisible:
     element: "Add Exercise"

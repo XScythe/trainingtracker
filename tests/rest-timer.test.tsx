@@ -12,7 +12,7 @@ import type { LoadType } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { alertRestOver, cancelRestEnd, scheduleRestEnd } from "../src/notifications/rest-notification";
 import { footerLayout } from "./support/layout";
-import { nextSet, tapLog } from "./support/set-table";
+import { chooseSet, nextSet, tapLog } from "./support/set-table";
 
 jest.mock("expo-router", () => ({
   Link: () => null,
@@ -175,7 +175,7 @@ describe("Rest Timer on the Session screen", () => {
     await recordSet("Bench Press");
     await advance(145);
     await press("Subtract 15 seconds");
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith("rest-timer");
   });
 
@@ -187,7 +187,7 @@ describe("Rest Timer on the Session screen", () => {
     const classes = () => String(remaining().props.className).split(" ");
     expect(classes()).toContain("text-timer");
     await advance(150);
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(classes()).not.toContain("text-timer");
     expect(classes()).toContain("text-heading");
   });
@@ -205,7 +205,7 @@ describe("Rest Timer on the Session screen", () => {
     await openSession(api, session.id);
     await recordSet("Bench Press");
     await end();
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(String(remaining().props.className).split(" ")).not.toContain("text-timer");
   });
 
@@ -215,7 +215,7 @@ describe("Rest Timer on the Session screen", () => {
     await openSession(api, session.id);
     await recordSet("Bench Press");
     await advance(150);
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
   });
 
   it("skips the rest, cancelling the notification", async () => {
@@ -226,7 +226,7 @@ describe("Rest Timer on the Session screen", () => {
     await press("Skip rest");
     expect(screen.queryByTestId("rest-timer")).toBeNull();
     expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith("rest-timer");
-    expect(api.getSession(session.id)?.restEndsAt).toBeNull();
+    expect(api.getSession(session.id)?.rest).toBeNull();
   });
 
   it("restarts the rest from a later set", async () => {
@@ -261,7 +261,7 @@ describe("Rest Timer on the Session screen", () => {
     await first.unmount();
     jest.setSystemTime(START + 600_000);
     await openSession(api, session.id);
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
   });
 
   it("starts after the set of the last Exercise of a Superset only", async () => {
@@ -296,7 +296,7 @@ describe("Rest Timer on the Session screen", () => {
     await recordSet("Bench Press");
     await press("Finish Session");
     expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith("rest-timer");
-    expect(api.getSession(session.id)?.restEndsAt).toBeNull();
+    expect(api.getSession(session.id)?.rest).toBeNull();
   });
 });
 
@@ -315,6 +315,25 @@ describe("default rest setting", () => {
     for (let i = 0; i < 8; i++) await press("Subtract 15 seconds from the default rest");
     expect(screen.getByTestId("default-rest")).toHaveTextContent("Default rest 0:00");
     expect(api.getDefaultRestSeconds()).toBe(0);
+  });
+
+  it("has the switch that keeps every rest as prescribed", async () => {
+    const { api, upper } = setup();
+    await render(
+      <AppDataProvider api={api}>
+        <SettingsScreen />
+      </AppDataProvider>,
+    );
+    const adapt = () => screen.getByRole("switch", { name: "Adapt the rest to each set" });
+    expect(adapt()).toBeChecked();
+    await fireEvent.press(adapt());
+    expect(adapt()).not.toBeChecked();
+    await screen.unmount();
+
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await chooseSet("Bench Press", "Failure");
+    await recordSet("Bench Press");
+    expect(remaining()).toHaveTextContent("2:30");
   });
 });
 
@@ -411,7 +430,7 @@ describe("exact alarms", () => {
     await settle();
     release();
     await settle();
-    expect(system.pending).toBe(api.getSession(session.id)!.restEndsAt);
+    expect(system.pending).toBe(api.getSession(session.id)!.rest?.endsAt ?? null);
   });
 
   it("warn for a freestyle rest and for a resumed one", async () => {
@@ -439,7 +458,7 @@ describe("exact alarms", () => {
     await recordSet("Bench Press");
     await advance(150);
     await settle();
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(notice()).toBeNull();
   });
 
@@ -475,7 +494,7 @@ describe("subtracting a rest to its end", () => {
     await advance(elapsed);
     for (let i = 0; i < presses; i++) await press("Subtract 15 seconds");
     await settle();
-    expect(remaining()).toHaveTextContent("Rest over");
+    expect(remaining()).toHaveTextContent(/^Rest over/);
     expect(system).toEqual({ pending: null, alerts: 1 });
     expect(scheduled).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -517,7 +536,7 @@ describe("subtracting a rest to its end", () => {
       jest.setSystemTime(START + 151_000);
       await press(button);
       await settle();
-      expect(remaining()).toHaveTextContent("Rest over");
+      expect(remaining()).toHaveTextContent(/^Rest over/);
       expect(scheduled).not.toHaveBeenCalled();
       expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
     },
@@ -578,7 +597,7 @@ describe("subtracting a rest to its end", () => {
     if (button) await press(button);
     else await recordSet("Bench Press");
     await settle();
-    jest.setSystemTime(api.getSession(session.id)!.restEndsAt! + 2000);
+    jest.setSystemTime(api.getSession(session.id)!.rest!.endsAt + 2000);
     release();
     await settle();
     expect(system).toEqual({ pending: null, alerts: 1 });
@@ -624,7 +643,7 @@ describe("the newest Rest Timer action wins over a slower older one", () => {
     c.view = await openSession(c.api, c.sessionId);
   };
   /** Moves the clock to 5 seconds before the stored end, without a tick. */
-  const nearlyOver = (c: Context) => jest.setSystemTime(c.api.getSession(c.sessionId)!.restEndsAt! - 5000);
+  const nearlyOver = (c: Context) => jest.setSystemTime(c.api.getSession(c.sessionId)!.rest!.endsAt - 5000);
 
   const older: { title: string; prepare: (c: Context) => Promise<unknown>; act: (c: Context) => Promise<unknown> }[] = [
     { title: "a set recorded", prepare: async () => undefined, act: () => recordSet("Bench Press") },
@@ -644,7 +663,11 @@ describe("the newest Rest Timer action wins over a slower older one", () => {
     { title: "adding", needsRunning: true, act: () => press("Add 15 seconds") },
     { title: "subtracting", needsRunning: true, act: () => press("Subtract 15 seconds") },
     { title: "a later set", act: () => recordSet("Fly") },
-    { title: "Skip rest", act: () => press("Skip rest") },
+    {
+      title: "Skip rest",
+      // Once the rest is over, the same button closes it.
+      act: () => fireEvent.press(screen.getByRole("button", { name: /^(Skip rest|Close the Rest Timer)$/ })),
+    },
     { title: "Finish Session", act: () => press("Finish Session") },
     {
       title: "Discard Session",
@@ -700,7 +723,7 @@ describe("the newest Rest Timer action wins over a slower older one", () => {
       release();
       await settle();
 
-      const stored = api.getSession(session.id)?.restEndsAt ?? null;
+      const stored = api.getSession(session.id)?.rest?.endsAt ?? null;
       expect(system.pending).toBe(stored !== null && stored > Date.now() ? stored : null);
       // An older completion is announced if it was already handed to the system, or if the newer action leaves
       // the notification alone (reopening a finished rest does); a newer completion always is.
@@ -824,7 +847,7 @@ describe("Rest Timer controls on a narrow screen", () => {
     await openSession(api, session.id);
     expect(controls()).toEqual(shared(...running));
     await advance(150);
-    expect(controls()).toEqual(shared("Skip rest"));
+    expect(controls()).toEqual(shared("Close the Rest Timer"));
   });
 
   it("share one line during a freestyle rest", async () => {
