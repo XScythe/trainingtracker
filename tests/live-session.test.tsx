@@ -95,6 +95,9 @@ const FOOTER_STATES = [
   { state: "the rest over, every set done", restEndsIn: -5, expected: false, controls: ["Close the Rest Timer", FINISH] },
 ];
 
+/** A tap on the footer's last button, `timestamp` ms after the phone started. */
+const tapAt = (timestamp: number) => fireEvent.press(footer().getAllByRole("button").at(-1)!, { nativeEvent: { timestamp } });
+
 describe("the live Session in thumb reach", () => {
   it("pins the button that logs the next set to the bottom, full width, which does what the ✓ of its row does", async () => {
     const { api, upper } = setup();
@@ -107,6 +110,45 @@ describe("the live Session in thumb reach", () => {
     await press("Log 40 kg × 8 reps");
     expect(expected()).toBe("set 2 Bench Press");
     expect(footer().getByTestId("rest-timer")).toBeTruthy();
+  });
+
+  it("takes a double tap as one, on the next set and on Finish Session that takes its place", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await open(api, session.id);
+    await type("Load (kg) set 1 Bench Press", "40");
+    await type("Reps set 1 Bench Press", "8");
+    const logged = () => api.getSession(session.id)!.exercises.flatMap((e) => e.setLogs).length;
+    await tapAt(1000);
+    await tapAt(1180);
+    expect(logged()).toBe(1);
+    await tapAt(2000);
+    expect(logged()).toBe(2);
+    await screen.unmount();
+
+    const [, fly] = api.getSession(session.id)!.exercises;
+    api.skipSessionExercise(fly.id);
+    await open(api, session.id);
+    await tapAt(3000);
+    await tapAt(3200);
+    expect(logged()).toBe(3);
+    expect(api.getUnfinishedSession()).not.toBeNull();
+    await tapAt(4000);
+    expect(api.getUnfinishedSession()).toBeNull();
+  });
+
+  it("logs the load a set being corrected now reads, as its row does", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await open(api, session.id);
+    await type("Load (kg) set 1 Bench Press", "40");
+    await type("Reps set 1 Bench Press", "8");
+    await tapAt(1000);
+    await type("Load (kg) set 1 Bench Press", "45");
+    expect(screen.getByLabelText("Load (kg) set 2 Bench Press")).toHaveDisplayValue("45");
+    expect(footer().getByRole("button", { name: "Log 45 kg × 8 reps" })).toBeTruthy();
+    await tapAt(5000);
+    expect(api.getSession(session.id)!.exercises[0].setLogs.map((log) => log.loadKg)).toEqual([45, 45]);
   });
 
   it("asks before finishing with sets left, and says how many; with none left the button finishes", async () => {

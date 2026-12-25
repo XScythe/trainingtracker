@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppState, Keyboard, View } from "react-native";
-import type { DeletedSetLog, SessionExercise, SetLogEntry } from "../data/sessions";
+import type { DeletedSetLog, SessionExercise } from "../data/sessions";
 import { volumeAheadKg } from "../domain/live-comparison";
 import { restAppliesAfter, slotBlocks } from "../domain/superset";
 import { useAppData } from "./AppDataProvider";
@@ -11,6 +11,7 @@ import { FinishSheet } from "./session/FinishSheet";
 import { ReorderSheet } from "./session/ReorderSheet";
 import { RestBar } from "./session/RestBar";
 import { SessionProgress } from "./session/SessionProgress";
+import { useSinglePress } from "./session/useSinglePress";
 import { SessionTable, type TableActions } from "./session/SessionTable";
 import { sessionStoreOf } from "./session/sessionStore";
 import { activeOf, currentOf, endRest, logRow, logSet, moveRest, sessionView } from "./session/sessionSteps";
@@ -45,17 +46,16 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
   const session = useSyncExternalStore(store.subscribe, () => store.session(sessionId));
   const drafts = useSyncExternalStore(store.subscribe, () => store.drafts(sessionId));
   const refresh = store.saved;
-  // Edits of logged sets that can be saved, by Set Log: written once completed, never keystroke by keystroke, so that one
-  // that ends in something that cannot be saved leaves the Set Log as it was.
-  const held = useRef(new Map<string, SetLogEntry>());
+  // Edits of logged sets that can be saved are held: written once completed, never keystroke by keystroke, so that one that
+  // ends in something that cannot be saved leaves the Set Log as it was.
+  useSyncExternalStore(store.subscribe, store.held);
   /** Saves what is held and reads the Session again, as the next edit of a Set Log is built from what was read. */
   const commit = useCallback(() => {
-    if (held.current.size === 0) return;
-    const edits = [...held.current];
-    held.current.clear();
+    const edits = store.takeHeld();
+    if (edits.size === 0) return;
     for (const [setLogId, entry] of edits) api.updateSetLog(setLogId, entry);
     refresh();
-  }, [api, refresh]);
+  }, [api, store, refresh]);
   // A field still focused is not left when the app goes to the background, so its edit is completed here.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -74,6 +74,8 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
     return () => clearTimeout(id);
   }, [deleted]);
   const [finishing, setFinishing] = useState(false);
+  // The footer's button is the next set's as soon as one is logged, and then Finish Session.
+  const once = useSinglePress();
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added. A Weigh-in recorded meanwhile counts.
   useFocusEffect(
     useCallback(() => {
@@ -116,10 +118,7 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
         api.updateSetLog(setLogId, entry);
         store.saved();
       },
-      onHold: (setLogId, entry) => {
-        if (entry) held.current.set(setLogId, entry);
-        else held.current.delete(setLogId);
-      },
+      onHold: store.hold,
       onCommit: commit,
       onPlace: (places) => {
         api.placeSetLogs(places);
@@ -200,10 +199,10 @@ export function SessionScreen({ sessionId }: { sessionId: string }) {
                 : `Enter set ${next.row.number} of ${exerciseNameOf(next.exercise)}`
             }
             disabled={next.row.problems.length > 0}
-            onPress={() => actions.onLog(next.exercise.id, next.table, next.row)}
+            onPress={once(() => actions.onLog(next.exercise.id, next.table, next.row))}
           />
         ) : (
-          <Button variant="primary" size="large" label="Finish Session" onPress={finish} />
+          <Button variant="primary" size="large" label="Finish Session" onPress={once(finish)} />
         ))}
     </>
   );

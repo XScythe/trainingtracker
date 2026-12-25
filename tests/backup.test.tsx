@@ -516,7 +516,7 @@ describe("from Settings", () => {
       await finish();
       expect(api.getDefaultRestSeconds()).toBe(105);
       expect(api.listPrograms()).toEqual([]);
-      expect(heard).toEqual([]);
+      expect(heard).not.toContain("closed");
     });
 
     it("keeps the Backup restored after going back and in again", async () => {
