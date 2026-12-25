@@ -595,6 +595,10 @@ describe("the keyboard and an options sheet", () => {
     await settle();
     expect(focusedField()).toBe("Load (kg) set 2 Bench Press");
     expect(keyboardHides()).toBe(0);
+    // The load just logged is suggested there: typing replaces it.
+    expect(screen.getByLabelText("Load (kg) set 2 Bench Press")).toHaveDisplayValue("60");
+    await typeOnKeyboard("62.5");
+    expect(screen.getByLabelText("Load (kg) set 2 Bench Press")).toHaveDisplayValue("62.5");
   });
 });
 
