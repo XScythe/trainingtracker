@@ -403,7 +403,7 @@ describe("Report a bug where there is no navigation header", () => {
         api.addSessionExercise(session.id, "Barbell_Squat");
         await renderRouter(app, { initialUrl: `/sessions/${session.id}` });
         await settle();
-        await press("Options Barbell Squat");
+        await press("More options");
         await press("Demo Barbell Squat");
       },
       shows: () => expect(screen.getByRole("button", { name: "Close demo Barbell Squat" })).toBeTruthy(),
