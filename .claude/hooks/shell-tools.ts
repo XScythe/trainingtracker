@@ -6,9 +6,27 @@
 
 const GREP = /(?:^|[;&|(\n]|\$\()\s*(?:sudo\s+)?(?:e|f|z)?grep\s/;
 
+const HEREDOC = /(?<!<)<<-?\s*(["']?)([\w-]+)\1/g;
+const RUNS_SHELL = /(?:^|[;&|(])\s*(?:sudo\s+)?(?:\S*\/)?(?:ba|da|z)?sh\b/;
+
+/** The command without its heredoc bodies, which are text for another program. A body that a shell runs stays. */
+function withoutHeredocs(command: string): string {
+  const kept: string[] = [];
+  let ends: string[] = [];
+  for (const line of command.split("\n")) {
+    if (ends.length > 0) {
+      if (line.replace(/^\t+/, "") === ends[0]) ends = ends.slice(1);
+      continue;
+    }
+    kept.push(line);
+    if (!RUNS_SHELL.test(line)) ends = [...line.matchAll(HEREDOC)].map((match) => match[2] ?? "");
+  }
+  return kept.join("\n");
+}
+
 /** Why the command should use rg instead, or null when it is fine as it is. */
 export function rgHint(command: string): string | null {
-  if (!GREP.test(command)) return null;
+  if (!GREP.test(withoutHeredocs(command))) return null;
   return "Use `rg` instead of `grep` (enforced here): same pattern and flags (-n -i -l -c -v -o -w -F; regex is extended by default), no -r needed, and it skips .gitignore'd trees. Pipes work too: `… | rg pattern`. See docs/agents/tools.md.";
 }
 

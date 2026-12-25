@@ -16,7 +16,7 @@ TrainingTracker: a personal, local-first Android app (Expo, React, TypeScript, B
 - The repo is **public**. Personal data (real workout exports, Weigh-ins, Backups) stays out of git; tests use synthetic fixtures.
 - Name code, tickets and tests with the terms in `GLOSSARY.md`; each entry lists the words to avoid.
 - Workout rules live in `src/domain/`, which imports nothing from React, Expo or the database.
-- The skills these docs name are in `factory/skills/<name>/SKILL.md`. Read the file when your Skill tool does not list it.
+- The skills these docs name are in `factory/skills/<name>/SKILL.md`. Read that file even when your Skill tool lists the same name: a personal copy can be a different version.
 
 ## Read when it applies
 
@@ -37,6 +37,6 @@ Load the `antislop` skills on demand: when a change alters how a screen looks, h
 - `antislop-human`: contrast, states, labels, the keyboard
 - `antislop-copywriting`: text the user reads
 
-Use **during** mode. This line is the mode choice, so never ask the mode question: factory agents run AFK. Skip the web-only rules (pages, Core Web Vitals, hover) and say so in the Delivery Gate. `expo-design-system` covers tokens and reusable primitives.
+Use **during** mode. This line is the mode choice, so never ask the mode question: factory agents run AFK. Skip the web-only rules (pages, Core Web Vitals, hover) and say so in the Delivery Gate. `expo-design-system` covers tokens and reusable primitives. `modern-web-guidance` does not apply: the app is native Android.
 
 `docs/agents/ui-evidence.md` says what evidence the Delivery Gate takes, with and without a device. Where the skills differ from it, it wins.
