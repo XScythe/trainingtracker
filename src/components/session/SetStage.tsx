@@ -4,82 +4,143 @@ import { compareSet } from "../../domain/live-comparison";
 import { AMOUNT_STEP, steppedBy, steppedLoad, type StepDirection } from "../../domain/load-step";
 import { isSameKind, storedSetOf } from "../../domain/progression";
 import { distanceUnitFor, displayToKg, formatWeight, kg, typedNumber, type Kg, type WeightUnit } from "../../domain/units";
-import { colors } from "../../theme";
-import { ExercisePhoto } from "../ExercisePhoto";
+import { colors, TOUCH_TARGET } from "../../theme";
 import { amountLabel, LOAD_LABEL } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
 import { leaveRepsText, LOAD_SIGN } from "../SetPrescriptionForm";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 import { NumberStepper } from "../ui/NumberStepper";
 import { PressArea } from "../ui/PressArea";
+import { RoundButton } from "../ui/RoundButton";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { useAppData } from "../AppDataProvider";
+import { DemoPhoto } from "./DemoPhoto";
+import { Arrival } from "./Ground";
 import { sessionStoreOf } from "./sessionStore";
-import { isHardRow, placeOf, type NextSet } from "./sessionSteps";
+import { placeOf, type NextSet } from "./sessionSteps";
 import { comparisonTexts, previousCell, previousText, typeInto, type RowDraft } from "./setRows";
+import { SetClock } from "./SetClock";
+import { NextExercise, PreviousExercise, Transport, type Turns } from "./Transport";
 
-/** The photo's height, of the screen's width: a little under its own, so that the numbers keep the lower half. */
-const PHOTO_ASPECT = 0.85;
+/** The photo's height at most, of the screen's width. It gives way to what stands below it, and more would show too little of its sides. */
+const PHOTO_ASPECT = 1.1;
 
 /**
- * Clear down to the middle, and the screen's own colour at the bottom. Two steps and no more: a third, dark at the top, brought
+ * Clear down to the middle, and the ground's own colour at the bottom. Two steps and no more: a third, dark at the top, brought
  * down the emulator the journeys run on, and what stands on the photo there has a ground of its own.
  */
-const FADE = `linear-gradient(to bottom, ${colors.bg}00 45%, ${colors.bg} 100%)`;
+const fadeTo = (ground: string) => `linear-gradient(to bottom, ${ground}00 45%, ${ground} 100%)`;
 
-/** What one of the Exercise's sets is: done, the one on show, or still to come. */
-function SetSegments({ next }: { next: NextSet }) {
+/** What stands beside the marks of the sets, and what the pill of the set on show takes, in dp at the usual text size. */
+const BESIDE_MARKS = 88;
+const PILL_WIDTH = 136;
+/** What a mark needs for its number, for one with a side, "2 R", and for its ✓. In a narrower one the fill alone says done or to come. */
+const LABEL_ROOM = { short: 14, long: 28 };
+const CHECK_ROOM = 18;
+/** What the set on show is called where it is not one of the Exercise's numbered sets. */
+const SET_TYPE_TEXT = { working: null, "warm-up": "Warm-up", drop: "Drop set", failure: "To failure" };
+
+/**
+ * The Exercise's sets in a row, as its table numbers them: a ✓ for each one done, the one on show bright, named and with its clock,
+ * and those to come dim.
+ */
+function SetSteps({ next: { rows, row: shown }, position, since }: { next: NextSet; position: string; since: number | null }) {
+  const { width, fontScale } = useWindowDimensions();
+  const scale = Math.min(fontScale, 1.1);
+  // Each mark follows a gap of 4 dp.
+  const room = rows.length > 1 ? (width - BESIDE_MARKS - PILL_WIDTH * scale) / (rows.length - 1) - 4 : 0;
   return (
-    <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-row gap-1.5">
-      {next.rows.filter(isHardRow).map((row, i) => (
-        <View
-          key={i}
-          className={`h-1.5 flex-1 rounded-full ${row.kind === "logged" ? "bg-accent" : row === next.row ? "bg-text" : "bg-surface-raised"}`}
-        />
-      ))}
+    <View className="h-9 flex-1 flex-row items-stretch gap-1">
+      {rows.map((row) =>
+        row === shown ? (
+          <View key="shown" className="flex-row items-center gap-1.5 rounded-full bg-chosen px-3.5">
+            <Text
+              testID="set-position"
+              accessibilityLabel={position}
+              accessibilityLiveRegion="polite"
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.1}
+              className="font-strong text-body text-on-chosen"
+            >
+              {SET_TYPE_TEXT[shown.setType] ?? `Set ${shown.label}`}
+            </Text>
+            {since !== null && <SetClock since={since} chosen />}
+          </View>
+        ) : (
+          <View
+            key={row.number}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            className={`max-w-12 flex-1 items-center justify-center rounded-full ${row.kind === "logged" ? "bg-tonal" : "bg-surface"}`}
+          >
+            {row.kind === "logged"
+              ? room >= CHECK_ROOM && <Icon name="check" size={18} color={colors["on-tonal"]} />
+              : room >= (row.label.length > 2 ? LABEL_ROOM.long : LABEL_ROOM.short) * scale && (
+                  <Text numberOfLines={1} maxFontSizeMultiplier={1.1} className="font-strong text-body text-text-muted">
+                    {row.label}
+                  </Text>
+                )}
+          </View>
+        ),
+      )}
     </View>
   );
 }
 
-const SET_TYPE_TEXT = { working: "Working set", "warm-up": "Warm-up", drop: "Drop set", failure: "To failure" };
-
 /** What the whole of it takes while a number is typed, in dp, with the bars of the system. */
 const ROOM_TO_TYPE = 470;
-
-/** The set as the button that changes what is not a number of it. */
-const optionsText = ({ setType, rir, note }: NextSet["row"]) =>
-  [SET_TYPE_TEXT[setType], rir === null ? null : leaveRepsText(rir), note.trim() === "" ? null : "Note"].filter(Boolean).join(" · ");
+/** What a comparison takes, e.g. "+2.5 · +1", in dp at the usual text size: with each step it reads something else. */
+const COMPARISON_WIDTH = 72;
+/** The line that says what is wrong with a number, in dp at the usual text size. */
+const PROBLEM_LINE = 18;
 
 /**
- * The set to do, filling the screen: the Exercise by its photo and name, which set it is and what it was last time, then its load
- * and reps between steppers, and the button that logs it. While a number is typed only the numbers and the button stay, above the
- * keyboard.
+ * The set to do, filling the screen: the Exercise by its photo and name, which set it is and how long it has been under way, its load
+ * and reps in two tiles, and Done, which logs it. Looked at while the rest before it still runs, it has Start in the place of Done.
+ * While a number is typed only the numbers and the button stay, above the keyboard.
  */
 export function SetStage({
   sessionId,
   next,
   unit,
   bodyWeightKg,
+  underWay,
+  since,
+  turns,
+  onDemo,
   onOptions,
-  onLog,
+  onFinish,
+  onDone,
+  onStart,
 }: {
   sessionId: string;
   next: NextSet;
   unit: WeightUnit;
   bodyWeightKg: Kg | null;
+  /** Whether it is being done, and not only looked at during the rest. */
+  underWay: boolean;
+  /** The moment it was begun; null where nothing says it. */
+  since: number | null;
+  turns: Turns;
+  onDemo: (() => void) | null;
   /** Opens the set's sheet. */
   onOptions: () => void;
-  onLog: (event: GestureResponderEvent) => void;
+  /** Ends the Session, where nothing planned is left; null while there is. */
+  onFinish: (() => void) | null;
+  onDone: (event: GestureResponderEvent) => void;
+  /** Ends the rest. */
+  onStart: () => void;
 }) {
   const api = useAppData();
   const store = sessionStoreOf(api);
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const keyboardHeight = useKeyboardHeight();
   const typing = keyboardHeight > 0;
   // Above the keyboard of a short phone there is room for the numbers and the button, and no more.
   const tight = typing && height - keyboardHeight < ROOM_TO_TYPE;
   const { top } = useSafeAreaInsets();
-  const { exercise, rows, table, row } = next;
+  const { exercise, table, row } = next;
   const { loadType, measure } = exercise;
   const exerciseName = exerciseNameOf(exercise);
   const name = `set ${row.number} ${exerciseName}`;
@@ -103,18 +164,38 @@ export function SetStage({
     const at = typedNumber(row.amount);
     type({ amount: String(steppedBy(Number.isNaN(at) ? 0 : at, AMOUNT_STEP[measure], direction)) });
   };
-  const position = [placeOf(rows, row), row.side && (row.side === "left" ? "Left" : "Right")].filter(Boolean).join(" · ");
+  const position = [placeOf(next), row.side && (row.side === "left" ? "Left" : "Right")].filter(Boolean).join(" · ");
+  const loadLabel = LOAD_LABEL[loadType];
+  // With the room of a half kilogram also where there is none, so that a step to one changes no size.
+  const wholeDigits = row.load.search(/[.,]|$/);
+  const digits = Math.max(loadLabel ? Math.max(row.load.length, wholeDigits + 2) : 0, row.amount.length);
+  const problems = row.amount.trim() === "" ? [] : row.problems;
 
   return (
     <View className="flex-1">
       {!typing && (
         <View style={{ height: width * PHOTO_ASPECT }} className="min-h-0 shrink overflow-hidden">
-          <ExercisePhoto exerciseId={exercise.exerciseId} iconSize={72} />
-          {/* The photo's lower half goes over into the screen, so that it has no edge. */}
-          <View style={{ backgroundImage: FADE }} className="absolute inset-0" />
+          <Arrival from={1} style={{ flex: 1 }}>
+            <DemoPhoto
+              labelled
+              exerciseId={exercise.exerciseId}
+              name={exerciseName}
+              onDemo={onDemo}
+              shade={
+                // The photo's lower half goes over into the screen, so that it has no edge.
+                <View
+                  pointerEvents="none"
+                  style={{ backgroundImage: fadeTo(underWay ? colors.set : colors.bg) }}
+                  className="absolute inset-0"
+                />
+              }
+            />
+          </Arrival>
         </View>
       )}
-      <View style={typing ? { paddingTop: top + 8 } : undefined} className={`gap-3 px-4 ${typing ? "" : "-mt-12"}`}>
+      {/* Room to spare goes where the photo has faded out, so that the name, the sets and the numbers stay together above the button. */}
+      {!typing && <View className="flex-1" />}
+      <View pointerEvents="box-none" style={typing ? { paddingTop: top + 8 } : undefined} className={`px-4 ${typing ? "" : "-mt-12"}`}>
         <Text
           testID="session-exercise-name"
           accessibilityRole="header"
@@ -125,80 +206,93 @@ export function SetStage({
         </Text>
         {!typing && (
           <>
-            <SetSegments next={next} />
-            <View className="flex-row items-center justify-between gap-3">
-              <Text testID="set-position" className="shrink font-strong text-body text-text">
-                {position}
-              </Text>
-              <PressArea
+            <View className="flex-row items-center gap-2 pt-1">
+              <SetSteps next={next} position={position} since={underWay ? since : null} />
+              <RoundButton
+                look={row.rir !== null || row.note.trim() !== "" ? "chosen" : "plain"}
+                icon="tune-variant"
                 accessibilityLabel={`Options ${name}`}
-                accessibilityHint={optionsText(row)}
+                {...(row.rir !== null && { accessibilityHint: leaveRepsText(row.rir) })}
                 onPress={onOptions}
-                className="justify-center rounded-control bg-surface-raised px-4"
-              >
-                <Text numberOfLines={1} className="font-strong text-body text-text">
-                  {optionsText(row)}
-                </Text>
-              </PressArea>
+              />
             </View>
           </>
         )}
       </View>
-      {!typing && <View className="flex-1" />}
-      <View className="gap-2 px-4 pb-4 pt-2">
-        {previous && !tight && (
+      <View className="gap-2 px-4 pb-3 pt-3">
+        {/* In the place of last time's set, so that neither the numbers nor the button move while one is typed. */}
+        {problems.length > 0 || !previous || tight ? (
+          <View style={{ minHeight: previous && !tight ? TOUCH_TARGET : PROBLEM_LINE * fontScale }} className="justify-center">
+            {problems.map((problem) => (
+              <Text key={problem} className="text-center font-body text-caption text-danger">
+                {problem}
+              </Text>
+            ))}
+          </View>
+        ) : (
           <PressArea
             testID="previous-set"
             accessibilityLabel={`Previous ${name}: ${previousText(previous, unit)}${compared ? `, now ${compared.spoken}` : ""}`}
             onPress={copy}
             className="flex-row items-center justify-center gap-2"
           >
-            <Text className="font-body text-body text-text-muted">{`Last time ${previousCell(previous, exercise, unit)}`}</Text>
-            {compared && (
-              <Text
-                testID="set-comparison"
-                className={`font-strong text-body ${comparison.verdict === "better" ? "text-accent" : "text-text-muted"}`}
-              >
-                {compared.short}
-              </Text>
-            )}
+            <Icon name="history" size={18} color={colors["text-muted"]} />
+            <Text className="font-body text-body text-text-muted">{previousCell(previous, exercise, unit)}</Text>
+            <Text
+              testID={compared ? "set-comparison" : undefined}
+              style={{ minWidth: COMPARISON_WIDTH * fontScale }}
+              className={`font-strong text-body ${comparison?.verdict === "better" ? "text-accent" : "text-text-muted"}`}
+            >
+              {compared?.short}
+            </Text>
           </PressArea>
         )}
-        {LOAD_LABEL[loadType] && (
-          <NumberStepper
-            label={`${LOAD_LABEL[loadType]} (${unit})`}
-            name={name}
-            compact={tight}
-            unit={`${LOAD_SIGN[loadType] ?? ""}${unit}`}
-            value={row.load}
-            onChangeText={(load) => type({ load })}
-            onStep={stepLoad}
-          />
-        )}
-        <NumberStepper
-          label={amountLabel(measure, unit)}
-          name={name}
-          compact={tight}
-          unit={measure === "km" ? distanceUnitFor(unit) : measure}
-          value={row.amount}
-          onChangeText={(amount) => type({ amount })}
-          onStep={stepAmount}
-        />
-        {row.amount.trim() !== "" &&
-          row.problems.map((problem) => (
-            <Text key={problem} className="text-center font-body text-caption text-danger">
-              {problem}
-            </Text>
-          ))}
-        <Button
-          variant="primary"
-          size="large"
-          testID="log-next-set"
-          label="Log set"
-          accessibilityLabel={`Log ${name}`}
-          disabled={row.problems.length > 0}
-          onPress={onLog}
-        />
+        <Arrival>
+          <View className="flex-row gap-2">
+            {loadLabel && (
+              <NumberStepper
+                label={`${loadLabel} (${unit})`}
+                name={name}
+                compact={tight}
+                digits={digits}
+                unit={`${LOAD_SIGN[loadType] ?? ""}${unit}`}
+                value={row.load}
+                onChangeText={(load) => type({ load })}
+                onStep={stepLoad}
+              />
+            )}
+            <NumberStepper
+              label={amountLabel(measure, unit)}
+              name={name}
+              compact={tight}
+              digits={digits}
+              unit={measure === "km" ? distanceUnitFor(unit) : measure}
+              value={row.amount}
+              onChangeText={(amount) => type({ amount })}
+              onStep={stepAmount}
+            />
+          </View>
+        </Arrival>
+        {onFinish && !typing && <Button icon="flag-checkered" label="Finish" accessibilityLabel="Finish Session" onPress={onFinish} />}
+        <View className="pt-1">
+          <Transport left={<PreviousExercise {...turns} />} right={<NextExercise {...turns} />}>
+            {underWay ? (
+              <Button
+                variant="primary"
+                size="player"
+                bare
+                icon="check"
+                testID="log-next-set"
+                label="Done"
+                accessibilityLabel={`Done, ${name}`}
+                disabled={row.problems.length > 0}
+                onPress={onDone}
+              />
+            ) : (
+              <Button variant="primary" size="player" bare icon="play" label="Start" accessibilityLabel="Start set" onPress={onStart} />
+            )}
+          </Transport>
+        </View>
       </View>
     </View>
   );

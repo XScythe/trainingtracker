@@ -316,7 +316,7 @@ describe("a Deload for fatigue", () => {
         check: "fatigue",
         exerciseId: "bench",
         name: "Bench Press",
-        text: "Reps left at the end down from 3 to 1 at the same load and reps over its last 3 Sessions",
+        text: "Reps to spare down from 3 to 1 at the same load and reps over its last 3 Sessions",
       },
     ]);
   });
@@ -345,7 +345,7 @@ describe("a Deload for fatigue", () => {
     const two = (a: number, b: number, back: number) => [set(60, 8, a), set(60, 8, b), set(40, back)];
     // 4, 3, 2 on average, over sets that differ by Session.
     expect(review(benchThree([two(5, 3, 15), two(4, 2, 16), two(3, 1, 17)])).deload?.reasons[0]?.text).toBe(
-      "Reps left at the end down from 4 to 2 at the same load and reps over its last 3 Sessions",
+      "Reps to spare down from 4 to 2 at the same load and reps over its last 3 Sessions",
     );
   });
 
@@ -506,9 +506,7 @@ describe("a Deload for fatigue needs the same work at the same load", () => {
   it("reads the work and the RIR at the shared one among others", () => {
     const sets = (rir: number, back: number) => [set(60, 8, rir), set(60, 10, 3), set(40, back, null)];
     const fatigue = reasonsOf("bench", [sets(3, 15), sets(2, 16), sets(1, 17)])?.filter((r) => r.check === "fatigue");
-    expect(fatigue?.map((r) => r.text)).toEqual([
-      "Reps left at the end down from 3 to 1 at the same load and reps over its last 3 Sessions",
-    ]);
+    expect(fatigue?.map((r) => r.text)).toEqual(["Reps to spare down from 3 to 1 at the same load and reps over its last 3 Sessions"]);
   });
 });
 

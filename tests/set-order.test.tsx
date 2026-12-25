@@ -118,7 +118,7 @@ describe("a set's place on resume after the table changes", () => {
     await type("Load (kg) set 1 Lift", "60");
     await press("Options Lift");
     await press("Warm-up Lift");
-    await press("Insert warm-ups Lift");
+    await press("Log warm-ups as done Lift");
     const warmUps = screen.getAllByTestId("set-log").length;
     await press(`Log set ${warmUps + 3} Lift`);
     await reopen(api, sessionId);
@@ -139,7 +139,7 @@ describe("a set's place on resume after the table changes", () => {
 
   it("keeps the order of sets added by hand to a freestyle Exercise", async () => {
     const { api, sessionId } = await openLift({ sets: null });
-    await press("+ Add set Lift");
+    await press("Add set Lift");
     for (const [number, reps] of [
       [1, "11"],
       [2, "22"],

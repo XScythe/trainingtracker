@@ -100,8 +100,8 @@ appId: app.trainingtracker
 # The demo over the Session: its cues, then its instructions.
 - tapOn: "More options"
 - scrollUntilVisible:
-    element: "Demo Barbell Bench Press - Medium Grip"
-- tapOn: "Demo Barbell Bench Press - Medium Grip"
+    element: "How to Barbell Bench Press - Medium Grip"
+- tapOn: "How to Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
     visible: "Close demo Barbell Bench Press - Medium Grip"
     timeout: 15000
@@ -114,7 +114,7 @@ appId: app.trainingtracker
 - takeScreenshot: session-demo-steps
 - tapOn: "Close demo Barbell Bench Press - Medium Grip"
 # The fields are pre-filled from the first Session.
-- tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
+- tapOn: "Done, set 1 Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
     visible:
       id: "rest-timer"
@@ -122,7 +122,7 @@ appId: app.trainingtracker
 - waitForAnimationToEnd
 # What changed since last time, on the screen of the rest.
 - assertVisible:
-    id: "set-comparison"
+    id: "set-personal-record"
 - takeScreenshot: session-live-comparison
 # Four reps left is more than planned: the next sets are to be harder, once accepted.
 - tapOn: "RIR 4 set 1 Barbell Bench Press - Medium Grip"

@@ -12,6 +12,7 @@ internal object StateJson {
     .put("rest", held.state.rest?.let(::restToJson))
     .put("restNote", held.state.restNote)
     .put("next", held.state.next?.let(::nextToJson))
+    .put("done", held.state.done)
     .put("vibrate", held.state.alert.vibrate)
     .put("sound", held.state.alert.sound)
     .put("warningSeconds", held.state.alert.warningSeconds)
@@ -32,6 +33,8 @@ internal object StateJson {
         restNote = json.stringOrNull("restNote"),
         next = json.optJSONObject("next")?.let(::nextFromJson),
         alert = AlertSettings(json.getBoolean("vibrate"), json.getBoolean("sound"), json.getInt("warningSeconds")),
+        // Written down by a version of the app that did not say it.
+        done = json.optString("done", ALL_LOGGED),
       ),
       logged = json.stringOrNull("logged"),
       settledEnd = json.longOrNull("settledEnd"),

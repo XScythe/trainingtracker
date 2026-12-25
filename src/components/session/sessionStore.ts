@@ -37,6 +37,9 @@ export interface SessionStore {
   /** The Session Exercise the user picked to do next, by its id, until a set is logged; null for the order the Session has. */
   picked: () => string | null;
   pick: (exerciseId: string | null) => void;
+  /** The moment the set to do was begun, where no rest's end says it: Start was pressed, or no rest followed the set before. */
+  begun: () => number | null;
+  begin: (at: number | null) => void;
   /** What logged sets being edited now read, by Set Log: what follows from them does so before the edit is saved. */
   held: () => ReadonlyMap<string, SetLogEntry>;
   /** Holds what a logged set now reads until its edit is completed; null while that cannot be saved. */
@@ -84,6 +87,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
   let typed: { sessionId: string; drafts: SessionDrafts } | null = null;
   let held = NONE_HELD;
   let picked: string | null = null;
+  let begun: number | null = null;
   let pasts = new Map<string, Past>();
   const screens = new Set<() => void>();
   const observers = new Set<(change: SessionChange) => void>();
@@ -129,6 +133,10 @@ function createSessionStore(api: AppDataApi): SessionStore {
       if (picked === exerciseId) return;
       picked = exerciseId;
       tell("typed");
+    },
+    begun: () => begun,
+    begin(at) {
+      begun = at;
     },
     held: () => held,
     hold(setLogId, entry) {
@@ -179,6 +187,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
     closed() {
       typed = null;
       picked = null;
+      begun = null;
       held = NONE_HELD;
       pasts = new Map();
       tell("closed");

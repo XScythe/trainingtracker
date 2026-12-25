@@ -3,7 +3,7 @@ import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from "rea
 import appConfig from "../app.json";
 import type { SessionNotificationAction, SessionNotificationState } from "../modules/session-notification";
 import { AppDataProvider } from "../src/components/AppDataProvider";
-import { endRest, toggleRestPause } from "../src/components/session/sessionSteps";
+import { addExercise, endRest, toggleRestPause } from "../src/components/session/sessionSteps";
 import { startSessionNotifier } from "../src/components/session/sessionNotifier";
 import { sessionStoreOf } from "../src/components/session/sessionStore";
 import { SettingsScreen } from "../src/components/SettingsScreen";
@@ -76,7 +76,13 @@ const exercise = (name: string, changes: Partial<BundledExercise> = {}): Bundled
 /** Upper A with Bench Press and Fly, three sets each, resting 2m 30s; last time Bench Press did 60 kg × 8. */
 const setup = () => {
   const db = openTestDatabase();
-  const startApp = () => createAppDataApi(db, [exercise("Bench Press"), exercise("Fly"), exercise("Curl")]);
+  const startApp = () =>
+    createAppDataApi(db, [
+      exercise("Bench Press"),
+      exercise("Fly"),
+      exercise("Curl"),
+      exercise("Rowing", { movementPattern: "cardio", loadType: "distance" }),
+    ]);
   const api = startApp();
   api.setWeightUnit("kg");
   api.createGymProfile(presetSettings("home-dumbbells"));
@@ -173,6 +179,15 @@ describe("what the Session's notification says", () => {
     });
   });
 
+  it("says that a Session was all cardio, without a set to do", async () => {
+    const { api } = setup();
+    const { id } = api.startSession();
+    api.addCardioLog(id, { exerciseId: "Rowing", durationSeconds: 1200, distanceKm: null, intensity: "easy" });
+    launch(api);
+    await openSession(api, id);
+    expect(mockSystem.shown).toMatchObject({ loggedAt: START, next: null, done: "Cardio logged" });
+  });
+
   it("gives the set to do the rest it takes as it reads, which Android starts without the app", async () => {
     const { api, upper } = setup();
     launch(api);
@@ -243,6 +258,22 @@ describe("what the Session's notification says", () => {
     api.startSession({ workoutTemplateId: upper.id });
     launch(api);
     expect(mockSystem.shown!.next).toMatchObject({ exercise: "Bench Press", restSeconds: 0 });
+  });
+
+  it("offers one more set of an Exercise nobody planned, in the rest after as many as last time and after it", async () => {
+    const { api } = setup();
+    const { id } = api.startSession();
+    addExercise(api, id, "Bench_Press", { go: true });
+    launch(api);
+    await tap(logAction());
+    expect(mockSystem.shown).toMatchObject({
+      rest: { pausedAt: null },
+      next: { exercise: "Bench Press", position: "Set 2", canLog: true },
+    });
+    await tap({ kind: "rest", rest: null, at: Date.now() });
+    expect(mockSystem.shown).toMatchObject({ rest: null, next: { position: "Set 2" } });
+    await tap(logAction(Date.now() + 1));
+    expect(logged(api)).toHaveLength(2);
   });
 
   it("has no vibration and no sound once they are switched off in Settings", async () => {
@@ -380,6 +411,8 @@ describe("what is done in the notification", () => {
     await tap({ kind: "rest", rest: null, at: START });
     expect(screen.queryByTestId("rest-timer")).toBeNull();
     expect(api.getUnfinishedSession()!.rest).toBeNull();
+    // The set after it is under way, as after Start in the app.
+    expect(sessionStoreOf(api).begun()).toBe(START);
   });
 
   it("is done to the Session when the app starts, if the app was gone: with the load typed before", async () => {
@@ -409,7 +442,7 @@ describe("what is done in the notification", () => {
     api.skipSessionExercise(session.exercises[1].id);
     const view = await openSession(api, session.id);
     for (let i = 0; i < 3; i++) await tapLog("Bench Press");
-    await press("+ Add set Bench Press");
+    await press("Add set Bench Press");
     await typingSettles();
     expect(mockSystem.shown?.next?.position).toBe("Set 4 of 4");
     const action = logAction(START + 1000, 12);

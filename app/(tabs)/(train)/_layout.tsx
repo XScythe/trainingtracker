@@ -1,6 +1,7 @@
 import { Stack, useRouter } from "expo-router";
 import { View } from "react-native";
 import { glassStack, headerActions } from "../../../src/components/navigation";
+import { HeaderRest } from "../../../src/components/session/RestChip";
 import { HeaderButton } from "../../../src/components/ui/HeaderButton";
 
 /** @public Consumed by expo-router. Keeps Train beneath a screen opened by its address. */
@@ -25,6 +26,8 @@ function LibraryActions() {
 
 const libraryActions = headerActions(() => <LibraryActions />);
 
+const liveRest = headerActions(() => <HeaderRest />);
+
 /** Each route's title, by its file. */
 const TITLES = {
   settings: "Settings",
@@ -41,12 +44,16 @@ const TITLES = {
   "workout-templates/[id]/index": "Workout Template",
   "workout-templates/[id]/add-exercise": "Add Exercise",
   "sessions/start": "Start Session",
-  "sessions/[id]/add-exercise": "Add Exercise",
-  "sessions/[id]/add-cardio": "Add cardio",
-  "sessions/[id]/swap": "Swap Exercise",
   "sessions/[id]/report": "Session Report",
   "history/[id]": "Edit Session",
   "history/compare/[id]": "Compare Sessions",
+};
+
+/** The screens opened over the live Session, whose rest runs on in their header. */
+const LIVE_TITLES = {
+  "sessions/[id]/add-exercise": "Add Exercise",
+  "sessions/[id]/add-cardio": "Add cardio",
+  "sessions/[id]/swap": "Swap Exercise",
 };
 
 /** @public Consumed by expo-router. */
@@ -59,6 +66,9 @@ export default function TrainLayout() {
       <Stack.Screen name="exercises/index" options={{ title: "Exercises", headerRight: libraryActions }} />
       {Object.entries(TITLES).map(([name, title]) => (
         <Stack.Screen key={name} name={name} options={{ title }} />
+      ))}
+      {Object.entries(LIVE_TITLES).map(([name, title]) => (
+        <Stack.Screen key={name} name={name} options={{ title, headerRight: liveRest }} />
       ))}
     </Stack>
   );

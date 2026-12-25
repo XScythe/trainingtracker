@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   IDLE_REST_TIMER,
-  REST_ADJUSTMENT_SECONDS,
   adjustRest,
   isResting,
   pauseRest,
@@ -52,7 +51,6 @@ describe("Rest Timer state machine", () => {
   });
 
   it("adds and subtracts 15 seconds while running", () => {
-    expect(REST_ADJUSTMENT_SECONDS).toBe(15);
     const timer = startRest(60, NOW);
     expect(adjustRest(timer, 15, NOW + sec(10))).toEqual(timerOf("running", NOW + sec(75)));
     const less = adjustRest(timer, -15, NOW + sec(10));

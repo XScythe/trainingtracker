@@ -14,24 +14,28 @@ export function ChangeMark({
   verdict,
   text,
   neutral = false,
+  record = false,
   accessibilityLabel,
   testID,
 }: {
   verdict: Verdict;
   text?: string | undefined;
   neutral?: boolean;
+  /** A Personal Record: a trophy in the arrow's place. */
+  record?: boolean;
   accessibilityLabel?: string;
   testID?: string;
 }) {
-  const progress = verdict === "better" && !neutral;
+  const progress = record || (verdict === "better" && !neutral);
   return (
     <View
       testID={testID}
       accessible={accessibilityLabel !== undefined}
       accessibilityLabel={accessibilityLabel}
+      accessibilityLiveRegion={record ? "polite" : "none"}
       className="flex-row items-center gap-0.5"
     >
-      <Icon name={SIGNS[verdict]} size={16} color={colors[progress ? "accent" : "text-muted"]} />
+      <Icon name={record ? "trophy" : SIGNS[verdict]} size={16} color={colors[progress ? "accent" : "text-muted"]} />
       {text !== undefined && (
         <Text
           style={{ fontVariant: ["tabular-nums"] }}

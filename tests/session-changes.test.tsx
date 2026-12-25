@@ -1,5 +1,5 @@
-import { Stack } from "expo-router";
-import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { router, Stack } from "expo-router";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import AddSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/add-exercise";
 import SwapSessionExerciseRoute from "../app/(tabs)/(train)/sessions/[id]/swap";
 import { AppDataProvider } from "../src/components/AppDataProvider";
@@ -96,8 +96,9 @@ describe("changing the plan mid-Session", () => {
     await press("Swap to Dumbbell Press");
     expect(screen).toHavePathname(`/sessions/${session.id}`);
     expect(names()).toEqual(["Dumbbell Press", "Fly", "Pec Deck"]);
-    expect(screen.getByText("Swapped out")).toBeTruthy();
+    expect(screen.getByText("Swapped out · 1 set")).toBeTruthy();
     expect(textOf("not-performed-name")).toEqual(["Bench Press"]);
+    await press("Show sets Bench Press");
     expect(screen.getByTestId("not-performed-set-log")).toHaveTextContent("1. 80 kg × 6 reps · working · 2 reps left");
     expect(screen.queryAllByTestId("set-log")).toHaveLength(0);
 
@@ -127,6 +128,28 @@ describe("changing the plan mid-Session", () => {
     expect(screen.queryByRole("button", { name: "Swap to Fly" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Swap to Dumbbell Press" })).toBeNull();
     expect(screen.getByText("No Alternatives for the active Gym Profile.")).toBeTruthy();
+    // No dead end: any Exercise can be searched for.
+    await press("Another Exercise");
+    expect(screen.getByLabelText("Search exercises")).toBeTruthy();
+  });
+
+  it("goes back from the search to the Alternatives, and swaps for what is found there", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await chooseExercise("Swap", "Bench Press");
+    await press("Another Exercise");
+    await fireEvent.changeText(screen.getByLabelText("Search exercises"), "Press");
+    expect(await screen.findByRole("button", { name: "Swap to Bench Press" })).toBeDisabled();
+    // Back is back to the Alternatives, and only from there to the Session.
+    await act(async () => router.back());
+    expect(screen.queryByLabelText("Search exercises")).toBeNull();
+    expect(screen).toHavePathname(`/sessions/${session.id}/swap`);
+    await press("Another Exercise");
+    await fireEvent.changeText(screen.getByLabelText("Search exercises"), "Plank");
+    await fireEvent.press(await screen.findByRole("button", { name: "Swap to Plank" }));
+    expect(screen).toHavePathname(`/sessions/${session.id}`);
+    expect(names()[0]).toBe("Plank");
   });
 
   it("can also update the Workout Template, when the Exercise came from one", async () => {

@@ -13,7 +13,7 @@ import { loadAndAmountText } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 import { REST_REASON_TEXT } from "./restReason";
 import { sessionStoreOf, type SessionStore } from "./sessionStore";
-import { activeOf, logRow, logSet, placeOf, restDue, sessionView } from "./sessionSteps";
+import { activeOf, endRest, endText, logRow, logSet, placeOf, restDue, sessionView } from "./sessionSteps";
 import { previousCell, typeInto } from "./setRows";
 
 /** The notification is drawn again this long after the last thing typed: Android drops updates that come faster than a few a second. */
@@ -57,7 +57,7 @@ function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): Not
   return {
     token: JSON.stringify(token),
     exercise: exerciseNameOf(exercise),
-    position: [placeOf(rows, row), row.side].filter(Boolean).join(" · "),
+    position: [placeOf({ exercise, rows, row }), row.side].filter(Boolean).join(" · "),
     load: !canLog ? null : inReps ? load : loadAndAmountText(entry, loadType, unit),
     reps: canLog && inReps ? entry.amount : null,
     previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
@@ -74,16 +74,20 @@ function notificationState(api: AppDataApi, store: SessionStore): SessionNotific
   const session = api.getUnfinishedSession();
   if (!session) return null;
   const { restVibration, restSound } = api.getRestSettings();
-  const next = notifiedSet(api, sessionView(store, session, store.drafts(session.id), api.getWeightUnit() ?? "kg"));
+  const view = sessionView(store, session, store.drafts(session.id), api.getWeightUnit() ?? "kg");
+  const next = notifiedSet(api, view);
+  const sets = session.exercises.flatMap((e) => e.setLogs);
   // Kept in the Session, so that it runs on should an Exercise be added; with no set to come there is nothing to rest for.
   const rest = next && session.rest;
   return {
     title: session.title,
     startedAt: session.startedAt,
-    loggedAt: session.exercises.flatMap((e) => e.setLogs).reduce<number | null>((last, log) => Math.max(last ?? 0, log.recordedAt), null),
+    // Cardio counts where there is nothing else: the time of the set under way does not begin again with it.
+    loggedAt: (sets.length > 0 ? sets : session.cardioLogs).reduce<number | null>((last, log) => Math.max(last ?? 0, log.recordedAt), null),
     rest: rest && { startedAt: rest.startedAt, endsAt: rest.endsAt, pausedAt: rest.pausedAt ?? null },
     restNote: rest?.reason ? REST_REASON_TEXT[rest.reason] : null,
     next,
+    done: endText(session, view.done),
     alert: { vibrate: restVibration, sound: restSound, warningSeconds: restVibration ? REST_WARNING_SECONDS : 0 },
   };
 }
@@ -96,8 +100,9 @@ function apply(api: AppDataApi, store: SessionStore, action: SessionNotification
   const session = api.getUnfinishedSession();
   if (!session) return;
   if (action.kind === "rest") {
+    if (action.rest === null) return endRest(api, session.id, action.at);
     // As it was left there, not toggled here: an action given twice changes nothing the second time.
-    api.setRest(session.id, action.rest && restOf(action.rest, session.rest?.reason ?? null));
+    api.setRest(session.id, restOf(action.rest, session.rest?.reason ?? null));
     store.saved();
     return;
   }

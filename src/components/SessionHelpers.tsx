@@ -110,7 +110,7 @@ export function WarmUpPanel({
           </Text>
         </View>
       ))}
-      <Button haptic label="Insert warm-ups" name={name} onPress={onInsert} />
+      <Button haptic label="Log warm-ups as done" name={name} onPress={onInsert} />
     </View>
   );
 }

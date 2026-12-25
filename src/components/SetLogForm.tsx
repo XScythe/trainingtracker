@@ -28,7 +28,7 @@ export const LOAD_LABEL: Partial<Record<LoadType, string>> = {
   time: "Load",
 };
 const SIDE_LABEL: Record<Side, string> = { left: "Left", right: "Right" };
-const SET_TYPE_LABEL: Record<SetType, string> = { "warm-up": "Warm-up", working: "Working", drop: "Drop", failure: "Failure" };
+export const SET_TYPE_LABEL: Record<SetType, string> = { "warm-up": "Warm-up", working: "Working", drop: "Drop", failure: "Failure" };
 /** What each Set Type is, for someone who never heard of it. That neither a drop set nor failure is needed to grow: Sødal 2023, Refalo 2023. */
 const SET_TYPE_ABOUT: Record<SetType, string> = {
   "warm-up": "A light set to get ready. Not a Hard Set.",
@@ -132,10 +132,11 @@ export function SetChoices({
         </View>
       )}
       <View className="gap-1">
-        <Text className="font-strong text-body text-text">Reps left at the end</Text>
+        <Text className="font-strong text-body text-text">Reps to spare</Text>
         <Scale
           stages={RIRS.map((r) => ({ value: r, text: String(r), accessibilityLabel: `RIR ${r} ${name}` }))}
           selected={rir}
+          tone="chosen"
           onChoose={(r) => onChange({ rir: r === rir ? null : r })}
         />
         <Text className="font-body text-caption text-text-muted">
