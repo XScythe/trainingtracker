@@ -8,7 +8,8 @@ internal object StateJson {
   fun write(held: Held): String = JSONObject()
     .put("title", held.state.title)
     .put("startedAt", held.state.startedAt)
-    .put("rest", held.state.rest?.let { JSONObject().put("startedAt", it.startedAt).put("endsAt", it.endsAt) })
+    .put("loggedAt", held.state.loggedAt)
+    .put("rest", held.state.rest?.let(::restToJson))
     .put("restNote", held.state.restNote)
     .put("next", held.state.next?.let(::nextToJson))
     .put("vibrate", held.state.alert.vibrate)
@@ -17,6 +18,7 @@ internal object StateJson {
     .put("logged", held.logged)
     .put("settledEnd", held.settledEnd)
     .put("announcedEnd", held.announcedEnd)
+    .put("restEndedAt", held.restEndedAt)
     .toString()
 
   fun read(text: String): Held {
@@ -25,7 +27,8 @@ internal object StateJson {
       state = SessionState(
         title = json.getString("title"),
         startedAt = json.getLong("startedAt"),
-        rest = json.optJSONObject("rest")?.let { Rest(it.getLong("startedAt"), it.getLong("endsAt")) },
+        loggedAt = json.longOrNull("loggedAt"),
+        rest = json.optJSONObject("rest")?.let(::restFromJson),
         restNote = json.stringOrNull("restNote"),
         next = json.optJSONObject("next")?.let(::nextFromJson),
         alert = AlertSettings(json.getBoolean("vibrate"), json.getBoolean("sound"), json.getInt("warningSeconds")),
@@ -33,8 +36,16 @@ internal object StateJson {
       logged = json.stringOrNull("logged"),
       settledEnd = json.longOrNull("settledEnd"),
       announcedEnd = json.longOrNull("announcedEnd"),
+      restEndedAt = json.longOrNull("restEndedAt"),
     )
   }
+
+  private fun restToJson(rest: Rest) = JSONObject()
+    .put("startedAt", rest.startedAt)
+    .put("endsAt", rest.endsAt)
+    .put("pausedAt", rest.pausedAt)
+
+  private fun restFromJson(json: JSONObject) = Rest(json.getLong("startedAt"), json.getLong("endsAt"), json.longOrNull("pausedAt"))
 
   private fun nextToJson(next: NextSet) = JSONObject()
     .put("token", next.token)
@@ -62,7 +73,7 @@ internal object StateJson {
   fun writeActions(actions: List<Action>): String = JSONArray(
     actions.map { action ->
       when (action) {
-        is Action.RestMoved -> JSONObject().put("kind", "rest").put("endsAt", action.endsAt)
+        is Action.RestChanged -> JSONObject().put("kind", "rest").put("rest", action.rest?.let(::restToJson))
         is Action.Amount -> JSONObject().put("kind", "amount").put("token", action.token).put("reps", action.reps)
         is Action.Log -> JSONObject().put("kind", "log").put("token", action.token).put("reps", action.reps)
       }.put("at", action.at)
@@ -75,7 +86,7 @@ internal object StateJson {
       val json = array.getJSONObject(index)
       val at = json.getLong("at")
       when (val kind = json.getString("kind")) {
-        "rest" -> Action.RestMoved(json.longOrNull("endsAt"), at)
+        "rest" -> Action.RestChanged(json.optJSONObject("rest")?.let(::restFromJson), at)
         "amount" -> Action.Amount(json.getString("token"), json.getInt("reps"), at)
         "log" -> Action.Log(json.getString("token"), json.intOrNull("reps"), at)
         else -> error("Unknown action $kind")

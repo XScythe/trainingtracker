@@ -1,6 +1,6 @@
 appId: app.trainingtracker
 ---
-# The live Session in the notification shade: the rest with its buttons, then the next set, logged there and found in the app.
+# The live Session in the notification shade: the rest, paused and run on, then the next set, logged there and found in the app.
 - runFlow: subflows/start.yaml
 - runFlow: subflows/perform-session.yaml
 - pressKey: Home
@@ -14,25 +14,34 @@ appId: app.trainingtracker
           duration: 250
       - runFlow:
           when:
-            notVisible: "Skip"
+            notVisible: "Start set"
           commands:
             - swipe:
                 start: 50%, 30%
                 end: 50%, 90%
                 duration: 250
       - extendedWaitUntil:
-          visible: "Skip"
+          visible: "Start set"
           timeout: 5000
-- assertVisible: "Next: 60 kg × 8 · set 3 of 3 · Barbell Bench Press.*"
+- assertVisible: "Rest · next: set 3 of 3"
+- assertVisible: "60 kg × 8 · Barbell Bench Press.*"
 - takeScreenshot: session-notification-rest
-- tapOn: "\\+15 s"
-- assertVisible: "Skip"
-- tapOn: "Skip"
+- tapOn: "Pause rest"
 - extendedWaitUntil:
-    visible: "Log 60 kg × 8"
+    visible: "Paused · next: set 3 of 3"
     timeout: 15000
+- takeScreenshot: session-notification-paused
+- tapOn: "Continue rest"
+- extendedWaitUntil:
+    visible: "Rest · next: set 3 of 3"
+    timeout: 15000
+- tapOn: "Start set"
+- extendedWaitUntil:
+    visible: "Set 3 of 3"
+    timeout: 15000
+- assertVisible: "\\+1 rep"
 - takeScreenshot: session-notification-next-set
-- tapOn: "Log 60 kg × 8"
+- tapOn: "Done"
 - extendedWaitUntil:
     visible: "All sets logged"
     timeout: 15000

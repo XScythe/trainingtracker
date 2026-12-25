@@ -14,48 +14,74 @@ class SessionRulesTest {
 
   private fun Held.tap(tap: Tap, untaken: List<Action> = emptyList(), now: Long = NOW) = tapped(tap, untaken, now)
 
-  @Test
-  fun `moves the rest by 15 seconds and tells the app its new end`() {
-    val (longer, more) = resting.tap(Tap.MoveRest(rest.startedAt, 15))!!
-    assertEquals(NOW + 105_000, longer.state.rest?.endsAt)
-    assertEquals(Action.RestMoved(NOW + 105_000, NOW), more)
+  private val none = AlarmPlan(AlarmChange.Cancel, AlarmChange.Cancel)
 
-    val (shorter, less) = longer.tap(Tap.MoveRest(rest.startedAt, -15))!!
-    assertEquals(NOW + 90_000, shorter.state.rest?.endsAt)
-    assertEquals(Action.RestMoved(NOW + 90_000, NOW), less)
+  @Test
+  fun `a paused rest holds, without alarms, however long`() {
+    val (paused, action) = resting.tap(Tap.PauseRest(rest.startedAt))!!
+    assertEquals(rest.copy(pausedAt = NOW), paused.state.rest)
+    assertEquals(Action.RestChanged(rest.copy(pausedAt = NOW), NOW), action)
+    assertEquals(none, alarmPlan(resting, paused, NOW))
+    val late = rest.endsAt + 60_000
+    assertFalse(paused.restIsOver(late))
+    // Alarms that were already on their way.
+    assertNull(paused.restEnded(rest.endsAt, announced = true, now = late))
+    assertFalse(paused.restIsEnding(rest.endsAt, rest.endsAt - 10_000))
+    // Shown first by an app started long after.
+    val shown = held(null, paused.state, late)
+    assertFalse(shown.restIsOver(late))
+    assertEquals(none, alarmPlan(null, shown, late))
   }
 
   @Test
-  fun `taking off more than is left ends the rest without an alert`() {
-    val late = NOW + 80_000
-    val (after, action) = resting.tap(Tap.MoveRest(rest.startedAt, -15), now = late)!!
-    assertTrue(after.restIsOver(late))
-    assertEquals(Action.RestMoved(late, late), action)
-    assertEquals(AlarmPlan(AlarmChange.Cancel, AlarmChange.Cancel), alarmPlan(resting, after, late))
-    assertNull(after.restEnded(late, announced = true, now = late))
+  fun `a rest that runs on has what was left of it, with its alarms anew`() {
+    val (paused) = resting.tap(Tap.PauseRest(rest.startedAt))!!
+    val later = NOW + 300_000
+    val (after, action) = paused.tap(Tap.ContinueRest(rest.startedAt), now = later)!!
+    assertEquals(rest.copy(endsAt = later + 90_000), after.state.rest)
+    assertEquals(Action.RestChanged(after.state.rest, later), action)
+    assertEquals(AlarmPlan(AlarmChange.Set(later + 90_000), AlarmChange.Set(later + 80_000)), alarmPlan(paused, after, later))
+    assertNotNull(after.restEnded(later + 90_000, announced = true, now = later + 90_000))
   }
 
   @Test
-  fun `a rest button tapped as the rest ends adds time only when that brings the rest back`() {
-    val (after) = resting.tap(Tap.MoveRest(rest.startedAt, 15), now = rest.endsAt + 2_000)!!
-    assertEquals(rest.endsAt + 15_000, after.state.rest?.endsAt)
-    assertFalse(after.restIsOver(rest.endsAt + 2_000))
-    assertNull(resting.tap(Tap.MoveRest(rest.startedAt, 15), now = rest.endsAt + 20_000))
-    assertNull(resting.tap(Tap.MoveRest(rest.startedAt, -15), now = rest.endsAt + 2_000))
+  fun `a rest is paused and runs on once for a tap, and not once it is over`() {
+    val (paused) = resting.tap(Tap.PauseRest(rest.startedAt))!!
+    assertNull(paused.tap(Tap.PauseRest(rest.startedAt), now = NOW + 100))
+    assertNull(resting.tap(Tap.ContinueRest(rest.startedAt)))
+    assertNull(resting.tap(Tap.PauseRest(rest.startedAt), now = rest.endsAt))
   }
 
   @Test
-  fun `skipping takes the rest away`() {
-    val (after, action) = resting.tap(Tap.SkipRest(rest.startedAt))!!
-    assertNull(after.state.rest)
-    assertEquals(Action.RestMoved(null, NOW), action)
+  fun `starting the set takes the rest away, also a paused one`() {
+    for (held in listOf(resting, resting.tap(Tap.PauseRest(rest.startedAt))!!.first)) {
+      val (after, action) = held.tap(Tap.EndRest(rest.startedAt))!!
+      assertNull(after.state.rest)
+      assertEquals(Action.RestChanged(null, NOW), action)
+      assertEquals(none, alarmPlan(held, after, NOW))
+    }
+  }
+
+  @Test
+  fun `the set's time counts from the end of the rest, or from the set before it`() {
+    assertEquals(rest.endsAt, held(null, session(), rest.endsAt + 5_000).setSince)
+    val (started) = resting.tap(Tap.EndRest(rest.startedAt), now = NOW + 20_000)!!
+    assertEquals(NOW + 20_000, started.setSince)
+    // The app answers, and draws it again as the set is changed.
+    assertEquals(NOW + 20_000, held(started, session(rest = null), NOW + 21_000).setSince)
+    // The app takes away a rest that was over already.
+    assertEquals(rest.endsAt, held(resting, session(rest = null), rest.endsAt + 5_000).setSince)
+
+    val (logged) = held(null, session(rest = null, next = bench.copy(restSeconds = 0)), NOW).tap(Tap.LogSet("set-2"))!!
+    assertEquals(NOW, logged.setSince)
+    assertEquals(NOW - 600_000, held(null, session(rest = null, loggedAt = null), NOW).setSince)
   }
 
   @Test
   fun `the buttons of another rest or set do nothing`() {
-    assertNull(resting.tap(Tap.SkipRest(rest.startedAt - 1)))
-    assertNull(resting.tap(Tap.MoveRest(rest.startedAt - 1, 15)))
-    assertNull(lifting.tap(Tap.SkipRest(rest.startedAt)))
+    assertNull(resting.tap(Tap.EndRest(rest.startedAt - 1)))
+    assertNull(resting.tap(Tap.PauseRest(rest.startedAt - 1)))
+    assertNull(lifting.tap(Tap.EndRest(rest.startedAt)))
     assertNull(lifting.tap(Tap.LogSet("set-1")))
     assertNull(lifting.tap(Tap.StepReps("set-1", 1)))
   }
@@ -95,7 +121,31 @@ class SessionRulesTest {
     val shownAgain = held(after, lifting.state, NOW)
     assertNull(shownAgain.tap(Tap.LogSet("set-2"), listOf(action)))
     // The app took the action and the user undid the set there.
-    assertNotNull(shownAgain.tap(Tap.LogSet("set-2")))
+    assertNotNull(shownAgain.tap(Tap.LogSet("set-2"), now = NOW + 1_000))
+  }
+
+  @Test
+  fun `a second tap in the same place does not reach the button that took the place of the first`() {
+    val again = NOW + 300
+    val later = NOW + 1_000
+    val (logged) = lifting.tap(Tap.LogSet("set-2"))!!
+    assertNull(logged.tap(Tap.PauseRest(NOW), now = again))
+    assertNull(logged.tap(Tap.EndRest(NOW), now = again))
+    assertNotNull(logged.tap(Tap.PauseRest(NOW), now = later))
+    assertNotNull(logged.tap(Tap.EndRest(NOW), now = later))
+
+    val (paused) = resting.tap(Tap.PauseRest(rest.startedAt))!!
+    assertNull(paused.tap(Tap.ContinueRest(rest.startedAt), now = again))
+    assertNotNull(paused.tap(Tap.ContinueRest(rest.startedAt), now = later))
+
+    val (started) = resting.tap(Tap.EndRest(rest.startedAt))!!
+    assertNull(started.tap(Tap.LogSet("set-2"), now = again))
+    assertNotNull(started.tap(Tap.LogSet("set-2"), now = later))
+
+    // The next Exercise of a Superset, whose set follows without a rest.
+    val other = held(null, session(rest = null, next = bench.copy(token = "row-1"), loggedAt = NOW), NOW)
+    assertNull(other.tap(Tap.LogSet("row-1"), now = again))
+    assertNotNull(other.tap(Tap.LogSet("row-1"), now = later))
   }
 
   @Test

@@ -1,18 +1,45 @@
 <resources>
   <!-- The platform's notification text colors, which follow the light or dark shade. -->
-  <style name="SessionNotification.Headline" parent="TextAppearance.Compat.Notification.Title" />
-  <style name="SessionNotification.Line" parent="TextAppearance.Compat.Notification">
+  <style name="SessionNotification.Headline" parent="TextAppearance.Compat.Notification.Title">
     <item name="android:textSize">14sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+  </style>
+  <style name="SessionNotification.Headline.Rest">
+    <item name="android:textColor">@color/session_notification_rest_main</item>
+  </style>
+  <style name="SessionNotification.Headline.Set">
+    <item name="android:textColor">@color/session_notification_set_main</item>
+  </style>
+  <style name="SessionNotification.Quiet" parent="TextAppearance.Compat.Notification">
+    <item name="android:textSize">13sp</item>
   </style>
   <style name="SessionNotification.Next" parent="TextAppearance.Compat.Notification.Title">
+    <item name="android:textSize">14sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+  </style>
+  <style name="SessionNotification.Next.Large">
     <item name="android:textSize">16sp</item>
   </style>
   <style name="SessionNotification.Timer" parent="TextAppearance.Compat.Notification.Title">
-    <item name="android:textSize">30sp</item>
+    <item name="android:textSize">20sp</item>
     <item name="android:fontFamily">sans-serif-medium</item>
     <item name="android:fontFeatureSettings">tnum</item>
   </style>
   <style name="SessionNotification.Timer.Large">
-    <item name="android:textSize">48sp</item>
+    <item name="android:textSize">44sp</item>
+  </style>
+  <!-- A paused time is quieter than one that counts. -->
+  <style name="SessionNotification.Still" parent="TextAppearance.Compat.Notification">
+    <item name="android:textSize">20sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:fontFeatureSettings">tnum</item>
+  </style>
+  <style name="SessionNotification.Still.Large">
+    <item name="android:textSize">44sp</item>
+  </style>
+  <style name="SessionNotification.MainButton" parent="TextAppearance.Compat.Notification.Title">
+    <item name="android:textSize">15sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:textColor">@color/session_notification_on_main_button</item>
   </style>
 </resources>
