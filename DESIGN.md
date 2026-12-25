@@ -9,6 +9,7 @@ Dial: ENERGY 2 / RHYTHM 2 / MOTION 2
 A music player for a workout. The plan is mostly known before the Session starts, as a playlist is, so the screen is given to the one thing happening now: the set to do, or the rest running. The rest of the plan is a queue one swipe away. The user is mid-workout, with a sweaty thumb and the phone at arm's length or on the floor. The app answers "what do I lift next, and what did I lift last time", logs a set in one press, and says how long to rest.
 
 - **One thing, large.** Each screen has one job and gives it the room: the number that matters is the biggest thing on it, the action is a wide button under the thumb. What is needed less often is one tap or swipe away, not smaller print on the same screen.
+- **Glass.** What floats over a screen, its title, the tabs and the mini player, is dark frosted glass, small and out of the way: it leaves as the screen is read on and comes back as soon as it is scrolled back.
 - **Calm.** Dark charcoal with a slight green cast and a sage `accent`: no neon and nothing fully saturated, so the screen does not glare in a dim gym. Shapes are filled, not outlined. Colour only where it means something.
 - **Real.** Exercises are recognised by their photo, muted to the app's colours, wherever one is chosen or done. Nothing is illustrated that is not in the data.
 - **Obvious.** Nothing to learn, nothing to configure before the first Session.
@@ -20,7 +21,7 @@ The thumb zone is the bottom half of the screen: what is pressed goes there, wha
 | Element                | Size                                                     | Notes                                                           |
 | ---------------------- | -------------------------------------------------------- | --------------------------------------------------------------- |
 | The number of a screen | 64 sp                                                    | One a screen: the Trend Weight, the load of the set to do       |
-| Screen title           | 22 sp in the header                                      | Never repeated in the content                                   |
+| Screen title           | 19 sp in the header                                      | Never repeated in the content                                   |
 | Body text              | 16 sp                                                    | Captions and labels 13 sp                                       |
 | The primary action     | 64 dp, full width                                        | Pinned at the bottom                                            |
 | Other buttons, fields  | 54 dp                                                    | Filled, with an 18 dp corner                                    |
@@ -124,7 +125,7 @@ Short, concrete, in the glossary's words. Labels are nouns ("Load", "Reps"), but
 - Cards around single items, cards inside cards, a card around a whole screen.
 - More than one `accent` action on a screen.
 - Rows of buttons under every item; pills as actions (a pill is a choice, a Chip).
-- Outlines around buttons, fields and cards: a fill says it.
+- Outlines around buttons, fields and cards: a fill says it. The faint light on the rim of glass and cards is not one.
 - Chips for a choice the user makes on fewer than one set in ten.
 - Duplicate information: the Exercise name in both the header and a caption, the screen title in the content.
 - Decorative icons beside text that already says it.

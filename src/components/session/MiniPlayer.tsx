@@ -9,6 +9,8 @@ import { ExerciseThumb } from "../ExercisePhoto";
 import { liveSessionHref } from "../liveSession";
 import { loadAndAmountText } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
+import { useBlurTarget } from "../ui/bars";
+import { Glass } from "../ui/Glass";
 import { Icon } from "../ui/Icon";
 import { PressArea } from "../ui/PressArea";
 import { ProgressBar } from "../ui/ProgressBar";
@@ -57,6 +59,7 @@ function RunningSession({ id }: { id: string }) {
   const drafts = useSyncExternalStore(store.subscribe, () => store.drafts(id));
   useSyncExternalStore(store.subscribe, store.picked);
   const unit = api.getWeightUnit() ?? "kg";
+  const blurTarget = useBlurTarget();
   const { next } = sessionView(store, session, drafts, unit);
   const title = next ? exerciseNameOf(next.exercise) : session.title;
   const detail = !next
@@ -67,7 +70,7 @@ function RunningSession({ id }: { id: string }) {
       ? loadAndAmountText(next.row.entry, next.exercise.loadType, unit)
       : `Set ${next.row.number}`;
   return (
-    <View className="bg-surface px-2 pt-2">
+    <Glass target={blurTarget} className="rounded-card">
       <PressArea
         testID="mini-player"
         accessibilityLabel={`Continue ${session.title}. Next: ${title}, ${detail}`}
@@ -75,7 +78,7 @@ function RunningSession({ id }: { id: string }) {
           const { pathname, params } = liveSessionHref(id);
           router.push({ pathname, params: tab === undefined || tab === "(train)" ? params : { ...params, from: tab } });
         }}
-        className="flex-row items-center gap-3 overflow-hidden rounded-card bg-surface-raised p-2.5 pr-4"
+        className="flex-row items-center gap-3 p-2.5 pr-4"
       >
         {next && <ExerciseThumb exerciseId={next.exercise.exerciseId} size="small" />}
         <View className="flex-1">
@@ -88,6 +91,6 @@ function RunningSession({ id }: { id: string }) {
         </View>
         {session.rest ? <RestLeft rest={session.rest} /> : <Icon name="chevron-up" color={colors["text-muted"]} />}
       </PressArea>
-    </View>
+    </Glass>
   );
 }

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { FlatList, View } from "react-native";
+import { View } from "react-native";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseThumb } from "./ExercisePhoto";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
-import { Screen } from "./ui/Screen";
+import { Screen, ScreenList } from "./ui/Screen";
 import { SwitchRow } from "./ui/SwitchRow";
 import { TextField } from "./ui/TextField";
 
@@ -22,8 +22,7 @@ export function ExercisePicker({ onPick }: { onPick: (exerciseId: string) => voi
   return (
     <Screen scroll={false}>
       {/* The search field and switch scroll with the results, which fixed above them would leave no room over a keyboard. */}
-      <FlatList
-        keyboardShouldPersistTaps="handled"
+      <ScreenList
         // Android would otherwise detach the search field once scrolled past, while it is being typed into.
         removeClippedSubviews={false}
         ListHeaderComponent={

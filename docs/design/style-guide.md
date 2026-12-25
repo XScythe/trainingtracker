@@ -14,8 +14,8 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 
 | Token            | Value     | Use                                                                      |
 | ---------------- | --------- | ------------------------------------------------------------------------ |
-| `bg`             | `#0F1211` | Screen background and navigation header                                  |
-| `surface`        | `#1A1F1D` | Cards, sheets, the tab bar                                               |
+| `bg`             | `#0F1211` | Screen background                                                        |
+| `surface`        | `#1A1F1D` | Cards, sheets, the tint of glass                                         |
 | `surface-raised` | `#262D2A` | Controls: secondary buttons, fields, steppers, an unselected Chip        |
 | `border`         | `#353D39` | A line between two things that share a surface                           |
 | `text`           | `#EEF1EE` | Primary text                                                             |
@@ -73,18 +73,27 @@ Geist, in three weights with tabular figures. It comes from `@expo-google-fonts`
 | `text-body`    | 16  | Everything read                                   |
 | `text-caption` | 13  | Labels and metadata                               |
 
+## Glass
+
+The header, the tab bar and the mini player are `Glass` (`src/components/ui/Glass.tsx`): what scrolls under them shows through, blurred and darkened with `surface`. Glass is for what floats over a screen and leaves again, never for what is part of it. `src/theme/theme.test.ts` holds `text`, `text-muted` and `accent` on it to 4.5:1 over the brightest thing that can pass under. Android before 12 cannot blur: there the glass is nearly solid.
+
+- A card is `surface` at 80%. It, a sheet, a round button and the glass itself catch the light on a hairline edge, `GLASS_EDGE`; nothing else has one.
+- Every screen has a light at its top, from `Screen`: `tonal` fading into `bg` by 280 dp, for the glass and the cards to show themselves against. No other gradient is decoration.
+- A gradient has two stops. With more, over a photo, the CI emulator's graphics driver crashed.
+
 ## Layout
 
 - 4-point spacing grid: Tailwind's spacing scale, where `1` is 4 dp (`metro.config.js` sets a 16 dp rem).
 - Corners shrink as things nest: a sheet's top 28, `rounded-card` 24 (cards, the primary action), `rounded-control` 18 (buttons, fields, steppers), `rounded-cell` 14 (a cell of a table, an icon's tile). Only a Chip, which is a choice, and round icon buttons are `rounded-full`.
-- Things are set apart by their fill, one step lighter than what they sit on (`bg`, `surface`, `surface-raised`), not by an outline.
+- Things are set apart by their fill, one step lighter than what they sit on (`bg`, `surface`, `surface-raised`), not by an outline. The hairline of glass is light on its rim: it never says what can be pressed.
 - Touch targets are at least 48 dp (`TOUCH_TARGET`); a button is 54 dp (`BUTTON_HEIGHT`), the primary action at the bottom and the Rest Timer's controls 64 dp (`LARGE_TOUCH_TARGET`, `Button size="large"`), and a set's ✓ 56 dp (`CHECK_TARGET`). A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 4 dp between what shows.
 - The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session's plan the footer holds, from the top: the undo snackbar while there is one, the Rest Timer (a `ProgressBar`, why the rest is not the prescribed one and which set is next, a line each, then one slim row of the countdown, −15, +15 and Skip; once the rest is over, the time since and Close), and one button: it logs the next set and says what it will log ("Log 60 kg × 8 reps"), or, once every planned set is logged, it is Finish Session. The row never wraps and only that button is below it, so both stay in the bottom third of a short screen. Before the last set Finish Session is a secondary button below the Exercises, and asks when planned sets are left.
 - Above its tables, a live Session's plan keeps one line in `Screen`'s `header`: its time, the sets done of those planned, and the volume so far against last time's same sets, over a `ProgressBar`.
 - A live Session's plan draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is logging the set expected next, which its ✓ and the button at the bottom both do; once every prescribed set is logged, it is Finish Session.
 - An Exercise is shown by its photo wherever one is chosen or done: `ExerciseThumb` beside its name, `ExercisePhoto` filling the box around it (`src/components/ExercisePhoto.tsx`). Both mute it to the app's colours; never draw a library photo with a bare `Image` in a list. Text over a photo stands on a fade to `bg` or a `bg/70` pill.
 - How a section's numbers are counted is behind the info icon of its `ExplainedHeader` (`src/components/ExplainedHeader.tsx`), not a paragraph above them. A number that has a range or a list to stand in gets a `ProgressBar` under it.
-- Only the live Session goes without a navigation header: `RoundButton`s in its corners do the header's work.
+- The header (48 dp under the status bar) and the tab bar (56 dp) float over the screen, take no room from it, and leave together as it is read on. They are back when it is scrolled back, at its top, at its end and on the next screen. With a screen reader on they stay.
+- Only the live Session goes without a header: `RoundButton`s in its corners do the header's work.
 
 ## Feedback
 
@@ -104,7 +113,9 @@ All in `src/components/ui/`. Screens compose them; a screen that needs something
 
 ### Screen
 
-The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. `header` stays above what scrolls, for what must be seen all the way down, as a live Session's progress is; it gives way to the open keyboard. Pass `scroll={false}` when the content scrolls itself (a `FlatList`) and `topInset` when there is no navigation header.
+The root of every screen: `bg` background, 16 dp padding, scrolls, keeps taps working while the keyboard is open, and pins `footer` to the bottom. What scrolls passes under the header, the footer and the tab bar, and its first and last lines come clear of them. Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer stays in reach, and what scrolls can be scrolled above it. `header` stays above what scrolls, for what must be seen all the way down, as a live Session's progress is; it gives way to the open keyboard, and what scrolls then ends at the footer instead of passing under it. For a list too long to draw at once, pass `scroll={false}` and fill the screen with a `ScreenList`, a `FlatList` that knows the bars; what goes above its rows is its `ListHeaderComponent`. Pass `topInset` when there is no header.
+
+The header itself is `ScreenFrame`, which `glassStack` (`src/components/navigation.tsx`) puts around every screen of a stack: a screen only sets its `title` and, with `headerActions`, its `headerRight`.
 
 ```tsx
 // Do: the primary action in the footer.

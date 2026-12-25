@@ -1,6 +1,6 @@
 import { Stack, useRouter } from "expo-router";
 import { View } from "react-native";
-import { stackScreenOptions } from "../../../src/components/navigation";
+import { glassStack, headerActions } from "../../../src/components/navigation";
 import { HeaderButton } from "../../../src/components/ui/HeaderButton";
 
 /** @public Consumed by expo-router. Keeps Train beneath a screen opened by its address. */
@@ -16,7 +16,7 @@ function TrainActions() {
   );
 }
 
-const trainActions = () => <TrainActions />;
+const trainActions = headerActions(() => <TrainActions />);
 
 /** Each route's title, by its file. */
 const TITLES = {
@@ -46,7 +46,7 @@ const TITLES = {
 /** @public Consumed by expo-router. */
 export default function TrainLayout() {
   return (
-    <Stack screenOptions={stackScreenOptions}>
+    <Stack {...glassStack}>
       <Stack.Screen name="index" options={{ title: "Train", headerRight: trainActions }} />
       {/* It fills the screen and comes up over it, as a player does; Report a bug is in its own menu. */}
       <Stack.Screen name="sessions/[id]/index" options={{ title: "Session", headerShown: false, animation: "slide_from_bottom" }} />

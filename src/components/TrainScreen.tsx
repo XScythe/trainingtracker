@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { FlatList, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { hardSetCount } from "../domain/session-report";
 import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
@@ -13,7 +13,7 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { ListRow } from "./ui/ListRow";
-import { Screen } from "./ui/Screen";
+import { Screen, ScreenList } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { WeekStrip } from "./WeekStrip";
 
@@ -167,7 +167,7 @@ export function TrainScreen() {
   return (
     <Screen scroll={false}>
       {/* Sessions add up over years, so only those in view are drawn. */}
-      <FlatList
+      <ScreenList
         data={sessions}
         keyExtractor={(session) => session.id}
         ListHeaderComponent={

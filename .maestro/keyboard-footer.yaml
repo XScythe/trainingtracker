@@ -162,12 +162,14 @@ appId: app.trainingtracker
 - takeScreenshot: new-custom-exercise
 - scrollUntilVisible:
     element: "Primary muscles quadriceps"
+- runFlow: subflows/clear-of-bars.yaml
 - tapOn: "Primary muscles quadriceps"
 # A distance Exercise has no load column: the live Session below logs one. Load type is at the far end of a long form, and
 # Name back at its top: each scroll takes about as long as Maestro's default 20 s, so each states its own limit.
 - scrollUntilVisible:
     element: "Distance"
     timeout: 60000
+- runFlow: subflows/clear-of-bars.yaml
 - tapOn: "Distance"
 - scrollUntilVisible:
     element: "Name"

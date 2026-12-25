@@ -5,6 +5,7 @@ appId: app.trainingtracker
 - runFlow: subflows/start.yaml
 - scrollUntilVisible:
     element: "Weekly Review"
+- runFlow: subflows/clear-of-bars.yaml
 - tapOn: "Weekly Review"
 - extendedWaitUntil:
     visible: "Nothing logged.*"

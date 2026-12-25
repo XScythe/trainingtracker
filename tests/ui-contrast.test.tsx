@@ -130,9 +130,10 @@ describe.each(Object.entries(STATES))("text of %s", (_, states) => {
 });
 
 it("has the states of every primitive that draws text", () => {
-  const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(".tsx", ""));
+  const files = fs.readdirSync(path.join(__dirname, "../src/components/ui")).map((file) => file.replace(/\.tsx?$/, ""));
   // Screen, Card and PressArea hold what they are given, Icon, RoundButton, CheckButton and ProgressBar are not text, HeaderMenu's only text is its Buttons',
-  // ItemMenu's is a BottomSheet's ListRows and ReorderList draws only a handle.
+  // ItemMenu's is a BottomSheet's ListRows and ReorderList draws only a handle. Glass holds what it is given, over what bars, barSpace and
+  // glassEdge say; src/theme/theme.test.ts measures the text of ScreenFrame and TabBar on it.
   expect(files.sort()).toEqual(
     [
       ...Object.keys(STATES),
@@ -146,6 +147,12 @@ it("has the states of every primitive that draws text", () => {
       "HeaderMenu",
       "ItemMenu",
       "ReorderList",
+      "Glass",
+      "glassEdge",
+      "bars",
+      "barSpace",
+      "ScreenFrame",
+      "TabBar",
     ].sort(),
   );
 });

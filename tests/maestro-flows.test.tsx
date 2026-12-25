@@ -433,12 +433,13 @@ describe("Maestro flows' chart captions", () => {
     const opened = commands.findIndex(({ tapOn }) => typeof tapOn === "object" && tapOn.id === "tab-insights");
     expect(opened).toBeGreaterThan(-1);
     for (const command of commands.slice(opened + 1)) {
-      const { extendedWaitUntil, scrollUntilVisible, assertVisible, tapOn, takeScreenshot } = command;
+      const { extendedWaitUntil, scrollUntilVisible, assertVisible, tapOn, takeScreenshot, runFlow } = command;
       if (extendedWaitUntil) mustFind(extendedWaitUntil.visible);
       else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
       else if (assertVisible !== undefined) mustFind(assertVisible);
       else if (typeof tapOn === "string") await fireEvent.press(mustFind(tapOn));
-      else if (takeScreenshot === undefined) throw new Error(`unknown command: ${JSON.stringify(command)}`);
+      else if (takeScreenshot === undefined && runFlow !== "subflows/clear-of-bars.yaml")
+        throw new Error(`unknown command: ${JSON.stringify(command)}`);
     }
   });
 });

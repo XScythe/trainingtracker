@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, SHEET_RADIUS } from "../../theme";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { Button } from "./Button";
+import { GLASS_EDGE } from "./glassEdge";
 import { SectionHeader } from "./SectionHeader";
 
 /**
@@ -38,6 +39,8 @@ export function BottomSheet({
         <SafeAreaView
           edges={["right", "bottom", "left"]}
           style={{
+            ...GLASS_EDGE,
+            borderBottomWidth: 0,
             backgroundColor: colors.surface,
             marginBottom: keyboardHeight,
             borderTopLeftRadius: SHEET_RADIUS,

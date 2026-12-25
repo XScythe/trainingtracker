@@ -12,7 +12,7 @@ import { installErrorCapture } from "../src/components/errorLog";
 import { GoalProfileGate } from "../src/components/GoalProfileGate";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { ReportableView } from "../src/components/ReportableView";
-import { stackScreenOptions } from "../src/components/navigation";
+import { glassStack } from "../src/components/navigation";
 import { startSessionNotifier } from "../src/components/session/sessionNotifier";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi } from "../src/data/api";
@@ -78,7 +78,7 @@ export default function RootLayout() {
         <UnitsGate>
           <GoalProfileGate>
             <GymProfileGate>
-              <Stack screenOptions={stackScreenOptions}>
+              <Stack {...glassStack}>
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="report-bug" options={{ title: "Report a bug" }} />
               </Stack>
