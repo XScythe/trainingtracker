@@ -132,7 +132,7 @@ export function SetChoices({
         </View>
       )}
       <View className="gap-1">
-        <Text className="font-strong text-body text-text">Reps left at the end</Text>
+        <Text className="font-strong text-body text-text">Reps to spare</Text>
         <Scale
           stages={RIRS.map((r) => ({ value: r, text: String(r), accessibilityLabel: `RIR ${r} ${name}` }))}
           selected={rir}

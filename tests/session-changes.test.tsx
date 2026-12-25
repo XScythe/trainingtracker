@@ -96,8 +96,9 @@ describe("changing the plan mid-Session", () => {
     await press("Swap to Dumbbell Press");
     expect(screen).toHavePathname(`/sessions/${session.id}`);
     expect(names()).toEqual(["Dumbbell Press", "Fly", "Pec Deck"]);
-    expect(screen.getByText("Swapped out")).toBeTruthy();
+    expect(screen.getByText("Swapped out · 1 set")).toBeTruthy();
     expect(textOf("not-performed-name")).toEqual(["Bench Press"]);
+    await press("Show sets Bench Press");
     expect(screen.getByTestId("not-performed-set-log")).toHaveTextContent("1. 80 kg × 6 reps · working · 2 reps left");
     expect(screen.queryAllByTestId("set-log")).toHaveLength(0);
 

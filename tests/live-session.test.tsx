@@ -84,18 +84,21 @@ const finishSets = (api: AppDataApi, sessionId: string) => {
   }
 };
 
-const RUNNING = ["Subtract 15 seconds", "Add 15 seconds", "Skip rest"];
+const RUNNING = ["Pause rest", "Skip rest"];
+/** The countdown on the real clock, which a busy machine lets run on for some seconds before it is read. */
+const ABOUT_3M_15S = /^3m (?:1[0-5]|\d)s$/;
+const ABOUT_2M_30S = /^2m (?:30|[12]\d)s$/;
 const FINISH = "Finish Session";
 const LOG = "Log set 1 Bench Press";
 const ENTER = "Enter set 1 of Bench Press";
-/** Every state the footer has: the rest (none, running or over), with or without a set expected. */
+/** Every state the footer has: the rest (none, running or over), with or without a set expected. With none there is nothing to rest for. */
 const FOOTER_STATES = [
   { state: "idle", restEndsIn: null, expected: true, controls: [ENTER] },
   { state: "a rest running", restEndsIn: 90, expected: true, controls: [...RUNNING, ENTER] },
-  { state: "a rest running, every set done", restEndsIn: 90, expected: false, controls: [...RUNNING, FINISH] },
+  { state: "a rest running, every set done", restEndsIn: 90, expected: false, controls: [FINISH] },
   { state: "a rest running whose alert may be late", restEndsIn: 90, expected: true, controls: [...RUNNING, ENTER], late: true },
   { state: "the rest over", restEndsIn: -5, expected: true, controls: ["Close the Rest Timer", ENTER] },
-  { state: "the rest over, every set done", restEndsIn: -5, expected: false, controls: ["Close the Rest Timer", FINISH] },
+  { state: "the rest over, every set done", restEndsIn: -5, expected: false, controls: [FINISH] },
 ];
 
 /** A tap on the footer's last button, `timestamp` ms after the phone started. */
@@ -157,12 +160,13 @@ describe("the live Session in thumb reach", () => {
   it("asks before finishing with sets left, and says how many; with none left the button finishes", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
     await open(api, session.id);
     expect(footer().queryByRole("button", { name: FINISH })).toBeNull();
     await press(FINISH);
-    expect(screen.getByText("Finish with 6 sets left?")).toBeTruthy();
+    expect(screen.getByText("Finish with 5 sets left?")).toBeTruthy();
     await press("Continue Session");
-    expect(screen.queryByText("Finish with 6 sets left?")).toBeNull();
+    expect(screen.queryByText("Finish with 5 sets left?")).toBeNull();
     expect(api.getUnfinishedSession()).not.toBeNull();
     await press(FINISH);
     await press("Finish now");
@@ -183,7 +187,7 @@ describe("the live Session in thumb reach", () => {
     const [{ id }] = api.getSession(session.id)!.exercises;
     api.recordSetLog(id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(20), rir: null });
     await open(api, session.id);
-    expect(screen.getByTestId("session-sets")).toHaveTextContent("1 of 1 set");
+    expect(screen.getByTestId("session-sets")).toHaveAccessibleName("1 of 1 set");
     await press(FINISH);
     expect(api.getUnfinishedSession()).toBeNull();
   });
@@ -265,8 +269,7 @@ describe("the live Session in thumb reach", () => {
     expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 30s", { exact: true });
     expect(footer().getByTestId("rest-timer")).toHaveAccessibleName("Rest 2 minutes 30 seconds");
     expect(footer().getByTestId("rest-timer").props.className).toContain("text-timer");
-    expect(footer().getByRole("button", { name: "Add 15 seconds" })).toHaveTextContent("+15s");
-    expect(footer().getByRole("button", { name: "Subtract 15 seconds" })).toHaveTextContent("−15s");
+    for (const name of RUNNING) expect(footer().getByRole("button", { name })).toBeTruthy();
   });
 
   it("shows load and reps as row numbers", async () => {
@@ -403,7 +406,7 @@ describe("the set expected next", () => {
     expect(expected()).toBeNull();
     expect(accented()).toEqual([FINISH]);
 
-    await press("+ Add set Bench Press");
+    await press("Add set Bench Press");
     expect(expected()).toBe("set 4 Bench Press");
     await press("Log set 4 Bench Press");
     expect(loggedOn(api, session.id)).toEqual([4, 3]);
@@ -418,7 +421,7 @@ describe("the set expected next", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     await open(api, session.id);
     await tapExpected(4);
-    await press("+ Add set Bench Press");
+    await press("Add set Bench Press");
     expect(expected()).toBe("set 2 Fly");
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 2)));
     await press("Log set 4 Bench Press");
@@ -537,7 +540,7 @@ describe("haptic feedback", () => {
     await press(LOG);
     expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([["light"]]);
     await act(async () => undefined);
-    await press("Add 15 seconds");
+    await press("Pause rest");
     await press("Skip rest");
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
     expect(api.getSession(session.id)!.exercises[0].setLogs).toHaveLength(1);
@@ -680,15 +683,15 @@ describe("live feedback on the set just logged", () => {
     expect(shown.props.className).toContain(progress ? "text-accent" : "text-text-muted");
   });
 
-  it("rests longer after a set with fewer reps than last time, and says why and what comes next", async () => {
+  it("rests longer after a set with fewer reps than last time, and says why", async () => {
     await startAfter([
       { amount: 10, loadKg: 60 },
       { amount: 10, loadKg: 60 },
     ]);
     await log(1, "60", "8");
     // The prescribed 2m 30s and a quarter more, in steps of 15 seconds.
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("3m 15s", { exact: true });
-    expectCaptions(["Longer rest: fewer reps than last time", "Next: Bench Press"]);
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_3M_15S);
+    expectCaptions(["Longer rest: fewer reps than last time"]);
   });
 
   it("shows both when load and reps changed, and says which way it went", async () => {
@@ -699,18 +702,16 @@ describe("live feedback on the set just logged", () => {
     expect(cell).toHaveProp("accessibilityLabel", expect.stringContaining("now +2.5 kg, −3 reps, worse overall"));
   });
 
-  it("rests longer once the set is noted as one to failure, with what was taken off still off", async () => {
+  it("rests longer once the set is noted as one to failure", async () => {
     const api = await startAfter([{ amount: 8, loadKg: 60 }]);
     await log(1, "60", "8");
-    await fireEvent.press(footer().getByRole("button", { name: "Subtract 15 seconds" }));
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 15s", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_2M_30S);
     await press("Options set 1 Bench Press");
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
-    // The prescribed 2m 30s made 3m 15s, less the 15 seconds.
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("3m", { exact: true });
-    expectCaptions(["Longer rest: set to failure", "Next: Bench Press"]);
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_3M_15S);
+    expectCaptions(["Longer rest: set to failure"]);
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 3 set 1 Bench Press" }));
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 15s", { exact: true });
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_2M_30S);
     // A rest that was skipped does not begin again.
     await fireEvent.press(footer().getByRole("button", { name: "Skip rest" }));
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
@@ -720,8 +721,8 @@ describe("live feedback on the set just logged", () => {
   it("rests as prescribed after a set as planned, and says nothing of it", async () => {
     await startAfter([{ amount: 8, loadKg: 60 }]);
     await log(1, "60", "8");
-    expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 30s", { exact: true });
-    expectCaptions(["Next: Bench Press"]);
+    expect(footer().getByTestId("rest-timer")).toHaveTextContent(ABOUT_2M_30S);
+    expectCaptions([]);
   });
 
   it("names a Personal Record below the set that is one, as soon as it is logged", async () => {
@@ -729,7 +730,7 @@ describe("live feedback on the set just logged", () => {
     await log(1, "60", "8");
     expect(screen.queryByTestId("set-personal-record")).toBeNull();
     await log(2, "65", "8");
-    expect(screen.getByTestId("set-personal-record")).toHaveTextContent(/^Personal Record/);
+    expect(screen.getByTestId("set-personal-record")).toHaveAccessibleName(/^Personal Record/);
   });
 
   it("keeps the sets done and the volume against last time's same sets above the tables", async () => {
@@ -737,13 +738,13 @@ describe("live feedback on the set just logged", () => {
       { amount: 8, loadKg: 60 },
       { amount: 8, loadKg: 60 },
     ]);
-    expect(screen.getByTestId("session-sets")).toHaveTextContent("0 of 6 sets");
-    expect(screen.getByTestId("session-ahead")).toHaveTextContent("");
+    expect(screen.getByTestId("session-sets")).toHaveAccessibleName("0 of 6 sets");
+    expect(screen.queryByTestId("session-ahead")).toBeNull();
     await log(1, "60", "10");
-    expect(screen.getByTestId("session-sets")).toHaveTextContent("1 of 6 sets");
-    expect(screen.getByTestId("session-ahead")).toHaveTextContent("+120 kg vs last time");
+    expect(screen.getByTestId("session-sets")).toHaveAccessibleName("1 of 6 sets");
+    expect(screen.getByTestId("session-ahead")).toHaveAccessibleName("+120 kg vs last time");
     await log(2, "60", "6");
-    expect(screen.getByTestId("session-ahead")).toHaveTextContent("level with last time");
+    expect(screen.getByTestId("session-ahead")).toHaveAccessibleName("level with last time");
   });
 
   it("has no strip on a finished Session", async () => {

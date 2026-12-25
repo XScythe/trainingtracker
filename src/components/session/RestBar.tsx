@@ -1,104 +1,90 @@
 import { Text, View } from "react-native";
 import { durationText, spokenDuration } from "../../domain/duration";
-import {
-  REST_ADJUSTMENT_SECONDS,
-  restOverSeconds,
-  restProgress,
-  restRemainingSeconds,
-  restTimerAt,
-  type Rest,
-} from "../../domain/rest-timer";
+import { isResting, restOverSeconds, restProgress, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
 import { Button } from "../ui/Button";
 import { useKeyboardHeight } from "../useKeyboardHeight";
+import type { IconName } from "../ui/Icon";
 import { ProgressBar } from "../ui/ProgressBar";
+import { RoundButton } from "../ui/RoundButton";
 import { requestExactAlarmAccess } from "../../notifications/session-notification";
 import { REST_REASON_TEXT } from "./restReason";
 import { useAlertMayBeLate } from "./useAlertMayBeLate";
 import { useNow } from "./useNow";
 
-/** A control of fixed width beside the countdown, `accessibilityLabel` saying what its short label means. */
-function RestControl({ label, accessibilityLabel, onPress }: { label: string; accessibilityLabel: string; onPress: () => void }) {
+/** A control of fixed width beside the countdown. */
+function RestControl({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
-    <View className="w-14">
-      <Button size="compact" label={label} accessibilityLabel={accessibilityLabel} onPress={onPress} />
+    <View className="w-14 items-center">
+      <RoundButton look="plain" icon={icon} accessibilityLabel={label} onPress={onPress} />
     </View>
   );
 }
 
 /**
- * The Rest Timer in the Session's footer: how far the rest is and what comes after it, then one slim row of the countdown and
- * what adds or subtracts 15 seconds or skips it. Once the rest is over the row counts the time since. The row never wraps, so the
- * controls stay in thumb reach on a narrow screen and at a large text size. While its alert may be late, a running rest says so above the
- * row, so that the controls stay where they are, and offers the system setting that fixes it. No rest shows nothing.
+ * The Rest Timer in the Session's footer: how far the rest is, then one slim row of the countdown and
+ * what holds or skips it. Held, it stands still and dimmed. Once the rest is over the row turns to the green of a set and counts the
+ * time since. The row never wraps, so the controls stay in thumb reach on a narrow screen and at a large text size. While its alert may
+ * be late, a running rest says so above the row, so that the controls stay where they are, and offers the system setting that fixes it.
+ * No rest shows nothing.
  */
 export function RestBar({
   rest,
-  next,
-  onAdjust,
+  onPause,
   onSkip,
 }: {
   /** The rest running, or over; null for none. */
   rest: Rest | null;
-  /** The set to do after the rest, e.g. "Bench Press · 60 kg × 8"; null when none is left. */
-  next: string | null;
-  onAdjust: (seconds: number) => void;
+  /** Holds the rest, or lets it run on. */
+  onPause: () => void;
   onSkip: () => void;
 }) {
-  const now = useNow(rest && rest.endsAt);
+  const now = useNow(rest === null || rest.pausedAt !== undefined ? null : rest.endsAt);
   // The keyboard leaves room for a row or two of the table: what only informs gives way to them.
   const typing = useKeyboardHeight() > 0;
   const alertMayBeLate = useAlertMayBeLate();
   const timer = restTimerAt(rest, now);
   if (timer.status === "idle") return null;
-  const running = timer.status === "running";
-  const seconds = running ? restRemainingSeconds(timer, now) : restOverSeconds(timer, now);
-  const captions = [timer.reason && REST_REASON_TEXT[timer.reason], next && `Next: ${next}`].filter(Boolean);
+  const resting = isResting(timer);
+  const paused = timer.status === "paused";
+  const seconds = resting ? restRemainingSeconds(timer, now) : restOverSeconds(timer, now);
+  const caption = paused ? "Paused" : timer.reason && REST_REASON_TEXT[timer.reason];
   return (
-    // Its own ground, so that a rest is never taken for a set.
-    <View className={`gap-2 ${running ? "rounded-control bg-rest p-2" : ""}`}>
-      {running && alertMayBeLate && (
+    // The grounds of the player, so that a rest is never taken for a set.
+    <View className={`gap-2 rounded-control p-2 ${resting ? "bg-rest" : "bg-set"}`}>
+      {timer.status === "running" && alertMayBeLate && (
         <View className="gap-2">
           <Text className="font-body text-caption text-warning">The Rest Timer alert may be late: exact alarms are not allowed.</Text>
           <Button label="Allow exact alarms" onPress={requestExactAlarmAccess} />
         </View>
       )}
-      <ProgressBar tone="info" value={restProgress(timer, now)} />
-      {!typing && captions.length > 0 && (
-        <View>
-          {captions.map((caption) => (
-            <Text key={caption} testID="rest-caption" numberOfLines={1} className="font-body text-caption text-text-muted">
-              {caption}
-            </Text>
-          ))}
+      {resting && (
+        <View className={paused ? "opacity-50" : ""}>
+          <ProgressBar tone="info" value={restProgress(timer, now)} />
         </View>
+      )}
+      {!typing && caption && (
+        <Text testID="rest-caption" numberOfLines={1} className="font-body text-caption text-text-muted">
+          {caption}
+        </Text>
       )}
       <View testID="rest-timer-controls" className="flex-row items-center gap-2">
         {/*
-          One size alone: Android gives a line the line height of a smaller text nested in it, which cuts off the digits. Beside
-          three controls at 320 dp there is room for no word before them, and under one for none above: the name says it.
+          One size alone: Android gives a line the line height of a smaller text nested in it, which cuts off the digits. The
+          name says what the countdown is of.
         */}
         <Text
           testID="rest-timer"
-          accessibilityLabel={`Rest ${running ? "" : "over for "}${spokenDuration(seconds)}`}
+          accessibilityLabel={`Rest ${resting ? "" : "over for "}${spokenDuration(seconds)}${paused ? ", paused" : ""}`}
           numberOfLines={1}
           adjustsFontSizeToFit
           maxFontSizeMultiplier={1.2}
           style={{ fontVariant: ["tabular-nums"] }}
-          className={`flex-1 font-display ${running ? "text-timer text-text" : "text-heading text-text"}`}
+          className={`flex-1 font-display ${resting ? "text-timer" : "text-heading"} text-text`}
         >
-          {running ? durationText(seconds) : `Rest over +${durationText(seconds)}`}
+          {resting ? durationText(seconds) : `Rest over +${durationText(seconds)}`}
         </Text>
-        {running && (
-          <>
-            <RestControl label="−15s" accessibilityLabel="Subtract 15 seconds" onPress={() => onAdjust(-REST_ADJUSTMENT_SECONDS)} />
-            <RestControl label="+15s" accessibilityLabel="Add 15 seconds" onPress={() => onAdjust(REST_ADJUSTMENT_SECONDS)} />
-          </>
-        )}
-        <RestControl
-          label={running ? "Skip" : "Close"}
-          accessibilityLabel={running ? "Skip rest" : "Close the Rest Timer"}
-          onPress={onSkip}
-        />
+        {resting && <RestControl icon={paused ? "play" : "pause"} label={paused ? "Continue rest" : "Pause rest"} onPress={onPause} />}
+        <RestControl icon={resting ? "skip-next" : "close"} label={resting ? "Skip rest" : "Close the Rest Timer"} onPress={onSkip} />
       </View>
     </View>
   );

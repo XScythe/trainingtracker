@@ -271,7 +271,7 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
               check: "fatigue" as const,
               exerciseId,
               name,
-              text: `Reps left at the end down from ${rirText(drift.from)} to ${rirText(drift.to)} at the same load and ${measureFor(loadType)} over ${found}`,
+              text: `Reps to spare down from ${rirText(drift.from)} to ${rirText(drift.to)} at the same load and ${measureFor(loadType)} over ${found}`,
             },
           ]
         : []),

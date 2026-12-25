@@ -1,5 +1,5 @@
 import { screen } from "@testing-library/react-native";
-import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import tokens from "../../src/theme/tokens.json";
 
 // Jest runs no layout engine, and cannot measure text. So the bounds of a footer control are worked out only where text
@@ -16,6 +16,7 @@ type Props = {
   accessibilityLabel?: string;
   numberOfLines?: number;
   adjustsFontSizeToFit?: boolean;
+  allowFontScaling?: boolean;
   maxFontSizeMultiplier?: number;
 };
 type Node = { type: string; props: Props; children: (Node | string)[] | null };
@@ -58,6 +59,12 @@ const shares = (row: Node) => {
 
 const sizeOf = (node: Node) => Object.entries(tokens.fontSize).find(([name]) => classesOf(node).includes(`text-${name}`));
 
+/** An icon is drawn as a character, of a size in dp that the system's text size leaves alone. */
+const iconSizeOf = (node: Node) => {
+  const { fontFamily, fontSize } = StyleSheet.flatten(node.props.style as StyleProp<TextStyle>) ?? {};
+  return node.type === "Text" && node.props.allowFontScaling === false && fontFamily === "material-community" ? fontSize : undefined;
+};
+
 /** A text inside a line that names a size of its own, at any depth. */
 const nestsASize = (node: Node): boolean => childrenOf(node).some((child) => sizeOf(child) !== undefined || nestsASize(child));
 
@@ -71,6 +78,8 @@ const textHeight = (node: Node, fontScale: number) => {
 };
 
 const heightOf = (node: Node, fontScale: number): number => {
+  const icon = iconSizeOf(node);
+  if (icon !== undefined) return icon;
   if (node.type === "Text") return textHeight(node, fontScale);
   const children = (isRow(node) ? shares(node) : childrenOf(node)).map((child) => heightOf(child, fontScale));
   const inner = isRow(node)
@@ -88,7 +97,7 @@ const tree = (): Node => ({ type: "View", props: {}, children: [screen.toJSON() 
 /** A label that does not fit its share of a row is made smaller, not cut off; in a row, only a text that may shrink is. */
 const checkLabels = (node: Node) => {
   for (const child of childrenOf(node)) {
-    if (child.type === "Text") {
+    if (child.type === "Text" && iconSizeOf(child) === undefined) {
       const held = !isRow(node) || classesOf(child).includes("shrink");
       if (child.props.adjustsFontSizeToFit !== true || !held) throw new Error("a control's label can be cut off");
     }

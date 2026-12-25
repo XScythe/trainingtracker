@@ -6,21 +6,25 @@ import type { GymProfile } from "../../domain/gym-profile";
 import { helperTarget } from "../../domain/helper-target";
 import type { NewPersonalRecord } from "../../domain/personal-records";
 import { platesApply } from "../../domain/plates";
-import { SIDES } from "../../domain/set-log";
-import type { Kg, WeightUnit } from "../../domain/units";
+import { durationText } from "../../domain/duration";
+import type { SetPrescription } from "../../domain/set-prescription";
+import { distanceUnitFor, formatDistanceAmount, km, type Kg, type WeightUnit } from "../../domain/units";
 import { warmUpSets } from "../../domain/warm-up";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "../SessionHelpers";
 import { editedSetLog, setLogText, type SetDraft } from "../SetLogForm";
 import { prescriptionSummary } from "../SetPrescriptionForm";
 import { ExerciseThumb } from "../ExercisePhoto";
 import { exerciseNameOf } from "../sessionFormat";
-import { Button } from "../ui/Button";
+import { colors } from "../../theme";
 import { MoreButton } from "../ui/HeaderMenu";
+import { Icon, type IconName } from "../ui/Icon";
 import { PressArea } from "../ui/PressArea";
 import { RoundButton } from "../ui/RoundButton";
 import { ExerciseMenu, type PlanChanges } from "./ExerciseMenu";
+import { hardSetsOf } from "./sessionSteps";
+import { LiveDot } from "./SetClock";
 import { SetSheet } from "./SetSheet";
-import { EffectiveLoad, LoggedSetRow, OpenSetRow, SetTableHeading, type FocusField } from "./SetTable";
+import { LoggedSetRow, OpenSetRow, SetTableHeading, type FocusField } from "./SetTable";
 import {
   addRow,
   movedSets,
@@ -34,7 +38,42 @@ import {
   type RowDraft,
 } from "./setRows";
 
-const NOT_PERFORMED_LABEL = { skipped: "Skipped", swapped: "Swapped out" } as const;
+/** Why an Exercise of the Session is no longer to do, with its sign. */
+const NOT_PERFORMED = {
+  skipped: { text: "Skipped", icon: "skip-forward-outline" },
+  swapped: { text: "Swapped out", icon: "swap-horizontal" },
+} as const;
+
+/** How many of its sets are done, as a mark for each: full, or still to come. */
+function SetMarks({ done, left }: { done: number; left: number }) {
+  return (
+    <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-row gap-1">
+      {Array.from({ length: done + left }, (_, i) => (
+        <View key={i} className={`h-1.5 max-w-5 flex-1 rounded-full ${i < done ? "bg-accent" : "bg-surface-raised"}`} />
+      ))}
+    </View>
+  );
+}
+
+/** What each of its sets is to be, in signs: the range to reach, and the rest after it. */
+function PlanFigures({ min, max, measure, restSeconds, unit, showRest }: SetPrescription & { unit: WeightUnit; showRest: boolean }) {
+  const ends = [min, max].map((end) => (measure === "km" ? formatDistanceAmount(km(end), unit) : String(end)));
+  const figure = (icon: IconName, text: string) => (
+    <View className="flex-row items-center gap-1">
+      <Icon name={icon} size={14} color={colors["text-muted"]} />
+      <Text style={{ fontVariant: ["tabular-nums"] }} className="font-body text-caption text-text-muted">
+        {text}
+      </Text>
+    </View>
+  );
+  return (
+    // The Exercise's button says it in words.
+    <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-1 flex-row gap-3">
+      {figure("bullseye-arrow", ends.join("–") + { reps: "", seconds: " s", km: ` ${distanceUnitFor(unit)}` }[measure])}
+      {showRest && figure("timer-outline", durationText(restSeconds))}
+    </View>
+  );
+}
 
 /** A ✓ asking the next set to take the focus, and whether the keyboard was up for it. */
 export interface FocusRequest {
@@ -71,7 +110,7 @@ export function ExerciseSets({
   focus,
   onFocused,
   onField,
-  onRecord,
+  onWarmUps,
   onLog,
   onUpdate,
   onHold,
@@ -106,7 +145,7 @@ export function ExerciseSets({
   onFocused: () => void;
   /** The field that takes the focus of the open row with the `key`; null when the row goes. */
   onField: (key: number, field: FocusField | null) => void;
-  onRecord: (entry: SetLogEntry) => void;
+  onWarmUps: (warmUps: readonly { loadKg: Kg; reps: number }[]) => void;
   /** Logs an open row of the table, which then is that Set Log. */
   onLog: (table: ExerciseDraft, row: OpenRow) => void;
   onUpdate: (setLogId: string, entry: SetLogEntry) => void;
@@ -196,23 +235,45 @@ export function ExerciseSets({
   const openSheet = sheet?.of === "open" ? open.find((row) => row.key === sheet.key) : undefined;
   const loggedSheet = sheet?.of === "logged" ? logged.find((row) => row.log.id === sheet.id) : undefined;
 
+  const { done, left } = hardSetsOf(exercise, rows, history);
+  // An Exercise nobody planned has no number of sets to reach.
+  const progress = left === 0 && !exercise.prescription ? `${done} ${done === 1 ? "set" : "sets"}` : `${done} of ${done + left} sets`;
+
   return (
     <View className="gap-1">
-      <View className="flex-row items-center">
+      <View testID={current ? "current-exercise" : undefined} className="flex-row items-center">
         <PressArea
           accessibilityLabel={`${shown ? "Hide" : "Show"} sets ${name}`}
+          accessibilityHint={[current && "Now", progress, summary].filter(Boolean).join(", ")}
           expanded={shown}
           onPress={onToggle}
           className="flex-1 flex-row items-center gap-3"
         >
-          <ExerciseThumb exerciseId={exercise.exerciseId} />
+          <ExerciseThumb exerciseId={exercise.exerciseId} size="small" />
           <View className="flex-1 gap-0.5">
-            <Text testID="session-exercise-name" accessibilityRole="header" numberOfLines={2} className="font-strong text-row text-text">
+            <Text testID="session-exercise-name" accessibilityRole="header" numberOfLines={2} className="font-strong text-body text-text">
               {name}
             </Text>
-            <Text testID="session-exercise-summary" className="font-body text-caption text-text-muted">
-              {[logged.length > 0 ? `${logged.length} logged` : null, summary].filter(Boolean).join(" · ")}
-            </Text>
+            <View className="flex-row items-center gap-2">
+              {current && <LiveDot />}
+              {done + left > 0 && (
+                <Text
+                  testID="session-exercise-summary"
+                  accessibilityLabel={progress}
+                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="font-strong text-caption text-text"
+                >
+                  {left === 0 && !exercise.prescription ? done : `${done}/${done + left}`}
+                </Text>
+              )}
+              {shown && exercise.prescription ? (
+                <PlanFigures {...exercise.prescription} unit={unit} showRest={showRest} />
+              ) : (
+                <View className="flex-1">
+                  <SetMarks done={done} left={left} />
+                </View>
+              )}
+            </View>
           </View>
         </PressArea>
         {changes && !current && open.length > 0 && <RoundButton icon="play" accessibilityLabel={`Do ${name} now`} onPress={onPlay} />}
@@ -222,7 +283,7 @@ export function ExerciseSets({
         <>
           {/* The rows touch: each draws 4 dp inside its press area, which leaves 8 dp between what shows. */}
           <View>
-            <SetTableHeading exercise={exercise} unit={unit} />
+            <SetTableHeading exercise={exercise} unit={unit} past={rows.some(({ previous }) => previous !== undefined)} />
             {rows.map((row) =>
               row.kind === "logged" ? (
                 <LoggedSetRow
@@ -246,9 +307,7 @@ export function ExerciseSets({
                   row={row}
                   exercise={exercise}
                   unit={unit}
-                  bodyWeightKg={bodyWeightKg}
                   current={current && row === open[0]}
-                  next={row === open[0]}
                   focus={row === open[0] ? focus : null}
                   onFocused={onFocused}
                   onField={(field) => onField(row.key, field)}
@@ -263,8 +322,9 @@ export function ExerciseSets({
               ),
             )}
           </View>
-          <View className="items-start">
-            <Button label="+ Add set" name={name} onPress={() => onDraft(addRow(table, exercise))} />
+          {/* Under the numbers of the sets, as the next of them. */}
+          <View className="w-12 items-center">
+            <RoundButton look="plain" icon="plus" accessibilityLabel={`Add set ${name}`} onPress={() => onDraft(addRow(table, exercise))} />
           </View>
         </>
       )}
@@ -277,11 +337,7 @@ export function ExerciseSets({
           name={name}
           onInsert={() => {
             onDraft(table);
-            for (const { loadKg: warmUpKg, reps } of warmUps) {
-              for (const warmUpSide of exercise.unilateral ? SIDES : [null]) {
-                onRecord({ setType: "warm-up", measure: "reps", amount: reps, loadKg: warmUpKg, rir: null, side: warmUpSide });
-              }
-            }
+            onWarmUps(warmUps);
             setHelper(null);
           }}
         />
@@ -305,6 +361,7 @@ export function ExerciseSets({
           side={openSheet.side}
           rir={openSheet.rir}
           note={openSheet.note}
+          load={{ kg: openSheet.entry.loadKg, bodyWeightKg, unit }}
           onChange={(changed) => draftRow(openSheet.key, changed)}
           remove={openSheet.removable ? { label: "Remove set", onPress: () => onDraft(removeRow(table, openSheet.key)) } : null}
           onClose={() => setSheet(null)}
@@ -316,6 +373,7 @@ export function ExerciseSets({
           number={loggedSheet.number}
           {...editOf(loggedSheet.log, edits[loggedSheet.log.id] ?? {}).draft}
           note={edits[loggedSheet.log.id]?.note ?? loggedSheet.log.note ?? ""}
+          load={{ kg: loggedSheet.log.loadKg, bodyWeightKg, unit }}
           problems={edits[loggedSheet.log.id] && editOf(loggedSheet.log, edits[loggedSheet.log.id]!).problems}
           onChange={(changed) => chooseLogged(loggedSheet.log, changed)}
           remove={{
@@ -335,32 +393,65 @@ export function ExerciseSets({
   );
 }
 
-/** An Exercise skipped or swapped away: kept in the Session with the sets already recorded on it. */
+/**
+ * An Exercise skipped or swapped away: one quiet line at the end of the plan, that shows the sets already recorded on it when it is
+ * pressed. A skipped one can be brought back.
+ */
 export function NotPerformedExercise({
   exercise,
   unit,
-  bodyWeightKg,
+  onBringBack,
 }: {
   exercise: SessionExercise;
   unit: WeightUnit;
-  bodyWeightKg: Kg | null;
+  /** Null where that cannot be done. */
+  onBringBack: (() => void) | null;
 }) {
+  const [open, setOpen] = useState(false);
+  const name = exerciseNameOf(exercise);
+  const { setLogs } = exercise;
+  const { text, icon } = NOT_PERFORMED[exercise.status as keyof typeof NOT_PERFORMED];
+  const hasSets = setLogs.length > 0;
+  // One gone on from after some of its sets was done, as far as it went.
+  const partly = hasSets && exercise.status === "skipped";
   return (
-    <View className="gap-1">
-      <Text className="font-body text-caption text-text-muted">
-        {NOT_PERFORMED_LABEL[exercise.status as keyof typeof NOT_PERFORMED_LABEL]}
-      </Text>
-      <Text testID="not-performed-name" className="font-strong text-body text-text">
-        {exerciseNameOf(exercise)}
-      </Text>
-      {exercise.setLogs.map((log, i) => (
-        <View key={log.id} className="flex-row flex-wrap items-baseline gap-x-3">
-          <Text testID="not-performed-set-log" className="font-body text-body text-text">
-            {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
-          </Text>
-          <EffectiveLoad testID="effective-load" loadType={exercise.loadType} loadKg={log.loadKg} bodyWeightKg={bodyWeightKg} unit={unit} />
-        </View>
-      ))}
+    <View testID="not-performed" className="gap-1">
+      <View className="flex-row items-center gap-3">
+        <PressArea
+          accessibilityLabel={hasSets ? `${open ? "Hide" : "Show"} sets ${name}` : `${name}, ${text}`}
+          onPress={hasSets ? () => setOpen(!open) : undefined}
+          {...(hasSets && { expanded: open })}
+          className="flex-1 flex-row items-center gap-3"
+        >
+          <View className={partly ? "" : "opacity-50"}>
+            <ExerciseThumb exerciseId={exercise.exerciseId} size="small" />
+          </View>
+          <View className="flex-1">
+            <Text
+              testID="not-performed-name"
+              numberOfLines={1}
+              className={`font-body text-body ${partly ? "text-text" : "text-text-muted line-through"}`}
+            >
+              {name}
+            </Text>
+            <View className="flex-row items-center gap-1">
+              <Icon name={partly ? "check" : icon} size={16} color={colors[partly ? "accent" : "text-muted"]} />
+              <Text className="font-body text-caption text-text-muted">
+                {[!partly && text, hasSets && `${setLogs.length} ${setLogs.length === 1 ? "set" : "sets"}`].filter(Boolean).join(" · ")}
+              </Text>
+            </View>
+          </View>
+        </PressArea>
+        {onBringBack && <RoundButton look="plain" icon="undo-variant" accessibilityLabel={`Bring back ${name}`} onPress={onBringBack} />}
+      </View>
+      {open &&
+        setLogs.map((log, i) => (
+          <View key={log.id} className="flex-row flex-wrap items-baseline gap-x-3">
+            <Text testID="not-performed-set-log" className="font-body text-body text-text">
+              {`${i + 1}. ${setLogText(log, exercise.loadType, unit)}`}
+            </Text>
+          </View>
+        ))}
     </View>
   );
 }

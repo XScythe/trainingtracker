@@ -2,7 +2,6 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { durationText } from "../domain/duration";
-import { REST_ADJUSTMENT_SECONDS } from "../domain/rest-timer";
 import { WEIGHT_UNITS } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { GoalProfileChoice, TrainingExperienceChoice } from "./GoalChoices";
@@ -15,6 +14,9 @@ import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { SwitchRow } from "./ui/SwitchRow";
+
+/** How much one press makes the default rest longer or shorter. */
+const DEFAULT_REST_STEP_SECONDS = 15;
 
 /**
  * The app's settings: units, Goal Profile, Training Experience, the default rest, and the way to Gym Profiles, Backups,
@@ -102,7 +104,7 @@ export function SettingsScreen() {
             look="plain"
             icon="minus"
             accessibilityLabel="Subtract 15 seconds from the default rest"
-            onPress={() => change(-REST_ADJUSTMENT_SECONDS)}
+            onPress={() => change(-DEFAULT_REST_STEP_SECONDS)}
           />
           <Text
             testID="default-rest"
@@ -115,7 +117,7 @@ export function SettingsScreen() {
             look="plain"
             icon="plus"
             accessibilityLabel="Add 15 seconds to the default rest"
-            onPress={() => change(REST_ADJUSTMENT_SECONDS)}
+            onPress={() => change(DEFAULT_REST_STEP_SECONDS)}
           />
         </View>
         <SwitchRow

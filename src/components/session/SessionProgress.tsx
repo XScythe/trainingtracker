@@ -1,6 +1,7 @@
 import { Text, View } from "react-native";
 import { durationText, spokenDuration, wholeMinutes } from "../../domain/duration";
 import { formatWeight, kg, type Kg, type WeightUnit } from "../../domain/units";
+import { ChangeMark } from "../ChangeMark";
 import { ProgressBar } from "../ui/ProgressBar";
 import { useNow } from "./useNow";
 
@@ -9,6 +10,20 @@ export const aheadText = (aheadKg: Kg, unit: WeightUnit) => {
   const size = formatWeight(kg(Math.abs(aheadKg)), unit);
   return size === "0" ? "level with last time" : `${aheadKg > 0 ? "+" : "−"}${size} ${unit} vs last time`;
 };
+
+/** The same as an arrow with how much. */
+function Ahead({ aheadKg, unit }: { aheadKg: Kg; unit: WeightUnit }) {
+  const size = formatWeight(kg(Math.abs(aheadKg)), unit);
+  const same = size === "0";
+  return (
+    <ChangeMark
+      testID="session-ahead"
+      verdict={same ? "same" : aheadKg > 0 ? "better" : "worse"}
+      text={same ? undefined : `${size} ${unit}`}
+      accessibilityLabel={aheadText(aheadKg, unit)}
+    />
+  );
+}
 
 /** Its own component, so that a second passing draws nothing but itself. */
 export function Elapsed({ since, beat }: { since: number; beat: number }) {
@@ -49,17 +64,16 @@ export function SessionProgress({
     <View testID="session-progress" className="gap-2 bg-surface px-4 py-2">
       <View className="flex-row items-baseline gap-4">
         <Elapsed since={startedAt} beat={beat} />
-        <Text testID="session-sets" style={{ fontVariant: ["tabular-nums"] }} className="font-body text-caption text-text-muted">
-          {`${done} of ${planned} ${planned === 1 ? "set" : "sets"}`}
-        </Text>
         <Text
-          testID="session-ahead"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          className={`flex-1 text-right font-body text-caption ${aheadKg !== null && aheadKg > 0 ? "text-accent" : "text-text-muted"}`}
+          testID="session-sets"
+          accessibilityLabel={`${done} of ${planned} ${planned === 1 ? "set" : "sets"}`}
+          style={{ fontVariant: ["tabular-nums"] }}
+          className="font-strong text-body text-text-muted"
         >
-          {aheadKg === null ? "" : aheadText(aheadKg, unit)}
+          {`${done}/${planned}`}
         </Text>
+        <View className="flex-1" />
+        {aheadKg !== null && <Ahead aheadKg={aheadKg} unit={unit} />}
       </View>
       <ProgressBar value={planned === 0 ? 0 : done / planned} />
     </View>

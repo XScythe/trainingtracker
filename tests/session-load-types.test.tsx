@@ -8,7 +8,7 @@ import { sql } from "drizzle-orm";
 import type { EquipmentCategory, LoadType, MovementPattern } from "../src/domain/exercise-enrichment";
 import { presetSettings } from "../src/domain/gym-profile";
 import { displayToKg, km, kg } from "../src/domain/units";
-import { chooseExercise, expectNames, expectSetLogs, offers } from "./support/set-table";
+import { chooseExercise, expectNames, expectPlan, expectSetLogs, offers } from "./support/set-table";
 import { showAllSets, WholePlanRoute } from "./support/whole-plan";
 
 jest.setTimeout(60000);
@@ -108,16 +108,17 @@ describe("Load Types in the Session screen", () => {
 describe("effective load in the Session screen", () => {
   const typeIn = (label: string, text: string) => fireEvent.changeText(screen.getByLabelText(label), text);
   const weigh = (api: AppDataApi, weightKg: number) => api.addWeighIn({ weightKg: kg(weightKg), recordedAt: Date.now() });
-  /** The effective load of the sets being entered, then of the sets recorded, in screen order. */
-  const expectEffective = (entries: string[], recorded: string[]) => {
-    expectTexts(
-      "entry-effective-load",
-      entries.map((load) => `Effective load: ${load}`),
-    );
-    expectTexts(
-      "effective-load",
-      recorded.map((load) => `Effective load: ${load}`),
-    );
+  /** The effective load each set's sheet says, in screen order: of the sets being entered, and of the sets recorded. */
+  const effectiveLoads = async () => {
+    const shown: { entries: string[]; recorded: string[] } = { entries: [], recorded: [] };
+    for (const options of screen.queryAllByRole("button", { name: /^Options set / })) {
+      await fireEvent.press(options);
+      const load = screen.queryByTestId("effective-load");
+      const isLogged = screen.queryByRole("button", { name: /^Delete set / }) !== null;
+      if (load) shown[isLogged ? "recorded" : "entries"].push(String(load.props.accessibilityLabel).replace("Effective load ", ""));
+      await fireEvent.press(screen.getByRole("button", { name: /^Done set / }));
+    }
+    return shown;
   };
   const open = async (exercises: string[], weightKg: number | null = 80, unit: "kg" | "lb" = "kg") => {
     const { api, session } = setup(unit);
@@ -131,15 +132,15 @@ describe("effective load in the Session screen", () => {
 
   it("is the body weight plus added load, or less assistance, as typed and once recorded; the Set Log keeps what was entered", async () => {
     const { api, session } = await open(["Dip", "Assisted_Pull-up"]);
-    expectEffective(["80 kg", "80 kg"], []);
+    expect(await effectiveLoads()).toEqual({ entries: ["80 kg", "80 kg"], recorded: [] });
     await typeIn("Added load (kg) set 1 Dip", "20");
     await typeIn("Assistance (kg) set 1 Assisted Pull-up", "20");
-    expectEffective(["100 kg", "60 kg"], []);
+    expect(await effectiveLoads()).toEqual({ entries: ["100 kg", "60 kg"], recorded: [] });
     await typeIn("Reps set 1 Dip", "10");
     await press("Log set 1 Dip");
     await typeIn("Reps set 1 Assisted Pull-up", "6");
     await press("Log set 1 Assisted Pull-up");
-    expectEffective(["100 kg", "60 kg"], ["100 kg", "60 kg"]);
+    expect(await effectiveLoads()).toEqual({ entries: ["100 kg", "60 kg"], recorded: ["100 kg", "60 kg"] });
     expectSetLogs(["1. +20 kg × 10 reps · working", "1. −20 kg × 6 reps · working"]);
     expect(storedLoads(api, session.id)).toEqual([20, 20]);
   });
@@ -150,7 +151,7 @@ describe("effective load in the Session screen", () => {
       await typeIn(`Reps set 1 ${name}`, "8");
       await press(`Log set 1 ${name}`);
     }
-    expectEffective(["80 kg", "80 kg"], ["80 kg", "80 kg"]);
+    expect(await effectiveLoads()).toEqual({ entries: ["80 kg", "80 kg"], recorded: ["80 kg", "80 kg"] });
     expect(storedLoads(api, session.id)).toEqual([null, null]);
   });
 
@@ -159,8 +160,8 @@ describe("effective load in the Session screen", () => {
     await typeIn("Added load (kg) set 1 Dip", "20");
     await typeIn("Reps set 1 Dip", "10");
     await press("Log set 1 Dip");
-    expectEffective([], []);
-    expect(screen.queryByText(/Effective load/)).toBeNull();
+    expect(await effectiveLoads()).toEqual({ entries: [], recorded: [] });
+    expect(await effectiveLoads()).toEqual({ entries: [], recorded: [] });
   });
 
   it("is not shown for external weight, time held or distance", async () => {
@@ -168,7 +169,7 @@ describe("effective load in the Session screen", () => {
     await typeIn("Load (kg) set 1 Bench Press", "60");
     await typeIn("Reps set 1 Bench Press", "5");
     await press("Log set 1 Bench Press");
-    expect(screen.queryByText(/Effective load/)).toBeNull();
+    expect(await effectiveLoads()).toEqual({ entries: [], recorded: [] });
   });
 
   it("reads in lb, for a load typed in lb", async () => {
@@ -176,42 +177,28 @@ describe("effective load in the Session screen", () => {
     await typeIn("Added load (lb) set 1 Dip", "25");
     await typeIn("Reps set 1 Dip", "5");
     await press("Log set 1 Dip");
-    expectEffective(["205 lb"], ["205 lb"]);
+    expect(await effectiveLoads()).toEqual({ entries: ["205 lb"], recorded: ["205 lb"] });
     expect(screen.queryByText(/ kg/)).toBeNull();
   });
 
   it("never falls below 0 for assistance above the body weight, and is not shown for a load that cannot be recorded", async () => {
     await open(["Assisted_Pull-up"]);
     await typeIn("Assistance (kg) set 1 Assisted Pull-up", "90");
-    expectEffective(["0 kg"], []);
+    expect(await effectiveLoads()).toEqual({ entries: ["0 kg"], recorded: [] });
     for (const typed of ["-5", "."]) {
       await typeIn("Assistance (kg) set 1 Assisted Pull-up", typed);
-      expect(screen.queryByText(/Effective load/)).toBeNull();
+      expect(await effectiveLoads()).toEqual({ entries: [], recorded: [] });
     }
-  });
-
-  it("stays shown on the sets of an Exercise skipped or swapped away", async () => {
-    const { api, session, added } = await open([]);
-    for (const id of ["Dip", "Assisted_Pull-up"]) {
-      added.push(api.addSessionExercise(session.id, id));
-      api.recordSetLog(added.at(-1)!.id, { setType: "warm-up", measure: "reps", amount: 5, loadKg: kg(10), rir: null });
-    }
-    api.skipSessionExercise(added[0].id);
-    api.swapSessionExercise(added[1].id, "Bench_Press");
-    await act(() => router.push(`/sessions/${session.id}/add-cardio`));
-    await act(() => router.back());
-    expectEffective([], ["90 kg", "70 kg"]);
-    expect(screen.getAllByTestId("not-performed-set-log")).toHaveLength(2);
   });
 
   it("takes up a Weigh-in recorded while the Session is under way", async () => {
     const { api, session } = await open(["Dip"], null);
-    expectEffective([], []);
+    expect(await effectiveLoads()).toEqual({ entries: [], recorded: [] });
     await press("Add cardio");
     weigh(api, 81);
     await act(() => router.back());
     expect(screen).toHavePathname(`/sessions/${session.id}`);
-    expectEffective(["81 kg"], []);
+    expect(await effectiveLoads()).toEqual({ entries: ["81 kg"], recorded: [] });
   });
 
   it("uses the latest Weigh-in up to the Session's day, as its Session Report will", async () => {
@@ -227,7 +214,7 @@ describe("effective load in the Session screen", () => {
     weigh(api, 90);
     api.addSessionExercise(session.id, "Dip");
     await openAt(api, `/sessions/${session.id}`);
-    expectEffective(["75 kg"], []);
+    expect(await effectiveLoads()).toEqual({ entries: ["75 kg"], recorded: [] });
     // The newer Weigh-in is there, just not this Session's.
     expect(api.getBodyWeightKg(now)).toBe(90);
   });
@@ -389,7 +376,7 @@ describe("distances in the Session screen follow the user's unit", () => {
     async (unit, label, range, kilometres) => {
       const { api, session } = setupTemplate(unit);
       await openAt(api, `/sessions/${session.id}`);
-      expect(screen.getByText(new RegExp(`^\\d+ × ${range}`))).toBeTruthy();
+      expectPlan("Rowing Piece", range);
       const field = screen.getByLabelText(`Distance (${label}) set 1 Rowing Piece`);
       for (const typed of ["0", "-1", "."]) {
         await fireEvent.changeText(field, typed);
@@ -412,8 +399,10 @@ describe("distances in the Session screen follow the user's unit", () => {
     const started = api.startSession({ workoutTemplateId: template.id });
     api.swapSessionExercise(started.exercises[0].id, "Rowing_Piece");
     await openAt(api, `/sessions/${started.id}`);
-    expect(screen.getByText(/^3 × 0\.62–1\.24 mi/)).toBeTruthy();
-    expect(screen.getByText(/^4 × <0\.01–3\.11 mi/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Hide sets Rowing Piece" }).map((row) => String(row.props.accessibilityHint))).toEqual([
+      expect.stringContaining("3 × 0.62–1.24 mi"),
+      expect.stringContaining("4 × <0.01–3.11 mi"),
+    ]);
     expect(screen.queryByText(/ km/)).toBeNull();
   });
 

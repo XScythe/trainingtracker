@@ -198,7 +198,7 @@ describe("the Weekly Review screen", () => {
     expect(screen.getByRole("header", { name: "Deload suggested" })).toBeTruthy();
     expectNames("deload-reason", [
       "Bench Press: No Estimated 1RM or rep progress in its last 3 Sessions",
-      "Bench Press: Reps left at the end down from 3 to 1 at the same load and reps over its last 3 Sessions",
+      "Bench Press: Reps to spare down from 3 to 1 at the same load and reps over its last 3 Sessions",
     ]);
     expect(textProblems()).toEqual([]);
   });
@@ -263,7 +263,7 @@ describe("the Weekly Review at the top of Analytics", () => {
     expect(screen.getByRole("header", { name: "Deload suggested" })).toBeTruthy();
     expectNames("deload-reason", [
       "Bench Press: No Estimated 1RM or rep progress in its last 3 Sessions",
-      "Bench Press: Reps left at the end down from 3 to 1 at the same load and reps over its last 3 Sessions",
+      "Bench Press: Reps to spare down from 3 to 1 at the same load and reps over its last 3 Sessions",
     ]);
     await press("Weekly Review");
     expect(screen).toHavePathname("/weekly-review");
