@@ -226,7 +226,10 @@ describe("the whole plan", () => {
   it("opens over the player, and picks the Exercise to do next", async () => {
     await setup();
     await press("Whole plan");
-    expect(screen.getAllByTestId("session-exercise-name").map((e) => e.props.children)).toEqual(["Bench", "Row"]);
+    const [bench, row, ...others] = screen.getAllByTestId("session-exercise-name");
+    expect(bench).toHaveTextContent("Bench");
+    expect(row).toHaveTextContent("Row");
+    expect(others).toEqual([]);
     // Only the sets of the Exercise being done are shown until another is opened.
     expect(screen.queryByLabelText("Load (kg) set 1 Row")).toBeNull();
     await press("Show sets Row");
