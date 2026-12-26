@@ -2,6 +2,8 @@
  * Which Exercises an Import Source's exercise name may mean: the fuzzy ranking offered for review. It never decides by
  * itself; only the same name, or a remembered Exercise Mapping, imports without asking.
  */
+import { foldText, oneLetterApart, SAID_AS, singular } from "./exercise-words";
+
 export interface SuggestibleExercise {
   id: string;
   name: string;
@@ -21,29 +23,6 @@ export interface ExerciseSuggestion<T> {
 const LEAST_CONFIDENCE = 0.5;
 const MOST_SUGGESTIONS = 3;
 
-/** Short forms, spellings and synonyms, each written the way the library writes it. */
-const SAID_AS: Record<string, string> = {
-  alt: "alternate",
-  alternating: "alternate",
-  barbel: "barbell",
-  bb: "barbell",
-  bw: "bodyweight",
-  cg: "close grip",
-  db: "dumbbell",
-  dec: "decline",
-  delt: "deltoid",
-  dumbell: "dumbbell",
-  ext: "extension",
-  flye: "fly",
-  inc: "incline",
-  kb: "kettlebell",
-  lever: "machine",
-  military: "overhead",
-  ohp: "overhead press",
-  rdl: "romanian deadlift",
-  wg: "wide grip",
-};
-
 /** Words written as one or as two, and phrases that say nothing: "medium grip" is how the library names the usual grip. */
 const PHRASES: [RegExp, string][] = [
   [/\b(pull|push|chin|sit|step) ups?\b/g, "$1up"],
@@ -60,17 +39,8 @@ const PHRASES: [RegExp, string][] = [
 const FILLER = new Set(["a", "of", "the", "with"]);
 const EQUIPMENT_WORDS = new Set(["ball", "band", "barbell", "bodyweight", "cable", "dumbbell", "ez", "kettlebell", "machine", "smith"]);
 
-const singular = (word: string) => {
-  if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
-  if (/(ss|ch|sh)es$/.test(word)) return word.slice(0, -2);
-  return word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
-};
-
 function wordsOf(text: string): string[] {
-  const plain = text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
+  const plain = foldText(text)
     .split(/[^a-z0-9]+/)
     .map((word) => {
       const one = singular(word);
@@ -94,15 +64,6 @@ function saidIn(text: string): Said {
     core: words.filter((word) => !EQUIPMENT_WORDS.has(word)),
     equipment: words.filter((word) => EQUIPMENT_WORDS.has(word)),
   };
-}
-
-/** Whether two words are the same but for one letter added, left out or changed. */
-function oneLetterApart(a: string, b: string): boolean {
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (long.length - short.length > 1) return false;
-  let at = 0;
-  while (at < short.length && short[at] === long[at]) at++;
-  return short.slice(short.length === long.length ? at + 1 : at) === long.slice(at + 1);
 }
 
 const sameWord = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 5 && oneLetterApart(a, b));

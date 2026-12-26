@@ -114,9 +114,22 @@ appId: app.trainingtracker
     element: "Add cardio"
 - tapOn: "Add cardio"
 - extendedWaitUntil:
-    visible: "Search cardio exercises"
+    visible:
+      id: "cardio-choice"
     timeout: 15000
 - takeScreenshot: add-cardio
+- tapOn: "Rowing, Stationary"
+- extendedWaitUntil:
+    visible: "Add Cardio Log"
+    timeout: 15000
+- tapOn: "20 min"
+- takeScreenshot: add-cardio-details
+# Back goes to the choice of cardio, and then back to the Session.
+- back
+- extendedWaitUntil:
+    visible:
+      id: "cardio-choice"
+    timeout: 15000
 - back
 - scrollUntilVisible:
     element: "Finish Session"
