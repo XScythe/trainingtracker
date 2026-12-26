@@ -13,8 +13,8 @@ function TrainActions() {
   const openSettings = useOpenSettings();
   return (
     <View className="flex-row items-center">
-      <HeaderButton label="Programs" onPress={() => router.push("/programs")} />
-      <HeaderButton label="Settings" icon="cog-outline" onPress={() => void openSettings()} />
+      <HeaderButton label="Programs" icon="clipboard-list-outline" onPress={() => router.push("/programs")} />
+      <HeaderButton label="Settings" icon="cog-outline" quiet onPress={() => void openSettings()} />
     </View>
   );
 }
@@ -42,6 +42,8 @@ const TITLES = {
   "exercises/[id]": "Exercise",
   "exercises/edit/[id]": "Edit Exercise",
   "programs/index": "Programs",
+  "programs/new": "New Program",
+  "programs/starter": "Starter Program",
   "programs/[id]": "Program",
   "workout-templates/[id]/index": "Workout Template",
   "workout-templates/[id]/add-exercise": "Add Exercise",

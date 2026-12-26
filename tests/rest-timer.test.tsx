@@ -231,20 +231,30 @@ describe("Rest Timer on the Session screen", () => {
 });
 
 describe("default rest setting", () => {
-  it("is shown and changed in 15 second steps, never below zero", async () => {
+  it("is shown and chosen from a sheet of durations, none at all among them", async () => {
     const { api } = setup();
     await render(
       <AppDataProvider api={api}>
         <SettingsScreen />
       </AppDataProvider>,
     );
-    expect(screen.getByTestId("default-rest")).toHaveTextContent("1m 30s");
-    await press("Add 15 seconds to the default rest");
-    expect(screen.getByTestId("default-rest")).toHaveTextContent("1m 45s");
+    await press("Default rest: 1m 30s");
+    expect(screen.getByRole("radio", { name: "1m 30s" })).toBeChecked();
+    await fireEvent.press(screen.getByRole("radio", { name: "1m 45s" }));
     expect(api.getDefaultRestSeconds()).toBe(105);
-    for (let i = 0; i < 8; i++) await press("Subtract 15 seconds from the default rest");
-    expect(screen.getByTestId("default-rest")).toHaveTextContent("0s");
+    await press("Default rest: 1m 45s");
+    await fireEvent.press(screen.getByRole("radio", { name: "0s" }));
+    expect(screen.getByRole("button", { name: "Default rest: 0s" })).toBeTruthy();
     expect(api.getDefaultRestSeconds()).toBe(0);
+    // One that is not offered is typed.
+    await press("Default rest: 0s");
+    await press("Another rest");
+    await fireEvent.changeText(screen.getByLabelText("Rest (s)"), "100,5");
+    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Rest (s)"), "100");
+    await press("Done");
+    expect(screen.getByRole("button", { name: "Default rest: 1m 40s" })).toBeTruthy();
+    expect(api.getDefaultRestSeconds()).toBe(100);
   });
 
   it("has the switch that keeps every rest as prescribed", async () => {

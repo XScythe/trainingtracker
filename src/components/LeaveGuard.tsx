@@ -1,0 +1,37 @@
+import { NavigationContext, usePreventRemove } from "expo-router/react-navigation";
+import { use, useState, type RefObject } from "react";
+import { Text } from "react-native";
+import { BottomSheet } from "./ui/BottomSheet";
+import { Button } from "./ui/Button";
+
+interface Leaving {
+  unsaved: boolean;
+  /** True from the moment the changes are saved, for the way out that follows. */
+  saved: RefObject<boolean>;
+}
+
+/** Asks before a screen is left with changes that were not saved. Outside the navigator, as in onboarding, there is no way out to guard. */
+export const LeaveGuard = (props: Leaving) => use(NavigationContext) && <Guard {...props} />;
+
+function Guard({ unsaved, saved }: Leaving) {
+  // Goes the way that was held up. Sending the action again would only be held up again, without end.
+  const [goOn, setGoOn] = useState<(() => void) | null>(null);
+  const [released, setReleased] = useState(false);
+  const release = (go: () => void) => {
+    setReleased(true);
+    go();
+  };
+  usePreventRemove(unsaved && !released, ({ repeat }) => {
+    if (saved.current) release(repeat);
+    else setGoOn(() => repeat);
+  });
+  if (!goOn || released) return null;
+  const stay = () => setGoOn(null);
+  return (
+    <BottomSheet title="Discard changes?" onClose={stay}>
+      <Text className="font-body text-body text-text-muted">What you changed here is not saved.</Text>
+      <Button label="Keep editing" onPress={stay} />
+      <Button variant="danger" label="Discard changes" onPress={() => release(goOn)} />
+    </BottomSheet>
+  );
+}

@@ -431,20 +431,18 @@ describe("Gym Profile steppers, at the end of their field", () => {
     }
   });
 
-  it.each(["kg", "lb"] as const)("stop the increments above zero in the first Gym Profile too, in %s", async (unit) => {
+  it.each(["kg", "lb"] as const)("stop the increment above zero in the first Gym Profile too, in %s", async (unit) => {
     const api = newApi();
     api.setWeightUnit(unit);
     await show(api, <GymProfileGate>{null}</GymProfileGate>);
-    await press("Home dumbbells");
+    await press("Blank");
+    await fireEvent.press(screen.getByRole("checkbox", { name: "dumbbell" }));
     const floor = floorOf("dumbbellIncrementKg", unit);
-    for (const label of ["Dumbbell increment", "Machine stack step"]) {
-      await pressToTheEnd(`Decrease ${label} (${unit})`, 500);
-      expect(input(`${label} (${unit})`)).toHaveDisplayValue(floor);
-    }
+    await pressToTheEnd(`Decrease Dumbbell increment (${unit})`, 500);
+    expect(input(`Dumbbell increment (${unit})`)).toHaveDisplayValue(floor);
     await press("Save and continue");
     const [created] = api.listGymProfiles();
     expect(created.dumbbellIncrementKg).toBeCloseTo(kgOf(floor, unit), 10);
-    expect(created.machineStackStepKg).toBeCloseTo(kgOf(floor, unit), 10);
   });
 });
 
@@ -465,28 +463,30 @@ describe("Weigh-in steppers, at the end of their field", () => {
   /** One Weigh-in of the weight a field's text stands for. */
   const oneOf = (text: string, unit: WeightUnit) => [expect.closeTo(kgOf(text, unit), 10)];
 
-  it.each(["kg", "lb"] as const)("never reach a weight of zero, in %s", async (unit) => {
-    for (const start of ["0.2", "0.25", "0.35"]) {
+  it.each([
+    ["kg", "20"],
+    ["lb", "45"],
+  ] as const)("stop at the lightest weight that saves, in %s", async (unit, end) => {
+    for (const over of [0.1, 0.15, 0.25]) {
       const { saved } = await openWeighIn(unit);
-      await type(field(unit), start);
+      await type(field(unit), String(Number(end) + over));
       await pressToTheEnd(`Decrease ${field(unit)}`);
       isOff(`Decrease ${field(unit)}`);
-      expect(input(field(unit))).toHaveDisplayValue("0.1");
-      expect(await saveWeighIn(saved)).toEqual(oneOf("0.1", unit));
+      expect(input(field(unit))).toHaveDisplayValue(end);
+      expect(await saveWeighIn(saved)).toEqual(oneOf(end, unit));
       await screen.unmount();
     }
   });
 
-  it.each(["Decrease", "Increase"])("write a weight that saves into a blank field with %s", async (direction) => {
-    const { saved } = await openWeighIn("kg");
-    await press(`${direction} ${field("kg")}`);
-    expect(input(field("kg"))).toHaveDisplayValue("0.1");
-    expect(await saveWeighIn(saved)).toEqual(oneOf("0.1", "kg"));
+  it("are off while there is no weight to count from", async () => {
+    await openWeighIn("kg");
+    for (const direction of ["Decrease", "Increase"])
+      expect(screen.getByRole("button", { name: `${direction} ${field("kg")}` })).toBeDisabled();
   });
 
   it.each([
-    ["kg", "999.95", "1000"],
-    ["lb", "2203.95", "2204"],
+    ["kg", "499.95", "500"],
+    ["lb", "1101.95", "1102"],
   ] as const)("stop at the heaviest weight that saves, in %s", async (unit, start, end) => {
     const { saved } = await openWeighIn(unit);
     await type(field(unit), start);

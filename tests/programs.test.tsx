@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
 import ProgramsRoute from "../app/(tabs)/(train)/programs/index";
+import NewProgramRoute from "../app/(tabs)/(train)/programs/new";
 import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
@@ -9,6 +10,7 @@ import { UNDO_MS } from "../src/components/useUndoableDelete";
 
 const mockRoute = { id: "" };
 const mockPush = jest.fn();
+const mockReplace = jest.fn();
 // The focus callbacks the screens registered, to run as the navigator does when a screen gains or loses focus.
 const mockFocus: (() => void | (() => void))[] = [];
 
@@ -16,10 +18,17 @@ jest.mock("expo-router", () => {
   const { Text } = jest.requireActual("react-native");
   return {
     useLocalSearchParams: () => mockRoute,
-    useRouter: () => ({ push: mockPush, back: jest.fn() }),
+    useRouter: () => ({ push: mockPush, replace: mockReplace, back: jest.fn() }),
     useFocusEffect: (effect: () => void | (() => void)) => void mockFocus.push(effect),
-    // The navigator's header, which shows what the screen sets as its title.
-    Stack: { Screen: ({ options }: { options: { title: string } }) => <Text testID="header-title">{options.title}</Text> },
+    // The navigator's header, which shows what the screen sets as its title and its actions.
+    Stack: {
+      Screen: ({ options }: { options: { title: string; headerRight?: (props: object) => React.ReactNode } }) => (
+        <>
+          <Text testID="header-title">{options.title}</Text>
+          {options.headerRight?.({})}
+        </>
+      ),
+    },
   };
 });
 jest.setTimeout(60000);
@@ -73,6 +82,9 @@ describe("Programs screen", () => {
     await renderWith(api, <ProgramsRoute />);
     expect(screen.getByText("No Programs yet.")).toBeTruthy();
     await press("New Program");
+    expect(mockPush).toHaveBeenLastCalledWith("/programs/new");
+    await screen.unmount();
+    await renderWith(api, <NewProgramRoute />);
     await fireEvent.changeText(screen.getByLabelText("Program name"), "Upper Lower");
     await press("Goal Profile: Hypertrophy");
     await fireEvent.press(screen.getByRole("radio", { name: "Strength" }));
@@ -81,14 +93,14 @@ describe("Programs screen", () => {
     await press("Create Program");
     const [created] = api.listPrograms();
     expect(created).toMatchObject({ name: "Upper Lower", goalProfile: "Strength", active: true });
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/programs/[id]", params: { id: created.id } });
+    // In the form's place, so that Back does not lead to it.
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: "/programs/[id]", params: { id: created.id } });
   });
 
   it("starts the new Program's Goal Profile at the user's, and offers the five", async () => {
     const api = newApi();
     api.setGoalProfile("Fat Loss");
-    await renderWith(api, <ProgramsRoute />);
-    await press("New Program");
+    await renderWith(api, <NewProgramRoute />);
     await press("Goal Profile: Fat Loss");
     const goals = ["Strength", "Hypertrophy", "Muscular Endurance", "Fat Loss", "General Fitness"];
     const radios = screen.getAllByRole("radio");
@@ -98,8 +110,7 @@ describe("Programs screen", () => {
   });
 
   it("keeps Create disabled without a name", async () => {
-    await renderWith(newApi(), <ProgramsRoute />);
-    await press("New Program");
+    await renderWith(newApi(), <NewProgramRoute />);
     expect(screen.getByRole("button", { name: "Create Program", disabled: true })).toBeTruthy();
   });
 
@@ -111,9 +122,8 @@ describe("Programs screen", () => {
     api.addWorkoutTemplate(alpha.id, "Lower A");
     await renderWith(api, <ProgramsRoute />);
     expect(screen.getByRole("button", { name: "Alpha, active" })).toHaveTextContent(/2 Workout Templates · Strength/);
-    expect(screen.getByRole("button", { name: "Alpha, active" })).toHaveTextContent(/Active$/);
     expect(screen.getByRole("button", { name: "Beta" })).toHaveTextContent(/0 Workout Templates · Fat Loss$/);
-    expect(screen.getByRole("button", { name: "Beta" })).not.toHaveTextContent(/Active$/);
+    expect(screen.getByRole("button", { name: "Beta" })).not.toHaveTextContent(/Active/);
     for (const gone of ["Edit", "Delete", "Activate", "Deactivate", "Rename", "Duplicate"]) {
       expect(screen.queryByRole("button", { name: new RegExp(`^${gone}`) })).toBeNull();
     }
@@ -267,7 +277,8 @@ describe("Programs screen", () => {
       api.createProgram({ name: "Alpha", goalProfile: "Strength" });
       await renderWith(api, <ProgramsRoute />);
       await choose("Alpha", "Delete");
-      await press("New Program");
+      await screen.unmount();
+      await renderWith(api, <NewProgramRoute />);
       await fireEvent.changeText(screen.getByLabelText("Program name"), "Beta");
       await press("Create Program");
       expect(api.listPrograms().map((p) => p.name)).toEqual(["Beta"]);
@@ -291,6 +302,16 @@ describe("Program editor", () => {
     return { api, program };
   };
 
+  it("makes an inactive Program the active one", async () => {
+    const { api } = withProgram();
+    const other = api.createProgram({ name: "Peaking", goalProfile: "Strength" });
+    mockRoute.id = other.id;
+    await renderWith(api, <EditProgramRoute />);
+    await press("Make active");
+    expect(api.getActiveProgram()?.name).toBe("Peaking");
+    expect(screen.queryByRole("button", { name: "Make active" })).toBeNull();
+  });
+
   it("shows the Program's name in the header and not repeated in the content", async () => {
     const { api } = withProgram();
     await renderWith(api, <EditProgramRoute />);
@@ -306,10 +327,10 @@ describe("Program editor", () => {
     expect(screen.getAllByText("Upper A")).toHaveLength(1);
   });
 
-  it("renames the Program from its Name row, and the header follows", async () => {
+  it("renames the Program from the header, which follows", async () => {
     const { api, program } = withProgram();
     await renderWith(api, <EditProgramRoute />);
-    await press("Program name: Upper Lower");
+    await press("Rename Program");
     await fireEvent.changeText(screen.getByLabelText("Program name"), "Peaking");
     await press("Save name");
     expect(api.getProgram(program.id)).toMatchObject({ name: "Peaking", goalProfile: "Hypertrophy" });
@@ -337,7 +358,7 @@ describe("Program editor", () => {
       await press("Add");
     }
     expectTemplates(["Upper A", "Lower A"]);
-    expect(screen.getByRole("button", { name: "Upper A" })).toHaveTextContent(/0 Exercises$/);
+    expect(screen.getByRole("button", { name: "Upper A" })).toHaveTextContent(/Tap to add Exercises$/);
     expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Upper A", "Lower A"]);
   });
 
@@ -376,10 +397,9 @@ describe("Program editor", () => {
     expectTemplates(["Upper A", "Upper A", "Legs"]);
     expect(api.listWorkoutTemplates(program.id).map((t) => t.name)).toEqual(["Upper A", "Upper A", "Legs"]);
     await choose("Legs", "Start Session");
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/sessions/start",
-      params: { workoutTemplateId: api.listWorkoutTemplates(program.id)[2].id },
-    });
+    const started = api.getUnfinishedSession()!;
+    expect(started.workoutTemplateId).toBe(api.listWorkoutTemplates(program.id)[2].id);
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/sessions/[id]", params: { id: started.id } });
     expect(upper.id).toBe(api.listWorkoutTemplates(program.id)[0].id);
   });
 

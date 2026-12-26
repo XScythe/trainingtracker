@@ -120,11 +120,11 @@ export function BugReportScreen() {
             </View>
           </PressArea>
           <View className="flex-1 gap-1">
-            <Text className="font-strong text-body text-text">Screenshot attached</Text>
+            <Text className="font-strong text-body text-text">Add this picture on GitHub</Text>
             <Text className="font-body text-caption text-text-muted">
               {savesToGallery()
-                ? "It is saved as the newest picture in your gallery. Add it on GitHub with the paperclip."
-                : "You choose the folder it is saved in. Add it on GitHub with the paperclip."}
+                ? "It will be the newest picture in your gallery. Attach it with the paperclip."
+                : "You choose the folder it is saved in. Attach it with the paperclip."}
             </Text>
           </View>
           <RoundButton look="plain" icon="close" accessibilityLabel="Leave out the screenshot" onPress={() => setWithScreenshot(false)} />

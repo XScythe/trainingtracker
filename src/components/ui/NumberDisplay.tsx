@@ -96,6 +96,7 @@ export function NumberDisplay({
   inputRef,
   softKeyboard,
   muted = false,
+  oneLine = false,
 }: {
   label?: string | undefined;
   value: string;
@@ -110,6 +111,8 @@ export function NumberDisplay({
   inputRef?: Ref<ComponentRef<typeof TextInput>> | undefined;
   softKeyboard?: boolean | undefined;
   muted?: boolean;
+  /** Beside others of its kind: it is made smaller rather than broken over two lines. */
+  oneLine?: boolean;
 }) {
   const scale = SCALES[size];
   const number = `font-display ${scale} ${highlight ? "text-accent" : muted ? "text-text-muted" : "text-text"}`;
@@ -143,6 +146,7 @@ export function NumberDisplay({
       </View>
     );
   }
+  const unitText = `font-strong ${size === "heading" ? "text-body" : "text-heading"} text-text-muted`;
   return (
     <View
       testID={testID}
@@ -151,12 +155,19 @@ export function NumberDisplay({
       className={align === "end" ? "items-end" : "items-center"}
     >
       {label !== undefined && <Text className="font-body text-caption text-text-muted">{label}</Text>}
-      <View className={`flex-row flex-wrap items-baseline gap-1 ${align === "end" ? "justify-end" : "justify-center"}`}>
-        <Text style={{ fontVariant: ["tabular-nums"] }} className={number}>
+      {oneLine ? (
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontVariant: ["tabular-nums"] }} className={number}>
           {value}
+          {unit && <Text className={unitText}>{` ${unit}`}</Text>}
         </Text>
-        {unit && <Text className={`font-strong ${size === "heading" ? "text-body" : "text-heading"} text-text-muted`}>{unit}</Text>}
-      </View>
+      ) : (
+        <View className={`flex-row flex-wrap items-baseline gap-1 ${align === "end" ? "justify-end" : "justify-center"}`}>
+          <Text style={{ fontVariant: ["tabular-nums"] }} className={number}>
+            {value}
+          </Text>
+          {unit && <Text className={unitText}>{unit}</Text>}
+        </View>
+      )}
     </View>
   );
 }

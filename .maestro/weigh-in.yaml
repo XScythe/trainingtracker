@@ -20,7 +20,7 @@ appId: app.trainingtracker
 # The canvas has no text of its own: the chart's box says what it draws.
 - assertVisible: "Body weight chart: 1 Weigh-in on .*, with Trend Weight"
 - assertVisible: "Trend Weight 80.4 kg"
-- assertVisible: "Shown once your Weigh-ins span 7 days."
+- assertVisible: "Shown once your Weigh-ins span 7 days, from .*"
 # The Goal Profile and Training Experience chosen in onboarding set the range.
 - assertVisible: "Hypertrophy target: \\+0\\.25% to \\+0\\.5% per week"
 - takeScreenshot: body-weight
@@ -33,3 +33,9 @@ appId: app.trainingtracker
     visible: "Weight \\(kg\\)"
     timeout: 15000
 - takeScreenshot: weigh-in
+- tapOn:
+    id: "weigh-in-date"
+- extendedWaitUntil:
+    visible: "Month before"
+    timeout: 15000
+- takeScreenshot: weigh-in-date

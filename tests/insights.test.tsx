@@ -98,7 +98,10 @@ describe("Insights in the Program Builder", () => {
     await openAt(api, `/programs/${program.id}`);
 
     expect(screen.getByRole("header", { name: "Hard Sets per week" })).toBeTruthy();
-    expect(screen.getByText(/With each Workout Template done once a week\. Target 10–20/)).toBeTruthy();
+    expect(screen.getByLabelText("Each Workout Template once a week. Target 10–20 a muscle")).toBeTruthy();
+    // The five that matter first, and the rest on request.
+    expect(screen.getAllByTestId("projected-hard-sets")).toHaveLength(5);
+    await press("6 more muscles");
     expectNames("projected-hard-sets", [
       "chest: 3 Hard Sets a week, Hypertrophy target 10–20: add 7",
       ...["lats", "middle back", "shoulders", "biceps", "triceps", "quadriceps", "hamstrings", "glutes", "calves", "abdominals"].map(rest),
@@ -165,9 +168,9 @@ describe("Insights in the Session Report", () => {
 
     expect(screen.getByRole("header", { name: "Insights" })).toBeTruthy();
     expectNames("insight", [
-      "chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8",
+      "chest: 2 Hard Sets this week, Hypertrophy target 10–20: 8 to go",
       "Bench Press: 1 of 2 sets below 6 reps, Hypertrophy target 6–15: aim for 6 reps or more in that set",
-      "Cardio: 0 moderate min this week, Hypertrophy target 60–150: add 60",
+      "Cardio: 0 moderate min this week, Hypertrophy target 60–150: 60 to go",
     ]);
     expect(textProblems()).toEqual([]);
   });
@@ -196,7 +199,7 @@ describe("Insights on the Analytics screen", () => {
 
     expect(screen.getByRole("header", { name: "Insights this week" })).toBeTruthy();
     const texts = screen.getAllByTestId("insight");
-    expect(texts[0]).toHaveAccessibleName("chest: 2 Hard Sets this week, Hypertrophy target 10–20: add 8");
+    expect(texts[0]).toHaveAccessibleName("chest: 2 Hard Sets this week, Hypertrophy target 10–20: 8 to go");
     expect(
       screen.getByLabelText("Trend Weight: gaining 1% a week, Hypertrophy target gaining 0.25–0.5%: gain 0.5% less a week"),
     ).toBeTruthy();
@@ -229,7 +232,9 @@ describe("Insights before the Goal Profile and Training Experience are chosen", 
     expect(screen.getByText(missing)).toBeTruthy();
 
     await press("Open Settings");
+    await press("Goal Profile: Not chosen");
     await fireEvent.press(screen.getByRole("radio", { name: "Hypertrophy" }));
+    await press("Training Experience: Not chosen");
     await fireEvent.press(screen.getByRole("radio", { name: /intermediate/i }));
     await act(() => testRouter.back());
 
@@ -249,6 +254,6 @@ describe("Insights before the Goal Profile and Training Experience are chosen", 
     await screen.unmount();
     await openAt(api, `/sessions/${perform(api, upper.id, [10])}/report`);
     await press("Open Settings");
-    expect(screen.getByRole("header", { name: "Training Experience" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Training Experience: Intermediate" })).toBeTruthy();
   });
 });

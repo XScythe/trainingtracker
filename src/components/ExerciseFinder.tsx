@@ -340,7 +340,11 @@ export function ExerciseFinder({
         }
       />
       {filtering && (
-        <BottomSheet title="Filters" onClose={() => setFiltering(false)}>
+        <BottomSheet
+          title="Filters"
+          onClose={() => setFiltering(false)}
+          footer={<Button variant="primary" size="large" label={`Show ${exercisesText(count)}`} onPress={() => setFiltering(false)} />}
+        >
           {gymProfile && (
             <SwitchRow
               label={`Show all, not just ${gymProfile.name}`}
@@ -364,7 +368,6 @@ export function ExerciseFinder({
               </View>
             ))}
           </View>
-          <Button variant="primary" size="large" label={`Show ${exercisesText(count)}`} onPress={() => setFiltering(false)} />
         </BottomSheet>
       )}
     </Screen>

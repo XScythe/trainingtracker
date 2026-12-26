@@ -43,7 +43,7 @@ jest.mock("expo", () => {
 });
 jest.mock("expo-application", () => ({ nativeApplicationVersion: "9.8.7", nativeBuildVersion: "42" }));
 // /body-weight draws its chart with Skia on a native canvas; the report only needs the screen around it.
-jest.mock("@shopify/react-native-skia", () => ({ useFont: () => null }));
+jest.mock("@shopify/react-native-skia", () => ({ useFont: () => ({}) }));
 jest.mock("victory-native", () => ({ CartesianChart: () => null, Line: () => null, Scatter: () => null }));
 jest.mock("expo-file-system", () => ({
   Directory: { pickDirectoryAsync: () => mockPickFolder() },
@@ -493,7 +493,7 @@ describe("Report a bug where there is no navigation header", () => {
         freshDatabase(atGymProfile);
         await renderRouter(app, { initialUrl: "/" });
         await settle();
-        await press("Commercial gym");
+        await press("Blank");
         await fireEvent.changeText(screen.getByLabelText("Name"), "Half typed");
       },
       shows: () => expect(screen.getByLabelText("Name").props.value).toBe("Half typed"),
@@ -505,7 +505,6 @@ describe("Report a bug where there is no navigation header", () => {
         await renderRouter(app, { initialUrl: "/" });
         await settle();
         await press("Commercial gym");
-        await press("Save and continue");
         await press("Skip");
         await press("Training days per week: 3");
         await fireEvent.press(screen.getByRole("radio", { name: "4 days per week" }));
@@ -664,7 +663,7 @@ describe("Report a bug where there is no navigation header", () => {
         fill: () => fireEvent.press(screen.getByRole("radio", { name: "Advanced" })),
         next: "Continue",
       },
-      { step: "the Gym Profile presets", fill: async () => {}, next: "Commercial gym" },
+      { step: "the Gym Profile presets", fill: async () => {}, next: "Blank" },
       {
         step: "the first Gym Profile's editor",
         fill: () => fireEvent.changeText(screen.getByLabelText("Name"), "Half typed"),

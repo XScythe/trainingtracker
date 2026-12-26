@@ -13,13 +13,17 @@ import { SectionHeader } from "./ui/SectionHeader";
 /** The bar's colour at each stage: calm, then a warning, then the end of it. */
 const TONES = ["info", "info", "warning", "warning", "danger"] as const;
 
+const LAST_STAGE = 4;
+/** Where the first stage, the chosen one and the last are named under the bar. */
+const ALIGNED = ["left", "center", "right"] as const;
+
 const setsText = (sets: number) => `${sets} ${sets === 1 ? "set" : "sets"}`;
 
 /** A face for each stage, from easy to maximal. */
 const FACES: readonly IconName[] = [
-  "emoticon-excited-outline",
   "emoticon-happy-outline",
   "emoticon-neutral-outline",
+  "emoticon-confused-outline",
   "emoticon-sad-outline",
   "emoticon-dead-outline",
 ];
@@ -65,7 +69,7 @@ export function SessionEffort({ session, onAnswer }: { session: Session; onAnswe
       : {};
   return (
     <Card testID="session-effort">
-      <SectionHeader title="How hard was it?" action={chosen && <Text className="font-strong text-body text-text">{chosen.label}</Text>} />
+      <SectionHeader title="How hard was it?" />
       <Scale
         filled
         tone={at < 0 ? "info" : (TONES[at] ?? "info")}
@@ -73,6 +77,19 @@ export function SessionEffort({ session, onAnswer }: { session: Session; onAnswe
         selected={session.effort}
         onChoose={answer}
       />
+      {/* To a screen reader the stages are named by their buttons. */}
+      <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-row">
+        {/* The ends of the bar are always named, and the stage chosen between them in the middle: the bar keeps its place. */}
+        {[SESSION_EFFORTS[0], at > 0 && at < LAST_STAGE ? chosen : undefined, SESSION_EFFORTS[LAST_STAGE]].map((stage, i) => (
+          <Text
+            key={i}
+            style={{ textAlign: ALIGNED[i] }}
+            className={`flex-1 text-caption ${stage && stage === chosen ? "font-strong text-text" : "font-body text-text-muted"}`}
+          >
+            {stage?.label}
+          </Text>
+        ))}
+      </View>
       {(todo || why) && (
         <View testID="plan-advice" accessibilityLiveRegion="polite" className="gap-1">
           {todo && <Text className="font-strong text-body text-text">{todo}</Text>}

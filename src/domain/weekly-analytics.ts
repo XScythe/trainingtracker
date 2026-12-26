@@ -102,13 +102,13 @@ function weightsOf({ primaryMuscles, secondaryMuscles }: TrainedMuscles): Map<st
  * `musclesOf` gives an Exercise's muscles as they are now, so correcting them corrects past weeks too; null for an
  * Exercise that no longer exists. Set Logs from before an Exercise's Load Type changed still count as Hard Sets (also
  * the prime-mover ones) and volume as they were logged, but its volume series is kept per Load Type, never one series of two kinds.
- * `bodyWeightKg` is as for the Session Report.
+ * `bodyWeightOn` gives the body weight on the day of a time, for a volume as the Session Report has it; null while none is known.
  */
 export function weeklyAnalytics(
   sessions: readonly AnalyticsSession[],
   musclesOf: (exerciseId: string) => TrainedMuscles | null,
   now: number,
-  bodyWeightKg: Kg | null,
+  bodyWeightOn: (time: number) => Kg | null = () => null,
 ): WeeklyAnalytics {
   const starts = Array.from({ length: WEEKS }, (_, i) => weekStart(now, i));
   const weeks = starts.map((start) => ({
@@ -128,6 +128,7 @@ export function weeklyAnalytics(
       week.cardioSeconds += durationSeconds;
       week.moderateCardioSeconds += durationSeconds * MODERATE_MINUTE_WEIGHTS[intensity];
     }
+    const bodyWeightKg = bodyWeightOn(session.startedAt);
     for (const performed of session.exercises) {
       const { exerciseId, exerciseName, loadType } = performed;
       const hard = performed.setLogs.filter(isHardSet);

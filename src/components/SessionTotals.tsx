@@ -1,9 +1,10 @@
 import { View } from "react-native";
+import type { CardioLog } from "../data/sessions";
 import type { SessionReport, TotalsChange, Verdict } from "../domain/session-report";
-import { formatWeight, kg, type WeightUnit } from "../domain/units";
+import { distanceUnitFor, formatDistanceAmount, kg, km, type WeightUnit, formatVolume } from "../domain/units";
 import { colors } from "../theme";
 import { ChangeMark } from "./ChangeMark";
-import { formatDuration } from "./sessionFormat";
+import { cardioTimeText, formatDuration } from "./sessionFormat";
 import { Icon, type IconName } from "./ui/Icon";
 import { NumberDisplay } from "./ui/NumberDisplay";
 
@@ -35,7 +36,7 @@ function Total({
   return (
     <View style={{ flex: width }} className="items-center gap-1">
       <Icon name={icon} size={20} color={colors["text-muted"]} />
-      <NumberDisplay testID={testID} size="title" label={label} value={value} unit={unit} />
+      <NumberDisplay testID={testID} size="title" oneLine label={label} value={value} unit={unit} />
       {by !== null && (
         <ChangeMark
           testID={`${testID}-change`}
@@ -51,11 +52,29 @@ function Total({
   );
 }
 
-/** The three numbers of a finished Session, against the one before it where there is one. */
-export function SessionTotals({ report, change, unit }: { report: SessionReport; change: TotalsChange | null; unit: WeightUnit }) {
+/** Without a last time to compare with. */
+const ALONE = { by: null, change: String };
+
+/**
+ * The numbers of a finished Session, against the one before it where there is one: its Hard Sets and volume, or of one that was all
+ * cardio how long and how far that was.
+ */
+export function SessionTotals({
+  report,
+  cardioLogs,
+  change,
+  unit,
+}: {
+  report: SessionReport;
+  cardioLogs: readonly CardioLog[];
+  change: TotalsChange | null;
+  unit: WeightUnit;
+}) {
   // What does not show in the figure, a few seconds or a few grams, is no change.
   const minutes = change === null || change.durationMs === null ? null : Math.round(change.durationMs / 60_000) * 60_000;
-  const volumeKg = change && (formatWeight(kg(Math.abs(change.volumeKg)), unit) === "0" ? 0 : change.volumeKg);
+  const volumeKg = change && (formatVolume(kg(Math.abs(change.volumeKg)), unit) === "0" ? 0 : change.volumeKg);
+  const distanceKm = km(cardioLogs.reduce((sum, log) => sum + (log.distanceKm ?? 0), 0));
+  const allCardio = cardioLogs.length > 0 && report.exercises.length === 0;
   return (
     <View className="flex-row gap-2 py-2">
       {report.durationMs !== null && (
@@ -70,25 +89,45 @@ export function SessionTotals({ report, change, unit }: { report: SessionReport;
           width={1}
         />
       )}
-      <Total
-        icon="dumbbell"
-        testID="report-hard-sets"
-        label="Hard Sets"
-        value={String(report.hardSets)}
-        by={change && change.hardSets}
-        change={String}
-        width={0.9}
-      />
-      <Total
-        icon="weight"
-        testID="report-volume"
-        label="Total volume"
-        value={formatWeight(report.volumeKg, unit)}
-        unit={unit}
-        by={volumeKg}
-        change={(by) => `${formatWeight(kg(by), unit)} ${unit}`}
-        width={1.3}
-      />
+      {allCardio && (
+        <>
+          <Total icon="heart-pulse" testID="report-cardio-time" label="Cardio" value={cardioTimeText(cardioLogs)} width={1} {...ALONE} />
+          {distanceKm > 0 && (
+            <Total
+              icon="map-marker-distance"
+              testID="report-cardio-distance"
+              label="Distance"
+              value={formatDistanceAmount(distanceKm, unit)}
+              unit={distanceUnitFor(unit)}
+              width={1}
+              {...ALONE}
+            />
+          )}
+        </>
+      )}
+      {!allCardio && (
+        <>
+          <Total
+            icon="dumbbell"
+            testID="report-hard-sets"
+            label="Hard Sets"
+            value={String(report.hardSets)}
+            by={change && change.hardSets}
+            change={String}
+            width={0.9}
+          />
+          <Total
+            icon="weight"
+            testID="report-volume"
+            label="Total volume"
+            value={formatVolume(report.volumeKg, unit)}
+            unit={unit}
+            by={volumeKg}
+            change={(by) => `${formatVolume(kg(by), unit)} ${unit}`}
+            width={1.3}
+          />
+        </>
+      )}
     </View>
   );
 }

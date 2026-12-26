@@ -8,17 +8,59 @@ appId: app.trainingtracker
     timeout: 15000
 - takeScreenshot: settings
 - scrollUntilVisible:
-    element: "Play a sound at the end of a rest"
-- takeScreenshot: settings-rest
+    element: "Report a bug"
+- takeScreenshot: settings-data
 - scrollUntilVisible:
     element: "Gym Profiles"
+    direction: UP
+- runFlow: subflows/clear-of-header.yaml
 - tapOn: "Gym Profiles"
 - extendedWaitUntil:
-    visible: "Edit Commercial gym"
+    visible: "Edit Commercial gym.*"
     timeout: 15000
 - takeScreenshot: gym-profiles
-- tapOn: "Edit Commercial gym"
+- tapOn: "Edit Commercial gym.*"
 - extendedWaitUntil:
     visible: "Save"
     timeout: 15000
 - takeScreenshot: gym-profile-editor
+- scrollUntilVisible:
+    element: "Dumbbells"
+- takeScreenshot: gym-profile-loads
+- back
+- extendedWaitUntil:
+    visible: "New Gym Profile"
+    timeout: 15000
+- tapOn: "New Gym Profile"
+- extendedWaitUntil:
+    visible: "Home dumbbells"
+    timeout: 15000
+- takeScreenshot: gym-profile-presets
+# With a second gym, starting asks which one it is at; with one it starts at once.
+- tapOn: "Home dumbbells"
+- extendedWaitUntil:
+    visible: "Save"
+    timeout: 15000
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Edit Home dumbbells.*"
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible: "Settings"
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible: "Start freestyle"
+    timeout: 15000
+- tapOn: "Start freestyle"
+- extendedWaitUntil:
+    visible:
+      id: "start-session"
+    timeout: 15000
+- takeScreenshot: start-session
+- tapOn:
+    id: "start-session"
+- extendedWaitUntil:
+    visible: "No Exercises yet"
+    timeout: 15000

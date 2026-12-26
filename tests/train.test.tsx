@@ -3,6 +3,7 @@ import TrainScreen from "../app/(tabs)/(train)/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
 import { textProblems } from "./support/rendered-text";
 
@@ -44,7 +45,7 @@ describe("TrainScreen", () => {
   it("prompts to create a Program when none is active", async () => {
     await renderTrain();
     expect(screen.getByText("Next Up")).toBeTruthy();
-    expect(screen.getByText(/No Next Up yet\. Create a Program/)).toBeTruthy();
+    expect(screen.getByText(/^Take a ready-made Program, or build your own\./)).toBeTruthy();
     expect(screen.getByText("No Sessions yet.")).toBeTruthy();
   });
 
@@ -55,13 +56,17 @@ describe("TrainScreen", () => {
     api.addWorkoutTemplate(program.id, "Lower A");
     await renderTrain(api);
     expect(screen.getByText("Upper A")).toBeTruthy();
-    expect(screen.getByText("No Exercise Slots yet · Upper Lower")).toBeTruthy();
+    expect(screen.getByText("No Exercises yet · Upper Lower")).toBeTruthy();
+    // An empty Workout Template is filled, not started.
+    expect(screen.queryByRole("button", { name: "Start Upper A" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Add Exercises" }));
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/workout-templates/[id]", params: { id: upper.id } });
     await screen.unmount();
 
     const { sets } = api.addExerciseSlot(upper.id, squat.id);
     await renderTrain(api);
     expect(screen.getByText(`1 Exercise · ${sets} sets · Upper Lower`)).toBeTruthy();
-    expect(screen.queryByText(/No Next Up yet/)).toBeNull();
+    expect(screen.queryByText(/Nothing planned yet/)).toBeNull();
   });
 
   it("asks for a Workout Template when the active Program has none", async () => {
@@ -75,7 +80,7 @@ describe("TrainScreen", () => {
     const api = createAppDataApi(openTestDatabase(), []);
     await renderTrain(api);
     await fireEvent.press(screen.getByRole("button", { name: "Create a Program" }));
-    expect(mockPush).toHaveBeenLastCalledWith("/programs");
+    expect(mockPush).toHaveBeenLastCalledWith("/programs/new");
     await screen.unmount();
 
     const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
@@ -84,15 +89,93 @@ describe("TrainScreen", () => {
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/programs/[id]", params: { id: program.id } });
   });
 
-  it("starts the Next Up, or a freestyle Session, from its card", async () => {
+  it("offers the choice of a Program when none of them is active", async () => {
     const api = createAppDataApi(openTestDatabase(), []);
+    api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
+    api.setActiveProgram(null);
+    await renderTrain(api);
+    await fireEvent.press(screen.getByRole("button", { name: "Choose a Program" }));
+    expect(mockPush).toHaveBeenLastCalledWith("/programs");
+    expect(screen.queryByRole("button", { name: "Create a Program" })).toBeNull();
+  });
+
+  it("offers the Starter Program first once it is known what it is built for", async () => {
+    const api = createAppDataApi(openTestDatabase(), []);
+    await renderTrain(api);
+    expect(screen.queryByRole("button", { name: "See a Starter Program" })).toBeNull();
+    await screen.unmount();
+
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("beginner");
+    api.createGymProfile(presetSettings("commercial"));
+    await renderTrain(api);
+    await fireEvent.press(screen.getByRole("button", { name: "See a Starter Program" }));
+    expect(mockPush).toHaveBeenLastCalledWith("/programs/starter");
+  });
+
+  it("says how many sets an unfinished Session has", async () => {
+    const api = createAppDataApi(openTestDatabase(), [squat]);
+    const session = api.startSession({ workoutTemplateId: null });
+    const added = api.addSessionExercise(session.id, squat.id);
+    await renderTrain(api);
+    expect(screen.queryByText(/done$/)).toBeNull();
+    await screen.unmount();
+    api.recordSetLog(added.id, { setType: "working", measure: "reps", amount: 5, loadKg: kg(100), rir: null });
+    await renderTrain(api);
+    expect(screen.getByText("1 set done")).toBeTruthy();
+  });
+
+  it("heads the past Sessions by month", async () => {
+    const now = jest.spyOn(Date, "now");
+    const api = createAppDataApi(openTestDatabase(), []);
+    for (const [month, day] of [
+      [1, 20],
+      [2, 2],
+      [2, 9],
+    ] as const) {
+      now.mockReturnValue(new Date(2026, month, day, 12).getTime());
+      api.finishSession(api.startSession({ workoutTemplateId: null }).id);
+    }
+    await renderTrain(api);
+    expect(screen.getAllByText("March 2026")).toHaveLength(1);
+    expect(screen.getAllByText("February 2026")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Open Freestyle Mon, 9 Mar 2026, 0 Hard Sets" })).toBeTruthy();
+    now.mockRestore();
+  });
+
+  it("starts the Next Up, or a freestyle Session, from its card", async () => {
+    const api = createAppDataApi(openTestDatabase(), [squat]);
     const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
     const template = api.addWorkoutTemplate(program.id, "Upper A");
+    api.addExerciseSlot(template.id, squat.id);
+    await renderTrain(api);
+    await fireEvent.press(screen.getByRole("button", { name: "Start Upper A" }));
+    const started = api.getUnfinishedSession()!;
+    expect(started.workoutTemplateId).toBe(template.id);
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/[id]", params: { id: started.id } });
+    api.discardSession(started.id);
+    await fireEvent.press(screen.getByRole("button", { name: "Start freestyle" }));
+    const freestyle = api.getUnfinishedSession()!;
+    expect(freestyle.workoutTemplateId).toBeNull();
+    // The second press of two starts and opens nothing more.
+    mockPush.mockClear();
+    await fireEvent.press(screen.getByRole("button", { name: "Start freestyle" }));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(api.getUnfinishedSession()?.id).toBe(freestyle.id);
+  });
+
+  it("asks which Gym Profile first, where there are several", async () => {
+    const api = createAppDataApi(openTestDatabase(), [squat]);
+    const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
+    const template = api.addWorkoutTemplate(program.id, "Upper A");
+    api.addExerciseSlot(template.id, squat.id);
+    for (const preset of ["commercial", "home-dumbbells"] as const) api.createGymProfile(presetSettings(preset));
     await renderTrain(api);
     await fireEvent.press(screen.getByRole("button", { name: "Start Upper A" }));
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/start", params: { workoutTemplateId: template.id } });
     await fireEvent.press(screen.getByRole("button", { name: "Start freestyle" }));
-    expect(mockPush).toHaveBeenLastCalledWith("/sessions/start");
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/start", params: {} });
+    expect(api.getUnfinishedSession()).toBeNull();
   });
 
   it("offers Continue in place of Start while a Session is unfinished, and Discard only after asking", async () => {
@@ -124,7 +207,7 @@ describe("TrainScreen", () => {
     api.finishSession(done.id);
     await renderTrain(api);
     const row = screen.getByTestId("history-session");
-    expect(row).toHaveTextContent(/Freestyle.*1 Hard Set/);
+    expect(row).toHaveTextContent(/Freestyle.*1Hard Set$/);
     await fireEvent.press(row);
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/[id]/report", params: { id: done.id } });
   });

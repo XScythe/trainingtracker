@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Image, Text, View } from "react-native";
 import type { CustomExerciseInput } from "../data/api";
 import { LOAD_TYPES, MOVEMENT_PATTERNS, type LoadType } from "../domain/exercise-enrichment";
@@ -6,6 +6,7 @@ import { metadataProblems, withListedEquipment } from "../domain/exercise-metada
 import { gymProfileEquipmentOptions } from "../domain/gym-profile";
 import { useAppData } from "./AppDataProvider";
 import { pickExercisePhoto } from "./exercisePhoto";
+import { LeaveGuard } from "./LeaveGuard";
 import { sentence } from "./sessionFormat";
 import { BottomSheet } from "./ui/BottomSheet";
 import { Button } from "./ui/Button";
@@ -69,7 +70,11 @@ function ChoiceRow({
     <>
       <ListRow title={label} subtitle={value} accessibilityLabel={`${label}: ${value}`} onPress={() => setChoosing(true)} />
       {choosing && (
-        <BottomSheet title={label} onClose={close}>
+        <BottomSheet
+          title={label}
+          onClose={close}
+          footer={multiple && <Button variant="primary" size="large" label="Done" onPress={close} />}
+        >
           {note && <Text className="font-body text-caption text-text-muted">{note}</Text>}
           <View className="flex-row flex-wrap gap-2 pb-2">
             {options.map((option) => (
@@ -86,7 +91,6 @@ function ChoiceRow({
               />
             ))}
           </View>
-          {multiple && <Button variant="primary" size="large" label="Done" onPress={close} />}
         </BottomSheet>
       )}
     </>
@@ -122,15 +126,16 @@ export function ExerciseEditor({
   const requirementOptions = [
     ...new Set([...gymProfileEquipmentOptions(options.equipment).filter((o) => o !== "body only"), ...initial.requiredEquipment]),
   ];
-  const [problem, setProblem] = useState<string | null>(null);
+  // Said once it was refused, for as long as it is so.
+  const [refused, setRefused] = useState(false);
+  const problems = metadataProblems(input);
+  const saved = useRef(false);
   const set = (changes: Partial<CustomExerciseInput>) => setInput((current) => ({ ...current, ...changes }));
 
   const submit = () => {
-    const problems = metadataProblems(input);
-    if (problems.length > 0) {
-      setProblem(`Needs ${problems.map((p) => p.replace(/^no /, "a ")).join(" and ")}.`);
-      return;
-    }
+    setRefused(true);
+    if (problems.length > 0) return;
+    saved.current = true;
     onSubmit(input);
   };
 
@@ -138,12 +143,17 @@ export function ExerciseEditor({
     <Screen
       footer={
         <>
-          {problem ? <Text className="font-body text-body text-danger">{problem}</Text> : null}
+          {refused && problems.length > 0 && (
+            <Text accessibilityLiveRegion="polite" className="font-body text-body text-danger">
+              {`Needs ${problems.map((p) => p.replace(/^no /, "a ")).join(" and ")}.`}
+            </Text>
+          )}
           <Button variant="primary" size="large" label={submitLabel} onPress={submit} />
           {onCancel && <Button label="Cancel" onPress={onCancel} />}
         </>
       }
     >
+      {!onCancel && <LeaveGuard unsaved={JSON.stringify(input) !== JSON.stringify(initial)} saved={saved} />}
       {title && <SectionHeader variant="title" title={title} />}
       <TextField label="Name" value={input.name} onChangeText={(name) => set({ name })} />
       <Card>

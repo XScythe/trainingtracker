@@ -348,7 +348,7 @@ describe("edits to a bundled Exercise on screen", () => {
     mockRoute.id = "incline";
     await wrap(<EditExerciseRoute />);
     await choose("Equipment", "e-z curl bar");
-    await press("Equipment needed: E-z curl bar, other");
+    await press("Equipment needed: E-Z curl bar, other");
     expect(screen.getByLabelText("Equipment needed other")).toBeChecked();
     expect(screen.getByLabelText("Equipment needed barbell")).not.toBeChecked();
     await fireEvent.press(screen.getByLabelText("Equipment needed barbell"));

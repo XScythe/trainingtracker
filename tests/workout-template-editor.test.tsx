@@ -5,6 +5,7 @@ import { BackHandler, Dimensions } from "react-native";
 import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
 import AddExerciseRoute from "../app/(tabs)/(train)/workout-templates/[id]/add-exercise";
 import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
+import { LOAD_TYPE_LABELS } from "../src/components/ExerciseEditor";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { UNDO_MS } from "../src/components/useUndoableDelete";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -144,7 +145,7 @@ describe("Exercise picker", () => {
   it("adds the picked Exercise as a slot with the Goal Profile's defaults", async () => {
     const { api, program, template } = setup("Strength");
     await openTemplate(api, program.id);
-    expect(screen.getByText("No Exercise Slots yet.")).toBeTruthy();
+    expect(screen.getByText("No Exercises yet")).toBeTruthy();
     await addSlot("Dumbbell Bench Press");
     expect(screen).toHavePathname(`/workout-templates/${template.id}`);
     // Strength, intermediate: 3-8 reps; rest 3-5 min, midpoint 4 min.
@@ -158,7 +159,7 @@ describe("Exercise picker", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Add Exercise" }));
     await testRouter.back(`/workout-templates/${template.id}`);
     expect(screen.queryByTestId("picker-exercise")).toBeNull();
-    expect(screen.getByText("No Exercise Slots yet.")).toBeTruthy();
+    expect(screen.getByText("No Exercises yet")).toBeTruthy();
     await addSlot("Plank");
     expectSlots(["Plank: 3 × 30–60 s · 2m 30s"]);
     await testRouter.back(`/programs/${program.id}`);
@@ -325,10 +326,10 @@ describe("Workout Template editor", () => {
       api.addExerciseSlot(template.id, "Plank");
       await openAt(api, `/workout-templates/${template.id}`);
       await choose("Plank", "Delete");
-      expect(screen.getByText("No Exercise Slots yet.")).toBeTruthy();
+      expect(screen.getByText("No Exercises yet")).toBeTruthy();
       await press("Undo");
       expectNames(["Plank"]);
-      expect(screen.queryByText("No Exercise Slots yet.")).toBeNull();
+      expect(screen.queryByText("No Exercises yet")).toBeNull();
     });
   });
 
@@ -365,7 +366,7 @@ describe("Workout Template editor", () => {
     await openAt(api, `/workout-templates/${template.id}`);
     await edit("Dumbbell Bench Press");
     await fireEvent.changeText(screen.getByLabelText("Min reps"), "16");
-    expect(screen.getByText("min reps must not exceed max reps")).toBeTruthy();
+    expect(screen.getByText("Min reps must not exceed max reps")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save Set Prescription", disabled: true })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Min reps"), "10");
     await fireEvent.changeText(screen.getByLabelText("Reps to leave (RIR)"), "");
@@ -445,7 +446,7 @@ describe("Workout Template editor", () => {
     const { api, program, template } = setup();
     await openTemplate(api, program.id);
     expect(screen).toHavePathname(`/workout-templates/${template.id}`);
-    expect(screen.getByText("No Exercise Slots yet.")).toBeTruthy();
+    expect(screen.getByText("No Exercises yet")).toBeTruthy();
   });
 
   it("leaves the Program editor showing the new Exercise count after Exercises are added", async () => {
@@ -453,7 +454,7 @@ describe("Workout Template editor", () => {
     await openTemplate(api, program.id);
     await addSlot("Plank");
     await testRouter.back(`/programs/${program.id}`);
-    expect(screen.getByRole("button", { name: "Upper A" })).toHaveTextContent(/1 Exercise$/);
+    expect(screen.getByRole("button", { name: "Upper A" })).toHaveTextContent(/1 Exercise · \d+ sets$/);
   });
 });
 
@@ -494,7 +495,9 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
 
     const range = fromMeasure === toMeasure ? "20–25" : DEFAULT_RANGE[toMeasure];
     expectSlots([`Sled: 5 × ${range}${MEASURE_UNIT[toMeasure]} · ${toMeasure === "reps" ? "leave" : "RIR"} 1 · 3m 20s`]);
-    expect(screen.getByText(`Load Type changed from ${from} to ${to}: check this Set Prescription.`)).toBeTruthy();
+    expect(
+      screen.getByText(`Load Type changed from ${LOAD_TYPE_LABELS[from]} to ${LOAD_TYPE_LABELS[to]}: check this Set Prescription.`),
+    ).toBeTruthy();
 
     await edit("Sled");
     // Only the new measure's range fields, holding the targets shown above.
@@ -508,7 +511,7 @@ describe("an Exercise Slot whose Exercise changes Load Type", () => {
   });
 });
 
-describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a %i dp phone", (phone) => {
+describe.each([320, 360])("an Exercise Slot's summary, at most two lines beside its photo on a %i dp phone", (phone) => {
   const { window, screen: device } = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
   beforeEach(() => Dimensions.set({ window: { ...window, width: phone }, screen: { ...device, width: phone } }));
   afterEach(() => Dimensions.set({ window, screen: device }));
@@ -528,18 +531,15 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
   const CASES = (["reps", "seconds", "km"] as const).flatMap((measure) =>
     POSITIONS.flatMap((position) => OPTIONAL.map(([named, rir, load]) => [measure, position, named, rir, load] as const)),
   );
-  /** The smallest a summary is drawn, against its full size, before it is cut off. */
-  const SMALLEST_SCALE = 0.8;
-  /**
-   * The summaries on screen too wide for their row on the phone even at the smallest scale, by the shipped font's
-   * widths. That Android then shrinks one and holds it to its line is not laid out here: it shows only on a device.
-   */
+  /** What a line can lose where it breaks, in dp: the widest word of a summary. */
+  const WIDEST_WORD = 50;
+  /** The summaries on screen that two lines beside their photo on the phone may not hold, by the shipped font's widths. */
   const tooWide = () => {
     const summaries = placedText(phone).filter((t) => t.testID === "exercise-slot" && /^\d+ × /.test(t.shown));
     expect(summaries).toHaveLength(screen.getAllByTestId("exercise-slot").length);
     return summaries
-      .filter((t) => t.line * SMALLEST_SCALE > t.width)
-      .map((t) => `"${t.shown}" needs ${t.line * SMALLEST_SCALE} of ${t.width} dp`);
+      .filter((t) => t.line > 2 * t.width - WIDEST_WORD)
+      .map((t) => `"${t.shown}" needs ${t.line} of two lines of ${t.width} dp`);
   };
 
   it.each(CASES)("%s, %s with %s", async (measure, position, _, rir, load) => {
@@ -571,7 +571,7 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
     expect(screen.getByLabelText("Sets")).toHaveDisplayValue("3");
     expect(screen.getByLabelText(`Min ${measure}`)).toHaveDisplayValue(String(ends.min));
     expect(screen.getByLabelText(`Max ${measure}`)).toHaveDisplayValue(String(ends.max));
-    expect(screen.getByLabelText("Reps to leave (RIR)")).toHaveDisplayValue(rir === null ? "" : String(rir));
+    expect(screen.getByLabelText(/^(Reps to leave \(RIR\)|RIR)$/)).toHaveDisplayValue(rir === null ? "" : String(rir));
     expect(screen.queryAllByRole("button", { name: "Rest: 2m 30s" })).toHaveLength(rest.length);
     // Only a count of reps has a load field.
     const loadFields = screen.queryAllByLabelText("Target load (kg)").map((field) => field.props.value as string);
@@ -605,9 +605,9 @@ describe.each([320, 360])("an Exercise Slot's summary, one line on its row of a 
   it("counts a summary longer than its row as too wide", async () => {
     const { api, template } = setup();
     const slot = api.addExerciseSlot(template.id, "Dumbbell_Bench_Press");
-    api.updateSetPrescription(slot.id, { ...slot, loadKg: kg(123456789012345.5) });
+    api.updateSetPrescription(slot.id, { ...slot, rir: 2, restSeconds: 150, loadKg: kg(1e20) });
     await openAt(api, `/workout-templates/${template.id}`);
-    expect(tooWide()).toEqual([expect.stringContaining("123456789012345.5 kg")]);
+    expect(tooWide()).toEqual([expect.stringContaining("100000000000000000000 kg")]);
   });
 });
 

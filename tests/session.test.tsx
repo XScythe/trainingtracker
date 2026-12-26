@@ -280,7 +280,6 @@ describe("starting, finishing and resuming", () => {
     await openAt(api);
     expect(screen.getByTestId("next-up")).toHaveTextContent("Upper A");
     await press("Start Upper A");
-    await press("Start Session");
     expectExerciseNames(["Bench Press", "Fly"]);
     await fireEvent.changeText(nextField("Load (kg)", "Bench Press"), "60");
     await fireEvent.changeText(nextField("Reps", "Bench Press"), "10");
@@ -301,7 +300,6 @@ describe("starting, finishing and resuming", () => {
     await openAt(api, `/programs/${program.id}`);
     await press("More options Lower A");
     await press("Start Session Lower A");
-    await press("Start Session");
     expectExerciseNames(["Plank"]);
     expect(api.getUnfinishedSession()?.workoutTemplateId).toBe(lower.id);
   });
@@ -321,7 +319,6 @@ describe("starting, finishing and resuming", () => {
     const { api } = setup();
     await openAt(api);
     await press("Start freestyle");
-    await press("Start Session");
     expect(screen.getByText("No Exercises yet.")).toBeTruthy();
     await press("Add Exercise");
     await press("Add Plank");
@@ -387,7 +384,7 @@ describe("starting, finishing and resuming", () => {
     api.startSession();
     await openAt(api);
     await press("Discard Freestyle");
-    expect(screen.getByText("Discard Freestyle and its 0 Set Logs? This cannot be undone.")).toBeTruthy();
+    expect(screen.getByText("Discard Freestyle? This cannot be undone.")).toBeTruthy();
     expect(api.getUnfinishedSession()).not.toBeNull();
     await press("Discard Session Freestyle");
     expect(api.getUnfinishedSession()).toBeNull();

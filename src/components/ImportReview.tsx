@@ -17,8 +17,8 @@ import { SectionHeader } from "./ui/SectionHeader";
 type View = { name: string; to: "search" | "create" } | null;
 
 /**
- * The names already confirmed by an Exercise Mapping while still waiting: creating a Custom Exercise saves its mapping at
- * once, and the review may be left before the import.
+ * The names already confirmed by an Exercise Mapping while still waiting: each choice saves one at once, and the review may be left
+ * before the import.
  */
 function confirmed(api: AppDataApi, { unmatched }: ImportResult): ReadonlyMap<string, Exercise> {
   const mapped = new Map(
@@ -37,7 +37,7 @@ function confirmed(api: AppDataApi, { unmatched }: ImportResult): ReadonlyMap<st
 }
 
 /**
- * Asks what each name the import did not know means. Nothing is taken for granted: each name is chosen once, saved as
+ * Asks what each name the import did not know means. Nothing is taken for granted: each name is chosen once, which saves
  * an Exercise Mapping, and then the Sessions waiting for it are imported.
  */
 export function ImportReview({
@@ -55,17 +55,15 @@ export function ImportReview({
   const suggestions = useMemo(() => api.suggestExercisesFor(result.unmatched.map((u) => u.name)), [api, result]);
 
   const choose = (name: string, exercise: Exercise) => {
+    // Kept at once, so that nothing chosen is lost where the review is left before the import.
+    api.rememberExerciseMapping("lyfta", name, exercise.id);
     setChosen((current) => new Map(current).set(name, exercise));
     setView(null);
   };
   const create = (name: string, input: CustomExerciseInput) => {
-    const created = api.createCustomExercise(input);
-    // Creating it for this name is the confirmation: kept even if the review is left before saving.
-    api.rememberExerciseMapping("lyfta", name, created.id);
-    choose(name, created);
+    choose(name, api.createCustomExercise(input));
   };
   const save = () => {
-    for (const [name, exercise] of chosen) api.rememberExerciseMapping("lyfta", name, exercise.id);
     const next = api.resumeLyftaImport(result);
     setChosen(new Map());
     onImported(next);
@@ -100,7 +98,7 @@ export function ImportReview({
             <Text className="font-body text-caption text-text-muted">
               {`${waitingSessions} ${waitingSessions === 1 ? "Session" : "Sessions"} waiting`}
             </Text>
-            {suggested.length === 0 && <Text className="font-body text-body text-text-muted">No similar Exercise found.</Text>}
+            {rows.length === 0 && <Text className="font-body text-body text-text-muted">No similar Exercise found.</Text>}
             {rows.map(({ exercise, subtitle }) => (
               <ListRow
                 key={exercise.id}

@@ -192,7 +192,7 @@ describe("the Session Report", () => {
     const { api, upper } = setup("lb");
     const id = perform(api, upper.id, [[45, 10]]);
     await openAt(api, `/sessions/${id}/report`);
-    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 992.1 lb");
+    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 992 lb");
   });
 });
 
@@ -271,7 +271,7 @@ describe("the Session Report across history", () => {
     // One row for Bench Press and one for Plank. The Personal Records below name Bench Press again.
     expect(screen.getAllByTestId("report-exercise")).toHaveLength(2);
     await openExercises();
-    expectNames("report-figure", ["Volume 1080 kg", "Hard Sets 2", "Hard Sets 0"]);
+    expectNames("report-figure", ["Volume 1,080 kg", "Hard Sets 2", "Hard Sets 0"]);
     expectNames("report-comparison", ["Load 60 kg, same as 60 kg", "Reps 18, better than 16"]);
     expect(errors.mock.calls.filter(([message]) => /same key/.test(String(message)))).toEqual([]);
   });
@@ -380,7 +380,10 @@ describe("past Sessions on Train", () => {
     perform(api, lower.id, [[20, 12]]);
     await openAt(api);
     const rows = screen.getAllByTestId("history-session");
-    expect(rows.map((r) => r.props.accessibilityLabel)).toEqual(["Open Lower A Tue, 3 Mar 2026", "Open Upper A Mon, 2 Mar 2026"]);
+    expect(rows.map((r) => r.props.accessibilityLabel)).toEqual([
+      "Open Lower A Tue, 3 Mar 2026, 1 Hard Set",
+      "Open Upper A Mon, 2 Mar 2026, 2 Hard Sets",
+    ]);
 
     await fireEvent.press(rows[1]);
     expect(screen).toHavePathname(`/sessions/${api.listSessions()[1].id}/report`);

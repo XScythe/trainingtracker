@@ -4,7 +4,7 @@ import EditGymProfileRoute from "../app/(tabs)/(train)/gym-profiles/[id]";
 import EditProgramRoute from "../app/(tabs)/(train)/programs/[id]";
 import AddExerciseRoute from "../app/(tabs)/(train)/workout-templates/[id]/add-exercise";
 import EditWorkoutTemplateRoute from "../app/(tabs)/(train)/workout-templates/[id]/index";
-import ProgramsRoute from "../app/(tabs)/(train)/programs/index";
+import NewProgramRoute from "../app/(tabs)/(train)/programs/new";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
@@ -27,7 +27,10 @@ jest.mock("expo-router", () => {
     useLocalSearchParams: () => mockRoute,
     useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
     useFocusEffect: () => undefined,
-    Stack: { Screen: () => null },
+    // The navigator's header, which shows the screen's own actions.
+    Stack: {
+      Screen: ({ options }: { options: { headerRight?: (props: object) => React.ReactNode } }) => options.headerRight?.({}) ?? null,
+    },
   };
 });
 jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: async () => null }));
@@ -54,10 +57,9 @@ const renderWith = async (api: ReturnType<typeof newApi>, element: React.ReactEl
   render(<AppDataProvider api={api}>{element}</AppDataProvider>);
 
 describe("Taps with the keyboard open", () => {
-  it("reach the Goal Profile and Create Program on the Programs screen", async () => {
+  it("reach the Goal Profile and Create Program of a new Program", async () => {
     const api = newApi();
-    await renderWith(api, <ProgramsRoute />);
-    await fireEvent.press(screen.getByRole("button", { name: "New Program" }));
+    await renderWith(api, <NewProgramRoute />);
     await typeWithKeyboardOpen(screen.getByLabelText("Program name"), "Upper Lower");
     await fireEvent.press(screen.getByRole("button", { name: "Goal Profile: Hypertrophy" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Strength" }));
@@ -65,12 +67,12 @@ describe("Taps with the keyboard open", () => {
     expect(api.listPrograms()).toMatchObject([{ name: "Upper Lower", goalProfile: "Strength" }]);
   });
 
-  it("reach the Name row and the Goal Profile in the Program editor", async () => {
+  it("reach the new name and the Goal Profile in the Program editor", async () => {
     const api = newApi();
     const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
     mockRoute.id = program.id;
     await renderWith(api, <EditProgramRoute />);
-    await fireEvent.press(screen.getByRole("button", { name: "Program name: Upper Lower" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Rename Program" }));
     await typeWithKeyboardOpen(screen.getByLabelText("Program name"), "Peaking");
     await fireEvent.press(screen.getByRole("button", { name: "Save name" }));
     await closeKeyboard();

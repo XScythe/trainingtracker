@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import type { AppDataApi } from "../data/api";
 import type { BestPracticeCheck, CheckedExercise, Insight } from "../domain/best-practice-checks";
 import { sentence } from "./sessionFormat";
+import { TargetRange } from "./TargetRange";
 import { BarRow } from "./ui/BarRow";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -36,6 +37,7 @@ function AmountInsight({ insight, amount }: { insight: Insight; amount: NonNulla
       text={String(amount.value)}
       value={amount.value}
       range={amount}
+      overIsFine={insight.check === "cardio"}
       accessibilityLabel={insight.text}
     />
   );
@@ -59,7 +61,11 @@ function AdviceInsight({ insight }: { insight: Insight }) {
 export function InsightAction({ insight }: { insight: Insight }) {
   return (
     <View testID="insight" accessible accessibilityLabel={insight.text} className="flex-row items-center gap-3">
-      <Icon name={insight.standing === "under" ? "arrow-up" : "arrow-down"} size={20} color={colors["text-muted"]} />
+      <Icon
+        name={insight.standing === "under" ? "arrow-up" : insight.check === "cardio" ? "check" : "arrow-down"}
+        size={20}
+        color={colors["text-muted"]}
+      />
       <Text className="flex-1 font-strong text-body text-text">{sentence(insight.action)}</Text>
     </View>
   );
@@ -72,12 +78,17 @@ function InsightCards({ insights }: { insights: readonly Insight[] }) {
     const amount = ofCheck[0]?.amount;
     return (
       <Card key={check}>
-        <IconHeader {...CHECKS[check]} />
-        {amount && (
-          <Text className="font-body text-caption text-text-muted">
-            {`Target ${amount.min}–${amount.max} ${check === "cardio" ? "moderate min" : "sets per muscle"} a week, marked on the bar`}
-          </Text>
-        )}
+        <IconHeader
+          {...CHECKS[check]}
+          action={
+            amount && (
+              <TargetRange
+                text={`${amount.min}–${amount.max}${check === "cardio" ? " min" : ""}`}
+                spoken={`Target ${amount.min}–${amount.max} ${check === "cardio" ? "moderate min" : "sets per muscle"} a week`}
+              />
+            )
+          }
+        />
         {ofCheck.map((insight) =>
           insight.amount ? (
             <AmountInsight key={insight.text} insight={insight} amount={insight.amount} />

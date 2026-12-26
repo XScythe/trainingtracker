@@ -1,5 +1,5 @@
-import { useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Modal, Text, View } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { BackHandler, Modal, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
 import { colors } from "../theme";
@@ -12,9 +12,26 @@ import { Unframed } from "./ui/ScreenFrame";
 /**
  * For what the navigation header and its menu do not cover (a first-run step, a full-screen sheet, a database that would
  * not update): a bar with the same menu over `children`. The report opens over them, so closing it returns to them as
- * they were. `source` names the state in the report, as a route's segments do.
+ * they were. `source` names the state in the report, as a route's segments do. With `onBack` the bar and the phone's Back lead to the
+ * step before.
  */
-export function ReportableView({ source, children }: { source: readonly string[]; children: ReactNode }) {
+export function ReportableView({
+  source,
+  onBack = null,
+  children,
+}: {
+  source: readonly string[];
+  onBack?: (() => void) | null;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    if (!onBack) return undefined;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      onBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [onBack]);
   const view = useRef<ComponentRef<typeof View>>(null);
   const [reporting, setReporting] = useState(false);
   const close = () => setReporting(false);
@@ -32,7 +49,8 @@ export function ReportableView({ source, children }: { source: readonly string[]
       <View ref={view} testID="reportable-view" collapsable={false} className="flex-1 bg-bg">
         {/* In the light the Screen below begins with, so that no edge shows between them. */}
         <SafeAreaView edges={["top", "right", "left"]} style={{ backgroundColor: colors.tonal }}>
-          <View className="flex-row justify-end">
+          <View className="flex-row justify-between px-1">
+            {onBack ? <HeaderButton icon="arrow-left" label="Back" onPress={onBack} /> : <View />}
             <HeaderMenu before={look} items={[{ label: "Report a bug", icon: "bug-outline", onPress: () => void report() }]} />
           </View>
         </SafeAreaView>

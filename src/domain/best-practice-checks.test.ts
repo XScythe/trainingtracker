@@ -257,7 +257,7 @@ describe("Hard Sets per muscle of a week", () => {
     expect(about({ sessions }, "chest")).toMatchObject({
       check: "hard-sets",
       standing: "under",
-      text: "chest: 3 Hard Sets this week, Hypertrophy target 10–20: add 7",
+      text: "chest: 3 Hard Sets this week, Hypertrophy target 10–20: 7 to go",
     });
   });
 
@@ -271,7 +271,7 @@ describe("Hard Sets per muscle of a week", () => {
   it("counts one side of a unilateral set half and asks for whole sets", () => {
     const oneSide = performed("curl", [10]);
     const sessions = [session(MONDAY, [{ ...oneSide, setLogs: oneSide.setLogs.map((s) => ({ ...s, side: "left" as const })) }])];
-    expect(about({ sessions }, "biceps")?.text).toBe("biceps: 0.5 Hard Sets this week, Hypertrophy target 10–20: add 10");
+    expect(about({ sessions }, "biceps")?.text).toBe("biceps: 0.5 Hard Sets this week, Hypertrophy target 10–20: 10 to go");
   });
 
   it("says nothing about a week in which nothing was logged, whatever came before it", () => {
@@ -479,19 +479,19 @@ describe("cardio minutes of a week", () => {
     expect(about({ sessions }, "Cardio")).toMatchObject({
       check: "cardio",
       standing: "under",
-      text: "Cardio: 40 moderate min this week, Hypertrophy target 60–150: add 20",
+      text: "Cardio: 40 moderate min this week, Hypertrophy target 60–150: 20 to go",
     });
   });
 
   it("gives no Insight within the range and says how far over it is, for information", () => {
     expect(about({ sessions: trained([[60, "moderate"]]) }, "Cardio")).toBeUndefined();
     expect(about({ sessions: trained([[90, "vigorous"]]) }, "Cardio")?.text).toBe(
-      "Cardio: 180 moderate min this week, Hypertrophy target 60–150: 30 over, for information",
+      "Cardio: 180 moderate min this week, Hypertrophy target 60–150: 30 min over, no need to cut",
     );
   });
 
   it("counts no cardio logged in a week of training as none, and says nothing about an empty week", () => {
-    expect(about({ sessions: trained([]) }, "Cardio")?.text).toBe("Cardio: 0 moderate min this week, Hypertrophy target 60–150: add 60");
+    expect(about({ sessions: trained([]) }, "Cardio")?.text).toBe("Cardio: 0 moderate min this week, Hypertrophy target 60–150: 60 to go");
     expect(week({})).toEqual([]);
   });
 });
@@ -635,7 +635,7 @@ describe("Insights of one Session", () => {
     const tuesday = session(TUESDAY, [performed("bench", tens(2))]);
     const later = session(WEDNESDAY, [performed("bench", tens(4))]);
     const texts = textsFor([later, tuesday, monday], tuesday);
-    expect(texts).toContain("chest: 9 Hard Sets this week, Hypertrophy target 10–20: add 1");
+    expect(texts).toContain("chest: 9 Hard Sets this week, Hypertrophy target 10–20: 1 to go");
     expect(texts.filter((t) => t.startsWith("biceps"))).toEqual([]);
     expect(texts.filter((t) => t.startsWith("hamstrings"))).toEqual([]);
   });
@@ -667,24 +667,24 @@ describe("Insights of one Session", () => {
       .map((i) => i.text);
 
   it.each([
-    ["this week", day(5)],
-    ["that week", day(12)],
-  ])("counts what was done later in the week of a revisited Session: %s", (when, now) => {
+    ["this week", day(5), (n: number) => `${n} to go`],
+    ["that week", day(12), (n: number) => `add ${n}`],
+  ])("counts what was done later in the week of a revisited Session: %s", (when, now, missing) => {
     const first = session(MONDAY, [performed("bench", [10])]);
     const friday = (sets: number, minutes: number) => [session(day(5), [performed("bench", tens(sets))], [[minutes, "moderate"]])];
     expect(totals(first, [], now)).toEqual([
-      `chest: 1 Hard Set ${when}, Hypertrophy target 10–20: add 9`,
-      `Cardio: 0 moderate min ${when}, Hypertrophy target 60–150: add 60`,
+      `chest: 1 Hard Set ${when}, Hypertrophy target 10–20: ${missing(9)}`,
+      `Cardio: 0 moderate min ${when}, Hypertrophy target 60–150: ${missing(60)}`,
     ]);
     // Later activity brings both to target, keeps both short, or takes both over.
     expect(totals(first, friday(9, 60), now)).toEqual([]);
     expect(totals(first, friday(4, 20), now)).toEqual([
-      `chest: 5 Hard Sets ${when}, Hypertrophy target 10–20: add 5`,
-      `Cardio: 20 moderate min ${when}, Hypertrophy target 60–150: add 40`,
+      `chest: 5 Hard Sets ${when}, Hypertrophy target 10–20: ${missing(5)}`,
+      `Cardio: 20 moderate min ${when}, Hypertrophy target 60–150: ${missing(40)}`,
     ]);
     expect(totals(first, friday(22, 160), now)).toEqual([
       `chest: 23 Hard Sets ${when}, Hypertrophy target 10–20: cut 3`,
-      `Cardio: 160 moderate min ${when}, Hypertrophy target 60–150: 10 over, for information`,
+      `Cardio: 160 moderate min ${when}, Hypertrophy target 60–150: 10 min over, no need to cut`,
     ]);
   });
 
@@ -761,7 +761,9 @@ describe("cardio Exercises of the bundled catalog, run as sets", () => {
   it("projects every Exercise of the catalog as it is then counted", () => {
     const differing = catalog.filter((entry) => {
       const { planned, weekly, report } = both(entry, 3);
-      const projected = planned.hardSets.flatMap((m) => (m.insight ? [m.insight.text.replace(" a week,", " this week,")] : []));
+      const projected = planned.hardSets.flatMap((m) =>
+        m.insight ? [m.insight.text.replace(" a week,", " this week,").replace(/add (\d+)$/, "$1 to go")] : [],
+      );
       const hardSets = texts(weekly, "hard-sets");
       return (
         JSON.stringify(projected) !== JSON.stringify(hardSets) ||
@@ -787,15 +789,15 @@ describe("cardio Exercises of the bundled catalog, run as sets", () => {
     expect(planned.hardSets.find((m) => m.muscle === muscleName)?.text).toBe(
       `${muscleName}: 3 Hard Sets a week, Hypertrophy target 10–20: add 7`,
     );
-    expect(texts(weekly, "hard-sets")).toContain(`${muscleName}: 3 Hard Sets this week, Hypertrophy target 10–20: add 7`);
+    expect(texts(weekly, "hard-sets")).toContain(`${muscleName}: 3 Hard Sets this week, Hypertrophy target 10–20: 7 to go`);
     // Sets are not Cardio Logs: they give no cardio minutes.
-    expect(texts(weekly, "cardio")).toEqual(["Cardio: 0 moderate min this week, Hypertrophy target 60–150: add 60"]);
+    expect(texts(weekly, "cardio")).toEqual(["Cardio: 0 moderate min this week, Hypertrophy target 60–150: 60 to go"]);
   });
 
   it("gives a Cardio Log its minutes and no Hard Set", () => {
     const of = session(MONDAY, [], [[30, "moderate"]]);
     const insights = weekInsights({ ...record({ sessions: [of] }), exerciseOf: find }, WEDNESDAY);
-    expect(texts(insights, "cardio")).toEqual(["Cardio: 30 moderate min this week, Hypertrophy target 60–150: add 30"]);
+    expect(texts(insights, "cardio")).toEqual(["Cardio: 30 moderate min this week, Hypertrophy target 60–150: 30 to go"]);
     expect(insights.find((i) => i.text.startsWith("quadriceps:"))?.text).toContain("0 Hard Sets");
   });
 

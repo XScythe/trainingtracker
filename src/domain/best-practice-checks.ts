@@ -3,7 +3,7 @@ import type { LoadType } from "./exercise-enrichment";
 import { trendWeightRate, type ActiveTargets } from "./goal-profile-targets";
 import { isHardSet } from "./progression";
 import type { Measured } from "./set-prescription";
-import { dateText, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
+import { dateText, isRecentWeighIn, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
 import { weeklyAnalytics, weekStart, type AnalyticsExercise, type AnalyticsSession, type TrainingWeek } from "./weekly-analytics";
 
 /**
@@ -88,6 +88,10 @@ function hardSetsFound(sets: number, when: string, { goalProfile, hardSetsPerMus
   return `${sets} Hard ${sets === 1 ? "Set" : "Sets"} ${when}, ${goalProfile} target ${min}–${max}`;
 }
 
+/** What the texts call the week that is not over: a total under its range is not too low yet, and says how much is to go. */
+const THIS_WEEK = "this week";
+const missing = (amount: number, when: string) => (when === THIS_WEEK ? `${amount} to go` : `add ${amount}`);
+
 function hardSetInsight(muscle: string, sets: number, when: string, targets: ActiveTargets): Insight | null {
   const range = targets.hardSetsPerMusclePerWeek;
   const { min, max } = range;
@@ -95,7 +99,7 @@ function hardSetInsight(muscle: string, sets: number, when: string, targets: Act
   const about = { subject: muscle, found: hardSetsFound(sets, when, targets) };
   const amount = { value: sets, min, max };
   return sets < min
-    ? insightOf("hard-sets", "under", about, `add ${Math.ceil(min - sets)}`, amount)
+    ? insightOf("hard-sets", "under", about, missing(Math.ceil(min - sets), when), amount)
     : insightOf("hard-sets", "over", about, `cut ${Math.ceil(sets - max)}`, amount);
 }
 
@@ -225,8 +229,8 @@ function cardioInsight(minutes: number, when: string, targets: ActiveTargets): I
   const about = { subject: "Cardio", found: `${shown} moderate min ${when}, ${targets.goalProfile} target ${min}–${max}` };
   const amount = { value: shown, min, max };
   return under
-    ? insightOf("cardio", "under", about, `add ${min - shown}`, amount)
-    : insightOf("cardio", "over", about, `${shown - max} over, for information`, amount);
+    ? insightOf("cardio", "under", about, missing(min - shown, when), amount)
+    : insightOf("cardio", "over", about, `${shown - max} min over, no need to cut`, amount);
 }
 
 /**
@@ -245,9 +249,7 @@ function trendWeightInsight(weighIns: readonly WeighInInput[], at: number, targe
   const points = trendWeight(weighIns.filter((w) => dateText(w.recordedAt) <= day));
   const latest = points.at(-1);
   const change = weeklyTrendChangeKg(points);
-  const recent = new Date(at);
-  recent.setDate(recent.getDate() - 7);
-  if (!latest || change === null || dateText(latest.recordedAt) < dateText(recent.getTime())) return null;
+  if (!latest || change === null || !isRecentWeighIn(latest, at)) return null;
 
   const range = targets.trendWeightChangePercentPerWeek;
   const { percent, standing } = trendWeightRate(change, latest.trendKg, range);
@@ -290,7 +292,7 @@ function weekTotalInsights(
   { exerciseOf, targets }: TrainingRecord,
 ): Insight[] {
   if (!anyLogged(sessions)) return [];
-  const [week] = weeklyAnalytics(sessions, exerciseOf, at, null).weeks;
+  const [week] = weeklyAnalytics(sessions, exerciseOf, at).weeks;
   if (week === undefined) return [];
   const complete = sessions.every((s) => s.exercises.every((e) => !e.setLogs.some(isHardSet) || exerciseOf(e.exerciseId) !== null));
   const sets = new Map(week.hardSets.map((m) => [m.muscle, m.primeMoverSets]));
@@ -319,7 +321,7 @@ export function weekHardSets(record: TrainingRecord, at: number): MuscleWeek[] {
   const { exerciseOf, targets } = record;
   const sessions = inWeekOf(record.sessions, at);
   if (!anyLogged(sessions)) return [];
-  const [week] = weeklyAnalytics(sessions, exerciseOf, at, null).weeks;
+  const [week] = weeklyAnalytics(sessions, exerciseOf, at).weeks;
   if (week === undefined) return [];
   const complete = sessions.every((s) => s.exercises.every((e) => !e.setLogs.some(isHardSet) || exerciseOf(e.exerciseId) !== null));
   const sets = new Map(week.hardSets.map((m) => [m.muscle, m.primeMoverSets]));
@@ -331,7 +333,7 @@ export function weekHardSets(record: TrainingRecord, at: number): MuscleWeek[] {
 }
 
 /** The Insights of the week `now` is in, so far; `when` is how their text names that week. */
-export function weekInsights(record: TrainingRecord, now: number, when = "this week"): Insight[] {
+export function weekInsights(record: TrainingRecord, now: number, when = THIS_WEEK): Insight[] {
   const sessions = inWeekOf(record.sessions, now)
     .filter((session) => session.startedAt <= now)
     .sort((a, b) => a.startedAt - b.startedAt);
@@ -360,7 +362,7 @@ export function sessionInsights(record: TrainingRecord, session: CheckedSession,
   const trained = new Set(
     exercises.flatMap((e) => (e.setLogs.some(isHardSet) ? (record.exerciseOf(e.exerciseId)?.primaryMuscles ?? []) : [])),
   );
-  const when = weekStart(startedAt) === weekStart(now) ? "this week" : "that week";
+  const when = weekStart(startedAt) === weekStart(now) ? THIS_WEEK : "that week";
   const trend = trendWeightInsight(record.weighIns, startedAt, record.targets);
   return ordered([
     ...weekTotalInsights(inWeekOf(record.sessions, startedAt), startedAt, when, () => [...trained], record),

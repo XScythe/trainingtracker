@@ -22,9 +22,6 @@ appId: app.trainingtracker
     visible: "Set up your first Gym Profile"
     timeout: 15000
 - tapOn: "Commercial gym"
-- scrollUntilVisible:
-    element: "Save and continue"
-- tapOn: "Save and continue"
 - extendedWaitUntil:
     visible: "Your first Weigh-in"
     timeout: 15000

@@ -54,7 +54,12 @@ const MUSCLES: Record<string, TrainedMuscles> = {
 };
 
 const analyse = (sessions: AnalyticsSession[], now = NOW, bodyWeightKg: number | null = null) =>
-  weeklyAnalytics(sessions, (id) => MUSCLES[id] ?? null, now, bodyWeightKg === null ? null : kg(bodyWeightKg));
+  weeklyAnalytics(
+    sessions,
+    (id) => MUSCLES[id] ?? null,
+    now,
+    () => (bodyWeightKg === null ? null : kg(bodyWeightKg)),
+  );
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -145,7 +150,7 @@ describe("Hard Sets per muscle", () => {
       [session(at(3, 9), [exercise("odd", [set()])])],
       () => ({ primaryMuscles: ["lats", "lats"], secondaryMuscles: ["lats"] }),
       NOW,
-      null,
+      undefined,
     );
     expect(weeks[0].hardSets).toEqual([{ muscle: "lats", sets: 1, primeMoverSets: 1 }]);
   });

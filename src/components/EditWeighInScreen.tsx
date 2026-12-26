@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { formatWeight } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { Button } from "./ui/Button";
@@ -52,7 +52,9 @@ export function EditWeighInScreen({ weighInId }: { weighInId: string }) {
           <Button label="Keep" name="Weigh-in" onPress={() => setConfirmingDelete(false)} />
         </Card>
       ) : (
-        <Button variant="danger" label="Delete" name="Weigh-in" onPress={() => setConfirmingDelete(true)} />
+        <View className="flex-row">
+          <Button variant="danger" icon="trash-can-outline" label="Delete" name="Weigh-in" onPress={() => setConfirmingDelete(true)} />
+        </View>
       )}
     </WeighInForm>
   );

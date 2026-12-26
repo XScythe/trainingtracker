@@ -1,38 +1,46 @@
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Text, View } from "react-native";
 import type { Program, WorkoutTemplate } from "../data/api";
 import { useAppData } from "./AppDataProvider";
+import { ExerciseThumb } from "./ExercisePhoto";
 import { GoalProfileRow } from "./GoalProfileRow";
 import { NameSheet } from "./NameSheet";
+import { headerActions } from "./navigation";
 import { ProgramInsights, readProgramChecks } from "./ProgramInsights";
 import { Button } from "./ui/Button";
+import { EditableRow } from "./ui/EditableRow";
 import { EmptyState } from "./ui/EmptyState";
+import { HeaderButton } from "./ui/HeaderButton";
 import { ItemMenu } from "./ui/ItemMenu";
 import { ListRow } from "./ui/ListRow";
 import { ReorderList } from "./ui/ReorderList";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { useStartSession } from "./useStartSession";
 import { useUndoableDelete } from "./useUndoableDelete";
 
-/** What a Workout Template holds, in a line under its name. */
-const exercisesText = (count: number) => `${count} ${count === 1 ? "Exercise" : "Exercises"}`;
+/** What a Workout Template holds, in a line under its name, or what to do about it. */
+const contents = (slots: readonly { sets: number }[]) =>
+  slots.length === 0
+    ? "Tap to add Exercises"
+    : `${slots.length} ${slots.length === 1 ? "Exercise" : "Exercises"} · ${slots.reduce((n, { sets }) => n + sets, 0)} sets`;
 
 type Sheet = { kind: "add" } | { kind: "rename"; template: WorkoutTemplate } | { kind: "program-name" };
 
 /**
- * A Program's Workout Templates, one row each, then its Insights and its name and Goal Profile. A row opens its
+ * A Program's Workout Templates, one row each, then its Goal Profile and its Insights; the pencil in the header renames it. A row opens its
  * Workout Template; its ⋮ holds rename, duplicate, start and delete, and its handle drags it to reorder.
  */
 export function ProgramEditor({ program: opened }: { program: Program }) {
   const api = useAppData();
   const router = useRouter();
+  const startSession = useStartSession();
   const read = useCallback(() => {
     const templates = api.listWorkoutTemplates(opened.id);
     return {
       // Read anew: its name and Goal Profile as last saved.
       program: api.getProgram(opened.id) ?? opened,
-      templates: templates.map((template) => ({ template, exercises: api.listExerciseSlots(template.id).length })),
+      templates: templates.map((template) => ({ template, slots: api.listExerciseSlots(template.id) })),
     };
   }, [api, opened]);
   const [data, setData] = useState(read);
@@ -42,66 +50,80 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
   // Exercise Slots are edited on the Workout Template's own screen; coming back shows what they now add up to.
   useFocusEffect(useCallback(() => setData(read()), [read]));
   const { program } = data;
+  const [wasOther] = useState(!program.active);
   const templates = data.templates.filter(({ template }) => template.id !== deletion.hidden);
   // Leaves out a Workout Template waiting to be deleted, so the Insights are of what stays.
   const checks = readProgramChecks(api, program, deletion.hidden);
   const open = (id: string) => router.push({ pathname: "/workout-templates/[id]", params: { id } });
 
+  const renameButton = (
+    <HeaderButton quiet icon="pencil-outline" label="Rename Program" onPress={() => setSheet({ kind: "program-name" })} />
+  );
+  const rename = headerActions(() => renameButton);
   return (
     <Screen
       footer={
         <>
           {deletion.snackbar}
-          <Button variant="primary" size="large" label="Add Workout Template" onPress={() => setSheet({ kind: "add" })} />
+          <Button variant="primary" size="large" icon="plus" label="Add Workout Template" onPress={() => setSheet({ kind: "add" })} />
         </>
       }
     >
-      <Stack.Screen options={{ title: program.name }} />
+      <Stack.Screen
+        options={{
+          title: program.name,
+          headerRight: rename,
+        }}
+      />
       <SectionHeader title="Workout Templates" />
-      {templates.length === 0 && <EmptyState title="No Workout Templates yet." />}
+      {templates.length === 0 && (
+        <EmptyState title="No Workout Templates yet." message="Add one for each kind of training day, such as Upper A." />
+      )}
       <ReorderList
-        items={templates.map(({ template, exercises }) => ({
+        items={templates.map(({ template, slots }) => ({
           key: template.id,
           label: template.name,
           render: (handle) => (
-            <View className="flex-row items-center">
-              {handle}
-              <View className="flex-1">
-                <ListRow
-                  testID="workout-template"
-                  title={template.name}
-                  subtitle={exercisesText(exercises)}
-                  chevron={false}
-                  onPress={() => open(template.id)}
-                />
-              </View>
-              <ItemMenu
-                name={template.name}
-                items={[
-                  { label: "Rename", onPress: () => setSheet({ kind: "rename", template }) },
-                  {
-                    label: "Duplicate",
-                    onPress: () => {
-                      api.duplicateWorkoutTemplate(template.id);
-                      refresh();
-                    },
-                  },
-                  {
-                    label: "Start Session",
-                    onPress: () => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: template.id } }),
-                  },
-                  {
-                    label: "Delete",
-                    danger: true,
-                    onPress: () =>
-                      deletion.remove(template.id, `Deleted ${template.name}`, () => {
-                        api.deleteWorkoutTemplate(template.id);
+            <EditableRow
+              handle={handle}
+              menu={
+                <ItemMenu
+                  name={template.name}
+                  items={[
+                    { label: "Rename", onPress: () => setSheet({ kind: "rename", template }) },
+                    {
+                      label: "Duplicate",
+                      onPress: () => {
+                        api.duplicateWorkoutTemplate(template.id);
                         refresh();
-                      }),
-                  },
-                ]}
+                      },
+                    },
+                    {
+                      label: "Start Session",
+                      onPress: () => startSession(template.id),
+                    },
+                    {
+                      label: "Delete",
+                      danger: true,
+                      onPress: () =>
+                        deletion.remove(template.id, `Deleted ${template.name}`, () => {
+                          api.deleteWorkoutTemplate(template.id);
+                          refresh();
+                        }),
+                    },
+                  ]}
+                />
+              }
+            >
+              <ListRow
+                testID="workout-template"
+                {...(slots[0] ? { leading: <ExerciseThumb exerciseId={slots[0].exerciseId} size="small" /> } : { icon: "plus" as const })}
+                title={template.name}
+                subtitle={contents(slots)}
+                chevron={false}
+                onPress={() => open(template.id)}
               />
-            </View>
+            </EditableRow>
           ),
         }))}
         onReorder={(ids) => {
@@ -109,15 +131,21 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
           refresh();
         }}
       />
-      <ListRow icon="dumbbell" title="Exercise library" onPress={() => router.push("/exercises")} />
-      <ProgramInsights checks={checks} />
-      <SectionHeader title="Details" />
-      <ListRow
-        title="Name"
-        accessibilityLabel={`Program name: ${program.name}`}
-        trailing={<Text className="font-body text-body text-text-muted">{program.name}</Text>}
-        onPress={() => setSheet({ kind: "program-name" })}
-      />
+      {/* Once pressed the row stays and says so: the one below would otherwise come under the thumb. */}
+      {wasOther && (
+        <ListRow
+          icon={program.active ? "check-circle" : "check-circle-outline"}
+          title={program.active ? "Active" : "Make active"}
+          subtitle="Next Up follows the active Program"
+          chevron={false}
+          {...(!program.active && {
+            onPress: () => {
+              api.setActiveProgram(program.id);
+              refresh();
+            },
+          })}
+        />
+      )}
       <GoalProfileRow
         value={program.goalProfile}
         onChange={(goalProfile) => {
@@ -125,6 +153,8 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
           refresh();
         }}
       />
+      {/* Of a Program without an Exercise there is nothing to judge yet. */}
+      {templates.some(({ slots }) => slots.length > 0) && <ProgramInsights checks={checks} />}
       {sheet?.kind === "add" && (
         <NameSheet
           title="New Workout Template"

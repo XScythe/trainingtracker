@@ -68,7 +68,6 @@ describe("importing from Lyfta", () => {
     expect(await screen.findByLabelText("Imported 2")).toBeTruthy();
     expect(screen.getByLabelText("Skipped as duplicates 0")).toBeTruthy();
     expect(screen.getByLabelText("Waiting for review 1")).toBeTruthy();
-    expect(screen.getByText(/an exercise name the app does not know yet/)).toBeTruthy();
     expect(screen.getByText("Warnings (3)")).toBeTruthy();
     expect(screen.getAllByTestId("import-warning")[0]).toHaveTextContent("Barbell Squat: 1 set had no weight and was imported as 0 kg.");
     expect(textProblems()).toEqual([]);
@@ -90,7 +89,7 @@ describe("importing from Lyfta", () => {
 
     expect(await screen.findByLabelText("Skipped as duplicates 2")).toBeTruthy();
     expect(screen.getByLabelText("Imported 0")).toBeTruthy();
-    expect(screen.getByText("No warnings.")).toBeTruthy();
+    expect(screen.queryByText(/^Warnings/)).toBeNull();
   });
 
   it("says why a file cannot be imported, and drops the last summary", async () => {
@@ -263,19 +262,18 @@ describe.each<keyof typeof exits>(["Close", "Android Back"])("leaving the review
     expect(screen.getByRole("button", { name: "Save and import" })).toBeEnabled();
   });
 
-  it("keeps every name created before leaving, even one then answered differently", async () => {
+  it("keeps every name created before leaving, and what one was then answered with instead", async () => {
     const api = await review(nearNames);
     await createFromReview("Hammer Curl");
     await createFromReview("Bench Press (Barbell)");
-    // Not saved, so leaving drops this choice and the created Exercise stands.
     await choose("Hammer Curls", "Hammer Curl");
     await leave(exit);
     await press("Review exercise names");
 
-    expect(checked()).toEqual(["Bench Press (Barbell) for Bench Press (Barbell)", "Hammer Curl for Hammer Curl"]);
+    expect(checked()).toEqual(["Bench Press (Barbell) for Bench Press (Barbell)", "Hammer Curls for Hammer Curl"]);
     await press("Save and import");
     expect(await screen.findByLabelText("Imported 1")).toBeTruthy();
-    expect(sets(api)).toEqual(["Hammer Curl 1", "Bench Press (Barbell) 1"]);
+    expect(sets(api)).toEqual(["Hammer Curls 1", "Bench Press (Barbell) 1"]);
   });
 
   it("keeps a name created after some were already saved", async () => {
@@ -289,14 +287,14 @@ describe.each<keyof typeof exits>(["Close", "Android Back"])("leaving the review
     expect(checked()).toEqual(["Bench Press (Barbell) for Bench Press (Barbell)"]);
   });
 
-  it("does not answer a name with a choice that was never saved", async () => {
+  it("keeps a choice made before leaving", async () => {
     await review(nearNames);
     await choose("Hammer Curls", "Hammer Curl");
     await leave(exit);
     await press("Review exercise names");
 
-    expect(checked()).toEqual([]);
-    expect(screen.getByRole("button", { name: "Save and import" })).toBeDisabled();
+    expect(checked()).toEqual(["Hammer Curls for Hammer Curl"]);
+    expect(screen.getByRole("button", { name: "Save and import" })).toBeEnabled();
   });
 });
 
@@ -381,12 +379,12 @@ describe("Exercise Mappings in Settings", () => {
 
     expect(textProblems()).toEqual([]);
     const row = screen.getByRole("button", { name: "Change Imaginary Sled Contraption" });
-    expect(row).toHaveTextContent(/Imaginary Sled Contraption.*Lyfta · Barbell Squat/);
+    expect(row).toHaveTextContent(/Imaginary Sled Contraption.*Barbell Squat/);
     await fireEvent.press(row);
     await fireEvent.changeText(screen.getByLabelText("Search exercises"), "leg press");
     await press("Leg Press");
 
-    expect(screen.getByRole("button", { name: "Change Imaginary Sled Contraption" })).toHaveTextContent(/Lyfta · Leg Press/);
+    expect(screen.getByRole("button", { name: "Change Imaginary Sled Contraption" })).toHaveTextContent(/Leg Press/);
     expect(api.listExerciseMappings()).toMatchObject([{ exerciseName: "Leg Press" }]);
   });
 });

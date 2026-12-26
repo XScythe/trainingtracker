@@ -1,13 +1,14 @@
-import { useState } from "react";
-import { Keyboard, Text, View } from "react-native";
+import { Text } from "react-native";
 import type { ExerciseSlot } from "../data/api";
 import { durationText } from "../domain/duration";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { isRangeEnd, MAX_RIR, measured, setPrescriptionProblems, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { displayToKg, distanceUnitFor, formatDistanceAmount, formatWeight, typedNumber, type WeightUnit } from "../domain/units";
+import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
+import { RestRow } from "./RestRow";
+import { sentence } from "./sessionFormat";
 import { BottomSheet } from "./ui/BottomSheet";
 import { Button } from "./ui/Button";
-import { ListRow } from "./ui/ListRow";
 import { NumberField } from "./ui/NumberField";
 
 export const MEASURE_LABEL: Record<Measure, string> = { reps: "reps", seconds: "s", km: "km" };
@@ -31,7 +32,7 @@ const loadTypeOf = (slot: Prescribed) => slot.loadType ?? slot.prescribedFor;
 /** Why a slot's Set Prescription needs checking: its Exercise's Load Type changed since it was saved. Null when it did not. */
 export function loadTypeChange(slot: ExerciseSlot): string | null {
   return slot.loadType !== null && slot.loadType !== slot.prescribedFor
-    ? `Load Type changed from ${slot.prescribedFor} to ${slot.loadType}: check this Set Prescription.`
+    ? `Load Type changed from ${LOAD_TYPE_LABELS[slot.prescribedFor]} to ${LOAD_TYPE_LABELS[slot.loadType]}: check this Set Prescription.`
     : null;
 }
 
@@ -115,49 +116,7 @@ function Field({
   integer?: boolean;
   onChange: (text: string) => void;
 }) {
-  return <NumberField label={label} value={value} onChange={onChange} min={min} max={max} step={step} integer={integer} />;
-}
-
-const seconds = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
-/** The rests offered, none to ten minutes: finest where rests are told apart, the shorter ones. */
-const REST_CHOICES = [...seconds(0, 180, 15), ...seconds(210, 300, 30), ...seconds(360, 600, 60)];
-
-/**
- * The rest as a value that opens a sheet of durations; choosing closes it. A rest of the slot's own that is not among
- * them, saved or chosen, is offered in its place.
- */
-function RestRow({ value, saved, onChange }: { value: number; saved: number; onChange: (restSeconds: number) => void }) {
-  const [choosing, setChoosing] = useState(false);
-  const choices = [...new Set([...REST_CHOICES, saved, value])].sort((a, b) => a - b);
-  return (
-    <>
-      <ListRow
-        title="Rest"
-        accessibilityLabel={`Rest: ${durationText(value)}`}
-        trailing={<Text className="font-body text-body text-text-muted">{durationText(value)}</Text>}
-        onPress={() => {
-          // The keyboard would leave the choices little room.
-          Keyboard.dismiss();
-          setChoosing(true);
-        }}
-      />
-      {choosing && (
-        <BottomSheet title="Rest" onClose={() => setChoosing(false)}>
-          {choices.map((choice) => (
-            <ListRow
-              key={choice}
-              title={durationText(choice)}
-              selected={choice === value}
-              onPress={() => {
-                setChoosing(false);
-                onChange(choice);
-              }}
-            />
-          ))}
-        </BottomSheet>
-      )}
-    </>
-  );
+  return <NumberField inline label={label} value={value} onChange={onChange} min={min} max={max} step={step} integer={integer} />;
 }
 
 /** What the user has typed into a Set Prescription form, field by field. */
@@ -176,31 +135,35 @@ export function prescriptionDraft(slot: ExerciseSlot, unit: WeightUnit): Prescri
 }
 
 /** Whether a draft holds anything the slot's saved Set Prescription does not. */
-export function prescriptionChanged(slot: ExerciseSlot, unit: WeightUnit, draft: PrescriptionDraft): boolean {
+function prescriptionChanged(slot: ExerciseSlot, unit: WeightUnit, draft: PrescriptionDraft): boolean {
   const saved = prescriptionDraft(slot, unit);
   return (Object.keys(saved) as (keyof PrescriptionDraft)[]).some((key) => draft[key] !== saved[key]);
 }
 
 /**
- * Edits one Exercise Slot's Set Prescription, in a sheet; the fields follow the Exercise's Load Type, loads in the
+ * The sheet that edits one Exercise Slot's Set Prescription; the fields follow the Exercise's Load Type, loads in the
  * user's unit. The draft is held by the caller, so it outlives the form being remounted when the slot
  * moves into or out of a Superset. Without `showRest` the rest field is hidden, and the saved rest is
  * validated and kept whatever the draft holds.
  */
-export function SetPrescriptionForm({
+export function SetPrescriptionSheet({
   slot,
   unit,
   draft,
   onDraftChange,
   showRest = true,
+  title,
   onSave,
+  onClose,
 }: {
   slot: ExerciseSlot;
   unit: WeightUnit;
   draft: PrescriptionDraft;
   onDraftChange: (draft: PrescriptionDraft) => void;
   showRest?: boolean;
+  title: string;
   onSave: (prescription: SetPrescription) => void;
+  onClose: () => void;
 }) {
   const initialLoad = prescriptionDraft(slot, unit).load;
   const set = (key: keyof PrescriptionDraft) => (text: string) => onDraftChange({ ...draft, [key]: text });
@@ -221,29 +184,41 @@ export function SetPrescriptionForm({
   const bounds = rangeBounds(slot.measure, draft.min, draft.max);
 
   return (
-    <View className="gap-2">
+    <BottomSheet
+      title={title}
+      onClose={onClose}
+      unsaved={prescriptionChanged(slot, unit, draft)}
+      footer={
+        <>
+          {/* Beside the button it turns off: the fields above may be scrolled away. Its line is always there, so that they hold still. */}
+          <Text accessibilityLiveRegion="polite" className="text-center font-body text-caption text-danger">
+            {problems[0] ? sentence(problems[0]) : " "}
+          </Text>
+          <Button
+            variant="primary"
+            size="large"
+            label="Save Set Prescription"
+            disabled={problems.length > 0}
+            onPress={() => onSave(prescription)}
+          />
+        </>
+      }
+    >
       <Field label="Sets" value={draft.sets} min={1} onChange={set("sets")} />
       <Field label={`Min ${slot.measure}`} value={draft.min} onChange={set("min")} {...range} {...bounds.min} />
       <Field label={`Max ${slot.measure}`} value={draft.max} onChange={set("max")} {...range} {...bounds.max} />
-      <Field label="Reps to leave (RIR)" value={draft.rir} max={MAX_RIR} onChange={set("rir")} />
+      <Field label={slot.measure === "reps" ? "Reps to leave (RIR)" : "RIR"} value={draft.rir} max={MAX_RIR} onChange={set("rir")} />
       {showRest && (
-        <RestRow value={typedNumber(draft.rest)} saved={slot.restSeconds} onChange={(restSeconds) => set("rest")(String(restSeconds))} />
+        <RestRow
+          title="Rest"
+          value={typedNumber(draft.rest)}
+          saved={slot.restSeconds}
+          onChange={(restSeconds) => set("rest")(String(restSeconds))}
+        />
       )}
       {loadLabel && (
         <Field label={`${loadLabel} (${unit})`} value={draft.load} step={unit === "kg" ? 2.5 : 5} integer={false} onChange={set("load")} />
       )}
-      {problems.map((problem) => (
-        <Text key={problem} className="font-body text-body text-danger">
-          {problem}
-        </Text>
-      ))}
-      <Button
-        variant="primary"
-        size="large"
-        label="Save Set Prescription"
-        disabled={problems.length > 0}
-        onPress={() => onSave(prescription)}
-      />
-    </View>
+    </BottomSheet>
   );
 }
