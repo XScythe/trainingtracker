@@ -55,26 +55,33 @@ export function setWeightUnitAtOldVersion(db: ReturnType<typeof openTestDatabase
   db.run(sql`INSERT INTO settings (id, weight_unit) VALUES (1, ${unit}) ON CONFLICT (id) DO UPDATE SET weight_unit = ${unit}`);
 }
 
-/** The columns of `settings` newer than the oldest schema a test seeds through the app data API. */
-const NEWER_SETTINGS_COLUMNS = {
-  default_rest_seconds: "integer",
-  goal_profile: "text",
-  training_experience: "text",
-  adapt_rest: "integer",
-  rest_vibration: "integer",
-  rest_sound: "integer",
+/** The columns newer than the oldest schema a test seeds through the app data API, by table. */
+const NEWER_COLUMNS = {
+  settings: {
+    default_rest_seconds: "integer",
+    goal_profile: "text",
+    training_experience: "text",
+    adapt_rest: "integer",
+    rest_vibration: "integer",
+    rest_sound: "integer",
+    reminder: "text",
+  },
+  programs: { training_weekdays: "text", training_time: "integer" },
+  workout_templates: { pushed_back_to: "text" },
 };
 
 /**
- * Seeds a database left at an earlier schema version through the app data API, which reads the latest settings columns
+ * Seeds a database left at an earlier schema version through the app data API, which reads and writes the latest columns
  * (a new Exercise Slot reads the Training Experience). They exist only while seeding, so the migrations still add them.
  */
 export function seedAtOldVersion<T>(db: ReturnType<typeof openTestDatabase>, seed: () => T): T {
-  const existing = new Set(db.all<{ name: string }>(sql`SELECT name FROM pragma_table_info('settings')`).map((c) => c.name));
-  const added = Object.entries(NEWER_SETTINGS_COLUMNS).filter(([column]) => !existing.has(column));
-  for (const [column, type] of added) db.run(sql.raw(`ALTER TABLE settings ADD ${column} ${type}`));
+  const added = Object.entries(NEWER_COLUMNS).flatMap(([table, columns]) => {
+    const existing = new Set(db.all<{ name: string }>(sql`SELECT name FROM pragma_table_info(${table})`).map((c) => c.name));
+    return Object.entries(columns).flatMap(([column, type]) => (existing.has(column) ? [] : [{ table, column, type }]));
+  });
+  for (const { table, column, type } of added) db.run(sql.raw(`ALTER TABLE ${table} ADD ${column} ${type}`));
   const seeded = seed();
-  for (const [column] of added) db.run(sql.raw(`ALTER TABLE settings DROP COLUMN ${column}`));
+  for (const { table, column } of added) db.run(sql.raw(`ALTER TABLE ${table} DROP COLUMN ${column}`));
   return seeded;
 }
 

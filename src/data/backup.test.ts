@@ -126,6 +126,9 @@ function populated() {
   api.skipSessionExercise(second.exercises[1].id);
   api.setRest(second.id, { startedAt: 1_771_999_910_000, endsAt: 1_772_000_000_000, reason: "to-failure", pausedAt: 1_771_999_950_000 });
   api.setRestSettings({ adaptRest: false, restSound: false });
+  api.setTrainingDays(program.id, { weekdays: [0, 2, 4], time: 18 * 60 });
+  api.pushBack(lower.id, "2026-03-03");
+  api.setReminder("30m");
   return api;
 }
 
@@ -145,6 +148,8 @@ const everything = (api: AppDataApi) => ({
   sessions: api.listSessions(),
   unfinished: api.getUnfinishedSession(),
   nextUp: api.getNextUp(),
+  trainingDays: api.listPrograms().map((p) => api.getTrainingDays(p.id)),
+  reminder: api.getReminder(),
 });
 
 const files = { "1-sled.jpg": "c3ludGhldGlj" };
@@ -550,6 +555,9 @@ describe("a restore overtaken by a write", () => {
     recordSetLog: () => (api) =>
       api.recordSetLog(active(api).id, { setType: "working", ...measured(active(api).measure, { amount: 30 }), loadKg: null, rir: null }),
     setRestSettings: () => (api) => api.setRestSettings({ adaptRest: true }),
+    setTrainingDays: () => (api) => api.setTrainingDays(program(api).id, null),
+    pushBack: () => (api) => api.pushBack(template(api).id, "2026-03-05"),
+    setReminder: () => (api) => api.setReminder("off"),
     setRest: () => (api) => api.setRest(api.getUnfinishedSession()!.id, null),
     addCardioLog: () => (api) =>
       api.addCardioLog(api.getUnfinishedSession()!.id, {

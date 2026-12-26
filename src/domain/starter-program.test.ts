@@ -12,7 +12,7 @@ import {
   TRAINING_DAYS,
   type StarterExercise,
   type StarterProgram,
-  type TrainingDays,
+  type DaysPerWeek,
   type StarterProgramInput,
 } from "./starter-program";
 import { MAJOR_MUSCLES } from "./starter-program-data";
@@ -40,7 +40,7 @@ const MAJOR: Record<string, string[]> = {
   abdominals: ["abdominals"],
 };
 
-const build = (preset: GymProfilePresetId, goal: GoalProfile, experience: TrainingExperience, days: TrainingDays) =>
+const build = (preset: GymProfilePresetId, goal: GoalProfile, experience: TrainingExperience, days: DaysPerWeek) =>
   starterProgram({
     goalProfile: goal,
     trainingExperience: experience,
@@ -322,13 +322,7 @@ describe("Starter Program", () => {
   );
 
   /** What a Starter Program gets wrong for a gym with this Equipment and these Exercises; empty when nothing. */
-  function faults(
-    equipment: string[],
-    exercises: StarterExercise[],
-    goal: GoalProfile,
-    experience: TrainingExperience,
-    days: TrainingDays,
-  ) {
+  function faults(equipment: string[], exercises: StarterExercise[], goal: GoalProfile, experience: TrainingExperience, days: DaysPerWeek) {
     const program = starterProgram({
       goalProfile: goal,
       trainingExperience: experience,
@@ -458,7 +452,7 @@ describe("Starter Program", () => {
     expect(levels.has("expert")).toBe(experience === "advanced");
   });
 
-  function buildWith(equipment: string[], trainingExperience: TrainingExperience, trainingDays: TrainingDays = 2) {
+  function buildWith(equipment: string[], trainingExperience: TrainingExperience, trainingDays: DaysPerWeek = 2) {
     return starterProgram({
       goalProfile: "Hypertrophy",
       trainingExperience,

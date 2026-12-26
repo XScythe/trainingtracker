@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { slotBlocks } from "../domain/superset";
 import { createAppDataApi, type BundledExercise, type ExerciseSlot } from "./api";
-import { migrateToLatest, openTestDatabase } from "./testing";
+import { migrateToLatest, openTestDatabase, seedAtOldVersion } from "./testing";
 
 const bundled = (id: string): BundledExercise => ({
   id,
@@ -144,8 +144,8 @@ describe("migration to Supersets", () => {
   it("keeps a populated database's Exercise Slots as single slots", () => {
     const db = openTestDatabase({ version: 5 });
     const before = createAppDataApi(db, EXERCISES.map(bundled));
-    const program = before.createProgram({ name: "Upper Lower", goalProfile: "Strength" });
-    const upper = before.addWorkoutTemplate(program.id, "Upper A");
+    const program = seedAtOldVersion(db, () => before.createProgram({ name: "Upper Lower", goalProfile: "Strength" }));
+    const upper = seedAtOldVersion(db, () => before.addWorkoutTemplate(program.id, "Upper A"));
     // Exercise Slots as the previous schema stored them; today's API reads the new column.
     db.run(sql`INSERT INTO exercise_slots (id, workout_template_id, position, exercise_id, sets, prescribed_for, target_min, target_max, rir, rest_seconds, load_kg)
       VALUES ('s1', ${upper.id}, 0, 'Bench Press', 5, 'external', 3, 5, 1, 200, 80), ('s2', ${upper.id}, 1, 'Row', 3, 'external', 6, 12, NULL, 120, NULL)`);
