@@ -18,6 +18,9 @@ export function formatDate(time: number): string {
   return new Date(time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
+/** The day and the month alone, for a date not long ago, e.g. "19 Dec". */
+export const formatShortDate = (time: number) => new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
 /** A date written year-month-day in full, e.g. "Saturday 26 December 2026". */
 export function spokenDate(date: string): string {
   const [year, month, day] = date.split("-").map(Number);

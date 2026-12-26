@@ -325,6 +325,7 @@ export function Player({
           rir={next.row.rir}
           note={next.row.note}
           load={{ kg: next.row.entry.loadKg, bodyWeightKg, unit }}
+          performances={store.past(next.exercise).performances}
           onChange={(changes) => store.setDraft(sessionId, next.exercise.id, typeInto(next.table, next.row.key, changes))}
           remove={null}
           onClose={close}

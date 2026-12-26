@@ -177,6 +177,40 @@ describe("the set to do", () => {
     expect(logs(api, id)[0]).toMatchObject({ rir: 2, setType: "working" });
   });
 
+  it("changes the load of the sets after it with one that is logged heavier, and leaves their reps", async () => {
+    await setup();
+    const planned = reps(1).props.value;
+    await fireEvent.changeText(load(1), "65");
+    await logSet("set 1 Bench");
+    await fireEvent.press(screen.getByTestId("rest-next"));
+    expect(load(2)).toHaveDisplayValue("65");
+    expect(reps(2)).toHaveDisplayValue(planned);
+  });
+
+  it("follows the load of a logged set that is put right, and leaves another Exercise alone", async () => {
+    const { api, id } = await setup();
+    const row = sessionStoreOf(api).past(api.getSession(id)!.exercises[1]).suggestion?.loadKg ?? null;
+    await fireEvent.changeText(load(1), "65");
+    await logSet("set 1 Bench");
+    await press("Undo set 1 Bench");
+    await fireEvent.changeText(load(1), "57.5");
+    await logSet("set 1 Bench");
+    await fireEvent.press(screen.getByTestId("rest-next"));
+    expect(load(2)).toHaveDisplayValue("57.5");
+    await swipe(10, -120);
+    expect(load(1, "Row")).toHaveDisplayValue(row === null ? "" : String(row));
+  });
+
+  it("shows the last times in the set's sheet, and none for an Exercise never done", async () => {
+    await setup();
+    await press("Options set 1 Bench");
+    expectTexts("last-time", ["4 Mar60 kg × 8 · 8 · 8"]);
+    await press("Done set 1 Bench");
+    await swipe(10, -120);
+    await press("Options set 1 Row");
+    expect(screen.queryByTestId("last-time")).toBeNull();
+  });
+
   it("has no clock before the first rest", async () => {
     await setup();
     expectPosition("Set 1 of 3");

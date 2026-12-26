@@ -520,10 +520,12 @@ describe("previous performance and Progression Suggestions", () => {
     expectSetLogs(["1. 20 kg × 10 reps · working", "2. 20 kg × 9 reps · working"]);
   });
 
-  describe("after a set is recorded, the next starts from the suggestion again", () => {
+  describe("after a set is recorded, the next starts from the suggestion again, with a load changed in a full set", () => {
     // [Set Type label, what is edited]: every Set Type with an amount edit, a load edit and both.
     const SET_TYPE_LABELS = ["Warm-up", "Working", "Drop", "Failure"] as const;
     const EDITS = ["amount", "load", "both"] as const;
+    /** A warm-up and a drop set are lighter by what they are, so only these say what the sets after them are done with. */
+    const isFull = (label: (typeof SET_TYPE_LABELS)[number]) => label === "Working" || label === "Failure";
     const SET_TYPE_BY_LABEL = { "Warm-up": "warm-up", Working: "working", Drop: "drop", Failure: "failure" } as const;
 
     it.each(["kg", "lb"] as const)(
@@ -538,10 +540,11 @@ describe("previous performance and Progression Suggestions", () => {
         const suggestedLoad = unit === "kg" ? "20" : "44.1";
         const editedLoad = unit === "kg" ? "7.5" : "16.5";
         let recorded = 0;
+        let changed = false;
         for (const label of SET_TYPE_LABELS) {
           for (const edit of EDITS) {
             expect(await chosen("Bench Press", "Working")).toEqual(["Working"]);
-            expect(nextField(`Load (${unit})`, "Bench Press")).toHaveDisplayValue(suggestedLoad);
+            expect(nextField(`Load (${unit})`, "Bench Press")).toHaveDisplayValue(changed ? editedLoad : suggestedLoad);
             expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("9");
             if (edit !== "load") await fireEvent.changeText(nextField("Reps", "Bench Press"), "3");
             if (edit !== "amount") await fireEvent.changeText(nextField(`Load (${unit})`, "Bench Press"), editedLoad);
@@ -553,11 +556,12 @@ describe("previous performance and Progression Suggestions", () => {
             expect(logs[recorded - 1]).toMatchObject({ setType: SET_TYPE_BY_LABEL[label], amount: edit === "load" ? 9 : 3 });
             // An untouched load records the kg it was suggested in, exactly.
             const editedKg = unit === "kg" ? 7.5 : 16.5 / 2.2046226218;
-            expect(logs[recorded - 1].loadKg).toBeCloseTo(edit === "amount" ? 20 : editedKg, 9);
+            expect(logs[recorded - 1].loadKg).toBeCloseTo(edit === "amount" && !changed ? 20 : editedKg, 9);
+            if (edit !== "amount" && isFull(label)) changed = true;
           }
         }
         await nextSet("Bench Press");
-        expect(nextField(`Load (${unit})`, "Bench Press")).toHaveDisplayValue(suggestedLoad);
+        expect(nextField(`Load (${unit})`, "Bench Press")).toHaveDisplayValue(editedLoad);
         expect(nextField("Reps", "Bench Press")).toHaveDisplayValue("9");
       },
     );
@@ -571,11 +575,12 @@ describe("previous performance and Progression Suggestions", () => {
       await openAt(api, `/sessions/${session.id}`);
       // History 40 s with no load: 45 s and no load is suggested.
       let recorded = 0;
+      let changed = false;
       for (const label of SET_TYPE_LABELS) {
         for (const edit of EDITS) {
           await nextSet("Plank");
           expect(nextField("Seconds", "Plank")).toHaveDisplayValue("45");
-          expect(nextField(`Load (${unit})`, "Plank")).toHaveDisplayValue("");
+          expect(nextField(`Load (${unit})`, "Plank")).toHaveDisplayValue(changed ? "5" : "");
           if (edit !== "load") await fireEvent.changeText(nextField("Seconds", "Plank"), "20");
           if (edit !== "amount") await fireEvent.changeText(nextField(`Load (${unit})`, "Plank"), "5");
           await chooseSet("Plank", label);
@@ -584,7 +589,8 @@ describe("previous performance and Progression Suggestions", () => {
           const plank = api.getUnfinishedSession()!.exercises.find((e) => e.exerciseId === "Plank")!;
           expect(plank.setLogs).toHaveLength(recorded);
           expect(plank.setLogs[recorded - 1]).toMatchObject({ setType: SET_TYPE_BY_LABEL[label], amount: edit === "load" ? 45 : 20 });
-          expect(plank.setLogs[recorded - 1].loadKg === null).toBe(edit === "amount");
+          expect(plank.setLogs[recorded - 1].loadKg === null).toBe(edit === "amount" && !changed);
+          if (edit !== "amount" && isFull(label)) changed = true;
         }
       }
     });

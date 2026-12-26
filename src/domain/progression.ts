@@ -141,3 +141,18 @@ export function setPrefill({
   const source = previous && isSameKind(previous, now) ? previous : justLogged;
   return source && storedSetOf(source);
 }
+
+/** A Hard Set done in this Session: the load it would have been filled with, and the one it was done with. */
+export interface LoadDone {
+  prefilledKg: Kg | null;
+  loadKg: Kg | null;
+}
+
+/**
+ * What a set still to log starts from after the sets `done` before it: one planned with the load that was changed on the way takes the
+ * changed one. A set planned with another load keeps it, so that a ramp or a back-off set stays what it is.
+ */
+export function carryLoad(prefill: StoredSet | null, done: readonly LoadDone[]): StoredSet | null {
+  const changed = prefill && done.findLast(({ prefilledKg }) => prefilledKg === prefill.loadKg);
+  return changed ? { ...prefill, loadKg: changed.loadKg } : prefill;
+}
