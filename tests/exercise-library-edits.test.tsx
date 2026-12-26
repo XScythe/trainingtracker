@@ -271,6 +271,53 @@ describe("Custom Exercises on screen", () => {
   });
 });
 
+describe("deleting a Custom Exercise", () => {
+  const own = () =>
+    api.createCustomExercise({
+      name: "Belt Squat",
+      movementPattern: "squat",
+      primaryMuscles: ["quadriceps"],
+      secondaryMuscles: [],
+      equipment: "machine",
+      requiredEquipment: ["machine"],
+      loadType: "external",
+      unilateral: false,
+      notes: "",
+      photoUri: null,
+    });
+  const ask = async () => {
+    await press("More options Belt Squat");
+    await press("Delete Belt Squat");
+  };
+
+  it("says which Workout Templates it leaves, and leaves the screen once it is done", async () => {
+    const { id } = own();
+    const program = api.createProgram({ name: "P", goalProfile: "Hypertrophy" });
+    api.addExerciseSlot(api.addWorkoutTemplate(program.id, "Legs").id, id);
+    await wrap(<ExerciseDetailScreen exerciseId={id} />);
+    await ask();
+    expect(screen.getByText("It also leaves Legs. Past Sessions keep it. This cannot be undone.")).toBeTruthy();
+    await press("Delete Belt Squat");
+    expect(api.getExercise(id)?.deleted).toBe(true);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    // What is left is only read.
+    expect(screen.queryByRole("button", { name: "Edit Belt Squat" })).toBeNull();
+  });
+
+  it("keeps it when asked to, and is not offered for a bundled one", async () => {
+    const { id } = own();
+    await wrap(<ExerciseDetailScreen exerciseId={id} />);
+    await ask();
+    expect(screen.getByText("Past Sessions keep it. This cannot be undone.")).toBeTruthy();
+    await press("Keep Belt Squat");
+    expect(api.getExercise(id)?.deleted).toBe(false);
+    await screen.unmount();
+    await wrap(<ExerciseDetailScreen exerciseId="squat" />);
+    await press("More options Barbell Squat");
+    expect(screen.queryByRole("button", { name: "Delete Barbell Squat" })).toBeNull();
+  });
+});
+
 describe("the Exercise form on its own screens", () => {
   it.each<[string, () => React.ReactElement, string, string]>([
     ["a new Custom Exercise", () => <NewCustomExerciseRoute />, "squat", "Create Custom Exercise"],

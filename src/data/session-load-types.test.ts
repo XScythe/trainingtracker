@@ -10,7 +10,7 @@ import bundledExercises from "../../assets/free-exercise-db/exercises.json";
 import { presetSettings } from "../domain/gym-profile";
 import type { ExerciseEnrichment, LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { createAppDataApi, type BundledExercise } from "./api";
-import { migrateToLatest, openTestDatabase } from "./testing";
+import { migrateToLatest, openTestDatabase, seedAtOldVersion } from "./testing";
 import { kg, km, type Kg } from "../domain/units";
 
 const exercise = (
@@ -425,7 +425,7 @@ describe("migrating to the Load Type and Cardio Log schema", () => {
       unilateral,
       notes: "",
     });
-    const custom = old.createCustomExercise({ ...edited("Landmine Row", true), photoUri: null });
+    const custom = seedAtOldVersion(db, () => old.createCustomExercise({ ...edited("Landmine Row", true), photoUri: null }));
     old.updateExercise("Bench_Press", edited("Bench Press", true));
     old.updateExercise("Split_Squat", edited("Split Squat", false));
     insertOldSession(db);

@@ -157,7 +157,7 @@ A distinct movement with instructions and demonstration images, defined by its *
 _Avoid_: Movement, lift
 
 **Custom Exercise**:
-An **Exercise** created by the user rather than bundled with the app.
+An **Exercise** created by the user rather than bundled with the app. Once deleted it is in no **Workout Template** and offered nowhere, and the **Sessions** it was done in keep it.
 
 **Excluded Exercise**:
 An **Exercise** the user has marked as disliked; it is never offered as an **Alternative** or suggestion.

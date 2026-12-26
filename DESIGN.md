@@ -70,7 +70,7 @@ A player. It fills the screen, without tabs or a header, and is in one of two st
 
 - **The demo** is the library's two photos, the start and the end of the movement, fading into each other. Each says which it is in its corner, "1 Start" and "2 End". A press holds it, a swipe or a press on a bar shows one of them. With animations off, or on a wide screen, both stand side by side. Each opens full screen, where a tap or a swipe goes to the other and a button turns the photo on its side, twice as large.
 - **Over a live Session** the demo is a glance between two sets: the photos, the cues as short ticked lines, and ✕ at the thumb. The instructions take the cues' place once asked for.
-- **An Exercise's page** has the demo first, then what it trains as tags, the cues, how it goes, and its Alternatives as a row of photos. The instructions are folded, a step a row and a sentence a line. What changes the Exercise is in the header: a pencil, and ⋮ for Exclude and Reset.
+- **An Exercise's page** has the demo first, then what it trains as tags, the cues, how it goes, and its Alternatives as a row of photos. The instructions are folded, a step a row and a sentence a line. What changes the Exercise is in the header: a pencil, and ⋮ for Exclude and Reset, or for Delete of a Custom Exercise, which first says which Workout Templates it leaves.
 
 ## Reading a report
 

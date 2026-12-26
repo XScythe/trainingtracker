@@ -341,7 +341,7 @@ describe("restore a Backup", () => {
   });
 
   it.each([
-    ["a newer Backup", '{"backupVersion": 9}', `This Backup is format version 9, and this app reads up to version ${BACKUP_VERSION}.`],
+    ["a newer Backup", '{"backupVersion": 10}', `This Backup is format version 10, and this app reads up to version ${BACKUP_VERSION}.`],
     ["a file that is not a Backup", "Date,Set", "This file is not a TrainingTracker Backup."],
   ])("refuses %s with the reason, before asking anything", async (_what, content, reason) => {
     mockPhone.files.set(CHOSEN, content);

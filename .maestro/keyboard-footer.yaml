@@ -202,6 +202,18 @@ appId: app.trainingtracker
     visible: "Name"
     timeout: 15000
 - takeScreenshot: edit-exercise
+# One's own can be deleted, which says first what goes with it. It is kept here: a Session below has it.
+- back
+- extendedWaitUntil:
+    visible: "More options Mine Cart Shove"
+    timeout: 15000
+- tapOn: "More options Mine Cart Shove"
+- tapOn: "Delete Mine Cart Shove"
+- extendedWaitUntil:
+    visible: "Past Sessions keep it.*"
+    timeout: 15000
+- takeScreenshot: delete-exercise
+- tapOn: "Keep Mine Cart Shove"
 
 # A live Session, typed and logged with the keyboard up in the tables of its whole plan: the Lower A built above, four sets of Bench Press. ✓ starts the
 # rest and moves the focus to the next set's load, so what is typed next lands there without a tap; that row, the Rest Bar

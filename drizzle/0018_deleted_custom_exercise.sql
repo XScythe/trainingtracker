@@ -1,0 +1,1 @@
+ALTER TABLE `custom_exercises` ADD `deleted` integer DEFAULT false NOT NULL;

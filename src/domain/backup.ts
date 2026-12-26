@@ -2,7 +2,7 @@
  * The Backup: one JSON document holding all the user's data, with a format version. Any change to what it holds bumps
  * `BACKUP_VERSION`, adds a migration from the version before and keeps a frozen fixture of that version in the tests.
  */
-export const BACKUP_VERSION = 8;
+export const BACKUP_VERSION = 9;
 
 /** What a column holds; a trailing `?` allows null. `json` is an object or a list. */
 type ColumnKind = `${"text" | "integer" | "real" | "boolean" | "json"}${"" | "?"}`;
@@ -48,6 +48,7 @@ export const BACKUP_FORMAT = {
     unilateral: "boolean",
     notes: "text",
     photoUri: "text?",
+    deleted: "boolean",
   },
   exerciseOverrides: { exerciseId: "text", metadata: "json" },
   programs: { id: "text", name: "text", goalProfile: "text", active: "boolean", trainingWeekdays: "json?", trainingTime: "integer?" },
@@ -250,6 +251,15 @@ const MIGRATIONS: Record<number, (document: Document) => Document> = {
         programs: withColumns(tables.programs, { trainingWeekdays: null, trainingTime: null }),
         workoutTemplates: withColumns(tables.workoutTemplates, { pushedBackTo: null }),
       },
+    };
+  },
+  // Version 8 came before a Custom Exercise could be deleted.
+  8: (document) => {
+    const tables = isRecord(document.tables) ? document.tables : {};
+    return {
+      ...document,
+      backupVersion: 9,
+      tables: { ...tables, customExercises: withColumns(tables.customExercises, { deleted: false }) },
     };
   },
 };

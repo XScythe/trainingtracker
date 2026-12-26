@@ -9,6 +9,8 @@ import { Cues, ExerciseNotes, ExerciseTags, HowTo } from "./ExerciseGuide";
 import { ExerciseProgress } from "./ExerciseProgress";
 import { ExercisePhoto } from "./ExercisePhoto";
 import { headerActions } from "./navigation";
+import { BottomSheet } from "./ui/BottomSheet";
+import { Button } from "./ui/Button";
 import { EmptyState } from "./ui/EmptyState";
 import { HeaderButton } from "./ui/HeaderButton";
 import { ItemMenu } from "./ui/ItemMenu";
@@ -55,6 +57,10 @@ function AlternativeRow({ title, items }: { title: string; items: Exercise[] }) 
   );
 }
 
+/** What goes with a Custom Exercise and what stays, before it is deleted. */
+const deletionText = (templates: readonly string[]) =>
+  `${templates.length > 0 ? `It also leaves ${templates.join(", ")}. ` : ""}Past Sessions keep it. This cannot be undone.`;
+
 /** How an Exercise is done, how it goes, and what could take its place; what changes it is in the header. */
 export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const api = useAppData();
@@ -69,6 +75,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
     const id = setTimeout(() => setBeforeReset(null), UNDO_MS);
     return () => clearTimeout(id);
   }, [beforeReset]);
+  const [deleting, setDeleting] = useState(false);
   const exercise = api.getExercise(exerciseId);
   if (!exercise) {
     return (
@@ -82,26 +89,30 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
     act(exercise.id);
     refresh();
   };
-  const actions = headerActions(() => (
-    <>
-      <HeaderButton
-        icon="pencil-outline"
-        label={`Edit ${exercise.name}`}
-        onPress={() => router.push({ pathname: "/exercises/edit/[id]", params: { id: exercise.id } })}
-      />
-      <ItemMenu
-        name={exercise.name}
-        items={[
-          exercise.excluded
-            ? { label: "Restore", onPress: change((id) => api.restoreExercise(id)) }
-            : { label: "Exclude", onPress: change((id) => api.excludeExercise(id)) },
-          ...(exercise.overridden
-            ? [{ label: "Reset to original", danger: true, onPress: change((id) => setBeforeReset(api.resetExercise(id))) }]
-            : []),
-        ]}
-      />
-    </>
-  ));
+  // A deleted one is only read, from a Session it was done in.
+  const actions = headerActions(() =>
+    exercise.deleted ? null : (
+      <>
+        <HeaderButton
+          icon="pencil-outline"
+          label={`Edit ${exercise.name}`}
+          onPress={() => router.push({ pathname: "/exercises/edit/[id]", params: { id: exercise.id } })}
+        />
+        <ItemMenu
+          name={exercise.name}
+          items={[
+            exercise.excluded
+              ? { label: "Restore", onPress: change((id) => api.restoreExercise(id)) }
+              : { label: "Exclude", onPress: change((id) => api.excludeExercise(id)) },
+            ...(exercise.custom ? [{ label: "Delete", danger: true, onPress: () => setDeleting(true) }] : []),
+            ...(exercise.overridden
+              ? [{ label: "Reset to original", danger: true, onPress: change((id) => setBeforeReset(api.resetExercise(id))) }]
+              : []),
+          ]}
+        />
+      </>
+    ),
+  );
   return (
     <>
       <Stack.Screen options={{ headerRight: actions }} />
@@ -128,6 +139,22 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
         <ExerciseProgress exerciseId={exercise.id} loadType={exercise.loadType} />
         <AlternativeRow title="Same Pattern" items={samePattern} />
         <AlternativeRow title="Same Muscles" items={sameMuscles} />
+        {deleting && (
+          <BottomSheet title={`Delete ${exercise.name}?`} onClose={() => setDeleting(false)}>
+            <Text className="font-body text-body text-text">{deletionText(api.listTemplatesWith(exercise.id))}</Text>
+            <Button
+              variant="danger"
+              label="Delete"
+              name={exercise.name}
+              onPress={() => {
+                setDeleting(false);
+                api.deleteCustomExercise(exercise.id);
+                router.back();
+              }}
+            />
+            <Button label="Keep" name={exercise.name} onPress={() => setDeleting(false)} />
+          </BottomSheet>
+        )}
       </Screen>
     </>
   );
