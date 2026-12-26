@@ -316,11 +316,8 @@ describe("the template option follows the Exercise Slot that can still be update
       exercise("Dumbbell Press", "dumbbell", "horizontal push"),
     ]);
     before.createGymProfile(presetSettings("commercial"));
-    const program = before.createProgram({
-      name: "Upper Lower",
-      goalProfile: "Hypertrophy",
-    });
-    const template = before.addWorkoutTemplate(program.id, "Upper A");
+    const program = seedAtOldVersion(db, () => before.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" }));
+    const template = seedAtOldVersion(db, () => before.addWorkoutTemplate(program.id, "Upper A"));
     seedAtOldVersion(db, () => before.addExerciseSlot(template.id, "Bench_Press"));
     const prescription = JSON.stringify({
       sets: 3,

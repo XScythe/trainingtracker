@@ -4,7 +4,8 @@ import { Icon } from "./Icon";
 
 /**
  * A pill for choosing: one of several (`radio`) or any number of them (`checkbox`, ticked where it is on). `name` completes its accessible name;
- * `accessibilityLabel` replaces it, e.g. "Equipment barbell" for the chip "barbell".
+ * `accessibilityLabel` replaces it, e.g. "Equipment barbell" for the chip "barbell". `round` is for a label of one letter, such as a weekday's:
+ * a circle whose fill alone says it is on, so that a row of them never shifts.
  */
 export function Chip({
   label,
@@ -13,6 +14,7 @@ export function Chip({
   role = "radio",
   selected,
   disabled = false,
+  round = false,
   onPress,
 }: {
   label: string;
@@ -21,6 +23,7 @@ export function Chip({
   role?: "radio" | "checkbox";
   selected: boolean;
   disabled?: boolean;
+  round?: boolean;
   onPress: () => void;
 }) {
   return (
@@ -32,9 +35,9 @@ export function Chip({
       disabled={disabled || undefined}
       onPress={onPress}
       style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
-      className={`flex-row items-center justify-center gap-1 rounded-full px-4 active:opacity-80 ${selected ? "bg-chosen" : "bg-surface-raised"}`}
+      className={`flex-row items-center justify-center gap-1 rounded-full ${round ? "" : "px-4"} active:opacity-80 ${selected ? "bg-chosen" : "bg-surface-raised"}`}
     >
-      {selected && role === "checkbox" && <Icon name="check" size={18} color={colors["on-chosen"]} />}
+      {selected && role === "checkbox" && !round && <Icon name="check" size={18} color={colors["on-chosen"]} />}
       <Text className={`font-strong text-body ${selected ? "text-on-chosen" : disabled ? "text-text-muted" : "text-text"}`}>{label}</Text>
     </Pressable>
   );

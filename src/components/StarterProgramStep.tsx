@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import type { Program } from "../data/api";
-import { TRAINING_DAYS, type TrainingDays } from "../domain/starter-program";
+import { TRAINING_DAYS, type DaysPerWeek } from "../domain/starter-program";
 import { useAppData } from "./AppDataProvider";
 import { ReportableView } from "./ReportableView";
 import { ExerciseThumb } from "./ExercisePhoto";
@@ -31,7 +31,7 @@ function StarterProgram({
   onSkip?: () => void;
 }) {
   const api = useAppData();
-  const [trainingDays, setTrainingDays] = useState<TrainingDays>(3);
+  const [trainingDays, setTrainingDays] = useState<DaysPerWeek>(3);
   const [choosingDays, setChoosingDays] = useState(false);
   const program = useMemo(() => api.suggestStarterProgram(trainingDays), [api, trainingDays]);
   const unit = api.getWeightUnit() ?? "kg";

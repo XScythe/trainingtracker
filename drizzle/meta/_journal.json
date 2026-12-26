@@ -120,6 +120,13 @@
       "when": 1798232780876,
       "tag": "0016_rest_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798275030430,
+      "tag": "0017_training_days",
+      "breakpoints": true
     }
   ]
 }

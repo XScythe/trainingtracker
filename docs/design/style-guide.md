@@ -324,6 +324,18 @@ A number with − and + steppers, for load, reps and other bounded values. `valu
 <TextField label="Reps" keyboardType="number-pad" value={reps} onChangeText={setReps} />
 ```
 
+### TimeField
+
+A time of day on a 24 hour clock, in minutes after midnight: the hour and the quarter of an hour, each between − and +. It goes on past midnight either way. The hour stands above the minutes where the two do not fit side by side. For when something is planned; a length of time is a `NumberField`.
+
+```tsx
+// Do
+<TimeField value={time} onChange={setTime} />
+
+// Don't: a time typed as text.
+<TextField label="Time" value="18:00" onChangeText={setTime} />
+```
+
 ### ListRow
 
 One item of a list: title, optional subtitle, icon and trailing content. `leading` takes the icon's place: an Exercise's `ExerciseThumb`. With `onPress` the whole row is the button; with `role="link"` inside a `Link asChild` it is the link. `accessibilityLabel` replaces the accessible name, e.g. "Swap to Hack Squat". With `selected` the row is one of several to choose between (a radio button, marked in `on-tonal`, never `accent`, with no chevron): for options too long or too detailed for a `Chip`, such as suggested Exercises. `tone="danger"` draws the title in `danger`, for a row that destroys data; `chevron={false}` drops the chevron of a pressable row that has controls of its own beside it, such as a drag handle and a ⋮. `oneLineSubtitle` keeps a summary on one line, shrunk and then cut off, for a row whose press shows it in full, as an Exercise Slot's Set Prescription is. `titleLines` limits the title, for a list whose rows are to stay alike, and `marked` lets the parts of it that were searched for stand out in `text` from the rest in `text-muted`.
@@ -341,7 +353,7 @@ One item of a list: title, optional subtitle, icon and trailing content. `leadin
 
 ### Chip
 
-A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for any number of them, ticked where it is on. Selected is filled `chosen`, never `accent`; disabled, an unselected label is `text-muted`. `accessibilityLabel` replaces the accessible name when the group gives it its meaning, e.g. "Equipment barbell".
+A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for any number of them, ticked where it is on. Selected is filled `chosen`, never `accent`; disabled, an unselected label is `text-muted`. `accessibilityLabel` replaces the accessible name when the group gives it its meaning, e.g. "Equipment barbell". `round` is for a label of one letter, a weekday's: a circle without the tick, whose `accessibilityLabel` is the whole word.
 
 ```tsx
 // Do
@@ -430,7 +442,7 @@ The ⋮ at the end of an item's row, for what is done to that item (`DESIGN.md`,
 
 ### Snackbar
 
-One line saying what just happened with the one action that takes it back, for a delete that can be undone instead of a confirmation. It goes in the screen's `footer`, above the primary action, and `useUndoableDelete` (`src/components/useUndoableDelete.tsx`) drives it: the item is hidden at once, deleted for good when Undo's time is up, another delete starts or the screen is left, and never deleted if Undo is pressed. A live Session instead deletes a Set Log at once, because the rows around it are logged against what is saved, and Undo restores it; the snackbar shows for the same time (`UNDO_MS`). Editing what stays commits nothing: the edit is made with the hidden item named (`orderKeeping` in `src/domain/superset.ts`), so Undo still brings it back.
+One line saying what just happened with the one action that takes it back, for a delete that can be undone instead of a confirmation. It goes in the screen's `footer`, above the primary action, and `useUndoableDelete` (`src/components/useUndoableDelete.tsx`) drives it: the item is hidden at once, deleted for good when Undo's time is up, another delete starts or the screen is left, and never deleted if Undo is pressed. A live Session instead deletes a Set Log at once, because the rows around it are logged against what is saved, and Undo restores it; the snackbar shows for the same time (`UNDO_MS`). Train says so too where a workout was pushed back to. Editing what stays commits nothing: the edit is made with the hidden item named (`orderKeeping` in `src/domain/superset.ts`), so Undo still brings it back.
 
 ```tsx
 // Do: above the screen's primary action.

@@ -2,7 +2,7 @@
  * The Backup: one JSON document holding all the user's data, with a format version. Any change to what it holds bumps
  * `BACKUP_VERSION`, adds a migration from the version before and keeps a frozen fixture of that version in the tests.
  */
-export const BACKUP_VERSION = 7;
+export const BACKUP_VERSION = 8;
 
 /** What a column holds; a trailing `?` allows null. `json` is an object or a list. */
 type ColumnKind = `${"text" | "integer" | "real" | "boolean" | "json"}${"" | "?"}`;
@@ -21,6 +21,7 @@ export const BACKUP_FORMAT = {
     restSound: "boolean?",
     goalProfile: "text?",
     trainingExperience: "text?",
+    reminder: "text?",
   },
   gymProfiles: {
     id: "integer",
@@ -49,8 +50,8 @@ export const BACKUP_FORMAT = {
     photoUri: "text?",
   },
   exerciseOverrides: { exerciseId: "text", metadata: "json" },
-  programs: { id: "text", name: "text", goalProfile: "text", active: "boolean" },
-  workoutTemplates: { id: "text", programId: "text", name: "text", position: "integer" },
+  programs: { id: "text", name: "text", goalProfile: "text", active: "boolean", trainingWeekdays: "json?", trainingTime: "integer?" },
+  workoutTemplates: { id: "text", programId: "text", name: "text", position: "integer", pushedBackTo: "text?" },
   exerciseSlots: {
     id: "text",
     workoutTemplateId: "text",
@@ -236,6 +237,20 @@ const MIGRATIONS: Record<number, (document: Document) => Document> = {
   6: (document) => {
     const tables = isRecord(document.tables) ? document.tables : {};
     return { ...document, backupVersion: 7, tables: { ...tables, sessions: withColumns(tables.sessions, { restPausedAt: null }) } };
+  },
+  // Version 7 came before Training Days, push-backs and the Reminder.
+  7: (document) => {
+    const tables = isRecord(document.tables) ? document.tables : {};
+    return {
+      ...document,
+      backupVersion: 8,
+      tables: {
+        ...tables,
+        settings: withColumns(tables.settings, { reminder: null }),
+        programs: withColumns(tables.programs, { trainingWeekdays: null, trainingTime: null }),
+        workoutTemplates: withColumns(tables.workoutTemplates, { pushedBackTo: null }),
+      },
+    };
   },
 };
 

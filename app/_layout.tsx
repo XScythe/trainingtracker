@@ -15,6 +15,7 @@ import { ReportableView } from "../src/components/ReportableView";
 import { glassStack } from "../src/components/navigation";
 import { startSessionNotifier } from "../src/components/session/sessionNotifier";
 import { UnitsGate } from "../src/components/UnitsGate";
+import { startReminder } from "../src/components/workoutReminder";
 import { createAppDataApi } from "../src/data/api";
 import { exerciseImages } from "../src/data/exerciseImages";
 import { openAppDatabase } from "../src/data/client";
@@ -55,6 +56,7 @@ export default function RootLayout() {
 
   // Only over a database that is up to date: what was done in the notification while the app was gone is read here.
   useEffect(() => (success ? startSessionNotifier(api) : undefined), [success, api]);
+  useEffect(() => (success ? startReminder(api) : undefined), [success, api]);
 
   if (!ready) return null;
   if (error) {

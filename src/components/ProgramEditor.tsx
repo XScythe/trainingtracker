@@ -6,7 +6,9 @@ import { ExerciseThumb } from "./ExercisePhoto";
 import { GoalProfileRow } from "./GoalProfileRow";
 import { NameSheet } from "./NameSheet";
 import { headerActions } from "./navigation";
+import { trainingDaysText } from "./plannedDay";
 import { ProgramInsights, readProgramChecks } from "./ProgramInsights";
+import { TrainingDaysSheet } from "./TrainingDaysSheet";
 import { Button } from "./ui/Button";
 import { EditableRow } from "./ui/EditableRow";
 import { EmptyState } from "./ui/EmptyState";
@@ -24,10 +26,10 @@ const contents = (slots: readonly { sets: number }[]) =>
     ? "Tap to add Exercises"
     : `${slots.length} ${slots.length === 1 ? "Exercise" : "Exercises"} · ${slots.reduce((n, { sets }) => n + sets, 0)} sets`;
 
-type Sheet = { kind: "add" } | { kind: "rename"; template: WorkoutTemplate } | { kind: "program-name" };
+type Sheet = { kind: "add" } | { kind: "rename"; template: WorkoutTemplate } | { kind: "program-name" } | { kind: "training-days" };
 
 /**
- * A Program's Workout Templates, one row each, then its Goal Profile and its Insights; the pencil in the header renames it. A row opens its
+ * A Program's Workout Templates, one row each, then its Training Days, its Goal Profile and its Insights; the pencil in the header renames it. A row opens its
  * Workout Template; its ⋮ holds rename, duplicate, start and delete, and its handle drags it to reorder.
  */
 export function ProgramEditor({ program: opened }: { program: Program }) {
@@ -38,6 +40,7 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
     return {
       // Read anew: its name and Goal Profile as last saved.
       program: api.getProgram(opened.id) ?? opened,
+      trainingDays: api.getTrainingDays(opened.id),
       templates: templates.map((template) => ({ template, slots: api.listExerciseSlots(template.id) })),
     };
   }, [api, opened]);
@@ -47,7 +50,7 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
   const refresh = () => setData(read());
   // Exercise Slots are edited on the Workout Template's own screen; coming back shows what they now add up to.
   useFocusEffect(useCallback(() => setData(read()), [read]));
-  const { program } = data;
+  const { program, trainingDays } = data;
   const templates = data.templates.filter(({ template }) => template.id !== deletion.hidden);
   // Leaves out a Workout Template waiting to be deleted, so the Insights are of what stays.
   const checks = readProgramChecks(api, program, deletion.hidden);
@@ -128,6 +131,12 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
           refresh();
         }}
       />
+      <ListRow
+        icon="calendar-week"
+        title="Training days"
+        subtitle={trainingDays ? trainingDaysText(trainingDays) : "Not set"}
+        onPress={() => setSheet({ kind: "training-days" })}
+      />
       <GoalProfileRow
         value={program.goalProfile}
         onChange={(goalProfile) => {
@@ -160,6 +169,16 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
           onClose={() => setSheet(null)}
           onSubmit={(name) => {
             api.renameWorkoutTemplate(sheet.template.id, name);
+            setSheet(null);
+            refresh();
+          }}
+        />
+      )}
+      {sheet?.kind === "training-days" && (
+        <TrainingDaysSheet
+          programId={program.id}
+          onClose={() => setSheet(null)}
+          onSaved={() => {
             setSheet(null);
             refresh();
           }}

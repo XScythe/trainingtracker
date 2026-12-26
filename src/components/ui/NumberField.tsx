@@ -4,7 +4,18 @@ import { LONGEST_NUMBER, typedNumber } from "../../domain/units";
 import { BUTTON_HEIGHT, colors } from "../../theme";
 import { Icon, type IconName } from "./Icon";
 
-function Stepper({ label, icon, disabled, onPress }: { label: string; icon: IconName; disabled: boolean; onPress: () => void }) {
+/** The − or + of a field. */
+export function Stepper({
+  label,
+  icon,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  icon: IconName;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
