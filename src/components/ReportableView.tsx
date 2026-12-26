@@ -4,8 +4,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
 import { colors } from "../theme";
 import { BugReportScreen } from "./BugReportScreen";
-import { setReportSubject } from "./reportSubject";
-import { Button } from "./ui/Button";
+import { pictureFrom, setReportSubject } from "./reportSubject";
+import { HeaderButton } from "./ui/HeaderButton";
 import { HeaderMenu } from "./ui/HeaderMenu";
 
 /**
@@ -18,10 +18,11 @@ export function ReportableView({ source, children }: { source: readonly string[]
   const [reporting, setReporting] = useState(false);
   const close = () => setReporting(false);
 
+  const picture = useRef<Promise<string | null> | null>(null);
+  /** Before the menu opens over it. This view, not the screen: a sheet is a window of its own, which a capture of the screen misses. */
+  const look = () => (picture.current = pictureFrom(captureRef(view, { format: "png", result: "tmpfile" })));
   const report = async () => {
-    // This view, not the screen: a sheet is a window of its own, which a capture of the screen misses.
-    const screenshot = await captureRef(view, { format: "png", result: "tmpfile" }).catch(() => null);
-    setReportSubject({ route: { segments: source, paramNames: [] }, screenshot });
+    setReportSubject({ route: { segments: source, paramNames: [] }, screenshot: await (picture.current ?? look()) });
     setReporting(true);
   };
 
@@ -31,7 +32,7 @@ export function ReportableView({ source, children }: { source: readonly string[]
         {/* In the light the Screen below begins with, so that no edge shows between them. */}
         <SafeAreaView edges={["top", "right", "left"]} style={{ backgroundColor: colors.tonal }}>
           <View className="flex-row justify-end">
-            <HeaderMenu items={[{ label: "Report a bug", onPress: () => void report() }]} />
+            <HeaderMenu before={look} items={[{ label: "Report a bug", icon: "bug-outline", onPress: () => void report() }]} />
           </View>
         </SafeAreaView>
         {children}
@@ -39,11 +40,11 @@ export function ReportableView({ source, children }: { source: readonly string[]
       {reporting && (
         <Modal visible animationType="slide" onRequestClose={close}>
           <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colors.tonal }}>
-            <View className="flex-row items-center justify-between gap-2 px-4 py-2">
-              <Text accessibilityRole="header" className="font-display text-title text-text">
+            <View className="flex-row items-center px-1">
+              <HeaderButton icon="close" label="Close report" onPress={close} />
+              <Text accessibilityRole="header" className="flex-1 font-display text-heading text-text">
                 Report a bug
               </Text>
-              <Button label="Close" name="report" onPress={close} />
             </View>
             <BugReportScreen />
           </SafeAreaView>
