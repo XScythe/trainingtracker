@@ -3,6 +3,7 @@ import TrainScreen from "../app/(tabs)/(train)/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
+import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
 import { textProblems } from "./support/rendered-text";
 
@@ -44,7 +45,7 @@ describe("TrainScreen", () => {
   it("prompts to create a Program when none is active", async () => {
     await renderTrain();
     expect(screen.getByText("Next Up")).toBeTruthy();
-    expect(screen.getByText(/No Next Up yet\. Create a Program/)).toBeTruthy();
+    expect(screen.getByText(/^Take a ready-made Program, or build your own\./)).toBeTruthy();
     expect(screen.getByText("No Sessions yet.")).toBeTruthy();
   });
 
@@ -61,7 +62,7 @@ describe("TrainScreen", () => {
     const { sets } = api.addExerciseSlot(upper.id, squat.id);
     await renderTrain(api);
     expect(screen.getByText(`1 Exercise · ${sets} sets · Upper Lower`)).toBeTruthy();
-    expect(screen.queryByText(/No Next Up yet/)).toBeNull();
+    expect(screen.queryByText(/Nothing planned yet/)).toBeNull();
   });
 
   it("asks for a Workout Template when the active Program has none", async () => {
@@ -82,6 +83,50 @@ describe("TrainScreen", () => {
     await renderTrain(api);
     await fireEvent.press(screen.getByRole("button", { name: "Edit Program" }));
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/programs/[id]", params: { id: program.id } });
+  });
+
+  it("offers the Starter Program first once it is known what it is built for", async () => {
+    const api = createAppDataApi(openTestDatabase(), []);
+    await renderTrain(api);
+    expect(screen.queryByRole("button", { name: "See a Starter Program" })).toBeNull();
+    await screen.unmount();
+
+    api.setGoalProfile("Hypertrophy");
+    api.setTrainingExperience("beginner");
+    api.createGymProfile(presetSettings("commercial"));
+    await renderTrain(api);
+    await fireEvent.press(screen.getByRole("button", { name: "See a Starter Program" }));
+    expect(mockPush).toHaveBeenLastCalledWith("/programs/starter");
+  });
+
+  it("says how many sets an unfinished Session has", async () => {
+    const api = createAppDataApi(openTestDatabase(), [squat]);
+    const session = api.startSession({ workoutTemplateId: null });
+    const added = api.addSessionExercise(session.id, squat.id);
+    await renderTrain(api);
+    expect(screen.queryByText(/done$/)).toBeNull();
+    await screen.unmount();
+    api.recordSetLog(added.id, { setType: "working", measure: "reps", amount: 5, loadKg: kg(100), rir: null });
+    await renderTrain(api);
+    expect(screen.getByText("1 set done")).toBeTruthy();
+  });
+
+  it("heads the past Sessions by month", async () => {
+    const now = jest.spyOn(Date, "now");
+    const api = createAppDataApi(openTestDatabase(), []);
+    for (const [month, day] of [
+      [1, 20],
+      [2, 2],
+      [2, 9],
+    ] as const) {
+      now.mockReturnValue(new Date(2026, month, day, 12).getTime());
+      api.finishSession(api.startSession({ workoutTemplateId: null }).id);
+    }
+    await renderTrain(api);
+    expect(screen.getAllByText("March 2026")).toHaveLength(1);
+    expect(screen.getAllByText("February 2026")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Open Freestyle Mon, 9 Mar 2026, 0 Hard Sets" })).toBeTruthy();
+    now.mockRestore();
   });
 
   it("starts the Next Up, or a freestyle Session, from its card", async () => {
@@ -124,7 +169,7 @@ describe("TrainScreen", () => {
     api.finishSession(done.id);
     await renderTrain(api);
     const row = screen.getByTestId("history-session");
-    expect(row).toHaveTextContent(/Freestyle.*1 Hard Set/);
+    expect(row).toHaveTextContent(/Freestyle.*1Hard Set$/);
     await fireEvent.press(row);
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/[id]/report", params: { id: done.id } });
   });

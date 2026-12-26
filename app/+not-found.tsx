@@ -17,7 +17,7 @@ export default function NotFoundRoute() {
     <>
       <Stack.Screen options={options} />
       <Screen>
-        <EmptyState icon="map-marker-question-outline" title="Nothing here" message="This address leads to no screen." />
+        <EmptyState icon="map-marker-question-outline" title="Nothing here" />
       </Screen>
     </>
   );

@@ -109,6 +109,28 @@ describe("saving an unchanged Gym Profile in lb", () => {
   });
 });
 
+describe("the loads of a Gym Profile", () => {
+  it("are asked only for Equipment the gym has, and kept while it is off", async () => {
+    const api = createAppDataApi(openTestDatabase(), exercises);
+    const profile = api.createGymProfile(presetSettings("home-dumbbells"));
+    const saved: { dumbbellMaxKg: number | null }[] = [];
+    await render(
+      <AppDataProvider api={api}>
+        <GymProfileEditor initial={profile} submitLabel="Save" onSubmit={(settings) => saved.push(settings)} />
+      </AppDataProvider>,
+    );
+    expect(screen.getByRole("header", { name: "Dumbbells" })).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Barbell" })).toBeNull();
+    expect(screen.queryByRole("header", { name: "Weight stacks" })).toBeNull();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "barbell", checked: false }));
+    expect(screen.getByRole("header", { name: "Barbell" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "dumbbell", checked: true }));
+    expect(screen.queryByRole("header", { name: "Dumbbells" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(saved[0].dumbbellMaxKg).toBe(profile.dumbbellMaxKg);
+  });
+});
+
 describe("Gym Profile Equipment the library does not list", () => {
   it("stays visible and removable", async () => {
     const api = createAppDataApi(openTestDatabase(), exercises);

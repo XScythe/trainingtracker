@@ -77,9 +77,16 @@ export function WeightChart({ weighIns, unit }: { weighIns: readonly WeighInInpu
           )}
         </CartesianChart>
       </View>
-      <Text className="font-body text-caption text-text-muted">
-        Dots: Weigh-ins ({unit}). {oneDay ? "Ring" : "Line"}: Trend Weight.
-      </Text>
+      <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
+        <View className="flex-row items-center gap-2">
+          <View className="h-2 w-2 rounded-full bg-text-muted" />
+          <Text className="font-body text-caption text-text-muted">Weigh-ins</Text>
+        </View>
+        <View className="flex-row items-center gap-2">
+          <View className={oneDay ? "h-3 w-3 rounded-full border-2 border-info" : "h-1 w-4 rounded-full bg-info"} />
+          <Text className="font-body text-caption text-text-muted">Trend Weight</Text>
+        </View>
+      </View>
     </View>
   );
 }

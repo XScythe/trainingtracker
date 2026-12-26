@@ -62,14 +62,14 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Gym Profiles"
 - tapOn: "Gym Profiles"
-- tapOn: "Edit Home base"
+- tapOn: "Edit Home base.*"
 - tapOn: "Name"
 - eraseText
 - inputText: "Garage"
 - takeScreenshot: keyboard-footer-gym-profile
 - tapOn: "Save"
 - extendedWaitUntil:
-    visible: "Edit Garage"
+    visible: "Edit Garage.*"
     timeout: 15000
 # To Settings, then to Train.
 - back

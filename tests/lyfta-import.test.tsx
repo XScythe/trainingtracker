@@ -68,7 +68,6 @@ describe("importing from Lyfta", () => {
     expect(await screen.findByLabelText("Imported 2")).toBeTruthy();
     expect(screen.getByLabelText("Skipped as duplicates 0")).toBeTruthy();
     expect(screen.getByLabelText("Waiting for review 1")).toBeTruthy();
-    expect(screen.getByText(/an exercise name the app does not know yet/)).toBeTruthy();
     expect(screen.getByText("Warnings (3)")).toBeTruthy();
     expect(screen.getAllByTestId("import-warning")[0]).toHaveTextContent("Barbell Squat: 1 set had no weight and was imported as 0 kg.");
     expect(textProblems()).toEqual([]);
@@ -90,7 +89,7 @@ describe("importing from Lyfta", () => {
 
     expect(await screen.findByLabelText("Skipped as duplicates 2")).toBeTruthy();
     expect(screen.getByLabelText("Imported 0")).toBeTruthy();
-    expect(screen.getByText("No warnings.")).toBeTruthy();
+    expect(screen.queryByText(/^Warnings/)).toBeNull();
   });
 
   it("says why a file cannot be imported, and drops the last summary", async () => {
@@ -381,12 +380,12 @@ describe("Exercise Mappings in Settings", () => {
 
     expect(textProblems()).toEqual([]);
     const row = screen.getByRole("button", { name: "Change Imaginary Sled Contraption" });
-    expect(row).toHaveTextContent(/Imaginary Sled Contraption.*Lyfta · Barbell Squat/);
+    expect(row).toHaveTextContent(/Imaginary Sled Contraption.*Barbell Squat/);
     await fireEvent.press(row);
     await fireEvent.changeText(screen.getByLabelText("Search exercises"), "leg press");
     await press("Leg Press");
 
-    expect(screen.getByRole("button", { name: "Change Imaginary Sled Contraption" })).toHaveTextContent(/Lyfta · Leg Press/);
+    expect(screen.getByRole("button", { name: "Change Imaginary Sled Contraption" })).toHaveTextContent(/Leg Press/);
     expect(api.listExerciseMappings()).toMatchObject([{ exerciseName: "Leg Press" }]);
   });
 });

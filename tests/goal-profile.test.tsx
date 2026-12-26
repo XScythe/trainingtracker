@@ -10,7 +10,6 @@ import { AppDataProvider } from "../src/components/AppDataProvider";
 import { GoalProfileGate } from "../src/components/GoalProfileGate";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
-import { durationText } from "../src/domain/duration";
 import { activeTargets } from "../src/domain/goal-profile-targets";
 import { presetSettings } from "../src/domain/gym-profile";
 import { kg } from "../src/domain/units";
@@ -129,26 +128,35 @@ const openApp = async (api: AppDataApi, url: string) => {
 
 const tap = (role: "radio" | "button", name: string) => fireRouterEvent.press(screen.getByRole(role, { name }));
 const chosen = (name: string) => screen.getByRole("radio", { name, checked: true });
+/** A setting's row, which says its value. */
+const row = (name: string) => screen.getByRole("button", { name });
 
 describe("settings", () => {
   it("shows the units, Goal Profile and Training Experience in use", async () => {
     const { api } = setup();
     await openApp(api, "/settings");
     expect(chosen("kg")).toBeTruthy();
+    expect(row("Goal Profile: Hypertrophy")).toBeTruthy();
+    expect(row("Training Experience: Beginner")).toBeTruthy();
+    // The two units are all there is to choose from: the rest is behind its rows.
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(textProblems()).toEqual([]);
+    await tap("button", "Goal Profile: Hypertrophy");
     expect(chosen("Hypertrophy")).toBeTruthy();
-    expect(chosen("Beginner")).toBeTruthy();
-    expect(screen.getAllByRole("radio", { checked: true })).toHaveLength(3);
     expect(textProblems()).toEqual([]);
   });
 
-  it("heads each of its sections, the default rest also after a change of it", async () => {
+  it("heads its three groups, and chooses the default rest in a sheet", async () => {
     const { api } = setup();
     await openApp(api, "/settings");
-    for (const name of ["Units", "Goal Profile", "Training Experience", "Default rest"]) {
+    for (const name of ["Training", "Rest between sets", "Data"]) {
       expect(screen.getByRole("header", { name })).toBeTruthy();
     }
-    await tap("button", "Add 15 seconds to the default rest");
-    expect(screen.getByLabelText(`Default rest ${durationText(api.getDefaultRestSeconds())}`)).toBeTruthy();
+    await fireRouterEvent.press(screen.getByRole("button", { name: /^Default rest: / }));
+    await tap("radio", "1m 45s");
+    expect(api.getDefaultRestSeconds()).toBe(105);
+    expect(row("Default rest: 1m 45s")).toBeTruthy();
+    expect(screen.queryByTestId("bottom-sheet")).toBeNull();
   });
 
   it("changes each of them at once, and the choice is still there on return", async () => {
@@ -156,19 +164,21 @@ describe("settings", () => {
     await openApp(api, "/");
     await act(async () => router.push("/settings"));
     await tap("radio", "lb");
+    await tap("button", "Goal Profile: Hypertrophy");
     await tap("radio", "General Fitness");
+    await tap("button", "Training Experience: Beginner");
     await tap("radio", "Advanced");
     expect(chosen("lb")).toBeTruthy();
-    expect(chosen("General Fitness")).toBeTruthy();
-    expect(chosen("Advanced")).toBeTruthy();
+    expect(row("Goal Profile: General Fitness")).toBeTruthy();
+    expect(row("Training Experience: Advanced")).toBeTruthy();
     expect(api.getWeightUnit()).toBe("lb");
     expect(api.getActiveTargets()).toEqual(activeTargets("General Fitness", "advanced"));
 
     await act(async () => testRouter.back());
     await act(async () => router.push("/settings"));
     expect(chosen("lb")).toBeTruthy();
-    expect(chosen("General Fitness")).toBeTruthy();
-    expect(chosen("Advanced")).toBeTruthy();
+    expect(row("Goal Profile: General Fitness")).toBeTruthy();
+    expect(row("Training Experience: Advanced")).toBeTruthy();
   });
 
   it("shows the next screens in the new unit and offers a new Program the new Goal Profile", async () => {
@@ -176,6 +186,7 @@ describe("settings", () => {
     await openApp(api, "/");
     await act(async () => router.push("/settings"));
     await tap("radio", "lb");
+    await tap("button", "Goal Profile: Hypertrophy");
     await tap("radio", "Muscular Endurance");
     await act(async () => testRouter.back());
 

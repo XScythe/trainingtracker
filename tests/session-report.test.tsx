@@ -380,7 +380,10 @@ describe("past Sessions on Train", () => {
     perform(api, lower.id, [[20, 12]]);
     await openAt(api);
     const rows = screen.getAllByTestId("history-session");
-    expect(rows.map((r) => r.props.accessibilityLabel)).toEqual(["Open Lower A Tue, 3 Mar 2026", "Open Upper A Mon, 2 Mar 2026"]);
+    expect(rows.map((r) => r.props.accessibilityLabel)).toEqual([
+      "Open Lower A Tue, 3 Mar 2026, 1 Hard Set",
+      "Open Upper A Mon, 2 Mar 2026, 2 Hard Sets",
+    ]);
 
     await fireEvent.press(rows[1]);
     expect(screen).toHavePathname(`/sessions/${api.listSessions()[1].id}/report`);

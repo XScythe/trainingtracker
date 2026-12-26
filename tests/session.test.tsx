@@ -387,7 +387,7 @@ describe("starting, finishing and resuming", () => {
     api.startSession();
     await openAt(api);
     await press("Discard Freestyle");
-    expect(screen.getByText("Discard Freestyle and its 0 Set Logs? This cannot be undone.")).toBeTruthy();
+    expect(screen.getByText("Discard Freestyle? This cannot be undone.")).toBeTruthy();
     expect(api.getUnfinishedSession()).not.toBeNull();
     await press("Discard Session Freestyle");
     expect(api.getUnfinishedSession()).toBeNull();

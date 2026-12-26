@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import { act, fireEvent as fireRouterEvent, renderRouter, testRouter } from "expo-router/testing-library";
 import HomeRoute from "../app/(tabs)/(train)/index";
 import ProgramRoute from "../app/(tabs)/(train)/programs/[id]";
+import StarterProgramRoute from "../app/(tabs)/(train)/programs/starter";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { createAppDataApi, type AppDataApi } from "../src/data/api";
@@ -39,7 +40,7 @@ async function launch(api: AppDataApi) {
       </GymProfileGate>
     </AppDataProvider>
   );
-  await renderRouter({ _layout: Layout, index: HomeRoute, "programs/[id]": ProgramRoute });
+  await renderRouter({ _layout: Layout, index: HomeRoute, "programs/[id]": ProgramRoute, "programs/starter": StarterProgramRoute });
 }
 
 /** Closes the app and opens it again over the same database. */
@@ -63,14 +64,13 @@ async function onboardTo(preset: GymProfilePresetId = "commercial"): Promise<App
 }
 
 const header = (name: string) => screen.queryByRole("header", { name });
-const HOME = "No Next Up yet. Create a Program to get started.";
+const HOME = "Take a ready-made Program, or build your own.";
 
 describe("the Starter Program that ends onboarding", () => {
   it("previews each Workout Template for three training days, until another number is chosen", async () => {
     await onboardTo();
 
     expect(screen.getByRole("header", { name: "Starter Program" })).toBeTruthy();
-    expect(screen.getByText("Hypertrophy · beginner")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Training days per week: 3" })).toBeTruthy();
     // The four choices are in a bottom sheet, not on the step.
     expect(screen.queryAllByRole("radio")).toEqual([]);
@@ -161,6 +161,40 @@ describe("the Starter Program that ends onboarding", () => {
   });
 });
 
+describe("the Starter Program from Train, for who skipped it", () => {
+  const skipped = async () => {
+    const api = await onboardTo();
+    await press("Skip");
+    await press("See a Starter Program");
+    return api;
+  };
+
+  it("has nothing to skip, and is Next Up on Accept", async () => {
+    const api = await skipped();
+    expect(screen).toHavePathname("/programs/starter");
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(textProblems()).toEqual([]);
+    await press("Accept");
+    expect(screen).toHavePathname("/");
+    expect(api.getActiveProgram()?.name).toBe("Starter Program");
+    expect(screen.getByTestId("next-up")).toHaveTextContent("Full Body A");
+  });
+
+  it("opens in the Program Builder on Edit, with Train behind it", async () => {
+    await skipped();
+    await press("Edit");
+    expect(screen.getByRole("header", { name: "Workout Templates" })).toBeTruthy();
+    await act(async () => testRouter.back());
+    expect(screen).toHavePathname("/");
+  });
+
+  it("saves nothing on Back", async () => {
+    const api = await skipped();
+    await act(async () => testRouter.back());
+    expect(api.listPrograms()).toEqual([]);
+  });
+});
+
 describe("closing the app during onboarding", () => {
   it("comes back to the choice of a preset before the Gym Profile is saved", async () => {
     const api = beforeGymProfile();
@@ -231,7 +265,7 @@ describe("closing the app during onboarding", () => {
   it.each([
     ["Accept", /Full Body A/],
     ["Edit", /Full Body A/],
-    ["Skip", /No Next Up yet/],
+    ["Skip", /Nothing planned yet/],
   ])("goes to Home once the Starter Program was answered with %s", async (answer, home) => {
     const api = await onboardTo();
     await press(answer);
