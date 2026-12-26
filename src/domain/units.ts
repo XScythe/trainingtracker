@@ -50,6 +50,9 @@ export function enteredLoadKg(text: string, unit: WeightUnit, filledFromKg: Kg |
   return displayToKg(typedNumber(text), unit);
 }
 
+/** How much a number field takes: longer than any load, distance or time, and still one line. */
+export const LONGEST_NUMBER = 10;
+
 /** The number a typed field stands for, with a decimal point or comma; NaN when it is blank or not a finite number. */
 export function typedNumber(text: string): number {
   const value = text.trim() === "" ? Number.NaN : Number(text.replace(",", "."));

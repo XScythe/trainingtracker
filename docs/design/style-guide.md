@@ -28,12 +28,13 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 | `chosen`         | `#C4DFC9` | The fill of a chosen Chip, told from the others at a glance                    |
 | `on-chosen`      | `#0F1211` | Text and icons on `chosen`                                                     |
 | `rest`           | `#203C54` | The ground of a running rest, wherever it shows, and of nothing else           |
+| `set`            | `#20402D` | The ground of a set under way, wherever it shows, and of nothing else          |
 | `danger`         | `#EC9089` | Destructive actions and errors                                                 |
 | `danger-tonal`   | `#3A2523` | Fill of a destructive Button                                                   |
 | `warning`        | `#D9AC66` | Something needs attention, e.g. an unfinished Session                          |
 | `info`           | `#8AB2D0` | Neutral information                                                            |
 
-`accent` marks the one primary action per screen, Personal Records and progress. It is never decoration: not for links, selection or headings. A rest is blue: its ground is `rest` and its `ProgressBar` `info`, so that a glance tells it from a set. What is chosen or done is `tonal`, the same green nearly put out, so that a screen full of logged sets still has one thing that calls for a press.
+`accent` marks the one primary action per screen, Personal Records and progress. It is never decoration: not for links, selection or headings. A rest is blue: its ground is `rest` and its `ProgressBar` `info`, so that a glance tells it from a set, whose ground is `set`. What is chosen or done is `tonal`, the same green nearly put out, so that a screen full of logged sets still has one thing that calls for a press.
 
 ### Allowed text and background pairs
 
@@ -43,19 +44,19 @@ A disabled control gets no exception: its label, its body text and its read-only
 
 `tests/ui-contrast.test.tsx` renders each state of each primitive against this table, and `src/theme/screen-contrast.test.ts` reads the classes of each state of the screens and other components, taking a background from the same file only. Neither measures the momentary dimming of a pressed control, the platform's own color for text that names none, or what a color prop draws (icons, a placeholder outside the primitives).
 
-| Text          | Background                                         | Sizes |
-| ------------- | -------------------------------------------------- | ----- |
-| `text`        | `bg`, `surface`, `surface-raised`, `tonal`, `rest` | any   |
-| `text-muted`  | `bg`, `surface`, `surface-raised`, `tonal`, `rest` | any   |
-| `text-subtle` | `bg`, `surface`, `surface-raised`                  | large |
-| `accent`      | `bg`, `surface`, `surface-raised`, `tonal`         | any   |
-| `danger`      | `bg`, `surface`, `surface-raised`, `tonal`         | any   |
-| `warning`     | `bg`, `surface`, `surface-raised`, `rest`          | any   |
-| `info`        | `bg`, `surface`, `surface-raised`                  | any   |
-| `on-accent`   | `accent`                                           | any   |
-| `on-tonal`    | `tonal`                                            | any   |
-| `on-chosen`   | `chosen`                                           | any   |
-| `danger`      | `danger-tonal`                                     | any   |
+| Text          | Background                                                | Sizes |
+| ------------- | --------------------------------------------------------- | ----- |
+| `text`        | `bg`, `surface`, `surface-raised`, `tonal`, `rest`, `set` | any   |
+| `text-muted`  | `bg`, `surface`, `surface-raised`, `tonal`, `rest`, `set` | any   |
+| `text-subtle` | `bg`, `surface`, `surface-raised`                         | large |
+| `accent`      | `bg`, `surface`, `surface-raised`, `tonal`, `set`         | any   |
+| `danger`      | `bg`, `surface`, `surface-raised`, `tonal`, `set`         | any   |
+| `warning`     | `bg`, `surface`, `surface-raised`, `rest`, `set`          | any   |
+| `info`        | `bg`, `surface`, `surface-raised`                         | any   |
+| `on-accent`   | `accent`                                                  | any   |
+| `on-tonal`    | `tonal`                                                   | any   |
+| `on-chosen`   | `chosen`                                                  | any   |
+| `danger`      | `danger-tonal`                                            | any   |
 
 ## Type
 
@@ -90,10 +91,10 @@ The header, the tab bar and the mini player are `Glass` (`src/components/ui/Glas
 - 4-point spacing grid: Tailwind's spacing scale, where `1` is 4 dp (`metro.config.js` sets a 16 dp rem).
 - Corners shrink as things nest: a sheet's top 28, `rounded-card` 24 (cards), `rounded-control` 16 (every button, fields, steppers), `rounded-cell` 14 (a cell of a table, an icon's tile). Only a Chip, which is a choice, and round icon buttons are `rounded-full`.
 - Things are set apart by their fill, one step lighter than what they sit on (`bg`, `surface`, `surface-raised`), not by an outline. The hairline of glass is light on its rim: it never says what can be pressed.
-- Touch targets are at least 48 dp (`TOUCH_TARGET`); a button is 48 dp (`BUTTON_HEIGHT`), the primary action at the bottom and the Rest Timer's controls 52 dp (`LARGE_BUTTON_HEIGHT`, `Button size="large"`), a stepper of the set to do 56 dp (`LARGE_TOUCH_TARGET`), and a set's ✓ 56 dp (`CHECK_TARGET`). A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 4 dp between what shows.
-- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session's plan the footer holds, from the top: the undo snackbar while there is one, the Rest Timer (a `ProgressBar`, why the rest is not the prescribed one and which set is next, a line each, then one slim row of the countdown, −15, +15 and Skip; once the rest is over, the time since and Close), and one button: it logs the next set and says what it will log ("Log 60 kg × 8 reps"), or, once every planned set is logged, it is Finish Session. The row never wraps and only that button is below it, so both stay in the bottom third of a short screen. Before the last set Finish Session is a secondary button below the Exercises, and asks when planned sets are left.
+- Touch targets are at least 48 dp (`TOUCH_TARGET`); a button is 48 dp (`BUTTON_HEIGHT`), the primary action at the bottom 52 dp (`LARGE_BUTTON_HEIGHT`, `Button size="large"`), the live Session's ⏮, ⏭ and pause 56 dp (`LARGE_TOUCH_TARGET`) and its Done and Start 64 dp (`PLAYER_BUTTON_HEIGHT`, `Button size="player"`), and a set's ✓ 48 dp (`CHECK_TARGET`), drawn 36 dp. A touch never leaves its parent's bounds, so hit slop cannot widen a control past a cell that just fits it: a set table's cells are each as big as their press area, drawn smaller inside, and its rows touch, which leaves 12 dp between what shows.
+- The primary action sits at the bottom, in thumb reach, full width: pass it as `Screen`'s `footer`. In a live Session's plan the footer holds, from the top: the undo snackbar while there is one, the Rest Timer (a `ProgressBar`, why the rest is not the prescribed one, then one slim row of the countdown, pause and skip; once the rest is over, the time since and Close), and one button: it logs the next set and says what it will log ("Log 60 kg × 8 reps"), or, once every planned set is logged, it is Finish Session. The row never wraps and only that button is below it, so both stay in the bottom third of a short screen. Before the last set Finish Session is a secondary button below the Exercises, in a row of three with Add Exercise and Add cardio (`Button size="stacked"`), and asks when planned sets are left.
 - Above its tables, a live Session's plan keeps one line in `Screen`'s `header`: its time, the sets done of those planned, and the volume so far against last time's same sets, over a `ProgressBar`.
-- A live Session's plan draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Previous, load, amount and ✓. The accent is logging the set expected next, which its ✓ and the button at the bottom both do; once every prescribed set is logged, it is Finish Session.
+- A live Session's plan draws each Exercise as a set table, not a card: a row for each set, under the columns Set, Last, load, amount and ✓, which needs no heading. Set and Last are the quiet ones; nothing is written between or under the rows but why a set cannot be logged. The accent is logging the set expected next, which its ✓ and the button at the bottom both do; once every prescribed set is logged, it is Finish Session.
 - An Exercise is shown by its photo wherever one is chosen or done: `ExerciseThumb` beside its name, `ExercisePhoto` filling the box around it (`src/components/ExercisePhoto.tsx`). Both mute it to the app's colours; never draw a library photo with a bare `Image` in a list. Text over a photo stands on a fade to `bg` or a `bg/70` pill.
 - How a section's numbers are counted is behind the info icon of its `ExplainedHeader` (`src/components/ExplainedHeader.tsx`), not a paragraph above them. A number that has a range or a list to stand in is a `BarRow`. A range's source is never on a screen: it is in the code beside the rule and in `docs/research/`.
 - The header (48 dp under the status bar) and the tab bar (56 dp) float over the screen, take no room from it, and leave together as it is read on. They are back when it is scrolled back, at its top, at its end and on the next screen. With a screen reader on they stay.
@@ -143,7 +144,7 @@ Groups what belongs together on `surface`, with the 24 radius and 20 dp of paddi
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Add 15 seconds" for "+15 s". `size="large"` is 64 dp, for a screen's primary action and what is pressed mid-set; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 64 dp holds. `size="compact"` keeps its label on one line at a regular button's height, for a row of short ones such as the Rest Bar's. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Finish Session" for "Finish". `size="large"` is 52 dp, for a screen's primary action; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 52 dp holds. `size="player"` is the live Session's Done and Start: 64 dp, round, with a large icon; `bare` leaves out its words where the icon says it, ✓ or ▶, and keeps `label` as its name. `size="stacked"` has its icon over a short label, 52 dp high, for a row of three of equal weight. `size="compact"` keeps its label on one line at a regular button's height, for a row of short ones. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
 
 ```tsx
 // Do
@@ -156,7 +157,7 @@ An action with a visible label. `variant="primary"` (the default is `secondary`)
 
 ### NumberDisplay
 
-A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for the one number of a screen, `size="title"` for summaries, `size="heading"` for figures side by side in columns, `size="row"` for a number in a set table's row (a 44 dp box in a 48 dp press area; the column says what it is, so `label` is only its accessible name, and `muted` dims a logged set's); `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it. With `onChangeText` the number is typed straight into, as a set's load and reps are (`onBlur` says the field was left): a tap that brings the keyboard up selects all of it, so what is typed replaces it; `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
+A number to be read at a glance, in the display font with tabular figures, with its label and unit. `size="display"` (default) for the one number of a screen, `size="title"` for summaries, `size="heading"` for figures side by side in columns, `size="row"` for a number in a set table's row (a 36 dp box in a 48 dp press area; the column says what it is, so `label` is only its accessible name, and `muted` dims a logged set's); `highlight` paints it `accent` for a Personal Record or progress. Leave `label` out when the row or column around the number says what it is, on screen and to a screen reader, as a `ListRow`'s `trailing` or a column of figures does; `align="end"` (default `center`) right-aligns it in a column. A unit that does not fit beside its number wraps below it. With `onChangeText` the number is typed straight into, as a set's load and reps are (`onBlur` says the field was left): a tap that brings the keyboard up selects all of it, so what is typed replaces it; `label` (with its unit) and `name` make its accessible name, e.g. "Reps Bench Press". Use `NumberField` instead where steppers help.
 
 ```tsx
 // Do
@@ -192,7 +193,7 @@ A composed thing pressed as one, such as an Exercise's photo with its name and i
 
 ### RoundButton
 
-An action whose icon says it all, on a disc of 48 dp: a pencil edits, a bin deletes, two sheets duplicate, a bent arrow undoes. `look="glass"` (the default) is for the corners of a screen that has no navigation header, where it also stands on a photo, and for the info icon beside a heading; `plain` stands beside what it acts on, `chosen` is for one that has taken what it stands beside (＋ turned to ✓), and `danger` is for what destroys data. `count` puts a number on its corner, for how many filters are on. `accessibilityLabel` says what it does, and to which item.
+An action whose icon says it all, on a disc of 48 dp, or 56 dp with `size="large"` for what is pressed mid-set in the live Session: a pencil edits, a bin deletes, two sheets duplicate, a bent arrow undoes. `look="glass"` (the default) is for the corners of a screen that has no navigation header, where it also stands on a photo, and for the info icon beside a heading; `plain` stands beside what it acts on, `chosen` is for one that has taken what it stands beside (＋ turned to ✓), and `danger` is for what destroys data. `count` puts a number on its corner, for how many filters are on. `accessibilityLabel` says what it does, and to which item.
 
 ```tsx
 // Do
@@ -204,7 +205,7 @@ An action whose icon says it all, on a disc of 48 dp: a pencil edits, a bin dele
 
 ### NumberStepper
 
-One number of the set to do, as large as fits up to 64 dp, between a − and a + of 56 dp. A tap on the number types it. At most two on a screen, and only for the numbers of a set in the live Session. One number alone is a `FigureStepper`; a form uses `NumberField`.
+One number of the set to do, in a tile half the screen wide: its unit above, the number as large as its `digits` let it be, and under it − and +, each half the tile wide and 48 dp high. `compact`, above an open keyboard on a short phone, puts all of it in one row. Two tiles side by side share the `digits` of the longer number, so that both are drawn at one size. A tap on the number types it. At most two on a screen, in a row, and only for the numbers of a set in the live Session. One number alone is a `FigureStepper`; a form uses `NumberField`.
 
 ```tsx
 // Do

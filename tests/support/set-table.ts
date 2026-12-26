@@ -14,7 +14,7 @@ const openNumber = (exercise: string): number | null => {
  * one is added.
  */
 export const nextSet = async (exercise: string): Promise<string> => {
-  if (openNumber(exercise) === null) await fireEvent.press(screen.getByRole("button", { name: `+ Add set ${exercise}` }));
+  if (openNumber(exercise) === null) await fireEvent.press(screen.getByRole("button", { name: `Add set ${exercise}` }));
   return `set ${openNumber(exercise)!} ${exercise}`;
 };
 
@@ -86,6 +86,10 @@ export const chosen = async (exercise: string, ...choices: string[]) => {
   return picked;
 };
 
+/** What the Exercise's header says of its plan to a screen reader, where the screen shows icons. */
+export const expectPlan = (exercise: string, plan: string) =>
+  expect(screen.getByRole("button", { name: `Hide sets ${exercise}` })).toHaveProp("accessibilityHint", expect.stringContaining(plan));
+
 type Drawn = ReturnType<typeof screen.getByRole>;
 const drawsAccent = (node: Drawn): boolean =>
   String(node.props.className).split(" ").includes("bg-accent") ||
@@ -100,10 +104,13 @@ export const finishSession = async () => {
 
 /**
  * The accessible names of the buttons that show the accent, on themselves or on a box drawn inside them; but not the button at the
- * bottom of the live Session that logs the next set, which is its ✓ again.
+ * bottom of the live Session that logs the next set, which is its ✓ again, nor how far an
+ * Exercise is, which its header draws.
  */
 export const accented = () =>
   screen
     .queryAllByRole("button")
-    .filter((button) => button.props.testID !== "log-next-set" && drawsAccent(button))
+    .filter(
+      (button) => button.props.testID !== "log-next-set" && button.props.accessibilityState?.expanded === undefined && drawsAccent(button),
+    )
     .map((button) => String(button.props.accessibilityLabel));

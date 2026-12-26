@@ -47,7 +47,7 @@ const tooSmall = (width: number) => {
       for (const { control, above } of controlsOf(column)) {
         controls++;
         const label = String(control.props.accessibilityLabel);
-        const target = /^Log(ged)? set /.test(label) ? 52 : 48;
+        const target = 48;
         const centred = above.some((view) => classesOf(view).includes("items-center"));
         const wide = centred ? Number(styleOf(control).minWidth ?? 0) : across;
         const high = Number(styleOf(control).minHeight ?? 0);
@@ -70,7 +70,7 @@ const CASES = LOAD_TYPES.flatMap((loadType) =>
 );
 
 it.each(CASES)(
-  "gives each cell 48 dp, and each ✓ 52 dp, to press: $loadType, unilateral $unilateral, superset $superset",
+  "gives each cell and each ✓ 48 dp to press: $loadType, unilateral $unilateral, superset $superset",
   async ({ loadType, unilateral, superset }) => {
     await openLift({
       loadType,

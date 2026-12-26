@@ -13,7 +13,7 @@ export interface TableActions {
   onDraft: (id: string, draft: ExerciseDraft) => void;
   onFocused: () => void;
   onField: (id: string, key: number, field: FocusField | null) => void;
-  onRecord: (id: string, entry: SetLogEntry) => void;
+  onWarmUps: (exercise: SessionExercise, warmUps: readonly { loadKg: Kg; reps: number }[]) => void;
   onLog: (id: string, table: ExerciseDraft, row: OpenRow) => void;
   onUpdate: (setLogId: string, entry: SetLogEntry) => void;
   onHold: (setLogId: string, entry: SetLogEntry | null) => void;
@@ -92,7 +92,7 @@ export const SessionTable = memo(function SessionTable({
       focus={focus}
       onFocused={actions.onFocused}
       onField={(key, field) => actions.onField(id, key, field)}
-      onRecord={(entry) => actions.onRecord(id, entry)}
+      onWarmUps={(warmUps) => actions.onWarmUps(exercise, warmUps)}
       onLog={(table, row) => actions.onLog(id, table, row)}
       onUpdate={actions.onUpdate}
       onHold={actions.onHold}

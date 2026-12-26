@@ -18,42 +18,50 @@ A music player for a workout. The plan is mostly known before the Session starts
 
 The thumb zone is the bottom half of the screen: what is pressed goes there, what is only read goes above it.
 
-| Element                | Size                                                     | Notes                                                           |
-| ---------------------- | -------------------------------------------------------- | --------------------------------------------------------------- |
-| The number of a screen | 64 sp                                                    | One a screen: the Trend Weight, the load of the set to do       |
-| Screen title           | 19 sp in the header                                      | Never repeated in the content                                   |
-| Body text              | 16 sp                                                    | Captions and labels 13 sp                                       |
-| The primary action     | 52 dp, full width                                        | Pinned at the bottom                                            |
-| Other buttons, fields  | 48 dp                                                    | Filled, with a 16 dp corner                                     |
-| List rows              | 48 dp and up                                             | With an icon or a photo in a 44 dp tile where one helps find it |
-| Set table rows         | 48 dp, their ✓ 56 dp                                     | Rows touch; what shows is drawn 2 dp inside                     |
-| Gaps                   | 8 dp in a group, 16 dp between groups, 16 dp screen edge | Cards are padded 20 dp                                          |
+| Element                | Size                                                     | Notes                                                             |
+| ---------------------- | -------------------------------------------------------- | ----------------------------------------------------------------- |
+| The number of a screen | 64 sp                                                    | One a screen: the Trend Weight, a rest's countdown (larger still) |
+| Screen title           | 19 sp in the header                                      | Never repeated in the content                                     |
+| Body text              | 16 sp                                                    | Captions and labels 13 sp                                         |
+| The primary action     | 52 dp, full width                                        | Pinned at the bottom; Done and Start of the live Session 64 dp    |
+| Other buttons, fields  | 48 dp                                                    | Filled, with a 16 dp corner                                       |
+| List rows              | 48 dp and up                                             | With an icon or a photo in a 44 dp tile where one helps find it   |
+| Set table rows         | 48 dp, their ✓ the same                                  | Rows touch; what shows is drawn 6 dp inside                       |
+| Gaps                   | 8 dp in a group, 16 dp between groups, 16 dp screen edge | Cards are padded 20 dp                                            |
 
 Nothing pressable is under 48 dp.
 
 ## The live Session
 
-A player. It fills the screen, without tabs or a header; what it does is one of three things, and each gives way to the next by itself.
+A player. It fills the screen, without tabs or a header, and is in one of two states that can be told apart from across the room: a set under way is green, a rest is blue. Each gives way to the other by itself.
 
 ```
-     The set to do                 The rest                    The whole plan
+     The set (green)              The rest (blue)              The whole plan
 ┌───────────────────────┐   ┌───────────────────────┐   ┌───────────────────────┐
 │ ⌄    Push A  12m   ≡ ⋮│   │ ⌄    Push A  12m   ≡ ⋮│   │ Push A              ✕ │
-│  (photo of the        │   │                       │   │ 12m       4 of 12 sets│
-│   Exercise)           │   │        1m 48s         │   │ ▣ Bench Press       ⋮ │
-│ ▬▬▬ ▬▬▬ ───           │   │  Longer rest: …       │   │   1  60 × 8  60  8  ✓ │
-│ Bench Press           │   │░░░░░░░░░░░░░░░░░░░░░░░│   │   2  60 × 8  60  8  ○ │
-│ Last time 60 × 8  same│   │ 62.5 kg × 8      Undo │   │ ▣ Row             ▶ ⋮ │
-│   −      62.5      +  │   │ +2.5 kg on last time  │   │ ▣ Curl            ▶ ⋮ │
-│   −        8       +  │   │ Next, set 3 of 3      │   │                       │
-│ [      Log set      ] │   │ −15s [Start set] +15s │   │ [  Log 60 kg × 8    ] │
+│  (photo of the        │   │        1m 48s         │   │ 12m       4 of 12 sets│
+│   Exercise)   ▷ How to│   │  Longer rest: …       │   │ ▣ Bench Press       ⋮ │
+│ Bench Press           │   │░░░░░░░░░░░░░░░░░░░░░░░│   │   ● 2/3  ◎ 6–15  ◷ 2m │
+│ ( ✓ )(Set 2 · 12s)(3)⚙│   │ ✓ Set 2 · 60 kg  ↑ 1 ↶│   │   1  60 × 8  60  8  ✓ │
+│                       │   │ Reps done     −  8  + │   │   +                   │
+│     ↺ 60 × 8  +1 rep  │   │ Reps to spare         │   │ ▣ Row             ▶ ⋮ │
+│ [  kg   ]  [  reps  ] │   │ [ 0 | 1 | 2 | 3 | 4+ ]│   │   0/3 ───             │
+│ [ 62.5  ]  [   8    ] │   │ ▣ 60 kg × 8 reps      │   │ [+ ] [cardio] [finish]│
+│ [ − | + ]  [ − | +  ] │   │   Set 3 of 3          │   │ ▣ Curl  Skipped     ↶ │
+│ ⏮   [      ✓     ]  ⏭ │   │ ‖   [     ▶      ]  ⏭ │   │ [  Log 60 kg × 8    ] │
 └───────────────────────┘   └───────────────────────┘   └───────────────────────┘
 ```
 
-- **The set to do.** The Exercise's photo, the load and the reps at 64 sp between steppers, and Log set. A stepper moves the load to the next one the Gym Profile can make. Under the name stands last time's set at the same position and how this one compares as it is typed, so the choice is made against it; a tap takes last time's numbers.
-- **The rest** opens as a set is logged. The countdown is read from the floor, over a fill that drains with it. Under it is how the set went against last time, the Personal Record it set, how many reps were left, which one press says and the rest adapts to, and Undo. The next set is shown, and a press opens it to be put right while the rest runs on in a chip at the top. When the rest is over the next set is there.
-- **The whole plan** is the queue: a swipe up, or ≡. Every Exercise with its photo and how far it is, only the sets of the one being done open, ▶ on another to do it next. Its set tables are where any set is typed, corrected or deleted.
-- **Minimised**, by a swipe down, Back or ⌄, the Session runs on under the rest of the app as a mini player above the tabs: what comes next and the rest counting down. A press goes back to it.
+- **The set.** The Exercise's photo takes the height that is left and runs into the green ground; its name, its sets and the numbers stand together above the button. With no planned set left, Finish stands above the button too. Its sets stand in a row: ✓ for those done, their number for those to come, and the one being done as a bright pill that names it, with a clock from the end of the rest or from Start; the first set, with nothing before it, has no clock. Load and reps stand in two tiles, stepped or typed, and a stepper moves the load to the next one the Gym Profile can make. A tile has its unit above the number and − and + under it, each half the tile wide. Above them stands last time's set, behind the sign of what has been, and how this one compares; a tap takes last time's numbers.
+- **Done** is the one large button, a ✓ without a word, as Start is a ▶. It logs the set as it reads and starts the rest, because nobody types with a bar in their hands. What was different is put right in the rest.
+- **The rest.** The countdown is read from the floor, over a fill that drains with it. Under it is one card about the set just done: which it was, its load, how it went against last time and Undo in the first line, then the Personal Record it set, how many reps it really was and how many were left to spare; the rest adapts to each answer. Under that is one about the next set, its photo to the edge and its numbers large, and a press opens it to be put right while the rest runs on in a chip at the top.
+- **The end of a rest is an event.** The blue runs out, green comes up from the bottom and the numbers grow into place, in half a second. Start does the same early, and Done the reverse. A system set to leave out animations gets the change at once.
+- **Pause** holds the countdown and nothing else: it stands still, the fill dims, and it says Paused, here, in the plan's bar and in the mini player.
+- **Another Exercise next** looks like the change it is: after the last planned set of one, the next is a card with its photo, its name and its first set. An Exercise nobody planned the sets of offers both as two tiles of one size, the name on its photo: another set, or the next Exercise or a new one. With no other Exercise waiting, finishing the Session stands beside them. The rest after a Superset's round asks for the reps of every set in it. An Exercise added to a freestyle Session is the one to do next.
+- **The controls are a music player's**: ⏮ goes to the Exercise before. ⏭, small beside the large button, is for who has had enough of an Exercise: it leaves out the planned sets left and goes on. The sets done are kept, the app does not come back to it, Undo stands under the corner buttons for a moment, and the plan can bring it back later. With no planned set left it only goes on, and after the last Exercise it is ＋. A swipe to either side, and ▶ in the plan, go to another Exercise and leave the sets of this one to do. A Superset counts as one, as its Exercises are done in turn.
+- **How to do an Exercise** is one press on its photo, in both states.
+- **The whole plan** is the queue: a swipe up, or ≡. Every Exercise with its photo, how many of its sets are done ("2/3") and a mark for each, the one being done marked, only its sets open, with its rep range and rest as figures behind an icon, ▶ on another to do it next. Its set tables are where any set is typed, corrected or deleted. An Exercise skipped or swapped out is one dimmed line at the end, one left after some of its sets a line with how many, and a skipped one is brought back from there.
+- **Minimised**, by a swipe down, Back or ⌄, the Session runs on under the rest of the app as a mini player above the tabs: what comes next, with a green dot and the set's clock, or the rest counting down on blue with a button that holds it. A press goes back to it.
 - What a swipe does has a button too.
 
 ## The demo and the Exercise
@@ -75,29 +83,29 @@ Each Exercise of the whole plan is a header and a table of its sets:
 
 ```
 Barbell Bench Press                         ⋮
-SET   PREVIOUS      KG     REPS      ✓
+Set   Last          kg     reps
 1     60 × 8        60     8         ✓
 2     60 × 8        [60]   [ 8]      ○
 W                   40     10        ✓      ← a warm-up shows its Set Type as the set label
-+ Add set
++
 ```
 
 - One row per set. Load and reps are typed in place, prefilled from the Progression Suggestion, else from the row's PREVIOUS set; tapping ✓ logs the Set Log.
 - PREVIOUS is the last Session's Hard Set at the same position among Hard Sets, in `text-muted`, shown as it was logged. A warm-up row has none, so adding a warm-up never shifts the comparison. Tapping it copies it into the row.
-- Once a set is logged, its PREVIOUS cell says under last time's set how this one compares: the load where it changed (`+2.5 kg`), the reps where they did (`+1 rep`), both where both did (`+2.5 · −3`), else `same`. More is in `accent`, anything else in `text-muted`: a set that fell short is information, not an error. A set that is a Personal Record says so below its row as soon as it is logged.
+- Once a set is logged, its PREVIOUS cell says under last time's set how this one compares: the load where it changed (`+2.5 kg`), the reps where they did (`+1 rep`), both where both did (`+2.5 · −3`), else `same`. More is in `accent`, anything else in `text-muted`: a set that fell short is information, not an error. A set that is a Personal Record gets a trophy in its set column as soon as it is logged, and one with a note the sign of a note; reps left, the note and what a bodyweight set effectively moves are read in its sheet, so that a table is only numbers.
 - History is reused only within one kind: the PREVIOUS set fills a row, as a prefill or by a tap, only when its Load Type and measure match the Exercise's now. Otherwise the row gets nothing from it and PREVIOUS is plain text. The Progression Suggestion, Estimated 1RM and Personal Records never mix in Set Logs of another Load Type or measure either.
 - Set Type defaults to Working and RIR to none. Both, and notes, live behind a tap on the set label (a bottom sheet), never as chips on the row.
 - A logged row dims its inputs and fills its ✓; the next unlogged row is where focus goes, and it alone sits on `surface`, so that it is found at a glance.
 - A length of time is written with its units, "25s", "2m" or "1m 25s", never "1:25" (`src/domain/duration.ts`), and read aloud in words. A Session's own time is in whole minutes. A Cardio Log says "25 min", since "25m" beside a distance would read as metres. The notification's timer stays "01:25": it is Android's own (a paused one is written the same), the only one that counts on while the app does not run, and its format is fixed.
-- After ✓ the Rest Timer follows the domain rule (`restAfterSet`), and in the plan shows as a slim bar above the bottom action, not a panel. A rest is the Set Prescription's duration, or the default for an Exercise without one. A set of any Superset Exercise but the last leaves the Rest Timer as it was; where a rest is due and its duration is zero, none starts and the bar goes away.
-- The rest adapts to the set just logged (`src/domain/adaptive-rest.ts`): longer after a set to failure, below its rep range or with clearly fewer reps than last time or than the set before, shorter after a warm-up. Noting how hard a set was, or correcting its reps, while its rest runs changes that rest. It says why in one line, and one switch in Settings turns it off. Once the rest is over the bar counts the time since, until the next set.
-- The rest asks how many more reps the user could have done, in those words: everywhere else the answer reads "2 reps left" and a plan says "leave 2 reps". The term RIR stands only where a set's sheet and a Set Prescription explain it. The answer gets one line on the next set (more weight, less weight, more reps, or the same), and a button that puts it into the sets left. Nothing changes without that press (`src/domain/set-guidance.ts`). On a short phone it takes the place of the Personal Record, so that the countdown stays large.
+- After ✓ the Rest Timer follows the domain rule (`restAfterSet`), and in the plan shows as a slim bar above the bottom action, with pause and skip, not a panel. A rest is the Set Prescription's duration, or the default for an Exercise without one. A set of any Superset Exercise but the last leaves the Rest Timer as it was; where a rest is due and its duration is zero, none starts and the bar goes away.
+- The rest adapts to the set just logged (`src/domain/adaptive-rest.ts`): longer after a set to failure, below its rep range or with clearly fewer reps than last time or than the set before, shorter after a warm-up. Noting how hard a set was, or correcting its reps, while its rest runs changes that rest. It says why in one line, and one switch in Settings turns it off. A rest is not made longer or shorter by hand: it is paused, or ended early. Once the rest is over the bar counts the time since, until the next set.
+- The rest asks first how many reps were done, prefilled with what Done logged and put right with − and +, then the reps to spare: everywhere else the answer reads "2 reps left" and a plan says "leave 2 reps". The term RIR stands only where a set's sheet and a Set Prescription explain it. The answer gets one line on the next set (more weight, less weight, more reps, or the same), and a button that puts it into the sets left. Nothing changes without that press (`src/domain/set-guidance.ts`). On a short phone it takes the place of the Personal Record, so that the countdown stays large.
 - A set's sheet says under its Set Types what the chosen one is, in a sentence for someone who never heard of it. A drop set and a set to failure are explained, never suggested.
 - The Session Report asks how hard the Session was, on a bar of five faces. After two answers in a row on the same sets it may offer one change to the Workout Template, a set more or a set less of one Exercise, with its reason and a button (`src/domain/plan-advice.ts`).
-- The button at the bottom logs the next set too, saying what it logs, so that a set takes one press of the thumb wherever its row is. It is Finish Session once every planned set is logged, which for an Exercise without a Set Prescription is as many as last time; until then Finish Session is below the Exercises and asks first, as a Session cannot be opened again once it is finished.
+- The button at the bottom logs the next set too, saying what it logs, so that a set takes one press of the thumb wherever its row is. It is Finish Session once every planned set is logged, which for an Exercise without a Set Prescription is as many as last time; until then Finish Session is below the Exercises, in one row with Add Exercise and Add cardio, and asks first, as a Session cannot be opened again once it is finished.
 - What is typed is kept while the app runs: leaving the Session and coming back finds it.
 - The live Session has one notification, also on the lock screen. It is blue while the user rests: the time left, large, the next set, and Pause (Continue while paused, when the time stands still) and Start set. It is sage during a set: "Set 2 of 4", the time since the rest was over, what to do, and Done with a rep less and a rep more. After the last set it is "All sets logged" and "Tap to finish", with no rest, clock or button: nothing is left to rest for. Its buttons work while the app does not run. It has no progress bar, which only a running app could move. It vibrates shortly 10 seconds before the rest ends and longer at the end; Settings switches the vibration and the sound.
-- A strip above the tables says where the Session stands: its time, sets done of those planned, and volume against last time's same sets.
+- A strip above the tables says where the Session stands: its time, sets done of those planned, and an arrow with the volume against last time's same sets.
 
 ## Secondary actions
 
@@ -142,7 +150,7 @@ One line saying what is missing and one button to fix it, inside the list where 
 
 ## Text
 
-Short, concrete, in the glossary's words. Labels are nouns ("Load", "Reps"), buttons are verbs ("Start", "Log set", "Finish"). No exclamation marks, no encouragement copy, no explanations of what a control obviously does. Numbers carry their unit once per column header, not in every cell.
+Short, concrete, in the glossary's words. Labels are nouns ("Load", "Reps"), buttons are verbs ("Start", "Finish", "Add"). No exclamation marks, no encouragement copy, no explanations of what a control obviously does. Numbers carry their unit once per column header, not in every cell.
 
 ## Leave out
 

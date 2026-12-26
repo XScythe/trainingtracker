@@ -86,27 +86,31 @@ describe("Rest Timer on the Session screen", () => {
     expect(remaining()).toHaveTextContent("2m");
   });
 
-  it("adds and subtracts 15 seconds", async () => {
+  it("is held where it is, and runs on from there", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openSession(api, session.id);
     await recordSet("Bench Press");
-
-    await press("Add 15 seconds");
-    expect(remaining()).toHaveTextContent("2m 45s");
-    await press("Subtract 15 seconds");
-    await press("Subtract 15 seconds");
-    expect(remaining()).toHaveTextContent("2m 15s");
+    await advance(30);
+    await press("Pause rest");
+    expect(screen.getAllByTestId("rest-caption")[0]).toHaveTextContent("Paused");
+    await advance(300);
+    expect(remaining()).toHaveTextContent("2m");
+    expect(remaining()).toHaveAccessibleName("Rest 2 minutes, paused");
+    await press("Continue rest");
+    await advance(20);
+    expect(remaining()).toHaveTextContent("1m 40s");
   });
 
-  it("never subtracts below zero: it finishes the rest instead", async () => {
+  it("can be skipped while it is held", async () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openSession(api, session.id);
     await recordSet("Bench Press");
-    await advance(145);
-    await press("Subtract 15 seconds");
-    expect(remaining()).toHaveTextContent(/^Rest over/);
+    await press("Pause rest");
+    await press("Skip rest");
+    expect(screen.queryByTestId("rest-timer")).toBeNull();
+    expect(api.getSession(session.id)?.rest).toBeNull();
   });
 
   it("draws only the running countdown in the 40 sp number: the status that it is over is on its own scale", async () => {
@@ -123,10 +127,9 @@ describe("Rest Timer on the Session screen", () => {
   });
 
   it.each<{ how: string; end: () => Promise<unknown> }>([
-    { how: "15 s are taken off what is left of it", end: async () => (await advance(145), press("Subtract 15 seconds")) },
     {
-      how: "time is added and it passes too",
-      end: async () => (await press("Add 15 seconds"), advance(165)),
+      how: "it was held and ran on",
+      end: async () => (await press("Pause rest"), await advance(60), await press("Continue rest"), advance(150)),
     },
     { how: "it passed long ago", end: () => advance(3600) },
   ])("keeps the status on the heading scale when the rest is over because $how", async ({ end }) => {
@@ -296,7 +299,7 @@ describe("Rest Timer controls on a narrow screen", () => {
     };
   };
   const shared = (...buttons: string[]) => ({ oneLine: true, alone: true, countdownInside: true, buttons });
-  const running = ["Subtract 15 seconds", "Add 15 seconds", "Skip rest"];
+  const running = ["Pause rest", "Skip rest"];
 
   it("share one line during a prescribed rest, a resumed one and once it is over", async () => {
     const { api, upper } = setup();

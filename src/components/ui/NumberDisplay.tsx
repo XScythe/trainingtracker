@@ -1,6 +1,10 @@
 import { useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from "react";
 import { Keyboard, Text, TextInput, View } from "react-native";
-import { TOUCH_TARGET } from "../../theme";
+import { LONGEST_NUMBER } from "../../domain/units";
+import { colors, TOUCH_TARGET } from "../../theme";
+
+/** Stands where a number is still to be typed, so that the field is seen. */
+const BLANK = "–";
 
 /**
  * The big number typed into. Focusing it selects what is there, so a pre-filled load or rep count is replaced, not typed
@@ -39,6 +43,9 @@ export function TypedNumber({
       ref={field}
       accessibilityLabel={accessibleName}
       value={value}
+      placeholder={BLANK}
+      placeholderTextColor={colors["text-muted"]}
+      maxLength={LONGEST_NUMBER}
       onChangeText={onChangeText}
       onPress={() => {
         if (!Keyboard.isVisible()) field.current?.setSelection(0, value.length);
@@ -72,7 +79,7 @@ const SCALES = { display: "text-display", title: "text-title", heading: "text-he
  * into the big number, named by `label` and `name` (e.g. "Reps Bench Press"); put the unit in the label then.
  *
  * `size="row"` is a number typed into a row of a set table: the column says what it is, so `label` is its accessible name
- * only. Its field is a 48 dp press area with a 44 dp box drawn inside it. `muted` dims it, as a logged set's is.
+ * only. Its field is a 48 dp press area with a 36 dp box drawn inside it. `muted` dims it, as a logged set's is.
  * `softKeyboard={false}` while it is focused from code without opening the keyboard.
  */
 export function NumberDisplay({
@@ -110,7 +117,7 @@ export function NumberDisplay({
   if (onChangeText && size === "row") {
     return (
       <View testID={testID} className="justify-center">
-        <View className={`absolute inset-0.5 rounded-cell ${muted ? "" : "bg-surface-raised"}`} />
+        <View className={`absolute inset-x-0.5 inset-y-1.5 rounded-cell ${muted ? "" : "bg-surface-raised"}`} />
         <TypedNumber
           accessibleName={accessibleName}
           value={value}

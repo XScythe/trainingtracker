@@ -112,7 +112,7 @@ describe("a row keeps its place, its values and its side", () => {
     {
       when: "an added row is logged before the prescribed ones",
       steps: async () => {
-        await press("+ Add set Lift");
+        await press("Add set Lift");
         await fill([4, "34", "4"]);
         await press("Log set 4 Lift");
       },
@@ -121,8 +121,8 @@ describe("a row keeps its place, its values and its side", () => {
     {
       when: "the first of two added rows is removed",
       steps: async () => {
-        await press("+ Add set Lift");
-        await press("+ Add set Lift");
+        await press("Add set Lift");
+        await press("Add set Lift");
         await fill([4, "34", "4"], [5, "35", "5"]);
         await remove(4);
       },
@@ -225,7 +225,7 @@ describe("a set added by hand stays the added one, whatever its Set Type", () =>
   it.each(CASES)("$loadType, unilateral $unilateral, $state", async ({ loadType, unilateral, sets, done }) => {
     await openLift({ loadType, unilateral, sets, done });
     const before = rowCount();
-    await press("+ Add set Lift");
+    await press("Add set Lift");
     const added = before + 1;
     await choose(added, "Warm-up");
     expect(rowCount()).toBe(added);
@@ -246,7 +246,7 @@ describe("a set added by hand stays the added one, whatever its Set Type", () =>
 
   it.each(["Working", "Drop", "Failure", "Warm-up"])("can be removed again as a %s set", async (setType) => {
     await openLift();
-    await press("+ Add set Lift");
+    await press("Add set Lift");
     await choose(4, setType);
     await remove(4);
     expect(rowCount()).toBe(3);
@@ -256,7 +256,7 @@ describe("a set added by hand stays the added one, whatever its Set Type", () =>
 describe("the set expected next, with a set added by hand", () => {
   it("keeps the accent on the prescribed set left over when the added one was logged first", async () => {
     await openLift();
-    await press("+ Add set Lift");
+    await press("Add set Lift");
     await fill([1, "31", "1"], [2, "32", "2"], [3, "33", "3"], [4, "34", "4"]);
     for (const n of [4, 1, 2]) await press(`Log set ${n} Lift`);
     expect(accented()).toEqual(["Log set 3 Lift"]);
@@ -382,7 +382,7 @@ describe("focus after ✓", () => {
     { after: "it changes back", act: async () => (await choose(1, "Warm-up"), choose(1, "Working")) },
     { after: "the logged set is deleted", act: () => del(1) },
     { after: "the deletion is undone", act: async () => (await del(1), press("Undo")) },
-    { after: "a row is added", act: () => press("+ Add set Lift") },
+    { after: "a row is added", act: () => press("Add set Lift") },
     { after: "another row's Set Type changes", act: () => choose(2, "Drop") },
     { after: "the Exercise is skipped", act: async () => (await press("Options Lift"), press("Skip Lift")) },
   ])("is not given again after $after", async ({ act: change }) => {
@@ -419,7 +419,7 @@ describe("focus after ✓", () => {
     await openLift({ sets: 1 });
     await fill([1, "31", "1"]);
     await log(1);
-    await press("+ Add set Lift");
+    await press("Add set Lift");
     await settle();
     expect(focusedField()).toBeNull();
   });
@@ -461,7 +461,7 @@ describe("the same rules in other places", () => {
     await fill([2, "31", "1"]);
     await press("Log set 2 Lift");
     await del(2);
-    await press("+ Add set Lift");
+    await press("Add set Lift");
     // Left is still to log, then the right made up for, then the added one.
     expect(rowCount()).toBe(3);
     for (const [i, label] of ["1 L", "1 R", "2 L"].entries()) {
@@ -471,8 +471,8 @@ describe("the same rules in other places", () => {
 
   it("removes one of two added warm-ups and leaves the other with what was typed", async () => {
     await openLift({ sets: 1 });
-    await press("+ Add set Lift");
-    await press("+ Add set Lift");
+    await press("Add set Lift");
+    await press("Add set Lift");
     await choose(2, "Warm-up");
     await choose(3, "Warm-up");
     await fill([3, "15", "5"]);
@@ -483,7 +483,7 @@ describe("the same rules in other places", () => {
 
   it("keeps a logged added warm-up the only one through its deletion and undo", async () => {
     await openLift({ sets: 1 });
-    await press("+ Add set Lift");
+    await press("Add set Lift");
     await choose(2, "Warm-up");
     await fill([2, "15", "5"]);
     await press("Log set 2 Lift");
@@ -496,7 +496,7 @@ describe("the same rules in other places", () => {
 
   it("keeps an added set added when its Set Type goes to warm-up and back", async () => {
     await openLift();
-    await press("+ Add set Lift");
+    await press("Add set Lift");
     await choose(4, "Warm-up");
     await choose(4, "Working");
     expect(rowCount()).toBe(4);
