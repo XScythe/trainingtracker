@@ -57,5 +57,5 @@ appId: app.trainingtracker
 - runFlow: subflows/clear-of-bars.yaml
 - tapOn: "Barbell Bench Press - Medium Grip 960 kg over 12 weeks"
 - scrollUntilVisible:
-    element: "The dot is one Session's highest Estimated 1RM \\(kg\\).*"
+    element: "Estimated 1RM chart: 1 Session on .*"
 - takeScreenshot: insights-exercise

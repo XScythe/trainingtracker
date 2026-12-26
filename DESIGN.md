@@ -56,6 +56,19 @@ A player. It fills the screen, without tabs or a header; what it does is one of 
 - **Minimised**, by a swipe down, Back or ⌄, the Session runs on under the rest of the app as a mini player above the tabs: what comes next and the rest counting down. A press goes back to it.
 - What a swipe does has a button too.
 
+## The demo and the Exercise
+
+- **The demo** is the library's two photos, the start and the end of the movement, fading into each other. Each says which it is in its corner, "1 Start" and "2 End". A press holds it, a swipe or a press on a bar shows one of them. With animations off, or on a wide screen, both stand side by side. Each opens full screen, where a tap or a swipe goes to the other and a button turns the photo on its side, twice as large.
+- **Over a live Session** the demo is a glance between two sets: the photos, the cues as short ticked lines, and ✕ at the thumb. The instructions take the cues' place once asked for.
+- **An Exercise's page** has the demo first, then what it trains as tags, the cues, how it goes, and its Alternatives as a row of photos. The instructions are folded, a step a row and a sentence a line. What changes the Exercise is in the header: a pencil, and ⋮ for Exclude and Reset.
+
+## Reading a report
+
+- The numbers first, each under its icon with an arrow for how it stands against last time. Then the Personal Records, on the one strip that is `tonal`. Then how hard it was, and a row for each Exercise: photo, name, its sets as "60 kg × 8 · 8 · 7" and one arrow.
+- An arrow up is better, in `accent`. Down is muted: a Session that fell short is information, not an error. A longer Session is neither, so its arrow is always muted.
+- What a mark comes from is behind a press on its row. Sentences are for what no number says.
+- Figures stand on one grid (`FigureRow`): a short name with its unit, once, on the left, the figure against a right edge, and a column of arrows with how much it changed. What it was before is said to a screen reader only.
+
 ## The set row
 
 Each Exercise of the whole plan is a header and a table of its sets:
@@ -80,7 +93,7 @@ W                   40     10        ✓      ← a warm-up shows its Set Type a
 - The rest adapts to the set just logged (`src/domain/adaptive-rest.ts`): longer after a set to failure, below its rep range or with clearly fewer reps than last time or than the set before, shorter after a warm-up. Noting how hard a set was, or correcting its reps, while its rest runs changes that rest. It says why in one line, and one switch in Settings turns it off. Once the rest is over the bar counts the time since, until the next set.
 - The rest asks how many more reps the user could have done, in those words: everywhere else the answer reads "2 reps left" and a plan says "leave 2 reps". The term RIR stands only where a set's sheet and a Set Prescription explain it. The answer gets one line on the next set (more weight, less weight, more reps, or the same), and a button that puts it into the sets left. Nothing changes without that press (`src/domain/set-guidance.ts`). On a short phone it takes the place of the Personal Record, so that the countdown stays large.
 - A set's sheet says under its Set Types what the chosen one is, in a sentence for someone who never heard of it. A drop set and a set to failure are explained, never suggested.
-- The Session Report asks how hard the Session was, on a bar of five stages. After two answers in a row on the same sets it may offer one change to the Workout Template, a set more or a set less of one Exercise, with its reason and a button (`src/domain/plan-advice.ts`).
+- The Session Report asks how hard the Session was, on a bar of five faces. After two answers in a row on the same sets it may offer one change to the Workout Template, a set more or a set less of one Exercise, with its reason and a button (`src/domain/plan-advice.ts`).
 - The button at the bottom logs the next set too, saying what it logs, so that a set takes one press of the thumb wherever its row is. It is Finish Session once every planned set is logged, which for an Exercise without a Set Prescription is as many as last time; until then Finish Session is below the Exercises and asks first, as a Session cannot be opened again once it is finished.
 - What is typed is kept while the app runs: leaving the Session and coming back finds it.
 - The live Session has one notification, also on the lock screen: the rest counting down with −15, +15 and skip, and the next set, which can be logged there. It vibrates shortly 10 seconds before the rest ends and longer at the end; Settings switches the vibration and the sound.

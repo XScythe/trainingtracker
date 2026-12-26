@@ -1,48 +1,58 @@
-import { Link, useFocusEffect, useRouter } from "expo-router";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Text, View } from "react-native";
+import { FlatList, Text, View } from "react-native";
 import type { Exercise } from "../data/api";
 import { useAppData } from "./AppDataProvider";
-import { ExerciseImageLoop } from "./ExerciseImageLoop";
+import { ExerciseDemo } from "./ExerciseDemo";
+import { Cues, ExerciseNotes, ExerciseTags, HowTo } from "./ExerciseGuide";
 import { ExerciseProgress } from "./ExerciseProgress";
-import { ExerciseThumb } from "./ExercisePhoto";
-import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
+import { ExercisePhoto } from "./ExercisePhoto";
+import { headerActions } from "./navigation";
 import { EmptyState } from "./ui/EmptyState";
-import { ListRow } from "./ui/ListRow";
-import { RoundButton } from "./ui/RoundButton";
+import { HeaderButton } from "./ui/HeaderButton";
+import { ItemMenu } from "./ui/ItemMenu";
+import { PressArea } from "./ui/PressArea";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 
-function AlternativeList({ title, items }: { title: string; items: Exercise[] }) {
+/** Alternatives as cards of their photos, one row that scrolls sideways. */
+function AlternativeRow({ title, items }: { title: string; items: Exercise[] }) {
+  const router = useRouter();
   return (
-    <Card>
+    <View className="gap-3">
       <SectionHeader title={title} />
-      {items.length === 0 ? <EmptyState title="None for this Gym Profile." /> : null}
-      {items.map((alt) => (
-        <Link key={alt.id} href={{ pathname: "/exercises/[id]", params: { id: alt.id } }} asChild>
-          <ListRow
-            role="link"
-            leading={<ExerciseThumb exerciseId={alt.id} />}
-            accessibilityLabel={`Alternative ${alt.name}`}
-            title={alt.name}
-            subtitle={alt.equipment ?? "No equipment"}
-          />
-        </Link>
-      ))}
-    </Card>
+      {items.length === 0 ? (
+        <Text className="font-body text-body text-text-muted">None for this Gym Profile.</Text>
+      ) : (
+        <FlatList
+          horizontal
+          data={items}
+          keyExtractor={({ id }) => id}
+          showsHorizontalScrollIndicator={false}
+          className="-mx-4"
+          contentContainerClassName="gap-3 px-4"
+          renderItem={({ item }) => (
+            <PressArea
+              accessibilityLabel={`Alternative ${item.name}`}
+              accessibilityHint={item.equipment ?? "No equipment"}
+              className="w-36 gap-2"
+              onPress={() => router.push({ pathname: "/exercises/[id]", params: { id: item.id } })}
+            >
+              <View className="h-24 overflow-hidden rounded-control">
+                <ExercisePhoto exerciseId={item.id} />
+              </View>
+              <Text numberOfLines={2} className="font-strong text-body text-text">
+                {item.name}
+              </Text>
+            </PressArea>
+          )}
+        />
+      )}
+    </View>
   );
 }
 
-function Body({ children }: { children: string }) {
-  return <Text className="font-body text-body text-text">{children}</Text>;
-}
-
-function origin(exercise: Exercise) {
-  if (exercise.custom) return "Custom Exercise";
-  return exercise.overridden ? "Bundled Exercise, edited by you" : "Bundled Exercise";
-}
-
+/** How an Exercise is done, how it goes, and what could take its place; what changes it is in the header. */
 export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const api = useAppData();
   const router = useRouter();
@@ -58,76 +68,42 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
     );
   }
   const { samePattern, sameMuscles } = api.getAlternatives(exercise.id);
+  const change = (act: (id: string) => void) => () => {
+    act(exercise.id);
+    refresh();
+  };
+  const actions = headerActions(() => (
+    <>
+      <HeaderButton
+        icon="pencil-outline"
+        label={`Edit ${exercise.name}`}
+        onPress={() => router.push({ pathname: "/exercises/edit/[id]", params: { id: exercise.id } })}
+      />
+      <ItemMenu
+        name={exercise.name}
+        items={[
+          exercise.excluded
+            ? { label: "Restore", onPress: change((id) => api.restoreExercise(id)) }
+            : { label: "Exclude", onPress: change((id) => api.excludeExercise(id)) },
+          ...(exercise.overridden ? [{ label: "Reset to original", danger: true, onPress: change((id) => api.resetExercise(id)) }] : []),
+        ]}
+      />
+    </>
+  ));
   return (
-    <Screen>
-      <View className="gap-1">
-        <SectionHeader
-          variant="title"
-          title={exercise.name}
-          action={
-            <RoundButton
-              look="plain"
-              icon="pencil-outline"
-              accessibilityLabel={`Edit ${exercise.name}`}
-              onPress={() => router.push({ pathname: "/exercises/edit/[id]", params: { id: exercise.id } })}
-            />
-          }
-        />
-        <Text className="font-body text-body text-text-muted">{origin(exercise)}</Text>
-        {exercise.excluded ? <Text className="font-body text-body text-warning">Excluded: never offered as an Alternative.</Text> : null}
-      </View>
-      <View className="flex-row flex-wrap gap-2">
-        {exercise.overridden ? (
-          <Button
-            variant="danger"
-            label="Reset to original"
-            onPress={() => {
-              api.resetExercise(exercise.id);
-              refresh();
-            }}
-          />
-        ) : null}
-        <Button
-          label={exercise.excluded ? "Restore" : "Exclude"}
-          onPress={() => {
-            if (exercise.excluded) api.restoreExercise(exercise.id);
-            else api.excludeExercise(exercise.id);
-            refresh();
-          }}
-        />
-      </View>
-      <ExerciseImageLoop exerciseId={exercise.id} />
-      <ExerciseProgress exerciseId={exercise.id} loadType={exercise.loadType} />
-      <Card>
-        <SectionHeader title="Movement pattern" />
-        <Body>{exercise.movementPattern}</Body>
-        <SectionHeader title="Primary muscles" />
-        <Body>{exercise.primaryMuscles.join(", ") || "None listed"}</Body>
-        <SectionHeader title="Secondary muscles" />
-        <Body>{exercise.secondaryMuscles.join(", ") || "None listed"}</Body>
-        <SectionHeader title="Equipment" />
-        <Body>{exercise.equipment ?? "Not listed"}</Body>
-      </Card>
-      {exercise.notes ? (
-        <Card>
-          <SectionHeader title="Notes" />
-          <Body>{exercise.notes}</Body>
-        </Card>
-      ) : null}
-      <Card>
-        <SectionHeader title="Cues" />
-        {exercise.cues.map((cue, i) => (
-          <Body key={i}>{`• ${cue}`}</Body>
-        ))}
-      </Card>
-      <Card>
-        <SectionHeader title="Instructions" />
-        {exercise.instructions.map((step, i) => (
-          <Body key={i}>{`${i + 1}. ${step}`}</Body>
-        ))}
-      </Card>
-      <AlternativeList title="Same Pattern" items={samePattern} />
-      <AlternativeList title="Same Muscles" items={sameMuscles} />
-    </Screen>
+    <>
+      <Stack.Screen options={{ headerRight: actions }} />
+      <Screen>
+        <ExerciseDemo exerciseId={exercise.id} />
+        <SectionHeader variant="title" title={exercise.name} />
+        <ExerciseTags exercise={exercise} />
+        <Cues cues={exercise.cues} />
+        <ExerciseNotes notes={exercise.notes} />
+        <HowTo instructions={exercise.instructions} />
+        <ExerciseProgress exerciseId={exercise.id} loadType={exercise.loadType} />
+        <AlternativeRow title="Same Pattern" items={samePattern} />
+        <AlternativeRow title="Same Muscles" items={sameMuscles} />
+      </Screen>
+    </>
   );
 }

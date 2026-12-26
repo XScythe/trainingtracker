@@ -21,6 +21,7 @@ import { BarRow } from "../src/components/ui/BarRow";
 import { IconHeader } from "../src/components/ui/IconHeader";
 import { Scale } from "../src/components/ui/Scale";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
+import { Tag } from "../src/components/ui/Tag";
 import { TextField } from "../src/components/ui/TextField";
 import { renderedText, textProblems } from "./support/rendered-text";
 
@@ -63,6 +64,10 @@ const STATES: Record<string, [string, ReactElement][]> = {
       ]),
     )
     .concat([["danger", <ListRow key="l" tone="danger" chevron={false} onPress={none} title="Delete" />]]),
+  Tag: (["plain", "tonal", "warning"] as const).map((tone): [string, ReactElement] => [
+    tone,
+    <Tag key="t" tone={tone} icon="dumbbell" label="Barbell" accessibilityLabel="Equipment barbell" />,
+  ]),
   Snackbar: [["with Undo", <Snackbar key="s" message="Deleted Upper A" actionLabel="Undo" onAction={none} />]],
   TextField: BOTH.flatMap((editable) =>
     BOTH.flatMap((error) =>

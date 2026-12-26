@@ -1,5 +1,5 @@
 import { useFont } from "@shopify/react-native-skia";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { CartesianChart, Line, Scatter } from "victory-native";
 import type { EstimatedOneRepMaxPoint } from "../domain/personal-records";
 import { formatWeight, type WeightUnit } from "../domain/units";
@@ -28,11 +28,6 @@ export function OneRepMaxChart({ points, unit }: { points: readonly EstimatedOne
     rows.length === 1
       ? `on ${formatDate(first.at)}`
       : `from ${formatDate(first.at)} to ${formatDate(last.at)}, first ${first.estimate} ${unit}`;
-
-  const measure = `one Session's highest Estimated 1RM (${unit}) from its Hard Sets of 12 reps or fewer`;
-  // One Session draws a dot and no line.
-  const caption =
-    rows.length === 1 ? `The dot is ${measure}.` : `Each dot is ${measure}. The line joins them from the oldest Session to the latest.`;
 
   return (
     <View className="gap-2">
@@ -64,7 +59,6 @@ export function OneRepMaxChart({ points, unit }: { points: readonly EstimatedOne
           )}
         </CartesianChart>
       </View>
-      <Text className="font-body text-caption text-text-muted">{caption}</Text>
     </View>
   );
 }

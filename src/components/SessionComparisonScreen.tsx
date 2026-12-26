@@ -6,9 +6,12 @@ import { distanceUnitFor, formatDistanceAmount, formatWeight, type Kg, type Km, 
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { sessionNames } from "./sessionFormat";
-import { LOAD_NAME } from "./SessionReportScreen";
-import { Card } from "./ui/Card";
+import { ChangeMark } from "./ChangeMark";
+import { ExerciseThumb } from "./ExercisePhoto";
+import { MeasureLabel } from "./FigureRow";
+import { LOAD_NAME } from "./recordFormat";
 import { Chip } from "./ui/Chip";
+import { ChipRow } from "./ui/ChipRow";
 import { EmptyState } from "./ui/EmptyState";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
@@ -98,50 +101,53 @@ export function SessionComparisonScreen({ sessionId }: { sessionId: string }) {
 
   return (
     <Screen>
-      <SectionHeader title={`${session.title} · ${nameOf(session)}`} />
-      <Text className="font-body text-caption text-text-muted">Compare with</Text>
-      <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
-        {others.map((s) => (
-          <Chip key={s.id} label={nameOf(s)} selected={s.id === other.id} onPress={() => setOtherId(s.id)} />
-        ))}
-      </View>
-      {/* As far in from the edges as a Card's content, and split like each row, so the headings stand over their figures. */}
-      <View testID="comparison-dates" className="flex-row gap-2 px-5">
+      <SectionHeader variant="title" title={session.title} />
+      {/* With one other the columns name it. */}
+      {others.length > 1 && (
+        <ChipRow label="Compare with">
+          {others.map((s) => (
+            <Chip key={s.id} label={nameOf(s)} selected={s.id === other.id} onPress={() => setOtherId(s.id)} />
+          ))}
+        </ChipRow>
+      )}
+      {/* Split like each row, so the headings stand over their figures. */}
+      <View testID="comparison-dates" className="flex-row items-end gap-1">
+        <View className="w-20" />
         <Text className="flex-1 text-right font-strong text-caption text-text">{nameOf(earlier)}</Text>
         <Text className="flex-1 text-right font-strong text-caption text-text">{nameOf(later)}</Text>
+        <View className="w-4" />
       </View>
       {rows.length === 0 && <EmptyState icon="compare-horizontal" title="No Hard Sets in either Session" />}
       {rows.map((row) => (
-        <Card key={`${row.exerciseId}:${row.loadType}`}>
-          <SectionHeader title={title(row)} />
+        <View key={`${row.exerciseId}:${row.loadType}`} className="gap-1 border-t border-border pt-4">
+          <View className="mb-1 flex-row items-center gap-3">
+            <ExerciseThumb exerciseId={row.exerciseId} size="small" />
+            <View className="flex-1">
+              <SectionHeader title={title(row)} />
+            </View>
+          </View>
           {measuredLines(row, unit).map((m) => (
             <View
               key={m.label}
               testID="comparison-row"
               accessible
               accessibilityLabel={`${m.label}: ${nameOf(earlier)} ${spoken(m.earlier)}, ${nameOf(later)} ${spoken(m.later)}${m.verdict ? `, ${m.verdict}` : ""}`}
+              className="min-h-9 flex-row items-center gap-1"
             >
-              <View className="flex-row items-baseline gap-2">
-                <Text className="flex-1 font-body text-caption text-text-muted">{m.label}</Text>
-                <Text
-                  className={`font-strong text-caption ${
-                    m.verdict === "better" ? "text-accent" : m.verdict === "worse" ? "text-warning" : "text-text-muted"
-                  }`}
-                >
-                  {m.verdict}
-                </Text>
+              {/* The unit once, with the label, so that the figures stand alone in their columns. */}
+              <View className="w-20">
+                <MeasureLabel label={m.label} unit={m.earlier.unit ?? m.later.unit} />
               </View>
-              <View className="flex-row items-baseline gap-2">
-                <View testID="comparison-earlier" className="flex-1">
-                  <NumberDisplay {...m.earlier} size="heading" align="end" />
-                </View>
-                <View testID="comparison-later" className="flex-1">
-                  <NumberDisplay {...m.later} size="heading" align="end" />
-                </View>
+              <View testID="comparison-earlier" className="flex-1">
+                <NumberDisplay value={m.earlier.value} size="row" align="end" />
               </View>
+              <View testID="comparison-later" className="flex-1">
+                <NumberDisplay value={m.later.value} size="row" align="end" />
+              </View>
+              <View className="w-4">{m.verdict && <ChangeMark verdict={m.verdict} />}</View>
             </View>
           ))}
-        </Card>
+        </View>
       ))}
     </Screen>
   );
