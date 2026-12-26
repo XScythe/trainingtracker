@@ -112,7 +112,7 @@ describe("plate calculator in a Session", () => {
 });
 
 describe("warm-up generator in a Session", () => {
-  it("suggests a ramp to the working load and inserts it as warm-up Set Logs", async () => {
+  it("suggests a ramp to the working load and leads through it one by one", async () => {
     const { api, session } = setup();
     await openSession(api, session.id);
     await chooseExercise("Warm-up", "Back Squat");
@@ -121,7 +121,9 @@ describe("warm-up generator in a Session", () => {
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "140");
     expect(texts("warm-up-suggestion")).toEqual(["20 kg × 10 reps", "70 kg × 5 reps", "97.5 kg × 3 reps", "120 kg × 1 rep"]);
 
-    await press("Log warm-ups as done Back Squat");
+    await press("Add warm-ups Back Squat");
+    expect(api.getUnfinishedSession()!.exercises[0].setLogs).toEqual([]);
+    for (const n of [1, 2, 3, 4]) await press(`Log set ${n} Back Squat`);
     const logs = api.getUnfinishedSession()!.exercises[0].setLogs;
     expect(logs.map((l) => [l.setType, l.loadKg, l.amount, l.rir])).toEqual([
       ["warm-up", 20, 10, null],
@@ -131,7 +133,10 @@ describe("warm-up generator in a Session", () => {
     ]);
     expect(screen.getByLabelText("Logged set 1 Back Squat: 20 kg × 10 reps · warm-up")).toBeTruthy();
     expect(screen.getByLabelText("Logged set 4 Back Squat: 120 kg × 1 reps · warm-up")).toBeTruthy();
-    // Once sets are logged the warm-ups would land after them, so they are no longer offered.
+    // Once a Hard Set is logged there is nothing left to warm up for.
+    expect(await offers("Warm-up", "Back Squat")).toBe(true);
+    await fireEvent.changeText(screen.getByLabelText("Reps set 5 Back Squat"), "5");
+    await press("Log set 5 Back Squat");
     expect(await offers("Warm-up", "Back Squat")).toBe(false);
   });
 
@@ -163,7 +168,7 @@ describe("warm-up generator in a Session", () => {
     await chooseExercise("Warm-up", "Back Squat");
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "20");
     expect(screen.getByText("No warm-up sets suggested for this load.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Log warm-ups as done Back Squat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add warm-ups Back Squat" })).toBeNull();
   });
 });
 
@@ -284,7 +289,7 @@ describe("helpers' target load on the card", () => {
     await chooseExercise("Warm-up", "Back Squat");
     expect(screen.getByText("That isn't a load: enter 0 or more")).toBeTruthy();
     expect(screen.queryByTestId("warm-up-suggestion")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Log warm-ups as done Back Squat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add warm-ups Back Squat" })).toBeNull();
   });
 
   it("shows the typed number and never a neighbouring tenth as exact (71.6 lb is not 71.7 lb)", async () => {

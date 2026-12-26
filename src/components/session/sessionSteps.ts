@@ -5,7 +5,7 @@ import { isHardSet } from "../../domain/progression";
 import { setGuidance, type SetGuidance } from "../../domain/set-guidance";
 import { steppedLoad } from "../../domain/load-step";
 import { adjustRest, isResting, pauseRest, restAfterSet, restTimerAt, resumeRest, storedRest } from "../../domain/rest-timer";
-import { setLogProblems, SIDES, type SetLogInput } from "../../domain/set-log";
+import { setLogProblems, type SetLogInput } from "../../domain/set-log";
 import { measured } from "../../domain/set-prescription";
 import { expectedExercise } from "../../domain/set-sequence";
 import { slotBlocks } from "../../domain/superset";
@@ -15,12 +15,14 @@ import { amountText } from "../SetLogForm";
 import { sessionStoreOf, type Past, type SessionDrafts, type SessionStore } from "./sessionStore";
 import {
   hasSetToLog,
+  hasWarmUpToDo,
   loggedAs,
   movedSets,
   NO_DRAFT,
   reopened,
   setRows,
   typeInto,
+  withoutWarmUps,
   type ExerciseDraft,
   type ExerciseHistory,
   type LoggedRow,
@@ -54,6 +56,10 @@ const turnsOf = (active: readonly SessionExercise[]): SessionExercise[][] =>
  */
 export function currentOf(store: SessionStore, active: readonly SessionExercise[], drafts: SessionDrafts): SessionExercise | null {
   const pickedId = store.picked();
+  // Warm-ups begun are done to the end, also by one of a Superset, whose Hard Sets take turns.
+  const lastAt = Math.max(...active.map(lastSetAt));
+  const warming = active.find((e) => lastAt > 0 && lastSetAt(e) === lastAt && hasWarmUpToDo(drafts[e.id] ?? NO_DRAFT));
+  if (pickedId === null && warming) return warming;
   const picked = turnsOf(active).find((members) => members.some((e) => e.id === pickedId));
   return (picked && nextWhenPicked(store, picked, drafts)) ?? nextOf(store, active, drafts);
 }
@@ -102,7 +108,11 @@ export function comesAfter(
   if (done === undefined) return "same";
   // Skipped or swapped out during its own rest.
   if (done.status !== "active") return "another";
-  if (done.id === next.id) return next.prescription === null ? "either" : "same";
+  if (done.id === next.id) {
+    // A warm-up is followed by what it warms up for.
+    const warmedUp = [...done.setLogs].sort((a, b) => a.recordedAt - b.recordedAt).at(-1)?.setType === "warm-up";
+    return next.prescription === null && !warmedUp ? "either" : "same";
+  }
   return turnsOf(active).some((members) => members.some((e) => e.id === done.id) && members.some((e) => e.id === next.id))
     ? "round"
     : "another";
@@ -221,7 +231,10 @@ const sideOf = (row: LoggedRow | OpenRow) => (row.kind === "logged" ? row.log.si
  * nobody said how many there are, and it is just "Set 2".
  */
 export function placeOf({ exercise, rows, row }: Pick<NextSet, "exercise" | "rows" | "row">): string {
-  if (!isHardRow(row)) return "Warm-up";
+  if (!isHardRow(row)) {
+    const warmUps = rows.filter((other) => !isHardRow(other) && sideOf(other) === sideOf(row));
+    return warmUps.length === 1 ? "Warm-up" : `Warm-up ${warmUps.indexOf(row) + 1} of ${warmUps.length}`;
+  }
   const hard = rows.filter((other) => isHardRow(other) && sideOf(other) === sideOf(row));
   const place = `Set ${hard.indexOf(row) + 1}`;
   return exercise.prescription ? `${place} of ${hard.length}` : place;
@@ -286,7 +299,9 @@ export function logRow(
 ): string {
   const store = sessionStoreOf(api);
   const logged = record(api, sessionId, exerciseId, entry, row.previous ?? null, at);
-  store.setDraft(sessionId, exerciseId, loggedAs(table, row.key, logged.id));
+  const after = loggedAs(table, row.key, logged.id);
+  // The first Hard Set ends the warming up, also where some of it was left out.
+  store.setDraft(sessionId, exerciseId, isHardSet(entry) ? withoutWarmUps(after) : after);
   // Kept where its table shows it, also when a set after it was logged first and no table is on show.
   const exercise = api.getSession(sessionId)!.exercises.find((e) => e.id === exerciseId)!;
   const { rows } = setRows(exercise, store.past(exercise), store.drafts(sessionId)[exerciseId]!, api.getWeightUnit() ?? "kg");
@@ -294,20 +309,6 @@ export function logRow(
   if (moved.length > 0) api.placeSetLogs(moved);
   store.saved();
   return logged.id;
-}
-
-/** Puts warm-ups before the Exercise's sets. They were not done just now: a rest that runs, or a set under way, goes on. */
-export function insertWarmUps(
-  api: AppDataApi,
-  sessionId: string,
-  { id, unilateral }: SessionExercise,
-  warmUps: readonly { loadKg: Kg; reps: number }[],
-  at: number,
-): void {
-  for (const { loadKg, reps } of warmUps)
-    for (const side of unilateral ? SIDES : [null])
-      api.recordSetLog(id, { setType: "warm-up", measure: "reps", amount: reps, loadKg, rir: null, side }, at);
-  sessionStoreOf(api).saved();
 }
 
 /** Swaps a Session Exercise for another; where it was the one being done, the other is. */

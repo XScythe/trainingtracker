@@ -119,7 +119,7 @@ const expectTexts = (testID: string, texts: string[]) => {
   expect(shown).toHaveLength(texts.length);
   for (const [i, text] of texts.entries()) expect(shown[i]).toHaveTextContent(text);
 };
-const expectPosition = (text: string) => expect(screen.getByTestId("set-position")).toHaveAccessibleName(text);
+const expectPosition = (text: string | RegExp) => expect(screen.getByTestId("set-position")).toHaveAccessibleName(text);
 /** Longer than a double tap. */
 const logSet = async (name: string) => {
   await pass(1);
@@ -691,9 +691,73 @@ describe("what the rest never leaves out", () => {
     const { rest } = api.getSession(id)!;
     await press("More options");
     await press("Warm-up Row");
-    await press(/^Log warm-ups as done/);
-    expect(logs(api, id, 1).length).toBeGreaterThan(0);
+    await press("Add warm-ups Row");
+    expectPosition(/^Warm-up 1 of/);
+    expect(logs(api, id, 1)).toEqual([]);
     expect(api.getSession(id)!.rest).toEqual(rest);
+  });
+
+  it("leads through the warm-ups one by one, each with a shorter rest, and then to the first set", async () => {
+    const { api, id } = await setup();
+    await fill(1, "60", "8");
+    await press("Warm-ups Bench");
+    const steps = screen.getAllByTestId("warm-up-suggestion").length;
+    expect(steps).toBeGreaterThan(1);
+    await press("Add warm-ups Bench");
+    for (let n = 1; n <= steps; n++) {
+      expectPosition(`Warm-up ${n} of ${steps}`);
+      expect(screen.getByTestId("set-position")).toHaveTextContent(`Warm-up ${n}`);
+      await logSet(`set ${n} Bench`);
+      expect(screen.getByTestId("rest-caption")).toHaveTextContent("Shorter rest: warm-up");
+      await pass(1);
+      await press("Start set");
+    }
+    expectPosition("Set 1 of 3");
+    expect(load(steps + 1)).toHaveDisplayValue("60");
+    expect(logs(api, id).map(({ setType }) => setType)).toEqual(Array.from({ length: steps }, () => "warm-up"));
+  });
+
+  it("goes on to the first set once the warm-ups are skipped", async () => {
+    await setup();
+    await fill(1, "60", "8");
+    await press("Warm-ups Bench");
+    await press("Add warm-ups Bench");
+    await press("Warm-ups Bench");
+    await press("Skip warm-ups Bench");
+    expectPosition("Set 1 of 3");
+    await logSet("set 1 Bench");
+    await press("Start set");
+    expect(screen.queryByRole("button", { name: "Warm-ups Bench" })).toBeNull();
+  });
+
+  it("stays with the warm-ups begun of one in a Superset", async () => {
+    await setup({ superset: true });
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    await fireEvent.changeText(load(1, "Row"), "40");
+    await press("Warm-ups Row");
+    await press("Add warm-ups Row");
+    expectPosition(/^Warm-up 1 of/);
+    await logSet("set 1 Row");
+    await fireEvent.press(screen.getByTestId("rest-next"));
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    expectPosition(/^Warm-up 2 of/);
+  });
+
+  it("goes from a warm-up of an Exercise nobody planned to its next one, and does not offer to finish", async () => {
+    const { api, id } = await setup({ freestyle: true });
+    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await fill(1, "60", "8");
+    await press("Warm-ups Bench");
+    await press("Add warm-ups Bench");
+    await logSet("set 1 Bench");
+    // One way on, and not another set beside another Exercise.
+    expect(screen.queryByTestId("rest-other-exercise")).toBeNull();
+    await pass(1);
+    await press("Start set");
+    expectPosition(/^Warm-up 2 of/);
+    expect(screen.queryByRole("button", { name: "Finish Session" })).toBeNull();
   });
 
   it("asks at the end about the set logged last, not the one a rest followed", async () => {

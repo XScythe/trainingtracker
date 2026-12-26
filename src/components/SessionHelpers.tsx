@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import type { GymProfileSettings } from "../domain/gym-profile";
 import type { HelperTarget } from "../domain/helper-target";
@@ -72,23 +73,40 @@ export function PlateCalculatorPanel({ target, profile, unit }: { target: Helper
   );
 }
 
-/** Warm-up sets ramping to the working load, to insert as warm-up Set Logs. */
+/** Warm-up sets ramping to the working load, to be led through one by one; once they are, `sets` are those still to do and it ends that. */
 export function WarmUpPanel({
   target,
   sets,
   unit,
   name,
-  onInsert,
+  underWay,
+  onAdd,
+  onSkip,
 }: {
   target: HelperTarget;
   sets: WarmUpSet[];
   unit: WeightUnit;
   name: string;
-  onInsert: () => void;
+  /** Whether they are in the table already. */
+  underWay: boolean;
+  onAdd: () => void;
+  onSkip: () => void;
 }) {
+  if (underWay)
+    return (
+      <WarmUpSteps
+        sets={sets}
+        unit={unit}
+        button={<Button icon="skip-forward-outline" label="Skip warm-ups" name={name} onPress={onSkip} />}
+      />
+    );
   if (target.kind === "none") return <EmptyState title="Enter the working load to see warm-ups." />;
   if (target.kind === "invalid") return <EmptyState title={BAD_LOAD} />;
   if (sets.length === 0) return <EmptyState title="No warm-up sets suggested for this load." />;
+  return <WarmUpSteps sets={sets} unit={unit} button={<Button haptic icon="plus" label="Add warm-ups" name={name} onPress={onAdd} />} />;
+}
+
+function WarmUpSteps({ sets, unit, button }: { sets: WarmUpSet[]; unit: WeightUnit; button: ReactNode }) {
   return (
     <View className="gap-2">
       {sets.map((s, i) => (
@@ -110,7 +128,7 @@ export function WarmUpPanel({
           </Text>
         </View>
       ))}
-      <Button haptic label="Log warm-ups as done" name={name} onPress={onInsert} />
+      {button}
     </View>
   );
 }

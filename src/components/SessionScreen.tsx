@@ -25,7 +25,6 @@ import {
   currentOf,
   endRest,
   logRow,
-  insertWarmUps,
   sessionView,
   toggleRestPause,
   updateSet,
@@ -142,7 +141,6 @@ export function SessionScreen({
         else rows.delete(key);
         fields.set(id, rows);
       },
-      onWarmUps: (exercise, warmUps) => insertWarmUps(api, sessionId, exercise, warmUps, currentTime()),
       onLog: (id, rows, row) => {
         const keyboard = Keyboard.isVisible();
         // ✓ leaves whatever logged set was being edited.

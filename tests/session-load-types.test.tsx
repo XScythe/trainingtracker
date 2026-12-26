@@ -309,15 +309,19 @@ describe("warm-ups for a unilateral Exercise in the Session screen", () => {
         for (const name of [oneSided, twoSided]) {
           await chooseExercise("Warm-up", name);
           await fireEvent.changeText(screen.getByLabelText(`Load (kg) set 1 ${name}`), String(working));
-          await press(`Log warm-ups as done ${name}`);
+          const rows = () => screen.getAllByRole("button", { name: new RegExp(`^Log set \\d+ ${name}$`) }).length;
+          const before = rows();
+          await press(`Add warm-ups ${name}`);
+          const added = rows() - before;
+          for (let n = 1; n <= added; n++) await press(`Log set ${n} ${name}`);
         }
+        expect(await offers("Warm-up", oneSided)).toBe(true);
         const [oneSidedLogs, twoSidedLogs] = api.getSession(session.id)!.exercises.map((e) => e.setLogs);
         expect(twoSidedLogs.length).toBeGreaterThan(0);
         expect(oneSidedLogs.map((l) => [l.setType, l.side, l.loadKg, l.amount])).toEqual(
           twoSidedLogs.flatMap((l) => (["left", "right"] as const).map((side) => ["warm-up", side, l.loadKg, l.amount])),
         );
         expect(twoSidedLogs.map((l) => l.side)).toEqual(twoSidedLogs.map(() => null));
-        expect(await offers("Warm-up", oneSided)).toBe(false);
         // Two routers at once warn.
         await screen.unmount();
       }
@@ -332,7 +336,9 @@ describe("warm-ups for a unilateral Exercise in the Session screen", () => {
     await openAt(api, `/sessions/${session.id}`);
     await chooseExercise("Warm-up", "Split Squat");
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Split Squat"), "100");
-    await press("Log warm-ups as done Split Squat");
+    await press("Add warm-ups Split Squat");
+    await press("Log set 1 Split Squat");
+    await press("Log set 2 Split Squat");
     const [left, right] = screen.getAllByTestId("set-log");
     expect(left).toHaveAccessibleName("Logged set 1 Split Squat: 20 kg × 10 reps · left · warm-up");
     expect(right).toHaveAccessibleName("Logged set 2 Split Squat: 20 kg × 10 reps · right · warm-up");
@@ -351,7 +357,8 @@ describe("warm-ups for a unilateral Exercise in the Session screen", () => {
     await press("Done set 1 Split Squat");
     await chooseExercise("Warm-up", "Split Squat");
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Split Squat"), "100");
-    await press("Log warm-ups as done Split Squat");
+    await press("Add warm-ups Split Squat");
+    for (const n of [1, 2, 3, 4]) await press(`Log set ${n} Split Squat`);
     const sides = api.getSession("s1")!.exercises[0].setLogs.map((l) => l.side);
     expect(sides.length).toBeGreaterThan(0);
     expect(sides).toEqual(sides.map((_, i) => (i % 2 === 0 ? "left" : "right")));

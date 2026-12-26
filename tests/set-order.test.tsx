@@ -118,8 +118,9 @@ describe("a set's place on resume after the table changes", () => {
     await type("Load (kg) set 1 Lift", "60");
     await press("Options Lift");
     await press("Warm-up Lift");
-    await press("Log warm-ups as done Lift");
-    const warmUps = screen.getAllByTestId("set-log").length;
+    await press("Add warm-ups Lift");
+    const warmUps = rowCount() - 3;
+    for (let n = 1; n <= warmUps; n++) await press(`Log set ${n} Lift`);
     await press(`Log set ${warmUps + 3} Lift`);
     await reopen(api, sessionId);
     expect(rowCount()).toBe(warmUps + 3);

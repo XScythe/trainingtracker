@@ -32,9 +32,11 @@ const PHOTO_ASPECT = 1.1;
  */
 const fadeTo = (ground: string) => `linear-gradient(to bottom, ${ground}00 45%, ${ground} 100%)`;
 
-/** What stands beside the marks of the sets, and what the pill of the set on show takes, in dp at the usual text size. */
-const BESIDE_MARKS = 88;
-const PILL_WIDTH = 136;
+/** What stands beside the marks of the sets, a button and its gap for each beside them, and what the pill of the set on show takes, in dp at the usual text size. */
+const BESIDE_MARKS = 36;
+const BUTTON_ROOM = TOUCH_TARGET + 8;
+/** The bright mark with its clock: "Set 1", or a longer name such as "Warm-up 1". */
+const PILL_WIDTH = { set: 136, named: 174 };
 /** What a mark needs for its number, for one with a side, "2 R", and for its ✓. In a narrower one the fill alone says done or to come. */
 const LABEL_ROOM = { short: 14, long: 28 };
 const CHECK_ROOM = 18;
@@ -45,11 +47,23 @@ const SET_TYPE_TEXT = { working: null, "warm-up": "Warm-up", drop: "Drop set", f
  * The Exercise's sets in a row, as its table numbers them: a ✓ for each one done, the one on show bright, named and with its clock,
  * and those to come dim.
  */
-function SetSteps({ next: { rows, row: shown }, position, since }: { next: NextSet; position: string; since: number | null }) {
+function SetSteps({
+  next: { rows, row: shown },
+  position,
+  since,
+  buttons,
+}: {
+  next: NextSet;
+  position: string;
+  since: number | null;
+  /** How many buttons stand beside them. */
+  buttons: number;
+}) {
   const { width, fontScale } = useWindowDimensions();
   const scale = Math.min(fontScale, 1.1);
+  const pill = SET_TYPE_TEXT[shown.setType] === null ? PILL_WIDTH.set : PILL_WIDTH.named;
   // Each mark follows a gap of 4 dp.
-  const room = rows.length > 1 ? (width - BESIDE_MARKS - PILL_WIDTH * scale) / (rows.length - 1) - 4 : 0;
+  const room = rows.length > 1 ? (width - BESIDE_MARKS - buttons * BUTTON_ROOM - pill * scale) / (rows.length - 1) - 4 : 0;
   return (
     <View className="h-9 flex-1 flex-row items-stretch gap-1">
       {rows.map((row) =>
@@ -63,7 +77,8 @@ function SetSteps({ next: { rows, row: shown }, position, since }: { next: NextS
               maxFontSizeMultiplier={1.1}
               className="font-strong text-body text-on-chosen"
             >
-              {SET_TYPE_TEXT[shown.setType] ?? `Set ${shown.label}`}
+              {/* Which warm-up it is: in a narrow row the marks beside it are too thin to tell. */}
+              {shown.setType === "warm-up" ? position.replace(/ (of|·) .*$/, "") : (SET_TYPE_TEXT[shown.setType] ?? `Set ${shown.label}`)}
             </Text>
             {since !== null && <SetClock since={since} chosen />}
           </View>
@@ -110,6 +125,7 @@ export function SetStage({
   turns,
   onDemo,
   onOptions,
+  warmUps,
   onFinish,
   onDone,
   onStart,
@@ -126,6 +142,8 @@ export function SetStage({
   onDemo: (() => void) | null;
   /** Opens the set's sheet. */
   onOptions: () => void;
+  /** The way to the Exercise's warm-ups, and whether the user is being led through them; null where it can have none. */
+  warmUps: { underWay: boolean; onOpen: () => void } | null;
   /** Ends the Session, where nothing planned is left; null while there is. */
   onFinish: (() => void) | null;
   onDone: (event: GestureResponderEvent) => void;
@@ -207,7 +225,15 @@ export function SetStage({
         {!typing && (
           <>
             <View className="flex-row items-center gap-2 pt-1">
-              <SetSteps next={next} position={position} since={underWay ? since : null} />
+              <SetSteps next={next} position={position} since={underWay ? since : null} buttons={warmUps ? 2 : 1} />
+              {warmUps && (
+                <RoundButton
+                  look={warmUps.underWay ? "chosen" : "plain"}
+                  icon="fire"
+                  accessibilityLabel={`Warm-ups ${exerciseName}`}
+                  onPress={warmUps.onOpen}
+                />
+              )}
               <RoundButton
                 look={row.rir !== null || row.note.trim() !== "" ? "chosen" : "plain"}
                 icon="tune-variant"

@@ -102,7 +102,7 @@ The header, the tab bar and the mini player are `Glass` (`src/components/ui/Glas
 
 ## Feedback
 
-A light haptic impact (`expo-haptics`) on primary actions and on whatever logs sets, such as inserting warm-ups. `CheckButton` and `Button variant="primary"` do it, and `haptic` asks it of another Button; don't call haptics from screens. No decorative animation.
+A light haptic impact (`expo-haptics`) on primary actions and on whatever logs sets or puts them in, such as adding warm-ups. `CheckButton` and `Button variant="primary"` do it, and `haptic` asks it of another Button; don't call haptics from screens. No decorative animation.
 
 ## Icons
 

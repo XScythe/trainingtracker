@@ -2,6 +2,7 @@ import type { EquipmentCategory, LoadType } from "./exercise-enrichment";
 import { EQUIPMENT_CATEGORY_TAGS, requiredEquipmentOf, supportsExercise } from "./exercise-metadata";
 import { achievableLoadsOf, type AchievableLoads, type GymProfileSettings } from "./gym-profile";
 import type { HelperTarget } from "./helper-target";
+import type { SetType } from "./set-log";
 import { kg, shownWeight, type Kg, type WeightUnit } from "./units";
 
 export interface WarmUpSet {
@@ -80,4 +81,10 @@ export function warmUpSets(
     if (step.loadKg > previous + SAME_KG && belowWorking) ramp.push(step);
   }
   return ramp;
+}
+
+/** The steps of `ramp` still to do after the sets `done`: those heavier than any warm-up among them. */
+export function warmUpsLeft(ramp: readonly WarmUpSet[], done: readonly { setType: SetType; loadKg: Kg | null }[]): WarmUpSet[] {
+  const heaviest = Math.max(0, ...done.flatMap(({ setType, loadKg }) => (setType === "warm-up" && loadKg !== null ? [loadKg] : [])));
+  return ramp.filter(({ loadKg }) => loadKg > heaviest + SAME_KG);
 }

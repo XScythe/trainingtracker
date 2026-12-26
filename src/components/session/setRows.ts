@@ -9,10 +9,10 @@ import {
   type ProgressionSuggestion,
   type StoredSet,
 } from "../../domain/progression";
-import { setLogProblems, type Side, type SetType } from "../../domain/set-log";
+import { setLogProblems, SIDES, type Side, type SetType } from "../../domain/set-log";
 import { measured } from "../../domain/set-prescription";
 import { openSets, otherSide } from "../../domain/set-sequence";
-import { distanceUnitFor, formatDistance, formatWeight, kg, km, type WeightUnit } from "../../domain/units";
+import { distanceUnitFor, formatDistance, formatWeight, kg, km, type Kg, type WeightUnit } from "../../domain/units";
 import type { SetComparison } from "../../domain/live-comparison";
 import { amountText, loadAndAmountText, setLogEntryOf } from "../SetLogForm";
 import { LOAD_SIGN, repsLeftText } from "../SetPrescriptionForm";
@@ -44,6 +44,8 @@ export interface TableRow {
   typed: RowDraft;
   /** More than the Set Prescription asks for now, but typed into, so it stays until taken away. */
   surplus?: boolean;
+  /** One of the warm-ups the user is led through before the first Hard Set. */
+  warmUp?: true;
 }
 
 /** An Exercise's rows in the order they read; empty until something on the screen has changed. */
@@ -136,6 +138,30 @@ export const addRow = (table: ExerciseDraft, exercise: SessionExercise): Exercis
   open(nextKey(table), exercise.unilateral ? sideAfter(table, exercise.setLogs) : null, true),
 ];
 
+/** The warm-ups `steps` to be done one by one, each on both sides of a unilateral Exercise, before the first set still to log. */
+export function addWarmUps(
+  table: ExerciseDraft,
+  { unilateral }: Pick<SessionExercise, "unilateral">,
+  steps: readonly { loadKg: Kg; reps: number }[],
+): ExerciseDraft {
+  let key = nextKey(table);
+  const rows = steps.flatMap(({ loadKg, reps }) =>
+    (unilateral ? SIDES : [null]).map((side): TableRow => ({
+      ...open(key++, side, true),
+      typed: { setType: "warm-up", copied: { loadKg, ...measured("reps", { amount: reps }) } },
+      warmUp: true,
+    })),
+  );
+  const firstOpen = table.findIndex((row) => row.logId === null);
+  return firstOpen < 0 ? [...table, ...rows] : [...table.slice(0, firstOpen), ...rows, ...table.slice(firstOpen)];
+}
+
+const isWarmUpToDo = (row: TableRow) => row.warmUp === true && row.logId === null;
+/** Whether the user is being led through warm-ups. */
+export const hasWarmUpToDo = (table: ExerciseDraft): boolean => table.some(isWarmUpToDo);
+/** The table without the warm-ups still to do. */
+export const withoutWarmUps = (table: ExerciseDraft): ExerciseDraft => table.filter((row) => !isWarmUpToDo(row));
+
 export const removeRow = (table: ExerciseDraft, key: number): ExerciseDraft => table.filter((row) => row.key !== key);
 
 /** The row, now the Set Log `logId`. */
@@ -191,6 +217,8 @@ export interface OpenRow extends Row {
   problems: string[];
   /** Added by hand, or one too many, so it can be taken away again. */
   removable: boolean;
+  /** One of the warm-ups the user is led through. */
+  warmUp: boolean;
 }
 
 const TYPE_LETTER: Partial<Record<SetType, string>> = { "warm-up": "W", drop: "D", failure: "F" };
@@ -326,7 +354,15 @@ export function setRows(
     const entry = { ...read, ...filled, note };
     const problems = setLogProblems({ ...entry, side: entry.side ?? null }, loadType, unilateral, distanceUnitFor(unit));
     const removable = added || surplus;
-    return [{ ...row, kind: "open", key, side, setType, rir, note, load, amount, entry, problems, removable }];
+    return [
+      { ...row, kind: "open", key, side, setType, rir, note, load, amount, entry, problems, removable, warmUp: tableRow.warmUp === true },
+    ];
   });
   return { table, rows };
 }
+
+/** The warm-ups the user is still to be led through, a step once for both sides. */
+export const warmUpsToDo = (rows: readonly (LoggedRow | OpenRow)[]) =>
+  rows
+    .flatMap((row) => (row.kind === "open" && row.warmUp ? [{ loadKg: row.entry.loadKg ?? kg(0), reps: row.entry.amount }] : []))
+    .filter((step, i, steps) => step.loadKg !== steps[i - 1]?.loadKg);
