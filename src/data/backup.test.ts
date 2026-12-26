@@ -472,6 +472,7 @@ describe("a restore overtaken by a write", () => {
   const sled = (api: AppDataApi) => api.listExercises().find((e) => e.custom && e.name === "Invented Sled")!;
   const logged = (api: AppDataApi) => api.listSessions().flatMap((s) => s.exercises.flatMap((e) => e.setLogs))[0];
   const set = { setType: "working", measure: "reps", amount: 5, loadKg: 50, rir: null } as const;
+  const cardio = { exerciseId: "Treadmill", durationSeconds: 60, distanceKm: null, intensity: "easy" } as const;
 
   type Write = (api: AppDataApi) => unknown;
   /** Every method of the app data API that writes, by name, each given what it needs before the restore is confirmed. */
@@ -559,13 +560,19 @@ describe("a restore overtaken by a write", () => {
     pushBack: () => (api) => api.pushBack(template(api).id, "2026-03-05"),
     setReminder: () => (api) => api.setReminder("off"),
     setRest: () => (api) => api.setRest(api.getUnfinishedSession()!.id, null),
-    addCardioLog: () => (api) =>
-      api.addCardioLog(api.getUnfinishedSession()!.id, {
-        exerciseId: "Treadmill",
-        durationSeconds: 60,
-        distanceKm: null,
-        intensity: "easy",
-      }),
+    addCardioLog: () => (api) => api.addCardioLog(api.getUnfinishedSession()!.id, cardio),
+    updateCardioLog: (before) => {
+      const { id } = before.addCardioLog(before.getUnfinishedSession()!.id, cardio);
+      return (api) => api.updateCardioLog(id, { ...cardio, durationSeconds: 90 });
+    },
+    deleteCardioLog: (before) => {
+      const { id } = before.addCardioLog(before.getUnfinishedSession()!.id, cardio);
+      return (api) => api.deleteCardioLog(id);
+    },
+    restoreCardioLog: (before) => {
+      const deleted = before.deleteCardioLog(before.addCardioLog(before.getUnfinishedSession()!.id, cardio).id);
+      return (api) => api.restoreCardioLog(deleted);
+    },
     finishSession: () => (api) => api.finishSession(api.getUnfinishedSession()!.id),
     setSessionEffort: () => (api) => api.setSessionEffort(api.listSessions()[0].id, 7),
     applyPlanAdvice: () => (api) => {

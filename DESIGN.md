@@ -64,6 +64,7 @@ A player. It fills the screen, without tabs or a header, and is in one of two st
 - **The whole plan** is the queue: a swipe up, or ≡. Every Exercise with its photo, how many of its sets are done ("2/3") and a mark for each, the one being done marked, only its sets open, with its rep range and rest as figures behind an icon, ▶ on another to do it next. Its set tables are where any set is typed, corrected or deleted. An Exercise skipped or swapped out is one dimmed line at the end, one left after some of its sets a line with how many, and a skipped one is brought back from there.
 - **Minimised**, by a swipe down, Back or ⌄, the Session runs on under the rest of the app as a mini player above the tabs: what comes next, with a green dot and the set's clock, or the rest counting down in blue in the clock's place with a button that holds it. A press goes back to it.
 - What a swipe does has a button too.
+- **A Cardio Log** has a pencil and a bin beside its name, in the plan and in a past Session: one opens what was logged to be changed, the other deletes it, with Undo.
 
 ## The demo and the Exercise
 

@@ -57,6 +57,7 @@ const TITLES = {
 const LIVE_TITLES = {
   "sessions/[id]/add-exercise": "Add Exercise",
   "sessions/[id]/add-cardio": "Add cardio",
+  "sessions/[id]/edit-cardio": "Edit cardio",
   "sessions/[id]/swap": "Swap Exercise",
 };
 

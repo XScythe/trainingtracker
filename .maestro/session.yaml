@@ -161,13 +161,32 @@ appId: app.trainingtracker
     timeout: 15000
 - tapOn: "20 min"
 - takeScreenshot: add-cardio-details
-# Back goes to the choice of cardio, and then back to the Session.
+# Back goes to the choice of cardio.
 - back
 - extendedWaitUntil:
     visible:
       id: "cardio-choice"
     timeout: 15000
+- tapOn: "Rowing, Stationary"
+- extendedWaitUntil:
+    visible: "Add Cardio Log"
+    timeout: 15000
+- tapOn: "20 min"
+- tapOn: "Add Cardio Log"
+# What was logged is put right with the pencil beside it, and taken away with the bin.
+- scrollUntilVisible:
+    element: "Edit Rowing, Stationary"
+- takeScreenshot: session-cardio
+- tapOn: "Edit Rowing, Stationary"
+- extendedWaitUntil:
+    visible: "Save Cardio Log"
+    timeout: 15000
+- takeScreenshot: edit-cardio
 - back
+- scrollUntilVisible:
+    element: "Delete Rowing, Stationary"
+- tapOn: "Delete Rowing, Stationary"
+- assertVisible: "Cardio deleted"
 - scrollUntilVisible:
     element: "Finish Session"
 - tapOn: "Finish Session"
