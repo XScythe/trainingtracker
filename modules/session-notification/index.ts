@@ -20,6 +20,15 @@ export interface NotifiedSet {
   restNote: string | null;
   /** Whether the set can be logged as it reads. */
   canLog: boolean;
+  /** Whether nothing is left to do after it: native code then starts no rest, and says that all sets are logged. */
+  last: boolean;
+}
+
+/** A rest; held where it was at `pausedAt`, which is null while it is not paused. */
+export interface NotifiedRest {
+  startedAt: number;
+  endsAt: number;
+  pausedAt: number | null;
 }
 
 /** All the notification of the unfinished Session shows. Times are epoch milliseconds. */
@@ -27,8 +36,10 @@ export interface SessionNotificationState {
   /** The Session's title, e.g. "Push A". */
   title: string;
   startedAt: number;
-  /** The rest running, or over since `endsAt`; null when there is none. */
-  rest: { startedAt: number; endsAt: number } | null;
+  /** When the last set was logged, from which the time of the next one counts where no rest came between; null before the first. */
+  loggedAt: number | null;
+  /** The rest running, paused, or over since `endsAt`; null when there is none, or no set after it to rest for. */
+  rest: NotifiedRest | null;
   /** Why the rest is not the prescribed one, e.g. "Longer rest: fewer reps than last time"; null for nothing to say. */
   restNote: string | null;
   /** Null once no set is left to log. */
@@ -42,12 +53,12 @@ export interface SessionNotificationState {
 }
 
 /**
- * What the user did in the notification, `at` a moment in epoch milliseconds. `rest`: the rest now ends at `endsAt`, or was
- * skipped (null). `amount`: the next set's reps were stepped to `reps`. `log`: the next set was logged with `reps` (null as in
+ * What the user did in the notification, `at` a moment in epoch milliseconds. `rest`: the rest was paused or
+ * runs on, and is now `rest`, or was ended (null). `amount`: the next set's reps were stepped to `reps`. `log`: the next set was logged with `reps` (null as in
  * its `NotifiedSet`), and native code has by itself started the rest of `restSeconds` from `at`.
  */
 export type SessionNotificationAction =
-  | { kind: "rest"; endsAt: number | null; at: number }
+  | { kind: "rest"; rest: NotifiedRest | null; at: number }
   | { kind: "amount"; token: string; reps: number; at: number }
   | { kind: "log"; token: string; reps: number | null; at: number };
 

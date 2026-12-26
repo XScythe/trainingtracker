@@ -1,0 +1,10 @@
+<resources>
+  <!-- On a dark shade: the app's own colours, `info` and `rest` for a rest, `accent` and `tonal` for a set. -->
+  <color name="session_notification_rest_main">#8AB2D0</color>
+  <color name="session_notification_set_main">#8FB996</color>
+  <color name="session_notification_on_main_button">#0F1211</color>
+  <color name="session_notification_rest">#203C54</color>
+  <color name="session_notification_set">#24352A</color>
+  <color name="session_notification_on_button">#EEF1EE</color>
+  <color name="session_notification_ripple">#33FFFFFF</color>
+</resources>

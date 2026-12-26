@@ -4,7 +4,7 @@ import { adaptRest, type AdaptedRest } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { setGuidance, type SetGuidance } from "../../domain/set-guidance";
 import { steppedLoad } from "../../domain/load-step";
-import { adjustRest, isResting, restAfterSet, restTimerAt, storedRest } from "../../domain/rest-timer";
+import { adjustRest, isResting, pauseRest, restAfterSet, restTimerAt, resumeRest, storedRest } from "../../domain/rest-timer";
 import type { SetLogInput } from "../../domain/set-log";
 import { measured } from "../../domain/set-prescription";
 import { expectedExercise } from "../../domain/set-sequence";
@@ -231,6 +231,14 @@ export function moveRest(api: AppDataApi, sessionId: string, seconds: number, at
   const timer = restTimerAt(api.getSession(sessionId)!.rest, at);
   if (!isResting(timer)) return;
   api.setRest(sessionId, storedRest(adjustRest(timer, seconds, at)));
+  sessionStoreOf(api).saved();
+}
+
+/** Holds the running rest where it is, or lets a paused one run on; a rest that is over is left alone. */
+export function toggleRestPause(api: AppDataApi, sessionId: string, at: number): void {
+  const timer = restTimerAt(api.getSession(sessionId)!.rest, at);
+  if (!isResting(timer)) return;
+  api.setRest(sessionId, storedRest(timer.status === "paused" ? resumeRest(timer, at) : pauseRest(timer, at)));
   sessionStoreOf(api).saved();
 }
 
