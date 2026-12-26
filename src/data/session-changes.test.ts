@@ -476,11 +476,8 @@ describe("which Exercise Slot a Session Exercise can still update", () => {
       const db = openTestDatabase({ version: 7 });
       const before = createAppDataApi(db, library);
       before.createGymProfile(presetSettings("commercial"));
-      const program = before.createProgram({
-        name: "Upper Lower",
-        goalProfile: "Hypertrophy",
-      });
-      const template = before.addWorkoutTemplate(program.id, "Upper A");
+      const program = seedAtOldVersion(db, () => before.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" }));
+      const template = seedAtOldVersion(db, () => before.addWorkoutTemplate(program.id, "Upper A"));
       seedAtOldVersion(db, () => {
         for (const id of slots) before.addExerciseSlot(template.id, id);
       });
@@ -565,11 +562,8 @@ describe("migrating to the Session plan changes schema", () => {
     const db = openTestDatabase({ version: 7 });
     const before = createAppDataApi(db, library);
     before.createGymProfile(presetSettings("commercial"));
-    const program = before.createProgram({
-      name: "Upper Lower",
-      goalProfile: "Hypertrophy",
-    });
-    const template = before.addWorkoutTemplate(program.id, "Upper A");
+    const program = seedAtOldVersion(db, () => before.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" }));
+    const template = seedAtOldVersion(db, () => before.addWorkoutTemplate(program.id, "Upper A"));
     seedAtOldVersion(db, () => before.addExerciseSlot(template.id, "Bench_Press"));
     db.run(sql`INSERT INTO sessions (id, workout_template_id, title, started_at) VALUES ('s1', ${template.id}, 'Upper A', 1000)`);
     db.run(

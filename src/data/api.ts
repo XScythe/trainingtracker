@@ -16,10 +16,10 @@ import {
   type SetPrescription,
 } from "../domain/set-prescription";
 import { activeTargets, isTrainingExperience, type ActiveTargets, type TrainingExperience } from "../domain/goal-profile-targets";
-import { and, asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, sql } from "drizzle-orm";
 import { planAdvice, type PlanAdvice, type SetsChange } from "../domain/plan-advice";
 import { isGoalProfile, nextUp, type GoalProfile } from "../domain/program";
-import { starterProgram, type StarterProgram, type TrainingDays } from "../domain/starter-program";
+import { starterProgram, type StarterProgram, type DaysPerWeek } from "../domain/starter-program";
 import {
   copyPlacement,
   groupingKeeping,
@@ -40,6 +40,19 @@ import {
   type ExerciseMetadata,
 } from "../domain/exercise-metadata";
 import { reviewWeekStart, weekIsReady, weeklyReview, type WeeklyReview } from "../domain/weekly-review";
+import {
+  dayOf,
+  DEFAULT_REMINDER,
+  isDay,
+  isReminder,
+  isTrainingDays,
+  plannedDay,
+  addDays,
+  startOf,
+  type Day,
+  type Reminder,
+  type TrainingDays,
+} from "../domain/training-days";
 import { bodyWeightByDay } from "../domain/trend-weight";
 import { weekStart } from "../domain/weekly-analytics";
 import { createBackupApi, type BackupApi } from "./backup";
@@ -150,6 +163,16 @@ interface NextUp {
   workoutTemplate: WorkoutTemplate | null;
 }
 
+/** When the Next Up is planned for: its Planned Day, and what that is reckoned from. */
+export interface PlannedNextUp {
+  workoutTemplate: WorkoutTemplate;
+  trainingDays: TrainingDays;
+  today: Day;
+  day: Day;
+  /** The day without the push-back; another than `day` only where it was pushed back. */
+  usualDay: Day;
+}
+
 /** A bundled image (from `require`) or a photo on the device. */
 type ExerciseImage = number | { uri: string };
 
@@ -209,7 +232,7 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
    * The Starter Program for a number of training days a week, from the Goal Profile, Training Experience and active Gym
    * Profile, which must all be chosen. Nothing is saved.
    */
-  suggestStarterProgram(trainingDays: TrainingDays): StarterProgram;
+  suggestStarterProgram(trainingDays: DaysPerWeek): StarterProgram;
   /**
    * The onboarding step still to be answered, so that closing the app comes back to it. It is this install's progress, not
    * the user's data: it is in no table and no Backup.
@@ -239,7 +262,7 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** Changes an Exercise Slot's sets as advised. */
   applyPlanAdvice(change: SetsChange): void;
   /** Saves what `suggestStarterProgram` suggests for those training days as a Program, and makes it the active one. */
-  createStarterProgram(trainingDays: TrainingDays): Program;
+  createStarterProgram(trainingDays: DaysPerWeek): Program;
   /**
    * Copies a Program with its Workout Templates and Exercise Slots into a new, inactive one named "<name> copy". The
    * Supersets of the copy have ids of their own.
@@ -288,6 +311,17 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   ungroupSuperset(workoutTemplateId: string, supersetId: string): void;
   /** The active Program's Next Up, from the Workout Templates finished Sessions followed; null without an active Program. */
   getNextUp(): NextUp | null;
+  /** A Program's Training Days; null for one with an order only. */
+  getTrainingDays(programId: string): TrainingDays | null;
+  /** Other weekdays end the push-backs of the Program's Workout Templates; another time of day alone leaves them. */
+  setTrainingDays(programId: string, trainingDays: TrainingDays | null): void;
+  /** The day the Next Up is planned for; null without Training Days or a Next Up, and while a Session is unfinished. */
+  getPlannedNextUp(): PlannedNextUp | null;
+  /** Pushes a Workout Template back to `day`, until it is done once; null takes that back. The others keep their usual days. */
+  pushBack(workoutTemplateId: string, day: Day | null): void;
+  /** How long before a Planned Day's time its Reminder comes; an hour until changed. */
+  getReminder(): Reminder;
+  setReminder(reminder: Reminder): void;
 }
 
 function toGymProfile(row: typeof schema.gymProfiles.$inferSelect): GymProfile {
@@ -653,6 +687,25 @@ export function createAppDataApi(
   const readState = () => db.get<{ state: number }>(sql`SELECT user_version AS state FROM pragma_user_version`).state;
   // A PRAGMA takes no bound value; the text is a whole number made here.
   const writeState = (state: number) => db.run(sql.raw(`PRAGMA user_version = ${Math.trunc(state)}`));
+  const trainingDaysOf = (programId: string): TrainingDays | null => {
+    const row = db.select().from(schema.programs).where(eq(schema.programs.id, programId)).get();
+    if (!row) throw new RangeError(`no Program ${programId}`);
+    const { trainingWeekdays: weekdays, trainingTime: time } = row;
+    if (!Array.isArray(weekdays) || time === null) return null;
+    return isTrainingDays({ weekdays, time }) ? { weekdays, time } : null;
+  };
+  const getNextUp = (): NextUp | null => {
+    const program = getActiveProgram();
+    if (!program) return null;
+    const performed = db
+      .select({ workoutTemplateId: schema.sessions.workoutTemplateId })
+      .from(schema.sessions)
+      .where(and(isNotNull(schema.sessions.workoutTemplateId), isNotNull(schema.sessions.endedAt)))
+      .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
+      .all()
+      .map((r) => r.workoutTemplateId!);
+    return { program, workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed) };
+  };
   const readWeeklyReview = () => {
     const targets = getActiveTargets();
     if (!targets) return null;
@@ -665,7 +718,7 @@ export function createAppDataApi(
       Date.now(),
     );
   };
-  const suggestStarterProgram = (trainingDays: TrainingDays) => {
+  const suggestStarterProgram = (trainingDays: DaysPerWeek) => {
     const goalProfile = getGoalProfile();
     const trainingExperience = getTrainingExperience();
     const gymProfile = getActiveGymProfile();
@@ -734,17 +787,25 @@ export function createAppDataApi(
     },
     duplicateProgram(id) {
       const source = findProgram(id);
+      const trainingDays = trainingDaysOf(id);
       return db.transaction((tx) => {
         const copy = toProgram(
           tx
             .insert(schema.programs)
-            .values({ name: `${source.name} copy`, goalProfile: source.goalProfile, id: randomUuid(), active: false })
+            .values({
+              name: `${source.name} copy`,
+              goalProfile: source.goalProfile,
+              id: randomUuid(),
+              active: false,
+              trainingWeekdays: trainingDays && [...trainingDays.weekdays],
+              trainingTime: trainingDays?.time ?? null,
+            })
             .returning()
             .get(),
         );
         for (const [position, template] of listWorkoutTemplates(id).entries()) {
           const { id: _id, ...content } = findWorkoutTemplate(template.id);
-          const { position: _position, programId: _programId, ...rest } = content;
+          const { position: _position, programId: _programId, pushedBackTo: _pushedBackTo, ...rest } = content;
           const copiedTemplate = insertWorkoutTemplateAt({ ...rest, programId: copy.id }, position, tx);
           copyExerciseSlots(template.id, copiedTemplate.id, tx);
         }
@@ -799,8 +860,8 @@ export function createAppDataApi(
       });
     },
     duplicateWorkoutTemplate(id) {
-      // Copy the whole row, so every column the template holds carries over; only its identity and place are new.
-      const { id: _id, position: _position, ...content } = findWorkoutTemplate(id);
+      // Copy the whole row, so every column the template holds carries over; only its identity and place are new, and its day is its own.
+      const { id: _id, position: _position, pushedBackTo: _pushedBackTo, ...content } = findWorkoutTemplate(id);
       const siblings = listWorkoutTemplates(content.programId).map((t) => t.id);
       const at = siblings.indexOf(id) + 1;
       return db.transaction((tx) => {
@@ -921,17 +982,46 @@ export function createAppDataApi(
       if (members.length === 0) throw new RangeError(`no Superset ${supersetId} in Workout Template ${workoutTemplateId}`);
       db.transaction((tx) => assignSupersets(new Map(members.map((s) => [s.id, null])), tx));
     },
-    getNextUp() {
-      const program = getActiveProgram();
-      if (!program) return null;
-      const performed = db
-        .select({ workoutTemplateId: schema.sessions.workoutTemplateId })
-        .from(schema.sessions)
-        .where(and(isNotNull(schema.sessions.workoutTemplateId), isNotNull(schema.sessions.endedAt)))
-        .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
-        .all()
-        .map((r) => r.workoutTemplateId!);
-      return { program, workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed) };
+    getNextUp,
+    getTrainingDays: trainingDaysOf,
+    setTrainingDays(programId, trainingDays) {
+      const before = trainingDaysOf(programId);
+      if (trainingDays && !isTrainingDays(trainingDays)) throw new RangeError(`invalid Training Days: ${JSON.stringify(trainingDays)}`);
+      const weekdays = trainingDays && [...trainingDays.weekdays];
+      db.transaction((tx) => {
+        tx.update(schema.programs)
+          .set({ trainingWeekdays: weekdays, trainingTime: trainingDays?.time ?? null })
+          .where(eq(schema.programs.id, programId))
+          .run();
+        if (JSON.stringify(weekdays) === JSON.stringify(before?.weekdays ?? null)) return;
+        tx.update(schema.workoutTemplates).set({ pushedBackTo: null }).where(eq(schema.workoutTemplates.programId, programId)).run();
+      });
+    },
+    getPlannedNextUp() {
+      const next = getNextUp();
+      const trainingDays = next && trainingDaysOf(next.program.id);
+      if (!next?.workoutTemplate || !trainingDays) return null;
+      const today = dayOf(Date.now());
+      const { id, startedAt, endedAt } = schema.sessions;
+      if (db.select({ id }).from(schema.sessions).where(isNull(endedAt)).get()) return null;
+      const doneToday = and(isNotNull(endedAt), gte(startedAt, startOf(today)), lt(startedAt, startOf(addDays(today, 1))));
+      const trainedToday = db.select({ id }).from(schema.sessions).where(doneToday).get() !== undefined;
+      const { pushedBackTo } = findWorkoutTemplate(next.workoutTemplate.id);
+      const { weekdays } = trainingDays;
+      return { workoutTemplate: next.workoutTemplate, trainingDays, today, ...plannedDay(weekdays, { today, trainedToday, pushedBackTo }) };
+    },
+    pushBack(workoutTemplateId, day) {
+      findWorkoutTemplate(workoutTemplateId);
+      if (day !== null && !isDay(day)) throw new RangeError(`not a day: ${String(day)}`);
+      db.update(schema.workoutTemplates).set({ pushedBackTo: day }).where(eq(schema.workoutTemplates.id, workoutTemplateId)).run();
+    },
+    getReminder() {
+      const stored = db.select().from(schema.settings).get()?.reminder;
+      return isReminder(stored) ? stored : DEFAULT_REMINDER;
+    },
+    setReminder(reminder) {
+      if (!isReminder(reminder)) throw new RangeError(`unknown Reminder: ${String(reminder)}`);
+      saveSettings({ reminder });
     },
     listExercises({ activeGymProfileOnly, excluded = false, ...filter } = {}) {
       const matches = filterExercises(

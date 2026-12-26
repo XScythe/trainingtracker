@@ -1,22 +1,31 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { hardSetCount } from "../domain/session-report";
+import { addDays, clockText, plannedDays, weekdayOf, type Day } from "../domain/training-days";
 import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
 import { ExercisePhoto, ExerciseThumb } from "./ExercisePhoto";
 import { liveSessionHref } from "./liveSession";
+import { MoveSheet } from "./MoveSheet";
+import { dayText, fullDayText, weekdayText } from "./plannedDay";
 import { formatDate } from "./sessionFormat";
+import { TrainingDaysSheet } from "./TrainingDaysSheet";
 import { useOnForeground } from "./useFocusedRead";
+import { UNDO_MS } from "./useUndoableDelete";
+import { onReminderPushBack, updateReminder } from "./workoutReminder";
 import { sessionStoreOf } from "./session/sessionStore";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
+import { Icon } from "./ui/Icon";
 import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
+import { PressArea } from "./ui/PressArea";
 import { RoundButton } from "./ui/RoundButton";
 import { Screen, ScreenList } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { Snackbar } from "./ui/Snackbar";
 import { WeekStrip } from "./WeekStrip";
 
 /** Clear over the photo's upper half, and the card's own colour where its text begins. */
@@ -37,13 +46,14 @@ const dayOf = (time: number) => {
 const monthOf = (time: number) => new Date(time).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
 /**
- * The Train tab's first screen: the Next Up with its Start, or Continue while a Session is unfinished, and below it every
- * finished Session, newest first, each opening its Session Report.
+ * The Train tab's first screen: the Next Up with its Planned Day and its Start, or Continue while a Session is unfinished, and below it
+ * every finished Session, newest first, each opening its Session Report.
  */
 export function TrainScreen() {
   const api = useAppData();
   const router = useRouter();
   const [next, setNext] = useState(() => api.getNextUp());
+  const [plan, setPlan] = useState(() => api.getPlannedNextUp());
   const [unfinished, setUnfinished] = useState(() => api.getUnfinishedSession());
   const [sessions, setSessions] = useState(() => api.listSessions());
   const [reviewIsNew, setReviewIsNew] = useState(() => api.hasNewWeeklyReview());
@@ -51,28 +61,66 @@ export function TrainScreen() {
   const justOpened = useRef(true);
   // Discarding deletes the Session and its Set Logs for good, so it asks first.
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
-  const refresh = useCallback(() => {
+  const [sheet, setSheet] = useState<"move" | "training-days" | null>(null);
+  // The push-back just made, while it can still be taken back: what it said, and the day it was pushed back to before.
+  const [moved, setMoved] = useState<{ message: string; workoutTemplateId: string; before: Day | null } | null>(null);
+  useEffect(() => {
+    if (!moved) return;
+    const id = setTimeout(() => setMoved(null), UNDO_MS);
+    return () => clearTimeout(id);
+  }, [moved]);
+  /** What depends on the day it is, and on what the reminder's notification did. */
+  const readPlan = useCallback(() => {
     setNext(api.getNextUp());
-    setUnfinished(api.getUnfinishedSession());
-    setSessions(api.listSessions());
+    setPlan(api.getPlannedNextUp());
     setReviewIsNew(api.hasNewWeeklyReview());
     setOpenedAt(Date.now());
-    setConfirmingDiscard(false);
   }, [api]);
+  const refresh = useCallback(() => {
+    readPlan();
+    setUnfinished(api.getUnfinishedSession());
+    setSessions(api.listSessions());
+    setConfirmingDiscard(false);
+    setMoved(null);
+  }, [api, readPlan]);
   useFocusEffect(
     useCallback(() => {
       // The focus the screen opens with follows its first render, which has just read it all.
-      if (!justOpened.current) refresh();
+      if (!justOpened.current) {
+        // A Program changed on the way here: its order, its Training Days, which is the active one.
+        updateReminder(api);
+        refresh();
+      }
       justOpened.current = false;
-    }, [refresh]),
+    }, [api, refresh]),
   );
-  // Left in focus over Monday, the badge and the week are of the one before until the app is read again.
-  useOnForeground(
-    useCallback(() => {
-      setReviewIsNew(api.hasNewWeeklyReview());
-      setOpenedAt(Date.now());
-    }, [api]),
+  // Left in focus overnight, the Planned Day, the badge and the week are of the day before until the app is read again.
+  useOnForeground(readPlan);
+  useEffect(() => onReminderPushBack(api, refresh), [api, refresh]);
+  const pushBack = ({ workoutTemplate, today, day, usualDay, trainingDays }: NonNullable<typeof plan>, to: Day | null) => {
+    api.pushBack(workoutTemplate.id, to);
+    updateReminder(api);
+    setSheet(null);
+    refresh();
+    setMoved({
+      message: `Moved to ${weekdayText(to ?? usualDay, today)} ${clockText(trainingDays.time)}`,
+      workoutTemplateId: workoutTemplate.id,
+      before: day === usualDay ? null : day,
+    });
+  };
+  const undo = moved && (
+    <Snackbar
+      message={moved.message}
+      actionLabel="Undo"
+      onAction={() => {
+        api.pushBack(moved.workoutTemplateId, moved.before);
+        updateReminder(api);
+        refresh();
+      }}
+    />
   );
+  /** The Planned Days left of this week. */
+  const planned = plan ? plannedDays(plan.trainingDays.weekdays, plan.day, addDays(plan.today, 6 - weekdayOf(plan.today))) : [];
   const nextTemplate = next?.workoutTemplate ?? null;
   // The Starter Program is built for what onboarding asked: the goal, the experience and the gym.
   const canSuggest = api.getActiveTargets() !== null && api.getActiveGymProfile() !== null;
@@ -133,6 +181,18 @@ export function TrainScreen() {
   const freestyle = <Button label="Start freestyle" icon="play-outline" onPress={() => router.push("/sessions/start")} />;
 
   const slots = nextTemplate ? api.listExerciseSlots(nextTemplate.id) : [];
+  const plannedFor = plan && `${dayText(plan.day, plan.today)} ${clockText(plan.trainingDays.time)}`;
+  const dayPill = plan && plannedFor && (
+    <PressArea
+      testID="planned-day"
+      accessibilityLabel={`Planned ${plannedFor}, move ${plan.workoutTemplate.name}`}
+      className={`flex-row items-center gap-2 self-start rounded-full bg-bg/70 px-4 ${slots[0] ? "absolute left-4 top-4" : "mb-2"}`}
+      onPress={() => setSheet("move")}
+    >
+      <Icon name="calendar-outline" size={18} />
+      <Text className="font-strong text-body text-text">{plannedFor}</Text>
+    </PressArea>
+  );
   const nextUp =
     next && nextTemplate ? (
       <View className="gap-2">
@@ -145,6 +205,7 @@ export function TrainScreen() {
             </View>
           )}
           <View className={`gap-1 p-5 ${slots[0] ? "pt-32" : ""}`}>
+            {dayPill}
             <Text accessibilityRole="header" className="font-strong text-caption text-text">
               Next Up
             </Text>
@@ -154,14 +215,33 @@ export function TrainScreen() {
             <Text className="pb-3 font-body text-body text-text-muted">
               {[slots.length > 0 ? planText(slots) : "No Exercise Slots yet", next.program.name].join(" · ")}
             </Text>
-            <Button
-              variant="primary"
-              size="large"
-              icon="play"
-              label="Start"
-              name={nextTemplate.name}
-              onPress={() => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: nextTemplate.id } })}
-            />
+            <View className="flex-row items-center gap-2">
+              <View className="flex-1">
+                <Button
+                  variant="primary"
+                  size="large"
+                  icon="play"
+                  label="Start"
+                  name={nextTemplate.name}
+                  onPress={() => router.push({ pathname: "/sessions/start", params: { workoutTemplateId: nextTemplate.id } })}
+                />
+              </View>
+              {plan ? (
+                <RoundButton
+                  look="plain"
+                  icon="calendar-arrow-right"
+                  accessibilityLabel={`Push back ${nextTemplate.name} to ${fullDayText(addDays(plan.day, 1))}`}
+                  onPress={() => pushBack(plan, addDays(plan.day, 1))}
+                />
+              ) : (
+                <RoundButton
+                  look="plain"
+                  icon="calendar-blank-outline"
+                  accessibilityLabel="Set training days"
+                  onPress={() => setSheet("training-days")}
+                />
+              )}
+            </View>
           </View>
         </View>
         {freestyle}
@@ -205,7 +285,7 @@ export function TrainScreen() {
     );
 
   return (
-    <Screen scroll={false}>
+    <Screen scroll={false} footer={undo}>
       {/* Sessions add up over years, so only those in view are drawn. */}
       <ScreenList
         data={sessions}
@@ -214,7 +294,7 @@ export function TrainScreen() {
           <View className="gap-4">
             {resume ?? nextUp}
             <Card>
-              <WeekStrip sessions={sessions} now={openedAt} />
+              <WeekStrip sessions={sessions} planned={planned} now={openedAt} />
               <ListRow
                 icon="calendar-check-outline"
                 title="Weekly Review"
@@ -256,6 +336,17 @@ export function TrainScreen() {
           );
         }}
       />
+      {sheet === "move" && plan && <MoveSheet plan={plan} onMove={(to) => pushBack(plan, to)} onClose={() => setSheet(null)} />}
+      {sheet === "training-days" && next && (
+        <TrainingDaysSheet
+          programId={next.program.id}
+          onClose={() => setSheet(null)}
+          onSaved={() => {
+            setSheet(null);
+            refresh();
+          }}
+        />
+      )}
     </Screen>
   );
 }
