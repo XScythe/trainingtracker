@@ -1,6 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["expo.modules.sessionnotification.SessionNotificationModule"]
+    "modules": ["expo.modules.sessionnotification.SessionNotificationModule", "expo.modules.sessionnotification.WorkoutReminderModule"]
   }
 }

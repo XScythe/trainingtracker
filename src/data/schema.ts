@@ -10,6 +10,7 @@ import type { Intensity } from "../domain/cardio-log";
 import type { SessionEffort } from "../domain/plan-advice";
 import type { Side, SetType } from "../domain/set-log";
 import type { ImportSource } from "../domain/import-source";
+import type { Day, Reminder } from "../domain/training-days";
 import type { Kg, Km } from "../domain/units";
 import { sql } from "drizzle-orm";
 
@@ -32,6 +33,8 @@ export const settings = sqliteTable(
     goalProfile: text("goal_profile").$type<GoalProfile>(),
     /** The user's Training Experience; null until chosen at onboarding. */
     trainingExperience: text("training_experience").$type<TrainingExperience>(),
+    /** How long before a Planned Day's time its Reminder comes, or "off"; null until changed. */
+    reminder: text("reminder").$type<Reminder>(),
   },
   (t) => [check("settings_singleton", sql`${t.id} = 1`)],
 );
@@ -89,6 +92,9 @@ export const programs = sqliteTable(
     name: text("name").notNull(),
     goalProfile: text("goal_profile").$type<GoalProfile>().notNull(),
     active: integer("active", { mode: "boolean" }).notNull().default(false),
+    /** Its Training Days: the weekdays, Monday 0, and the time of day in minutes after midnight. Both null without any. */
+    trainingWeekdays: text("training_weekdays", { mode: "json" }).$type<number[]>(),
+    trainingTime: integer("training_time"),
   },
   (t) => [
     uniqueIndex("programs_one_active")
@@ -107,6 +113,8 @@ export const workoutTemplates = sqliteTable(
     name: text("name").notNull(),
     /** Order within the Program's rotation, ascending. */
     position: integer("position").notNull(),
+    /** The calendar day it was pushed back to, "2026-12-29", until it is done or the Training Days change; null for the usual day. */
+    pushedBackTo: text("pushed_back_to").$type<Day>(),
   },
   (t) => [index("workout_templates_program").on(t.programId, t.position)],
 );

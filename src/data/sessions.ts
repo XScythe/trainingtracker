@@ -893,10 +893,16 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     },
     finishSession(id) {
       findUnfinished(id);
-      db.update(schema.sessions)
-        .set({ endedAt: now(), ...restColumns(null) })
-        .where(eq(schema.sessions.id, id))
-        .run();
+      db.transaction((tx) => {
+        tx.update(schema.sessions)
+          .set({ endedAt: now(), ...restColumns(null) })
+          .where(eq(schema.sessions.id, id))
+          .run();
+        // Its push-back was for this once. A discarded Session leaves it, as the workout is still to do.
+        const { workoutTemplateId } = schema.sessions;
+        const followed = tx.select({ id: workoutTemplateId }).from(schema.sessions).where(eq(schema.sessions.id, id)).get()?.id;
+        if (followed) tx.update(schema.workoutTemplates).set({ pushedBackTo: null }).where(eq(schema.workoutTemplates.id, followed)).run();
+      });
     },
     setSessionEffort(id, effort) {
       const row = sessionRow(id);

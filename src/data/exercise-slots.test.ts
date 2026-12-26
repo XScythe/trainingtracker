@@ -5,7 +5,7 @@ import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import { presetSettings } from "../domain/gym-profile";
 import type { GoalProfile } from "../domain/program";
 import { createAppDataApi, type BundledExercise, type ExerciseSlot } from "./api";
-import { migrateToLatest, openTestDatabase, setWeightUnitAtOldVersion } from "./testing";
+import { migrateToLatest, openTestDatabase, seedAtOldVersion, setWeightUnitAtOldVersion } from "./testing";
 import { kg, km } from "../domain/units";
 
 const bundled = (id: string, loadType: LoadType = "external"): BundledExercise => ({
@@ -376,8 +376,8 @@ describe("migration to Exercise Slots", () => {
     const before = createAppDataApi(db, library());
     setWeightUnitAtOldVersion(db, "lb");
     before.createGymProfile(presetSettings("home-dumbbells"));
-    const program = before.createProgram({ name: "Upper Lower", goalProfile: "General Fitness" });
-    const upper = before.addWorkoutTemplate(program.id, "Upper A");
+    const program = seedAtOldVersion(db, () => before.createProgram({ name: "Upper Lower", goalProfile: "General Fitness" }));
+    const upper = seedAtOldVersion(db, () => before.addWorkoutTemplate(program.id, "Upper A"));
     migrateToLatest(db);
     const api = createAppDataApi(db, library());
     expect(api.getWeightUnit()).toBe("lb");
