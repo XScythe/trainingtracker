@@ -2,8 +2,8 @@ package expo.modules.sessionnotification
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.Ringtone
-import android.media.RingtoneManager
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
@@ -26,19 +26,20 @@ internal class RestAlert(private val context: Context) {
       context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
     }
 
-  private var ringtone: Ringtone? = null
+  private var player: MediaPlayer? = null
   private var vibratesUntil = 0L
 
   fun restOver(settings: AlertSettings) {
     stop()
     if (!settings.vibrate && !settings.sound) return
-    stayAwake()
+    stayAwake(AWAKE_MS)
     if (settings.vibrate) vibrate(END_TIMINGS, END_AMPLITUDES)
     if (settings.sound) play()
   }
 
-  fun warning() {
-    stayAwake()
+  /** With `left` until the rest is over, which the phone stays awake for. */
+  fun warning(left: Long) {
+    stayAwake(left + AWAKE_MS)
     vibrate(WARNING_TIMINGS, WARNING_AMPLITUDES)
   }
 
@@ -46,15 +47,15 @@ internal class RestAlert(private val context: Context) {
   fun stop() {
     if (SystemClock.elapsedRealtime() < vibratesUntil) quietly { vibrator.cancel() }
     vibratesUntil = 0
-    ringtone?.let { quietly { it.stop() } }
-    ringtone = null
+    player?.let { quietly { it.release() } }
+    player = null
   }
 
   /** The alarm keeps the phone awake only until its receiver returns. */
-  private fun stayAwake() = quietly {
+  private fun stayAwake(ms: Long) = quietly {
     context.getSystemService(PowerManager::class.java)
       .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TrainingTracker:rest-alert")
-      .acquire(AWAKE_MS)
+      .acquire(ms)
   }
 
   private fun vibrate(timings: LongArray, amplitudes: IntArray) = quietly {
@@ -77,15 +78,16 @@ internal class RestAlert(private val context: Context) {
     }
   }
 
+  /** One small ding of the app's own: a phone's notification sound may be a tune. */
   private fun play() = quietly {
-    val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return@quietly
-    ringtone = RingtoneManager.getRingtone(context, sound)?.apply {
-      audioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isLooping = false
-      play()
+    val sound = AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+      .build()
+    val session = context.getSystemService(AudioManager::class.java).generateAudioSessionId()
+    player = MediaPlayer.create(context, R.raw.session_notification_ding, sound, session)?.apply {
+      setOnCompletionListener { it.release() }
+      start()
     }
   }
 
@@ -101,10 +103,10 @@ internal class RestAlert(private val context: Context) {
   private companion object {
     const val AWAKE_MS = 5000L
 
-    // Off and on in turn: two long pulses and a longer one.
-    val END_TIMINGS = longArrayOf(0, 400, 150, 400, 150, 800)
-    val END_AMPLITUDES = intArrayOf(0, 255, 0, 255, 0, 255)
-    val WARNING_TIMINGS = longArrayOf(0, 60)
-    val WARNING_AMPLITUDES = intArrayOf(0, 110)
+    // Off and on in turn: two light taps, which tell it from the one that warns.
+    val END_TIMINGS = longArrayOf(0, 80, 120, 80)
+    val END_AMPLITUDES = intArrayOf(0, 130, 0, 130)
+    val WARNING_TIMINGS = longArrayOf(0, 40)
+    val WARNING_AMPLITUDES = intArrayOf(0, 90)
   }
 }

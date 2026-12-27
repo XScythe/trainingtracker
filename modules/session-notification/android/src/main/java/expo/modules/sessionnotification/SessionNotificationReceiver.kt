@@ -18,7 +18,7 @@ class SessionNotificationReceiver : BroadcastReceiver() {
       return
     }
     val kind = RestAlarms.Kind.entries.find { it.action == intent.action } ?: return
-    SessionNotifications.alarmWentOff(context, kind, intent.getLongExtra(RestAlarms.ENDS_AT, 0))
+    SessionNotifications.alarmWentOff(context, kind, intent.getLongExtra(RestAlarms.ENDS_AT, 0), goAsync())
   }
 
   internal companion object {
