@@ -126,6 +126,7 @@ export function SetStage({
   onDemo,
   onOptions,
   warmUps,
+  onAddSet,
   onFinish,
   onDone,
   onStart,
@@ -144,6 +145,8 @@ export function SetStage({
   onOptions: () => void;
   /** The way to the Exercise's warm-ups, and whether the user is being led through them; null where it can have none. */
   warmUps: { underWay: boolean; onOpen: () => void } | null;
+  /** Gives the Exercise one set more after the one on show, its last; null where others follow. */
+  onAddSet: (() => void) | null;
   /** Ends the Session, where nothing planned is left; null while there is. */
   onFinish: (() => void) | null;
   onDone: (event: GestureResponderEvent) => void;
@@ -225,7 +228,13 @@ export function SetStage({
         {!typing && (
           <>
             <View className="flex-row items-center gap-2 pt-1">
-              <SetSteps next={next} position={position} since={underWay ? since : null} buttons={warmUps ? 2 : 1} />
+              <SetSteps
+                next={next}
+                position={position}
+                since={underWay ? since : null}
+                buttons={1 + Number(warmUps !== null) + Number(onAddSet !== null)}
+              />
+              {onAddSet && <RoundButton look="plain" icon="plus" accessibilityLabel={`Add set ${exerciseName}`} onPress={onAddSet} />}
               {warmUps && (
                 <RoundButton
                   look={warmUps.underWay ? "chosen" : "plain"}

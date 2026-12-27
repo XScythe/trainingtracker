@@ -3,6 +3,7 @@ import { durationText, spokenDuration } from "../../domain/duration";
 import { isResting, restOverSeconds, restProgress, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import type { IconName } from "../ui/Icon";
+import { PressArea } from "../ui/PressArea";
 import { ProgressBar } from "../ui/ProgressBar";
 import { RoundButton } from "../ui/RoundButton";
 import { LateAlert } from "./LateAlert";
@@ -33,12 +34,15 @@ export function RestBar({
   rest,
   onPause,
   onSkip,
+  onOpen,
 }: {
   /** The rest running, or over; null for none. */
   rest: Rest | null;
   /** Holds the rest, or lets it run on. */
   onPause: () => void;
   onSkip: () => void;
+  /** Goes to the rest's own screen, where there is one. */
+  onOpen?: (() => void) | undefined;
 }) {
   const now = useNow(rest === null || rest.pausedAt !== undefined ? null : rest.endsAt);
   const { fontScale } = useWindowDimensions();
@@ -72,17 +76,23 @@ export function RestBar({
           One size alone: Android gives a line the line height of a smaller text nested in it, which cuts off the digits. The
           name says what the countdown is of.
         */}
-        <Text
+        <PressArea
           testID="rest-timer"
           accessibilityLabel={`Rest ${resting ? "" : "over for "}${spokenDuration(seconds)}${paused ? ", paused" : ""}`}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          maxFontSizeMultiplier={LARGEST_COUNTDOWN}
-          style={{ fontVariant: ["tabular-nums"] }}
-          className={`flex-1 font-display ${resting ? "text-timer" : "text-heading"} text-text`}
+          onPress={onOpen}
+          className="flex-1 justify-center"
         >
-          {resting ? durationText(seconds) : `Rest over +${durationText(seconds)}`}
-        </Text>
+          <Text
+            testID="rest-countdown"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            maxFontSizeMultiplier={LARGEST_COUNTDOWN}
+            style={{ fontVariant: ["tabular-nums"] }}
+            className={`font-display ${resting ? "text-timer" : "text-heading"} text-text`}
+          >
+            {resting ? durationText(seconds) : `Rest over +${durationText(seconds)}`}
+          </Text>
+        </PressArea>
         {resting && (
           <RestControl icon={paused ? "timer-play-outline" : "pause"} label={paused ? "Continue rest" : "Pause rest"} onPress={onPause} />
         )}

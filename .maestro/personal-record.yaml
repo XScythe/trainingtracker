@@ -52,10 +52,9 @@ appId: app.trainingtracker
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: session-personal-record
-# Nobody planned this Exercise's sets: another one and another Exercise are both offered, also with an answer above them.
+# What Start begins is said, also with an answer above it.
 - tapOn: "RIR 2 set 1 Barbell Bench Press - Medium Grip"
-- assertVisible: "Another set: .*"
-- assertVisible: "Change to a new Exercise"
+- assertVisible: "Next set, set 2: .*"
 - takeScreenshot: session-freestyle-rest
 - tapOn: "More options"
 - scrollUntilVisible:

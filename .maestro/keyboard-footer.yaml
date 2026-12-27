@@ -311,18 +311,13 @@ appId: app.trainingtracker
 - assertNotVisible:
     id: "com.google.android.inputmethod.latin:id/keyboard_holder"
 - assertVisible: "Logged set 2 Mine Cart Shove: 3 km · working"
-- inputText: "4"
-- scrollUntilVisible:
-    element: "Log set 3 Mine Cart Shove"
-- tapOn: "Log set 3 Mine Cart Shove"
-- assertVisible: "Logged set 3 Mine Cart Shove: 4 km · working"
 # The button at the bottom logs the set still being typed.
 - scrollUntilVisible:
-    element: "Distance \\(km\\) set 4 Mine Cart Shove"
-- tapOn: "Distance \\(km\\) set 4 Mine Cart Shove"
-- inputText: "5"
-- tapOn: "Log 5 km"
-- assertVisible: "Logged set 4 Mine Cart Shove: 5 km · working"
+    element: "Distance \\(km\\) set 3 Mine Cart Shove"
+- tapOn: "Distance \\(km\\) set 3 Mine Cart Shove"
+- inputText: "4"
+- tapOn: "Log 4 km"
+- assertVisible: "Logged set 3 Mine Cart Shove: 4 km · working"
 - hideKeyboard
 - scrollUntilVisible:
     element: "Finish Session"

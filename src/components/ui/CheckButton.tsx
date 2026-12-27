@@ -12,7 +12,7 @@ const LOOKS = {
 
 /**
  * The ✓ that logs a set: a light haptic, and a 48 dp press area around its 36 dp box, being pressed mid-set. Once `logged` it is filled and
- * only says so: it takes a long press, for what can be done with the set.
+ * says so: a press takes it back, and a long press is for what can be done with the set.
  */
 export function CheckButton({
   state,
@@ -35,7 +35,7 @@ export function CheckButton({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint={onLongPress ? "Long press for set options" : undefined}
+      accessibilityHint={onLongPress ? "Takes the set back. Long press for set options" : undefined}
       accessibilityState={{ disabled, checked: state === "logged" }}
       disabled={disabled}
       onPress={

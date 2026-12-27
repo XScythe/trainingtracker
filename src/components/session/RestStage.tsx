@@ -6,7 +6,6 @@ import { restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-
 import type { SessionExercise } from "../../data/sessions";
 import type { WeightUnit } from "../../domain/units";
 import { colors } from "../../theme";
-import { ExercisePhoto } from "../ExercisePhoto";
 import { loadAndAmountText } from "../SetLogForm";
 import { exerciseNameOf } from "../sessionFormat";
 import { Button } from "../ui/Button";
@@ -57,7 +56,7 @@ function Countdown({ rest, room }: { rest: Rest; room: number }) {
   const now = useNow(rest.pausedAt === undefined ? rest.endsAt : null);
   const seconds = restRemainingSeconds(restTimerAt(rest, now), now);
   const whole = Math.ceil((rest.endsAt - rest.startedAt) / 1000);
-  // "2m 0s" for its one second, so that "1m 59s" takes no other room.
+  // "2m 00s" for its one second, so that "1m 59s" takes no other room.
   const parts = [...(whole >= 60 ? [{ count: Math.floor(seconds / 60), unit: "m" }] : []), { count: seconds % 60, unit: "s" }];
   const lastMinute = seconds < 60;
   const still = useReducedMotion();
@@ -96,11 +95,13 @@ function Countdown({ rest, room }: { rest: Rest; room: number }) {
               lineHeight: size * COUNTDOWN_LINE,
               letterSpacing: size * -0.045,
               fontVariant: ["tabular-nums"],
-              minWidth: digitsOf(unit) * DIGIT_WIDTH * size,
+              // A last digit alone takes its own room and no more, so that it stands in the middle.
+              minWidth: (lastMinute && count < 10 ? 1 : digitsOf(unit)) * DIGIT_WIDTH * size,
             }}
             className="text-right font-display text-display text-text"
           >
-            {count}
+            {/* "1m 05s": a gap before a single digit beside the minutes reads as something missing. */}
+            {unit === "s" && !lastMinute ? String(count).padStart(2, "0") : count}
           </Text>
           <Text
             allowFontScaling={false}
@@ -124,9 +125,17 @@ interface Coming {
   numbers: string | null;
 }
 
+/** What the card of the next set is headed with, and its sign: whether the Exercise goes on is told before which set it is. */
+const COMES = {
+  same: { icon: "repeat", text: "Next set" },
+  round: { icon: "swap-vertical", text: "Next in Superset" },
+  beyond: { icon: "plus", text: "Another set" },
+  another: { icon: "skip-next", text: "Next Exercise" },
+} as const;
+
 /**
- * The next set as one card: its photo and, in large, what is lifted where the Exercise goes on, or the Exercise's name where it is
- * another one, which is a change of station.
+ * What Start begins, as one card: whether that is a set of the same Exercise or a change of station, its photo and, in large, what is
+ * lifted where the Exercise goes on, or the Exercise's name where it is another one. A press opens the set to change its numbers.
  */
 function NextCard({
   next: { exercise },
@@ -135,121 +144,72 @@ function NextCard({
   comes,
   onDemo,
   onPeek,
-}: Coming & { comes: "same" | "round" | "another"; onDemo: (() => void) | null; onPeek: () => void }) {
+}: Coming & { comes: keyof typeof COMES; onDemo: (() => void) | null; onPeek: () => void }) {
   const name = exerciseNameOf(exercise);
   const change = comes === "another";
-  const [large, small] = comes === "same" && numbers ? [numbers, place] : [name, [place, numbers].filter(Boolean).join(" · ")];
+  const goesOn = comes === "same" || comes === "beyond";
+  const { icon, text } = COMES[comes];
+  const [large, small] = goesOn && numbers ? [numbers, `${place} · ${name}`] : [name, [place, numbers].filter(Boolean).join(" · ")];
   return (
     <View
       testID={change ? "next-station" : undefined}
       className="flex-row overflow-hidden rounded-card bg-surface"
       style={{ minHeight: CARD_HEIGHT }}
     >
-      <View className={change ? "w-28" : "w-24"}>
+      <View className="w-24">
         <DemoPhoto exerciseId={exercise.exerciseId} name={name} onDemo={onDemo} />
       </View>
       <PressArea
         testID="rest-next"
-        accessibilityLabel={`Next${change ? " Exercise" : ""}, ${place.toLowerCase()}: ${[name, numbers].filter(Boolean).join(", ")}`}
+        accessibilityLabel={`${text}, ${place.toLowerCase()}: ${[name, numbers].filter(Boolean).join(", ")}`}
         accessibilityHint="Shows the set while the rest runs on"
         onPress={onPeek}
-        className="flex-1 flex-row items-center gap-2 py-3 pl-4 pr-3"
+        className="flex-1 flex-row items-center gap-2 py-2.5 pl-4 pr-3"
       >
         <View className="flex-1 gap-0.5">
+          <View className="flex-row items-center gap-1.5">
+            <Icon name={icon} size={16} color={colors[change ? "accent" : "text-muted"]} />
+            <Text
+              testID="rest-comes"
+              numberOfLines={1}
+              className={`font-strong text-caption ${change ? "text-accent" : "text-text-muted"}`}
+            >
+              {text}
+            </Text>
+          </View>
           <Text numberOfLines={change ? 2 : 1} adjustsFontSizeToFit={!change} className="font-display text-heading text-text">
             {large}
           </Text>
-          <Text numberOfLines={2} className="font-strong text-body text-text-muted">
+          <Text numberOfLines={1} className="font-body text-body text-text-muted">
             {small}
           </Text>
         </View>
-        <Icon name="chevron-right" color={colors["text-muted"]} />
+        <Icon name="pencil-outline" size={20} color={colors["text-muted"]} />
       </PressArea>
     </View>
   );
 }
 
-/**
- * One of two ways to go on: the sign of what it does and what that is, on the Exercise's own photo put out enough to be read on. Both
- * read the same way, in the same room.
- */
-function Way({
-  testID,
-  accessibilityLabel,
-  accessibilityHint,
-  exerciseId,
-  icon,
-  title,
-  detail,
-  onPress,
-}: {
-  testID: string;
-  accessibilityLabel: string;
-  accessibilityHint?: string;
-  exerciseId: string | null;
+/** A quieter way to go on than Start. */
+interface Way {
   icon: IconName;
-  title: string;
-  detail: string | null;
+  label: string;
+  accessibilityLabel: string;
   onPress: () => void;
-}) {
-  return (
-    <PressArea
-      testID={testID}
-      accessibilityLabel={accessibilityLabel}
-      {...(accessibilityHint && { accessibilityHint })}
-      onPress={onPress}
-      className="flex-1 overflow-hidden rounded-card bg-surface"
-    >
-      {exerciseId && (
-        <View pointerEvents="none" className="absolute inset-0">
-          <ExercisePhoto exerciseId={exerciseId} />
-        </View>
-      )}
-      <View style={{ minHeight: CARD_HEIGHT }} className={`justify-between px-3 py-2.5 ${exerciseId ? "bg-bg/70" : ""}`}>
-        <Icon name={icon} />
-        <View>
-          <Text numberOfLines={1} adjustsFontSizeToFit className="font-strong text-body text-text">
-            {title}
-          </Text>
-          {/* A line of its own also where there is nothing to say, so that the two titles stand at one height. */}
-          <Text numberOfLines={1} className="font-body text-caption text-text">
-            {detail ?? " "}
-          </Text>
-        </View>
-      </View>
-    </PressArea>
-  );
 }
 
-/** An Exercise nobody planned the sets of goes on for as long as the user likes: another set and another Exercise, side by side. */
-function EitherWay({
-  next: { exercise },
-  numbers,
-  turns: { next: other, onNext },
-  onPeek,
-}: Pick<Coming, "next" | "numbers"> & { turns: Turns; onPeek: () => void }) {
+/** The ways beside what Start begins, in one row under its card. */
+function OtherWays({ ways }: { ways: readonly Way[] }) {
   return (
-    <View className="flex-row gap-3">
-      <Way
-        testID="rest-next"
-        accessibilityLabel={["Another set", numbers].filter(Boolean).join(": ")}
-        accessibilityHint="Shows the set while the rest runs on"
-        exerciseId={exercise.exerciseId}
-        icon="repeat"
-        title="Another set"
-        detail={numbers}
-        onPress={onPeek}
-      />
-      <Way
-        testID="rest-other-exercise"
-        accessibilityLabel={other ? `Change to ${exerciseNameOf(other)}` : "Change to a new Exercise"}
-        exerciseId={other && other.exerciseId}
-        icon={other ? "skip-next" : "plus"}
-        title={other ? "Next Exercise" : "New Exercise"}
-        detail={other && exerciseNameOf(other)}
-        onPress={onNext}
-      />
-    </View>
+    ways.length > 0 && (
+      <View className="flex-row gap-2">
+        {ways.map((way) => (
+          <View key={way.label} className="flex-1">
+            <Button size="compact" {...way} />
+          </View>
+        ))}
+      </View>
+    )
   );
 }
 
@@ -275,10 +235,10 @@ export function RestStage({
   rest: Rest;
   next: NextSet;
   /**
-   * What comes after the rest: the `same` Exercise's next set, the next `round` of a Superset, another set or another Exercise as the
-   * user likes (`either`), or a change to `another` Exercise.
+   * What comes after the rest: the `same` Exercise's next set, the next `round` of a Superset, one more set `beyond` those planned, or a
+   * change to `another` Exercise.
    */
-  comes: "same" | "round" | "either" | "another";
+  comes: keyof typeof COMES;
   unit: WeightUnit;
   turns: Turns;
   /** The set the rest follows; null where that is not known. */
@@ -290,7 +250,7 @@ export function RestStage({
   onStart: () => void;
   /** Shows the next set while the rest runs on. */
   onPeek: () => void;
-  /** Stays with the Exercise just done, where nobody planned how many sets it has; null where it has none left. */
+  /** Stays with the Exercise just done for one more set; null where that comes anyway. */
   onAnotherSet: { of: SessionExercise; go: () => void } | null;
   /** Whether every set planned is done, so that the Session may as well end here. */
   nothingPlanned: boolean;
@@ -307,6 +267,34 @@ export function RestStage({
     place: [placeOf(next), row.side].filter(Boolean).join(" · "),
     numbers: row.problems.length === 0 ? loadAndAmountText(row.entry, exercise.loadType, unit) : null,
   };
+  // Beside the way to a new Exercise, which would stand there, the way out.
+  const finishBeside = comes === "beyond" && !turns.next;
+  const ways: Way[] = [
+    ...(onAnotherSet
+      ? [
+          {
+            icon: "plus" as const,
+            label: "Another set",
+            accessibilityLabel: `Another set of ${exerciseNameOf(onAnotherSet.of)}`,
+            onPress: onAnotherSet.go,
+          },
+        ]
+      : []),
+    // Back from the set added, or on from an Exercise nobody planned the end of.
+    ...(comes === "beyond"
+      ? [
+          {
+            icon: turns.next ? ("skip-next" as const) : ("dumbbell" as const),
+            label: turns.next ? "Next Exercise" : "New Exercise",
+            accessibilityLabel: turns.next ? `Change to ${exerciseNameOf(turns.next)}` : "Change to a new Exercise",
+            onPress: turns.onNext,
+          },
+        ]
+      : []),
+    ...(nothingPlanned && !finishBeside
+      ? [{ icon: "flag-checkered" as const, label: "Finish", accessibilityLabel: "Finish Session", onPress: onFinish }]
+      : []),
+  ];
   return (
     <View className="flex-1">
       {/* As high as the buttons in the screen's corners, which stand over this. */}
@@ -332,34 +320,8 @@ export function RestStage({
       <View className="gap-3 px-4 pb-3">
         <LateAlert />
         {justLogged}
-        {comes === "another" ? (
-          <>
-            <NextCard {...coming} comes="another" onDemo={onDemo} onPeek={onPeek} />
-            {(onAnotherSet || nothingPlanned) && (
-              <View className="flex-row gap-2">
-                {onAnotherSet && (
-                  <View className="flex-1">
-                    <Button
-                      icon="repeat"
-                      label="Another set"
-                      accessibilityLabel={`Another set of ${exerciseNameOf(onAnotherSet.of)}`}
-                      onPress={onAnotherSet.go}
-                    />
-                  </View>
-                )}
-                {nothingPlanned && (
-                  <View className="flex-1">
-                    <Button icon="flag-checkered" label="Finish" accessibilityLabel="Finish Session" onPress={onFinish} />
-                  </View>
-                )}
-              </View>
-            )}
-          </>
-        ) : comes === "either" ? (
-          <EitherWay next={next} numbers={coming.numbers} turns={turns} onPeek={onPeek} />
-        ) : (
-          <NextCard {...coming} comes={comes} onDemo={onDemo} onPeek={onPeek} />
-        )}
+        <NextCard {...coming} comes={comes} onDemo={onDemo} onPeek={onPeek} />
+        <OtherWays ways={ways} />
         <Transport
           left={
             <RoundButton
@@ -372,8 +334,7 @@ export function RestStage({
             />
           }
           right={
-            // Beside the way to a new Exercise, the way out.
-            comes === "either" && !turns.next ? (
+            finishBeside ? (
               <RoundButton look="plain" size="large" icon="flag-checkered" accessibilityLabel="Finish Session" onPress={onFinish} />
             ) : (
               <NextExercise {...turns} />

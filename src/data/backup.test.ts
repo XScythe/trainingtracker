@@ -537,6 +537,10 @@ describe("a restore overtaken by a write", () => {
     addSessionExercise: () => (api) => api.addSessionExercise(api.getUnfinishedSession()!.id, "Row"),
     swapSessionExercise: () => (api) => api.swapSessionExercise(active(api).id, "Bench_Press"),
     skipSessionExercise: () => (api) => api.skipSessionExercise(active(api).id),
+    setPlannedSets: () => (api) => {
+      const { id } = api.getUnfinishedSession()!.exercises.find((e) => e.status === "active" && e.prescription)!;
+      api.setPlannedSets(id, 9);
+    },
     unskipSessionExercise: (before) => {
       const { id } = active(before);
       before.skipSessionExercise(id);

@@ -171,7 +171,7 @@ A number to be read at a glance, in the display font with tabular figures, with 
 
 ### CheckButton
 
-The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open`, an empty ring, for any other still to log, `logged` once saved (`tonal`, and only a long press does anything). A light haptic on press, a 48 dp box with a 56 dp press area.
+The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open`, an empty ring, for any other still to log, `logged` once saved (`tonal`: a press takes it back, a long press opens the set's sheet). A light haptic on press, a 48 dp box with a 56 dp press area.
 
 ```tsx
 // Do

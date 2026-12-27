@@ -159,6 +159,8 @@ export interface SessionApi {
   canUpdateExerciseSlot(sessionExerciseId: string): boolean;
   /** Marks an active Exercise skipped; it stays in the Session with any Set Logs already recorded. */
   skipSessionExercise(sessionExerciseId: string): void;
+  /** Plans another number of sets for a Session Exercise with a Set Prescription, in this Session alone. */
+  setPlannedSets(sessionExerciseId: string, sets: number): void;
   /**
    * Makes a skipped Exercise of an unfinished Session active again, with its Set Logs, in the place it kept; where its Superset was
    * moved away meanwhile, behind that.
@@ -658,6 +660,14 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     skipSessionExercise(sessionExerciseId) {
       findActive(sessionExerciseId);
       db.update(schema.sessionExercises).set({ status: "skipped" }).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();
+    },
+    setPlannedSets(sessionExerciseId, sets) {
+      const { prescription } = findActive(sessionExerciseId);
+      if (prescription === null || !Number.isInteger(sets) || sets < 1) throw new RangeError(`Cannot plan ${sets} sets`);
+      db.update(schema.sessionExercises)
+        .set({ prescription: { ...prescription, sets } })
+        .where(eq(schema.sessionExercises.id, sessionExerciseId))
+        .run();
     },
     unskipSessionExercise(sessionExerciseId) {
       const exercise = findSessionExercise(sessionExerciseId);

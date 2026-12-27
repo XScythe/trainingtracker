@@ -118,7 +118,7 @@ describe("Rest Timer on the Session screen", () => {
     const session = api.startSession({ workoutTemplateId: upper.id });
     await openSession(api, session.id);
     await recordSet("Bench Press");
-    const classes = () => String(remaining().props.className).split(" ");
+    const classes = () => String(screen.getByTestId("rest-countdown").props.className).split(" ");
     expect(classes()).toContain("text-timer");
     await advance(150);
     expect(remaining()).toHaveTextContent(/^Rest over/);
