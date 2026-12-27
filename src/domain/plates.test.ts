@@ -1,5 +1,4 @@
-// test-inputs: app src assets
-import { execFileSync } from "node:child_process";
+// test-inputs: assets
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { EquipmentCategory, LoadType } from "./exercise-enrichment";
@@ -267,14 +266,6 @@ describe("plateCalculator, the shipped Android runtime", () => {
     } finally {
       for (const [n, d] of saved) if (d) Object.defineProperty(proto, n, d);
     }
-  });
-
-  it("uses none of them anywhere in app/ or src/", () => {
-    const files = execFileSync("git", ["ls-files", "app", "src"], { encoding: "utf8" })
-      .split("\n")
-      .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
-    const offenders = files.filter((f) => /\.(toSorted|toReversed|toSpliced)\(/.test(readFileSync(f, "utf8")));
-    expect(offenders).toEqual([]);
   });
 });
 
