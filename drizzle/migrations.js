@@ -21,6 +21,7 @@ import m0016 from './0016_rest_pause.sql';
 import m0017 from './0017_training_days.sql';
 import m0018 from './0018_deleted_custom_exercise.sql';
 import m0019 from './0019_favorite_exercises.sql';
+import m0020 from './0020_session_length.sql';
 
   export default {
     journal,
@@ -44,7 +45,8 @@ m0015,
 m0016,
 m0017,
 m0018,
-m0019
+m0019,
+m0020
     }
   }
   

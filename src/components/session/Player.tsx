@@ -3,6 +3,7 @@ import { Keyboard, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CardioLog, SessionExercise } from "../../data/sessions";
 import { formatDuration } from "../../domain/cardio-log";
+import type { SessionLength } from "../../domain/session-length";
 import { helperTarget } from "../../domain/helper-target";
 import { volumeAheadKg } from "../../domain/live-comparison";
 import { platesApply } from "../../domain/plates";
@@ -18,6 +19,7 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
 import { ListRow } from "../ui/ListRow";
+import { PressArea } from "../ui/PressArea";
 import { RoundButton } from "../ui/RoundButton";
 import { Snackbar } from "../ui/Snackbar";
 import { useKeyboardHeight } from "../useKeyboardHeight";
@@ -29,7 +31,8 @@ import { JustLogged } from "./JustLogged";
 import { ReorderSheet } from "./ReorderSheet";
 import { RestChip } from "./RestChip";
 import { RestStage } from "./RestStage";
-import { aheadText, Elapsed } from "./SessionProgress";
+import { aheadText } from "./SessionProgress";
+import { Elapsed, SessionTimeSheet, useSessionTime } from "./SessionTime";
 import { SetSheet } from "./SetSheet";
 import { addWarmUps, hasWarmUpToDo, typeInto, warmUpsToDo, withoutWarmUps } from "./setRows";
 import { SetStage } from "./SetStage";
@@ -60,6 +63,7 @@ import {
   onwardOf,
   removeSet,
   restAgain,
+  sessionLengthOf,
   sessionView,
   setBegunAt,
   setsJustDone,
@@ -86,7 +90,36 @@ const cardioText = ({ exerciseId, exerciseName, durationSeconds }: CardioLog) =>
   `${exerciseName ?? exerciseId} ${formatDuration(durationSeconds)}`;
 
 /** The player's sheets, one at a time. */
-type Sheet = "set" | "menu" | "plates" | "warm-up" | "reorder" | "superset" | "finish" | null;
+type Sheet = "set" | "menu" | "plates" | "warm-up" | "reorder" | "superset" | "finish" | "time" | null;
+
+/** The Session's name and time over the middle of the screen; its own component, so that a second passing draws nothing but itself. */
+function SessionClock({
+  title,
+  length,
+  since,
+  beat,
+  onPress,
+}: {
+  title: string;
+  length: SessionLength;
+  since: number;
+  beat: number;
+  onPress: () => void;
+}) {
+  const { seconds, pace, spoken } = useSessionTime(length, since, beat);
+  return (
+    <PressArea
+      accessibilityLabel={`${title}, ${spoken}`}
+      className="items-center justify-center rounded-control bg-bg/70 px-3 py-1"
+      onPress={onPress}
+    >
+      <Text accessibilityRole="header" numberOfLines={1} className="font-strong text-caption text-text">
+        {title}
+      </Text>
+      <Elapsed seconds={seconds} pace={pace} />
+    </PressArea>
+  );
+}
 
 /**
  * The Session as a player: the set under way fills the screen on green, and once it is done the rest does on blue, by itself, until it
@@ -114,6 +147,7 @@ export function Player({
   useSyncExternalStore(store.subscribe, store.picked);
   const view = sessionView(store, session, drafts, unit);
   const { next, done, left } = view;
+  const length = sessionLengthOf(api, session, view.sets);
   const profile = store.profile();
   const bodyWeightKg = store.bodyWeightKg(session);
   const active = activeOf(session);
@@ -455,6 +489,18 @@ export function Player({
           onClose={close}
         />
       )}
+      {sheet === "time" && (
+        <SessionTimeSheet
+          length={length}
+          since={session.startedAt}
+          setsLeft={left}
+          onChange={(minutes) => {
+            api.setSessionMinutes(sessionId, minutes);
+            store.saved();
+          }}
+          onClose={close}
+        />
+      )}
       {sheet === "finish" && (
         <FinishSheet
           nothingLogged={nothingLogged(session)}
@@ -503,12 +549,13 @@ export function Player({
               {chip ? (
                 <RestChip rest={chip} onOpen={() => setPeeking(null)} />
               ) : (
-                <View className="items-center rounded-control bg-bg/70 px-2.5 py-1">
-                  <Text accessibilityRole="header" numberOfLines={1} className="font-strong text-caption text-text">
-                    {session.title}
-                  </Text>
-                  <Elapsed since={session.startedAt} beat={rest?.endsAt ?? session.startedAt} />
-                </View>
+                <SessionClock
+                  title={session.title}
+                  length={length}
+                  since={session.startedAt}
+                  beat={rest?.endsAt ?? session.startedAt}
+                  onPress={() => setSheet("time")}
+                />
               )}
             </View>
             <View pointerEvents="box-none" style={{ width: CORNER_BUTTONS }} className="flex-row justify-between">

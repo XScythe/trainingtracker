@@ -14,6 +14,7 @@ import { joinSuperset, supersetsStayTogether } from "../domain/superset";
 import type { Kg, Km, WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
+import { isExpectedMinutes } from "../domain/session-length";
 import { followLoadType, measured, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { randomUuid } from "./ids";
 import * as schema from "./schema";
@@ -97,6 +98,8 @@ export interface Session {
   rest: Rest | null;
   /** How hard the whole Session was, as the user answered; null while not answered. */
   effort: SessionEffort | null;
+  /** How long the user expects it to take, in minutes; null to go by its sets. */
+  expectedMinutes: number | null;
   exercises: SessionExercise[];
   /** Its Cardio Logs in the order they were added, whether it followed a Workout Template or is freestyle. */
   cardioLogs: CardioLog[];
@@ -159,6 +162,8 @@ export interface SessionApi {
   canUpdateExerciseSlot(sessionExerciseId: string): boolean;
   /** Marks an active Exercise skipped; it stays in the Session with any Set Logs already recorded. */
   skipSessionExercise(sessionExerciseId: string): void;
+  /** Sets how long an unfinished Session is expected to take, in minutes, or null to go by its sets; its Workout Template keeps its own. */
+  setSessionMinutes(sessionId: string, minutes: number | null): void;
   /** Plans another number of sets for a Session Exercise with a Set Prescription, in this Session alone. */
   setPlannedSets(sessionExerciseId: string, sets: number): void;
   /**
@@ -267,6 +272,7 @@ export interface SessionDependencies {
   /** A Workout Template's name and its Exercise Slots in order, with their current Set Prescriptions; throws for an unknown template. */
   workoutTemplate(id: string): {
     name: string;
+    expectedMinutes: number | null;
     slots: (SetPrescription & {
       id: string;
       exerciseId: string;
@@ -421,6 +427,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
               ...(row.restPausedAt !== null && { pausedAt: row.restPausedAt }),
             },
       effort: row.effort,
+      expectedMinutes: row.expectedMinutes,
       exercises: (exercisesOf.get(row.id) ?? []).map((e) => ({
         id: e.id,
         exerciseId: e.exerciseId,
@@ -578,7 +585,13 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       );
       db.transaction((tx) => {
         tx.insert(schema.sessions)
-          .values({ id, workoutTemplateId, title: template?.name ?? "Freestyle", startedAt: now() })
+          .values({
+            id,
+            workoutTemplateId,
+            title: template?.name ?? "Freestyle",
+            startedAt: now(),
+            expectedMinutes: template?.expectedMinutes ?? null,
+          })
           .run();
         for (const [position, slot] of (template?.slots ?? []).entries()) {
           tx.insert(schema.sessionExercises)
@@ -680,6 +693,11 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     skipSessionExercise(sessionExerciseId) {
       findActive(sessionExerciseId);
       db.update(schema.sessionExercises).set({ status: "skipped" }).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();
+    },
+    setSessionMinutes(sessionId, minutes) {
+      findUnfinished(sessionId);
+      if (minutes !== null && !isExpectedMinutes(minutes)) throw new RangeError(`cannot expect a Session of ${minutes} minutes`);
+      db.update(schema.sessions).set({ expectedMinutes: minutes }).where(eq(schema.sessions.id, sessionId)).run();
     },
     setPlannedSets(sessionExerciseId, sets) {
       const { prescription } = findActive(sessionExerciseId);

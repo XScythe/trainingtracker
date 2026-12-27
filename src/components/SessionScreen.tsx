@@ -13,6 +13,7 @@ import { FinishSheet } from "./session/FinishSheet";
 import { ReorderSheet } from "./session/ReorderSheet";
 import { RestBar } from "./session/RestBar";
 import { SessionProgress } from "./session/SessionProgress";
+import { SessionTimeSheet } from "./session/SessionTime";
 import { useSessionActions } from "./session/useSessionActions";
 import { useSinglePress } from "./session/useSinglePress";
 import { SupersetSheet } from "./session/SupersetSheet";
@@ -30,6 +31,7 @@ import {
   endRest,
   logRow,
   removeSet,
+  sessionLengthOf,
   sessionView,
   toggleRestPause,
   unlogSet,
@@ -111,6 +113,7 @@ export function SessionScreen({
   }, [deleted]);
   const deletedCardio = useDeletedCardio(refresh);
   const [finishing, setFinishing] = useState(false);
+  const [timing, setTiming] = useState(false);
   // The footer's button is the next set's as soon as one is logged, and then Finish Session.
   const leads = useSessionActions(sessionId);
   const once = useSinglePress();
@@ -138,8 +141,9 @@ export function SessionScreen({
 
   // Each Exercise's rows as they read, for its table and for what the screen says around the tables: where the Session stands and
   // what comes next.
-  const { counted, next, done, left, rest } = sessionView(store, session, drafts, unit, { planned: true });
+  const { counted, next, done, left, rest, sets } = sessionView(store, session, drafts, unit, { planned: true });
   const current = next?.exercise ?? null;
+  const length = sessionLengthOf(api, session, sets);
   if (current && opened[current.id] === undefined) setOpened({ ...opened, [current.id]: true });
   const actions = useMemo<TableActions>(
     () => ({
@@ -282,6 +286,8 @@ export function SessionScreen({
             planned={done + left}
             aheadKg={volumeAheadKg(comparedSetsOf(counted), bodyWeightKg)}
             unit={unit}
+            length={length}
+            onPress={() => setTiming(true)}
           />
         )
       }
@@ -354,6 +360,18 @@ export function SessionScreen({
           active={active}
           onChange={(other) => changeSuperset(api, sessionId, joined, other)}
           onClose={() => setJoining(null)}
+        />
+      )}
+      {timing && (
+        <SessionTimeSheet
+          length={length}
+          since={session.startedAt}
+          setsLeft={left}
+          onChange={(minutes) => {
+            api.setSessionMinutes(sessionId, minutes);
+            refresh();
+          }}
+          onClose={() => setTiming(false)}
         />
       )}
       {finishing && (

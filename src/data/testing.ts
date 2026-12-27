@@ -67,7 +67,8 @@ const NEWER_COLUMNS = {
     reminder: "text",
   },
   programs: { training_weekdays: "text", training_time: "integer" },
-  workout_templates: { pushed_back_to: "text" },
+  workout_templates: { pushed_back_to: "text", expected_minutes: "integer" },
+  sessions: { expected_minutes: "integer" },
   custom_exercises: { deleted: "integer DEFAULT false NOT NULL" },
 };
 

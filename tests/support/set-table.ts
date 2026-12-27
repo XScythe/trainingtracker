@@ -111,6 +111,11 @@ export const accented = () =>
   screen
     .queryAllByRole("button")
     .filter(
-      (button) => button.props.testID !== "log-next-set" && button.props.accessibilityState?.expanded === undefined && drawsAccent(button),
+      (button) =>
+        // The strip above the tables holds a progress bar, and the time in the color of its pace.
+        button.props.testID !== "session-progress" &&
+        button.props.testID !== "log-next-set" &&
+        button.props.accessibilityState?.expanded === undefined &&
+        drawsAccent(button),
     )
     .map((button) => String(button.props.accessibilityLabel));

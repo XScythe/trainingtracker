@@ -15,6 +15,7 @@ import {
   setPrescriptionProblems,
   type SetPrescription,
 } from "../domain/set-prescription";
+import { isExpectedMinutes } from "../domain/session-length";
 import { activeTargets, isTrainingExperience, type ActiveTargets, type TrainingExperience } from "../domain/goal-profile-targets";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, sql } from "drizzle-orm";
 import { planAdvice, type PlanAdvice, type SetsChange } from "../domain/plan-advice";
@@ -119,6 +120,8 @@ export interface WorkoutTemplate {
   id: string;
   programId: string;
   name: string;
+  /** How long its Sessions are expected to take, in minutes; null to go by its sets. */
+  expectedMinutes: number | null;
 }
 
 export type ExerciseSlot = SetPrescription & SlotFacts;
@@ -286,6 +289,8 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** Appends a Workout Template to the end of the rotation. */
   addWorkoutTemplate(programId: string, name: string): WorkoutTemplate;
   renameWorkoutTemplate(id: string, name: string): void;
+  /** Sets how long the Sessions started from it are expected to take, in minutes, or null to go by its sets. */
+  setWorkoutTemplateMinutes(id: string, minutes: number | null): void;
   /**
    * `orderedIds` must hold each of the Program's Workout Templates exactly once, but for `beingDeleted`: one hidden with
    * an Undo on offer, which keeps its place.
@@ -389,10 +394,11 @@ function validProgram({ name, goalProfile }: ProgramSettings): ProgramSettings {
   return { name: validName(name, "Program"), goalProfile };
 }
 
-const toWorkoutTemplate = ({ id, programId, name }: typeof schema.workoutTemplates.$inferSelect): WorkoutTemplate => ({
+const toWorkoutTemplate = ({ id, programId, name, expectedMinutes }: typeof schema.workoutTemplates.$inferSelect): WorkoutTemplate => ({
   id,
   programId,
   name,
+  expectedMinutes,
 });
 
 /** Checks that `orderedIds` lists each of `current` exactly once. */
@@ -681,7 +687,10 @@ export function createAppDataApi(
     activeGymProfile: getActiveGymProfile,
     // kg until one is chosen, as the screens read it.
     weightUnit: () => storedWeightUnit() ?? "kg",
-    workoutTemplate: (id) => ({ name: findWorkoutTemplate(id).name, slots: toExerciseSlots(exerciseSlotRows(id)) }),
+    workoutTemplate(id) {
+      const { name, expectedMinutes } = findWorkoutTemplate(id);
+      return { name, expectedMinutes, slots: toExerciseSlots(exerciseSlotRows(id)) };
+    },
     setActiveGymProfile,
     exerciseSlotExists: (slotId) =>
       db.select({ id: schema.exerciseSlots.id }).from(schema.exerciseSlots).where(eq(schema.exerciseSlots.id, slotId)).get() !== undefined,
@@ -868,6 +877,11 @@ export function createAppDataApi(
       const valid = validName(name, "Workout Template");
       findWorkoutTemplate(id);
       db.update(schema.workoutTemplates).set({ name: valid }).where(eq(schema.workoutTemplates.id, id)).run();
+    },
+    setWorkoutTemplateMinutes(id, minutes) {
+      findWorkoutTemplate(id);
+      if (minutes !== null && !isExpectedMinutes(minutes)) throw new RangeError(`cannot expect a Session of ${minutes} minutes`);
+      db.update(schema.workoutTemplates).set({ expectedMinutes: minutes }).where(eq(schema.workoutTemplates.id, id)).run();
     },
     reorderWorkoutTemplates(programId, shownIds, beingDeleted = null) {
       const templates = listWorkoutTemplates(programId).map((t) => ({ id: t.id, supersetId: null }));
