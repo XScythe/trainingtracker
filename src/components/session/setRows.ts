@@ -1,5 +1,14 @@
 import type { PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../../data/sessions";
-import { isHardSet, isSameKind, setPrefill, storedSetOf, type ProgressionSuggestion, type StoredSet } from "../../domain/progression";
+import {
+  carryLoad,
+  isHardSet,
+  isSameKind,
+  setPrefill,
+  storedSetOf,
+  type LoadDone,
+  type ProgressionSuggestion,
+  type StoredSet,
+} from "../../domain/progression";
 import { setLogProblems, type Side, type SetType } from "../../domain/set-log";
 import { measured } from "../../domain/set-prescription";
 import { openSets, otherSide } from "../../domain/set-sequence";
@@ -251,7 +260,8 @@ function justLogged(logs: readonly SetLog[], side: Side | null): SetLog | null {
 
 /**
  * The rows of a Session Exercise's set table, as they read: each Set Log, and each set still to log filled from the
- * Progression Suggestion, else the previous set at its position, else the set just logged. `table` is `draft` brought up to
+ * Progression Suggestion, else the previous set at its position, else the set just logged; a load changed in a set before it
+ * is changed in it too, where it was the same. `table` is `draft` brought up to
  * date, which a change to the table starts from. `typedLogs` are the Set Logs as they read while one is being edited,
  * which is what the set just logged is taken from.
  */
@@ -267,6 +277,7 @@ export function setRows(
   const table = tableRows(exercise, lastTime.length, draft);
   const logs = new Map(exercise.setLogs.map((log) => [log.id, log]));
   const before: { setType: SetType; side: Side | null }[] = [];
+  const done: LoadDone[] = [];
   const place = (setType: SetType, side: Side | null) => {
     const position = before.filter(isHardSet).length;
     const row: Row = {
@@ -282,18 +293,27 @@ export function setRows(
     const { key, logId, added, typed, surplus = false } = tableRow;
     if (logId !== null) {
       const log = logs.get(logId);
-      return log ? [{ ...place(log.setType, log.side), kind: "logged", log }] : [];
+      if (!log) return [];
+      const row = place(log.setType, log.side);
+      const planned = setPrefill({ suggestion, previous: row.previous ?? null, justLogged: null, loadType, measure });
+      // A drop set is lighter by what it is, and says nothing of the sets after it.
+      if (planned && isHardSet(log) && log.setType !== "drop")
+        done.push({ prefilledKg: planned.loadKg, loadKg: typedLogs.find(({ id }) => id === logId)!.loadKg });
+      return [{ ...row, kind: "logged", log }];
     }
     const setType = typed.setType ?? "working";
     const side = unilateral ? (sideOf(tableRow) ?? "left") : null;
     const row = place(setType, side);
-    const prefill = setPrefill({
-      suggestion,
-      previous: row.previous ?? null,
-      justLogged: justLogged(typedLogs, side),
-      loadType,
-      measure,
-    });
+    const prefill = carryLoad(
+      setPrefill({
+        suggestion,
+        previous: row.previous ?? null,
+        justLogged: justLogged(typedLogs, side),
+        loadType,
+        measure,
+      }),
+      done,
+    );
     const source = typed.copied ?? prefill;
     const counted = source && storedSetOf(source);
     const load = typed.load ?? (source?.loadKg == null ? "" : formatWeight(source.loadKg, unit));

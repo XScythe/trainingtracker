@@ -1,15 +1,48 @@
 import { Text, View } from "react-native";
 import type { SessionExercise } from "../../data/sessions";
 import { bodyWeightLoadKg } from "../../domain/effective-load";
+import type { ExercisePerformance } from "../../domain/personal-records";
+import { isHardSet } from "../../domain/progression";
 import type { Side, SetType } from "../../domain/set-log";
 import { formatWeight, type Kg, type WeightUnit } from "../../domain/units";
+import { hardSetsText } from "../recordFormat";
 import { SET_TYPE_LABEL, SetChoices } from "../SetLogForm";
-import { exerciseNameOf } from "../sessionFormat";
+import { exerciseNameOf, formatShortDate } from "../sessionFormat";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Button } from "../ui/Button";
 import { TextField } from "../ui/TextField";
 
-/** What a set's set column opens: its Set Type, side, RIR and note, each applied as it is chosen. */
+/** How many Sessions back the sheet looks. */
+const LAST_TIMES = 3;
+
+/** What the Exercise's Hard Sets were in its last Sessions, the latest first. */
+function LastTimes({ performances, unit }: { performances: readonly ExercisePerformance[]; unit: WeightUnit }) {
+  const last = performances
+    .filter(({ setLogs }) => setLogs.some(isHardSet))
+    .slice(-LAST_TIMES)
+    // `toReversed` is missing on the phone's runtime.
+    .map((_, i, latest) => latest[latest.length - 1 - i]!);
+  if (last.length === 0) return null;
+  return (
+    <View className="gap-1">
+      <Text accessibilityRole="header" className="font-strong text-body text-text">
+        Last times
+      </Text>
+      {last.map(({ sessionId, startedAt, loadType, setLogs }) => (
+        <View key={`${sessionId}-${loadType}`} testID="last-time" accessible className="flex-row items-baseline gap-3">
+          <Text style={{ fontVariant: ["tabular-nums"] }} className="min-w-14 font-body text-body text-text-muted">
+            {formatShortDate(startedAt)}
+          </Text>
+          <Text style={{ fontVariant: ["tabular-nums"] }} className="flex-1 font-strong text-body text-text">
+            {hardSetsText(setLogs, loadType, unit)}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** What a set's set column opens: its Set Type, side, RIR and note, each applied as it is chosen, and the last times. */
 export function SetSheet({
   exercise,
   number,
@@ -19,6 +52,7 @@ export function SetSheet({
   rir,
   note,
   load,
+  performances,
   problems = [],
   onChange,
   remove,
@@ -35,6 +69,8 @@ export function SetSheet({
   note: string;
   /** The load as entered, and the body weight on the Session's day, which says what a bodyweight or assisted set effectively moves. */
   load: { kg: Kg | null; bodyWeightKg: Kg | null; unit: WeightUnit };
+  /** The Exercise's finished Sessions, oldest first. */
+  performances: readonly ExercisePerformance[];
   /** Why the choice made cannot be saved yet. */
   problems?: readonly string[] | undefined;
   onChange: (changes: { setType?: SetType; side?: Side | null; rir?: number | null; note?: string }) => void;
@@ -65,6 +101,7 @@ export function SetSheet({
           </Text>
         </View>
       )}
+      <LastTimes performances={performances} unit={load.unit} />
       <TextField label="Note" value={note} onChangeText={(text) => onChange({ note: text })} />
       {problems.map((problem) => (
         <Text key={problem} className="font-body text-caption text-danger">

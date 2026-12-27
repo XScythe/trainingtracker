@@ -20,6 +20,7 @@ import { MoreButton } from "../ui/HeaderMenu";
 import { Icon, type IconName } from "../ui/Icon";
 import { PressArea } from "../ui/PressArea";
 import { RoundButton } from "../ui/RoundButton";
+import type { Past } from "./sessionStore";
 import { ExerciseMenu, type PlanChanges } from "./ExerciseMenu";
 import { hardSetsOf } from "./sessionSteps";
 import { LiveDot } from "./SetClock";
@@ -32,7 +33,6 @@ import {
   setRows,
   typeInto,
   type ExerciseDraft,
-  type ExerciseHistory,
   type LoggedRow,
   type OpenRow,
   type RowDraft,
@@ -122,7 +122,7 @@ export function ExerciseSets({
   exercise: SessionExercise;
   /** The Exercise's metadata; null if it no longer exists. */
   details: Exercise | null;
-  history: ExerciseHistory;
+  history: Past;
   /** The Personal Records this Session's sets of the Exercise set, by Set Log. */
   records: ReadonlyMap<string, readonly NewPersonalRecord[]>;
   /** The active Gym Profile; null when none is active. */
@@ -363,6 +363,7 @@ export function ExerciseSets({
           rir={openSheet.rir}
           note={openSheet.note}
           load={{ kg: openSheet.entry.loadKg, bodyWeightKg, unit }}
+          performances={history.performances}
           onChange={(changed) => draftRow(openSheet.key, changed)}
           remove={openSheet.removable ? { label: "Remove set", onPress: () => onDraft(removeRow(table, openSheet.key)) } : null}
           onClose={() => setSheet(null)}
@@ -376,6 +377,7 @@ export function ExerciseSets({
           {...editOf(loggedSheet.log, edits[loggedSheet.log.id] ?? {}).draft}
           note={edits[loggedSheet.log.id]?.note ?? loggedSheet.log.note ?? ""}
           load={{ kg: loggedSheet.log.loadKg, bodyWeightKg, unit }}
+          performances={history.performances}
           problems={edits[loggedSheet.log.id] && editOf(loggedSheet.log, edits[loggedSheet.log.id]!).problems}
           onChange={(changed) => chooseLogged(loggedSheet.log, changed)}
           remove={{

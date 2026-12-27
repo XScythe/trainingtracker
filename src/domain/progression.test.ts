@@ -4,7 +4,15 @@ import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment } from "./exercise-enrichment";
 import { requiredEquipmentOf } from "./exercise-metadata";
 import { presetSettings } from "./gym-profile";
-import { isSameKind, setPrefill, storedSetOf, suggestProgression, type PerformedSet, type ProgressionInput } from "./progression";
+import {
+  carryLoad,
+  isSameKind,
+  setPrefill,
+  storedSetOf,
+  suggestProgression,
+  type PerformedSet,
+  type ProgressionInput,
+} from "./progression";
 import { type SetPrescription, measured, type Measure } from "./set-prescription";
 import { displayToKg, kg, type Kg, km } from "./units";
 
@@ -460,5 +468,36 @@ describe("what a set about to be logged starts from", () => {
     const nothing = { suggestion: null, previous: null, loadType: "distance", measure: "km" } as const;
     // @ts-expect-error a stored set's amount carries its measure, so that a distance stays in km
     expect(setPrefill({ ...nothing, justLogged: uncounted })).toEqual(uncounted);
+  });
+});
+
+describe("carryLoad", () => {
+  const at = (load: number | null) => ({ measure: "reps", amount: 8, loadKg: load === null ? null : kg(load) }) as const;
+  const done = (prefilled: number | null, load: number | null) => ({
+    prefilledKg: prefilled === null ? null : kg(prefilled),
+    loadKg: load === null ? null : kg(load),
+  });
+
+  it("gives a set planned with the changed load the load it was changed to, and leaves its reps", () => {
+    expect(carryLoad(at(60), [done(60, 65)])).toEqual(at(65));
+  });
+
+  it("leaves a set planned with another load as it is", () => {
+    expect(carryLoad(at(50), [done(60, 65)])).toEqual(at(50));
+  });
+
+  it("goes by the last set done, also back to the planned load", () => {
+    expect(carryLoad(at(60), [done(60, 65), done(60, 62.5)])).toEqual(at(62.5));
+    expect(carryLoad(at(60), [done(60, 65), done(60, 60)])).toEqual(at(60));
+  });
+
+  it("carries a load added to a set that had none, and one taken off", () => {
+    expect(carryLoad(at(null), [done(null, 5)])).toEqual(at(5));
+    expect(carryLoad(at(5), [done(5, null)])).toEqual(at(null));
+  });
+
+  it("changes nothing before a set was done, and fills nothing from nothing", () => {
+    expect(carryLoad(at(60), [])).toEqual(at(60));
+    expect(carryLoad(null, [done(null, 5)])).toBeNull();
   });
 });
