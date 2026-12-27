@@ -20,6 +20,7 @@ const SIZES = {
   compact: { height: BUTTON_HEIGHT, icon: 20, box: "flex-row gap-2 rounded-control px-2", label: "text-body" },
   large: { height: LARGE_BUTTON_HEIGHT, icon: 20, box: "flex-row gap-2 rounded-control px-2", label: "text-row" },
   player: { height: PLAYER_BUTTON_HEIGHT, icon: 32, box: "flex-row gap-2 rounded-full px-4", label: "text-heading" },
+  link: { height: BUTTON_HEIGHT, icon: 16, box: "flex-row gap-1 px-3", label: "text-caption" },
   stacked: { height: LARGE_BUTTON_HEIGHT, icon: 22, box: "gap-0.5 rounded-control px-1", label: "text-caption" },
 };
 
@@ -32,7 +33,8 @@ type Press = (event: GestureResponderEvent) => void;
  * `accessibilityLabel` replaces it, e.g. "Finish Session" for "Finish". `size="large"` is a screen's main button and what is pressed
  * mid-set: its label stays on one line, shrinking to fit, so the button is 52 dp at any width and text size. `size="compact"` keeps its label on one
  * line too, at a regular button's height, for a row of short ones. `size="player"` is the round one of the live Session, Done and Start, and
- * `size="stacked"` has its icon over a short label, for a row of three. `role="link"` is for
+ * `size="stacked"` has its icon over a short label, for a row of three. `size="link"` is the smallest: small words without a ground, for the
+ * way few go beside the one most do, still with a full press area. `role="link"` is for
  * navigation, where a `Link asChild` around the button gives it its press. `testID` is for a button whose words a header title
  * shows too, which a flow could not tell apart by text.
  */
@@ -78,7 +80,7 @@ export function Button({
         onPress?.(event);
       }}
       style={{ minHeight: height }}
-      className={`items-center justify-center py-1 active:opacity-80 ${box} ${look.box}`}
+      className={`items-center justify-center py-1 active:opacity-80 ${box} ${size === "link" ? "" : look.box}`}
     >
       {icon && <Icon name={icon} size={bare ? BARE_ICON : iconSize} color={look.color} />}
       {!bare && (

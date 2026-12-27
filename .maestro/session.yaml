@@ -136,13 +136,23 @@ appId: app.trainingtracker
 - tapOn: "Warm-ups Barbell Squat"
 - tapOn: "Skip warm-ups Barbell Squat"
 - tapOn: "Done, set 1 Barbell Squat"
-# Nobody planned its sets: the rest offers another one and the next Exercise, side by side.
+# Nobody planned its sets: three are expected.
 - extendedWaitUntil:
-    visible:
-      id: "rest-other-exercise"
+    visible: "Next set, set 2: .*"
     timeout: 15000
 - waitForAnimationToEnd
-- takeScreenshot: session-next-exercise
+- takeScreenshot: session-next-set
+# A set begun too soon goes back to what is left of its rest.
+- tapOn: "Start set"
+- extendedWaitUntil:
+    visible: "Back to rest"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: session-set-after-rest
+- tapOn: "Back to rest"
+- extendedWaitUntil:
+    visible: "Next set, set 2: .*"
+    timeout: 15000
 # An Exercise skipped is one quiet line at the end of the plan, and comes back from there.
 - tapOn: "Whole plan"
 - scrollUntilVisible:
@@ -222,12 +232,25 @@ appId: app.trainingtracker
     visible: "Done, set 3 Barbell Bench Press - Medium Grip"
     timeout: 15000
 - tapOn: "Done, set 3 Barbell Bench Press - Medium Grip"
-# The Exercise added goes on for as long as wanted, and as nothing planned is left the Session can end here.
+# After the last planned set the next Exercise is what Start begins, and one more set is a small button that leaves the rest running.
 - extendedWaitUntil:
-    visible: "Finish Session"
+    visible: "Next Exercise, set 2: Barbell Squat.*"
     timeout: 15000
 - waitForAnimationToEnd
-- takeScreenshot: session-nothing-planned-left
+- takeScreenshot: session-next-exercise
+- tapOn: "Extra set of Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible: "Extra set, set 4 of 4: .*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: session-another-set
+- tapOn: "Change to Barbell Squat"
+- extendedWaitUntil:
+    visible: "Next Exercise, set 2: Barbell Squat.*"
+    timeout: 15000
+- tapOn: "More options"
+- scrollUntilVisible:
+    element: "Finish Session"
 - tapOn: "Finish Session"
 - tapOn: "Finish now"
 - extendedWaitUntil:

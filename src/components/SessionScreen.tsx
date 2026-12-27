@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppState, Keyboard, View } from "react-native";
-import type { DeletedSetLog, SessionExercise } from "../data/sessions";
+import type { SessionExercise } from "../data/sessions";
 import { volumeAheadKg } from "../domain/live-comparison";
 import { restAppliesAfter, slotBlocks } from "../domain/superset";
 import { useAppData } from "./AppDataProvider";
@@ -27,8 +27,10 @@ import {
   currentOf,
   endRest,
   logRow,
+  removeSet,
   sessionView,
   toggleRestPause,
+  unlogSet,
   updateSet,
 } from "./session/sessionSteps";
 import { NO_DRAFT } from "./session/setRows";
@@ -56,7 +58,7 @@ export function SessionScreen({
   onDiscard = () => {},
 }: {
   sessionId: string;
-  /** Goes to the player, for an Exercise picked to be done next. */
+  /** Goes to the player, for the Exercise on show there or one picked to be done next. */
   onPlay?: () => void;
   /** Leaves a Session with nothing logged, for good. */
   onDiscard?: () => void;
@@ -96,8 +98,8 @@ export function SessionScreen({
   const [reordering, setReordering] = useState(false);
   // The Exercises whose sets are shown: the one being done, and those opened by hand or by having been it.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
-  // The Set Log deleted last, while it can still be brought back.
-  const [deleted, setDeleted] = useState<DeletedSetLog | null>(null);
+  // The Set Log deleted or taken back last, while that can still be undone.
+  const [deleted, setDeleted] = useState<{ message: string; undo: () => void } | null>(null);
   useEffect(() => {
     if (!deleted) return;
     const id = setTimeout(() => setDeleted(null), UNDO_MS);
@@ -165,9 +167,19 @@ export function SessionScreen({
         store.saved();
       },
       onDelete: (setLogId) => {
-        setDeleted(api.deleteSetLog(setLogId));
+        const log = api.deleteSetLog(setLogId);
+        const undo = () => {
+          api.restoreSetLog(log);
+          store.saved();
+        };
+        setDeleted({ message: "Set deleted", undo });
         store.saved();
       },
+      onUnlog: (setLogId) => {
+        commit();
+        setDeleted({ message: "Set to log again", undo: unlogSet(api, sessionId, setLogId) });
+      },
+      onRemove: (exercise, rows, row) => removeSet(api, sessionId, exercise, rows, row),
       onSwap: (id) => router.push({ pathname: "/sessions/[id]/swap", params: { id: sessionId, sessionExerciseId: id } }),
       onSkip: (id) => {
         api.skipSessionExercise(id);
@@ -179,6 +191,7 @@ export function SessionScreen({
         store.pick(id);
         onPlay?.();
       },
+      onResume: onPlay,
     }),
     [onPlay, api, store, sessionId, router, commit, fields, setFocus, setDeleted, setReordering],
   );
@@ -216,12 +229,11 @@ export function SessionScreen({
       {deletedCardio.snackbar}
       {deleted && (
         <Snackbar
-          message="Set deleted"
+          message={deleted.message}
           actionLabel="Undo"
           onAction={() => {
-            api.restoreSetLog(deleted);
+            deleted.undo();
             setDeleted(null);
-            refresh();
           }}
         />
       )}
@@ -229,6 +241,7 @@ export function SessionScreen({
         rest={unfinished ? rest : null}
         onPause={() => toggleRestPause(api, sessionId, currentTime())}
         onSkip={() => endRest(api, sessionId, currentTime())}
+        onOpen={onPlay}
       />
       {unfinished &&
         (next ? (

@@ -25,7 +25,7 @@ export function RestChip({ rest, onOpen }: { rest: Rest; onOpen: () => void }) {
       className="flex-row items-center justify-center gap-1.5 rounded-full bg-rest px-4"
     >
       <Icon name={paused ? "pause" : "timer-outline"} size={18} />
-      <Text style={{ fontVariant: ["tabular-nums"], minWidth }} numberOfLines={1} className="font-strong text-body text-text">
+      <Text style={{ fontVariant: ["tabular-nums"], minWidth }} numberOfLines={1} className="text-center font-strong text-body text-text">
         {durationText(seconds)}
       </Text>
     </PressArea>

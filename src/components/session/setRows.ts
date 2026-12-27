@@ -10,7 +10,7 @@ import {
   type StoredSet,
 } from "../../domain/progression";
 import { setLogProblems, SIDES, type Side, type SetType } from "../../domain/set-log";
-import { measured } from "../../domain/set-prescription";
+import { DEFAULT_SETS, measured } from "../../domain/set-prescription";
 import { openSets, otherSide } from "../../domain/set-sequence";
 import { distanceUnitFor, formatDistance, formatWeight, kg, km, type Kg, type WeightUnit } from "../../domain/units";
 import type { SetComparison } from "../../domain/live-comparison";
@@ -46,7 +46,12 @@ export interface TableRow {
   surplus?: boolean;
   /** One of the warm-ups the user is led through before the first Hard Set. */
   warmUp?: true;
+  /** Taken away by hand from an Exercise without a Set Prescription, of which one less is then expected. Never drawn. */
+  removed?: true;
 }
+
+/** A set still to log that takes a place among those planned or expected. */
+const isPlannedToDo = (row: TableRow) => row.logId === null && !row.added && !row.removed && row.typed.setType !== "warm-up";
 
 /** An Exercise's rows in the order they read; empty until something on the screen has changed. */
 export type ExerciseDraft = readonly TableRow[];
@@ -58,10 +63,22 @@ const isTouched = (row: TableRow) => Object.keys(row.typed).length > 0;
 const nextKey = (table: ExerciseDraft) => 1 + Math.max(0, ...table.map((row) => row.key));
 const open = (key: number, side: Side | null, added: boolean): TableRow => ({ key, logId: null, added, side, typed: {} });
 
+/**
+ * The Hard Sets expected of an Exercise without a Set Prescription, each side counted: as many as last time, or the usual number the
+ * first time, less those the user took away.
+ */
+export const setsExpected = (
+  { unilateral }: Pick<SessionExercise, "unilateral">,
+  { previous }: Pick<ExerciseHistory, "previous">,
+  draft: ExerciseDraft,
+): number => (previous?.sets.length || DEFAULT_SETS * (unilateral ? 2 : 1)) - draft.filter((row) => row.removed).length;
+
 /** The side a row made after `table` takes: the other one than the side of the last row that reads. */
 function sideAfter(table: ExerciseDraft, logs: readonly SetLog[]): Side {
   // A deleted Set Log's row does not read, and gives no side.
-  const sides = table.map((row) => (row.logId === null ? sideOf(row) : logs.find((log) => log.id === row.logId)?.side));
+  const sides = table
+    .filter((row) => !row.removed)
+    .map((row) => (row.logId === null ? sideOf(row) : logs.find((log) => log.id === row.logId)?.side));
   const last = sides.findLast(Boolean);
   return last ? otherSide(last) : "left";
 }
@@ -98,7 +115,7 @@ function inSavedPlaces(rows: readonly TableRow[], logs: readonly SetLog[]): Exer
  * to log, or in its saved place when there is no draft; and as many rows still to log as the Set Prescription leaves (on
  * each side). Only a row nothing was typed into goes on its own, the last first; a row that is needed goes to the end.
  */
-function tableRows(exercise: SessionExercise, lastTime: number, draft: ExerciseDraft): ExerciseDraft {
+function tableRows(exercise: SessionExercise, expected: number, draft: ExerciseDraft): ExerciseDraft {
   const { setLogs, unilateral } = exercise;
   let key = nextKey(draft);
   const inRows = new Set(draft.map((row) => row.logId));
@@ -111,11 +128,11 @@ function tableRows(exercise: SessionExercise, lastTime: number, draft: ExerciseD
 
   // The Set Prescription counts its own sets: those logged on rows added by hand are beside them.
   const beside = new Set(rows.filter((row) => row.added).map((row) => row.logId));
-  const wanted = openSets({ ...exercise, setLogs: setLogs.filter((log) => !beside.has(log.id)) }, lastTime);
+  const wanted = openSets({ ...exercise, setLogs: setLogs.filter((log) => !beside.has(log.id)) }, expected);
   // Without a Set Prescription a unilateral Exercise's sets are counted, whichever their sides.
   const bySide = exercise.prescription !== null;
   // A warm-up takes no place among the sets prescribed.
-  const planned = rows.filter((row) => row.logId === null && !row.added && row.typed.setType !== "warm-up");
+  const planned = rows.filter(isPlannedToDo);
   const gone = new Set<TableRow>();
   for (const row of [...planned.filter(isTouched), ...planned.filter((r) => !isTouched(r))]) {
     const place = bySide ? wanted.indexOf(sideOf(row)) : wanted.length > 0 ? 0 : -1;
@@ -163,6 +180,11 @@ export const hasWarmUpToDo = (table: ExerciseDraft): boolean => table.some(isWar
 export const withoutWarmUps = (table: ExerciseDraft): ExerciseDraft => table.filter((row) => !isWarmUpToDo(row));
 
 export const removeRow = (table: ExerciseDraft, key: number): ExerciseDraft => table.filter((row) => row.key !== key);
+/** The table expecting one set less, for an Exercise without a Set Prescription to say how many. */
+export const withoutExpected = (table: ExerciseDraft, key: number): ExerciseDraft =>
+  table.map((row) => (row.key === key ? { ...open(key, row.side, false), removed: true } : row));
+/** The table without the sets added by hand that are still to log. */
+export const withoutAdded = (table: ExerciseDraft): ExerciseDraft => table.filter((row) => row.logId !== null || !row.added || row.warmUp);
 
 /** The row, now the Set Log `logId`. */
 export const loggedAs = (table: ExerciseDraft, key: number, logId: string): ExerciseDraft =>
@@ -177,9 +199,13 @@ export const movedSets = (rows: readonly (LoggedRow | OpenRow)[]) =>
   rows.flatMap((row) => (row.kind === "logged" && row.log.place !== row.number - 1 ? [{ id: row.log.id, place: row.number - 1 }] : []));
 
 /**
- * Whether the user added a set and a set is still to log: the added one, or, when it was logged first, a prescribed one.
+ * Whether a set the user added leaves one to log: the added one, or, when it was logged first, a prescribed one. Without a Set
+ * Prescription there is always one more in the table, which says nothing.
  */
-export const hasSetToLog = (draft: ExerciseDraft) => draft.some((row) => row.added) && draft.some((row) => row.logId === null);
+export const hasAddedToLog = ({ prescription }: Pick<SessionExercise, "prescription">, draft: ExerciseDraft): boolean =>
+  prescription === null
+    ? draft.some((row) => row.added && row.logId === null && !row.warmUp)
+    : draft.some((row) => row.added) && draft.some((row) => row.logId === null);
 
 /** What history says of a Session Exercise: its last performance, and what to aim for now. */
 export interface ExerciseHistory {
@@ -215,7 +241,9 @@ export interface OpenRow extends Row {
   /** The Set Log the row stands for, and why it cannot be logged yet. */
   entry: SetLogEntry;
   problems: string[];
-  /** Added by hand, or one too many, so it can be taken away again. */
+  /** Beside the sets planned: added by hand, or one too many. */
+  extra: boolean;
+  /** Whether it can be taken away: any but the last one planned, whose Exercise is skipped instead. */
   removable: boolean;
   /** One of the warm-ups the user is led through. */
   warmUp: boolean;
@@ -302,7 +330,8 @@ export function setRows(
 ): { table: ExerciseDraft; rows: (LoggedRow | OpenRow)[] } {
   const { loadType, measure, unilateral } = exercise;
   const lastTime = previous?.sets ?? [];
-  const table = tableRows(exercise, lastTime.length, draft);
+  const table = tableRows(exercise, setsExpected(exercise, { previous }, draft), draft);
+  const canPlanLess = exercise.prescription ? exercise.prescription.sets > 1 : table.filter(isPlannedToDo).length > 1;
   const logs = new Map(exercise.setLogs.map((log) => [log.id, log]));
   const before: { setType: SetType; side: Side | null }[] = [];
   const done: LoadDone[] = [];
@@ -319,6 +348,7 @@ export function setRows(
 
   const rows = table.flatMap((tableRow): (LoggedRow | OpenRow)[] => {
     const { key, logId, added, typed, surplus = false } = tableRow;
+    if (tableRow.removed) return [];
     if (logId !== null) {
       const log = logs.get(logId);
       if (!log) return [];
@@ -353,9 +383,25 @@ export function setRows(
     const filled = typed.amount === undefined && counted ? measured(counted.measure, { amount: counted.amount }) : null;
     const entry = { ...read, ...filled, note };
     const problems = setLogProblems({ ...entry, side: entry.side ?? null }, loadType, unilateral, distanceUnitFor(unit));
-    const removable = added || surplus;
+    const extra = added || surplus || setType === "warm-up";
+    const removable = extra || canPlanLess;
     return [
-      { ...row, kind: "open", key, side, setType, rir, note, load, amount, entry, problems, removable, warmUp: tableRow.warmUp === true },
+      {
+        ...row,
+        kind: "open",
+        key,
+        side,
+        setType,
+        rir,
+        note,
+        load,
+        amount,
+        entry,
+        problems,
+        extra,
+        removable,
+        warmUp: tableRow.warmUp === true,
+      },
     ];
   });
   return { table, rows };

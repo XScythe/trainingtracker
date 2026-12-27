@@ -184,7 +184,7 @@ function Problems({ problems }: { problems: readonly string[] }) {
   ));
 }
 
-/** A set already logged: dimmed, its ✓ filled. Typing into it edits its Set Log; a long press opens its sheet. */
+/** A set already logged: dimmed, its ✓ filled, which a press takes back. Typing into it edits its Set Log; a long press opens its sheet. */
 export function LoggedSetRow({
   row,
   exercise,
@@ -194,6 +194,7 @@ export function LoggedSetRow({
   typed,
   onType,
   onBlur,
+  onUnlog,
   onOptions,
 }: {
   row: LoggedRow;
@@ -206,6 +207,8 @@ export function LoggedSetRow({
   typed: Partial<SetDraft>;
   onType: (changes: Partial<SetDraft>) => void;
   onBlur: () => void;
+  /** Takes its ✓ back. */
+  onUnlog: () => void;
   onOptions: () => void;
 }) {
   const { log } = row;
@@ -235,6 +238,7 @@ export function LoggedSetRow({
             testID="set-log"
             state="logged"
             accessibilityLabel={`Logged ${name}: ${setLogText(log, loadType, unit)}`}
+            onPress={onUnlog}
             onLongPress={onOptions}
           />
         }

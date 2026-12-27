@@ -53,6 +53,12 @@ const STATES: Record<string, [string, ReactElement][]> = {
   ),
   BottomSheet: [
     [
+      "with an action beside its title",
+      <BottomSheet key="a" title="Set 2" action={<Button label="Done" onPress={none} />} onClose={none}>
+        <Scale small tone="chosen" stages={[{ value: 1, text: "Drop", accessibilityLabel: "Drop" }]} selected={1} onChoose={none} />
+      </BottomSheet>,
+    ],
+    [
       "with choices",
       <BottomSheet key="s" title="Training days per week" onClose={none}>
         <ListRow title="3 days per week" selected onPress={none} />

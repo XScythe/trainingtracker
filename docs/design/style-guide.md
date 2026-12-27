@@ -144,7 +144,7 @@ Groups what belongs together on `surface`, with the 24 radius and 20 dp of paddi
 
 ### Button
 
-An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Finish Session" for "Finish". `size="large"` is 52 dp, for a screen's primary action; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 52 dp holds. `size="player"` is the live Session's Done and Start: 64 dp, round, with a large icon; `bare` leaves out its words where the icon says it, ✓ or ▶, and keeps `label` as its name. `size="stacked"` has its icon over a short label, 52 dp high, for a row of three of equal weight. `size="compact"` keeps its label on one line at a regular button's height, for a row of short ones. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
+An action with a visible label. `variant="primary"` (the default is `secondary`) is the one `accent` action of a screen and gives the haptic; `secondary` for the rest; `danger` for what destroys data. `name` completes the accessible name, e.g. "Discard Upper A"; `accessibilityLabel` replaces it, e.g. "Finish Session" for "Finish". `size="large"` is 52 dp, for a screen's primary action; its label stays on one line, shrinking to fit, and grows with the system's text size only as far as the 52 dp holds. `size="player"` is the live Session's Done and Start: 64 dp, round, with a large icon; `bare` leaves out its words where the icon says it, as ✓ does, and keeps `label` as its name. `size="link"` is the smallest, a few small words without a ground but with a full press area, for the way few go beside the one most do. `size="stacked"` has its icon over a short label, 52 dp high, for a row of three of equal weight. `size="compact"` keeps its label on one line at a regular button's height, for a row of short ones. `haptic` is for a secondary action that logs sets (see Feedback). For navigation, `role="link"` inside a `Link asChild`, which gives it the press.
 
 ```tsx
 // Do
@@ -171,7 +171,7 @@ A number to be read at a glance, in the display font with tabular figures, with 
 
 ### CheckButton
 
-The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open`, an empty ring, for any other still to log, `logged` once saved (`tonal`, and only a long press does anything). A light haptic on press, a 48 dp box with a 56 dp press area.
+The ✓ of a set row: `state="next"` for the set expected next (`accent`), `open`, an empty ring, for any other still to log, `logged` once saved (`tonal`: a press takes it back, a long press opens the set's sheet). A light haptic on press, a 48 dp box with a 56 dp press area.
 
 ```tsx
 // Do
@@ -269,13 +269,13 @@ Amounts over time, one column a week, oldest first: for the shape of the weeks, 
 
 ### Scale
 
-A question answered by how far along a bar the answer is: up to six stages of equal width in one bar, one press each, 48 dp high. `filled` fills every stage up to the chosen one, for how much of something, in the `tone` the answer calls for; without it only the chosen stage is marked. A stage without `text` is named beside the question once chosen; `icon` puts a sign everybody knows on it, such as a face, or stands over its `text`. `tone="chosen"` is for a choice of one, such as how many minutes or reps to spare, filled as a chosen Chip is.
+A question answered by how far along a bar the answer is: up to six stages of equal width in one bar, one press each, 48 dp high. `filled` fills every stage up to the chosen one, for how much of something, in the `tone` the answer calls for; without it only the chosen stage is marked. A stage without `text` is named beside the question once chosen; `icon` puts a sign everybody knows on it, such as a face, or stands over its `text`. `tone="chosen"` is for a choice of one, such as how many minutes or reps to spare, filled as a chosen Chip is. `small` is for two to four short words that are all to be in sight on one line, such as the Set Types.
 
 ```tsx
 // Do
 <Scale filled tone="info" stages={efforts} selected={session.effort} onChoose={answer} />
 
-// Don't: for choices without an order, which are Chips.
+// Don't: for more words than fit one line, which are Chips.
 ```
 
 ### IconHeader
@@ -402,7 +402,7 @@ A filter known by its photo rather than its word: a photo 64 dp high as wide as 
 
 ### BottomSheet
 
-A choice with more than three options (`DESIGN.md`), or a few fields: a `title` and its rows on `surface` under a grab bar, from the bottom of the screen. It fades in over the dimmed screen and is open while it is rendered; `onClose` runs on Android back and on a tap above the sheet. Show the current value as a `ListRow` that opens it, and close it on a choice. It stands above the open keyboard and scrolls what it holds when that is taller than the room left, and its one `variant="primary"` Button goes in `footer`, which stays in sight below what scrolls. A sheet of fields passes `unsaved` while it holds a draft: Android back and a tap above then keep the sheet and what was typed, and only its "Discard changes" closes it without saving. A screen that is a form asks the same with `LeaveGuard` (`src/components/LeaveGuard.tsx`). A choice that shows a sheet's own value opens a sheet on top of it, as rest does in the Set Prescription sheet.
+A choice with more than three options (`DESIGN.md`), or a few fields: a `title` and its rows on `surface` under a grab bar, from the bottom of the screen. `action` stands beside the title: round buttons for what is done to the whole of what the sheet is about. It fades in over the dimmed screen and is open while it is rendered; `onClose` runs on Android back and on a tap above the sheet. Show the current value as a `ListRow` that opens it, and close it on a choice. It stands above the open keyboard and scrolls what it holds when that is taller than the room left, and its one `variant="primary"` Button goes in `footer`, which stays in sight below what scrolls. A sheet of fields passes `unsaved` while it holds a draft: Android back and a tap above then keep the sheet and what was typed, and only its "Discard changes" closes it without saving. A screen that is a form asks the same with `LeaveGuard` (`src/components/LeaveGuard.tsx`). A choice that shows a sheet's own value opens a sheet on top of it, as rest does in the Set Prescription sheet.
 
 ```tsx
 // Do: the value on a row, the options in the sheet it opens.

@@ -16,13 +16,14 @@ const TONES = { tonal: "bg-tonal", chosen: "bg-chosen", info: "bg-info", accent:
 /**
  * A question answered by how far along a bar the answer is: stages of equal width in one bar, one press each. With `filled` every stage
  * up to the chosen one is filled, for how much of something; without it only the chosen one is. An `icon` stands over its `text`.
- * `label` says to a screen reader what is asked, where no heading does.
+ * It also holds a few short words to choose one of, `small`, where all are to be in sight on one line. `label` says to a screen reader what is asked, where no heading does.
  */
 export function Scale<Value extends string | number>({
   stages,
   selected,
   tone = "tonal",
   filled = false,
+  small = false,
   label,
   onChoose,
 }: {
@@ -31,6 +32,8 @@ export function Scale<Value extends string | number>({
   selected: Value | null;
   tone?: keyof typeof TONES;
   filled?: boolean;
+  /** For words rather than numbers on the stages. */
+  small?: boolean;
   onChoose: (value: Value) => void;
 }) {
   const at = stages.findIndex(({ value }) => value === selected);
@@ -54,7 +57,7 @@ export function Scale<Value extends string | number>({
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                className={`font-strong ${icon ? "text-caption" : "text-body"} ${on ? (tone === "chosen" ? "text-on-chosen" : "text-on-tonal") : "text-text"}`}
+                className={`font-strong ${icon || small ? "text-caption" : "text-body"} ${on ? (tone === "chosen" ? "text-on-chosen" : "text-on-tonal") : "text-text"}`}
               >
                 {text}
               </Text>

@@ -187,9 +187,9 @@ describe("the live Session in thumb reach", () => {
     const [{ id }] = api.getSession(session.id)!.exercises;
     api.recordSetLog(id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(20), rir: null });
     await open(api, session.id);
-    expect(screen.getByTestId("session-sets")).toHaveAccessibleName("1 of 1 set");
+    expect(screen.getByTestId("session-sets")).toHaveAccessibleName("1 of 3 sets");
     await press(FINISH);
-    expect(screen.getByText("Finish Session?")).toBeTruthy();
+    expect(screen.getByText("Finish with 2 sets left?")).toBeTruthy();
     await press("Finish now");
     expect(api.getUnfinishedSession()).toBeNull();
   });
@@ -270,7 +270,7 @@ describe("the live Session in thumb reach", () => {
 
     expect(footer().getByTestId("rest-timer")).toHaveTextContent("2m 30s", { exact: true });
     expect(footer().getByTestId("rest-timer")).toHaveAccessibleName("Rest 2 minutes 30 seconds");
-    expect(footer().getByTestId("rest-timer").props.className).toContain("text-timer");
+    expect(footer().getByTestId("rest-countdown").props.className).toContain("text-timer");
     for (const name of RUNNING) expect(footer().getByRole("button", { name })).toBeTruthy();
   });
 

@@ -36,6 +36,8 @@ import { SetStage } from "./SetStage";
 import { sessionStoreOf } from "./sessionStore";
 import {
   activeOf,
+  addSet,
+  anotherSet,
   bringBack,
   comesAfter,
   comparedSetsOf,
@@ -43,14 +45,19 @@ import {
   endText,
   finishAsks,
   followGuidance,
+  goOn,
   guidedSets,
   logRow,
+  isBeyond,
   isHardRow,
   leftOf,
   neighboursOf,
   noteAmount,
   noteRir,
   nothingLogged,
+  onwardOf,
+  removeSet,
+  restAgain,
   sessionView,
   setBegunAt,
   setsJustDone,
@@ -135,7 +142,10 @@ export function Player({
   }, [undoable]);
   // Pause and Continue take each other's place.
   const held = useSettled(rest?.pausedAt);
-  const neighbours = next ? neighboursOf(store, active, drafts, next.exercise) : { previous: null, next: null };
+  const beyond = next !== null && isBeyond(store, next);
+  const around = next ? neighboursOf(store, active, drafts, next.exercise) : { previous: null, next: null };
+  // From a set beyond the plan it goes on to what is left to do, wherever that stands, and not to more of the same.
+  const neighbours = next && beyond ? { ...around, next: onwardOf(store, active, drafts, next.exercise) } : around;
   // The set just done, with those of its round, which are asked about while the rest runs, and once nothing is left to do.
   const justDone = setsJustDone(store, session, drafts, unit, running);
   const leftOut = next ? leftOf(store, active, drafts, next.exercise) : [];
@@ -148,7 +158,13 @@ export function Player({
   };
   const doneLast = justDone[0]?.of.exercise;
   // Another Exercise is on show already in the rest before it: on from there is past it, and leaves out nothing.
-  const change = resting && comesAfter(active, doneLast, next.exercise) === "another";
+  const comes = next && comesAfter(active, doneLast, next.exercise, beyond);
+  const change = resting && comes === "another";
+  // One more of the Exercise done last, where the Session would go on to something else.
+  const more = doneLast?.status === "active" && comes !== "same" && comes !== "round" && comes !== "beyond" ? doneLast : null;
+  const onAnotherSet = more && { of: more, go: () => anotherSet(api, sessionId, more) };
+  // A set added beyond the plan is no reason to go on.
+  const nothingPlanned = left === (beyond && next.row.extra ? 1 : 0);
   const turns: Turns = {
     ...neighbours,
     // Pressed twice, it skips the Exercise that was on show.
@@ -157,7 +173,8 @@ export function Player({
       if (neighbours.previous) store.pick(neighbours.previous.id);
     },
     onNext: () => {
-      if (neighbours.next) store.pick(neighbours.next.id);
+      if (next && neighbours.next && leftOut.length === 0) goOn(api, sessionId, next.exercise, neighbours.next);
+      else if (neighbours.next) store.pick(neighbours.next.id);
       else actions.addExercise({ go: true });
     },
   };
@@ -235,7 +252,7 @@ export function Player({
       <RestStage
         rest={rest}
         next={next}
-        comes={comesAfter(active, doneLast, next.exercise)}
+        comes={comes!}
         unit={unit}
         turns={turns}
         justLogged={justLogged}
@@ -243,10 +260,8 @@ export function Player({
         onPause={() => held(() => toggleRestPause(api, sessionId, currentTime()))}
         onStart={start}
         onPeek={() => setPeeking(rest.startedAt)}
-        onAnotherSet={
-          doneLast?.status === "active" && doneLast.prescription === null ? { of: doneLast, go: () => store.pick(doneLast.id) } : null
-        }
-        nothingPlanned={left === 0}
+        onAnotherSet={onAnotherSet}
+        nothingPlanned={nothingPlanned}
         onFinish={finish}
       />
     );
@@ -265,8 +280,11 @@ export function Player({
         onDemo={onDemo}
         onOptions={() => setSheet("set")}
         warmUps={canWarmUp ? { underWay: warming, onOpen: () => setSheet("warm-up") } : null}
+        onAddSet={
+          mode === "set" && isHardRow(next.row) && next.row === next.rows.at(-1) ? () => addSet(api, sessionId, next.exercise) : null
+        }
         // Nobody planned this set: it may as well be the end. Before the first there is nothing to finish.
-        onFinish={left === 0 && !nothingLogged(session) && isHardRow(next.row) ? finish : null}
+        onFinish={nothingPlanned && !nothingLogged(session) && isHardRow(next.row) ? finish : null}
         onDone={once(() => settled(() => log(next)))}
         onStart={start}
       />
@@ -295,6 +313,17 @@ export function Player({
           )}
         </View>
         {justLogged}
+        {onAnotherSet && (
+          <View className="flex-row justify-center">
+            <Button
+              size="link"
+              icon="plus"
+              label="Extra set"
+              accessibilityLabel={`Extra set of ${exerciseNameOf(onAnotherSet.of)}`}
+              onPress={onAnotherSet.go}
+            />
+          </View>
+        )}
         <Transport
           left={nothing ? null : <RoundButton look="plain" size="large" icon="plus" accessibilityLabel="Add Exercise" onPress={add} />}
           right={<RoundButton look="plain" size="large" icon="run" accessibilityLabel="Add cardio" onPress={actions.addCardio} />}
@@ -337,7 +366,11 @@ export function Player({
           load={{ kg: next.row.entry.loadKg, bodyWeightKg, unit }}
           performances={store.past(next.exercise).performances}
           onChange={(changes) => store.setDraft(sessionId, next.exercise.id, typeInto(next.table, next.row.key, changes))}
-          remove={null}
+          remove={
+            next.row.removable
+              ? { label: "Remove set", onPress: () => removeSet(api, sessionId, next.exercise, next.table, next.row) }
+              : null
+          }
           onClose={close}
         />
       )}
@@ -442,8 +475,21 @@ export function Player({
         <View pointerEvents="box-none" style={{ top }} className="absolute left-0 right-0">
           {/* The left side is as wide as the right, so that the title stands over the middle of what is below it. The rest needs that room. */}
           <View pointerEvents="box-none" className="flex-row items-center gap-2 px-4 pt-2">
-            <View pointerEvents="box-none" style={{ width: chip ? TOUCH_TARGET : CORNER_BUTTONS }} className="flex-row">
+            <View pointerEvents="box-none" style={{ width: chip ? TOUCH_TARGET : CORNER_BUTTONS }} className="flex-row justify-between">
               <RoundButton icon="chevron-down" accessibilityLabel="Minimise Session" onPress={onMinimise} />
+              {/* In the room left of the title, so that it moves nothing as it comes and goes. */}
+              {mode === "set" && doneLast && (
+                <RoundButton
+                  icon="timer-refresh-outline"
+                  accessibilityLabel="Back to rest"
+                  onPress={() =>
+                    settled(() => {
+                      setPeeking(null);
+                      restAgain(api, sessionId, currentTime());
+                    })
+                  }
+                />
+              )}
             </View>
             <View pointerEvents="box-none" className="flex-1 items-center">
               {chip ? (
