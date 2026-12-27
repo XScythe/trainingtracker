@@ -33,12 +33,14 @@ import { aheadText, Elapsed } from "./SessionProgress";
 import { SetSheet } from "./SetSheet";
 import { addWarmUps, hasWarmUpToDo, typeInto, warmUpsToDo, withoutWarmUps } from "./setRows";
 import { SetStage } from "./SetStage";
+import { SupersetSheet } from "./SupersetSheet";
 import { sessionStoreOf } from "./sessionStore";
 import {
   activeOf,
   addSet,
   anotherSet,
   bringBack,
+  changeSuperset,
   comesAfter,
   comparedSetsOf,
   endRest,
@@ -84,7 +86,7 @@ const cardioText = ({ exerciseId, exerciseName, durationSeconds }: CardioLog) =>
   `${exerciseName ?? exerciseId} ${formatDuration(durationSeconds)}`;
 
 /** The player's sheets, one at a time. */
-type Sheet = "set" | "menu" | "plates" | "warm-up" | "reorder" | "finish" | null;
+type Sheet = "set" | "menu" | "plates" | "warm-up" | "reorder" | "superset" | "finish" | null;
 
 /**
  * The Session as a player: the set under way fills the screen on green, and once it is done the rest does on blue, by itself, until it
@@ -381,6 +383,7 @@ export function Player({
             next && {
               onSwap: () => actions.swap(next.exercise.id),
               onReorder: active.length > 1 ? () => setSheet("reorder") : null,
+              onSuperset: active.length > 1 ? () => setSheet("superset") : null,
               onSkip: () => skip([next.exercise]),
             }
           }
@@ -444,6 +447,14 @@ export function Player({
         </BottomSheet>
       )}
       {sheet === "reorder" && <ReorderSheet exercises={active} onReorder={reorder} onClose={close} />}
+      {sheet === "superset" && next && (
+        <SupersetSheet
+          exercise={next.exercise}
+          active={active}
+          onChange={(other) => changeSuperset(api, sessionId, next.exercise, other)}
+          onClose={close}
+        />
+      )}
       {sheet === "finish" && (
         <FinishSheet
           nothingLogged={nothingLogged(session)}

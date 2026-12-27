@@ -159,6 +159,13 @@ appId: app.trainingtracker
     element: "Options Barbell Squat"
     direction: UP
 - tapOn: "Options Barbell Squat"
+- tapOn: "Superset Barbell Squat"
+- extendedWaitUntil:
+    visible: "Superset Barbell Squat with Barbell Bench Press - Medium Grip"
+    timeout: 15000
+- takeScreenshot: session-superset-sheet
+- back
+- tapOn: "Options Barbell Squat"
 - tapOn: "Skip Barbell Squat"
 - scrollUntilVisible:
     element: "Bring back Barbell Squat"

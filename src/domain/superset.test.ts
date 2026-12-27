@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   groupSuperset,
+  joinSuperset,
   copyPlacement,
   groupingKeeping,
   moveBlock,
@@ -134,6 +135,29 @@ describe("grouping into a Superset", () => {
     const template = slots("a:p", "b:p", "c:p", "d:p", "e:p", "f:p");
     const grouped = assign(template, groupSuperset(template, ["c", "d"], counter()));
     expect(grouped).toEqual(slots("a:p", "b:p", "c:new1", "d:new1", "e:new2", "f:new2"));
+  });
+});
+
+describe("joining a Superset", () => {
+  const join = (members: SupersetMember[], slotId: string, otherId: string) => {
+    const { order, assignment } = joinSuperset(members, slotId, otherId, () => "x");
+    return order.map((id) => ({ id, supersetId: assignment.get(id) }));
+  };
+
+  it("moves the other behind the first, the two in a new one", () => {
+    expect(join(slots("a", "b", "c"), "a", "c")).toEqual(slots("a:x", "c:x", "b"));
+    expect(join(slots("a", "b", "c"), "c", "a")).toEqual(slots("b", "c:x", "a:x"));
+  });
+
+  it("takes one more into a Superset, behind its last", () => {
+    expect(join(slots("a", "b:s", "c:s", "d"), "b", "a")).toEqual(slots("b:s", "c:s", "a:s", "d"));
+  });
+
+  it("dissolves the Superset one leaves, and joins no Exercise with its own", () => {
+    const members = slots("a", "b:s", "c:s");
+    expect(join(members, "a", "b")).toEqual(slots("a:x", "b:x", "c"));
+    expect(() => join(members, "b", "c")).toThrow(RangeError);
+    expect(() => join(members, "a", "a")).toThrow(RangeError);
   });
 });
 
