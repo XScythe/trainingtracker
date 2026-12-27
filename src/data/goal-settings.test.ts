@@ -4,7 +4,7 @@ import type { LoadType } from "../domain/exercise-enrichment";
 import { presetSettings } from "../domain/gym-profile";
 import { GOAL_PROFILES } from "../domain/program";
 import { createAppDataApi, type BundledExercise } from "./api";
-import { migrateToLatest, openTestDatabase, setWeightUnitAtOldVersion } from "./testing";
+import { migrateToLatest, openTestDatabase, seedAtOldVersion, setWeightUnitAtOldVersion } from "./testing";
 
 const bundled = (id: string, loadType: LoadType = "external"): BundledExercise => ({
   id,
@@ -82,7 +82,7 @@ describe("Goal Profile and Training Experience settings", () => {
     const before = createAppDataApi(db, library());
     setWeightUnitAtOldVersion(db, "lb");
     before.createGymProfile(presetSettings("home-dumbbells"));
-    const program = before.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });
+    const program = seedAtOldVersion(db, () => before.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" }));
     migrateToLatest(db);
     const api = createAppDataApi(db, library());
     expect(api.getWeightUnit()).toBe("lb");

@@ -28,6 +28,7 @@ import { SearchField } from "../src/components/ui/SearchField";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { Tag } from "../src/components/ui/Tag";
 import { TextField } from "../src/components/ui/TextField";
+import { TimeField } from "../src/components/ui/TimeField";
 import { renderedText, textProblems } from "./support/rendered-text";
 
 const none = () => {};
@@ -184,6 +185,7 @@ const STATES: Record<string, [string, ReactElement][]> = {
         />,
       ]),
     ),
+  TimeField: [["a time", <TimeField key="t" value={1080} onChange={none} />]],
   IconHeader: [["with its icon", <IconHeader key="i" icon="dumbbell" title="Hard Sets" />]],
   EmptyState: [
     ["with a message", <EmptyState key="e" title="Nothing planned" message="Create a Program." icon="calendar-blank" />],

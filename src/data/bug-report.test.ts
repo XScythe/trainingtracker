@@ -192,6 +192,7 @@ const TEXT_COLUMNS: Record<string, "the user's" | "the app's"> = {
   "programs.goal_profile": "the app's",
   "programs.id": "the app's",
   "programs.name": "the user's",
+  "programs.training_weekdays": "the user's",
   "session_exercises.exercise_id": "the user's",
   "session_exercises.exercise_slot_id": "the app's",
   "session_exercises.id": "the app's",
@@ -213,12 +214,14 @@ const TEXT_COLUMNS: Record<string, "the user's" | "the app's"> = {
   "set_logs.set_type": "the app's",
   "set_logs.side": "the app's",
   "settings.goal_profile": "the app's",
+  "settings.reminder": "the app's",
   "settings.training_experience": "the app's",
   "settings.weight_unit": "the app's",
   "weigh_ins.id": "the app's",
   "workout_templates.id": "the app's",
   "workout_templates.name": "the user's",
   "workout_templates.program_id": "the app's",
+  "workout_templates.pushed_back_to": "the user's",
 };
 
 /** One value for each thing the user can enter, names also at their shortest and in other scripts. */

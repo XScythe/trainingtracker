@@ -135,3 +135,38 @@ appId: app.trainingtracker
 - assertVisible: "Upper A"
 - assertVisible: ".*Upper Lower"
 - takeScreenshot: next-up
+# Every weekday is a Training Day, so that the flow reads the same on any day of the week.
+- tapOn: "Set training days"
+- extendedWaitUntil:
+    visible: "Monday"
+    timeout: 15000
+- tapOn: "Monday"
+- tapOn: "Tuesday"
+- tapOn: "Wednesday"
+- tapOn: "Thursday"
+- tapOn: "Friday"
+- tapOn: "Saturday"
+- tapOn: "Sunday"
+- takeScreenshot: training-days-sheet
+- scrollUntilVisible:
+    element: "Save training days"
+- tapOn: "Save training days"
+- extendedWaitUntil:
+    visible: "Planned Today 18:00, move Upper A"
+    timeout: 15000
+- takeScreenshot: next-up-planned
+# One press pushes it back a day, and says where it went.
+- tapOn: "Push back Upper A to .*"
+- extendedWaitUntil:
+    visible: "Moved to .* 18:00"
+    timeout: 15000
+- takeScreenshot: next-up-pushed-back
+- tapOn: "Planned Tomorrow 18:00, move Upper A"
+- extendedWaitUntil:
+    visible: "Back to the plan"
+    timeout: 15000
+- takeScreenshot: move-sheet
+- tapOn: "Back to the plan.*"
+- extendedWaitUntil:
+    visible: "Planned Today 18:00, move Upper A"
+    timeout: 15000

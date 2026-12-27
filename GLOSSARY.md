@@ -29,8 +29,24 @@ The part of the app where a user creates and edits **Programs** and **Workout Te
 _Avoid_: Plan creator, workout builder
 
 **Next Up**:
-The **Workout Template** that follows the last one performed in the active **Program**'s rotation.
+The **Workout Template** that follows the last one performed in the active **Program**'s rotation. The order alone decides which it is; its **Planned Day** only says when.
 _Avoid_: Scheduled workout, today's workout
+
+**Training Days**:
+The weekdays, with one time of day, on which a **Program** is trained, e.g. Monday, Wednesday and Friday at 18:00. A **Program** can go without.
+_Avoid_: Training schedule, workout days, timetable
+
+**Planned Day**:
+The day the **Next Up** is due by the **Training Days**: today while nothing was trained on it, else the next of them, or the day it was pushed back to.
+_Avoid_: Due date, workout date
+
+**Push back**:
+To move the **Next Up** alone to a later **Planned Day**. The workouts after it keep to the **Training Days** that follow, and none is doubled up.
+_Avoid_: Postpone, snooze, reschedule
+
+**Reminder**:
+The notification that comes a chosen time before the **Next Up** on its **Planned Day**.
+_Avoid_: Workout alarm, workout notification
 
 **Deload**:
 A planned lighter week, suggested by the **Weekly Review** when **Exercises** stall or fatigue accumulates.

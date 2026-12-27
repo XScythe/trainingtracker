@@ -37,12 +37,13 @@ export const canAlertOnTime = (): boolean => quietly(true, () => native?.canSche
 /** Opens the system setting that allows exact alarms. */
 export const requestExactAlarmAccess = (): void => quietly(undefined, () => native?.openExactAlarmSettings());
 
-/** Asks once for leave to notify, which Android 13 and later wants; resolves when it is settled, whatever the answer. */
-export async function askToNotify(): Promise<void> {
-  if (!native || Platform.OS !== "android" || Platform.Version < 33) return;
+/** Asks once for leave to notify, which Android 13 and later wants; resolves to whether the user gave it. Yes where it is not asked for. */
+export async function askToNotify(): Promise<boolean> {
+  if (!native || Platform.OS !== "android" || Platform.Version < 33) return true;
   try {
-    await PermissionsAndroid.request("android.permission.POST_NOTIFICATIONS");
+    return (await PermissionsAndroid.request("android.permission.POST_NOTIFICATIONS")) === PermissionsAndroid.RESULTS.GRANTED;
   } catch (error) {
     console.warn("Notification permission not asked", error);
+    return true;
   }
 }

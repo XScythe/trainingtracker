@@ -16,7 +16,7 @@ import {
 /** How many days a week the user can ask a Starter Program for. */
 export const TRAINING_DAYS = [2, 3, 4, 5] as const;
 
-export type TrainingDays = (typeof TRAINING_DAYS)[number];
+export type DaysPerWeek = (typeof TRAINING_DAYS)[number];
 
 export interface StarterExercise {
   id: string;
@@ -34,7 +34,7 @@ export interface StarterExercise {
 export interface StarterProgramInput {
   goalProfile: GoalProfile;
   trainingExperience: TrainingExperience;
-  trainingDays: TrainingDays;
+  trainingDays: DaysPerWeek;
   gymProfile: Pick<GymProfileSettings, "equipment">;
   exercises: readonly StarterExercise[];
 }
