@@ -6,16 +6,18 @@ import org.junit.Test
 class StateJsonTest {
   @Test
   fun `reads back the state it wrote`() {
-    val full = Held(session(restNote = "+30 s"), logged = "60 kg × 8", settledEnd = NOW, announcedEnd = NOW)
+    val full = Held(session(restNote = "+30 s"), logged = "60 kg × 8", settledEnd = NOW, announcedEnd = NOW, restEndedAt = NOW)
     val bare = Held(session(rest = null, next = bench.copy(load = null, reps = null, previous = null)))
-    for (held in listOf(full, bare, Held(session(next = null), logged = ""))) assertEquals(held, StateJson.read(StateJson.write(held)))
+    val paused = Held(session(rest = Rest(NOW, NOW + 90_000, pausedAt = NOW + 1), loggedAt = null))
+    for (held in listOf(full, bare, paused, Held(session(next = null), logged = ""))) assertEquals(held, StateJson.read(StateJson.write(held)))
   }
 
   @Test
   fun `reads back the actions it wrote, in order`() {
     val actions = listOf(
-      Action.RestMoved(NOW + 1, NOW),
-      Action.RestMoved(null, NOW),
+      Action.RestChanged(Rest(NOW, NOW + 2, NOW + 1), NOW),
+      Action.RestChanged(Rest(NOW, NOW + 2), NOW),
+      Action.RestChanged(null, NOW),
       Action.Amount("a", 9, NOW),
       Action.Log("a", 9, NOW),
       Action.Log("b", null, NOW),

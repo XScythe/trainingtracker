@@ -4,13 +4,16 @@ package expo.modules.sessionnotification
 internal data class SessionState(
   val title: String,
   val startedAt: Long,
+  /** When the last set was logged; null before the first. */
+  val loggedAt: Long?,
   val rest: Rest?,
   val restNote: String?,
   val next: NextSet?,
   val alert: AlertSettings,
 )
 
-internal data class Rest(val startedAt: Long, val endsAt: Long)
+/** A rest held since `pausedAt` keeps the end it had then, and moves it once it runs on. */
+internal data class Rest(val startedAt: Long, val endsAt: Long, val pausedAt: Long? = null)
 
 internal data class NextSet(
   val token: String,
@@ -22,6 +25,8 @@ internal data class NextSet(
   val restSeconds: Int,
   val restNote: String?,
   val canLog: Boolean,
+  /** Whether nothing is left to do after it, so that no rest follows. */
+  val last: Boolean,
 ) {
   /** What to do, as "60 kg × 8", "8 reps" or "60 s"; null when there is nothing to say. */
   val amount: String?
@@ -38,15 +43,17 @@ internal data class AlertSettings(val vibrate: Boolean, val sound: Boolean, val 
 internal sealed interface Action {
   val at: Long
 
-  data class RestMoved(val endsAt: Long?, override val at: Long) : Action
+  /** The rest as it now is; null when it was ended. */
+  data class RestChanged(val rest: Rest?, override val at: Long) : Action
   data class Amount(val token: String, val reps: Int, override val at: Long) : Action
   data class Log(val token: String, val reps: Int?, override val at: Long) : Action
 }
 
 /** A tap on a button. It names the rest or the set the button was drawn for, so that a button left over does nothing. */
 internal sealed interface Tap {
-  data class MoveRest(val restStartedAt: Long, val seconds: Int) : Tap
-  data class SkipRest(val restStartedAt: Long) : Tap
+  data class PauseRest(val restStartedAt: Long) : Tap
+  data class ContinueRest(val restStartedAt: Long) : Tap
+  data class EndRest(val restStartedAt: Long) : Tap
   data class StepReps(val token: String, val step: Int) : Tap
   data class LogSet(val token: String) : Tap
 }
@@ -60,4 +67,6 @@ internal data class Held(
   val settledEnd: Long? = null,
   /** The end of a rest that was announced with a heads-up notification. */
   val announcedEnd: Long? = null,
+  /** When the last rest was over, once it is gone from the state: the app keeps no time of a rest ended early. */
+  val restEndedAt: Long? = null,
 )

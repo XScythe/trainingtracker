@@ -3,7 +3,9 @@ import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from "rea
 import appConfig from "../app.json";
 import type { SessionNotificationAction, SessionNotificationState } from "../modules/session-notification";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { endRest, toggleRestPause } from "../src/components/session/sessionSteps";
 import { startSessionNotifier } from "../src/components/session/sessionNotifier";
+import { sessionStoreOf } from "../src/components/session/sessionStore";
 import { SettingsScreen } from "../src/components/SettingsScreen";
 import { SessionScreen } from "../src/components/SessionScreen";
 import { TrainScreen } from "../src/components/TrainScreen";
@@ -154,6 +156,7 @@ describe("what the Session's notification says", () => {
     expect(mockSystem.shown).toMatchObject({
       title: "Upper A",
       startedAt: START,
+      loggedAt: null,
       rest: null,
       restNote: null,
       next: {
@@ -187,26 +190,37 @@ describe("what the Session's notification says", () => {
     await type("Reps", "Bench Press", "6");
     await tapLog("Bench Press");
     expect(mockSystem.shown).toMatchObject({
-      rest: { startedAt: START, endsAt: api.getUnfinishedSession()!.rest!.endsAt },
+      loggedAt: START,
+      rest: { startedAt: START, endsAt: api.getUnfinishedSession()!.rest!.endsAt, pausedAt: null },
       restNote: expect.stringMatching(/^Longer rest: /),
       next: { exercise: "Bench Press", position: "Set 2 of 3" },
     });
     expect(mockSystem.shown!.rest!.endsAt).toBeGreaterThan(START + 150_000);
   });
 
-  it("follows the rest as it is moved and skipped on the screen", async () => {
+  it("follows the rest as it is paused, runs on and is ended in the app", async () => {
     const { api, upper } = setup();
     launch(api);
-    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    const { id } = api.startSession({ workoutTemplateId: upper.id });
+    await openSession(api, id);
     await tapLog("Bench Press");
     const { endsAt } = mockSystem.shown!.rest!;
-    await press("Add 15 seconds");
-    expect(mockSystem.shown!.rest!.endsAt).toBe(endsAt + 15_000);
-    await press("Subtract 15 seconds");
-    await press("Subtract 15 seconds");
-    expect(mockSystem.shown!.rest!.endsAt).toBe(endsAt - 15_000);
-    await press("Skip rest");
+    await act(() => toggleRestPause(api, id, START + 10_000));
+    expect(mockSystem.shown!.rest).toEqual({ startedAt: START, endsAt, pausedAt: START + 10_000 });
+    await act(() => toggleRestPause(api, id, START + 40_000));
+    expect(mockSystem.shown!.rest).toEqual({ startedAt: START, endsAt: endsAt + 30_000, pausedAt: null });
+    await act(() => endRest(api, id));
     expect(mockSystem.shown!.rest).toBeNull();
+  });
+
+  it("leaves a rest that is over as it is when it is asked to pause", () => {
+    const { api, upper } = setup();
+    const { id } = api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    const over = { startedAt: START - 60_000, endsAt: START, reason: null };
+    api.setRest(id, over);
+    toggleRestPause(api, id, START + 1000);
+    expect(api.getSession(id)!.rest).toEqual(over);
   });
 
   it("cannot log a set whose load is not known yet", async () => {
@@ -298,6 +312,23 @@ describe("what is done in the notification", () => {
     expect(mockSystem.shown!.next).toMatchObject({ position: "Set 2 of 3" });
   });
 
+  it("rests for nothing after the last set, until there is another to do", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench, fly] = session.exercises;
+    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(20), rir: null } as const;
+    for (const { id } of [bench, bench, bench, fly]) api.recordSetLog(id, set);
+    launch(api);
+    expect(mockSystem.shown!.next).toMatchObject({ position: "Set 2 of 3", last: false });
+    await tap(logAction());
+    expect(mockSystem.shown).toMatchObject({ next: { position: "Set 3 of 3", last: true }, rest: { startedAt: START } });
+    await tap(logAction());
+    expect(mockSystem.shown).toMatchObject({ next: null, rest: null });
+    api.addSessionExercise(session.id, "Curl");
+    sessionStoreOf(api).changedElsewhere();
+    expect(mockSystem.shown).toMatchObject({ next: { exercise: "Curl", last: false }, rest: { startedAt: START } });
+  });
+
   it("logs a set once, however often it is tapped", async () => {
     const { api, upper } = setup();
     api.startSession({ workoutTemplateId: upper.id });
@@ -331,15 +362,22 @@ describe("what is done in the notification", () => {
     expect(mockSystem.shown!.next!.reps).toBe(11);
   });
 
-  it("moves and skips the rest", async () => {
+  it("pauses the rest, lets it run on and ends it", async () => {
     const { api, upper } = setup();
     launch(api);
     await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
     await tapLog("Bench Press");
-    await tap({ kind: "rest", endsAt: START + 60_000, at: START });
-    expect(screen.getByTestId("rest-timer")).toHaveTextContent("1m");
-    expect(api.getUnfinishedSession()!.rest!.endsAt).toBe(START + 60_000);
-    await tap({ kind: "rest", endsAt: null, at: START });
+    const rest = { startedAt: START, endsAt: START + 150_000 };
+    const paused: SessionNotificationAction = { kind: "rest", rest: { ...rest, pausedAt: START + 30_000 }, at: START + 30_000 };
+    await tap(paused);
+    // Given again when the process ended before the app had answered.
+    await tap(paused);
+    expect(api.getUnfinishedSession()!.rest).toEqual({ ...rest, reason: null, pausedAt: START + 30_000 });
+    expect(mockSystem.shown!.rest).toEqual({ ...rest, pausedAt: START + 30_000 });
+    await tap({ kind: "rest", rest: { ...rest, endsAt: START + 170_000, pausedAt: null }, at: START + 50_000 });
+    expect(api.getUnfinishedSession()!.rest).toEqual({ ...rest, endsAt: START + 170_000, reason: null });
+    expect(screen.getByTestId("rest-timer")).toBeTruthy();
+    await tap({ kind: "rest", rest: null, at: START });
     expect(screen.queryByTestId("rest-timer")).toBeNull();
     expect(api.getUnfinishedSession()!.rest).toBeNull();
   });
@@ -352,13 +390,16 @@ describe("what is done in the notification", () => {
     await typingSettles();
     await view.unmount();
     stop();
-    mockSystem.waiting = [logAction(START + 1000, 8), { kind: "rest", endsAt: START + 200_000, at: START + 2000 }];
+    mockSystem.waiting = [
+      logAction(START + 1000, 8),
+      { kind: "rest", rest: { startedAt: START + 1000, endsAt: START + 151_000, pausedAt: START + 2000 }, at: START + 2000 },
+    ];
 
     jest.setSystemTime(START + 60_000);
     launch(api);
     expect(logged(api)).toMatchObject([{ loadKg: 67.5, amount: 8, recordedAt: START + 1000 }]);
-    expect(api.getUnfinishedSession()!.rest).toMatchObject({ startedAt: START + 1000, endsAt: START + 200_000 });
-    expect(mockSystem.shown).toMatchObject({ rest: { endsAt: START + 200_000 }, next: { position: "Set 2 of 3" } });
+    expect(api.getUnfinishedSession()!.rest).toMatchObject({ startedAt: START + 1000, endsAt: START + 151_000, pausedAt: START + 2000 });
+    expect(mockSystem.shown).toMatchObject({ rest: { pausedAt: START + 2000 }, next: { position: "Set 2 of 3" } });
   });
 
   it("logs a set added by hand when the app starts, though its row went with the app", async () => {
@@ -414,7 +455,7 @@ describe("what is done in the notification", () => {
     expect(logged(api)).toEqual([]);
     api.finishSession(session.id);
     await tap(action);
-    await tap({ kind: "rest", endsAt: START + 60_000, at: START });
+    await tap({ kind: "rest", rest: { startedAt: START, endsAt: START + 60_000, pausedAt: null }, at: START });
     expect(api.getSession(session.id)!.rest).toBeNull();
   });
 });
