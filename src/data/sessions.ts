@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ne, gte, inArray, isNotNull, isNull, lt, max, or, sql, type SQL } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import type { LoadType, MovementPattern } from "../domain/exercise-enrichment";
 import { cardioLogProblems, type CardioLogInput } from "../domain/cardio-log";
@@ -114,6 +114,11 @@ export interface PreviousPerformance {
   sets: PreviousSet[];
 }
 
+/** An Exercise's last performance in any finished Session. */
+interface LastPerformance extends PreviousPerformance {
+  exerciseId: string;
+}
+
 /** `Omit` of each member of a union on its own, so each keeps what its discriminant says of its other properties. */
 type OmitEach<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -168,6 +173,13 @@ export interface SessionApi {
    * on every call.
    */
   getPreviousPerformance(sessionExerciseId: string): PreviousPerformance | null;
+  /**
+   * Every Exercise with a Hard Set in a finished Session, the last done first, with the Hard Sets of its last Session. They are as
+   * recorded, each under the Load Type it was logged with: for showing, never for a suggestion.
+   */
+  listLastPerformances(): LastPerformance[];
+  /** The last Cardio Log of each Exercise that has one, newest first; the unfinished Session's count too. */
+  listLastCardioLogs(): CardioLog[];
   /**
    * The Progression Suggestion for the Session Exercise by Double Progression from its previous performance at its current
    * Load Type (the most recent finished Session with Hard Sets of that Load Type), its Set Prescription and the active Gym
@@ -291,6 +303,19 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     const { id, position: place, setType, measure, amount, loadKg, rir, side, note, recordedAt } = row;
     return { id, place, setType, ...measured(measure, { amount }), loadKg, rir, side, note, recordedAt, ...sourceOf(row) };
   };
+  const toCardioLog = (row: typeof schema.cardioLogs.$inferSelect, names: ReadonlyMap<string, string>): CardioLog => {
+    const { id, exerciseId, durationSeconds, distanceKm, intensity, recordedAt } = row;
+    return {
+      id,
+      exerciseId,
+      exerciseName: names.get(exerciseId) ?? null,
+      durationSeconds,
+      distanceKm,
+      intensity,
+      recordedAt,
+      ...sourceOf(row),
+    };
+  };
   /**
    * The Exercise Slot a Session Exercise can still update, or null: the one place that decides it, for what the swap
    * screen offers and for what a swap writes. The recorded link counts while its slot exists (deleting the slot, its
@@ -389,11 +414,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         prescription: e.prescription,
         setLogs: (logsOf.get(e.id) ?? []).map(toSetLog),
       })),
-      cardioLogs: (cardioOf.get(row.id) ?? []).map((log) => {
-        const { id, exerciseId, durationSeconds, distanceKm, intensity, recordedAt } = log;
-        const exerciseName = names.get(exerciseId) ?? null;
-        return { id, exerciseId, exerciseName, durationSeconds, distanceKm, intensity, recordedAt, ...sourceOf(log) };
-      }),
+      cardioLogs: (cardioOf.get(row.id) ?? []).map((log) => toCardioLog(log, names)),
     }));
   };
   const sessionRow = (id: string) => db.select().from(schema.sessions).where(eq(schema.sessions.id, id)).get();
@@ -688,6 +709,65 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       return { ...input, id: row.id, exerciseId, exerciseName: exercise.name, recordedAt: row.recordedAt };
     },
     getPreviousPerformance: (id) => previousPerformance(id),
+    listLastPerformances() {
+      const { sessionExercises, sessions, setLogs } = schema;
+      const rows = db
+        .select({
+          id: sessionExercises.id,
+          exerciseId: sessionExercises.exerciseId,
+          loadType: sessionExercises.loadType,
+          sessionId: sessions.id,
+          startedAt: sessions.startedAt,
+        })
+        .from(sessionExercises)
+        .innerJoin(sessions, eq(sessions.id, sessionExercises.sessionId))
+        .where(
+          and(
+            isNotNull(sessions.endedAt),
+            exists(
+              db
+                .select({ id: setLogs.id })
+                .from(setLogs)
+                .where(and(eq(setLogs.sessionExerciseId, sessionExercises.id), ne(setLogs.setType, "warm-up"))),
+            ),
+          ),
+        )
+        .orderBy(desc(sessions.startedAt), desc(sql`${sessions}.rowid`), asc(sessionExercises.position))
+        .all();
+      const last = new Map<string, LastPerformance>();
+      const loadTypes = new Map<string, LoadType>();
+      for (const { id, exerciseId, loadType, sessionId, startedAt } of rows) {
+        const own = last.get(exerciseId) ?? { exerciseId, sessionId, startedAt, sets: [] };
+        last.set(exerciseId, own);
+        // Every row of the Exercise in that Session, and none of an earlier one.
+        if (own.sessionId === sessionId) loadTypes.set(id, loadType);
+      }
+      const logs = db
+        .select()
+        .from(setLogs)
+        .where(inArray(setLogs.sessionExerciseId, [...loadTypes.keys()]))
+        .orderBy(asc(setLogs.position))
+        .all();
+      const logsOf = byKey(logs.filter(isHardSet), (log) => log.sessionExerciseId);
+      for (const { id, exerciseId } of rows) {
+        const loadType = loadTypes.get(id);
+        if (loadType) last.get(exerciseId)!.sets.push(...(logsOf.get(id) ?? []).map((log) => ({ ...toSetLog(log), loadType })));
+      }
+      return [...last.values()];
+    },
+    listLastCardioLogs() {
+      const names = new Map(deps.exercises().map((e) => [e.id, e.name]));
+      const last = new Map<string, CardioLog>();
+      for (const { log } of db
+        .select({ log: schema.cardioLogs })
+        .from(schema.cardioLogs)
+        .innerJoin(schema.sessions, eq(schema.sessions.id, schema.cardioLogs.sessionId))
+        .orderBy(desc(schema.sessions.startedAt), desc(sql`${schema.sessions}.rowid`), desc(schema.cardioLogs.position))
+        .all()) {
+        if (!last.has(log.exerciseId)) last.set(log.exerciseId, toCardioLog(log, names));
+      }
+      return [...last.values()];
+    },
     getExerciseHistory(exerciseId) {
       const sessionOrder = sql<number>`${schema.sessions}.rowid`;
       const rows = db

@@ -176,6 +176,10 @@ describe("every screen from the tabs, in at most one header action and one row",
     expect(shown.getPathname()).toBe("/programs");
     await press("Exercise library");
     expect(shown.getPathname()).toBe("/exercises");
+    // Its header makes a new one.
+    await press("New Custom Exercise");
+    expect(shown.getPathname()).toBe("/exercises/new");
+    await goBack();
     await goBack();
     // A Program's row opens its Program editor, which lists the Exercise library too.
     await press(`${program.name}, active`);

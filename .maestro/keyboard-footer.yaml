@@ -141,17 +141,26 @@ appId: app.trainingtracker
     visible:
       id: "exercise-row"
     timeout: 15000
-# The drawn switch, at the row's right end.
-- tapOn:
-    text: "Show Excluded Exercises"
-    point: "92%, 50%"
+# The drawn switch, at the row's right end, in the sheet of filters.
+- tapOn: "Filters"
 - extendedWaitUntil:
-    visible: "0 excluded exercises"
+    visible: "Show Excluded Exercises"
     timeout: 15000
 - tapOn:
     text: "Show Excluded Exercises"
     point: "92%, 50%"
-- assertNotVisible: "0 excluded exercises"
+- scrollUntilVisible:
+    element: "Show 0 Exercises"
+- scrollUntilVisible:
+    element: "Show Excluded Exercises"
+    direction: UP
+- tapOn:
+    text: "Show Excluded Exercises"
+    point: "92%, 50%"
+- scrollUntilVisible:
+    element: "Show \\d+ Exercises"
+- assertNotVisible: "Show 0 Exercises"
+- tapOn: "Show \\d+ Exercises"
 - tapOn: "Search exercises"
 - inputText: "Mine Cart Shove"
 - takeScreenshot: keyboard-footer-library
@@ -160,17 +169,22 @@ appId: app.trainingtracker
     visible: "Create Custom Exercise"
     timeout: 15000
 - takeScreenshot: new-custom-exercise
+- tapOn: "Primary muscles: .*"
 - scrollUntilVisible:
     element: "Primary muscles quadriceps"
-- runFlow: subflows/clear-of-bars.yaml
 - tapOn: "Primary muscles quadriceps"
-# A distance Exercise has no load column: the live Session below logs one. Load type is at the far end of a long form, and
-# Name back at its top: each scroll takes about as long as Maestro's default 20 s, so each states its own limit.
+- takeScreenshot: new-custom-exercise-muscles
 - scrollUntilVisible:
-    element: "Distance"
+    element: "Done"
+- tapOn: "Done"
+# A distance Exercise has no load column: the live Session below logs one. Load type is far down the form, and Name back at
+# its top: each scroll can take about as long as Maestro's default 20 s, so each states its own limit.
+- scrollUntilVisible:
+    element: "Load type: .*"
     timeout: 60000
 - runFlow: subflows/clear-of-bars.yaml
-- tapOn: "Distance"
+- tapOn: "Load type: .*"
+- tapOn: "Load type Distance"
 - scrollUntilVisible:
     element: "Name"
     direction: UP

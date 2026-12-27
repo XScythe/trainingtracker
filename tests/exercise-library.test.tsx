@@ -101,9 +101,11 @@ describe("ExerciseLibraryScreen", () => {
     expect(screen.getByText("Dumbbell Curl")).toBeTruthy();
 
     await fireEvent.changeText(screen.getByLabelText("Search exercises"), "");
+    await fireEvent.press(screen.getByRole("button", { name: "Filters" }));
     await fireEvent.press(screen.getByLabelText("Equipment barbell"));
     expect(screen.queryByText("Dumbbell Curl")).toBeNull();
     await fireEvent.press(screen.getByLabelText("Equipment barbell"));
+    await fireEvent.press(screen.getByRole("button", { name: /^Show \d+ Exercises$/ }));
     await fireEvent.press(screen.getByLabelText("Muscle biceps"));
     expect(screen.queryByText("Barbell Squat")).toBeNull();
   });

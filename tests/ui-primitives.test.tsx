@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { DeviceEventEmitter, Keyboard, Text, TextInput, View } from "react-native";
 import { BottomSheet } from "../src/components/ui/BottomSheet";
 import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
@@ -12,7 +12,9 @@ import { ListRow } from "../src/components/ui/ListRow";
 import { ReorderList } from "../src/components/ui/ReorderList";
 import { Snackbar } from "../src/components/ui/Snackbar";
 import { NumberDisplay } from "../src/components/ui/NumberDisplay";
+import { RoundButton } from "../src/components/ui/RoundButton";
 import { Screen } from "../src/components/ui/Screen";
+import { SearchField } from "../src/components/ui/SearchField";
 import { SectionHeader } from "../src/components/ui/SectionHeader";
 import { SwitchRow } from "../src/components/ui/SwitchRow";
 import { TextField } from "../src/components/ui/TextField";
@@ -368,6 +370,93 @@ describe("ListRow named by more than it shows", () => {
   it("takes the name it is given", async () => {
     await render(<ListRow testID="row" title="Fly" accessibilityLabel="Swap to Fly" onPress={() => {}} />);
     expect(screen.getByRole("button", { name: "Swap to Fly" })).toHaveTextContent(/Fly/);
+  });
+});
+
+describe("SearchField", () => {
+  it("names itself, says what is typed and is emptied by its ✕", async () => {
+    const onChangeText = jest.fn();
+    await render(<SearchField label="Search exercises" value="" onChangeText={onChangeText} />);
+    const field = screen.getByLabelText("Search exercises");
+    expect(field.props.placeholder).toBe("Search exercises");
+    expect(screen.queryByRole("button")).toBeNull();
+    await fireEvent.changeText(field, "squat");
+    expect(onChangeText).toHaveBeenLastCalledWith("squat");
+    await screen.rerender(<SearchField label="Search exercises" value="squat" onChangeText={onChangeText} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Clear search" }));
+    expect(onChangeText).toHaveBeenLastCalledWith("");
+  });
+});
+
+describe("RoundButton with a count", () => {
+  it("shows it on its corner, and nothing for none", async () => {
+    await render(<RoundButton icon="tune-variant" accessibilityLabel="Filters, 2 on" count={2} onPress={() => {}} />);
+    expect(screen.getByText("2")).toBeTruthy();
+    await screen.rerender(<RoundButton icon="tune-variant" accessibilityLabel="Filters" count={0} onPress={() => {}} />);
+    expect(screen.queryByText("0")).toBeNull();
+  });
+});
+
+describe("ListRow with parts marked", () => {
+  it("keeps its title whole and dims what is not marked", async () => {
+    await render(
+      <ListRow
+        title="Barbell Squat"
+        marked={[
+          [0, 4],
+          [8, 10],
+        ]}
+        titleLines={2}
+        onPress={() => {}}
+      />,
+    );
+    const title = screen.getByText("Barbell Squat");
+    expect(title.props.numberOfLines).toBe(2);
+    expect(title.props.className).toContain("text-text-muted");
+    expect(screen.getByText("Barb").props.className).toBe("text-text");
+    expect(screen.getByText("Sq").props.className).toBe("text-text");
+    expect(screen.getByRole("button", { name: "Barbell Squat" })).toBeTruthy();
+  });
+});
+
+describe("Screen with a header that stays", () => {
+  it("keeps it over the keyboard, where another gives way", async () => {
+    await render(
+      <Screen headerStays header={<Text>Search</Text>}>
+        <Text>Results</Text>
+      </Screen>,
+    );
+    await act(() => {
+      DeviceEventEmitter.emit("keyboardDidShow", { endCoordinates: { height: 300, screenX: 0, screenY: 340, width: 320 } });
+    });
+    expect(screen.getByText("Search")).toBeTruthy();
+    await screen.rerender(
+      <Screen header={<Text>Search</Text>}>
+        <Text>Results</Text>
+      </Screen>,
+    );
+    expect(screen.queryByText("Search")).toBeNull();
+    await act(() => {
+      DeviceEventEmitter.emit("keyboardDidHide", {});
+    });
+  });
+});
+
+describe("Screen opened as the keyboard of the last one leaves", () => {
+  const up = { screenX: 0, screenY: 340, width: 320, height: 300 };
+  afterEach(() => jest.restoreAllMocks());
+
+  it("takes its full height at once", async () => {
+    jest.spyOn(Keyboard, "metrics").mockReturnValue(up);
+    await render(<Screen>{null}</Screen>);
+    expect(screen.getByTestId("screen")).toHaveStyle({ paddingBottom: 0 });
+  });
+
+  it("makes room for the keyboard of a field in focus", async () => {
+    jest.spyOn(Keyboard, "metrics").mockReturnValue(up);
+    jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue(Object.create(null));
+    await render(<Screen>{null}</Screen>);
+    expect(screen.getByTestId("screen")).toHaveStyle({ paddingBottom: 300 });
   });
 });
 

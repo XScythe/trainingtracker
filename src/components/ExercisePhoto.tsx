@@ -11,10 +11,12 @@ const VEIL = `${colors.bg}80`;
 
 /**
  * An Exercise by its photo, muted to the app's colours, filling the box around it; an Exercise without one shows a barbell. It is
- * recognised at a glance and says nothing the name beside it does not, so a screen reader passes it by.
+ * recognised at a glance and says nothing the name beside it does not, so a screen reader passes it by. `position` is which of its
+ * photos, the start of the movement unless told otherwise.
  */
-export function ExercisePhoto({ exerciseId, iconSize = 24 }: { exerciseId: string; iconSize?: number }) {
-  const [source] = useAppData().getExerciseImages(exerciseId);
+export function ExercisePhoto({ exerciseId, position = 0, iconSize = 24 }: { exerciseId: string; position?: number; iconSize?: number }) {
+  const photos = useAppData().getExerciseImages(exerciseId);
+  const source = photos[position] ?? photos[0];
   return (
     <View
       testID="exercise-photo"

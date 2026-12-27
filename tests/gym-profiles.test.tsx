@@ -136,7 +136,8 @@ describe("library and the active Gym Profile", () => {
     );
     expect(screen.getByText("Dumbbell Curl")).toBeTruthy();
     expect(screen.queryByText("Barbell Squat")).toBeNull();
-    await fireEvent.press(screen.getByText(/^Show all exercises \(not just/));
+    await fireEvent.press(screen.getByRole("button", { name: "Filters" }));
+    await fireEvent.press(screen.getByText(/^Show all, not just/));
     expect(screen.getByText("Barbell Squat")).toBeTruthy();
   });
 });

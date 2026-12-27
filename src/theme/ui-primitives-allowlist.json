@@ -1,22 +1,10 @@
 [
   {
-    "path": "src/components/AddCardioLogScreen.tsx",
-    "reason": "Not yet restyled: #100"
-  },
-  {
     "path": "src/components/Choice.tsx",
     "reason": "Shared by screens not yet restyled: goes with the last of #99 and #100"
   },
   {
     "path": "src/components/ExerciseDetailScreen.tsx",
-    "reason": "Not yet restyled: #99"
-  },
-  {
-    "path": "src/components/ExerciseLibraryScreen.tsx",
-    "reason": "Not yet restyled: #99"
-  },
-  {
-    "path": "src/components/ExercisePicker.tsx",
     "reason": "Not yet restyled: #99"
   },
   {

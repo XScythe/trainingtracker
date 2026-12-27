@@ -18,6 +18,13 @@ function TrainActions() {
 
 const trainActions = headerActions(() => <TrainActions />);
 
+function LibraryActions() {
+  const router = useRouter();
+  return <HeaderButton label="New Custom Exercise" icon="plus" onPress={() => router.push("/exercises/new")} />;
+}
+
+const libraryActions = headerActions(() => <LibraryActions />);
+
 /** Each route's title, by its file. */
 const TITLES = {
   settings: "Settings",
@@ -26,7 +33,6 @@ const TITLES = {
   "exercise-mappings": "Exercise Mappings",
   "gym-profiles/index": "Gym Profiles",
   "gym-profiles/[id]": "Gym Profile",
-  "exercises/index": "Exercises",
   "exercises/new": "New Custom Exercise",
   "exercises/[id]": "Exercise",
   "exercises/edit/[id]": "Edit Exercise",
@@ -50,6 +56,7 @@ export default function TrainLayout() {
       <Stack.Screen name="index" options={{ title: "Train", headerRight: trainActions }} />
       {/* It fills the screen and comes up over it, as a player does; Report a bug is in its own menu. */}
       <Stack.Screen name="sessions/[id]/index" options={{ title: "Session", headerShown: false, animation: "slide_from_bottom" }} />
+      <Stack.Screen name="exercises/index" options={{ title: "Exercises", headerRight: libraryActions }} />
       {Object.entries(TITLES).map(([name, title]) => (
         <Stack.Screen key={name} name={name} options={{ title }} />
       ))}

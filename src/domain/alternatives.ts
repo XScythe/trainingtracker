@@ -1,4 +1,5 @@
 import type { GymProfileSettings } from "./gym-profile";
+import { STAPLE_COUNT, stapleRank } from "./staple-exercises";
 import { categoriesOfRequirement, EQUIPMENT_CATEGORY_TAGS, requiredEquipmentOf, supportsExercise } from "./exercise-metadata";
 
 export interface AlternativeCandidate {
@@ -50,14 +51,26 @@ const sameEquipment = (a: AlternativeCandidate, b: AlternativeCandidate) => {
   return !barOnBench || overlap(barsFor(a), barsFor(b)) > 0;
 };
 
+/** What being a common Exercise is worth beside the muscles: enough to go before an obscure one that trains the same a little closer. */
+const COMMON = 1;
+const LEAST_COMMON = 0.5;
+
+/** A treadmill is common and trains the legs, but takes the place of cardio alone. */
+function commonness(from: AlternativeCandidate, to: AlternativeCandidate): number {
+  const rank = stapleRank(to.id);
+  return rank === null || (to.movementPattern === "cardio" && from.movementPattern !== "cardio")
+    ? 0
+    : COMMON - (COMMON - LEAST_COMMON) * (rank / STAPLE_COUNT);
+}
+
 function score(from: AlternativeCandidate, to: AlternativeCandidate): number {
   const primary = overlap(from.primaryMuscles, to.primaryMuscles) / new Set([...from.primaryMuscles, ...to.primaryMuscles]).size;
   const secondary =
     overlap(from.secondaryMuscles, to.secondaryMuscles) / Math.max(1, new Set([...from.secondaryMuscles, ...to.secondaryMuscles]).size);
-  return primary * 2 + secondary;
+  return primary * 2 + secondary + commonness(from, to);
 }
 
-/** Same Pattern: same Movement Pattern and a shared primary muscle, different Equipment. Same Muscles: other Exercises sharing a primary muscle, any pattern. Same Muscles includes Same Pattern results. Never an Excluded Exercise; supported by the profile, best match first. */
+/** Same Pattern: same Movement Pattern and a shared primary muscle, different Equipment. Same Muscles: other Exercises sharing a primary muscle, any pattern. Same Muscles includes Same Pattern results. Never an Excluded Exercise; supported by the profile, best match first, and of those about alike the common ones. */
 export function alternativesFor<T extends AlternativeCandidate>(
   exercise: AlternativeCandidate,
   library: readonly T[],
