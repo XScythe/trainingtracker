@@ -70,6 +70,7 @@
     "unicorn/no-useless-promise-resolve-reject": "error",
     "react/react-in-jsx-scope": "off",
     "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
     "unicorn/consistent-function-scoping": "off",
     "typescript/no-unsafe-type-assertion": "off",
     "typescript/restrict-template-expressions": "off",
@@ -82,8 +83,26 @@
   },
   "overrides": [
     {
+      "files": ["app/**/*.{ts,tsx}", "src/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          { "property": "toSorted", "message": "Hermes, the phone's runtime, lacks it. Copy first: [...list].sort(…)" },
+          { "property": "toReversed", "message": "Hermes, the phone's runtime, lacks it. Copy first: [...list].reverse()" },
+          {
+            "property": "toSpliced",
+            "message": "Hermes, the phone's runtime, lacks it. Copy first: [...list.slice(0, i), ...added, ...list.slice(i + removed)]"
+          },
+          {
+            "property": "with",
+            "message": "Hermes, the phone's runtime, lacks it. Copy first: list.map((item, at) => (at === i ? next : item))"
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.{ts,tsx}"],
-      "rules": { "typescript/no-explicit-any": "off" }
+      "rules": { "typescript/no-explicit-any": "off", "no-restricted-properties": "off" }
     },
     {
       "files": ["src/domain/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],

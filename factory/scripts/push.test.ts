@@ -47,6 +47,13 @@ test("a refused push fails, says so last, and shows the end of the check's outpu
   expect(remoteHead("work")).toBe("");
 });
 
+test("says where to follow the check before it runs", () => {
+  hook(join(dir, "clone/.git/hooks/pre-push"), "echo 'jest failed'; exit 1");
+  const { output } = push();
+  expect(output).toMatch(/^push: checking, then pushing work\. Follow it: \S+push\.log\n/);
+  expect(output.indexOf("Follow it")).toBeLessThan(output.indexOf("jest failed"));
+});
+
 test("a remote that ends up somewhere else fails", () => {
   // Accepts the push, then takes the branch away.
   hook(join(dir, "origin.git/hooks/post-receive"), "git update-ref -d refs/heads/work");
