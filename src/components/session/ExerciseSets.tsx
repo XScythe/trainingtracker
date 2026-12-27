@@ -9,7 +9,8 @@ import { platesApply } from "../../domain/plates";
 import { durationText } from "../../domain/duration";
 import type { SetPrescription } from "../../domain/set-prescription";
 import { distanceUnitFor, formatDistanceAmount, km, type Kg, type WeightUnit } from "../../domain/units";
-import { warmUpSets } from "../../domain/warm-up";
+import { isHardSet } from "../../domain/progression";
+import { warmUpSets, warmUpsLeft } from "../../domain/warm-up";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "../SessionHelpers";
 import { editedSetLog, setLogText, type SetDraft } from "../SetLogForm";
 import { prescriptionSummary } from "../SetPrescriptionForm";
@@ -28,6 +29,8 @@ import { SetSheet } from "./SetSheet";
 import { LoggedSetRow, OpenSetRow, SetTableHeading, type FocusField } from "./SetTable";
 import {
   addRow,
+  addWarmUps,
+  hasWarmUpToDo,
   movedSets,
   removeRow,
   setRows,
@@ -36,6 +39,8 @@ import {
   type LoggedRow,
   type OpenRow,
   type RowDraft,
+  warmUpsToDo,
+  withoutWarmUps,
 } from "./setRows";
 
 /** Why an Exercise of the Session is no longer to do, with its sign. */
@@ -90,7 +95,7 @@ type OpenSheet = { of: "exercise" } | { of: "logged"; id: string } | { of: "open
  * The rows and what is typed into them are the Session's, kept by Session Exercise, so skipping or moving another Exercise,
  * which can take this one out of a Superset or into a different place on the screen, never clears them.
  * Plates are offered for an Exercise loaded on a bar the Gym Profile has, and warm-ups for an external-weight Exercise before
- * its first set; a unilateral Exercise's are done on each side, so each step is inserted as a left and a right Set Log.
+ * its first Hard Set; a unilateral Exercise's are done on each side, so each step is a row for the left and one for the right.
  */
 export function ExerciseSets({
   exercise,
@@ -110,7 +115,6 @@ export function ExerciseSets({
   focus,
   onFocused,
   onField,
-  onWarmUps,
   onLog,
   onUpdate,
   onHold,
@@ -145,7 +149,6 @@ export function ExerciseSets({
   onFocused: () => void;
   /** The field that takes the focus of the open row with the `key`; null when the row goes. */
   onField: (key: number, field: FocusField | null) => void;
-  onWarmUps: (warmUps: readonly { loadKg: Kg; reps: number }[]) => void;
   /** Logs an open row of the table, which then is that Set Log. */
   onLog: (table: ExerciseDraft, row: OpenRow) => void;
   onUpdate: (setLogId: string, entry: SetLogEntry) => void;
@@ -212,14 +215,22 @@ export function ExerciseSets({
 
   const draftRow = (key: number, changed: RowDraft) => onDraft(typeInto(table, key, changed));
 
-  // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered while the Session has no sets for it.
+  // Plates need a bar the Gym Profile has; warm-ups an external-weight Exercise, offered until its first Hard Set.
   const hasPlates = profile !== null && details !== null && platesApply(profile, details);
-  const canWarmUp = profile !== null && exercise.loadType === "external" && exercise.setLogs.length === 0;
+  const canWarmUp = profile !== null && exercise.loadType === "external" && !exercise.setLogs.some(isHardSet);
+  const warming = hasWarmUpToDo(table);
   // The helpers work toward the load of the next set, as its field reads; while it is blank, the Set Prescription's target.
   const next = open[0] ?? setRows(exercise, history, addRow(table, exercise), unit).rows.findLast((row) => row.kind === "open");
   const target = helperTarget(next?.load ?? "", unit, exercise.prescription?.loadKg ?? null);
   // Worked out only while the warm-up panel is open, so typing a load with it closed does no work.
-  const warmUps = helper === "warm-up" && profile && details && target.kind === "load" ? warmUpSets(profile, details, target, unit) : [];
+  const warmUps =
+    helper !== "warm-up" || !profile || !details
+      ? []
+      : warming
+        ? warmUpsToDo(rows)
+        : target.kind === "load"
+          ? warmUpsLeft(warmUpSets(profile, details, target, unit), exercise.setLogs)
+          : [];
 
   // A focused field gets the keyboard back on Android when the sheet's window closes, over the buttons below the table.
   const showSheet = (opened: OpenSheet) => {
@@ -335,9 +346,13 @@ export function ExerciseSets({
           sets={warmUps}
           unit={unit}
           name={name}
-          onInsert={() => {
-            onDraft(table);
-            onWarmUps(warmUps);
+          underWay={warming}
+          onAdd={() => {
+            onDraft(addWarmUps(table, exercise, warmUps));
+            setHelper(null);
+          }}
+          onSkip={() => {
+            onDraft(withoutWarmUps(table));
             setHelper(null);
           }}
         />

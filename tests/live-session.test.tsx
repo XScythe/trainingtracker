@@ -565,8 +565,10 @@ describe("haptic feedback on inserting warm-ups", () => {
     await type("Load (kg) set 1 Back Squat", "100");
     expect(Haptics.impactAsync).not.toHaveBeenCalled();
     const steps = screen.getAllByTestId("warm-up-suggestion").length;
-    await press("Log warm-ups as done Back Squat");
-    expect(api.getSession(session.id)!.exercises[0].setLogs).toHaveLength(steps * perStep);
+    const rows = () => screen.getAllByRole("button", { name: /^Log set \d+ Back Squat$/ }).length;
+    const before = rows();
+    await press("Add warm-ups Back Squat");
+    expect(rows()).toBe(before + steps * perStep);
     expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([["light"]]);
   });
 });

@@ -5,7 +5,7 @@ import type { EquipmentCategory, LoadType } from "./exercise-enrichment";
 import { requiredEquipmentOf, supportsExercise } from "./exercise-metadata";
 import { presetSettings, type GymProfileSettings } from "./gym-profile";
 import { displayToKg, shownWeight, type WeightUnit, kg } from "./units";
-import { warmUpSets, type WarmUpExercise } from "./warm-up";
+import { warmUpSets, warmUpsLeft, type WarmUpExercise } from "./warm-up";
 
 /** The warm-ups for a stored working load, shown as a Session in `unit` reads it. */
 const ramped = (profile: GymProfileSettings, exercise: WarmUpExercise, weight: number, unit: WeightUnit = "kg") =>
@@ -319,5 +319,32 @@ describe("warmUpSets, the ramp's edges", () => {
   it("has no ramp for a dumbbell Exercise while the Gym Profile's dumbbells stop at nothing", () => {
     const profile: GymProfileSettings = { ...commercial, dumbbellMaxKg: kg(0) };
     expect(ramped(profile, { loadType: "external", equipment: "dumbbell", equipmentCategories: ["dumbbell"] }, 20)).toEqual([]);
+  });
+});
+
+describe("warmUpsLeft", () => {
+  const ramp = [
+    { loadKg: kg(20), reps: 10 },
+    { loadKg: kg(50), reps: 5 },
+    { loadKg: kg(70), reps: 3 },
+  ];
+
+  it("is the whole ramp before a warm-up", () => {
+    expect(warmUpsLeft(ramp, [])).toEqual(ramp);
+    expect(warmUpsLeft(ramp, [{ setType: "warm-up", loadKg: null }])).toEqual(ramp);
+  });
+
+  it("is what is heavier than the heaviest warm-up done", () => {
+    expect(
+      warmUpsLeft(ramp, [
+        { setType: "warm-up", loadKg: kg(50) },
+        { setType: "warm-up", loadKg: kg(20) },
+      ]),
+    ).toEqual(ramp.slice(2));
+    expect(warmUpsLeft(ramp, [{ setType: "warm-up", loadKg: kg(80) }])).toEqual([]);
+  });
+
+  it("counts no other set", () => {
+    expect(warmUpsLeft(ramp, [{ setType: "working", loadKg: kg(60) }])).toEqual(ramp);
   });
 });

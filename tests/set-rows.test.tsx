@@ -271,10 +271,11 @@ describe("warm-ups inserted by the helper", () => {
     await fill([1, "60", "1"], [2, "62", "2"], [3, "64", "3"]);
     await press("Options Lift");
     await press("Warm-up Lift");
-    await press("Log warm-ups as done Lift");
-    const warmUps = screen.getAllByTestId("set-log").length;
+    await press("Add warm-ups Lift");
+    const warmUps = rowCount() - 3;
+    // None is done until it is logged.
+    expect(screen.queryByTestId("set-log")).toBeNull();
     expect(warmUps).toBeGreaterThan(0);
-    expect(rowCount()).toBe(warmUps + 3);
     for (const [i, [load, reps]] of [
       ["60", "1"],
       ["62", "2"],
@@ -283,6 +284,43 @@ describe("warm-ups inserted by the helper", () => {
       expect(field(`Load (kg) set ${warmUps + i + 1} Lift`)).toHaveDisplayValue(load);
       expect(field(`Reps set ${warmUps + i + 1} Lift`)).toHaveDisplayValue(reps);
     }
+  });
+
+  it("are the next sets, one after the other, and gone once a Hard Set is logged before the last", async () => {
+    await openLift();
+    await fill([1, "30", "1"], [2, "32", "2"], [3, "34", "3"]);
+    await press("Options Lift");
+    await press("Warm-up Lift");
+    await press("Add warm-ups Lift");
+    const warmUps = rowCount() - 3;
+    expect(warmUps).toBeGreaterThan(1);
+    expect(accented()).toEqual(["Log set 1 Lift"]);
+    await press("Log set 1 Lift");
+    expect(accented()).toEqual(["Log set 2 Lift"]);
+    await press(`Log set ${warmUps + 1} Lift`);
+    // The warm-up done stays; the others were for a set that is over.
+    expect(rowCount()).toBe(4);
+    expect(field("Load (kg) set 2 Lift")).toHaveDisplayValue("30");
+    expect(field("Load (kg) set 3 Lift")).toHaveDisplayValue("32");
+    expect(accented()).toEqual(["Log set 3 Lift"]);
+  });
+
+  it("are taken out again with one press, and offer what is left once some were done", async () => {
+    await openLift();
+    await fill([1, "30", "1"]);
+    await press("Options Lift");
+    await press("Warm-up Lift");
+    const steps = screen.getAllByTestId("warm-up-suggestion").length;
+    await press("Add warm-ups Lift");
+    await press("Log set 1 Lift");
+    await press("Options Lift");
+    await press("Warm-up Lift");
+    expect(screen.getAllByTestId("warm-up-suggestion")).toHaveLength(steps - 1);
+    await press("Skip warm-ups Lift");
+    expect(rowCount()).toBe(4);
+    await press("Options Lift");
+    await press("Warm-up Lift");
+    expect(screen.getAllByTestId("warm-up-suggestion")).toHaveLength(steps - 1);
   });
 });
 

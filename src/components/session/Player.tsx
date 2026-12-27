@@ -7,7 +7,8 @@ import { helperTarget } from "../../domain/helper-target";
 import { volumeAheadKg } from "../../domain/live-comparison";
 import { platesApply } from "../../domain/plates";
 import { isResting, restTimerAt } from "../../domain/rest-timer";
-import { warmUpSets } from "../../domain/warm-up";
+import { isHardSet } from "../../domain/progression";
+import { warmUpSets, warmUpsLeft } from "../../domain/warm-up";
 import { colors, TOUCH_TARGET } from "../../theme";
 import { useAppData } from "../AppDataProvider";
 import { useReportBug } from "../ReportBugMenu";
@@ -30,7 +31,7 @@ import { RestChip } from "./RestChip";
 import { RestStage } from "./RestStage";
 import { aheadText, Elapsed } from "./SessionProgress";
 import { SetSheet } from "./SetSheet";
-import { typeInto } from "./setRows";
+import { addWarmUps, hasWarmUpToDo, typeInto, warmUpsToDo, withoutWarmUps } from "./setRows";
 import { SetStage } from "./SetStage";
 import { sessionStoreOf } from "./sessionStore";
 import {
@@ -44,7 +45,7 @@ import {
   followGuidance,
   guidedSets,
   logRow,
-  insertWarmUps,
+  isHardRow,
   leftOf,
   neighboursOf,
   noteAmount,
@@ -108,6 +109,8 @@ export function Player({
   const bodyWeightKg = store.bodyWeightKg(session);
   const active = activeOf(session);
   const { rest } = session;
+  const canWarmUp = profile !== null && next !== null && next.exercise.loadType === "external" && !next.exercise.setLogs.some(isHardSet);
+  const warming = next !== null && hasWarmUpToDo(next.table);
 
   const running = useRestRunning(rest);
   // The rest whose screen was left for the set after it, by its start.
@@ -261,8 +264,9 @@ export function Player({
         turns={turns}
         onDemo={onDemo}
         onOptions={() => setSheet("set")}
+        warmUps={canWarmUp ? { underWay: warming, onOpen: () => setSheet("warm-up") } : null}
         // Nobody planned this set: it may as well be the end. Before the first there is nothing to finish.
-        onFinish={left === 0 && !nothingLogged(session) ? finish : null}
+        onFinish={left === 0 && !nothingLogged(session) && isHardRow(next.row) ? finish : null}
         onDone={once(() => settled(() => log(next)))}
         onStart={start}
       />
@@ -308,11 +312,17 @@ export function Player({
   const close = () => setSheet(null);
   const name = next ? exerciseNameOf(next.exercise) : session.title;
   const details = next && store.past(next.exercise).details;
-  // As in the set table: plates need a bar the Gym Profile has, and warm-ups an external-weight Exercise not yet begun.
+  // As in the set table: plates need a bar the Gym Profile has, and warm-ups an external-weight Exercise before its first Hard Set.
   const hasPlates = profile !== null && details !== null && platesApply(profile, details);
-  const canWarmUp = profile !== null && next !== null && next.exercise.loadType === "external" && next.exercise.setLogs.length === 0;
   const target = next && helperTarget(next.row.load, unit, next.exercise.prescription?.loadKg ?? null);
-  const warmUps = sheet === "warm-up" && profile && details && target?.kind === "load" ? warmUpSets(profile, details, target, unit) : [];
+  const warmUps =
+    sheet !== "warm-up" || !next || !profile || !details
+      ? []
+      : warming
+        ? warmUpsToDo(next.rows)
+        : target?.kind === "load"
+          ? warmUpsLeft(warmUpSets(profile, details, target, unit), next.exercise.setLogs)
+          : [];
   const sheets = (
     <>
       {sheet === "set" && next && (
@@ -389,8 +399,15 @@ export function Player({
             sets={warmUps}
             unit={unit}
             name={name}
-            onInsert={() => {
-              insertWarmUps(api, sessionId, next.exercise, warmUps, currentTime());
+            underWay={warming}
+            onAdd={() => {
+              store.setDraft(sessionId, next.exercise.id, addWarmUps(next.table, next.exercise, warmUps));
+              // It stays on show, as also one of a Superset does.
+              store.pick(next.exercise.id);
+              close();
+            }}
+            onSkip={() => {
+              store.setDraft(sessionId, next.exercise.id, withoutWarmUps(next.table));
               close();
             }}
           />

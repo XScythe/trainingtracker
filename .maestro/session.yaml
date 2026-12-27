@@ -114,6 +114,19 @@ appId: app.trainingtracker
 - tapOn: "Reps set 1 Barbell Squat"
 - inputText: "5"
 - hideKeyboard
+# Its warm-ups are led one by one, before the set they are for, and can be left out again.
+- tapOn: "Warm-ups Barbell Squat"
+- extendedWaitUntil:
+    visible: "Add warm-ups Barbell Squat"
+    timeout: 15000
+- takeScreenshot: session-warm-ups
+- tapOn: "Add warm-ups Barbell Squat"
+- extendedWaitUntil:
+    visible: "Warm-up 1 of 4"
+    timeout: 15000
+- takeScreenshot: session-warm-up-set
+- tapOn: "Warm-ups Barbell Squat"
+- tapOn: "Skip warm-ups Barbell Squat"
 - tapOn: "Done, set 1 Barbell Squat"
 # Nobody planned its sets: the rest offers another one and the next Exercise, side by side.
 - extendedWaitUntil:
