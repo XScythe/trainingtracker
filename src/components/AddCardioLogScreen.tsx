@@ -2,12 +2,14 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Text, View } from "react-native";
 import type { Exercise } from "../data/api";
+import type { CardioLog } from "../data/sessions";
 import { cardioLogProblems, INTENSITIES, TALK_TEST, type Intensity } from "../domain/cardio-log";
 import { cardioChoices } from "../domain/exercise-library";
-import { displayToKm, distanceUnitFor, kmToDisplay, typedNumber } from "../domain/units";
+import { displayToKm, distanceUnitFor, kmToDisplay, typedNumber, type WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseThumb } from "./ExercisePhoto";
 import { ExplainedHeader } from "./ExplainedHeader";
+import { LeaveGuard } from "./LeaveGuard";
 import { sentence } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -49,11 +51,18 @@ const GAUGES: Record<Intensity, IconName> = { easy: "speedometer-slow", moderate
 
 const hundredths = (value: number) => Math.round(value * 100) / 100;
 
+/** What is typed for a Cardio Log, as it was recorded. */
+const textsOf = ({ durationSeconds, distanceKm }: CardioLog, unit: WeightUnit) => ({
+  minutes: String(hundredths(durationSeconds / 60)),
+  distance: distanceKm === null ? "" : String(hundredths(kmToDisplay(distanceKm, unit)) || ""),
+});
+
 /**
  * Adds a Cardio Log to a Session, a Workout Template's or freestyle: first what was done, then how long, an optional distance in the
- * user's unit (stored in km) and an intensity, all as they were last time until changed.
+ * user's unit (stored in km) and an intensity, all as they were last time until changed. With
+ * `cardioLogId` it changes that one instead, in a finished Session too, and starts at what it says.
  */
-export function AddCardioLogScreen({ sessionId }: { sessionId: string }) {
+export function AddCardioLogScreen({ sessionId, cardioLogId }: { sessionId: string; cardioLogId?: string }) {
   const api = useAppData();
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
@@ -63,39 +72,55 @@ export function AddCardioLogScreen({ sessionId }: { sessionId: string }) {
     const ids = logs.map((log) => log.exerciseId);
     return { choices: cardioChoices(api.listExercises(), ids), last: new Map(logs.map((log) => [log.exerciseId, log])) };
   }, [api]);
-  const [exercise, setExercise] = useState<Exercise | null>(null);
-  const [minutes, setMinutes] = useState("");
-  const [distance, setDistance] = useState("");
-  const [intensity, setIntensity] = useState<Intensity>("moderate");
-  const added = useRef(false);
-  const chosen = exercise !== null;
-  // The phone's Back goes back one step, to the choice.
+  // As it was opened: what is saved is not what is typed.
+  const [edited] = useState(() => api.getSession(sessionId)?.cardioLogs.find(({ id }) => id === cardioLogId) ?? null);
+  const [shown] = useState(() => edited && textsOf(edited, unit));
+  const [exercise, setExercise] = useState<Pick<Exercise, "id" | "name"> | null>(
+    edited && { id: edited.exerciseId, name: edited.exerciseName ?? edited.exerciseId },
+  );
+  const [choosing, setChoosing] = useState(edited === null);
+  const [minutes, setMinutes] = useState(shown?.minutes ?? "");
+  const [distance, setDistance] = useState(shown?.distance ?? "");
+  const [intensity, setIntensity] = useState<Intensity>(edited?.intensity ?? "moderate");
+  const saved = useRef(false);
+  // The phone's Back goes back one step: to the choice, or from it to the Cardio Log being changed.
+  const firstStep = choosing === (edited === null);
   useEffect(() => {
-    if (!chosen) return undefined;
+    if (firstStep) return undefined;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      setExercise(null);
+      setChoosing(edited === null);
       return true;
     });
     return () => subscription.remove();
-  }, [chosen]);
+  }, [firstStep, edited]);
 
-  if (!api.getSession(sessionId))
+  if (!api.getSession(sessionId) || (cardioLogId !== undefined && !edited))
     return (
       <Screen>
-        <EmptyState title="Session not found." />
+        <EmptyState title={edited || cardioLogId === undefined ? "Session not found." : "Cardio Log not found."} />
       </Screen>
     );
 
-  if (!exercise) {
+  const changed =
+    edited !== null &&
+    (exercise?.id !== edited.exerciseId || minutes !== shown?.minutes || distance !== shown.distance || intensity !== edited.intensity);
+  const guard = edited && <LeaveGuard unsaved={changed} saved={saved} />;
+
+  if (choosing || !exercise) {
     const choose = (choice: Exercise) => {
-      const before = last.get(choice.id);
       setExercise(choice);
-      setMinutes(before ? String(hundredths(before.durationSeconds / 60)) : "");
-      setDistance(before && before.distanceKm !== null ? String(hundredths(kmToDisplay(before.distanceKm, unit)) || "") : "");
+      setChoosing(false);
+      // One put right keeps what was done.
+      if (edited) return;
+      const before = last.get(choice.id);
+      const texts = before && textsOf(before, unit);
+      setMinutes(texts?.minutes ?? "");
+      setDistance(texts?.distance ?? "");
       setIntensity(before?.intensity ?? "moderate");
     };
     return (
       <Screen>
+        {guard}
         {choices.length === 0 && <EmptyState icon="heart-pulse" title="No cardio Exercises" />}
         <View className="-m-1 flex-row flex-wrap">
           {choices.map((each) => (
@@ -119,8 +144,10 @@ export function AddCardioLogScreen({ sessionId }: { sessionId: string }) {
   }
 
   const entry = {
-    durationSeconds: Math.round(typedNumber(minutes) * 60),
-    distanceKm: distance.trim() === "" ? null : displayToKm(typedNumber(distance), unit),
+    // Left alone, each stays as saved: reading its rounded text back would change it.
+    durationSeconds: edited && minutes === shown?.minutes ? edited.durationSeconds : Math.round(typedNumber(minutes) * 60),
+    distanceKm:
+      edited && distance === shown?.distance ? edited.distanceKm : distance.trim() === "" ? null : displayToKm(typedNumber(distance), unit),
     intensity,
   };
   const problems = cardioLogProblems(entry);
@@ -141,24 +168,27 @@ export function AddCardioLogScreen({ sessionId }: { sessionId: string }) {
         <Button
           variant="primary"
           size="large"
-          label="Add Cardio Log"
-          disabled={problems.length > 0}
+          label={edited ? "Save" : "Add Cardio Log"}
+          {...(edited && { name: "Cardio Log" })}
+          disabled={problems.length > 0 || (edited !== null && !changed)}
           onPress={() => {
             // A double tap adds one.
-            if (added.current) return;
-            added.current = true;
-            api.addCardioLog(sessionId, { ...entry, exerciseId: exercise.id });
+            if (saved.current) return;
+            saved.current = true;
+            if (edited) api.updateCardioLog(edited.id, { ...entry, exerciseId: exercise.id });
+            else api.addCardioLog(sessionId, { ...entry, exerciseId: exercise.id });
             router.back();
           }}
         />
       }
     >
+      {guard}
       <View className="flex-row items-center gap-3">
         <ExerciseThumb exerciseId={exercise.id} />
         <View className="flex-1">
           <SectionHeader title={exercise.name} />
         </View>
-        <RoundButton look="plain" icon="swap-horizontal" accessibilityLabel="Change cardio" onPress={() => setExercise(null)} />
+        <RoundButton look="plain" icon="swap-horizontal" accessibilityLabel="Change cardio" onPress={() => setChoosing(true)} />
       </View>
       <Card>
         <FigureStepper

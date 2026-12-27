@@ -40,6 +40,9 @@ interface SavedSetLog {
 /** A deleted Set Log, whole, as `restoreSetLog` takes it to put it back. */
 export type DeletedSetLog = Readonly<typeof schema.setLogs.$inferSelect>;
 
+/** A deleted Cardio Log, whole, as `restoreCardioLog` takes it to put it back. */
+export type DeletedCardioLog = Readonly<typeof schema.cardioLogs.$inferSelect>;
+
 /** A cardio Exercise performed in a Session: duration, optional distance in km and intensity. */
 export interface CardioLog extends CardioLogInput {
   id: string;
@@ -172,6 +175,12 @@ export interface SessionApi {
   setRest(sessionId: string, rest: Rest | null): void;
   /** Saves a Cardio Log at once, after the Session's others; for a cardio Exercise, only while the Session is unfinished. */
   addCardioLog(sessionId: string, entry: CardioLogEntry): CardioLog;
+  /** Replaces what a Cardio Log says, in a finished Session too; its place and time stay. */
+  updateCardioLog(id: string, entry: CardioLogEntry): void;
+  /** Deletes one Cardio Log, in a finished Session too, and returns it for `restoreCardioLog`. */
+  deleteCardioLog(id: string): DeletedCardioLog;
+  /** Puts a deleted Cardio Log back as it was; its Session must still exist. */
+  restoreCardioLog(deleted: DeletedCardioLog): void;
   /**
    * The Session Exercise's Exercise as last performed, before its own Session: the Hard Sets of every row of it in the most
    * recent finished Session with any, as they were recorded under their own Load Type; null the first time. Derived from history
@@ -500,6 +509,24 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     if (!log) throw new RangeError(`no Set Log ${id}`);
     return { log, exercise: findSessionExercise(log.sessionExerciseId) };
   };
+  const findCardioLog = (id: string) => {
+    const log = db.select().from(schema.cardioLogs).where(eq(schema.cardioLogs.id, id)).get();
+    if (!log) throw new RangeError(`no Cardio Log ${id}`);
+    return log;
+  };
+  const findCardioExercise = (id: string) => {
+    const exercise = deps.exercise(id);
+    if (!exercise) throw new RangeError(`no Exercise ${id}`);
+    if (exercise.excluded) throw new RangeError(`an Excluded Exercise is never added: ${id}`);
+    if (exercise.movementPattern !== "cardio") throw new RangeError(`not a cardio Exercise: ${id}`);
+    return exercise;
+  };
+  const validCardio = ({ durationSeconds, distanceKm, intensity }: CardioLogInput): CardioLogInput => {
+    const input = { durationSeconds, distanceKm, intensity };
+    const problems = cardioLogProblems(input);
+    if (problems.length > 0) throw new RangeError(`invalid Cardio Log: ${problems.join(", ")}`);
+    return input;
+  };
   const removeSession = (id: string) =>
     db.transaction((tx) => {
       const exerciseIds = tx
@@ -716,15 +743,10 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       });
       return toSetLog(row);
     },
-    addCardioLog(sessionId, { exerciseId, durationSeconds, distanceKm, intensity }) {
+    addCardioLog(sessionId, { exerciseId, ...entry }) {
       findUnfinished(sessionId);
-      const exercise = deps.exercises().find((e) => e.id === exerciseId);
-      if (!exercise) throw new RangeError(`no Exercise ${exerciseId}`);
-      if (exercise.excluded) throw new RangeError(`an Excluded Exercise is never added: ${exerciseId}`);
-      if (exercise.movementPattern !== "cardio") throw new RangeError(`not a cardio Exercise: ${exerciseId}`);
-      const input: CardioLogInput = { durationSeconds, distanceKm, intensity };
-      const problems = cardioLogProblems(input);
-      if (problems.length > 0) throw new RangeError(`invalid Cardio Log: ${problems.join(", ")}`);
+      const exercise = findCardioExercise(exerciseId);
+      const input = validCardio(entry);
       const last = db
         .select({ position: max(schema.cardioLogs.position) })
         .from(schema.cardioLogs)
@@ -736,6 +758,24 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         .returning()
         .get();
       return { ...input, id: row.id, exerciseId, exerciseName: exercise.name, recordedAt: row.recordedAt };
+    },
+    updateCardioLog(id, { exerciseId, ...entry }) {
+      const log = findCardioLog(id);
+      // The one it has may have been excluded or changed since.
+      if (exerciseId !== log.exerciseId) findCardioExercise(exerciseId);
+      db.update(schema.cardioLogs)
+        .set({ ...validCardio(entry), exerciseId })
+        .where(eq(schema.cardioLogs.id, id))
+        .run();
+    },
+    deleteCardioLog(id) {
+      const log = findCardioLog(id);
+      db.delete(schema.cardioLogs).where(eq(schema.cardioLogs.id, id)).run();
+      return log;
+    },
+    restoreCardioLog(deleted) {
+      if (!sessionRow(deleted.sessionId)) throw new RangeError(`no Session ${deleted.sessionId}`);
+      db.insert(schema.cardioLogs).values(deleted).run();
     },
     getPreviousPerformance: (id) => previousPerformance(id),
     listLastPerformances() {

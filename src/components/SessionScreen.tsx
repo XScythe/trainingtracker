@@ -5,6 +5,8 @@ import type { DeletedSetLog, SessionExercise } from "../data/sessions";
 import { volumeAheadKg } from "../domain/live-comparison";
 import { restAppliesAfter, slotBlocks } from "../domain/superset";
 import { useAppData } from "./AppDataProvider";
+import { CardioLogActions } from "./CardioLogActions";
+import { useDeletedCardio } from "./useDeletedCardio";
 import { CardioLogRow } from "./session/CardioLogRow";
 import { NotPerformedExercise, type FocusRequest } from "./session/ExerciseSets";
 import { FinishSheet } from "./session/FinishSheet";
@@ -101,6 +103,7 @@ export function SessionScreen({
     const id = setTimeout(() => setDeleted(null), UNDO_MS);
     return () => clearTimeout(id);
   }, [deleted]);
+  const deletedCardio = useDeletedCardio(refresh);
   const [finishing, setFinishing] = useState(false);
   // The footer's button is the next set's as soon as one is logged, and then Finish Session.
   const leads = useSessionActions(sessionId);
@@ -208,8 +211,9 @@ export function SessionScreen({
     else finish();
   };
 
-  const footer = (unfinished || deleted) && (
+  const footer = (unfinished || deleted || deletedCardio.snackbar) && (
     <>
+      {deletedCardio.snackbar}
       {deleted && (
         <Snackbar
           message="Set deleted"
@@ -281,7 +285,12 @@ export function SessionScreen({
         ),
       )}
       {session.cardioLogs.map((cardio) => (
-        <CardioLogRow key={cardio.id} log={cardio} unit={unit} />
+        <CardioLogRow
+          key={cardio.id}
+          log={cardio}
+          unit={unit}
+          actions={<CardioLogActions sessionId={sessionId} log={cardio} onDelete={deletedCardio.remove} />}
+        />
       ))}
       {unfinished && (
         <View testID="plan-actions" className="flex-row gap-2">

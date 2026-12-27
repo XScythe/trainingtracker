@@ -1,10 +1,11 @@
-import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import type { DeletedSetLog, SessionExercise, SetLog } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import type { WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
+import { CardioLogActions } from "./CardioLogActions";
 import { SaveSetLogButton, SetLogForm, loadAndAmountText, setLogText, type SetDraft, type SetLogEdit } from "./SetLogForm";
 import { ExerciseThumb } from "./ExercisePhoto";
 import { LeaveGuard } from "./LeaveGuard";
@@ -18,6 +19,7 @@ import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { Snackbar } from "./ui/Snackbar";
+import { useDeletedCardio } from "./useDeletedCardio";
 import { UNDO_MS } from "./useUndoableDelete";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
@@ -36,7 +38,7 @@ const numbersText = (log: SetLog, loadType: LoadType, unit: WeightUnit) => {
 
 const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
 
-/** A past Session's Set Logs, each editable or deletable, and its Cardio Logs, with deleting the whole Session. */
+/** A past Session's Set Logs, each editable or deletable, and its Cardio Logs, the same, with deleting the whole Session. */
 export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const api = useAppData();
   const router = useRouter();
@@ -56,7 +58,14 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const typing = editing !== null && Object.keys(editing.typed).length > 0;
   // Deleting the Session leaves nothing to keep.
   const leaving = useRef(false);
-  const refresh = () => setSession(api.getSession(sessionId)!);
+  const refresh = useCallback(() => {
+    // Gone, once deleted, while the screen is on its way out.
+    const now = api.getSession(sessionId);
+    if (now) setSession(now);
+  }, [api, sessionId]);
+  // A Cardio Log is changed on a screen of its own.
+  useFocusEffect(refresh);
+  const deletedCardio = useDeletedCardio(refresh);
   const setCount = session.exercises.reduce((n, e) => n + e.setLogs.length, 0);
   const cardioCount = session.cardioLogs.length;
   const logCounts = [counted(setCount, "Set Log"), ...(cardioCount > 0 ? [counted(cardioCount, "Cardio Log")] : [])].join(" and ");
@@ -99,9 +108,10 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   return (
     <Screen
       footer={
-        (undo || save) && (
+        (undo || deletedCardio.snackbar || save) && (
           <>
             {undo}
+            {deletedCardio.snackbar}
             {save}
           </>
         )
@@ -180,9 +190,12 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
         <Card>
           <IconHeader icon="heart-pulse" title="Cardio Logs" />
           {session.cardioLogs.map((log) => (
-            <Text key={log.id} testID="cardio-log" className="font-body text-body text-text">
-              {cardioLogText(log, unit)}
-            </Text>
+            <View key={log.id} className="flex-row items-center gap-2">
+              <Text testID="cardio-log" className="flex-1 font-body text-body text-text">
+                {cardioLogText(log, unit)}
+              </Text>
+              <CardioLogActions sessionId={sessionId} log={log} onDelete={deletedCardio.remove} />
+            </View>
           ))}
         </Card>
       )}

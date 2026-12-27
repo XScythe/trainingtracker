@@ -229,6 +229,48 @@ describe("Cardio Logs", () => {
     expect(reopened.getSession(session.id)?.cardioLogs).toEqual([log]);
   });
 
+  it("are put right in a finished Session too, in their place, and only with what can be recorded", () => {
+    const { api } = setup();
+    const session = api.startSession();
+    const entry = { exerciseId: "Cycling", durationSeconds: 900, distanceKm: null, intensity: "easy" } as const;
+    const first = api.addCardioLog(session.id, entry);
+    api.addCardioLog(session.id, { ...entry, durationSeconds: 60 });
+    api.finishSession(session.id);
+    api.excludeExercise("Cycling");
+    api.updateCardioLog(first.id, { ...entry, durationSeconds: 1200 });
+    api.updateCardioLog(first.id, { exerciseId: "Treadmill", durationSeconds: 1200, distanceKm: km(3), intensity: "vigorous" });
+    const [changed, other] = api.getSession(session.id)!.cardioLogs;
+    expect(changed).toEqual({
+      ...first,
+      exerciseId: "Treadmill",
+      exerciseName: "Treadmill",
+      durationSeconds: 1200,
+      distanceKm: 3,
+      intensity: "vigorous",
+    });
+    expect(other.durationSeconds).toBe(60);
+    expect(() => api.updateCardioLog(first.id, entry)).toThrow("Excluded");
+    expect(() => api.updateCardioLog(first.id, { ...entry, exerciseId: "Bench_Press" })).toThrow("not a cardio Exercise");
+    expect(() => api.updateCardioLog(first.id, { ...entry, exerciseId: "Treadmill", durationSeconds: 0 })).toThrow("invalid Cardio Log");
+    expect(() => api.updateCardioLog("gone", entry)).toThrow("no Cardio Log");
+    expect(api.getSession(session.id)!.cardioLogs[0]).toEqual(changed);
+  });
+
+  it("are deleted, and put back as they were while their Session is there", () => {
+    const { api } = setup();
+    const session = api.startSession();
+    for (const durationSeconds of [900, 60])
+      api.addCardioLog(session.id, { exerciseId: "Cycling", durationSeconds, distanceKm: null, intensity: "easy" });
+    const before = api.getSession(session.id)!.cardioLogs;
+    const deleted = api.deleteCardioLog(before[0].id);
+    expect(api.getSession(session.id)!.cardioLogs).toEqual([before[1]]);
+    api.restoreCardioLog(deleted);
+    expect(api.getSession(session.id)!.cardioLogs).toEqual(before);
+    api.deleteCardioLog(before[0].id);
+    api.discardSession(session.id);
+    expect(() => api.restoreCardioLog(deleted)).toThrow("no Session");
+  });
+
   it("are for cardio Exercises only, and never an Excluded one", () => {
     const { api } = setup();
     const session = api.startSession();

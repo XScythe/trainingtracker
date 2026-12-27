@@ -423,6 +423,18 @@ describe("distances in the Session screen follow the user's unit", () => {
     expect(api.getSession(session.id)!.cardioLogs).toMatchObject([{ durationSeconds: 750, distanceKm: 2.4 }]);
   });
 
+  it("deletes a Cardio Log of the live Session with Undo, and leads to changing it", async () => {
+    const { api, session } = setup("kg");
+    api.addCardioLog(session.id, { exerciseId: "Treadmill", durationSeconds: 600, distanceKm: null, intensity: "easy" });
+    await openAt(api, `/sessions/${session.id}`);
+    expect(screen.getByRole("button", { name: "Edit Treadmill" })).toBeTruthy();
+    await press("Delete Treadmill");
+    expect(screen.queryByTestId("cardio-log")).toBeNull();
+    expect(api.getSession(session.id)!.cardioLogs).toEqual([]);
+    await press("Undo");
+    expectNames("cardio-log", ["Treadmill · 10 min · easy"]);
+  });
+
   it("logs a distance typed with a decimal comma", async () => {
     const { api, session } = setup("kg");
     api.addSessionExercise(session.id, "Rowing_Piece");

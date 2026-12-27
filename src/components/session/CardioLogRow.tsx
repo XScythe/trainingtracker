@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import type { CardioLog } from "../../data/sessions";
 import { formatDuration } from "../../domain/cardio-log";
@@ -5,13 +6,13 @@ import { distanceUnitFor, formatDistance, type WeightUnit } from "../../domain/u
 import { cardioLogText } from "../sessionFormat";
 import { SectionHeader } from "../ui/SectionHeader";
 
-/** A Cardio Log in the set table's shape: its name, the columns, and one row of what was recorded. */
-export function CardioLogRow({ log, unit }: { log: CardioLog; unit: WeightUnit }) {
+/** A Cardio Log in the set table's shape: its name, the columns, and one row of what was recorded; `actions` stand beside the name. */
+export function CardioLogRow({ log, unit, actions }: { log: CardioLog; unit: WeightUnit; actions: ReactNode }) {
   // Without its unit: the column says it.
   const distance = log.distanceKm === null ? "–" : formatDistance(log.distanceKm, unit).replace(/ .*/, "");
   return (
     <View className="gap-1">
-      <SectionHeader title={log.exerciseName ?? log.exerciseId} />
+      <SectionHeader title={log.exerciseName ?? log.exerciseId} action={<View className="flex-row gap-2">{actions}</View>} />
       <View testID="cardio-log" accessible accessibilityLabel={cardioLogText(log, unit)} className="gap-1">
         <View className="flex-row gap-1">
           {["Time", distanceUnitFor(unit), "Intensity"].map((heading) => (

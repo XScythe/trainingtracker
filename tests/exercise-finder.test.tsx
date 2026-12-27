@@ -9,7 +9,7 @@ import { ExerciseSearch } from "../src/components/ExerciseSearch";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
-import { kg } from "../src/domain/units";
+import { kg, km } from "../src/domain/units";
 import { textProblems } from "./support/rendered-text";
 
 const mockRouter = { back: jest.fn(), push: jest.fn() };
@@ -207,6 +207,65 @@ describe("adding cardio", () => {
     await act(async () => void expect(back(undefined as never)).toBe(true));
     expect(screen.getByTestId("cardio-choice")).toBeTruthy();
     listen.mockRestore();
+  });
+});
+
+describe("putting cardio right", () => {
+  /** A Session with 100 s of rowing, over 1.234 km, whose rounded texts would not read back as they were saved. */
+  const openLogged = async () => {
+    const cardio = (name: string) => ({ ...exercise(name, name, "machine", "back"), movementPattern: "cardio" as const });
+    api = createAppDataApi(openTestDatabase(), [cardio("Rower"), cardio("Bike")]);
+    api.setWeightUnit("kg");
+    const { id } = api.startSession();
+    const log = api.addCardioLog(id, { exerciseId: "Rower", durationSeconds: 100, distanceKm: km(1.234), intensity: "easy" });
+    await render(
+      <AppDataProvider api={api}>
+        <AddCardioLogScreen sessionId={id} cardioLogId={log.id} />
+      </AppDataProvider>,
+    );
+    return () => api.getSession(id)!.cardioLogs;
+  };
+
+  it("starts at what was logged, saves nothing unchanged, and leaves what was not touched exactly as it was", async () => {
+    const logs = await openLogged();
+    expect(screen.getByLabelText("Duration (min) Rower")).toHaveDisplayValue("1.67");
+    expect(screen.getByLabelText("Distance (km)")).toHaveDisplayValue("1.23");
+    expect(screen.getByRole("button", { name: "Save Cardio Log" })).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText("Vigorous"));
+    await press("Save Cardio Log");
+    expect(logs()).toMatchObject([{ exerciseId: "Rower", durationSeconds: 100, distanceKm: 1.234, intensity: "vigorous" }]);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes which cardio it was and keeps the numbers", async () => {
+    const logs = await openLogged();
+    await press("Change cardio");
+    await press("Bike");
+    await fireEvent.changeText(screen.getByLabelText("Distance (km)"), "");
+    await press("Save Cardio Log");
+    expect(logs()).toMatchObject([{ exerciseId: "Bike", durationSeconds: 100, distanceKm: null, intensity: "easy" }]);
+  });
+
+  it("goes back from the choice to the numbers with the phone's Back", async () => {
+    const listen = jest.spyOn(BackHandler, "addEventListener");
+    await openLogged();
+    await press("Change cardio");
+    const [, back] = listen.mock.lastCall!;
+    await act(async () => void expect(back(undefined as never)).toBe(true));
+    expect(screen.queryByTestId("cardio-choice")).toBeNull();
+    expect(screen.getByLabelText("Duration (min) Rower")).toBeTruthy();
+    listen.mockRestore();
+  });
+
+  it("says when the Cardio Log is gone", async () => {
+    api = createAppDataApi(openTestDatabase(), []);
+    const { id } = api.startSession();
+    await render(
+      <AppDataProvider api={api}>
+        <AddCardioLogScreen sessionId={id} cardioLogId="gone" />
+      </AppDataProvider>,
+    );
+    expect(screen.getByText("Cardio Log not found.")).toBeTruthy();
   });
 });
 

@@ -37,6 +37,7 @@ const app = path.join(__dirname, "..", "app");
 /** A bundled Exercise: the app's root layout reads the bundled library. */
 const BENCH = "Barbell_Bench_Press_-_Medium_Grip";
 const BENCH_NAME = "Barbell Bench Press - Medium Grip";
+const ROWING = "Rowing_Stationary";
 
 const DAY = 86_400_000;
 const NOW = new Date(2026, 2, 11, 12).getTime();
@@ -273,6 +274,10 @@ const TITLES: Record<string, { url: (seed: Seed) => string; title: string | ((se
   "(tabs)/(train)/sessions/[id]/index": { url: (s) => `/sessions/${s.live}`, title: "Push A" },
   "(tabs)/(train)/sessions/[id]/add-exercise": { url: (s) => `/sessions/${s.live}/add-exercise`, title: "Add Exercise" },
   "(tabs)/(train)/sessions/[id]/add-cardio": { url: (s) => `/sessions/${s.live}/add-cardio`, title: "Add cardio" },
+  "(tabs)/(train)/sessions/[id]/edit-cardio": {
+    url: (s) => `/sessions/${s.live}/edit-cardio?cardioLogId=${s.cardioLog}`,
+    title: "Edit cardio",
+  },
   "(tabs)/(train)/sessions/[id]/swap": {
     url: (s) => `/sessions/${s.live}/swap?sessionExerciseId=${s.sessionExercise}`,
     title: "Swap Exercise",
@@ -290,6 +295,7 @@ const seed = () => {
   const done = perform(api, template.id);
   const weighIn = api.addWeighIn({ weightKg: kg(80), recordedAt: NOW });
   const live = api.startSession({ workoutTemplateId: template.id });
+  const cardioLog = api.addCardioLog(live.id, { exerciseId: ROWING, durationSeconds: 600, distanceKm: null, intensity: "easy" });
   return {
     api,
     gym: gym.id,
@@ -298,6 +304,7 @@ const seed = () => {
     done,
     weighIn: weighIn.id,
     live: live.id,
+    cardioLog: cardioLog.id,
     sessionExercise: live.exercises[0].id,
   };
 };

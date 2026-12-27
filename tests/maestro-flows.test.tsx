@@ -491,6 +491,7 @@ const SHOWN_BY: Record<string, [flow: string, screenshot: string]> = {
   "(tabs)/(train)/sessions/[id]/index": ["session.yaml", "session-live"],
   "(tabs)/(train)/sessions/[id]/add-exercise": ["personal-record.yaml", "add-exercise-session"],
   "(tabs)/(train)/sessions/[id]/add-cardio": ["session.yaml", "add-cardio"],
+  "(tabs)/(train)/sessions/[id]/edit-cardio": ["session.yaml", "edit-cardio"],
   "(tabs)/(train)/sessions/[id]/swap": ["session.yaml", "swap-exercise"],
   "(tabs)/(train)/sessions/[id]/report": ["session-report.yaml", "session-report"],
   "(tabs)/(train)/history/[id]": ["session-report.yaml", "history-session-detail"],
