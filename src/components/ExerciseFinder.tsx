@@ -331,11 +331,12 @@ export function ExerciseFinder({
         ListEmptyComponent={nothing}
         renderItem={({ item }) =>
           "title" in item ? (
-            <View className="pb-1 pt-3">
+            <View className="pt-4">
               <SectionHeader title={item.title} />
             </View>
           ) : (
-            <>{renderRow(item, refresh)}</>
+            // Room between the rows, so that the photos stand apart whether a name takes one line or two.
+            <View className="min-h-20 justify-center py-1">{renderRow(item, refresh)}</View>
           )
         }
       />
