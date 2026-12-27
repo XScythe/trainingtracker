@@ -97,6 +97,15 @@ appId: app.trainingtracker
     visible: "Done, set 3 Barbell Bench Press - Medium Grip"
     timeout: 15000
 - takeScreenshot: session-live
+# The Session's time says how it is getting on, and why.
+- tapOn: ".*Session time.*"
+- extendedWaitUntil:
+    visible: "Expected length"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: session-time
+- tapOn: "30m expected"
+- back
 - tapOn: "More options"
 - tapOn: "Swap Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:

@@ -2,7 +2,7 @@
  * The Backup: one JSON document holding all the user's data, with a format version. Any change to what it holds bumps
  * `BACKUP_VERSION`, adds a migration from the version before and keeps a frozen fixture of that version in the tests.
  */
-export const BACKUP_VERSION = 10;
+export const BACKUP_VERSION = 11;
 
 /** What a column holds; a trailing `?` allows null. `json` is an object or a list. */
 type ColumnKind = `${"text" | "integer" | "real" | "boolean" | "json"}${"" | "?"}`;
@@ -53,7 +53,14 @@ export const BACKUP_FORMAT = {
   },
   exerciseOverrides: { exerciseId: "text", metadata: "json" },
   programs: { id: "text", name: "text", goalProfile: "text", active: "boolean", trainingWeekdays: "json?", trainingTime: "integer?" },
-  workoutTemplates: { id: "text", programId: "text", name: "text", position: "integer", pushedBackTo: "text?" },
+  workoutTemplates: {
+    id: "text",
+    programId: "text",
+    name: "text",
+    position: "integer",
+    pushedBackTo: "text?",
+    expectedMinutes: "integer?",
+  },
   exerciseSlots: {
     id: "text",
     workoutTemplateId: "text",
@@ -79,6 +86,7 @@ export const BACKUP_FORMAT = {
     restReason: "text?",
     restPausedAt: "integer?",
     effort: "integer?",
+    expectedMinutes: "integer?",
     sourceStartedAt: "text?",
   },
   sessionExercises: {
@@ -267,6 +275,19 @@ const MIGRATIONS: Record<number, (document: Document) => Document> = {
   9: (document) => {
     const tables = isRecord(document.tables) ? document.tables : {};
     return { ...document, backupVersion: 10, tables: { ...tables, favoriteExercises: [] } };
+  },
+  // Version 10 came before the length a Session is expected to take.
+  10: (document) => {
+    const tables = isRecord(document.tables) ? document.tables : {};
+    return {
+      ...document,
+      backupVersion: 11,
+      tables: {
+        ...tables,
+        workoutTemplates: withColumns(tables.workoutTemplates, { expectedMinutes: null }),
+        sessions: withColumns(tables.sessions, { expectedMinutes: null }),
+      },
+    };
   },
 };
 

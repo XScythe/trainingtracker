@@ -6,10 +6,11 @@ import { setGuidance, type SetGuidance } from "../../domain/set-guidance";
 import { steppedLoad } from "../../domain/load-step";
 import { adjustRest, isResting, pauseRest, restAfterSet, restTimerAt, resumeRest, storedRest } from "../../domain/rest-timer";
 import { setLogProblems, type SetLogInput } from "../../domain/set-log";
-import { measured } from "../../domain/set-prescription";
+import { estimateLeftSeconds, estimateSeconds, setSeconds, type SessionLength } from "../../domain/session-length";
+import { measured, type Measure } from "../../domain/set-prescription";
 import { expectedExercise } from "../../domain/set-sequence";
 import { slotBlocks } from "../../domain/superset";
-import { formatWeight, type Kg, type WeightUnit } from "../../domain/units";
+import { formatWeight, km, type Kg, type WeightUnit } from "../../domain/units";
 import { recordsBySet } from "../../domain/live-comparison";
 import { amountText } from "../SetLogForm";
 import { sessionStoreOf, type Past, type SessionDrafts, type SessionStore } from "./sessionStore";
@@ -215,8 +216,39 @@ export type NextSet = NonNullable<ReturnType<typeof sessionView>["next"]>;
  * a Set Prescription as many as are expected of it. Its table always has one more to log, which nobody planned.
  */
 function setsOf(exercises: readonly { exercise: SessionExercise; rows: readonly (LoggedRow | OpenRow)[]; expected: number }[]) {
-  const counts = exercises.map(({ exercise, rows, expected }) => hardSetsOf(exercise, rows, expected));
-  return { done: counts.reduce((sum, { done }) => sum + done, 0), left: counts.reduce((sum, { left }) => sum + left, 0) };
+  const sets = exercises.map(({ exercise, rows, expected }) => ({ exercise, ...hardSetsOf(exercise, rows, expected) }));
+  return { sets, done: sets.reduce((sum, { done }) => sum + done, 0), left: sets.reduce((sum, { left }) => sum + left, 0) };
+}
+
+/** What one set of an Exercise nobody planned is taken to be. */
+const UNPLANNED: Record<Measure, Parameters<typeof setSeconds>[0]> = {
+  reps: { measure: "reps", min: 10, max: 10 },
+  seconds: { measure: "seconds", min: 45, max: 45 },
+  km: { measure: "km", min: km(1), max: km(1) },
+};
+
+/** What the time of a Session is judged by, from the sets of its Exercises as `sessionView` counts them. */
+export function sessionLengthOf(api: AppDataApi, session: Session, sets: ReturnType<typeof sessionView>["sets"]): SessionLength {
+  const defaultRest = api.getDefaultRestSeconds();
+  const exercises = sets.map(({ exercise: { id, supersetId, prescription, measure, status }, done, left }) => ({
+    id,
+    // One left behind is no longer done in turns with the others.
+    supersetId: status === "active" ? supersetId : null,
+    sets: done + left,
+    left,
+    setSeconds: setSeconds(prescription ?? UNPLANNED[measure]),
+    restSeconds: prescription?.restSeconds ?? defaultRest,
+  }));
+  // Cardio is planned nowhere, so what was done of it adds to what the sets take.
+  const cardio = session.cardioLogs.reduce((sum, { durationSeconds }) => sum + durationSeconds, 0);
+  const all = estimateSeconds(exercises);
+  return {
+    expectedMinutes: session.expectedMinutes,
+    allSeconds: all && all + cardio,
+    leftSeconds: estimateLeftSeconds(exercises),
+    planned: session.workoutTemplateId !== null,
+    begun: exercises.some((e) => e.left < e.sets),
+  };
 }
 
 /** The same of one Exercise, of which `expected` sets are expected without a Set Prescription. */

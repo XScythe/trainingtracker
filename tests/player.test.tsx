@@ -1261,6 +1261,29 @@ describe("the end", () => {
     expectPosition("Set 3 of 3");
   });
 
+  it("tells by the color of its time how the Session is getting on, and why when it is pressed", async () => {
+    const { api, id } = await setup();
+    // 6 sets of 42 s, 5 rests of 2m 30s and 2 minutes to set up come to about 19 minutes.
+    await press("Push A, Session time 0 seconds");
+    expect(screen.getByText("Log a set to see the pace.")).toBeTruthy();
+    await press("Close");
+    await logSet("set 1 Bench");
+    await pass(60);
+    await press(/^Push A, Session time 1 minute, on pace/);
+    expect(screen.getByText(/^5 sets left, about/)).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+    await press("Close");
+    await pass(12 * 60);
+    expect(button(/^Push A, Session time 13 minutes, taking long/)).toBeTruthy();
+    await press(/^Push A, Session time/);
+    expect(screen.getByText(/over\. Shorter rests/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "1h expected" }));
+    expect(api.getSession(id)!.expectedMinutes).toBe(60);
+    expect(screen.getByText("It ends about when expected.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Expected length by the sets" }));
+    expect(api.getSession(id)!.expectedMinutes).toBeNull();
+  });
+
   it("starts empty when freestyle, with the way to the first Exercise", async () => {
     await setup({ freestyle: true });
     expect(screen.getByText("No Exercises yet")).toBeTruthy();

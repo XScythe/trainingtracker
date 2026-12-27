@@ -203,8 +203,22 @@ describe("Workout Template editor", () => {
     }
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
-    // The row, its ⋮ and the Add Exercise footer are the only buttons.
-    expect(screen.getAllByRole("button")).toHaveLength(2 * 2 + 1);
+    // The expected length, the row, its ⋮ and the Add Exercise footer are the only buttons.
+    expect(screen.getAllByRole("button")).toHaveLength(1 + 2 * 2 + 1);
+  });
+
+  it("says about how long the sets take, until a length is chosen, which each Session starts with", async () => {
+    const { api, template } = setup();
+    api.addExerciseSlot(template.id, "Dumbbell_Bench_Press");
+    await openAt(api, `/workout-templates/${template.id}`);
+    // Three sets of 42 s, two rests of 2m 30s and a minute to set up.
+    await fireEvent.press(screen.getByRole("button", { name: "Expected length: About 10m" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "45m" }));
+    expect(screen.getByRole("button", { name: "Expected length: 45m" })).toBeTruthy();
+    expect(api.startSession({ workoutTemplateId: template.id }).expectedMinutes).toBe(45);
+    await fireEvent.press(screen.getByRole("button", { name: "Expected length: 45m" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "By its sets" }));
+    expect(api.getWorkoutTemplate(template.id)!.expectedMinutes).toBeNull();
   });
 
   it("reorders Exercise Slots with the handle, and the order persists", async () => {

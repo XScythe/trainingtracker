@@ -30,6 +30,9 @@ export function formatDate(time: number): string {
   return new Date(time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
+/** A moment as its time of day, e.g. "18:05". */
+export const timeOfDay = (time: number) => new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
 /** The day and the month alone, for a date not long ago, e.g. "19 Dec". */
 export const formatShortDate = (time: number) => new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
@@ -57,7 +60,7 @@ export function sessionNames(sessions: readonly { id: string; startedAt: number 
   const days = tally(ordered.map((s) => formatDate(s.startedAt)));
   const timed = ordered.map(({ id, startedAt }) => {
     const date = formatDate(startedAt);
-    const time = new Date(startedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const time = timeOfDay(startedAt);
     return { id, name: days.get(date)! > 1 ? `${date} ${time}` : date };
   });
   const shared = tally(timed.map((s) => s.name));

@@ -2,12 +2,14 @@ import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import type { ExerciseSlot, WorkoutTemplate } from "../data/api";
+import { estimateSeconds, setSeconds } from "../domain/session-length";
 import { restAppliesAfter, slotBlocks, type SlotBlock } from "../domain/superset";
 import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
 import { headerActions } from "./navigation";
 import { NameSheet } from "./NameSheet";
 import { loadTypeChange, prescriptionDraft, SetPrescriptionSheet, slotSummary, type PrescriptionDraft } from "./SetPrescriptionForm";
+import { LengthRow } from "./ExpectedLength";
 import { ExerciseThumb } from "./ExercisePhoto";
 import { Button } from "./ui/Button";
 import { EditableRow } from "./ui/EditableRow";
@@ -40,6 +42,7 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
   const deletion = useUndoableDelete();
   const [title, setTitle] = useState(template.name);
   const [renaming, setRenaming] = useState(false);
+  const [minutes, setMinutes] = useState(template.expectedMinutes);
   const rename = headerActions(() => (
     <HeaderButton quiet icon="pencil-outline" label="Rename Workout Template" onPress={() => setRenaming(true)} />
   ));
@@ -65,6 +68,15 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
       refresh();
     };
   };
+
+  // Each side is a set of its own.
+  const [unilateral] = useState(() => new Set(api.listExercises().flatMap((e) => (e.unilateral ? e.id : []))));
+  const estimate = estimateSeconds(
+    visible.map((slot) => {
+      const sets = slot.sets * (unilateral.has(slot.exerciseId) ? 2 : 1);
+      return { id: slot.id, supersetId: slot.supersetId, sets, left: sets, setSeconds: setSeconds(slot), restSeconds: slot.restSeconds };
+    }),
+  );
 
   const slotRow = (slot: ExerciseSlot, block: Block, handle: ReactNode) => {
     const name = nameOf(slot);
@@ -122,6 +134,16 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
     >
       <Stack.Screen options={{ title, headerRight: rename }} />
       {visible.length === 0 && <EmptyState icon="dumbbell" title="No Exercises yet" />}
+      {visible.length > 0 && (
+        <LengthRow
+          value={minutes}
+          estimateSeconds={estimate}
+          onChange={(to) => {
+            api.setWorkoutTemplateMinutes(template.id, to);
+            setMinutes(to);
+          }}
+        />
+      )}
       <ReorderList
         items={blocks.map((block) => {
           if (block.kind === "slot") {
