@@ -13,6 +13,7 @@ interface Source {
   primaryMuscles: string[];
 }
 
+import { cuesFor } from "./exercise-cues";
 import exercises from "../assets/free-exercise-db/exercises.json";
 
 const source: Source[] = exercises;
@@ -34,7 +35,31 @@ const EQUIPMENT: Record<string, EquipmentCategory> = {
 
 const has = (name: string, re: RegExp) => re.test(name.toLowerCase());
 
+/** What the rules below get wrong, read off the instructions: the name says too little, or says something else. */
+const PATTERNS: Partial<Record<MovementPattern, string>> = {
+  isolation:
+    "Air_Bike Bottoms_Up Butt-Ups Cocoons Elbow_to_Knee Exercise_Ball_Pull-In Flat_Bench_Leg_Pull-In Flutter_Kicks Hanging_Pike Hip_Flexion_with_Band Isometric_Wipers Leg_Pull-In Monster_Walk Mountain_Climbers Otis-Up Reverse_Machine_Flyes Reverse_Flyes Reverse_Flyes_With_External_Rotation Back_Flyes_-_With_Bands Cable_Rear_Delt_Fly Seated_Flat_Bench_Leg_Pull-In Side_Jackknife Sled_Reverse_Flye Spider_Crawl Wind_Sprints Calf_Press_On_The_Leg_Press_Machine Wrist_Rotations_with_Straight_Bar",
+  rotation: "Cable_Judo_Flip Landmine_180s Spell_Caster Standing_Cable_Lift Oblique_Crunches Cross-Body_Crunch Bent_Press",
+  "anti-rotation": "Side_Bridge Suspended_Fallout Push_Up_to_Side_Plank",
+  hinge:
+    "Atlas_Stone_Trainer Atlas_Stones Keg_Load Power_Stairs Tire_Flip Wide_Stance_Stiff_Legs Kettlebell_Pass_Between_The_Legs Hip_Lift_with_Band Physioball_Hip_Bridge Butt_Lift_Bridge Hip_Extension_with_Bands Hyperextensions_Back_Extensions Hyperextensions_With_No_Hyperextension_Bench Weighted_Ball_Hyperextension Reverse_Hyperextension Sandbag_Load",
+  "horizontal pull": "Incline_Bench_Pull",
+  "vertical pull": "Mixed_Grip_Chin",
+  "horizontal push": "Smith_Machine_Decline_Press Board_Press Close-Grip_Dumbbell_Press Close-Grip_EZ-Bar_Press Pin_Presses JM_Press",
+  "vertical push": "Kettlebell_Thruster",
+  squat:
+    "Alternate_Leg_Diagonal_Bound Bench_Sprint Box_Skip Double_Leg_Butt_Kick Front_Cone_Hops_or_hurdle_hops Hurdle_Hops Lateral_Bound Lateral_Cone_Hops Quick_Leap Side_Hop-Sprint Side_to_Side_Box_Shuffle Single-Leg_Hop_Progression Single-Leg_Lateral_Hop Single_Leg_Butt_Kick Single_Leg_Push-off Front_Squat_Clean_Grip",
+  lunge:
+    "Carioca_Quick_Step Fast_Skipping Linear_3-Part_Start_Technique Linear_Acceleration_Wall_Drill Moving_Claw_Series Single-Cone_Sprint_Drill Step-up_with_Knee_Raise",
+  carry: "Backward_Drag Bear_Crawl_Sled_Drags Sled_Drag_-_Harness Sled_Overhead_Backward_Walk Sled_Push Conans_Wheel",
+};
+const PATTERN_OF = new Map(
+  Object.entries(PATTERNS).flatMap(([of, ids]) => ids.split(" ").map((id) => [id, of as MovementPattern] as const)),
+);
+
 function pattern(e: Source): MovementPattern {
+  const known = PATTERN_OF.get(e.id);
+  if (known) return known;
   const n = e.name;
   const muscle = e.primaryMuscles[0];
   if (e.category === "cardio") return "cardio";
@@ -68,47 +93,31 @@ function pattern(e: Source): MovementPattern {
   return "isolation";
 }
 
+/** Held for a time, though the name does not say so. */
+const HELD = new Set("Balance_Board Battling_Ropes Crucifix Plate_Pinch Side_Bridge".split(" "));
+/** One set takes the sides in turn, a rep each, though the name of most does not say so. A Dead Bug does too, but slowly. */
+const ALTERNATING = new Set(
+  "Air_Bike Alternate_Heel_Touchers Cross-Body_Crunch Flutter_Kicks Oblique_Crunches Russian_Twist Spider_Crawl".split(" "),
+);
+/** Done with the body's own weight, on or against something that is listed as the equipment. */
+const OWN_WEIGHT = new Set(
+  "Ab_Roller Ball_Leg_Curl Bench_Sprint Bodyweight_Flyes Bodyweight_Mid_Row Box_Jump_Multiple_Response Box_Skip Depth_Jump_Leap Dips_-_Chest_Version Downward_Facing_Balance Exercise_Ball_Crunch Exercise_Ball_Pull-In Front_Box_Jump Front_Cone_Hops_or_hurdle_hops Gironda_Sternum_Chins Glute_Ham_Raise Hurdle_Hops Hyperextensions_Back_Extensions Incline_Push-Up_Depth_Jump Inverted_Row_with_Straps Isometric_Wipers Kipping_Muscle_Up Knee_Hip_Raise_On_Parallel_Bars Lateral_Box_Jump Lateral_Cone_Hops Linear_Depth_Jump London_Bridges Mixed_Grip_Chin Muscle_Up One_Arm_Chin-Up Parallel_Bar_Dip Physioball_Hip_Bridge Platform_Hamstring_Slides Plyo_Kettlebell_Pushups Push-Ups_With_Feet_On_An_Exercise_Ball Push_Up_to_Side_Plank Quick_Leap Ring_Dips Rocky_Pull-Ups_Pulldowns Rope_Climb Side_Hop-Sprint Side_To_Side_Chins Side_to_Side_Box_Shuffle Single-Cone_Sprint_Drill Single-Leg_Hop_Progression Single-Leg_Lateral_Hop Single-Leg_Stride_Jump Single_Leg_Push-off Stride_Jump_Crossover Suspended_Fallout Suspended_Push-Up Suspended_Reverse_Crunch Suspended_Row Suspended_Split_Squat".split(
+    " ",
+  ),
+);
+
 function loadType(e: Source, cats: EquipmentCategory[]): LoadType {
+  if (HELD.has(e.id)) return "time";
+  if (OWN_WEIGHT.has(e.id)) return "bodyweight";
   const n = e.name.toLowerCase();
   if (e.category === "cardio") return /run|walk|row|cycl|bike|jog|elliptical|stair|treadmill/.test(n) ? "distance" : "time";
-  if (e.category === "stretching" || /plank|hold|wall sit|isometric|\bhang\b|static/.test(n)) return "time";
+  if (e.category === "stretching" || (/plank|hold|wall sit|isometric|\bhang\b|static/.test(n) && !/clean|snatch/.test(n))) return "time";
   if (/assisted/.test(n)) return "assisted";
   if (/weighted/.test(n) && !/jump/.test(n)) return "bodyweight";
   if (cats.length === 1 && cats[0] === "bodyweight") return "bodyweight";
   if (cats.length === 1 && cats[0] === "other" && !e.equipment) return "bodyweight";
   return "external";
 }
-
-// Cue sources: the Movement Pattern cues paraphrase exercise-technique guidance in Haff & Triplett (eds.),
-// Essentials of Strength Training and Conditioning, 4th ed. (NSCA, 2016), squat, hinge, pressing and pulling
-// technique sections. The jump cues paraphrase its plyometric technique guidance. Verify page references before merge.
-const JUMP_CUES = [
-  "Load the hips and knees before takeoff, arms swing to assist",
-  "Land softly, knees over the toes, hips absorbing the impact",
-];
-const ARMS_FREE_JUMP_CUES = [
-  "Load the hips and knees before takeoff, drive up through the legs",
-  "Land softly, knees over the toes, hips absorbing the impact",
-];
-
-const CUES: Record<MovementPattern, string[]> = {
-  "horizontal push": ["Shoulder blades down and back", "Press through a full range without flaring the elbows"],
-  "horizontal pull": ["Lead with the elbows", "Squeeze the shoulder blades together at the end"],
-  "vertical push": ["Brace the core and glutes", "Press straight overhead, ribs down"],
-  "vertical pull": ["Start by pulling the shoulder blades down", "Drive the elbows toward the hips"],
-  squat: ["Brace and keep the chest up", "Knees track over the toes, drive through mid-foot"],
-  hinge: ["Push the hips back with a flat back", "Squeeze the glutes to finish"],
-  lunge: ["Keep the torso upright", "Front knee tracks over the toes"],
-  carry: ["Stand tall with ribs down", "Short, controlled steps"],
-  rotation: ["Rotate from the torso, not the arms", "Control the return"],
-  "anti-rotation": ["Brace and resist the twist", "Keep hips and shoulders square"],
-  isolation: ["Control the weight on the way down", "Keep the target muscle doing the work"],
-  cardio: ["Hold a steady, sustainable pace", "Breathe rhythmically"],
-  mobility: ["Ease into the stretch, no bouncing", "Breathe and relax into the position"],
-};
-
-const PULL_UP_BAR_CUE = "Hang from the pull-up bar with arms fully extended";
-const PULL_UP_BAR = /^(Pullups|Band Assisted Pull-Up)$/;
 
 const BAR_EXERCISES = new Set(
   "Chin-Up Gironda_Sternum_Chins Gorilla_Chin_Crunch Hanging_Leg_Raise Hanging_Pike Mixed_Grip_Chin One_Arm_Chin-Up One_Handed_Hang Rocky_Pull-Ups_Pulldowns Scapular_Pull-Up Side_To_Side_Chins V-Bar_Pullup Weighted_Pull_Ups Wide-Grip_Rear_Pull-Up Wind_Sprints Pullups Band_Assisted_Pull-Up".split(
@@ -148,10 +157,13 @@ const BAR_TAGS: Record<string, string[]> = {
 
 // Hand-verified: the instructions of these bar Exercises need a bench (flat, decline or preacher) on top of the bar.
 const BENCH_EXERCISES = new Set(
-  "Decline_EZ_Bar_Triceps_Extension Preacher_Curl Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head Lying_High_Bench_Barbell_Curl Seated_Close-Grip_Concentration_Barbell_Curl Lying_Close-Grip_Barbell_Triceps_Press_To_Chin Lying_Triceps_Press Spider_Curl".split(
+  "Barbell_Curls_Lying_Against_An_Incline Decline_EZ_Bar_Triceps_Extension EZ-Bar_Skullcrusher Incline_Barbell_Triceps_Extension Reverse_Barbell_Preacher_Curls Preacher_Curl Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head Lying_High_Bench_Barbell_Curl Seated_Close-Grip_Concentration_Barbell_Curl Lying_Close-Grip_Barbell_Triceps_Press_To_Chin Lying_Triceps_Press Spider_Curl".split(
     " ",
   ),
 );
+
+const known = new Set(source.map((e) => e.id));
+for (const id of [...PATTERN_OF.keys(), ...HELD, ...OWN_WEIGHT, ...ALTERNATING]) if (!known.has(id)) throw new Error(`no Exercise ${id}`);
 
 const out: Record<string, ExerciseEnrichment> = {};
 for (const e of source) {
@@ -167,16 +179,12 @@ for (const e of source) {
     ],
     ...(BAR_TAGS[e.id] ? { barTags: BAR_TAGS[e.id] } : {}),
     loadType: loadType(e, cats),
+    // Sides taken in turn within a set are one set of both, not a set of each.
     unilateral:
-      /single|one[- ]arm|one[- ]leg|alternat|lunge|split squat|step[- ]up|unilateral|bulgarian|pistol/i.test(e.name) ||
+      /single(?!-cone)|one[- ]arm|one[- ]leg|lunge|split squat|step[- ]up|unilateral|bulgarian|pistol/i.test(e.name) ||
       (/kickback/i.test(e.name) && !/tricep/i.test(e.name)),
-    cues: PULL_UP_BAR.test(e.name)
-      ? [PULL_UP_BAR_CUE, ...CUES[mp]]
-      : /jump/i.test(e.name) && !/push[- ]?up/i.test(e.name)
-        ? /seated|rope|freehand/i.test(e.name)
-          ? ARMS_FREE_JUMP_CUES
-          : JUMP_CUES
-        : CUES[mp],
+    ...(ALTERNATING.has(e.id) ? { alternating: true } : {}),
+    cues: cuesFor(e, mp),
   };
 }
 writeFileSync(new URL("../assets/exercise-enrichment.json", import.meta.url), JSON.stringify(out, null, 1) + "\n");

@@ -81,7 +81,7 @@ export function LyftaImportScreen() {
       }
     >
       <Card>
-        <IconHeader icon="file-excel-outline" title="From Lyfta" />
+        <IconHeader icon="file-import-outline" title="From Lyfta" />
         <Text className="font-body text-body text-text-muted">An .xlsx file, in kg and km.</Text>
       </Card>
       {outcome && "problem" in outcome && (

@@ -8,8 +8,8 @@ import type { GymProfile, GymProfileSettings } from "../domain/gym-profile";
 import enrichments from "../../assets/exercise-enrichment.json";
 import type { ExerciseEnrichment, LoadType } from "../domain/exercise-enrichment";
 import {
-  defaultSetPrescription,
   followLoadType,
+  startingSetPrescription,
   measured,
   measureFor,
   setPrescriptionProblems,
@@ -930,7 +930,7 @@ export function createAppDataApi(
       const template = findWorkoutTemplate(workoutTemplateId);
       const exercise = findExercise(exerciseId);
       if (exercise.excluded) throw new RangeError(`an Excluded Exercise is never added: ${exerciseId}`);
-      const prescription = defaultSetPrescription(findProgram(template.programId).goalProfile, exercise.loadType, experienceInUse());
+      const prescription = startingSetPrescription(findProgram(template.programId).goalProfile, exercise, experienceInUse());
       const last = db
         .select({ position: max(schema.exerciseSlots.position) })
         .from(schema.exerciseSlots)

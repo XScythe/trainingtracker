@@ -53,7 +53,7 @@ export function SettingsScreen() {
       <Card>
         <SectionHeader title="Training" />
         <ListRow
-          icon="scale-balance"
+          icon={unit === "lb" ? "weight-pound" : "weight-kilogram"}
           title="Units"
           trailing={
             <View accessibilityRole="radiogroup" className="flex-row gap-2">
@@ -132,7 +132,7 @@ export function SettingsScreen() {
       <Card>
         <SectionHeader title="Data" />
         <ListRow icon="content-save-outline" title="Backup and export" onPress={() => router.push("/backup")} />
-        <ListRow icon="file-upload-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />
+        <ListRow icon="file-import-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />
         <ListRow icon="swap-horizontal" title="Exercise Mappings" onPress={() => router.push("/exercise-mappings")} />
         <ListRow icon="bug-outline" title="Report a bug" onPress={() => void reportBug()} />
       </Card>

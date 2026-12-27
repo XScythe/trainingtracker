@@ -3,7 +3,7 @@ import { supportsExercise } from "./exercise-metadata";
 import { activeTargets, type TrainingExperience } from "./goal-profile-targets";
 import type { GymProfileSettings } from "./gym-profile";
 import type { GoalProfile } from "./program";
-import { defaultSetPrescription, type SetPrescription } from "./set-prescription";
+import { startingSetPrescription, type SetPrescription } from "./set-prescription";
 import {
   FULL_GYM_EQUIPMENT,
   fullBodyDays,
@@ -127,7 +127,7 @@ export function starterProgram({
         exerciseId: exercise.id,
         exerciseName: exercise.name,
         loadType: exercise.loadType,
-        prescription: { ...defaultSetPrescription(goalProfile, exercise.loadType, trainingExperience), sets },
+        prescription: { ...startingSetPrescription(goalProfile, exercise, trainingExperience), sets },
       });
     }
   }

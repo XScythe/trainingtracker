@@ -60,7 +60,42 @@ export const DEFAULT_SETS = 3;
 /** The midpoint of a range of minutes, in seconds, to the nearest 15 s. */
 const restFrom = ([min, max]: readonly [number, number]) => Math.round(((min + max) / 2) * 4) * 15;
 
-/** A new Exercise Slot's Set Prescription: the Goal Profile's rep range and rest for the Training Experience. */
+/**
+ * The rep range of Exercises on the floor that only move a part of the body, such as crunches, heel touchers and glute bridges. There
+ * is no load to raise once 15 of them are easy, so the reps come close to the user's limit instead; sets of up to about 30 build
+ * muscle as well as heavier ones when they do [Schoenfeld 2017a, Lopez 2021]. That it is the same for every Goal Profile is editorial.
+ */
+const LIGHT_REPS = [15, 30] as const;
+/** The same for each side, where a set takes the sides in turn and every rep of both is counted. */
+const LIGHT_ALTERNATING_REPS = [30, 60] as const;
+const LIGHT_MUSCLES = new Set(["abdominals", "calves", "glutes"]);
+
+/** What tells how many reps suit an Exercise. */
+export interface RepsOf {
+  loadType: LoadType;
+  primaryMuscles: readonly string[];
+  requiredEquipment?: readonly string[] | undefined;
+  /** A set counts the reps of both sides, taken in turn. */
+  alternating?: boolean | undefined;
+}
+
+/** Hanging from a bar moves far more, and stays in the Goal Profile's range. */
+const isLight = ({ loadType, primaryMuscles, requiredEquipment = [] }: RepsOf) =>
+  loadType === "bodyweight" && LIGHT_MUSCLES.has(primaryMuscles[0] ?? "") && !requiredEquipment.includes("pull-up bar");
+
+/** The rep range to plan and to judge an Exercise by: `goal`'s, but for one too light for it. */
+export const repRangeFor = (exercise: RepsOf, goal: readonly [min: number, max: number]): readonly [min: number, max: number] =>
+  !isLight(exercise) ? goal : exercise.alternating ? LIGHT_ALTERNATING_REPS : LIGHT_REPS;
+
+/** A new Exercise Slot's Set Prescription, as `defaultSetPrescription` with the rep range that suits the Exercise. */
+export function startingSetPrescription(goal: GoalProfile, exercise: RepsOf, experience: TrainingExperience): SetPrescription {
+  const start = defaultSetPrescription(goal, exercise.loadType, experience);
+  if (start.measure !== "reps") return start;
+  const [min, max] = repRangeFor(exercise, [start.min, start.max]);
+  return { ...start, min, max };
+}
+
+/** The Set Prescription a Goal Profile gives a Load Type: its rep range and rest for the Training Experience. */
 export function defaultSetPrescription(goal: GoalProfile, loadType: LoadType, experience: TrainingExperience): SetPrescription {
   const targets = GOAL_PROFILE_TARGETS[goal];
   const measure = measureFor(loadType);

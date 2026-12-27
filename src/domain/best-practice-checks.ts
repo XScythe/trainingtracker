@@ -2,7 +2,7 @@ import { durationText } from "./duration";
 import type { LoadType } from "./exercise-enrichment";
 import { trendWeightRate, type ActiveTargets } from "./goal-profile-targets";
 import { isHardSet } from "./progression";
-import type { Measured } from "./set-prescription";
+import { repRangeFor, type Measured } from "./set-prescription";
 import { dateText, isRecentWeighIn, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
 import { weeklyAnalytics, weekStart, type AnalyticsExercise, type AnalyticsSession, type TrainingWeek } from "./weekly-analytics";
 
@@ -54,6 +54,7 @@ export interface CheckedExercise {
   primaryMuscles: readonly string[];
   secondaryMuscles: readonly string[];
   loadType: LoadType;
+  requiredEquipment?: readonly string[];
 }
 
 /** The part of an Exercise Slot the checks read; a data-layer Exercise Slot fits. */
@@ -103,14 +104,20 @@ function hardSetInsight(muscle: string, sets: number, when: string, targets: Act
     : insightOf("hard-sets", "over", about, `cut ${Math.ceil(sets - max)}`, amount);
 }
 
+/** The reps an Exercise is judged by: the Goal Profile's, but for one too light for them. */
+function repsFor(exercise: CheckedExercise, { reps }: ActiveTargets) {
+  const [min, max] = repRangeFor(exercise, [reps.min, reps.max]);
+  return { min, max };
+}
+
 /** `min` and `max` are a slot's rep bounds, so only for a slot that counts reps. */
-function plannedRepInsights(name: string, { min, max }: { min: number; max: number }, targets: ActiveTargets): Insight[] {
-  const range = targets.reps;
+function plannedRepInsights(exercise: CheckedExercise, { min, max }: { min: number; max: number }, targets: ActiveTargets): Insight[] {
+  const range = repsFor(exercise, targets);
   const under = min < range.min;
   const over = max > range.max;
   if (!under && !over) return [];
   const about = {
-    subject: name,
+    subject: exercise.name,
     found: `${rangeText(min, max)} reps planned, ${targets.goalProfile} target ${rangeText(range.min, range.max)}`,
   };
   // Nothing of the planned range is in the target one: moving one end would not be enough.
@@ -168,23 +175,23 @@ const FULL_SET_TYPES = new Set(["working", "failure"]);
  * with what was counted. Sets logged under a Load Type the Exercise no longer has are left out.
  */
 function performedRepInsights(exercises: readonly CheckedSessionExercise[], { exerciseOf, targets }: TrainingRecord): Insight[] {
-  const range = targets.reps;
-  const sets = new Map<string, { name: string; reps: number[] }>();
+  const sets = new Map<string, { exercise: CheckedExercise; reps: number[] }>();
   for (const performed of exercises) {
     const exercise = exerciseOf(performed.exerciseId);
     if (!exercise || exercise.loadType !== performed.loadType) continue;
     const reps = performed.setLogs.flatMap((s) => (s.measure === "reps" && FULL_SET_TYPES.has(s.setType) ? [s.amount] : []));
-    const entry = sets.get(performed.exerciseId) ?? { name: exercise.name, reps: [] };
+    const entry = sets.get(performed.exerciseId) ?? { exercise, reps: [] };
     entry.reps.push(...reps);
     sets.set(performed.exerciseId, entry);
   }
-  return [...sets.values()].flatMap(({ name, reps }) => {
+  return [...sets.values()].flatMap(({ exercise, reps }) => {
+    const range = repsFor(exercise, targets);
     const insight = (standing: Insight["standing"], count: number, side: string, aim: string) =>
       insightOf(
         "reps",
         standing,
         {
-          subject: name,
+          subject: exercise.name,
           found: `${count} of ${reps.length} sets ${side} reps, ${targets.goalProfile} target ${rangeText(range.min, range.max)}`,
         },
         `aim for ${aim} in ${count === 1 ? "that set" : "those sets"}`,
@@ -413,7 +420,7 @@ export function programChecks(
     // In a Superset the other Exercises are done between two sets of one, so its rest is not the rest the range is for.
     const restCounts = slot.supersetId === null && slot.sets > 1;
     const rest = restCounts ? restInsight(exercise.name, slot.restSeconds, targets) : null;
-    return [...(slot.measure === "reps" ? plannedRepInsights(exercise.name, slot, targets) : []), ...(rest ? [rest] : [])];
+    return [...(slot.measure === "reps" ? plannedRepInsights(exercise, slot, targets) : []), ...(rest ? [rest] : [])];
   });
   return { hardSets, insights: ordered(insights) };
 }

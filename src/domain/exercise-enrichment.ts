@@ -39,6 +39,8 @@ export interface ExerciseEnrichment {
   barTags?: string[];
   loadType: LoadType;
   unilateral: boolean;
+  /** One set takes the sides in turn and counts every rep of both, as heel touchers do. */
+  alternating?: boolean;
   cues: string[];
 }
 

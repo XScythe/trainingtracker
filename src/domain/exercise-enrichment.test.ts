@@ -69,4 +69,25 @@ describe("bundled enrichments", () => {
   it("does not mark tricep kickbacks as unilateral", () => {
     expect(bundled.Tricep_Dumbbell_Kickback.unilateral).toBe(false);
   });
+  it("cues the trunk for what bends it, not the elbows of a row", () => {
+    const row = bundled.Bent_Over_Barbell_Row.cues;
+    for (const id of ["Air_Bike", "Bottoms_Up", "Cocoons", "Hanging_Pike", "Mountain_Climbers", "Butt-Ups", "Crunches"]) {
+      expect(bundled[id].cues).not.toEqual(row);
+      expect(bundled[id].movementPattern).toBe("isolation");
+    }
+    expect(bundled.Alternate_Heel_Touchers.cues.join(" ")).toMatch(/side to side/);
+  });
+  it("counts the reps of a clean or snatch from the hang, and the time of a hold", () => {
+    for (const id of ["Hang_Clean", "Hang_Snatch", "Kettlebell_Hang_Clean"]) expect(bundled[id].loadType).toBe("external");
+    for (const id of ["Side_Bridge", "Plank", "Plate_Pinch"]) expect(bundled[id].loadType).toBe("time");
+  });
+  it("takes a dip and a muscle-up as done with the body's own weight", () => {
+    for (const id of ["Dips_-_Chest_Version", "Ring_Dips", "Muscle_Up"]) expect(bundled[id].loadType).toBe("bodyweight");
+  });
+  it("takes sides done in turn within a set as one set, and a set of one arm as one side's", () => {
+    for (const id of ["Alternate_Heel_Touchers", "Alternate_Hammer_Curl"]) expect(bundled[id].unilateral).toBe(false);
+    for (const id of ["One-Arm_Dumbbell_Row", "Dumbbell_Lunges"]) expect(bundled[id].unilateral).toBe(true);
+    for (const id of ["Alternate_Heel_Touchers", "Russian_Twist"]) expect(bundled[id].alternating).toBe(true);
+    for (const e of Object.values(bundled)) expect(e.alternating && e.unilateral).toBeFalsy();
+  });
 });

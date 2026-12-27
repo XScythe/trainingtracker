@@ -16,22 +16,17 @@ export function ExerciseTags({ exercise }: { exercise: Exercise }) {
         <Tag tone="warning" icon="eye-off-outline" label="Excluded" accessibilityLabel="Excluded: never offered as an Alternative" />
       )}
       {exercise.primaryMuscles.map((muscle) => (
-        <Tag key={muscle} tone="tonal" icon="arm-flex" label={sentence(muscle)} accessibilityLabel={`Primary muscle ${muscle}`} />
+        <Tag key={muscle} tone="tonal" label={sentence(muscle)} accessibilityLabel={`Primary muscle ${muscle}`} />
       ))}
       {exercise.secondaryMuscles.map((muscle) => (
-        <Tag key={muscle} icon="arm-flex-outline" label={sentence(muscle)} accessibilityLabel={`Secondary muscle ${muscle}`} />
+        <Tag key={muscle} label={sentence(muscle)} accessibilityLabel={`Secondary muscle ${muscle}`} />
       ))}
       <Tag
-        icon="dumbbell"
         label={exercise.equipment === null ? "Equipment not listed" : sentence(exercise.equipment)}
         accessibilityLabel={`Equipment ${exercise.equipment ?? "not listed"}`}
       />
-      <Tag
-        icon="axis-arrow"
-        label={sentence(exercise.movementPattern)}
-        accessibilityLabel={`Movement pattern ${exercise.movementPattern}`}
-      />
-      {exercise.custom && <Tag icon="account-outline" label="Custom" accessibilityLabel="Custom Exercise" />}
+      <Tag label={sentence(exercise.movementPattern)} accessibilityLabel={`Movement pattern ${exercise.movementPattern}`} />
+      {exercise.custom && <Tag label="Custom" accessibilityLabel="Custom Exercise" />}
       {exercise.overridden && <Tag icon="pencil-outline" label="Edited" accessibilityLabel="Bundled Exercise, edited by you" />}
     </View>
   );
