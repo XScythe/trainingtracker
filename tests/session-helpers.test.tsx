@@ -121,7 +121,7 @@ describe("warm-up generator in a Session", () => {
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "140");
     expect(texts("warm-up-suggestion")).toEqual(["20 kg × 10 reps", "70 kg × 5 reps", "97.5 kg × 3 reps", "120 kg × 1 rep"]);
 
-    await press("Insert warm-ups Back Squat");
+    await press("Log warm-ups as done Back Squat");
     const logs = api.getUnfinishedSession()!.exercises[0].setLogs;
     expect(logs.map((l) => [l.setType, l.loadKg, l.amount, l.rir])).toEqual([
       ["warm-up", 20, 10, null],
@@ -163,7 +163,7 @@ describe("warm-up generator in a Session", () => {
     await chooseExercise("Warm-up", "Back Squat");
     await fireEvent.changeText(screen.getByLabelText("Load (kg) set 1 Back Squat"), "20");
     expect(screen.getByText("No warm-up sets suggested for this load.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Insert warm-ups Back Squat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log warm-ups as done Back Squat" })).toBeNull();
   });
 });
 
@@ -203,7 +203,7 @@ describe("demo sheet in a Session", () => {
     await fireEvent.changeText(screen.getByLabelText("Reps set 2 Back Squat"), "6");
     expect(screen.queryByText("Chest up on the Back Squat")).toBeNull();
 
-    await chooseExercise("Demo", "Back Squat");
+    await chooseExercise("How to", "Back Squat");
     expect(screen.getByText("Chest up on the Back Squat")).toBeTruthy();
     expect(screen.queryByTestId("instruction-step")).toBeNull();
     await press("How to, step by step");
@@ -225,7 +225,7 @@ describe("demo sheet in a Session", () => {
   it("is available for every Exercise", async () => {
     const { api, session } = setup();
     await openSession(api, session.id);
-    for (const name of ["Back Squat", "Goblet Squat", "Plank"]) expect(await offers("Demo", name)).toBe(true);
+    for (const name of ["Back Squat", "Goblet Squat", "Plank"]) expect(await offers("How to", name)).toBe(true);
   });
 });
 
@@ -284,7 +284,7 @@ describe("helpers' target load on the card", () => {
     await chooseExercise("Warm-up", "Back Squat");
     expect(screen.getByText("That isn't a load: enter 0 or more")).toBeTruthy();
     expect(screen.queryByTestId("warm-up-suggestion")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Insert warm-ups Back Squat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log warm-ups as done Back Squat" })).toBeNull();
   });
 
   it("shows the typed number and never a neighbouring tenth as exact (71.6 lb is not 71.7 lb)", async () => {
@@ -302,7 +302,7 @@ describe("helpers and the Equipment an Exercise needs", () => {
   it("offers no plates for a barbell Exercise at a Gym Profile with no bar, and still offers the demo", async () => {
     await prescribed("Back Squat", ["barbell"], { equipment: ["dumbbell", "body only"] });
     expect(await offers("Plates", "Back Squat")).toBe(false);
-    expect(await offers("Demo", "Back Squat")).toBe(true);
+    expect(await offers("How to", "Back Squat")).toBe(true);
     await chooseExercise("Warm-up", "Back Squat");
     expect(screen.getByText("No warm-up sets suggested for this load.")).toBeTruthy();
   });

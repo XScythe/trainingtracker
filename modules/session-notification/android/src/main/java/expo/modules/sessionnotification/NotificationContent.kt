@@ -43,7 +43,7 @@ internal fun Held.content(now: Long): NotificationContent {
     next != null -> if (state.rest == null) next.position else "Rest over"
     logged != null -> "Set logged"
     state.loggedAt == null -> "No set yet"
-    else -> "All sets logged"
+    else -> state.done
   }
   val buttons = if (rest != null) restButtons(rest) else next?.let(::setButtons).orEmpty()
   return NotificationContent(

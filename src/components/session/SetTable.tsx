@@ -1,17 +1,16 @@
 import { useEffect, useEffectEvent, useRef, type ComponentRef, type ReactNode, type Ref } from "react";
 import { Text, View, type TextInput } from "react-native";
 import type { SessionExercise } from "../../data/sessions";
-import { bodyWeightLoadKg } from "../../domain/effective-load";
 import type { LoadType } from "../../domain/exercise-enrichment";
 import { compareSet } from "../../domain/live-comparison";
 import type { NewPersonalRecord } from "../../domain/personal-records";
 import { isSameKind, storedSetOf } from "../../domain/progression";
 import type { Measure } from "../../domain/set-prescription";
-import { distanceUnitFor, formatWeight, type Kg, type WeightUnit } from "../../domain/units";
+import { distanceUnitFor, type Kg, type WeightUnit } from "../../domain/units";
 import { colors } from "../../theme";
 import { recordText } from "../recordFormat";
 import { LOAD_LABEL, amountLabel, editedSetLog, setLogText, type SetDraft } from "../SetLogForm";
-import { leaveRepsText, LOAD_SIGN, repsLeftText } from "../SetPrescriptionForm";
+import { LOAD_SIGN } from "../SetPrescriptionForm";
 import { CellButton } from "../ui/CellButton";
 import { CheckButton } from "../ui/CheckButton";
 import { Icon } from "../ui/Icon";
@@ -26,7 +25,7 @@ const amountHeading = (measure: Measure, unit: WeightUnit) =>
 /**
  * One line of the table, cell under cell: set, previous, load, amount, ✓. A distance Exercise has no load column. Each
  * column is as wide as its control's press area at least, down to 320 dp inside a Superset: the set column 48, previous
- * what is left (48 or more), load 64, reps 56, ✓ 56. What shows is drawn inside that.
+ * what is left (48 or more), load 64, reps 56, ✓ 48. What shows is drawn inside that.
  */
 function Cells({
   set,
@@ -49,12 +48,13 @@ function Cells({
       <View className="flex-1">{previous}</View>
       {load !== null && <View className="w-16">{load}</View>}
       <View className="w-14">{amount}</View>
-      <View className="w-14 items-center">{check}</View>
+      <View className="w-12 items-center">{check}</View>
     </View>
   );
 }
 
-export function SetTableHeading({ exercise, unit }: { exercise: SessionExercise; unit: WeightUnit }) {
+/** `past` where some set of the table has one to be compared with. */
+export function SetTableHeading({ exercise, unit, past }: { exercise: SessionExercise; unit: WeightUnit; past: boolean }) {
   const heading = (text: string) => (
     <Text numberOfLines={1} adjustsFontSizeToFit className="text-center font-body text-caption uppercase text-text-muted">
       {text}
@@ -63,14 +63,10 @@ export function SetTableHeading({ exercise, unit }: { exercise: SessionExercise;
   return (
     <Cells
       set={heading("Set")}
-      previous={heading("Previous")}
+      previous={past ? heading("Last") : null}
       load={LOAD_LABEL[exercise.loadType] ? heading(loadHeading(exercise.loadType, unit)) : null}
       amount={heading(amountHeading(exercise.measure, unit))}
-      check={
-        <View className="items-center">
-          <Icon name="check" size={16} color={colors["text-muted"]} />
-        </View>
-      }
+      check={null}
     />
   );
 }
@@ -118,7 +114,7 @@ function PreviousCell({
   onCopy?: (() => void) | undefined;
 }) {
   const { previous } = row;
-  if (!previous) return <CellButton muted text="–" accessibilityLabel={`Previous ${name}: none`} />;
+  if (!previous) return <CellButton muted text="" accessibilityLabel={`Previous ${name}: none`} />;
   const comparison = row.kind === "logged" ? compareSet({ ...row.log, loadType: exercise.loadType }, previous, bodyWeightKg) : null;
   const compared = comparison && comparisonTexts(comparison, unit);
   return (
@@ -134,36 +130,49 @@ function PreviousCell({
   );
 }
 
-/** What a set carries beyond its numbers, right under them. */
-function Extras({ reps, note }: { reps: string | null; note: string | null }) {
-  const parts = [reps, note?.trim()].filter(Boolean);
-  if (parts.length === 0) return null;
-  return <Text className="-mt-1 pb-2 pl-12 pr-14 text-right font-body text-caption text-text-muted">{parts.join(" · ")}</Text>;
-}
-
-/**
- * What a bodyweight or assisted set effectively moves, under the load as entered; nothing for another Load Type or without a
- * Weigh-in. Shown only: a Set Log keeps what was entered.
- */
-export function EffectiveLoad({
-  testID,
-  loadType,
-  loadKg,
-  bodyWeightKg,
-  unit,
+/** The set column: its number, which opens its sheet, with a sign in the corner for the Personal Record it set, or else for its note. */
+function SetCell({
+  text,
+  name,
+  muted = false,
+  note,
+  record = null,
+  onOptions,
 }: {
-  testID: "effective-load" | "entry-effective-load";
-  loadType: LoadType;
-  loadKg: Kg | null;
-  bodyWeightKg: Kg | null;
-  unit: WeightUnit;
+  text: string;
+  name: string;
+  muted?: boolean;
+  note: string | null;
+  /** The Personal Record it set, in words. */
+  record?: string | null;
+  onOptions: () => void;
 }) {
-  const effectiveKg = bodyWeightLoadKg(loadType, loadKg, bodyWeightKg);
-  if (effectiveKg === null) return null;
+  const noted = (note ?? "").trim() !== "";
   return (
-    <Text testID={testID} className="pl-12 font-body text-caption text-text-muted">
-      {`Effective load: ${formatWeight(effectiveKg, unit)} ${unit}`}
-    </Text>
+    <View>
+      <CellButton
+        muted={muted}
+        text={text}
+        accessibilityLabel={`Options ${name}${noted ? ", with a note" : ""}`}
+        onPress={onOptions}
+        onLongPress={onOptions}
+      />
+      {(record !== null || noted) && (
+        <View
+          pointerEvents="none"
+          testID={record === null ? "set-note" : "set-personal-record"}
+          accessible={record !== null}
+          {...(record !== null && { accessibilityLabel: `Personal Record. ${record}`, accessibilityLiveRegion: "polite" as const })}
+          className="absolute right-0 top-1"
+        >
+          <Icon
+            name={record === null ? "note-text-outline" : "trophy"}
+            size={14}
+            color={colors[record === null ? "text-muted" : "accent"]}
+          />
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -205,11 +214,19 @@ export function LoggedSetRow({
   const { draft, problems } = editedSetLog({ name, loadType, unit, unilateral, initial: log, typed });
   const field = { exercise, unit, name, muted: true, onBlur };
   return (
-    // The line keeps what stands under a set's numbers with it, apart from the next set.
     <View className="border-b border-surface-raised">
       <Cells
         testID="set-row"
-        set={<CellButton muted text={row.label} accessibilityLabel={`Options ${name}`} onPress={onOptions} onLongPress={onOptions} />}
+        set={
+          <SetCell
+            muted
+            text={row.label}
+            name={name}
+            note={log.note}
+            record={records[0] ? recordText(records[0], loadType, unit) : null}
+            onOptions={onOptions}
+          />
+        }
         previous={<PreviousCell row={row} exercise={exercise} unit={unit} name={name} bodyWeightKg={bodyWeightKg} />}
         load={LOAD_LABEL[loadType] ? <LoadCell {...field} value={draft.load} onChangeText={(load) => onType({ load })} /> : null}
         amount={<AmountCell {...field} value={draft.amount} onChangeText={(amount) => onType({ amount })} />}
@@ -222,13 +239,6 @@ export function LoggedSetRow({
           />
         }
       />
-      {records[0] && (
-        <Text testID="set-personal-record" accessibilityLiveRegion="polite" className="pl-12 font-body text-caption text-accent">
-          {`Personal Record. ${recordText(records[0], loadType, unit)}`}
-        </Text>
-      )}
-      <Extras reps={log.rir === null ? null : repsLeftText(log.rir)} note={log.note} />
-      <EffectiveLoad testID="effective-load" loadType={loadType} loadKg={log.loadKg} bodyWeightKg={bodyWeightKg} unit={unit} />
       {typed.load === undefined && typed.amount === undefined ? null : <Problems problems={problems} />}
     </View>
   );
@@ -242,9 +252,7 @@ export function OpenSetRow({
   row,
   exercise,
   unit,
-  bodyWeightKg,
   current,
-  next,
   focus,
   onFocused,
   onField,
@@ -255,11 +263,8 @@ export function OpenSetRow({
   row: OpenRow;
   exercise: SessionExercise;
   unit: WeightUnit;
-  bodyWeightKg: Kg | null;
   /** Whether this is the set expected next: its ✓ is the screen's accent. */
   current: boolean;
-  /** Whether this is the Exercise's own next set, which shows what it would effectively move. */
-  next: boolean;
   /** Set while this row is asked to take the focus: with the keyboard it was up for, else without opening it. */
   focus: { keyboard: boolean } | null;
   /** The focus has been taken: the request is over. */
@@ -313,7 +318,7 @@ export function OpenSetRow({
     <View testID={current ? "current-set" : undefined} className={current ? "rounded-control bg-tonal" : "border-b border-surface-raised"}>
       <Cells
         testID="set-row"
-        set={<CellButton text={row.label} accessibilityLabel={`Options ${name}`} onPress={onOptions} onLongPress={onOptions} />}
+        set={<SetCell text={row.label} name={name} note={row.note} onOptions={onOptions} />}
         previous={
           <PreviousCell
             row={row}
@@ -346,17 +351,6 @@ export function OpenSetRow({
           />
         }
       />
-      {/* The sets after it are to end the same way, so it is said once. */}
-      <Extras reps={row.rir === null || !next ? null : leaveRepsText(row.rir)} note={row.note} />
-      {next && (
-        <EffectiveLoad
-          testID="entry-effective-load"
-          loadType={exercise.loadType}
-          loadKg={row.entry.loadKg}
-          bodyWeightKg={bodyWeightKg}
-          unit={unit}
-        />
-      )}
       {row.amount.trim() !== "" && <Problems problems={row.problems} />}
     </View>
   );

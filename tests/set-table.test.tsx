@@ -126,9 +126,11 @@ describe("the set table", () => {
     await fireEvent.changeText(field("Note"), "grip slipped");
     await press("Done set 1 Bench Press");
     expect(screen.queryAllByRole("radio")).toEqual([]);
-    expect(screen.getByRole("button", { name: "Options set 1 Bench Press" })).toHaveTextContent("F");
-    expect(screen.getByText("to failure · grip slipped")).toBeTruthy();
-
+    // The row says it with a letter and the sign of a note, and in words to a screen reader.
+    const options = screen.getByRole("button", { name: /^Options set 1 Bench Press/ });
+    expect(options).toHaveTextContent(/^F/);
+    expect(options).toHaveAccessibleName("Options set 1 Bench Press, with a note");
+    expect(screen.getByTestId("set-note")).toBeTruthy();
     await fireEvent.changeText(field("Load (kg) set 1 Bench Press"), "20");
     await fireEvent.changeText(field("Reps set 1 Bench Press"), "8");
     await press("Log set 1 Bench Press");
@@ -273,7 +275,7 @@ describe("the set table", () => {
     const { api, upper } = setup();
     await start(api, upper.id);
     expect(screen.queryByLabelText("Reps set 4 Bench Press")).toBeNull();
-    await press("+ Add set Bench Press");
+    await press("Add set Bench Press");
     await press("Options set 4 Bench Press");
     await press("Remove set 4 Bench Press");
     expect(screen.queryByLabelText("Reps set 4 Bench Press")).toBeNull();

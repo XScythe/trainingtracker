@@ -57,14 +57,14 @@ describe("Button", () => {
   });
 
   it.each(["primary", "secondary", "danger"] as const)("gives one light impact as a %s button asked for a haptic", async (variant) => {
-    await render(<Button haptic variant={variant} label="Insert warm-ups" onPress={() => {}} />);
-    await fireEvent.press(screen.getByRole("button", { name: "Insert warm-ups" }));
+    await render(<Button haptic variant={variant} label="Log warm-ups as done" onPress={() => {}} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Log warm-ups as done" }));
     expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([["light"]]);
   });
 
   it("gives no haptic while disabled, though asked for one", async () => {
-    await render(<Button haptic label="Insert warm-ups" disabled onPress={() => {}} />);
-    await fireEvent.press(screen.getByRole("button", { name: "Insert warm-ups" }));
+    await render(<Button haptic label="Log warm-ups as done" disabled onPress={() => {}} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Log warm-ups as done" }));
     expect(Haptics.impactAsync).not.toHaveBeenCalled();
   });
 

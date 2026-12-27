@@ -44,6 +44,8 @@ export interface SessionNotificationState {
   restNote: string | null;
   /** Null once no set is left to log. */
   next: NotifiedSet | null;
+  /** What it says once there is no next, e.g. "All sets logged". */
+  done: string;
   alert: {
     vibrate: boolean;
     sound: boolean;

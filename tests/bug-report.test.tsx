@@ -404,7 +404,7 @@ describe("Report a bug where there is no navigation header", () => {
         await renderRouter(app, { initialUrl: `/sessions/${session.id}` });
         await settle();
         await press("More options");
-        await press("Demo Barbell Squat");
+        await press("How to Barbell Squat");
       },
       shows: () => expect(screen.getByRole("button", { name: "Close demo Barbell Squat" })).toBeTruthy(),
       route: "/sessions/<id>/demo",

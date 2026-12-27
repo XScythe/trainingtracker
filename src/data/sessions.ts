@@ -157,6 +157,11 @@ export interface SessionApi {
   /** Marks an active Exercise skipped; it stays in the Session with any Set Logs already recorded. */
   skipSessionExercise(sessionExerciseId: string): void;
   /**
+   * Makes a skipped Exercise of an unfinished Session active again, with its Set Logs, in the place it kept; where its Superset was
+   * moved away meanwhile, behind that.
+   */
+  unskipSessionExercise(sessionExerciseId: string): void;
+  /**
    * Puts the Session's active Exercises in `orderedIds`, which must hold each exactly once and keep each Superset's
    * Exercises adjacent; skipped and swapped-out Exercises keep their places among the others.
    */
@@ -626,6 +631,30 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     skipSessionExercise(sessionExerciseId) {
       findActive(sessionExerciseId);
       db.update(schema.sessionExercises).set({ status: "skipped" }).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();
+    },
+    unskipSessionExercise(sessionExerciseId) {
+      const exercise = findSessionExercise(sessionExerciseId);
+      findUnfinished(exercise.sessionId);
+      if (exercise.status !== "skipped") throw new RangeError(`Session Exercise ${sessionExerciseId} is not skipped`);
+      const rows = db
+        .select()
+        .from(schema.sessionExercises)
+        .where(eq(schema.sessionExercises.sessionId, exercise.sessionId))
+        .orderBy(asc(schema.sessionExercises.position))
+        .all();
+      const back = (list: typeof rows) => list.filter((r) => r.status === "active" || r.id === sessionExerciseId);
+      let order = rows;
+      if (!supersetsStayTogether(back(rows))) {
+        order = rows.filter((r) => r.id !== sessionExerciseId);
+        const last = order.findLastIndex((r) => r.status === "active" && r.supersetId === exercise.supersetId);
+        order.splice(last + 1, 0, exercise);
+      }
+      db.transaction((tx) => {
+        for (const [position, { id }] of order.entries()) {
+          tx.update(schema.sessionExercises).set({ position }).where(eq(schema.sessionExercises.id, id)).run();
+        }
+        tx.update(schema.sessionExercises).set({ status: "active" }).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();
+      });
     },
     reorderSessionExercises(sessionId, orderedIds) {
       findUnfinished(sessionId);

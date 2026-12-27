@@ -9,11 +9,15 @@ export function useSessionActions(sessionId: string) {
   const params = { id: sessionId };
   return {
     finish: () => {
+      // Pressed twice, it is finished once.
+      if (api.getSession(sessionId)?.endedAt !== null) return;
       api.finishSession(sessionId);
       sessionStoreOf(api).closed();
       router.replace({ pathname: "/sessions/[id]/report", params });
     },
-    addExercise: () => router.push({ pathname: "/sessions/[id]/add-exercise", params }),
+    /** With `go` the Exercise added is the one to do next, as it is in any freestyle Session. */
+    addExercise: ({ go }: { go: boolean }) =>
+      router.push({ pathname: "/sessions/[id]/add-exercise", params: go ? { ...params, go: "1" } : params }),
     addCardio: () => router.push({ pathname: "/sessions/[id]/add-cardio", params }),
     swap: (id: string) => router.push({ pathname: "/sessions/[id]/swap", params: { ...params, sessionExerciseId: id } }),
   };

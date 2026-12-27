@@ -1,15 +1,15 @@
 import type { GuidedSets } from "./sessionSteps";
 
-/** Set Guidance in words. `to` is the load or reps it asks for, e.g. "42.5 kg". */
+/** Set Guidance in words. `to` is the load or reps it asks for, e.g. "42.5 kg"; null where a button beside the words says that. */
 export function guidanceText({ guidance, setsLeft }: GuidedSets, to: string | null): string {
-  const next = setsLeft ? "Next set" : "Next time";
+  const next = to === null ? "" : ` ${setsLeft ? "Next set" : "Next time"}: ${to}.`;
   switch (guidance.kind) {
     case "heavier":
-      return `Light for you. ${next}: ${to}.`;
+      return `Light for you.${next}`;
     case "lighter":
-      return `Heavy for you. ${next}: ${to}.`;
+      return `Heavy for you.${next}`;
     case "more-reps":
-      return `You had more in you. ${next}: ${to}.`;
+      return `You had more in you.${next}`;
     case "limit":
       return guidance.targetRir === 1
         ? "That was your limit. Stop 1 rep sooner."

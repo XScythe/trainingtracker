@@ -70,6 +70,7 @@ internal class StateRecord : Record {
   @Field val restNote: String? = null
   @Field val next: SetRecord? = null
   @Field val alert: AlertRecord = AlertRecord()
+  @Field val done: String = ALL_LOGGED
 
   fun toState() = SessionState(
     title = title,
@@ -79,6 +80,7 @@ internal class StateRecord : Record {
     restNote = restNote,
     next = next?.toNextSet(),
     alert = AlertSettings(alert.vibrate, alert.sound, alert.warningSeconds.toInt()),
+    done = done,
   )
 }
 

@@ -69,7 +69,7 @@ appId: app.trainingtracker
 - hideKeyboard
 # The set to do, filling the screen.
 - takeScreenshot: session-mid-set
-- tapOn: "Log set 1 Barbell Bench Press - Medium Grip"
+- tapOn: "Done, set 1 Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
     visible:
       id: "rest-timer"
@@ -79,18 +79,28 @@ appId: app.trainingtracker
     id: "com.google.android.inputmethod.latin:id/keyboard_holder"
 # The rest fills the screen by itself: the countdown, how the set went and what comes next.
 - takeScreenshot: session-rest-timer
+# Held, the countdown stands still.
+- tapOn: "Pause rest"
+- assertVisible: "Paused"
+- waitForAnimationToEnd
+- takeScreenshot: session-rest-paused
+- tapOn: "Continue rest"
 - tapOn: "Start set"
 # Set Type, RIR and the note are in the set's sheet.
 - extendedWaitUntil:
     visible: "Options set 2 Barbell Bench Press - Medium Grip"
     timeout: 15000
+# The next set is under way, with its clock.
+- assertVisible:
+    id: "set-clock"
+- takeScreenshot: session-set-running
 - tapOn: "Options set 2 Barbell Bench Press - Medium Grip"
 - tapOn: "RIR 1 set 2 Barbell Bench Press - Medium Grip"
 - takeScreenshot: session-set-sheet
 - scrollUntilVisible:
     element: "Done set 2 Barbell Bench Press - Medium Grip"
 - tapOn: "Done set 2 Barbell Bench Press - Medium Grip"
-- tapOn: "Log set 2 Barbell Bench Press - Medium Grip"
+- tapOn: "Done, set 2 Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
     visible:
       id: "rest-timer"

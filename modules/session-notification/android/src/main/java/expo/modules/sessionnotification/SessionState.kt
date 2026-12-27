@@ -10,7 +10,11 @@ internal data class SessionState(
   val restNote: String?,
   val next: NextSet?,
   val alert: AlertSettings,
+  /** What to say once there is no next. */
+  val done: String = ALL_LOGGED,
 )
+
+internal const val ALL_LOGGED = "All sets logged"
 
 /** A rest held since `pausedAt` keeps the end it had then, and moves it once it runs on. */
 internal data class Rest(val startedAt: Long, val endsAt: Long, val pausedAt: Long? = null)

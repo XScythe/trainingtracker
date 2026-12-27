@@ -1,15 +1,14 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Keyboard, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import type { SessionExercise } from "../../data/sessions";
-import { durationText, spokenDuration } from "../../domain/duration";
+import type { CardioLog, SessionExercise } from "../../data/sessions";
+import { formatDuration } from "../../domain/cardio-log";
 import { helperTarget } from "../../domain/helper-target";
 import { volumeAheadKg } from "../../domain/live-comparison";
 import { platesApply } from "../../domain/plates";
-import { restOverSeconds, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
-import { SIDES } from "../../domain/set-log";
+import { isResting, restTimerAt } from "../../domain/rest-timer";
 import { warmUpSets } from "../../domain/warm-up";
-import { colors } from "../../theme";
+import { colors, TOUCH_TARGET } from "../../theme";
 import { useAppData } from "../AppDataProvider";
 import { useReportBug } from "../ReportBugMenu";
 import { DemoSheet, PlateCalculatorPanel, WarmUpPanel } from "../SessionHelpers";
@@ -18,12 +17,16 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
 import { ListRow } from "../ui/ListRow";
-import { PressArea } from "../ui/PressArea";
 import { RoundButton } from "../ui/RoundButton";
+import { Snackbar } from "../ui/Snackbar";
 import { useKeyboardHeight } from "../useKeyboardHeight";
+import { UNDO_MS } from "../useUndoableDelete";
 import { ExerciseMenu } from "./ExerciseMenu";
 import { FinishSheet } from "./FinishSheet";
+import { Ground, type Mode } from "./Ground";
+import { JustLogged } from "./JustLogged";
 import { ReorderSheet } from "./ReorderSheet";
+import { RestChip } from "./RestChip";
 import { RestStage } from "./RestStage";
 import { aheadText, Elapsed } from "./SessionProgress";
 import { SetSheet } from "./SetSheet";
@@ -32,19 +35,30 @@ import { SetStage } from "./SetStage";
 import { sessionStoreOf } from "./sessionStore";
 import {
   activeOf,
+  bringBack,
+  comesAfter,
   comparedSetsOf,
   endRest,
+  endText,
+  finishAsks,
   followGuidance,
   guidedSets,
   logRow,
-  logSet,
-  moveRest,
+  insertWarmUps,
+  leftOf,
+  neighboursOf,
+  noteAmount,
   noteRir,
+  nothingLogged,
   sessionView,
+  setBegunAt,
+  setsJustDone,
+  skipExercises,
+  toggleRestPause,
   undoSet,
   type NextSet,
 } from "./sessionSteps";
-import { useNow } from "./useNow";
+import { Transport, type Turns } from "./Transport";
 import { useRestRunning } from "./useRestRunning";
 import { useSessionActions } from "./useSessionActions";
 import { useSettled } from "./useSettled";
@@ -54,34 +68,32 @@ import { useSwipe } from "./useSwipe";
 /** The clock, read when the user acts, never while rendering. */
 const currentTime = () => Date.now();
 
-/** Beside the set on show: the rest it is looked at during, which a press goes back to, or the time since it was over. */
-function RestChip({ rest, onOpen }: { rest: Rest; onOpen: () => void }) {
-  const now = useNow(rest.endsAt);
-  const timer = restTimerAt(rest, now);
-  const running = timer.status === "running";
-  const seconds = running ? restRemainingSeconds(timer, now) : restOverSeconds(timer, now);
-  return (
-    <PressArea
-      testID="rest-chip"
-      accessibilityLabel={running ? `Rest ${spokenDuration(seconds)}` : `Rest over for ${spokenDuration(seconds)}`}
-      onPress={running ? onOpen : undefined}
-      className="shrink justify-center rounded-full bg-rest px-4"
-    >
-      <Text style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1} className="font-strong text-body text-text">
-        {`Rest ${running ? "" : "+"}${durationText(seconds)}`}
-      </Text>
-    </PressArea>
-  );
-}
+/** The two buttons in the right corner, with 4 dp between them. */
+const CORNER_BUTTONS = 2 * TOUCH_TARGET + 4;
+
+/** What was done of cardio, e.g. "Running, Treadmill 20 min". */
+const cardioText = ({ exerciseId, exerciseName, durationSeconds }: CardioLog) =>
+  `${exerciseName ?? exerciseId} ${formatDuration(durationSeconds)}`;
 
 /** The player's sheets, one at a time. */
 type Sheet = "set" | "menu" | "plates" | "warm-up" | "reorder" | "finish" | null;
 
 /**
- * The Session as a player: the set to do fills the screen, and once it is logged the rest does, by itself, until it is over or the
- * next set is started. The whole plan is a swipe up away, and a swipe down leaves the Session running under the rest of the app.
+ * The Session as a player: the set under way fills the screen on green, and once it is done the rest does on blue, by itself, until it
+ * is over or the next set is started. A swipe to a side goes to another Exercise, the whole plan is a swipe up away, and a swipe down
+ * leaves the Session running under the rest of the app.
  */
-export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; onPlan: () => void; onMinimise: () => void }) {
+export function Player({
+  sessionId,
+  onPlan,
+  onMinimise,
+  onDiscard,
+}: {
+  sessionId: string;
+  onPlan: () => void;
+  onMinimise: () => void;
+  onDiscard: () => void;
+}) {
   const api = useAppData();
   const store = sessionStoreOf(api);
   const actions = useSessionActions(sessionId);
@@ -106,73 +118,189 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
   const [sheet, setSheet] = useState<Sheet>(null);
   const [demo, setDemo] = useState<SessionExercise | null>(null);
   const once = useSinglePress();
-  const settled = useSettled(resting);
-  const swipe = useSwipe({ onUp: onPlan, onDown: onMinimise });
+  const mode: Mode = !next ? "end" : resting ? "rest" : running ? "look" : "set";
+  /** The rest that runs on over a set only looked at. */
+  const chip = mode === "look" ? rest : null;
+  const settled = useSettled(mode);
+  const turned = useSettled(next?.exercise.id);
+  // What was skipped or logged last, while that can be taken back.
+  const [undoable, setUndoable] = useState<{ message: string; undo: () => void; isSet?: true } | null>(null);
+  useEffect(() => {
+    if (!undoable) return undefined;
+    const id = setTimeout(() => setUndoable(null), UNDO_MS);
+    return () => clearTimeout(id);
+  }, [undoable]);
+  // Pause and Continue take each other's place.
+  const held = useSettled(rest?.pausedAt);
+  const neighbours = next ? neighboursOf(store, active, drafts, next.exercise) : { previous: null, next: null };
+  // The set just done, with those of its round, which are asked about while the rest runs, and once nothing is left to do.
+  const justDone = setsJustDone(store, session, drafts, unit, running);
+  const leftOut = next ? leftOf(store, active, drafts, next.exercise) : [];
+  const skip = (exercises: readonly SessionExercise[]) => {
+    // One of a Superset skipped alone leaves the others to be gone on with.
+    const alone = leftOut.some((e) => !exercises.includes(e));
+    skipExercises(api, exercises, alone ? null : neighbours.next);
+    const ids = exercises.map(({ id }) => id);
+    setUndoable({ message: `Skipped ${exercises.map(exerciseNameOf).join(" + ")}`, undo: () => bringBack(api, sessionId, ids) });
+  };
+  const doneLast = justDone[0]?.of.exercise;
+  // Another Exercise is on show already in the rest before it: on from there is past it, and leaves out nothing.
+  const change = resting && comesAfter(active, doneLast, next.exercise) === "another";
+  const turns: Turns = {
+    ...neighbours,
+    // Pressed twice, it skips the Exercise that was on show.
+    onSkip: leftOut.length > 0 && !change ? () => turned(() => skip(leftOut)) : null,
+    onPrevious: () => {
+      if (neighbours.previous) store.pick(neighbours.previous.id);
+    },
+    onNext: () => {
+      if (neighbours.next) store.pick(neighbours.next.id);
+      else actions.addExercise({ go: true });
+    },
+  };
+  const swipe = useSwipe({
+    onUp: onPlan,
+    onDown: onMinimise,
+    // To another Exercise that is there: nobody swipes to a search.
+    ...(next && { onLeft: neighbours.next ? turns.onNext : undefined, onRight: turns.onPrevious }),
+  });
 
   const log = ({ exercise, table, row }: NextSet) => {
     Keyboard.dismiss();
-    logRow(api, sessionId, { exerciseId: exercise.id, table, row }, currentTime());
+    const at = currentTime();
+    const id = logRow(api, sessionId, { exerciseId: exercise.id, table, row }, at);
+    // Within a round of a Superset no rest follows, whose screen would have the way back.
+    const saved = store.session(sessionId);
+    const after = saved.exercises.find((e) => e.id === exercise.id)!;
+    const logged = after.setLogs.find((entry) => entry.id === id)!;
+    setUndoable(
+      isResting(restTimerAt(saved.rest, at))
+        ? null
+        : { message: `Logged ${exerciseNameOf(exercise)}`, undo: () => undoSet(api, sessionId, after, logged), isSet: true },
+    );
   };
   const reorder = (ids: string[]) => {
     api.reorderSessionExercises(sessionId, ids);
     store.saved();
   };
 
+  const inOrder = [...justDone].sort((a, b) => a.row.log.recordedAt - b.row.log.recordedAt);
+  const justLogged = justDone.length > 0 && (
+    <View className="gap-2">
+      {inOrder.map(({ of, row }) => {
+        const { exercise } = of;
+        const last = exercise.id === doneLast?.id;
+        return (
+          <JustLogged
+            key={row.log.id}
+            exercise={exercise}
+            row={row}
+            guided={last ? guidedSets(store, of, row, unit) : null}
+            past={store.past(exercise)}
+            session={{ sessionId, startedAt: session.startedAt, bodyWeightKg }}
+            unit={unit}
+            named={justDone.length > 1}
+            brief={!last}
+            onAmount={(amount) => noteAmount(api, sessionId, exercise, row.log, amount, currentTime())}
+            onRir={(rir) => noteRir(api, sessionId, row.log, rir, currentTime())}
+            onFollow={(guided) => followGuidance(store, sessionId, of, guided)}
+            // One swapped away is not come back to, so its set could not be logged again.
+            {...(last &&
+              exercise.status !== "swapped" && {
+                onUndo: () => {
+                  undoSet(api, sessionId, exercise, row.log);
+                  // It brings back what was skipped since, so there is nothing of that left to take back.
+                  setUndoable(null);
+                },
+              })}
+          />
+        );
+      })}
+    </View>
+  );
+  // With a set on show or a rest on, more could still be logged.
+  const finish = () => {
+    if (next || finishAsks(session, left)) setSheet("finish");
+    else actions.finish();
+  };
+  const start = () => settled(() => endRest(api, sessionId, currentTime()));
+  const onDemo = next && store.past(next.exercise).details ? () => setDemo(next.exercise) : null;
+
   let stage: ReactNode;
   if (resting) {
     stage = (
       <RestStage
         rest={rest}
-        view={view}
         next={next}
-        pastOf={store.past}
-        session={{ sessionId, startedAt: session.startedAt, bodyWeightKg }}
+        comes={comesAfter(active, doneLast, next.exercise)}
         unit={unit}
-        onAdjust={(seconds) => moveRest(api, sessionId, seconds, currentTime())}
-        onStart={() => settled(() => endRest(api, sessionId))}
+        turns={turns}
+        justLogged={justLogged}
+        onDemo={onDemo}
+        onPause={() => held(() => toggleRestPause(api, sessionId, currentTime()))}
+        onStart={start}
         onPeek={() => setPeeking(rest.startedAt)}
-        onRir={(logged, rir) => noteRir(api, sessionId, logged, rir, currentTime())}
-        guide={(of, row) => guidedSets(store, of, row, unit)}
-        onFollow={(of, guided) => followGuidance(store, sessionId, of, guided)}
-        onUndo={(exercise, logged) => undoSet(api, sessionId, exercise, logged)}
+        onAnotherSet={
+          doneLast?.status === "active" && doneLast.prescription === null ? { of: doneLast, go: () => store.pick(doneLast.id) } : null
+        }
+        nothingPlanned={left === 0}
+        onFinish={finish}
       />
     );
   } else if (next) {
     stage = (
       <SetStage
+        // Another Exercise comes in as a new screen. The set looked at stays as its rest ends, with what is being typed.
+        key={next.exercise.id}
         sessionId={sessionId}
         next={next}
         unit={unit}
         bodyWeightKg={bodyWeightKg}
+        underWay={mode === "set"}
+        since={setBegunAt(store, session)}
+        turns={turns}
+        onDemo={onDemo}
         onOptions={() => setSheet("set")}
-        onLog={once(() => settled(() => log(next)))}
+        // Nobody planned this set: it may as well be the end. Before the first there is nothing to finish.
+        onFinish={left === 0 && !nothingLogged(session) ? finish : null}
+        onDone={once(() => settled(() => log(next)))}
+        onStart={start}
       />
     );
   } else {
-    const nothing = active.length === 0 && session.cardioLogs.length === 0;
-    const ahead = volumeAheadKg(comparedSetsOf(view.exercises), bodyWeightKg);
+    const nothing = session.exercises.length === 0 && session.cardioLogs.length === 0;
+    const ahead = volumeAheadKg(comparedSetsOf(view.counted), bodyWeightKg);
+    const add = () => actions.addExercise({ go: true });
     stage = (
-      <View className="flex-1 px-4 pb-4">
+      <View className="flex-1 gap-3 px-4 pb-4">
         <View className="flex-1 justify-center">
           {nothing ? (
             <EmptyState icon="dumbbell" title="No Exercises yet" message="Add the first one to start." />
           ) : (
             <EmptyState
               icon="check"
-              title="All sets logged"
-              message={[`${done} ${done === 1 ? "set" : "sets"}`, ahead && aheadText(ahead, unit)].filter(Boolean).join(" · ")}
+              title={endText(session, done)}
+              message={[
+                done > 0 && `${done} ${done === 1 ? "set" : "sets"}`,
+                ...session.cardioLogs.map((cardio) => cardioText(cardio)),
+                ahead && aheadText(ahead, unit),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             />
           )}
         </View>
-        <View className="gap-2">
-          <Button label="Add cardio" onPress={actions.addCardio} />
-          {!nothing && <Button label="Add Exercise" onPress={actions.addExercise} />}
+        {justLogged}
+        <Transport
+          left={nothing ? null : <RoundButton look="plain" size="large" icon="plus" accessibilityLabel="Add Exercise" onPress={add} />}
+          right={<RoundButton look="plain" size="large" icon="run" accessibilityLabel="Add cardio" onPress={actions.addCardio} />}
+        >
           {nothing ? (
-            <Button variant="primary" size="large" label="Add Exercise" onPress={actions.addExercise} />
+            <Button variant="primary" size="player" icon="plus" label="Add Exercise" onPress={add} />
           ) : (
-            <Button variant="primary" size="large" label="Finish Session" onPress={once(actions.finish)} />
+            <Button variant="primary" size="player" icon="flag-checkered" label="Finish Session" onPress={once(() => settled(finish))} />
           )}
-        </View>
+        </Transport>
       </View>
     );
   }
@@ -191,10 +319,12 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
         <SetSheet
           exercise={next.exercise}
           number={next.row.number}
+          label={next.row.label}
           setType={next.row.setType}
           side={next.row.side}
           rir={next.row.rir}
           note={next.row.note}
+          load={{ kg: next.row.entry.loadKg, bodyWeightKg, unit }}
           onChange={(changes) => store.setDraft(sessionId, next.exercise.id, typeInto(next.table, next.row.key, changes))}
           remove={null}
           onClose={close}
@@ -210,26 +340,33 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
             next && {
               onSwap: () => actions.swap(next.exercise.id),
               onReorder: active.length > 1 ? () => setSheet("reorder") : null,
-              onSkip: () => {
-                api.skipSessionExercise(next.exercise.id);
-                store.saved();
-              },
+              onSkip: () => skip([next.exercise]),
             }
           }
           onClose={close}
         >
-          {next && (
-            <ListRow
-              chevron={false}
-              title="Finish Session"
-              onPress={() => {
-                if (left > 0) setSheet("finish");
-                else actions.finish();
-              }}
-            />
-          )}
           <ListRow
             chevron={false}
+            icon="plus"
+            title="Add Exercise"
+            onPress={() => {
+              close();
+              actions.addExercise({ go: false });
+            }}
+          />
+          <ListRow
+            chevron={false}
+            icon="run"
+            title="Add cardio"
+            onPress={() => {
+              close();
+              actions.addCardio();
+            }}
+          />
+          {next && <ListRow chevron={false} icon="flag-checkered" title="Finish Session" onPress={finish} />}
+          <ListRow
+            chevron={false}
+            icon="bug-outline"
             title="Report a bug"
             onPress={() => {
               close();
@@ -252,19 +389,22 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
             unit={unit}
             name={name}
             onInsert={() => {
-              for (const { loadKg, reps } of warmUps) {
-                for (const side of next.exercise.unilateral ? SIDES : [null]) {
-                  const set = { setType: "warm-up", measure: "reps", amount: reps, loadKg, rir: null, side } as const;
-                  logSet(api, sessionId, next.exercise.id, set, currentTime());
-                }
-              }
+              insertWarmUps(api, sessionId, next.exercise, warmUps, currentTime());
               close();
             }}
           />
         </BottomSheet>
       )}
       {sheet === "reorder" && <ReorderSheet exercises={active} onReorder={reorder} onClose={close} />}
-      {sheet === "finish" && <FinishSheet setsLeft={left} onFinish={actions.finish} onClose={close} />}
+      {sheet === "finish" && (
+        <FinishSheet
+          nothingLogged={nothingLogged(session)}
+          setsLeft={left}
+          onFinish={actions.finish}
+          onDiscard={onDiscard}
+          onClose={close}
+        />
+      )}
       {demo && <DemoSheet exercise={store.past(demo).details!} visible onClose={() => setDemo(null)} />}
     </>
   );
@@ -275,29 +415,49 @@ export function Player({ sessionId, onPlan, onMinimise }: { sessionId: string; o
       // The keyboard's height is measured from above the bottom inset, as in `Screen`.
       style={{ flex: 1, backgroundColor: colors.bg, paddingBottom: keyboardHeight }}
     >
+      <Ground mode={mode} rest={rest} />
       {/* The sheets stay outside: a touch in one is heard by what they are drawn in. */}
       <View testID="player" className="flex-1" {...swipe}>
         {stage}
       </View>
       {keyboardHeight === 0 && (
         <View pointerEvents="box-none" style={{ top }} className="absolute left-0 right-0">
-          <View pointerEvents="box-none" className="flex-row items-center justify-between gap-2 px-4 pt-2">
-            <RoundButton icon="chevron-down" accessibilityLabel="Minimise Session" onPress={onMinimise} />
-            {rest && !resting && next ? (
-              <RestChip rest={rest} onOpen={() => setPeeking(null)} />
-            ) : (
-              <View className="shrink items-center rounded-control bg-bg/70 px-3 py-1">
-                <Text accessibilityRole="header" numberOfLines={1} className="font-strong text-caption text-text">
-                  {session.title}
-                </Text>
-                <Elapsed since={session.startedAt} beat={rest?.endsAt ?? session.startedAt} />
-              </View>
-            )}
-            <View className="flex-row gap-2">
+          {/* The left side is as wide as the right, so that the title stands over the middle of what is below it. The rest needs that room. */}
+          <View pointerEvents="box-none" className="flex-row items-center gap-2 px-4 pt-2">
+            <View pointerEvents="box-none" style={{ width: chip ? TOUCH_TARGET : CORNER_BUTTONS }} className="flex-row">
+              <RoundButton icon="chevron-down" accessibilityLabel="Minimise Session" onPress={onMinimise} />
+            </View>
+            <View pointerEvents="box-none" className="flex-1 items-center">
+              {chip ? (
+                <RestChip rest={chip} onOpen={() => setPeeking(null)} />
+              ) : (
+                <View className="items-center rounded-control bg-bg/70 px-2.5 py-1">
+                  <Text accessibilityRole="header" numberOfLines={1} className="font-strong text-caption text-text">
+                    {session.title}
+                  </Text>
+                  <Elapsed since={session.startedAt} beat={rest?.endsAt ?? session.startedAt} />
+                </View>
+              )}
+            </View>
+            <View pointerEvents="box-none" style={{ width: CORNER_BUTTONS }} className="flex-row justify-between">
               <RoundButton icon="playlist-check" accessibilityLabel="Whole plan" onPress={onPlan} />
               <RoundButton icon="dots-vertical" accessibilityLabel="More options" onPress={() => setSheet("menu")} />
             </View>
           </View>
+        </View>
+      )}
+      {/* The last set of all is told with its own Undo. */}
+      {undoable && (next || !undoable.isSet) && keyboardHeight === 0 && (
+        // Under the buttons in the corners: at the bottom it would lie on what is pressed next.
+        <View style={{ top: top + 64 }} className="absolute left-4 right-4">
+          <Snackbar
+            message={undoable.message}
+            actionLabel="Undo"
+            onAction={() => {
+              undoable.undo();
+              setUndoable(null);
+            }}
+          />
         </View>
       )}
       {sheets}

@@ -79,6 +79,13 @@ class NotificationContentTest {
   }
 
   @Test
+  fun `says what the app calls the end of a Session without a set`() {
+    val done = content(session(rest = null, next = null).copy(done = "Cardio logged"))
+    assertEquals("Cardio logged", done.headline)
+    assertEquals("Tap to finish", done.next)
+  }
+
+  @Test
   fun `says the same once the last set is logged there`() {
     val last = held(null, session(rest = null, next = bench.copy(last = true)), NOW)
     val done = last.tapped(Tap.LogSet(bench.token), emptyList(), NOW)!!.first
