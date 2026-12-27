@@ -290,12 +290,12 @@ describe("body weight screen", () => {
     await openAt(api, "/body-weight");
     await press("80 kg Weigh-in of Tue, 10 Mar 2026");
     await press("Delete Weigh-in");
-    expect(screen.getByText("Delete the Weigh-in of 80 kg? This cannot be undone.")).toBeTruthy();
+    expect(screen.getByText("80 kg, Tue, 10 Mar 2026. This cannot be undone.")).toBeTruthy();
     expect(textProblems()).toEqual([]);
-    await press("Keep Weigh-in");
+    await press("Keep Weigh-in of 80 kg");
     expect(api.listWeighIns()).toEqual([added]);
     await press("Delete Weigh-in");
-    await press("Delete Weigh-in");
+    await press("Delete Weigh-in of 80 kg");
     expect(api.listWeighIns()).toEqual([]);
     expect(screen.getByText("No Weigh-ins yet")).toBeTruthy();
   });

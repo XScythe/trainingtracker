@@ -31,6 +31,14 @@ appId: app.trainingtracker
     visible: "Unfinished Session"
     timeout: 15000
 - takeScreenshot: session-left
+# Discarding asks over the screen, which stays as it was.
+- tapOn: "Discard Push A"
+- extendedWaitUntil:
+    visible: "Keep Push A"
+    timeout: 15000
+- takeScreenshot: session-discard-question
+- tapOn: "Keep Push A"
+- assertVisible: "Unfinished Session"
 # Everywhere else it is a mini player above the tabs.
 - tapOn:
     id: "tab-body"

@@ -10,9 +10,11 @@ import { SaveSetLogButton, SetLogForm, loadAndAmountText, setLogText, type SetDr
 import { ExerciseThumb } from "./ExercisePhoto";
 import { LeaveGuard } from "./LeaveGuard";
 import { repsLeftText } from "./SetPrescriptionForm";
-import { cardioLogText, formatDuration, formatDate, sentence } from "./sessionFormat";
+import { cardioLogText, formatDuration, formatDate, sentence, sessionDeletionText } from "./sessionFormat";
+import { trainChanged } from "./trainChanged";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { ConfirmSheet } from "./ui/ConfirmSheet";
 import { EmptyState } from "./ui/EmptyState";
 import { IconHeader } from "./ui/IconHeader";
 import { RoundButton } from "./ui/RoundButton";
@@ -35,8 +37,6 @@ const numbersText = (log: SetLog, loadType: LoadType, unit: WeightUnit) => {
   const text = loadAndAmountText(log, loadType, unit);
   return log.loadKg === null ? text : text.replace(/ reps$/, "");
 };
-
-const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
 
 /** A past Session's Set Logs, each editable or deletable, and its Cardio Logs, the same, with deleting the whole Session. */
 export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
@@ -66,9 +66,6 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   // A Cardio Log is changed on a screen of its own.
   useFocusEffect(refresh);
   const deletedCardio = useDeletedCardio(refresh);
-  const setCount = session.exercises.reduce((n, e) => n + e.setLogs.length, 0);
-  const cardioCount = session.cardioLogs.length;
-  const logCounts = [counted(setCount, "Set Log"), ...(cardioCount > 0 ? [counted(cardioCount, "Cardio Log")] : [])].join(" and ");
 
   const editOf = (exercise: SessionExercise, log: SetLog, i: number): SetLogEdit => ({
     name: `set ${i + 1} ${nameOf(exercise)}`,
@@ -199,24 +196,22 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
           ))}
         </Card>
       )}
-      {confirmingDelete ? (
-        <View className="gap-2">
-          <Text className="font-body text-body text-danger">{`Delete ${session.title} and its ${logCounts}? This cannot be undone.`}</Text>
-          <Button
-            variant="danger"
-            label="Delete Session"
-            name={session.title}
-            onPress={() => {
-              leaving.current = true;
-              api.deleteSession(sessionId);
-              // Its Session Report, which this was opened from, is gone with it.
-              router.dismissTo("/");
-            }}
-          />
-          <Button label="Keep" name={session.title} onPress={() => setConfirmingDelete(false)} />
-        </View>
-      ) : (
-        <Button variant="danger" label="Delete Session" onPress={() => setConfirmingDelete(true)} />
+      <Button variant="danger" label="Delete Session" onPress={() => setConfirmingDelete(true)} />
+      {confirmingDelete && (
+        <ConfirmSheet
+          title={`Delete ${session.title}?`}
+          message={sessionDeletionText(session)}
+          confirmLabel="Delete Session"
+          name={session.title}
+          onClose={() => setConfirmingDelete(false)}
+          onConfirm={() => {
+            leaving.current = true;
+            api.deleteSession(sessionId);
+            trainChanged(api);
+            // Its Session Report, which this was opened from, is gone with it.
+            router.dismissTo("/");
+          }}
+        />
       )}
     </Screen>
   );

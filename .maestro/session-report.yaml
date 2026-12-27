@@ -169,3 +169,24 @@ appId: app.trainingtracker
       id: "comparison-dates"
     timeout: 15000
 - takeScreenshot: session-compare
+# Deleting a Session asks over the screen, and leads back to Train, which no longer has it.
+- back
+- scrollUntilVisible:
+    element: "Edit Session"
+    direction: UP
+- tapOn: "Edit Session"
+- scrollUntilVisible:
+    element: "Delete Session"
+- runFlow: subflows/clear-of-bars.yaml
+- tapOn: "Delete Session"
+- extendedWaitUntil:
+    visible: "Keep Push A"
+    timeout: 15000
+- takeScreenshot: delete-session
+- tapOn: "Delete Session Push A"
+# Train stays scrolled to its past Sessions, the older one still among them.
+- extendedWaitUntil:
+    visible: "Past Sessions"
+    timeout: 15000
+- assertVisible: "Open Push A .*, 1 Hard Set"
+- takeScreenshot: session-deleted

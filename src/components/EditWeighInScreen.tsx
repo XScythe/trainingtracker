@@ -1,10 +1,11 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { formatWeight } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
+import { formatDate } from "./sessionFormat";
 import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
+import { ConfirmSheet } from "./ui/ConfirmSheet";
 import { EmptyState } from "./ui/EmptyState";
 import { Screen } from "./ui/Screen";
 import { WeighInForm } from "./WeighInForm";
@@ -27,6 +28,7 @@ export function EditWeighInScreen({ weighInId }: { weighInId: string }) {
       </Screen>
     );
   }
+  const weight = `${formatWeight(weighIn.weightKg, unit)} ${unit}`;
   return (
     <WeighInForm
       initial={weighIn}
@@ -35,26 +37,21 @@ export function EditWeighInScreen({ weighInId }: { weighInId: string }) {
         done();
       }}
     >
-      {confirmingDelete ? (
-        <Card>
-          <Text className="font-body text-body text-danger">
-            {`Delete the Weigh-in of ${formatWeight(weighIn.weightKg, unit)} ${unit}? This cannot be undone.`}
-          </Text>
-          <Button
-            variant="danger"
-            label="Delete"
-            name="Weigh-in"
-            onPress={() => {
-              api.deleteWeighIn(weighIn.id);
-              done();
-            }}
-          />
-          <Button label="Keep" name="Weigh-in" onPress={() => setConfirmingDelete(false)} />
-        </Card>
-      ) : (
-        <View className="flex-row">
-          <Button variant="danger" icon="trash-can-outline" label="Delete" name="Weigh-in" onPress={() => setConfirmingDelete(true)} />
-        </View>
+      <View className="flex-row">
+        <Button variant="danger" icon="trash-can-outline" label="Delete" name="Weigh-in" onPress={() => setConfirmingDelete(true)} />
+      </View>
+      {confirmingDelete && (
+        <ConfirmSheet
+          title="Delete this Weigh-in?"
+          message={`${weight}, ${formatDate(weighIn.recordedAt)}. This cannot be undone.`}
+          confirmLabel="Delete"
+          name={`Weigh-in of ${weight}`}
+          onClose={() => setConfirmingDelete(false)}
+          onConfirm={() => {
+            api.deleteWeighIn(weighIn.id);
+            done();
+          }}
+        />
       )}
     </WeighInForm>
   );

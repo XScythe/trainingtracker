@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import TrainScreen from "../app/(tabs)/(train)/index";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { trainChanged } from "../src/components/trainChanged";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
@@ -186,12 +187,25 @@ describe("TrainScreen", () => {
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/sessions/[id]", params: { id: session.id } });
     expect(screen.queryByRole("button", { name: "Start freestyle" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Discard Freestyle" }));
-    expect(screen.queryByRole("button", { name: "Continue Freestyle" })).toBeNull();
+    // The question comes over the card, which stays as it was.
+    expect(within(screen.getByTestId("bottom-sheet")).getByText("Discard Freestyle?")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue Freestyle" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Keep Freestyle" }));
     await fireEvent.press(screen.getByRole("button", { name: "Discard Freestyle" }));
     await fireEvent.press(screen.getByRole("button", { name: "Discard Session Freestyle" }));
     expect(api.getUnfinishedSession()).toBeNull();
     expect(screen.getByText("Next Up")).toBeTruthy();
+  });
+
+  it("drops a Session deleted on the screen over it at once, before it is back in view", async () => {
+    const api = createAppDataApi(openTestDatabase(), []);
+    const done = api.startSession({ workoutTemplateId: null });
+    api.finishSession(done.id);
+    await renderTrain(api);
+    expect(screen.getByTestId("history-session")).toBeTruthy();
+    api.deleteSession(done.id);
+    await act(async () => trainChanged(api));
+    expect(screen.queryByTestId("history-session")).toBeNull();
   });
 
   it("lists finished Sessions below the card, and opens the one pressed in its Session Report", async () => {
