@@ -95,6 +95,13 @@ describe("shelves", () => {
     expect(others).toContain("Aerial_Twist");
   });
 
+  it("begin with the favorites, but for one that is here already", () => {
+    const { favorite, recent } = shown({ done, favorites: ["Aerial_Twist", "Cable_Press"], here: ["Cable_Press"] });
+    expect(favorite).toEqual(["Aerial_Twist"]);
+    expect(recent).toEqual(["Zottman_Twist", "Barbell_Squat"]);
+    expect(shelves(library, { done, favorites: ["Aerial_Twist"] })[0]?.kind).toBe("favorite");
+  });
+
   it("propose at most five done lately", () => {
     const many = Array.from({ length: 7 }, (_, i) => of(`Move_${i}`, "calves"));
     const { recent, others } = shown({ done: many.map((e, i) => ({ exerciseId: e.id, sessionId: `s${i}` })) }, many);

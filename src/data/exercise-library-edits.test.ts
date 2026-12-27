@@ -78,6 +78,35 @@ describe("Excluded Exercises", () => {
   });
 });
 
+describe("Favorite Exercises", () => {
+  it("are remembered, once each, until taken back", () => {
+    const db = openTestDatabase();
+    const api = createAppDataApi(db, library());
+    api.setFavorite("curl", true);
+    api.setFavorite("curl", true);
+    const later = createAppDataApi(db, library());
+    expect(later.getExercise("curl")?.favorite).toBe(true);
+    expect(
+      later
+        .listExercises()
+        .filter((e) => e.favorite)
+        .map((e) => e.id),
+    ).toEqual(["curl"]);
+    later.setFavorite("curl", false);
+    expect(later.getExercise("curl")?.favorite).toBe(false);
+  });
+
+  it("can be a Custom Exercise, and rejects an unknown one", () => {
+    const api = createAppDataApi(openTestDatabase(), library());
+    const { id } = api.createCustomExercise({ ...custom(), photoUri: null });
+    api.setFavorite(id, true);
+    expect(api.getExercise(id)?.favorite).toBe(true);
+    api.deleteCustomExercise(id);
+    expect(api.getExercise(id)?.favorite).toBe(false);
+    expect(() => api.setFavorite("nope", true)).toThrow(RangeError);
+  });
+});
+
 const custom = (overrides: Partial<ExerciseMetadata> = {}): ExerciseMetadata => ({
   name: "Belt Squat Machine",
   movementPattern: "squat",
@@ -110,6 +139,7 @@ describe("Custom Exercises", () => {
       photoUri: "file:///photos/belt.jpg",
       custom: true,
       excluded: false,
+      favorite: false,
     });
     expect(api.getExerciseImages(created.id)).toEqual([{ uri: "file:///photos/belt.jpg" }]);
     expect(api.createCustomExercise({ ...custom(), photoUri: null }).id).not.toBe(created.id);
@@ -260,6 +290,7 @@ describe("edits to a bundled Exercise", () => {
       custom: false,
       overridden: false,
       excluded: false,
+      favorite: false,
       notes: "",
       photoUri: null,
     });

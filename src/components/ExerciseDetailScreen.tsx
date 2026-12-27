@@ -93,6 +93,13 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const actions = headerActions(() =>
     exercise.deleted ? null : (
       <>
+        {!exercise.excluded && (
+          <HeaderButton
+            icon={exercise.favorite ? "star" : "star-outline"}
+            label={exercise.favorite ? `Remove ${exercise.name} from Favorites` : `Add ${exercise.name} to Favorites`}
+            onPress={change((id) => api.setFavorite(id, !exercise.favorite))}
+          />
+        )}
         <HeaderButton
           icon="pencil-outline"
           label={`Edit ${exercise.name}`}

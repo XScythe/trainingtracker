@@ -19,6 +19,7 @@ const TABLES: Record<BackupTable, SQLiteTable> = {
   settings: schema.settings,
   gymProfiles: schema.gymProfiles,
   excludedExercises: schema.excludedExercises,
+  favoriteExercises: schema.favoriteExercises,
   customExercises: schema.customExercises,
   exerciseOverrides: schema.exerciseOverrides,
   programs: schema.programs,
