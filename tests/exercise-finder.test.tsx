@@ -127,6 +127,49 @@ describe("the Exercise picker before anything is typed", () => {
   });
 });
 
+describe("what is the user's own", () => {
+  const tile = (name: string) => screen.getByRole("checkbox", { name });
+
+  it("lists the favorites first, and alone", async () => {
+    did(["Cable_Twist", 20, 12]);
+    api.setFavorite("Zottman_Curl", true);
+    await inSession();
+    expect(screen.getByRole("header", { name: "Favorites" })).toBeTruthy();
+    expect(picks()[0]).toBe("Zottman Curl");
+    await fireEvent.press(tile("Favorites"));
+    expect(picks()).toEqual(["Zottman Curl"]);
+    await fireEvent.press(tile("Recent"));
+    expect(picks()).toEqual(["Cable Twist"]);
+  });
+
+  it("says how to get a favorite while there is none", async () => {
+    await inSession();
+    await fireEvent.press(tile("Favorites"));
+    expect(screen.getByText("No favorites yet")).toBeTruthy();
+    expect(textProblems()).toEqual([]);
+  });
+
+  it("makes one with the star of its row in the library", async () => {
+    await show(<ExerciseLibraryScreen />);
+    await press("Add Cable Twist to Favorites");
+    expect(api.getExercise("Cable_Twist")?.favorite).toBe(true);
+    await press("Remove Cable Twist from Favorites");
+    expect(api.getExercise("Cable_Twist")?.favorite).toBe(false);
+  });
+
+  it("keeps the Equipment and puts the muscle chosen last first the next time", async () => {
+    await inSession();
+    await fireEvent.press(tile("Muscle abdominals"));
+    await press("Filters");
+    await fireEvent.press(tile("Equipment cable"));
+    await screen.unmount();
+    await show(<ExerciseLibraryScreen />);
+    expect(screen.getByRole("button", { name: "Filters, 1 on" })).toBeTruthy();
+    const muscles = screen.getAllByRole("checkbox", { name: /^Muscle/ }).map((each) => each.props.accessibilityLabel);
+    expect(muscles[0]).toBe("Muscle abdominals");
+  });
+});
+
 describe("gathering several", () => {
   const gather = async (...names: string[]) => {
     for (const name of names) await press(`Select ${name}`);

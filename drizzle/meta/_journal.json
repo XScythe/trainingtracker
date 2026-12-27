@@ -134,6 +134,13 @@
       "when": 1798323380804,
       "tag": "0018_deleted_custom_exercise",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798402732130,
+      "tag": "0019_favorite_exercises",
+      "breakpoints": true
     }
   ]
 }

@@ -132,10 +132,11 @@ The screen shows what is touched every time; everything else is one tap away.
 An Exercise is found the same way wherever one is looked for: adding to a Session or a Workout Template, the library, a name in an import (`ExerciseFinder`).
 
 - **A swap** offers the Alternatives first, and the search for any other.
-- **Before typing**, what is likely wanted: what was done beside today's Exercises last time, the recent ones with their best set, the common ones, then the rest.
+- **Before typing**, what is likely wanted: the Favorites, what was done beside today's Exercises last time, the recent ones with their best set, the common ones, then the rest.
 - **The search forgives**: any order of words, short names ("db bench", "rdl"), plurals, a slip of the finger. The best match is first, and it says when only the Gym Profile's Equipment hides it.
-- The search field stays at the top. Muscles are a row of small photos, each of an Exercise typical of it (`src/domain/filter-photos.ts`), with the name under it and a ring and a tick on the chosen one; the kinds of Equipment are the same. Everything set rarely (Equipment, show all, Excluded Exercises) is behind one filter button that counts what is on.
-- **Rows stand apart**, at least 80 dp each: the photos are told apart at a glance, and a thumb meets one row.
+- The search field stays at the top. Muscles are a row of small photos, each of an Exercise typical of it (`src/domain/filter-photos.ts`), with the name under it and a ring and a tick on the chosen one; the kinds of Equipment are the same. Before the muscles stand two tiles for what is the user's own, Favorites and Recent, and the muscles chosen last come first. Everything set rarely (Equipment, show all, Excluded Exercises) is behind one filter button that counts what is on; Equipment and show all stay on for the next search.
+- **A star** on an Exercise's page and on its row in the library makes it a Favorite.
+- **Rows stand apart**, at least 72 dp each: the photos are told apart at a glance, and a thumb meets one row.
 - **A press on a row does what one came for** and leaves: add, swap, open. ＋ gathers several. The photo with a ▶ shows the Exercise and does nothing else.
 
 Cardio is few enough to choose from tiles, those done last first, and then starts from last time's values, so it does not say them again. The minutes are its number, between − and +, over the usual ones in one bar; the distance stands under them in the same way, smaller, and the intensity is three gauges.

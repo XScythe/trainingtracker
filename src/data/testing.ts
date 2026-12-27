@@ -71,9 +71,12 @@ const NEWER_COLUMNS = {
   custom_exercises: { deleted: "integer DEFAULT false NOT NULL" },
 };
 
+/** The tables newer than that which it reads. */
+const NEWER_TABLES = { favorite_exercises: "exercise_id text PRIMARY KEY NOT NULL" };
+
 /**
  * Seeds a database left at an earlier schema version through the app data API, which reads and writes the latest columns
- * (a new Exercise Slot reads the Training Experience). They exist only while seeding, so the migrations still add them.
+ * and tables (a new Exercise Slot reads the Training Experience). They exist only while seeding, so the migrations still add them.
  */
 export function seedAtOldVersion<T>(db: ReturnType<typeof openTestDatabase>, seed: () => T): T {
   const added = Object.entries(NEWER_COLUMNS).flatMap(([table, columns]) => {
@@ -81,7 +84,10 @@ export function seedAtOldVersion<T>(db: ReturnType<typeof openTestDatabase>, see
     return Object.entries(columns).flatMap(([column, type]) => (existing.has(column) ? [] : [{ table, column, type }]));
   });
   for (const { table, column, type } of added) db.run(sql.raw(`ALTER TABLE ${table} ADD ${column} ${type}`));
+  const tables = Object.entries(NEWER_TABLES).filter(([name]) => db.all(sql`SELECT 1 FROM pragma_table_info(${name})`).length === 0);
+  for (const [name, columns] of tables) db.run(sql.raw(`CREATE TABLE ${name} (${columns})`));
   const seeded = seed();
+  for (const [name] of tables) db.run(sql.raw(`DROP TABLE ${name}`));
   for (const { table, column } of added) db.run(sql.raw(`ALTER TABLE ${table} DROP COLUMN ${column}`));
   return seeded;
 }

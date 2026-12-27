@@ -12,6 +12,16 @@ appId: app.trainingtracker
       id: "exercise-row"
     timeout: 15000
 - takeScreenshot: exercise-library
+# A star makes a Favorite, which its tile then lists alone.
+- tapOn:
+    text: "Add .* to Favorites"
+    index: 0
+- tapOn: "Favorites"
+- extendedWaitUntil:
+    visible: "Remove .* from Favorites"
+    timeout: 15000
+- takeScreenshot: exercise-library-favorites
+- tapOn: "Favorites"
 - tapOn: "Filters"
 - extendedWaitUntil:
     visible: "Show Excluded Exercises"

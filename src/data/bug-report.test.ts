@@ -10,7 +10,9 @@ import * as schema from "./schema";
 import { openTestDatabase } from "./testing";
 import { kg } from "../domain/units";
 
-const migrations = readMigrationFiles({ migrationsFolder: path.join(__dirname, "..", "..", "drizzle") }).length;
+const migrations = readMigrationFiles({
+  migrationsFolder: path.join(__dirname, "..", "..", "drizzle"),
+}).length;
 
 const bundled: BundledExercise = {
   id: "Wombat_Row",
@@ -186,6 +188,7 @@ const TEXT_COLUMNS: Record<string, "the user's" | "the app's"> = {
   "exercise_slots.prescribed_for": "the app's",
   "exercise_slots.superset_id": "the app's",
   "exercise_slots.workout_template_id": "the app's",
+  "favorite_exercises.exercise_id": "the user's",
   "gym_profiles.equipment": "the user's",
   "gym_profiles.name": "the user's",
   "gym_profiles.plates": "the user's",
