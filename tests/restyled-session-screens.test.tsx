@@ -154,8 +154,6 @@ describe("the screens around a Session, in the style guide", () => {
 /** The type size of a header, from its classes. */
 const sizeOf = (header: { props: { className?: string } }) =>
   /\btext-(display|title|heading|body|caption)\b/.exec(header.props.className ?? "")?.[1];
-/** The header with this title. */
-const header = (title: string) => screen.getByRole("header", { name: title });
 
 type Fixture = ReturnType<typeof setup>;
 /** Every screen and sheet with a title, what opens it, and its title. */
@@ -203,7 +201,6 @@ describe("titles", () => {
     await chooseExercise("Demo", "Bench Press");
     // The card behind the sheet has a heading of the same name.
     expect(screen.getAllByRole("header", { name: "Bench Press" }).map(sizeOf)).toContain("title");
-    for (const section of ["Cues", "Instructions"]) expect(sizeOf(header(section))).toBe("heading");
   });
 });
 

@@ -20,6 +20,10 @@ jest.mock("expo-router", () => {
     useFocusEffect: () => undefined,
     useLocalSearchParams: () => mockRoute,
     useRouter: () => mockRouter,
+    // The system hides its header: the app's own draws what stands at its end.
+    Stack: {
+      Screen: ({ options }: { options: { headerRight?: (props: object) => React.ReactNode } }) => options.headerRight?.({}) ?? null,
+    },
   };
 });
 jest.mock("../src/components/exercisePhoto", () => ({ pickExercisePhoto: () => mockPickPhoto() }));
@@ -55,9 +59,12 @@ const wrap = (ui: React.ReactElement) => render(<AppDataProvider api={api}>{ui}<
 describe("Excluded Exercises on screen", () => {
   it("are excluded from the detail screen and no longer offered as Alternatives", async () => {
     await wrap(<ExerciseDetailScreen exerciseId="hack" />);
-    await fireEvent.press(screen.getByRole("button", { name: "Exclude" }));
-    expect(screen.getByText("Excluded: never offered as an Alternative.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "More options Hack Squat" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Exclude Hack Squat" }));
+    expect(screen.getByLabelText("Excluded: never offered as an Alternative")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "More options Hack Squat" }));
+    expect(screen.getByRole("button", { name: "Restore Hack Squat" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Reset to original/ })).toBeNull();
 
     await screen.unmount();
     await wrap(<ExerciseDetailScreen exerciseId="squat" />);
@@ -228,9 +235,12 @@ describe("Custom Exercises on screen", () => {
     await screen.unmount();
 
     await wrap(<ExerciseDetailScreen exerciseId={created.id} />);
-    expect(screen.getByText("Custom Exercise")).toBeTruthy();
+    expect(screen.getByLabelText("Custom Exercise")).toBeTruthy();
     expect(screen.getByText("Pin 4")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Reset to original" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Edit Belt Squat" }));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/exercises/edit/[id]", params: { id: created.id } });
+    await fireEvent.press(screen.getByRole("button", { name: "More options Belt Squat" }));
+    expect(screen.queryByRole("button", { name: /^Reset to original/ })).toBeNull();
     await screen.unmount();
 
     mockRoute.id = created.id;
@@ -286,10 +296,11 @@ describe("edits to a bundled Exercise on screen", () => {
     await screen.unmount();
 
     await wrap(<ExerciseDetailScreen exerciseId="squat" />);
-    expect(screen.getByText("Bundled Exercise, edited by you")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Reset to original" }));
+    expect(screen.getByLabelText("Bundled Exercise, edited by you")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "More options High-Bar Squat" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Reset to original High-Bar Squat" }));
     expect(screen.getByText("Barbell Squat")).toBeTruthy();
-    expect(screen.getByText("Bundled Exercise")).toBeTruthy();
+    expect(screen.queryByLabelText("Bundled Exercise, edited by you")).toBeNull();
     expect(api.getExercise("squat")?.overridden).toBe(false);
   });
 

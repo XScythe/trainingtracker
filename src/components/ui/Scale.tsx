@@ -1,10 +1,13 @@
 import { Pressable, Text, View } from "react-native";
-import { TOUCH_TARGET } from "../../theme";
+import { colors, TOUCH_TARGET } from "../../theme";
+import { Icon, type IconName } from "./Icon";
 
 export interface Stage<Value> {
   value: Value;
   /** On the stage itself, for a number; a stage without one is named by the line under the bar. */
   text?: string;
+  /** In place of `text`, a sign everybody knows, such as a face. */
+  icon?: IconName | undefined;
   accessibilityLabel: string;
 }
 
@@ -30,7 +33,7 @@ export function Scale<Value extends string | number>({
   const at = stages.findIndex(({ value }) => value === selected);
   return (
     <View accessibilityRole="radiogroup" className="flex-row gap-1">
-      {stages.map(({ value, text, accessibilityLabel }, i) => {
+      {stages.map(({ value, text, icon, accessibilityLabel }, i) => {
         const on = i === at || (filled && i < at);
         const ends = `${i === 0 ? "rounded-l-control" : "rounded-l-md"} ${i === stages.length - 1 ? "rounded-r-control" : "rounded-r-md"}`;
         return (
@@ -43,6 +46,7 @@ export function Scale<Value extends string | number>({
             style={{ minHeight: TOUCH_TARGET }}
             className={`flex-1 items-center justify-center active:opacity-80 ${ends} ${on ? TONES[tone] : "bg-surface-raised"}`}
           >
+            {icon && <Icon name={icon} color={colors[on ? (tone === "tonal" ? "on-tonal" : "on-chosen") : "text-muted"]} />}
             {text !== undefined && <Text className={`font-strong text-body ${on ? "text-on-tonal" : "text-text"}`}>{text}</Text>}
           </Pressable>
         );

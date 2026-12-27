@@ -1,21 +1,50 @@
-import { Modal, Text, View } from "react-native";
-import type { Exercise } from "../data/api";
+import { Text, View } from "react-native";
 import type { GymProfileSettings } from "../domain/gym-profile";
 import type { HelperTarget } from "../domain/helper-target";
-import { describePlateLoad, plateCalculator, type PlateLoad } from "../domain/plates";
+import { describePlateLoad, plateCalculator, plateWeight, type PlateLoad } from "../domain/plates";
 import { displayToKg, formatWeight, type Kg, type WeightUnit } from "../domain/units";
 import type { WarmUpSet } from "../domain/warm-up";
-import { ExerciseImageLoop } from "./ExerciseImageLoop";
-import { ReportableView } from "./ReportableView";
 import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
-import { Screen } from "./ui/Screen";
-import { SectionHeader } from "./ui/SectionHeader";
+
+/** Beside the other helpers, where the live Session looks for it. */
+export { DemoSheet } from "./DemoSheet";
 
 const weightText = (kg: Kg, unit: WeightUnit) => `${formatWeight(kg, unit)} ${unit}`;
 const plateLoadText = (load: PlateLoad, unit: WeightUnit) => `${weightText(load.totalKg, unit)}: ${describePlateLoad(load, unit)}`;
 const BAD_LOAD = "That isn't a load: enter 0 or more";
+
+/** A plate's height as drawn, in dp: the lightest is this high, and the heaviest on the bar twice it. */
+const PLATE_HEIGHT = 28;
+
+/** One side of the bar as it is loaded, the heaviest plate at the collar: a disc for each plate, taller the heavier it is. */
+function PlateStack({ load, unit, label }: { load: PlateLoad; unit: WeightUnit; label: string }) {
+  const heaviest = Math.max(...load.perSide.map(({ weightKg }) => weightKg));
+  const plates = load.perSide.flatMap(({ weightKg, count }) => Array.from({ length: count }, () => weightKg));
+  return (
+    <View accessible accessibilityLabel={label} className="flex-row items-center gap-3">
+      <View className="w-24">
+        <Text style={{ fontVariant: ["tabular-nums"] }} className="font-display text-heading text-text">
+          {weightText(load.totalKg, unit)}
+        </Text>
+        <Text className="font-body text-caption text-text-muted">{plates.length === 0 ? "Bar only" : "each side"}</Text>
+      </View>
+      <View className="flex-1 flex-row flex-wrap items-center gap-1">
+        {plates.map((weightKg, i) => (
+          <View
+            key={i}
+            style={{ minHeight: PLATE_HEIGHT * (1 + weightKg / heaviest) }}
+            className="min-w-9 items-center justify-center rounded-lg bg-surface-raised px-1.5"
+          >
+            <Text style={{ fontVariant: ["tabular-nums"] }} className="font-strong text-body text-text">
+              {plateWeight(weightKg, unit)}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 /** The plates per side for the target load of a barbell set, or, when they can't make it, the nearest loads they can. */
 export function PlateCalculatorPanel({ target, profile, unit }: { target: HelperTarget; profile: GymProfileSettings; unit: WeightUnit }) {
@@ -24,20 +53,21 @@ export function PlateCalculatorPanel({ target, profile, unit }: { target: Helper
   // The target is read as shown, so the answer never contradicts the number the user sees.
   const shown = `${target.shown} ${unit}`;
   const result = plateCalculator(profile, displayToKg(target.shown, unit), unit);
-  if (result.kind === "exact") {
-    return <Text className="font-display text-title text-text">{`${shown}: ${describePlateLoad(result.load, unit)}`}</Text>;
-  }
+  if (result.kind === "exact")
+    return <PlateStack load={result.load} unit={unit} label={`${shown}: ${describePlateLoad(result.load, unit)}`} />;
   return (
-    <View className="gap-1">
+    <View className="gap-2">
       <Text className="font-strong text-body text-text">{`Can't make ${shown} exactly.`}</Text>
-      <Text className="font-body text-body text-text">
-        {result.below
-          ? `Nearest below ${plateLoadText(result.below, unit)}`
-          : `Nothing lighter: the bar weighs ${weightText(profile.barbellKg, unit)}.`}
-      </Text>
-      <Text className="font-body text-body text-text">
-        {result.above ? `Nearest above ${plateLoadText(result.above, unit)}` : "Nothing heavier with your plates."}
-      </Text>
+      {result.below ? (
+        <PlateStack load={result.below} unit={unit} label={`Nearest below ${plateLoadText(result.below, unit)}`} />
+      ) : (
+        <Text className="font-body text-body text-text-muted">{`Nothing lighter: the bar weighs ${weightText(profile.barbellKg, unit)}.`}</Text>
+      )}
+      {result.above ? (
+        <PlateStack load={result.above} unit={unit} label={`Nearest above ${plateLoadText(result.above, unit)}`} />
+      ) : (
+        <Text className="font-body text-body text-text-muted">Nothing heavier with your plates.</Text>
+      )}
     </View>
   );
 }
@@ -60,49 +90,27 @@ export function WarmUpPanel({
   if (target.kind === "invalid") return <EmptyState title={BAD_LOAD} />;
   if (sets.length === 0) return <EmptyState title="No warm-up sets suggested for this load." />;
   return (
-    <View className="gap-1">
-      {sets.map((s) => (
-        <Text key={`${s.loadKg}-${s.reps}`} testID="warm-up-suggestion" className="font-body text-body text-text">
-          {`${weightText(s.loadKg, unit)} × ${s.reps} ${s.reps === 1 ? "rep" : "reps"}`}
-        </Text>
+    <View className="gap-2">
+      {sets.map((s, i) => (
+        <View
+          key={`${s.loadKg}-${s.reps}`}
+          testID="warm-up-suggestion"
+          accessible
+          accessibilityLabel={`${weightText(s.loadKg, unit)} × ${s.reps} ${s.reps === 1 ? "rep" : "reps"}`}
+          className="flex-row items-baseline gap-3"
+        >
+          <Text style={{ fontVariant: ["tabular-nums"] }} className="w-6 font-strong text-caption text-text-muted">
+            {i + 1}
+          </Text>
+          <Text style={{ fontVariant: ["tabular-nums"] }} className="w-24 text-right font-display text-heading text-text">
+            {weightText(s.loadKg, unit)}
+          </Text>
+          <Text style={{ fontVariant: ["tabular-nums"] }} className="flex-1 font-display text-heading text-text-muted">
+            {`× ${s.reps}`}
+          </Text>
+        </View>
       ))}
       <Button haptic label="Insert warm-ups" name={name} onPress={onInsert} />
     </View>
-  );
-}
-
-/** An Exercise's images, instructions and cues over the Session, closed to return to the same set. */
-export function DemoSheet({ exercise, visible, onClose }: { exercise: Exercise; visible: boolean; onClose: () => void }) {
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <ReportableView source={["sessions", "[id]", "demo"]}>
-        <Screen topInset footer={<Button size="large" label="Close demo" name={exercise.name} onPress={onClose} />}>
-          <SectionHeader variant="title" title={exercise.name} />
-          <ExerciseImageLoop exerciseId={exercise.id} />
-          {exercise.notes ? (
-            <Card>
-              <SectionHeader title="Notes" />
-              <Text className="font-body text-body text-text">{exercise.notes}</Text>
-            </Card>
-          ) : null}
-          <Card>
-            <SectionHeader title="Cues" />
-            {exercise.cues.map((cue, i) => (
-              <Text key={i} className="font-body text-body text-text">
-                • {cue}
-              </Text>
-            ))}
-          </Card>
-          <Card>
-            <SectionHeader title="Instructions" />
-            {exercise.instructions.map((step, i) => (
-              <Text key={i} className="font-body text-body text-text">
-                {i + 1}. {step}
-              </Text>
-            ))}
-          </Card>
-        </Screen>
-      </ReportableView>
-    </Modal>
   );
 }

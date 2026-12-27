@@ -1,6 +1,6 @@
 import { router, Stack } from "expo-router";
 import { measured } from "../src/domain/set-prescription";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import HomeScreen from "../app/(tabs)/(train)/index";
 import HistorySessionRoute from "../app/(tabs)/(train)/history/[id]";
 import SessionReportRoute from "../app/(tabs)/(train)/sessions/[id]/report";
@@ -93,6 +93,14 @@ const expectTexts = (testID: string, texts: string[]) => {
   for (const [i, text] of texts.entries()) expect(elements[i]).toHaveTextContent(text, { exact: true });
 };
 
+/** The same, as they are read out. */
+const expectNames = (testID: string, names: string[]) =>
+  expect(screen.queryAllByTestId(testID).map((element) => element.props.accessibilityLabel)).toEqual(names);
+/** Opens every Exercise of the Session Report to what its mark comes from. */
+const openExercises = async () => {
+  for (const row of screen.getAllByTestId("report-exercise")) await fireEvent.press(within(row).getByRole("button"));
+};
+
 describe("the Session Report", () => {
   it("opens when a Session is finished, with duration, Hard Sets and volume, and nothing to compare for a first Session", async () => {
     const { api, upper } = setup();
@@ -109,8 +117,9 @@ describe("the Session Report", () => {
     expect(screen.getByTestId("report-duration")).toHaveAccessibleName("Duration 52m");
     expect(screen.getByTestId("report-hard-sets")).toHaveAccessibleName("Hard Sets 2");
     expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 840 kg");
-    expect(screen.getByText("First Upper A Session: nothing to compare with yet.")).toBeTruthy();
-    expect(screen.getByText("2 Hard Sets · 840 kg")).toBeTruthy();
+    expect(screen.getByText("Mon, 2 Mar 2026")).toBeTruthy();
+    await openExercises();
+    expectNames("report-figure", ["Volume 840 kg", "Hard Sets 2", "Hard Sets 0"]);
     expect(screen.queryAllByTestId("report-comparison")).toHaveLength(0);
 
     await press("Done");
@@ -129,8 +138,54 @@ describe("the Session Report", () => {
       [62.5, 6],
     ]);
     await openAt(api, `/sessions/${second}/report`);
-    expectTexts("report-comparison", ["Load 62.5 kg, better than 60 kg", "Reps 12, worse than 16"]);
-    expect(screen.queryByText(/nothing to compare/)).toBeNull();
+    await openExercises();
+    expectNames("report-comparison", ["Load 62.5 kg, better than 60 kg", "Reps 12, worse than 16"]);
+    // The arrow and how much stand beside each figure; the figure of last time is only read out.
+    expect(screen.queryByText(/than/)).toBeNull();
+  });
+
+  it("marks each total and each Exercise against last time, and opens an Exercise to what its mark comes from", async () => {
+    const { api, upper } = setup();
+    perform(api, upper.id, [
+      [60, 8],
+      [60, 8],
+    ]);
+    const second = perform(api, upper.id, [
+      [60, 9],
+      [60, 8],
+      [55, 8],
+    ]);
+    await openAt(api, `/sessions/${second}/report`);
+    expect(screen.getByTestId("report-duration-change")).toHaveAccessibleName("Duration same as last time");
+    expect(screen.getByTestId("report-hard-sets-change")).toHaveAccessibleName("Hard Sets 1 more than last time");
+    expect(screen.getByTestId("report-volume-change")).toHaveAccessibleName("Total volume 500 kg more than last time");
+    // The load is the same, so the reps decide.
+    const row = screen.getByRole("button", { name: "Bench Press, 60 kg × 9 · 8, 55 kg × 8, 9 reps, better than last time" });
+    expect(screen.getByRole("button", { name: "Plank, No Hard Sets" })).toBeTruthy();
+    expect(screen.queryAllByTestId("report-comparison")).toHaveLength(0);
+    await fireEvent.press(row);
+    expectNames("report-comparison", ["Load 60 kg, same as 60 kg", "Reps 25, better than 16"]);
+    await fireEvent.press(row);
+    expect(screen.queryAllByTestId("report-comparison")).toHaveLength(0);
+  });
+
+  it("marks nothing without a last time", async () => {
+    const { api, upper } = setup();
+    const id = perform(api, upper.id, [[60, 8]]);
+    await openAt(api, `/sessions/${id}/report`);
+    for (const total of ["duration", "hard-sets", "volume"]) expect(screen.queryByTestId(`report-${total}-change`)).toBeNull();
+    expect(screen.queryByTestId("report-mark")).toBeNull();
+  });
+
+  it("lists the Session's Cardio Logs", async () => {
+    const rowing: BundledExercise = { ...exercise("Rowing", "distance"), category: "cardio", movementPattern: "cardio" };
+    const api = createAppDataApi(openTestDatabase(), [rowing]);
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const session = api.startSession();
+    api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 1500, distanceKm: km(4.2), intensity: "moderate" });
+    api.finishSession(session.id);
+    await openAt(api, `/sessions/${session.id}/report`);
+    expect(screen.getByTestId("report-cardio")).toHaveTextContent(/Rowing · 25 min · 4\.2 km · moderate$/);
   });
 
   it("shows loads in the user's unit", async () => {
@@ -158,19 +213,19 @@ describe("how hard the Session was", () => {
 
     await answer("Hard");
     expect(api.getSession(id)!.effort).toBe(5);
-    expect(screen.getByTestId("plan-advice")).toHaveTextContent(/Do 4 sets of (Bench Press|Plank) instead of 3\.$/);
+    expect(screen.getByTestId("plan-advice")).toHaveTextContent(/^Do 4 sets of (Bench Press|Plank) instead of 3\.Room for more\. /);
     expect(api.listExerciseSlots(upper.id).map((s) => s.sets)).toEqual([3, 3]);
     await press("Do 4 sets of Bench Press");
     expect(api.listExerciseSlots(upper.id).map((s) => s.sets)).toEqual([4, 3]);
     expect(screen.getByTestId("plan-advice")).toHaveTextContent("Bench Press: 4 sets from next time.");
   });
 
-  it("can be taken back, and says how many answers it still needs", async () => {
+  it("can be taken back, and says nothing about the plan while the answers are too few", async () => {
     const { api, upper } = setup();
     const id = perform(api, upper.id, [[20, 8]]);
     await openAt(api, `/sessions/${id}/report`);
     await answer("Very hard");
-    expect(screen.getByTestId("plan-advice")).toHaveTextContent(/^Answer after one more Session/);
+    expect(screen.queryByTestId("plan-advice")).toBeNull();
     await answer("Very hard");
     expect(api.getSession(id)!.effort).toBeNull();
     expect(screen.queryByTestId("plan-advice")).toBeNull();
@@ -215,8 +270,9 @@ describe("the Session Report across history", () => {
     await openAt(api, `/sessions/${second}/report`);
     // One row for Bench Press and one for Plank. The Personal Records below name Bench Press again.
     expect(screen.getAllByTestId("report-exercise")).toHaveLength(2);
-    expect(screen.getByText("2 Hard Sets · 1080 kg")).toBeTruthy();
-    expectTexts("report-comparison", ["Load 60 kg, same as 60 kg", "Reps 18, better than 16"]);
+    await openExercises();
+    expectNames("report-figure", ["Volume 1080 kg", "Hard Sets 2", "Hard Sets 0"]);
+    expectNames("report-comparison", ["Load 60 kg, same as 60 kg", "Reps 18, better than 16"]);
     expect(errors.mock.calls.filter(([message]) => /same key/.test(String(message)))).toEqual([]);
   });
 
@@ -243,14 +299,17 @@ describe("the Session Report across history", () => {
     const { api, id } = afterLoadTypeChange("external", NEW_TYPE, [10, 12], [60, 8]);
     await openAt(api, `/sessions/${id}/report`);
     expect(screen).toHavePathname(`/sessions/${id}/report`);
-    expectTexts("report-comparison", ["Reps 12, better than 8"]);
+    await openExercises();
+    expectNames("report-comparison", ["Reps 12, better than 8"]);
   });
 
   it("compares nothing once the Exercise changed to a Load Type that measures differently", async () => {
     const { api, id } = afterLoadTypeChange("external", "time", [null, 45], [60, 8]);
     await openAt(api, `/sessions/${id}/report`);
-    expect(screen.getByText("1 Hard Set · 0 kg")).toBeTruthy();
+    await openExercises();
+    expectNames("report-figure", ["Hard Sets 1"]);
     expect(screen.queryAllByTestId("report-comparison")).toHaveLength(0);
+    expect(screen.queryByTestId("report-mark")).toBeNull();
   });
 
   it("names the Load Type on each row of an Exercise performed under two, and only then", async () => {
@@ -288,7 +347,8 @@ describe("the Session Report across history", () => {
     const second = hold(10, 45);
     await openAt(api, `/sessions/${second}/report`);
     expect(screen).toHavePathname(`/sessions/${second}/report`);
-    expectTexts("report-comparison", ["Load 10 kg, better than 5 kg", "Seconds 45, worse than 60"]);
+    await openExercises();
+    expectNames("report-comparison", ["Load 10 kg, better than 5 kg", "Seconds 45, worse than 60"]);
   });
 
   it("shows equivalent distances as the same, with no floating-point digits", async () => {
@@ -305,7 +365,8 @@ describe("the Session Report across history", () => {
     ]);
     await openAt(api, `/sessions/${second}/report`);
     expect(screen).toHavePathname(`/sessions/${second}/report`);
-    expectTexts("report-comparison", ["km 0.3, same as 0.3"]);
+    await openExercises();
+    expectNames("report-comparison", ["Distance 0.3 km, same as 0.3 km"]);
   });
 });
 
@@ -327,7 +388,7 @@ describe("past Sessions on Train", () => {
     expect(screen.getByText("Upper A")).toBeTruthy();
     expect(screen.getByText(/Mon, 2 Mar 2026 · 52m/)).toBeTruthy();
     expectTexts("history-exercise-name", ["Bench Press", "Plank"]);
-    expectTexts("set-log", ["1. 60 kg × 8 reps · working", "2. 65 kg × 6 reps · working"]);
+    expectNames("set-log", ["1. 60 kg × 8 reps · working", "2. 65 kg × 6 reps · working"]);
   });
 
   it("opens the report of the Session that was pressed, not the latest, and again with what was edited since", async () => {
@@ -341,7 +402,7 @@ describe("past Sessions on Train", () => {
     await fireEvent.press(screen.getAllByTestId("history-session")[1]);
     expect(screen).toHavePathname(`/sessions/${older}/report`);
     expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 960 kg");
-    expect(screen.getByText("First Upper A Session: nothing to compare with yet.")).toBeTruthy();
+    expect(screen.getByText("Mon, 2 Mar 2026")).toBeTruthy();
 
     await press("Edit Session");
     await press("Delete set 2 Bench Press");
@@ -360,7 +421,8 @@ describe("past Sessions on Train", () => {
     api.finishSession(session.id);
     await openAt(api);
     await fireEvent.press(screen.getByTestId("history-session"));
-    expect(screen.getByText("2 Hard Sets · 700 kg")).toBeTruthy();
+    await openExercises();
+    expectNames("report-figure", ["Volume 700 kg", "Hard Sets 2"]);
     expect(screen.getAllByTestId("report-exercise")).toHaveLength(1);
   });
 
@@ -395,7 +457,7 @@ describe("editing past Sessions", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "RIR 0 set 1 Bench Press" }));
     await press("Save set 1 Bench Press");
 
-    expectTexts("set-log", ["1. 62.5 kg × 9 reps · failure · no reps left", "2. 60 kg × 7 reps · working"]);
+    expectNames("set-log", ["1. 62.5 kg × 9 reps · failure · no reps left", "2. 60 kg × 7 reps · working"]);
     expect(api.getSession(id)!.exercises[0].setLogs[0]).toMatchObject({ setType: "failure", amount: 9, loadKg: 62.5, rir: 0 });
   });
 
@@ -429,14 +491,14 @@ describe("editing past Sessions", () => {
     expect(screen.getByText("reps must be a whole number from 1")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save set 2 Bench Press" })).toBeDisabled();
     await press("Cancel set 2 Bench Press");
-    expect(screen.getByText("2. 60 kg × 7 reps · working")).toBeTruthy();
+    expect(screen.getByLabelText("2. 60 kg × 7 reps · working")).toBeTruthy();
     expect(api.getSession(id)!.exercises[0].setLogs[1].amount).toBe(7);
   });
 
   it("deletes a Set Log", async () => {
     const { api, id } = await detail();
     await press("Delete set 1 Bench Press");
-    expectTexts("set-log", ["1. 60 kg × 7 reps · working"]);
+    expectNames("set-log", ["1. 60 kg × 7 reps · working"]);
     expect(api.getSession(id)!.exercises[0].setLogs).toHaveLength(1);
   });
 
@@ -481,7 +543,7 @@ describe("editing past Sessions", () => {
     await openAt(api, `/history/${session.id}`);
     expect(screen).toHavePathname(`/history/${session.id}`);
     expectTexts("history-exercise-name", ["Plank", "Run"]);
-    expectTexts("set-log", ["1. 10 kg × 45 s · working", "1. 2.5 km · working"]);
+    expectNames("set-log", ["1. 10 kg × 45 s · working", "1. 2.5 km · working"]);
   });
 
   it.each(["a Workout Template's", "a freestyle"] as const)(
@@ -550,7 +612,8 @@ describe("the Session Report's comparison in lb", () => {
     const id = perform(api, upper.id, [[44.1 / 2.2046226218, 8]]);
     await openAt(api, `/sessions/${id}/report`);
     expect(screen).toHavePathname(`/sessions/${id}/report`);
-    expectTexts("report-comparison", ["Load 44.1 lb, same as 44.1 lb", "Reps 8, same as 8"]);
+    await openExercises();
+    expectNames("report-comparison", ["Load 44.1 lb, same as 44.1 lb", "Reps 8, same as 8"]);
   });
 
   it("gives distances in miles, to two decimal places", async () => {
@@ -571,7 +634,8 @@ describe("the Session Report's comparison in lb", () => {
     const further = run(2);
     await openAt(api, `/sessions/${further}/report`);
     expect(screen).toHavePathname(`/sessions/${further}/report`);
-    expectTexts("report-comparison", ["mi 2, better than 1.5"]);
+    await openExercises();
+    expectNames("report-comparison", ["Distance 2 mi, better than 1.5 mi"]);
   });
 });
 

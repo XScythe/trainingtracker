@@ -1,11 +1,18 @@
+import { useState } from "react";
 import { Text, View } from "react-native";
 import type { CardioLog, SessionExercise } from "../data/sessions";
 import { personalRecordsSet } from "../domain/personal-records";
+import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
-import { recordText } from "./recordFormat";
-import { Card } from "./ui/Card";
+import { FigureRow } from "./FigureRow";
+import { recordFigure } from "./recordFormat";
+import { Button } from "./ui/Button";
+import { Icon } from "./ui/Icon";
 import { SectionHeader } from "./ui/SectionHeader";
+
+/** How many are listed before the rest is asked for. */
+const SHOWN = 4;
 
 /** The Session Report's new Personal Records, Exercise by Exercise; nothing when the Session set none. */
 export function SessionPersonalRecords({
@@ -18,6 +25,7 @@ export function SessionPersonalRecords({
   cardioLogs: readonly CardioLog[];
 }) {
   const api = useAppData();
+  const [all, setAll] = useState(false);
   const unit = api.getWeightUnit() ?? "kg";
   // An Exercise performed twice, or also in a Cardio Log, is one entry; under two Load Types, one for each. Which Load Types the
   // Session performed it under is what its history says.
@@ -34,28 +42,34 @@ export function SessionPersonalRecords({
       }));
     },
   );
-  const set = performed.filter(({ records }) => records.length > 0);
+  const set = performed.flatMap(({ records, exerciseId, name, loadType, underTwo }) =>
+    records.map((record) => ({
+      key: `${exerciseId}:${loadType}:${record.kind}:${"loadKg" in record ? record.loadKg : ""}`,
+      name: underTwo ? `${name} · ${LOAD_TYPE_LABELS[loadType]}` : name,
+      figure: recordFigure(record, loadType, unit),
+    })),
+  );
   if (set.length === 0) return null;
+  // A single one over the limit is shown rather than asked for.
+  const shown = all || set.length <= SHOWN + 1 ? set : set.slice(0, SHOWN);
 
   return (
-    <View className="mt-4">
-      <Card testID="report-personal-records">
-        <SectionHeader title="Personal Records" />
-        {set.map(({ exerciseId, name, loadType, underTwo, records }) => (
-          <View key={`${exerciseId}:${loadType}`}>
-            <Text className="font-strong text-body text-text">{underTwo ? `${name} · ${LOAD_TYPE_LABELS[loadType]}` : name}</Text>
-            {records.map((record) => (
-              <Text
-                key={`${record.kind}:${"loadKg" in record ? record.loadKg : ""}`}
-                testID="personal-record"
-                className="font-body text-body text-accent"
-              >
-                {recordText(record, loadType, unit)}
-              </Text>
-            ))}
-          </View>
-        ))}
-      </Card>
+    <View testID="report-personal-records" className="gap-1 rounded-card bg-tonal p-4">
+      <View className="flex-row items-center gap-3 pb-2">
+        <View className="h-9 w-9 items-center justify-center rounded-full bg-accent">
+          <Icon name="trophy" size={20} color={colors["on-accent"]} />
+        </View>
+        <View className="flex-1">
+          <SectionHeader title={set.length === 1 ? "Personal Record" : `${set.length} Personal Records`} />
+        </View>
+      </View>
+      {shown.map(({ key, name, figure }, i) => (
+        <View key={key}>
+          {name !== shown[i - 1]?.name && <Text className="pb-1 font-strong text-body text-text">{name}</Text>}
+          <FigureRow testID="personal-record" figure={figure} />
+        </View>
+      ))}
+      {shown.length < set.length && <Button label={`Show all ${set.length}`} name="Personal Records" onPress={() => setAll(true)} />}
     </View>
   );
 }
