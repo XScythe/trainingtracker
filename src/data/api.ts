@@ -82,6 +82,8 @@ export interface Exercise extends BundledExercise {
   requiredEquipment: string[];
   notes: string;
   photoUri: string | null;
+  /** A Custom Exercise the user deleted: only past Sessions still name it. It is an Excluded one too, so nothing offers it. */
+  deleted: boolean;
 }
 
 export interface CustomExerciseInput extends ExerciseMetadata {
@@ -193,6 +195,10 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   /** Edits a Custom Exercise in place; stores edits to a bundled Exercise as overrides of its bundled data. */
   updateExercise(id: string, metadata: ExerciseMetadata): void;
   setExercisePhoto(id: string, photoUri: string | null): void;
+  /** The names of the Workout Templates with the Exercise in them, by Program and in its order. */
+  listTemplatesWith(exerciseId: string): string[];
+  /** Deletes a Custom Exercise, with its Exercise Slots and Exercise Mappings. The Sessions it was done in keep it. */
+  deleteCustomExercise(id: string): void;
   /** Restores a bundled Exercise's bundled data; a Custom Exercise has nothing to reset. */
   resetExercise(id: string): ExerciseMetadata;
   getExerciseFilterOptions(): { muscles: string[]; equipment: string[] };
@@ -424,9 +430,10 @@ function fromCustomRow(row: typeof schema.customExercises.$inferSelect): Exercis
     cues: [],
     custom: true,
     overridden: false,
-    excluded: false,
+    excluded: row.deleted,
     notes: row.notes,
     photoUri: row.photoUri,
+    deleted: row.deleted,
   };
 }
 
@@ -447,6 +454,7 @@ function fromBundled(e: BundledExercise, override: Partial<ExerciseMetadata> | u
     excluded: false,
     notes: "",
     photoUri: null,
+    deleted: false,
   };
   return { ...(override ? applyMetadata(plain, override) : plain), overridden: !!override, excluded };
 }
@@ -474,9 +482,11 @@ export function createAppDataApi(
     const custom = db.select().from(schema.customExercises).orderBy(asc(schema.customExercises.name)).all().map(fromCustomRow);
     return [
       ...bundled.map((e) => fromBundled(e, overrides.get(e.id), excluded.has(e.id))),
-      ...custom.map((e) => ({ ...e, excluded: excluded.has(e.id) })),
+      ...custom.map((e) => ({ ...e, excluded: e.excluded || excluded.has(e.id) })),
     ];
   };
+  /** Those there are to find: without the deleted ones, which only what was done with them still reads. */
+  const libraryExercises = () => allExercises().filter((e) => !e.deleted);
   const bundledById = new Map(bundled.map((e) => [e.id, e]));
   /** One Exercise by its id, without building the whole library: screens ask for one on every render. */
   const exerciseById = (id: string): Exercise | undefined => {
@@ -487,7 +497,7 @@ export function createAppDataApi(
       return fromBundled(entry, db.select().from(exerciseOverrides).where(eq(exerciseOverrides.exerciseId, id)).get()?.metadata, excluded);
     }
     const custom = db.select().from(customExercises).where(eq(customExercises.id, id)).get();
-    return custom && { ...fromCustomRow(custom), excluded };
+    return custom && { ...fromCustomRow(custom), excluded: custom.deleted || excluded };
   };
   const findExercise = (id: string) => {
     const exercise = exerciseById(id);
@@ -730,7 +740,7 @@ export function createAppDataApi(
   return {
     ...sessions,
     ...createBackupApi(db),
-    ...createImportApi(db, { exercises: allExercises }),
+    ...createImportApi(db, { exercises: libraryExercises }),
     ...weighIns,
     getBugReportFacts: () => readBugReportFacts(db, sessions.getUnfinishedSession() !== null),
     listPrograms,
@@ -1025,7 +1035,7 @@ export function createAppDataApi(
     },
     listExercises({ activeGymProfileOnly, excluded = false, ...filter } = {}) {
       const matches = filterExercises(
-        allExercises().filter((e) => e.excluded === excluded),
+        libraryExercises().filter((e) => e.excluded === excluded),
         filter,
       );
       const active = activeGymProfileOnly && !excluded ? getActiveGymProfile() : null;
@@ -1068,7 +1078,7 @@ export function createAppDataApi(
         },
       );
     },
-    suggestExercisesFor: (names) => suggestExercises(names, allExercises()),
+    suggestExercisesFor: (names) => suggestExercises(names, libraryExercises()),
     excludeExercise(id) {
       findExercise(id);
       db.insert(schema.excludedExercises).values({ exerciseId: id }).onConflictDoNothing().run();
@@ -1106,6 +1116,29 @@ export function createAppDataApi(
       if (!findExercise(id).custom) throw new RangeError(`only a Custom Exercise has a photo: ${id}`);
       db.update(schema.customExercises).set({ photoUri }).where(eq(schema.customExercises.id, id)).run();
     },
+    listTemplatesWith(exerciseId) {
+      const { exerciseSlots, workoutTemplates } = schema;
+      return db
+        .selectDistinct({ name: workoutTemplates.name, id: workoutTemplates.id, position: workoutTemplates.position })
+        .from(workoutTemplates)
+        .innerJoin(exerciseSlots, eq(exerciseSlots.workoutTemplateId, workoutTemplates.id))
+        .where(eq(exerciseSlots.exerciseId, exerciseId))
+        .orderBy(asc(workoutTemplates.programId), asc(workoutTemplates.position))
+        .all()
+        .map(({ name }) => name);
+    },
+    deleteCustomExercise(id) {
+      if (!findExercise(id).custom) throw new RangeError(`only a Custom Exercise can be deleted: ${id}`);
+      const { customExercises, excludedExercises, exerciseMappings, exerciseSlots } = schema;
+      db.transaction((tx) => {
+        const slots = tx.delete(exerciseSlots).where(eq(exerciseSlots.exerciseId, id)).returning().all();
+        for (const templateId of new Set(slots.map((slot) => slot.workoutTemplateId)))
+          assignSupersets(normalizeSupersets(exerciseSlotRows(templateId, tx), randomUuid), tx);
+        tx.delete(exerciseMappings).where(eq(exerciseMappings.exerciseId, id)).run();
+        tx.delete(excludedExercises).where(eq(excludedExercises.exerciseId, id)).run();
+        tx.update(customExercises).set({ deleted: true }).where(eq(customExercises.id, id)).run();
+      });
+    },
     resetExercise(id) {
       const before = metadataOf(findExercise(id));
       db.delete(schema.exerciseOverrides).where(eq(schema.exerciseOverrides.exerciseId, id)).run();
@@ -1115,7 +1148,7 @@ export function createAppDataApi(
       const photo = exerciseById(id)?.photoUri;
       return photo ? [{ uri: photo }] : (images[id] ?? []);
     },
-    getExerciseFilterOptions: () => libraryFilterOptions(allExercises()),
+    getExerciseFilterOptions: () => libraryFilterOptions(libraryExercises()),
     getWeightUnit: storedWeightUnit,
     setWeightUnit(unit) {
       saveSettings({ weightUnit: unit });

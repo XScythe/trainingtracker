@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MovementPattern } from "../domain/exercise-enrichment";
 import { withListedEquipment, type ExerciseMetadata } from "../domain/exercise-metadata";
 import { GYM_PROFILE_PRESETS, presetSettings } from "../domain/gym-profile";
-import { createAppDataApi, type BundledExercise } from "./api";
+import { createAppDataApi, type BundledExercise, type CustomExerciseInput } from "./api";
 import { migrateToLatest, openTestDatabase, setWeightUnitAtOldVersion } from "./testing";
 
 const bundled = (
@@ -256,6 +256,7 @@ describe("edits to a bundled Exercise", () => {
     expect(api.getExercise("squat")).toEqual({
       ...library()[3],
       requiredEquipment: ["barbell"],
+      deleted: false,
       custom: false,
       overridden: false,
       excluded: false,
@@ -507,5 +508,80 @@ describe("One Exercise by its id", () => {
     expect(new Set(ids(rows))).toEqual(new Set(["curl", "cable curl", "hammer curl", "squat", kept.id, excluded.id]));
     for (const row of rows) expect(api.getExercise(row.id)).toEqual(row);
     expect(api.getExercise("no such Exercise")).toBeNull();
+  });
+});
+
+describe("deleting a Custom Exercise", () => {
+  const sled = {
+    name: "Sled",
+    movementPattern: "squat",
+    primaryMuscles: ["quadriceps"],
+    secondaryMuscles: [],
+    equipment: "sled",
+    requiredEquipment: ["sled"],
+    loadType: "external",
+    unilateral: false,
+    notes: "",
+    photoUri: null,
+  } satisfies CustomExerciseInput;
+  const setup = () => {
+    const api = createAppDataApi(openTestDatabase(), library());
+    const { id } = api.createCustomExercise(sled);
+    return { api, id };
+  };
+
+  it("offers it nowhere any more, not even among the Excluded", () => {
+    const { api, id } = setup();
+    api.excludeExercise(id);
+    api.deleteCustomExercise(id);
+    expect(ids(api.listExercises())).not.toContain(id);
+    expect(api.listExercises({ excluded: true })).toEqual([]);
+    expect(ids(api.getAlternatives("squat").samePattern)).toEqual([]);
+    expect(api.getExerciseFilterOptions().equipment).not.toContain("sled");
+    expect(ids([...api.suggestExercisesFor(["Sled"]).values()].flatMap((all) => all.map(({ exercise }) => exercise)))).not.toContain(id);
+    const session = api.startSession();
+    expect(() => api.addSessionExercise(session.id, id)).toThrow("Excluded");
+  });
+
+  it("keeps its name in the Sessions it was done in, and what it is", () => {
+    const { api, id } = setup();
+    const session = api.startSession();
+    api.addSessionExercise(session.id, id);
+    api.deleteCustomExercise(id);
+    expect(api.getSession(session.id)!.exercises[0]).toMatchObject({ exerciseId: id, exerciseName: "Sled", loadType: "external" });
+    expect(api.getExercise(id)).toMatchObject({ name: "Sled", deleted: true });
+  });
+
+  it("takes it out of the Workout Templates that have it, and undoes a Superset it leaves with one", () => {
+    const { api, id } = setup();
+    const program = api.createProgram({ name: "P", goalProfile: "Hypertrophy" });
+    const [legs, arms, other] = ["Legs", "Arms", "Other"].map((name) => api.addWorkoutTemplate(program.id, name));
+    const squat = api.addExerciseSlot(legs.id, "squat");
+    const slot = api.addExerciseSlot(legs.id, id);
+    api.addExerciseSlot(legs.id, id);
+    api.groupSuperset(legs.id, [squat.id, slot.id]);
+    api.addExerciseSlot(arms.id, id);
+    api.addExerciseSlot(other.id, "curl");
+    expect(api.listTemplatesWith(id)).toEqual(["Legs", "Arms"]);
+    api.deleteCustomExercise(id);
+    expect(api.listTemplatesWith(id)).toEqual([]);
+    expect(api.listExerciseSlots(legs.id)).toMatchObject([{ exerciseId: "squat", supersetId: null }]);
+    expect(api.listExerciseSlots(arms.id)).toEqual([]);
+    expect(api.listExerciseSlots(other.id)).toHaveLength(1);
+  });
+
+  it("forgets what an import's name meant", () => {
+    const { api, id } = setup();
+    api.rememberExerciseMapping("lyfta", "My sled", id);
+    api.rememberExerciseMapping("lyfta", "My squat", "squat");
+    api.deleteCustomExercise(id);
+    expect(api.listExerciseMappings().map(({ name }) => name)).toEqual(["My squat"]);
+    expect(() => api.rememberExerciseMapping("lyfta", "My sled", id)).toThrow("no Exercise");
+  });
+
+  it("is for the user's own only", () => {
+    const { api } = setup();
+    expect(() => api.deleteCustomExercise("squat")).toThrow("only a Custom Exercise");
+    expect(() => api.deleteCustomExercise("gone")).toThrow("no Exercise");
   });
 });

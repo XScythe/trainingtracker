@@ -573,6 +573,10 @@ describe("a restore overtaken by a write", () => {
       const deleted = before.deleteCardioLog(before.addCardioLog(before.getUnfinishedSession()!.id, cardio).id);
       return (api) => api.restoreCardioLog(deleted);
     },
+    deleteCustomExercise: (before) => {
+      const { id } = addRope(before);
+      return (api) => api.deleteCustomExercise(id);
+    },
     finishSession: () => (api) => api.finishSession(api.getUnfinishedSession()!.id),
     setSessionEffort: () => (api) => api.setSessionEffort(api.listSessions()[0].id, 7),
     applyPlanAdvice: () => (api) => {

@@ -77,6 +77,8 @@ export const customExercises = sqliteTable("custom_exercises", {
   unilateral: integer("unilateral", { mode: "boolean" }).notNull(),
   notes: text("notes").notNull().default(""),
   photoUri: text("photo_uri"),
+  /** Deleted by the user. The row stays for the Sessions it was done in, which read its name and what it is from here. */
+  deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
 });
 
 /** A user's corrections to a bundled Exercise: only the fields that differ from the bundled data. */

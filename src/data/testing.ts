@@ -68,6 +68,7 @@ const NEWER_COLUMNS = {
   },
   programs: { training_weekdays: "text", training_time: "integer" },
   workout_templates: { pushed_back_to: "text" },
+  custom_exercises: { deleted: "integer DEFAULT false NOT NULL" },
 };
 
 /**
