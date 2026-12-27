@@ -181,6 +181,16 @@ describe("settings", () => {
     expect(row("Training Experience: Advanced")).toBeTruthy();
   });
 
+  it("begins the week on Monday until Sunday is chosen", async () => {
+    const { api } = setup();
+    await openApp(api, "/settings");
+    await fireEvent.press(screen.getByRole("button", { name: "Week starts: Monday" }));
+    expect(chosen("Monday")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Sunday" }));
+    expect(screen.getByRole("button", { name: "Week starts: Sunday" })).toBeTruthy();
+    expect(api.getFirstWeekday()).toBe(6);
+  });
+
   it("shows the next screens in the new unit and offers a new Program the new Goal Profile", async () => {
     const { api, template } = setup();
     await openApp(api, "/");

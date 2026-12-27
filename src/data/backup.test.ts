@@ -130,6 +130,7 @@ function populated() {
   api.setTrainingDays(program.id, { weekdays: [0, 2, 4], time: 18 * 60 });
   api.pushBack(lower.id, "2026-03-03");
   api.setReminder("30m");
+  api.setFirstWeekday(6);
   return api;
 }
 
@@ -151,6 +152,7 @@ const everything = (api: AppDataApi) => ({
   nextUp: api.getNextUp(),
   trainingDays: api.listPrograms().map((p) => api.getTrainingDays(p.id)),
   reminder: api.getReminder(),
+  firstWeekday: api.getFirstWeekday(),
 });
 
 const files = { "1-sled.jpg": "c3ludGhldGlj" };
@@ -575,6 +577,7 @@ describe("a restore overtaken by a write", () => {
     setRestSettings: () => (api) => api.setRestSettings({ adaptRest: true }),
     setTrainingDays: () => (api) => api.setTrainingDays(program(api).id, null),
     pushBack: () => (api) => api.pushBack(template(api).id, "2026-03-05"),
+    setFirstWeekday: () => (api) => api.setFirstWeekday(0),
     setReminder: () => (api) => api.setReminder("off"),
     setRest: () => (api) => api.setRest(api.getUnfinishedSession()!.id, null),
     addCardioLog: () => (api) => api.addCardioLog(api.getUnfinishedSession()!.id, cardio),

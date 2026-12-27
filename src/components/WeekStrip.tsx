@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { WEEKDAYS, weekdayOf, type Day } from "../domain/training-days";
+import { WEEKDAYS, weekdayOf, weekdaysFrom, type Day, type FirstWeekday } from "../domain/training-days";
 import { weekStart } from "../domain/weekly-analytics";
 import { colors } from "../theme";
 import { Icon } from "./ui/Icon";
@@ -15,17 +15,21 @@ export function WeekStrip({
   sessions,
   planned,
   now,
+  firstWeekday,
 }: {
   sessions: readonly { startedAt: number }[];
   planned: readonly Day[];
   now: number;
+  firstWeekday: FirstWeekday;
 }) {
-  const from = weekStart(now);
+  const from = weekStart(now, firstWeekday);
   const trained = new Set(sessions.filter(({ startedAt }) => startedAt >= from).map(({ startedAt }) => weekday(startedAt)));
   const today = weekday(now);
   const ahead = new Set(planned.map(weekdayOf));
-  const on = WEEKDAYS.filter((_, i) => trained.has(i));
-  const still = WEEKDAYS.filter((_, i) => ahead.has(i));
+  const week = weekdaysFrom(firstWeekday);
+  const namesOf = (days: ReadonlySet<number>) => week.filter((day) => days.has(day)).map((day) => WEEKDAYS[day]);
+  const on = namesOf(trained);
+  const still = namesOf(ahead);
   return (
     <View
       testID="week-strip"
@@ -33,9 +37,9 @@ export function WeekStrip({
       accessibilityLabel={`This week: ${on.length === 0 ? "no Sessions yet" : `Sessions on ${on.join(", ")}`}${still.length === 0 ? "" : `; planned ${still.join(", ")}`}`}
       className="flex-row"
     >
-      {WEEKDAYS.map((day, i) => (
-        <View key={day} className={`flex-1 items-center gap-1 rounded-cell py-2 ${i === today ? "bg-surface-raised" : ""}`}>
-          <Text className={`font-strong text-caption ${i === today ? "text-text" : "text-text-muted"}`}>{day.slice(0, 1)}</Text>
+      {week.map((i) => (
+        <View key={i} className={`flex-1 items-center gap-1 rounded-cell py-2 ${i === today ? "bg-surface-raised" : ""}`}>
+          <Text className={`font-strong text-caption ${i === today ? "text-text" : "text-text-muted"}`}>{WEEKDAYS[i]!.slice(0, 1)}</Text>
           <View className="h-7 w-7 items-center justify-center">
             {trained.has(i) ? (
               <View className="h-7 w-7 items-center justify-center rounded-full bg-chosen">

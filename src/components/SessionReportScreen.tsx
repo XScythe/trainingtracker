@@ -46,8 +46,15 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
     if (!targets) return null;
     const read = api.getSession(sessionId)!;
     // The Insights on a Session are about it and the totals of its week.
-    const week = { from: weekStart(read.startedAt), before: weekStart(read.startedAt, -1) };
-    const record = { sessions: api.listSessions(week), weighIns: api.listWeighIns(), exerciseOf: checkedExercises(api), targets };
+    const firstWeekday = api.getFirstWeekday();
+    const week = { from: weekStart(read.startedAt, firstWeekday), before: weekStart(read.startedAt, firstWeekday, -1) };
+    const record = {
+      sessions: api.listSessions(week),
+      weighIns: api.listWeighIns(),
+      exerciseOf: checkedExercises(api),
+      targets,
+      firstWeekday,
+    };
     return sessionInsights(record, read, Date.now());
   }, [api, sessionId]);
   const [insights, setInsights] = useState(readInsights);

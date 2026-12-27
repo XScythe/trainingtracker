@@ -1,3 +1,4 @@
+import { daysIntoWeek, type FirstWeekday } from "./training-days";
 import type { Intensity } from "./cardio-log";
 import type { LoadType } from "./exercise-enrichment";
 import { isHardSet } from "./progression";
@@ -53,7 +54,7 @@ interface MuscleHardSets {
 }
 
 export interface TrainingWeek {
-  /** Monday 00:00 local time, epoch milliseconds. */
+  /** 00:00 local time on its first day, epoch milliseconds. */
   weekStart: number;
   /** The muscles with Hard Sets that week, most first. */
   hardSets: MuscleHardSets[];
@@ -82,11 +83,14 @@ export interface WeeklyAnalytics {
 
 const WEEKS = 12;
 
-/** Monday 00:00 local time of the week `weeksBefore` weeks before the one `time` is in; by calendar days, so summer time never shifts it. */
-export function weekStart(time: number, weeksBefore = 0): number {
+/**
+ * 00:00 local time on the first day of the week `weeksBefore` weeks before the one `time` is in; by calendar days, so summer time never
+ * shifts it.
+ */
+export function weekStart(time: number, firstWeekday: FirstWeekday, weeksBefore = 0): number {
   const day = new Date(time);
-  const sinceMonday = (day.getDay() + 6) % 7;
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - sinceMonday - 7 * weeksBefore).getTime();
+  const sinceFirst = daysIntoWeek((day.getDay() + 6) % 7, firstWeekday);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - sinceFirst - 7 * weeksBefore).getTime();
 }
 
 /** Each muscle the Exercise trains, once, with its weight; a primary muscle is never also counted as secondary. */
@@ -98,7 +102,7 @@ function weightsOf({ primaryMuscles, secondaryMuscles }: TrainedMuscles): Map<st
 }
 
 /**
- * The last 12 training weeks (Monday to Sunday, local time) up to the one `now` is in: Hard Sets per muscle, volume
+ * The last 12 training weeks (from `firstWeekday`, local time) up to the one `now` is in: Hard Sets per muscle, volume
  * and cardio minutes. A Session belongs whole to the week it started in, also when it runs past midnight.
  *
  * `musclesOf` gives an Exercise's muscles as they are now, so correcting them corrects past weeks too; null for an
@@ -110,9 +114,10 @@ export function weeklyAnalytics(
   sessions: readonly AnalyticsSession[],
   musclesOf: (exerciseId: string) => TrainedMuscles | null,
   now: number,
+  firstWeekday: FirstWeekday,
   bodyWeightOn: (time: number) => Kg | null = () => null,
 ): WeeklyAnalytics {
-  const starts = Array.from({ length: WEEKS }, (_, i) => weekStart(now, i));
+  const starts = Array.from({ length: WEEKS }, (_, i) => weekStart(now, firstWeekday, i));
   const weeks = starts.map((start) => ({
     weekStart: start,
     muscles: new Map<string, Omit<MuscleHardSets, "muscle">>(),
@@ -123,7 +128,7 @@ export function weeklyAnalytics(
   const exercises = new Map<string, ExerciseVolume>();
 
   for (const session of sessions) {
-    const index = starts.indexOf(weekStart(session.startedAt));
+    const index = starts.indexOf(weekStart(session.startedAt, firstWeekday));
     const week = weeks[index];
     if (week === undefined) continue;
     for (const { durationSeconds, intensity } of session.cardioLogs) {

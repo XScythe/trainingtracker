@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { hardSetCount } from "../domain/session-report";
-import { addDays, clockText, plannedDays, weekdayOf, type Day } from "../domain/training-days";
+import { addDays, clockText, daysIntoWeek, plannedDays, weekdayOf, type Day } from "../domain/training-days";
 import { reviewWeekStart } from "../domain/weekly-review";
 import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
@@ -63,6 +63,7 @@ export function TrainScreen() {
   const [sessions, setSessions] = useState(() => api.listSessions());
   const [reviewIsNew, setReviewIsNew] = useState(() => api.hasNewWeeklyReview());
   const [openedAt, setOpenedAt] = useState(() => Date.now());
+  const [firstWeekday, setFirstWeekday] = useState(() => api.getFirstWeekday());
   const justOpened = useRef(true);
   // Discarding deletes the Session and its Set Logs for good, so it asks first.
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -80,6 +81,7 @@ export function TrainScreen() {
     setPlan(api.getPlannedNextUp());
     setReviewIsNew(api.hasNewWeeklyReview());
     setOpenedAt(Date.now());
+    setFirstWeekday(api.getFirstWeekday());
   }, [api]);
   const refresh = useCallback(() => {
     readPlan();
@@ -125,7 +127,9 @@ export function TrainScreen() {
     />
   );
   /** The Planned Days left of this week. */
-  const planned = plan ? plannedDays(plan.trainingDays.weekdays, plan.day, addDays(plan.today, 6 - weekdayOf(plan.today))) : [];
+  const planned = plan
+    ? plannedDays(plan.trainingDays.weekdays, plan.day, addDays(plan.today, 6 - daysIntoWeek(weekdayOf(plan.today), firstWeekday)))
+    : [];
   const nextTemplate = next?.workoutTemplate ?? null;
   // The Starter Program is built for what onboarding asked: the goal, the experience and the gym.
   const hasPrograms = next === null && api.listPrograms().length > 0;
@@ -299,11 +303,11 @@ export function TrainScreen() {
           <View className="gap-4">
             {resume ?? nextUp}
             <Card>
-              <WeekStrip sessions={sessions} planned={planned} now={openedAt} />
+              <WeekStrip sessions={sessions} planned={planned} now={openedAt} firstWeekday={firstWeekday} />
               <ListRow
                 icon="calendar-check-outline"
                 title="Weekly Review"
-                subtitle={weekRange(reviewWeekStart(openedAt))}
+                subtitle={weekRange(reviewWeekStart(openedAt, firstWeekday))}
                 accessibilityLabel={reviewIsNew ? "Weekly Review, new" : "Weekly Review"}
                 trailing={reviewIsNew ? <Text className="font-strong text-caption text-info">New</Text> : undefined}
                 onPress={() => router.push("/weekly-review")}

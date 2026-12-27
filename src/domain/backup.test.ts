@@ -12,28 +12,29 @@ import v8 from "./fixtures/synthetic-backup-v8.json";
 import v9 from "./fixtures/synthetic-backup-v9.json";
 import v10 from "./fixtures/synthetic-backup-v10.json";
 import v11 from "./fixtures/synthetic-backup-v11.json";
+import v12 from "./fixtures/synthetic-backup-v12.json";
 
 const text = (document: unknown) => JSON.stringify(document);
-/** The version 11 fixture with one change, to damage it. */
+/** The version 12 fixture with one change, to damage it. */
 const damaged = (change: (copy: Record<string, any>) => void) => {
-  const copy = structuredClone(v11) as Record<string, any>;
+  const copy = structuredClone(v12) as Record<string, any>;
   change(copy);
   return text(copy);
 };
 
 describe("serialise and parse", () => {
-  it("reads a version 11 Backup as written", () => {
-    expect(parseBackup(text(v11))).toEqual(v11);
+  it("reads a version 12 Backup as written", () => {
+    expect(parseBackup(text(v12))).toEqual(v12);
   });
 
   it("writes a Backup that reads back the same", () => {
-    const backup = parseBackup(text(v11));
+    const backup = parseBackup(text(v12));
     expect(parseBackup(serializeBackup(backup))).toEqual(backup);
-    expect(JSON.parse(serializeBackup(backup))).toEqual(v11);
+    expect(JSON.parse(serializeBackup(backup))).toEqual(v12);
   });
 
-  it("is at version 11", () => {
-    expect(BACKUP_VERSION).toBe(11);
+  it("is at version 12", () => {
+    expect(BACKUP_VERSION).toBe(12);
   });
 });
 
@@ -42,16 +43,24 @@ const noRestSettings = { adaptRest: null, restVibration: null, restSound: null }
 const noRestStart = { restStartedAt: null, restReason: null, restPausedAt: null, effort: null };
 
 type Rows = Record<string, unknown>[];
-/** The tables with what Backups from before version 11 did not hold: how long a Session is expected to take. */
-const noLengths = <T extends { workoutTemplates: Rows; sessions: Rows }>(tables: T) => ({
+/** The tables with what Backups from before version 12 did not hold: the weekday a week begins with. */
+const noFirstWeekday = <T extends { settings: Rows }>(tables: T) => ({
   ...tables,
+  settings: tables.settings.map((row) => ({ ...row, firstWeekday: null })),
+});
+/** The same for those from before version 11, which did not hold how long a Session is expected to take. */
+const noLengths = <T extends { settings: Rows; workoutTemplates: Rows; sessions: Rows }>(tables: T) => ({
+  ...noFirstWeekday(tables),
   workoutTemplates: tables.workoutTemplates.map((row) => ({ ...row, expectedMinutes: null })),
   sessions: tables.sessions.map((row) => ({ ...row, expectedMinutes: null })),
 });
 /** The same for those from before version 10, which had no Favorite Exercises. */
-const noFavorites = <T extends { workoutTemplates: Rows; sessions: Rows }>(tables: T) => ({ ...noLengths(tables), favoriteExercises: [] });
+const noFavorites = <T extends { settings: Rows; workoutTemplates: Rows; sessions: Rows }>(tables: T) => ({
+  ...noLengths(tables),
+  favoriteExercises: [],
+});
 /** The same for those from before version 9, in which no Custom Exercise could be deleted. */
-const nothingDeleted = <T extends { customExercises: Rows; workoutTemplates: Rows; sessions: Rows }>(tables: T) => ({
+const nothingDeleted = <T extends { settings: Rows; customExercises: Rows; workoutTemplates: Rows; sessions: Rows }>(tables: T) => ({
   ...noFavorites(tables),
   customExercises: tables.customExercises.map((row) => ({ ...row, deleted: false })),
 });
@@ -60,7 +69,7 @@ const withoutDays = <T extends { settings: Rows; programs: Rows; workoutTemplate
   tables: T,
 ) => ({
   ...nothingDeleted(tables),
-  settings: tables.settings.map((row) => ({ ...row, reminder: null })),
+  settings: tables.settings.map((row) => ({ ...row, reminder: null, firstWeekday: null })),
   programs: tables.programs.map((row) => ({ ...row, trainingWeekdays: null, trainingTime: null })),
   workoutTemplates: tables.workoutTemplates.map((row) => ({ ...row, pushedBackTo: null, expectedMinutes: null })),
 });
@@ -68,10 +77,19 @@ const withoutDays = <T extends { settings: Rows; programs: Rows; workoutTemplate
 describe("older format versions", () => {
   it("migrates the version 0 fixture, filling what that version did not record", () => {
     const backup = parseBackup(text(v0));
-    expect(backup.backupVersion).toBe(11);
+    expect(backup.backupVersion).toBe(12);
     expect(backup.exportedAt).toBe(v0.exportedAt);
     expect(backup.tables.settings).toEqual([
-      { id: 1, weightUnit: "lb", defaultRestSeconds: null, goalProfile: null, trainingExperience: null, reminder: null, ...noRestSettings },
+      {
+        id: 1,
+        weightUnit: "lb",
+        defaultRestSeconds: null,
+        goalProfile: null,
+        trainingExperience: null,
+        reminder: null,
+        firstWeekday: null,
+        ...noRestSettings,
+      },
     ]);
     expect(backup.tables.sessions).toEqual([
       { ...v0.tables.sessions[0], restEndsAt: null, sourceStartedAt: null, expectedMinutes: null, ...noRestStart },
@@ -89,7 +107,7 @@ describe("older format versions", () => {
   it("migrates the version 2 fixture: no Goal Profile, Training Experience or note was recorded", () => {
     expect(parseBackup(text(v2))).toEqual({
       ...v2,
-      backupVersion: 11,
+      backupVersion: 12,
       tables: withoutDays({
         ...v2.tables,
         sessions: v2.tables.sessions.map((row) => ({ ...row, ...noRestStart })),
@@ -104,7 +122,7 @@ describe("older format versions", () => {
     const fromSource = { sourceOrdinal: null, sourceSupersetId: null };
     expect(backup).toEqual({
       ...v1,
-      backupVersion: 11,
+      backupVersion: 12,
       tables: withoutDays({
         ...v1.tables,
         settings: v1.tables.settings.map((row) => ({ ...row, goalProfile: null, trainingExperience: null, ...noRestSettings })),
@@ -120,7 +138,7 @@ describe("older format versions", () => {
   it("migrates the version 3 fixture: its Set Logs have no note", () => {
     expect(parseBackup(text(v3))).toEqual({
       ...v3,
-      backupVersion: 11,
+      backupVersion: 12,
       tables: withoutDays({
         ...v3.tables,
         settings: v3.tables.settings.map((row) => ({ ...row, ...noRestSettings })),
@@ -133,7 +151,7 @@ describe("older format versions", () => {
   it("migrates the version 4 fixture: no rest had a start or a reason, and nothing was set for its alert", () => {
     expect(parseBackup(text(v4))).toEqual({
       ...v4,
-      backupVersion: 11,
+      backupVersion: 12,
       tables: withoutDays({
         ...v4.tables,
         settings: v4.tables.settings.map((row) => ({ ...row, ...noRestSettings })),
@@ -145,7 +163,7 @@ describe("older format versions", () => {
   it("migrates the version 5 fixture: no Session was asked how hard it was", () => {
     expect(parseBackup(text(v5))).toEqual({
       ...v5,
-      backupVersion: 11,
+      backupVersion: 12,
       tables: withoutDays({ ...v5.tables, sessions: v5.tables.sessions.map((row) => ({ ...row, effort: null, restPausedAt: null })) }),
     });
   });
@@ -153,29 +171,47 @@ describe("older format versions", () => {
   it("migrates the version 6 fixture: no rest could be paused", () => {
     expect(parseBackup(text(v6))).toEqual({
       ...v6,
-      backupVersion: 11,
+      backupVersion: 12,
       tables: withoutDays({ ...v6.tables, sessions: v6.tables.sessions.map((row) => ({ ...row, restPausedAt: null })) }),
     });
   });
 
   it("migrates the version 7 fixture: a Program had an order and no days", () => {
-    expect(parseBackup(text(v7))).toEqual({ ...v7, backupVersion: 11, tables: withoutDays(v7.tables) });
+    expect(parseBackup(text(v7))).toEqual({ ...v7, backupVersion: 12, tables: withoutDays(v7.tables) });
   });
 
   it("migrates the version 8 fixture: no Custom Exercise could be deleted", () => {
-    expect(parseBackup(text(v8))).toEqual({ ...v8, backupVersion: 11, tables: nothingDeleted(v8.tables) });
+    expect(parseBackup(text(v8))).toEqual({ ...v8, backupVersion: 12, tables: nothingDeleted(v8.tables) });
   });
 
   it("migrates the version 9 fixture: no Exercise was a favorite", () => {
-    expect(parseBackup(text(v9))).toEqual({ ...v9, backupVersion: 11, tables: noFavorites(v9.tables) });
+    expect(parseBackup(text(v9))).toEqual({ ...v9, backupVersion: 12, tables: noFavorites(v9.tables) });
   });
 
   it("migrates the version 10 fixture: no Session was expected to take a time", () => {
-    expect(parseBackup(text(v10))).toEqual({ ...v10, backupVersion: 11, tables: noLengths(v10.tables) });
+    expect(parseBackup(text(v10))).toEqual({ ...v10, backupVersion: 12, tables: noLengths(v10.tables) });
+  });
+
+  it("migrates the version 11 fixture: a week began on Monday", () => {
+    expect(parseBackup(text(v11))).toEqual({ ...v11, backupVersion: 12, tables: noFirstWeekday(v11.tables) });
   });
 
   // Every version before the current one needs a frozen fixture here; a version bump adds its predecessor's.
-  const fixtures: Record<number, unknown> = { 0: v0, 1: v1, 2: v2, 3: v3, 4: v4, 5: v5, 6: v6, 7: v7, 8: v8, 9: v9, 10: v10, 11: v11 };
+  const fixtures: Record<number, unknown> = {
+    0: v0,
+    1: v1,
+    2: v2,
+    3: v3,
+    4: v4,
+    5: v5,
+    6: v6,
+    7: v7,
+    8: v8,
+    9: v9,
+    10: v10,
+    11: v11,
+    12: v12,
+  };
   it.each(Array.from({ length: BACKUP_VERSION + 1 }, (_, version) => version))("reads format version %i", (version) => {
     expect(fixtures[version]).toMatchObject({ backupVersion: version });
     expect(parseBackup(text(fixtures[version])).backupVersion).toBe(BACKUP_VERSION);
@@ -184,8 +220,8 @@ describe("older format versions", () => {
 
 describe("files it will not restore", () => {
   it("rejects a Backup from a newer version of the app, saying what to do", () => {
-    expect(() => parseBackup(text({ ...v11, backupVersion: 12 }))).toThrow(
-      "This Backup is format version 12, and this app reads up to version 11. Update TrainingTracker, then restore it.",
+    expect(() => parseBackup(text({ ...v12, backupVersion: 13 }))).toThrow(
+      "This Backup is format version 13, and this app reads up to version 12. Update TrainingTracker, then restore it.",
     );
   });
 
@@ -193,8 +229,8 @@ describe("files it will not restore", () => {
     ["text that is not JSON", "Date,Set\n1,2"],
     ["JSON that is not an object", "[1, 2]"],
     ["an object without a format version", text({ tables: {} })],
-    ["a negative format version", text({ ...v11, backupVersion: -1 })],
-    ["a fractional format version", text({ ...v11, backupVersion: 0.5 })],
+    ["a negative format version", text({ ...v12, backupVersion: -1 })],
+    ["a fractional format version", text({ ...v12, backupVersion: 0.5 })],
   ])("rejects %s as not a Backup", (_what, content) => {
     expect(() => parseBackup(content)).toThrow("This file is not a TrainingTracker Backup.");
   });

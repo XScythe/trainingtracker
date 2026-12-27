@@ -239,7 +239,13 @@ interface Data {
   weighIns?: WeighInInput[];
   goal?: ActiveTargets;
 }
-const record = ({ sessions = [], weighIns = [], goal = targets }: Data) => ({ sessions, weighIns, exerciseOf, targets: goal });
+const record = ({ sessions = [], weighIns = [], goal = targets }: Data) => ({
+  sessions,
+  weighIns,
+  exerciseOf,
+  targets: goal,
+  firstWeekday: 0 as const,
+});
 
 const week = (data: Data, now = WEDNESDAY) => weekInsights(record(data), now);
 const weekTexts = (data: Data, check: string, now = WEDNESDAY) =>

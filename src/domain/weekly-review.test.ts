@@ -53,8 +53,8 @@ const session = (
   ],
 });
 
-const review = (sessions: ReviewSession[], weighIns: { weightKg: number; recordedAt: number }[] = [], now = NOW) =>
-  weeklyReview({ sessions, weighIns: weighIns.map((w) => ({ ...w, weightKg: kg(w.weightKg) })), exerciseOf, targets }, now);
+const review = (sessions: ReviewSession[], weighIns: { weightKg: number; recordedAt: number }[] = [], now = NOW, firstWeekday: 0 | 6 = 0) =>
+  weeklyReview({ sessions, weighIns: weighIns.map((w) => ({ ...w, weightKg: kg(w.weightKg) })), exerciseOf, targets, firstWeekday }, now);
 
 /** Three Sessions of Bench Press, the last in the review week (Monday 2 March); `sets` per Session, oldest first. */
 const benchThree = (sets: [ReviewSetLog[], ReviewSetLog[], ReviewSetLog[]]) => [
@@ -65,15 +65,21 @@ const benchThree = (sets: [ReviewSetLog[], ReviewSetLog[], ReviewSetLog[]]) => [
 
 describe("the week a Weekly Review is of", () => {
   it("is the Monday to Sunday week before the one now is in", () => {
-    expect(reviewWeekStart(NOW)).toBe(new Date(2026, 2, 2).getTime());
+    expect(reviewWeekStart(NOW, 0)).toBe(new Date(2026, 2, 2).getTime());
     expect(review([]).weekStart).toBe(new Date(2026, 2, 2).getTime());
   });
 
   it("changes on Monday 00:00 local time, not before", () => {
     const sundayNight = new Date(2026, 2, 8, 23, 59, 59, 999).getTime();
     const mondayMorning = new Date(2026, 2, 9, 0, 0, 0, 0).getTime();
-    expect(reviewWeekStart(sundayNight)).toBe(new Date(2026, 1, 23).getTime());
-    expect(reviewWeekStart(mondayMorning)).toBe(new Date(2026, 2, 2).getTime());
+    expect(reviewWeekStart(sundayNight, 0)).toBe(new Date(2026, 1, 23).getTime());
+    expect(reviewWeekStart(mondayMorning, 0)).toBe(new Date(2026, 2, 2).getTime());
+  });
+
+  it("runs Sunday to Saturday where a week begins on Sunday", () => {
+    expect(review([], [], NOW, 6).weekStart).toBe(new Date(2026, 2, 1).getTime());
+    expect(review([session(at(3, 1), "bench", [set(60, 8)])], [], NOW, 6).trained).toBe(true);
+    expect(review([session(at(3, 1), "bench", [set(60, 8)])]).trained).toBe(false);
   });
 
   it("counts a Session of that week, from its first minute to its last, and nothing of the weeks around it", () => {

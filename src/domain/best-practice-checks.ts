@@ -4,6 +4,7 @@ import { trendWeightRate, type ActiveTargets } from "./goal-profile-targets";
 import { isHardSet } from "./progression";
 import { repRangeFor, type Measured } from "./set-prescription";
 import { dateText, isRecentWeighIn, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
+import type { FirstWeekday } from "./training-days";
 import { weeklyAnalytics, weekStart, type AnalyticsExercise, type AnalyticsSession, type TrainingWeek } from "./weekly-analytics";
 
 /**
@@ -161,6 +162,8 @@ export interface TrainingRecord {
   weighIns: readonly WeighInInput[];
   exerciseOf: (exerciseId: string) => CheckedExercise | null;
   targets: ActiveTargets;
+  /** The weekday its weeks begin with. */
+  firstWeekday: FirstWeekday;
 }
 
 /**
@@ -281,7 +284,8 @@ function trendWeightInsight(weighIns: readonly WeighInInput[], at: number, targe
 }
 
 /** The Sessions of the week `at` is in. */
-const inWeekOf = (sessions: readonly CheckedSession[], at: number) => sessions.filter((s) => weekStart(s.startedAt) === weekStart(at));
+const inWeekOf = ({ sessions, firstWeekday }: TrainingRecord, at: number) =>
+  sessions.filter((s) => weekStart(s.startedAt, firstWeekday) === weekStart(at, firstWeekday));
 
 /** Whether anything was logged: without it there is nothing to judge a week's training by. */
 const anyLogged = (sessions: readonly CheckedSession[]) =>
@@ -296,10 +300,10 @@ function weekTotalInsights(
   at: number,
   when: string,
   muscles: (week: TrainingWeek) => string[],
-  { exerciseOf, targets }: TrainingRecord,
+  { exerciseOf, targets, firstWeekday }: TrainingRecord,
 ): Insight[] {
   if (!anyLogged(sessions)) return [];
-  const [week] = weeklyAnalytics(sessions, exerciseOf, at).weeks;
+  const [week] = weeklyAnalytics(sessions, exerciseOf, at, firstWeekday).weeks;
   if (week === undefined) return [];
   const complete = sessions.every((s) => s.exercises.every((e) => !e.setLogs.some(isHardSet) || exerciseOf(e.exerciseId) !== null));
   const sets = new Map(week.hardSets.map((m) => [m.muscle, m.primeMoverSets]));
@@ -325,10 +329,10 @@ export interface MuscleWeek {
  * week trained. None while nothing was logged that week.
  */
 export function weekHardSets(record: TrainingRecord, at: number): MuscleWeek[] {
-  const { exerciseOf, targets } = record;
-  const sessions = inWeekOf(record.sessions, at);
+  const { exerciseOf, targets, firstWeekday } = record;
+  const sessions = inWeekOf(record, at);
   if (!anyLogged(sessions)) return [];
-  const [week] = weeklyAnalytics(sessions, exerciseOf, at).weeks;
+  const [week] = weeklyAnalytics(sessions, exerciseOf, at, firstWeekday).weeks;
   if (week === undefined) return [];
   const complete = sessions.every((s) => s.exercises.every((e) => !e.setLogs.some(isHardSet) || exerciseOf(e.exerciseId) !== null));
   const sets = new Map(week.hardSets.map((m) => [m.muscle, m.primeMoverSets]));
@@ -341,7 +345,7 @@ export function weekHardSets(record: TrainingRecord, at: number): MuscleWeek[] {
 
 /** The Insights of the week `now` is in, so far; `when` is how their text names that week. */
 export function weekInsights(record: TrainingRecord, now: number, when = THIS_WEEK): Insight[] {
-  const sessions = inWeekOf(record.sessions, now)
+  const sessions = inWeekOf(record, now)
     .filter((session) => session.startedAt <= now)
     .sort((a, b) => a.startedAt - b.startedAt);
   const exercises = sessions.flatMap((s) => s.exercises);
@@ -369,10 +373,10 @@ export function sessionInsights(record: TrainingRecord, session: CheckedSession,
   const trained = new Set(
     exercises.flatMap((e) => (e.setLogs.some(isHardSet) ? (record.exerciseOf(e.exerciseId)?.primaryMuscles ?? []) : [])),
   );
-  const when = weekStart(startedAt) === weekStart(now) ? THIS_WEEK : "that week";
+  const when = weekStart(startedAt, record.firstWeekday) === weekStart(now, record.firstWeekday) ? THIS_WEEK : "that week";
   const trend = trendWeightInsight(record.weighIns, startedAt, record.targets);
   return ordered([
-    ...weekTotalInsights(inWeekOf(record.sessions, startedAt), startedAt, when, () => [...trained], record),
+    ...weekTotalInsights(inWeekOf(record, startedAt), startedAt, when, () => [...trained], record),
     ...performedRepInsights(exercises, record),
     ...performedRestInsights(exercises, record),
     ...(trend ? [trend] : []),

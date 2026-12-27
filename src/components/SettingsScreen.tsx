@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
+import { FIRST_WEEKDAYS, WEEKDAYS } from "../domain/training-days";
 import { WEIGHT_UNITS } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { experienceLabel, TrainingExperienceChoice } from "./GoalChoices";
@@ -25,6 +26,7 @@ export function SettingsScreen() {
   const router = useRouter();
   const reportBug = useReportBugBeforeSettings();
   const [unit, setUnit] = useState(() => api.getWeightUnit() ?? "kg");
+  const [firstWeekday, setFirstWeekday] = useState(() => api.getFirstWeekday());
   const [goal, setGoal] = useState(() => api.getGoalProfile());
   const [experience, setExperience] = useState(() => api.getTrainingExperience());
   const [rest, setRest] = useState(() => api.getDefaultRestSeconds());
@@ -34,6 +36,7 @@ export function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       setUnit(api.getWeightUnit() ?? "kg");
+      setFirstWeekday(api.getFirstWeekday());
       setGoal(api.getGoalProfile());
       setExperience(api.getTrainingExperience());
       setRest(api.getDefaultRestSeconds());
@@ -73,6 +76,22 @@ export function SettingsScreen() {
             </View>
           }
         />
+        <ValueRow icon="calendar-week" title="Week starts" value={WEEKDAYS[firstWeekday]}>
+          {(close) =>
+            FIRST_WEEKDAYS.map((day) => (
+              <ListRow
+                key={day}
+                title={WEEKDAYS[day]}
+                selected={day === firstWeekday}
+                onPress={() => {
+                  close();
+                  api.setFirstWeekday(day);
+                  setFirstWeekday(day);
+                }}
+              />
+            ))
+          }
+        </ValueRow>
         <GoalProfileRow
           value={goal}
           onChange={(chosen) => {

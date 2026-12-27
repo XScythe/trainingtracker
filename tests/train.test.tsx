@@ -244,6 +244,12 @@ describe("TrainScreen", () => {
     doneOn(11);
     await renderTrain(api);
     expect(screen.getByLabelText("This week: Sessions on Monday, Wednesday")).toBeTruthy();
+    await screen.unmount();
+
+    api.setFirstWeekday(6);
+    await renderTrain(api);
+    expect(screen.getByLabelText("This week: Sessions on Sunday, Monday, Wednesday")).toBeTruthy();
+    expect(screen.getByTestId("week-strip")).toHaveTextContent(/^S.*M.*T.*W.*T.*F.*S.*$/);
     now.mockRestore();
   });
 

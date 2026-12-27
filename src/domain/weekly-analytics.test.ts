@@ -3,7 +3,7 @@ import type { LoadType } from "./exercise-enrichment";
 import type { Intensity } from "./cardio-log";
 import type { SetType, Side } from "./set-log";
 import { measureFor, measured } from "./set-prescription";
-import { weeklyAnalytics, type AnalyticsExercise, type AnalyticsSession, type TrainedMuscles } from "./weekly-analytics";
+import { weeklyAnalytics, weekStart, type AnalyticsExercise, type AnalyticsSession, type TrainedMuscles } from "./weekly-analytics";
 import { kg } from "./units";
 
 /** Local time, as the weeks are the lifter's own: month 1 is January. */
@@ -53,15 +53,32 @@ const MUSCLES: Record<string, TrainedMuscles> = {
   curl: { primaryMuscles: ["biceps"], secondaryMuscles: ["forearms"] },
 };
 
-const analyse = (sessions: AnalyticsSession[], now = NOW, bodyWeightKg: number | null = null) =>
+const analyse = (sessions: AnalyticsSession[], now = NOW, bodyWeightKg: number | null = null, firstWeekday: 0 | 6 = 0) =>
   weeklyAnalytics(
     sessions,
     (id) => MUSCLES[id] ?? null,
     now,
+    firstWeekday,
     () => (bodyWeightKg === null ? null : kg(bodyWeightKg)),
   );
 
 afterEach(() => vi.unstubAllEnvs());
+
+describe("weeks from Sunday", () => {
+  it("count a Sunday to the week after it, not the one before", () => {
+    const sunday = new Date(2026, 2, 8, 9).getTime();
+    expect(weekStart(sunday, 6)).toBe(new Date(2026, 2, 8).getTime());
+    expect(weekStart(sunday - 86_400_000, 6)).toBe(new Date(2026, 2, 1).getTime());
+    expect(weekStart(sunday, 0)).toBe(new Date(2026, 2, 2).getTime());
+    const sets = [session(sunday, [exercise("bench", [set()])])];
+    const chest = (firstWeekday: 0 | 6) =>
+      analyse(sets, NOW, null, firstWeekday)
+        .weeks.slice(0, 2)
+        .map((week) => week.hardSets.find((m) => m.muscle === "chest")?.sets ?? 0);
+    expect(chest(6)).toEqual([1, 0]);
+    expect(chest(0)).toEqual([0, 1]);
+  });
+});
 
 describe("the last 12 weeks", () => {
   it("are Monday to Sunday, this week first, with empty weeks kept", () => {
@@ -150,7 +167,7 @@ describe("Hard Sets per muscle", () => {
       [session(at(3, 9), [exercise("odd", [set()])])],
       () => ({ primaryMuscles: ["lats", "lats"], secondaryMuscles: ["lats"] }),
       NOW,
-      undefined,
+      0,
     );
     expect(weeks[0].hardSets).toEqual([{ muscle: "lats", sets: 1, primeMoverSets: 1 }]);
   });

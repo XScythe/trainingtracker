@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Linking, View } from "react-native";
-import { REMINDERS, WEEKDAYS } from "../domain/training-days";
+import { REMINDERS, WEEKDAYS, weekdaysFrom } from "../domain/training-days";
 import { askToNotify } from "../notifications/session-notification";
 import { useAppData } from "./AppDataProvider";
 import { REMINDER_TEXT } from "./plannedDay";
@@ -13,12 +13,6 @@ import { ValueRow } from "./ValueRow";
 import { updateReminder } from "./workoutReminder";
 
 const EVENING = 18 * 60;
-/** The weekend goes to a line of its own as a whole where seven days do not fit on one. */
-const PARTS = [
-  [0, 1, 2, 3, 4],
-  [5, 6],
-];
-
 /** A Program's Training Days: the weekdays, none for an order only, the time of day and when the reminder comes. */
 export function TrainingDaysSheet({ programId, onSaved, onClose }: { programId: string; onSaved: () => void; onClose: () => void }) {
   const api = useAppData();
@@ -26,6 +20,11 @@ export function TrainingDaysSheet({ programId, onSaved, onClose }: { programId: 
   const [weekdays, setWeekdays] = useState<readonly number[]>(saved.days?.weekdays ?? []);
   const [time, setTime] = useState(saved.days?.time ?? EVENING);
   const [reminder, setReminder] = useState(saved.reminder);
+  // The last two days go to a line of their own together where seven do not fit on one.
+  const [parts] = useState(() => {
+    const week = weekdaysFrom(api.getFirstWeekday());
+    return [week.slice(0, 5), week.slice(5)];
+  });
   const changed =
     weekdays.join() !== (saved.days?.weekdays ?? []).join() || time !== (saved.days?.time ?? EVENING) || reminder !== saved.reminder;
   // A time without a day is no plan, so there is nothing to save of it.
@@ -69,7 +68,7 @@ export function TrainingDaysSheet({ programId, onSaved, onClose }: { programId: 
       }
     >
       <View className="flex-row flex-wrap gap-1">
-        {PARTS.map((part) => (
+        {parts.map((part) => (
           <View key={part[0]} className="flex-row gap-1">
             {part.map((day) => (
               <Chip
