@@ -4,6 +4,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import { Animated, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, TOUCH_TARGET } from "../../theme";
+import { BarSpace } from "./barSpace";
 import { barsGone, setBlurTarget, showBars } from "./bars";
 import { Glass } from "./Glass";
 import { HeaderButton } from "./HeaderButton";
@@ -21,6 +22,15 @@ interface Frame {
 const FrameContext = createContext<Frame | null>(null);
 /** The header over this screen; null where there is none. */
 export const useFrame = () => use(FrameContext);
+
+/** For a window of its own over a screen, which that screen's header and tab bar do not reach. */
+export function Unframed({ children }: { children: ReactNode }) {
+  return (
+    <FrameContext value={null}>
+      <BarSpace value={null}>{children}</BarSpace>
+    </FrameContext>
+  );
+}
 
 /**
  * A screen of a stack under its header: the title and what stands beside it, on nothing while the screen is at its top, and on glass

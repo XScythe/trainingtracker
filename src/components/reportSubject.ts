@@ -14,3 +14,21 @@ export const setReportSubject = (next: ReportSubject): void => {
   subject = next;
 };
 export const getReportSubject = (): ReportSubject => subject;
+
+/** The longest a report waits for its picture: it is worth sending without one. */
+const PICTURE_MS = 2000;
+
+/** What a capture under way makes: null when it fails or does not end. */
+export async function pictureFrom(capture: Promise<string>): Promise<string | null> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const tooLate = new Promise<null>((done) => {
+    late = setTimeout(() => done(null), PICTURE_MS);
+  });
+  try {
+    return await Promise.race([capture, tooLate]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(late);
+  }
+}

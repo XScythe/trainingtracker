@@ -1,18 +1,21 @@
 import * as Application from "expo-application";
-import { Directory, File, Paths } from "expo-file-system";
-import { shareAsync } from "expo-sharing";
-import { useState } from "react";
-import { Image, Linking, Platform, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import { Image, Linking, Platform, Text, useWindowDimensions, View } from "react-native";
 import type { AppDataApi } from "../data/api";
 import { issueFor, redactAppState } from "../domain/bug-report";
+import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
 import { recentErrors } from "./errorLog";
 import { getReportSubject } from "./reportSubject";
+import { savePicture, savesToGallery } from "./savePicture";
+import { BottomSheet } from "./ui/BottomSheet";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
-import { Chip } from "./ui/Chip";
+import { Icon } from "./ui/Icon";
+import { PressArea } from "./ui/PressArea";
+import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
-import { SectionHeader } from "./ui/SectionHeader";
+import { SwitchRow } from "./ui/SwitchRow";
 import { TextField } from "./ui/TextField";
 
 /** A database that would not open or update is itself a thing to report, so what cannot be read is left unknown. */
@@ -24,31 +27,13 @@ function readFacts(api: AppDataApi) {
   }
 }
 
-/**
- * Writes the screenshot into a folder the user picks in Android's own picker, so the browser's attachment picker can
- * reach it whatever happens next. Rejects, leaving no file, when none is picked or it cannot be written.
- */
-async function saveScreenshot(captured: string): Promise<void> {
-  const folder = await Directory.pickDirectoryAsync();
-  const saved = folder.createFile(`trainingtracker-bug-report-${Date.now()}.png`, "image/png");
-  try {
-    await saved.write(await new File(captured).bytes());
-  } catch (error) {
-    saved.delete();
-    throw error;
-  }
-}
-
-/** Offers a copy to the share sheet, replacing the last report's. */
-async function shareScreenshot(captured: string): Promise<void> {
-  const saved = new File(Paths.document, "trainingtracker-bug-report.png");
-  await new File(captured).copy(saved, { overwrite: true });
-  await shareAsync(saved.uri, { mimeType: "image/png", dialogTitle: "Share the screenshot (already saved)" });
-}
+/** The screenshot beside the words about it, in dp: enough to tell which screen it is of. */
+const THUMB = { width: 72, height: 144 };
 
 /** Writes a bug report into a new GitHub issue, which the user sends from the browser: the app holds no token. */
 export function BugReportScreen() {
   const api = useAppData();
+  const { height } = useWindowDimensions();
   // Read once, so that what is previewed is what is sent.
   const [{ screenshot, appState }] = useState(() => {
     const subject = getReportSubject();
@@ -66,13 +51,16 @@ export function BugReportScreen() {
     };
   });
   const [description, setDescription] = useState("");
-  const [expected, setExpected] = useState("");
   const [withScreenshot, setWithScreenshot] = useState(screenshot !== null);
   const [withAppState, setWithAppState] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [missing, setMissing] = useState(false);
+  const [looking, setLooking] = useState(false);
   const [failure, setFailure] = useState("");
   const [opening, setOpening] = useState(false);
-  const issue = issueFor({ description, expected, screenshot: withScreenshot, appState: withAppState ? appState : null });
+  // Opened a second time, the issue has the same picture to attach: it is in the gallery once.
+  const saved = useRef(false);
+  const issue = issueFor({ description, screenshot: withScreenshot, appState: withAppState ? appState : null });
 
   const open = async () => {
     if (!description.trim()) {
@@ -82,15 +70,14 @@ export function BugReportScreen() {
     setFailure("");
     setOpening(true);
     try {
-      if (withScreenshot && screenshot) {
+      if (withScreenshot && screenshot && !saved.current) {
         try {
-          await saveScreenshot(screenshot);
+          await savePicture(screenshot, `trainingtracker-bug-report-${Date.now()}.png`);
+          saved.current = true;
         } catch {
-          setFailure("The screenshot was not saved. Choose a folder for it, or turn it off to open the issue without it.");
+          setFailure("The screenshot was not saved. Try again, or leave it out.");
           return;
         }
-        // It is saved, so the sheet is only another way to hand it on: the issue opens whatever happens there.
-        await shareScreenshot(screenshot).catch(() => {});
       }
       await Linking.openURL(issue.url).catch(() => setFailure("Could not open the browser."));
     } finally {
@@ -103,59 +90,79 @@ export function BugReportScreen() {
       footer={
         <>
           {failure !== "" && <Text className="font-body text-body text-danger">{failure}</Text>}
-          <Button variant="primary" size="large" label="Open GitHub issue" disabled={opening} onPress={() => void open()} />
+          <Button variant="primary" size="large" icon="github" label="Open GitHub issue" disabled={opening} onPress={() => void open()} />
         </>
       }
     >
-      <Text className="font-body text-body text-text-muted">
-        Issues are public. Write and attach nothing you would not show a stranger.
-      </Text>
       <TextField
         testID="bug-description"
         label="What went wrong?"
         multiline
+        tall
+        autoFocus
         textAlignVertical="top"
         value={description}
         error={missing && !description.trim() ? "Say what went wrong." : undefined}
         onChangeText={setDescription}
       />
-      <TextField label="What did you expect? (optional)" multiline textAlignVertical="top" value={expected} onChangeText={setExpected} />
-      <Card>
-        <SectionHeader title="Attach" />
-        <View className="flex-row flex-wrap gap-2">
-          <Chip
-            role="checkbox"
-            label="Include screenshot"
-            selected={withScreenshot}
-            disabled={screenshot === null}
-            onPress={() => setWithScreenshot(!withScreenshot)}
-          />
-          <Chip role="checkbox" label="Include app state" selected={withAppState} onPress={() => setWithAppState(!withAppState)} />
-        </View>
-        {screenshot === null && <Text className="font-body text-body text-text-muted">No screenshot could be taken.</Text>}
-        {withScreenshot && screenshot !== null && (
-          <>
+      {screenshot === null ? (
+        <Text className="font-body text-body text-text-muted">No screenshot could be taken.</Text>
+      ) : withScreenshot ? (
+        <View className="flex-row items-center gap-3">
+          <PressArea
+            accessibilityLabel="Screenshot of the screen being reported"
+            accessibilityHint="Shows it whole"
+            onPress={() => setLooking(true)}
+          >
+            <Image testID="report-screenshot" source={{ uri: screenshot }} resizeMode="cover" style={THUMB} className="rounded-cell" />
+            <View className="absolute bottom-1 right-1 rounded-full bg-bg/70 p-1">
+              <Icon name="magnify-plus-outline" size={16} />
+            </View>
+          </PressArea>
+          <View className="flex-1 gap-1">
+            <Text className="font-strong text-body text-text">Screenshot attached</Text>
             <Text className="font-body text-caption text-text-muted">
-              Check it shows nothing private. First choose a folder to save it in, such as Pictures, and attach it to the issue from there.
-              The share sheet follows.
+              {savesToGallery()
+                ? "It is saved as the newest picture in your gallery. Add it on GitHub with the paperclip."
+                : "You choose the folder it is saved in. Add it on GitHub with the paperclip."}
             </Text>
-            <Image
-              accessible
-              accessibilityLabel="Screenshot of the screen being reported"
-              source={{ uri: screenshot }}
-              resizeMode="contain"
-              className="h-80 w-full"
-            />
-          </>
-        )}
-      </Card>
-      <Card>
-        <SectionHeader title="Exactly what will be sent" />
-        <Text className="font-strong text-body text-text">{issue.title || "No title yet"}</Text>
-        <Text testID="issue-preview" selectable className="font-body text-caption text-text">
-          {issue.body}
-        </Text>
-      </Card>
+          </View>
+          <RoundButton look="plain" icon="close" accessibilityLabel="Leave out the screenshot" onPress={() => setWithScreenshot(false)} />
+        </View>
+      ) : (
+        <Button icon="image-plus" label="Attach the screenshot" onPress={() => setWithScreenshot(true)} />
+      )}
+      {looking && screenshot && (
+        <BottomSheet title="Screenshot" onClose={() => setLooking(false)}>
+          <Image
+            accessible
+            accessibilityLabel="The whole screenshot"
+            source={{ uri: screenshot }}
+            resizeMode="contain"
+            style={{ height: height * 0.6 }}
+            className="w-full"
+          />
+        </BottomSheet>
+      )}
+      <Text className="font-body text-caption text-text-muted">Issues are public: send nothing private.</Text>
+      <PressArea
+        accessibilityLabel="What will be sent"
+        expanded={detailsOpen}
+        className="flex-row items-center justify-between"
+        onPress={() => setDetailsOpen(!detailsOpen)}
+      >
+        <Text className="font-strong text-body text-text">What will be sent</Text>
+        <Icon name={detailsOpen ? "chevron-up" : "chevron-down"} color={colors["text-muted"]} />
+      </PressArea>
+      {detailsOpen && (
+        <Card>
+          <SwitchRow label="Include app state" value={withAppState} onValueChange={setWithAppState} />
+          <Text className="font-strong text-body text-text">{issue.title || "No title yet"}</Text>
+          <Text testID="issue-preview" selectable className="font-body text-caption text-text">
+            {issue.body}
+          </Text>
+        </Card>
+      )}
     </Screen>
   );
 }

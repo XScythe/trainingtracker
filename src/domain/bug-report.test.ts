@@ -136,7 +136,7 @@ describe("captureError", () => {
 
 describe("issueFor", () => {
   const appState = redactAppState(facts());
-  const report = { description: "The timer stops & resets?", expected: "It keeps running = always #1", screenshot: true, appState };
+  const report = { description: "The timer stops & resets?", screenshot: true, appState };
   const params = (url: string) => new URL(url).searchParams;
   /** The link as a browser serializes it is the link, it is short enough, and it carries the title and body back. */
   const expectSound = (issue: Issue) => {
@@ -153,7 +153,6 @@ describe("issueFor", () => {
     expectSound(issue);
     expect(issue.title).toBe("The timer stops & resets?");
     expect(issue.body).toContain("## Description\n\nThe timer stops & resets?");
-    expect(issue.body).toContain("## Expected\n\nIt keeps running = always #1");
     expect(issue.body).toContain("## Screenshot");
     expect(issue.body).toContain("## App state");
     expect(issue.body).toContain("Schema migration: 10");
@@ -170,7 +169,7 @@ describe("issueFor", () => {
   );
 
   it("leaves out what is blank or not included", () => {
-    const issue = issueFor({ description: "Stops", expected: "  ", screenshot: false, appState: null });
+    const issue = issueFor({ description: "Stops", screenshot: false, appState: null });
     expect(issue.body).toBe(`## Description\n\nStops\n\n${BUG_REPORT_MARKER}`);
   });
 
@@ -192,7 +191,6 @@ describe("issueFor", () => {
       report: {
         ...report,
         description: "Can't read 'item'.",
-        expected: "It's read",
         appState: { ...appState, errors: errors.slice(0, 2) },
       },
       check: (issue: Issue) => {
@@ -212,7 +210,6 @@ describe("issueFor", () => {
         expect(issue.body).toContain(leftOut(20 - kept(issue)));
         expect(issue.body).not.toContain(SHORTENED);
         expect(issue.body).toContain("The timer stops & resets?");
-        expect(issue.body).toContain("It keeps running = always #1");
       },
     },
     "every error left out, no text cut": {
@@ -224,22 +221,11 @@ describe("issueFor", () => {
         expect(issue.body).toContain("d".repeat(7150));
       },
     },
-    "expectation shortened": {
-      report: { ...report, expected: apostrophes, appState: long },
-      check: (issue: Issue) => {
-        expect(issue.body).toContain(leftOut(20));
-        expect(issue.body).toContain(SHORTENED);
-        expect(issue.body).toContain("The timer stops & resets?");
-        expect(issue.body).toContain("## Expected\n\nCan't read");
-        expect(issue.body).not.toContain(apostrophes.trim());
-      },
-    },
     "description shortened": {
       report: { ...report, description: apostrophes, appState: long },
       check: (issue: Issue) => {
         expect(issue.body).toContain(leftOut(20));
         expect(issue.body).toContain(SHORTENED);
-        expect(issue.body).not.toContain("## Expected");
         expect(issue.body).toContain("## Description\n\nCan't read");
         expect(issue.body).toContain("Schema migration: 10");
       },
@@ -272,7 +258,6 @@ describe("issueFor", () => {
     expect(issueFor({ ...report, description: `a${character.repeat(atLimit * 2)}a`, appState: long }).body).toContain(SHORTENED);
     for (const length of [atLimit - 40, atLimit, atLimit + 40, atLimit * 2]) {
       expectSound(issueFor({ ...report, description: `a${character.repeat(length)}a`, appState: long }));
-      expectSound(issueFor({ ...report, expected: `a${character.repeat(length)}a`, appState: long }));
     }
   });
 
