@@ -9,8 +9,7 @@ import { Cues, ExerciseNotes, ExerciseTags, HowTo } from "./ExerciseGuide";
 import { ExerciseProgress } from "./ExerciseProgress";
 import { ExercisePhoto } from "./ExercisePhoto";
 import { headerActions } from "./navigation";
-import { BottomSheet } from "./ui/BottomSheet";
-import { Button } from "./ui/Button";
+import { ConfirmSheet } from "./ui/ConfirmSheet";
 import { EmptyState } from "./ui/EmptyState";
 import { HeaderButton } from "./ui/HeaderButton";
 import { ItemMenu } from "./ui/ItemMenu";
@@ -147,20 +146,17 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
         <AlternativeRow title="Same Pattern" items={samePattern} />
         <AlternativeRow title="Same Muscles" items={sameMuscles} />
         {deleting && (
-          <BottomSheet title={`Delete ${exercise.name}?`} onClose={() => setDeleting(false)}>
-            <Text className="font-body text-body text-text">{deletionText(api.listTemplatesWith(exercise.id))}</Text>
-            <Button
-              variant="danger"
-              label="Delete"
-              name={exercise.name}
-              onPress={() => {
-                setDeleting(false);
-                api.deleteCustomExercise(exercise.id);
-                router.back();
-              }}
-            />
-            <Button label="Keep" name={exercise.name} onPress={() => setDeleting(false)} />
-          </BottomSheet>
+          <ConfirmSheet
+            title={`Delete ${exercise.name}?`}
+            message={deletionText(api.listTemplatesWith(exercise.id))}
+            confirmLabel="Delete"
+            name={exercise.name}
+            onClose={() => setDeleting(false)}
+            onConfirm={() => {
+              api.deleteCustomExercise(exercise.id);
+              router.back();
+            }}
+          />
         )}
       </Screen>
     </>

@@ -1,4 +1,4 @@
-import type { CardioLog, SessionExercise } from "../data/sessions";
+import type { CardioLog, Session, SessionExercise } from "../data/sessions";
 import { formatDuration as formatCardioDuration } from "../domain/cardio-log";
 import { durationText } from "../domain/duration";
 import { formatDistance, type WeightUnit } from "../domain/units";
@@ -6,6 +6,18 @@ import { formatDistance, type WeightUnit } from "../domain/units";
 /** The name a Session Exercise is shown under; its id once the Exercise is gone. */
 export function exerciseNameOf(exercise: SessionExercise): string {
   return exercise.exerciseName ?? exercise.exerciseId;
+}
+
+export const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
+
+/** What goes with a Session that is deleted, before it is. */
+export function sessionDeletionText({ exercises, cardioLogs }: Pick<Session, "exercises" | "cardioLogs">): string {
+  const sets = exercises.reduce((n, e) => n + e.setLogs.length, 0);
+  const logs = [
+    ...(sets > 0 ? [counted(sets, "Set Log")] : []),
+    ...(cardioLogs.length > 0 ? [counted(cardioLogs.length, "Cardio Log")] : []),
+  ];
+  return `${logs.length > 0 ? `This also deletes its ${logs.join(" and ")}. ` : ""}This cannot be undone.`;
 }
 
 /** A Session's length in milliseconds, to the minute: "52m", or "1h 5m" from an hour on. */

@@ -4,6 +4,7 @@ import type { AppDataApi } from "../data/api";
 import { addDays, clockText, plannedDays, reminderMinutes } from "../domain/training-days";
 import { onPushedBack, remindOf, takePushBack } from "../notifications/workout-reminder";
 import { sessionStoreOf } from "./session/sessionStore";
+import { trainChanged } from "./trainChanged";
 
 /**
  * How far ahead the phone reminds by itself while the app stays closed. Each day that goes by without the workout moves it to the next, and
@@ -29,17 +30,6 @@ function reminderOf(api: AppDataApi): WorkoutReminder | null {
   };
 }
 
-/** Hear that the notification pushed the Next Up back, by the data it was done to. */
-const listeners = new WeakMap<AppDataApi, Set<() => void>>();
-
-export function onReminderPushBack(api: AppDataApi, listener: () => void): () => void {
-  const heard = listeners.get(api) ?? new Set();
-  listeners.set(api, heard.add(listener));
-  return () => {
-    heard.delete(listener);
-  };
-}
-
 /**
  * Brings the phone's reminder up to date with what is planned. Call it whenever that changes: a Program, its Training Days, a push-back, the
  * setting. What was pressed in the notification is done first, as what is given next takes its place.
@@ -50,7 +40,7 @@ export function updateReminder(api: AppDataApi): void {
   const stands = pressed && api.getNextUp()?.workoutTemplate?.id === pressed.workoutTemplateId;
   if (stands) api.pushBack(pressed.workoutTemplateId, pressed.day);
   remindOf(reminderOf(api));
-  if (stands) for (const listener of listeners.get(api) ?? []) listener();
+  if (stands) trainChanged(api);
 }
 
 /** Keeps the reminder up to date while the app runs. Started once the database is ready; returns what stops it. */

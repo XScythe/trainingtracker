@@ -369,7 +369,7 @@ describe("starting, finishing and resuming", () => {
     });
     await openAt(api);
     await press(`Discard ${title}`);
-    expect(screen.getByText(`Discard ${title} and its 1 Set Log? This cannot be undone.`)).toBeTruthy();
+    expect(screen.getByText("This also deletes its 1 Set Log. This cannot be undone.")).toBeTruthy();
     expect(api.getUnfinishedSession()?.exercises[0].setLogs).toHaveLength(1);
     await press(`Keep ${title}`);
     expect(screen.queryByText(/This cannot be undone/)).toBeNull();
@@ -384,7 +384,7 @@ describe("starting, finishing and resuming", () => {
     api.startSession();
     await openAt(api);
     await press("Discard Freestyle");
-    expect(screen.getByText("Discard Freestyle? This cannot be undone.")).toBeTruthy();
+    expect(screen.getByText("This cannot be undone.")).toBeTruthy();
     expect(api.getUnfinishedSession()).not.toBeNull();
     await press("Discard Session Freestyle");
     expect(api.getUnfinishedSession()).toBeNull();
@@ -398,7 +398,7 @@ describe("starting, finishing and resuming", () => {
     api.recordSetLog(session.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
     await openAt(api);
     await press("Discard Upper A");
-    expect(screen.getByText("Discard Upper A and its 2 Set Logs? This cannot be undone.")).toBeTruthy();
+    expect(screen.getByText("This also deletes its 2 Set Logs. This cannot be undone.")).toBeTruthy();
     await press("Discard Session Upper A");
     expect(screen.queryByText("Unfinished Session")).toBeNull();
     expect(api.getUnfinishedSession()).toBeNull();

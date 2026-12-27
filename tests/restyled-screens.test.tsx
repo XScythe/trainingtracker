@@ -357,7 +357,8 @@ describe("what destroys data is drawn in the danger color", () => {
     await show(api, <EditWeighInScreen weighInId={weighIn.id} />);
     expect(colorsOf("Delete")).toEqual(["danger"]);
     await press("Delete Weigh-in");
-    expect(colorsOf("Delete")).toEqual(["danger"]);
+    // The one that asked, and the one in the sheet.
+    expect(colorsOf("Delete")).toEqual(["danger", "danger"]);
   });
 
   it("Delete, on a Set Log, and Delete Session with its confirmation", async () => {
@@ -369,7 +370,8 @@ describe("what destroys data is drawn in the danger color", () => {
     expect(iconGround(/^Delete set 1 /)).toContain("bg-danger-tonal");
     expect(colorsOf("Delete Session")).toEqual(["danger"]);
     await press("Delete Session");
-    expect(colorsOf("Delete Session")).toEqual(["danger"]);
+    // The one that asked, and the one in the sheet.
+    expect(colorsOf("Delete Session")).toEqual(["danger", "danger"]);
   });
 
   it("Discard, on an unfinished Session, in its confirmation: its quiet bin destroys nothing yet", async () => {

@@ -125,7 +125,7 @@ The screen shows what is touched every time; everything else is one tap away.
 - **⋮ menu or long press** for actions on a thing: rename, duplicate, reorder, start, delete. Never a row of buttons under every item.
 - **Bottom sheets** for a choice with more than three options (Set Type, RIR, Equipment, swapping an Exercise). Chips only for a view or a filter the user flips often, on one line that scrolls sideways.
 - **Reorder by dragging** a handle, not with Move up / Move down buttons.
-- **Destructive actions** are the last menu item, in `danger`, with an undo snackbar instead of a confirmation dialog where the data can be restored.
+- **Destructive actions** are the last menu item, in `danger`, with an undo snackbar instead of a confirmation dialog where the data can be restored. Where it cannot, a sheet asks: the question comes over the screen and never opens within it, which would push what is there about.
 
 ## Finding an Exercise
 

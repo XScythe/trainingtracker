@@ -10,16 +10,18 @@ import { ExercisePhoto, ExerciseThumb } from "./ExercisePhoto";
 import { liveSessionHref } from "./liveSession";
 import { MoveSheet } from "./MoveSheet";
 import { dayText, fullDayText, weekdayText } from "./plannedDay";
-import { cardioTimeText, formatDate } from "./sessionFormat";
+import { cardioTimeText, counted, formatDate, sessionDeletionText } from "./sessionFormat";
+import { onTrainChanged } from "./trainChanged";
 import { TrainingDaysSheet } from "./TrainingDaysSheet";
 import { useOnForeground } from "./useFocusedRead";
 import { weekRange } from "./week-range";
 import { useStartSession } from "./useStartSession";
 import { UNDO_MS } from "./useUndoableDelete";
-import { onReminderPushBack, updateReminder } from "./workoutReminder";
+import { updateReminder } from "./workoutReminder";
 import { sessionStoreOf } from "./session/sessionStore";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { ConfirmSheet } from "./ui/ConfirmSheet";
 import { EmptyState } from "./ui/EmptyState";
 import { Icon } from "./ui/Icon";
 import { ListRow } from "./ui/ListRow";
@@ -34,7 +36,6 @@ import { WeekStrip } from "./WeekStrip";
 /** Clear over the photo's upper half, and the card's own colour where its text begins. */
 const FADE = `linear-gradient(${colors.surface}00 20%, ${colors.surface}E6 65%, ${colors.surface} 100%)`;
 
-const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
 const planText = (slots: readonly { sets: number }[]) =>
   `${counted(slots.length, "Exercise")} · ${counted(
     slots.reduce((n, { sets }) => n + sets, 0),
@@ -100,7 +101,7 @@ export function TrainScreen() {
   );
   // Left in focus overnight, the Planned Day, the badge and the week are of the day before until the app is read again.
   useOnForeground(readPlan);
-  useEffect(() => onReminderPushBack(api, refresh), [api, refresh]);
+  useEffect(() => onTrainChanged(api, refresh), [api, refresh]);
   const pushBack = ({ workoutTemplate, today, day, usualDay, trainingDays }: NonNullable<typeof plan>, to: Day | null) => {
     api.pushBack(workoutTemplate.id, to);
     updateReminder(api);
@@ -141,45 +142,24 @@ export function TrainScreen() {
           {setLogCount > 0 && <Text className="font-body text-caption text-text-muted">{`${counted(setLogCount, "set")} done`}</Text>}
         </View>
       </View>
-      {confirmingDiscard ? (
-        <>
-          <Text className="font-body text-body text-danger">
-            {setLogCount === 0
-              ? `Discard ${unfinished.title}? This cannot be undone.`
-              : `Discard ${unfinished.title} and its ${setLogCount} ${setLogCount === 1 ? "Set Log" : "Set Logs"}? This cannot be undone.`}
-          </Text>
+      <View className="flex-row items-center gap-2">
+        <View className="flex-1">
           <Button
-            variant="danger"
-            label="Discard Session"
+            variant="primary"
+            size="large"
+            icon="play"
+            label="Continue"
             name={unfinished.title}
-            onPress={() => {
-              api.discardSession(unfinished.id);
-              sessionStoreOf(api).closed();
-              refresh();
-            }}
-          />
-          <Button label="Keep" name={unfinished.title} onPress={() => setConfirmingDiscard(false)} />
-        </>
-      ) : (
-        <View className="flex-row items-center gap-2">
-          <View className="flex-1">
-            <Button
-              variant="primary"
-              size="large"
-              icon="play"
-              label="Continue"
-              name={unfinished.title}
-              onPress={() => router.push(liveSessionHref(unfinished.id))}
-            />
-          </View>
-          <RoundButton
-            look="plain"
-            icon="trash-can-outline"
-            accessibilityLabel={`Discard ${unfinished.title}`}
-            onPress={() => setConfirmingDiscard(true)}
+            onPress={() => router.push(liveSessionHref(unfinished.id))}
           />
         </View>
-      )}
+        <RoundButton
+          look="plain"
+          icon="trash-can-outline"
+          accessibilityLabel={`Discard ${unfinished.title}`}
+          onPress={() => setConfirmingDiscard(true)}
+        />
+      </View>
     </Card>
   );
 
@@ -368,6 +348,20 @@ export function TrainScreen() {
           );
         }}
       />
+      {confirmingDiscard && unfinished && (
+        <ConfirmSheet
+          title={`Discard ${unfinished.title}?`}
+          message={sessionDeletionText(unfinished)}
+          confirmLabel="Discard Session"
+          name={unfinished.title}
+          onClose={() => setConfirmingDiscard(false)}
+          onConfirm={() => {
+            api.discardSession(unfinished.id);
+            sessionStoreOf(api).closed();
+            refresh();
+          }}
+        />
+      )}
       {sheet === "move" && plan && (
         <MoveSheet
           plan={plan}
