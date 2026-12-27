@@ -5,7 +5,7 @@ TrainingTracker: a personal, local-first Android app (Expo, React, TypeScript, B
 ## Commands
 
 - Use `bun` for every install and script.
-- `bun run check:quick` while working: lint, typecheck and the tests your change reaches.
+- `bun run check:quick` before each commit, whole: lint, typecheck, format, guards, knip and the tests your change reaches. A commit is ready when it passes.
 - `bun run check` before pushing. The pre-push hook runs it too, and skips what already passed.
 - `bun run push [<branch>]` instead of `git push`: it exits non-zero unless `origin` has the commit.
 - One test file: `bun test src/domain/<name>.test.ts` (the `"vitest"` imports run on Bun), or `bun run jest tests/<name>.test.tsx` for a screen.
@@ -24,6 +24,7 @@ TrainingTracker: a personal, local-first Android app (Expo, React, TypeScript, B
 - A decision that looks odd: `docs/adr/`.
 - Issues, labels, blocking: `docs/agents/issue-tracker.md` (GitHub Issues on `XScythe/trainingtracker`, via `gh`) and `docs/agents/triage-labels.md`.
 - Working on the factory itself: `factory/README.md`.
+- A PR based on another PR, or a fix to one that has PRs above it: `docs/agents/stacked-prs.md`.
 - End-to-end flows on a phone or in CI: `.maestro/README.md`.
 
 ## UI work
