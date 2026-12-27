@@ -12,24 +12,26 @@ Dark only. `app.json` sets `userInterfaceStyle: "dark"`, light status bar and na
 
 The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a value instead of a class, import `colors` from `src/theme`.
 
-| Token            | Value     | Use                                                                      |
-| ---------------- | --------- | ------------------------------------------------------------------------ |
-| `bg`             | `#0F1211` | Screen background                                                        |
-| `surface`        | `#1A1F1D` | Cards, sheets, the tint of glass                                         |
-| `surface-raised` | `#262D2A` | Controls: secondary buttons, fields, steppers, an unselected Chip        |
-| `border`         | `#353D39` | A line between two things that share a surface                           |
-| `text`           | `#EEF1EE` | Primary text                                                             |
-| `text-muted`     | `#A8B1AC` | Labels, secondary text, previous performance                             |
-| `text-subtle`    | `#7D8782` | Large text only; disabled icons                                          |
-| `accent`         | `#8FB996` | The one primary action per screen, Personal Records, progress            |
-| `on-accent`      | `#0F1211` | Text and icons on `accent`                                               |
-| `tonal`          | `#24352A` | What is chosen or done: a selected Chip, the tab shown, a logged set's ✓ |
-| `on-tonal`       | `#C4DFC9` | Text and icons on `tonal`                                                |
-| `rest`           | `#203C54` | The ground of a running rest, wherever it shows, and of nothing else     |
-| `danger`         | `#EC9089` | Destructive actions and errors                                           |
-| `danger-tonal`   | `#3A2523` | Fill of a destructive Button                                             |
-| `warning`        | `#D9AC66` | Something needs attention, e.g. an unfinished Session                    |
-| `info`           | `#8AB2D0` | Neutral information                                                      |
+| Token            | Value     | Use                                                                            |
+| ---------------- | --------- | ------------------------------------------------------------------------------ |
+| `bg`             | `#0F1211` | Screen background                                                              |
+| `surface`        | `#1A1F1D` | Cards, sheets, the tint of glass                                               |
+| `surface-raised` | `#262D2A` | Controls: secondary buttons, fields, steppers, an unselected Chip              |
+| `border`         | `#353D39` | A line between two things that share a surface                                 |
+| `text`           | `#EEF1EE` | Primary text                                                                   |
+| `text-muted`     | `#A8B1AC` | Labels, secondary text, previous performance                                   |
+| `text-subtle`    | `#7D8782` | Large text only; disabled icons                                                |
+| `accent`         | `#8FB996` | The one primary action per screen, Personal Records, progress                  |
+| `on-accent`      | `#0F1211` | Text and icons on `accent`                                                     |
+| `tonal`          | `#24352A` | What is on or done: the tab shown, a chosen stage of a Scale, a logged set's ✓ |
+| `on-tonal`       | `#C4DFC9` | Text and icons on `tonal`                                                      |
+| `chosen`         | `#C4DFC9` | The fill of a chosen Chip, told from the others at a glance                    |
+| `on-chosen`      | `#0F1211` | Text and icons on `chosen`                                                     |
+| `rest`           | `#203C54` | The ground of a running rest, wherever it shows, and of nothing else           |
+| `danger`         | `#EC9089` | Destructive actions and errors                                                 |
+| `danger-tonal`   | `#3A2523` | Fill of a destructive Button                                                   |
+| `warning`        | `#D9AC66` | Something needs attention, e.g. an unfinished Session                          |
+| `info`           | `#8AB2D0` | Neutral information                                                            |
 
 `accent` marks the one primary action per screen, Personal Records and progress. It is never decoration: not for links, selection or headings. A rest is blue: its ground is `rest` and its `ProgressBar` `info`, so that a glance tells it from a set. What is chosen or done is `tonal`, the same green nearly put out, so that a screen full of logged sets still has one thing that calls for a press.
 
@@ -52,6 +54,7 @@ A disabled control gets no exception: its label, its body text and its read-only
 | `info`        | `bg`, `surface`, `surface-raised`                  | any   |
 | `on-accent`   | `accent`                                           | any   |
 | `on-tonal`    | `tonal`                                            | any   |
+| `on-chosen`   | `chosen`                                           | any   |
 | `danger`      | `danger-tonal`                                     | any   |
 
 ## Type
@@ -102,7 +105,7 @@ A light haptic impact (`expo-haptics`) on primary actions and on whatever logs s
 
 ## Icons
 
-One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. Icons support a label; they don't replace it. The exceptions are the ⋮ (`MoreButton`, `HeaderMenu`, `ItemMenu`), Android's own sign for more actions, the gear in the navigation header that opens Settings, its sign for settings, and a set row's ✓.
+One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. An icon stands alone where everybody knows its sign: play, pause, next, close, edit, delete, undo, search, add, ✓, ⋮ and the gear. It then has an accessible name that says it in words. Any other icon supports a label and does not replace it.
 
 ## Charts
 
@@ -304,7 +307,7 @@ One item of a list: title, optional subtitle, icon and trailing content. `leadin
 
 ### Chip
 
-A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for filters. Selected is `tonal`, never `accent`; disabled, an unselected label is `text-muted`. `accessibilityLabel` replaces the accessible name when the group gives it its meaning, e.g. "Equipment barbell".
+A pill for choosing: `role="radio"` (default) for one of several, `role="checkbox"` for any number of them, ticked where it is on. Selected is filled `chosen`, never `accent`; disabled, an unselected label is `text-muted`. `accessibilityLabel` replaces the accessible name when the group gives it its meaning, e.g. "Equipment barbell".
 
 ```tsx
 // Do
@@ -314,6 +317,18 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 // Don't: a Chip as an action.
 <Chip label="Delete" selected={false} onPress={remove} />;
+```
+
+### ChipRow
+
+Chips on one line that scrolls sideways, fading out where more follow: the views of a screen and its filters. At most two such rows on a screen. A form whose choices are all wanted in sight wraps its Chips in a `flex-row flex-wrap` instead.
+
+```tsx
+<ChipRow label="View">
+  {VIEWS.map((view) => (
+    <Chip key={view} label={view} selected={view === shown} onPress={() => show(view)} />
+  ))}
+</ChipRow>
 ```
 
 ### BottomSheet

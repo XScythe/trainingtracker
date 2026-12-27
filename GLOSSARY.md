@@ -62,7 +62,7 @@ How hard the user says a finished **Session** was as a whole, from easy to maxim
 _Avoid_: Feeling, mood, rating
 
 **Rest Timer**:
-The countdown between sets, started automatically when a **Set Log** is recorded, lasting the **Set Prescription**'s rest duration, made longer or shorter by how the set went.
+The countdown between sets, started automatically when a **Set Log** is recorded, lasting the **Set Prescription**'s rest duration, made longer or shorter by how the set went. The user can pause it and let it run on, or end it early.
 
 **Cardio Log**:
 A record of a cardio **Exercise** within a **Session**: duration, optional distance and intensity.

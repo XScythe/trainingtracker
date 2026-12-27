@@ -5,6 +5,7 @@ import { BottomSheet } from "../src/components/ui/BottomSheet";
 import { Button } from "../src/components/ui/Button";
 import { Card } from "../src/components/ui/Card";
 import { Chip } from "../src/components/ui/Chip";
+import { ChipRow } from "../src/components/ui/ChipRow";
 import { EmptyState } from "../src/components/ui/EmptyState";
 import { ItemMenu } from "../src/components/ui/ItemMenu";
 import { ListRow } from "../src/components/ui/ListRow";
@@ -223,6 +224,27 @@ describe("SwitchRow", () => {
   });
 });
 
+describe("ChipRow", () => {
+  const row = (
+    <ChipRow label="View">
+      {["Overview", "Hard Sets"].map((label) => (
+        <Chip key={label} label={label} selected={label === "Overview"} onPress={() => {}} />
+      ))}
+    </ChipRow>
+  );
+  const scrolled = () => screen.getByLabelText("View");
+
+  it("stays on one line, and fades out only while more Chips follow", async () => {
+    await render(row);
+    expect(scrolled().props.horizontal).toBe(true);
+    await fireEvent(scrolled(), "layout", { nativeEvent: { layout: { width: 200 } } });
+    await fireEvent(scrolled(), "contentSizeChange", 320, 48);
+    expect(screen.getByTestId("more-chips")).toBeTruthy();
+    await fireEvent.scroll(scrolled(), { nativeEvent: { contentOffset: { x: 120 } } });
+    expect(screen.queryByTestId("more-chips")).toBeNull();
+  });
+});
+
 describe("Chip", () => {
   function Held() {
     const [type, setType] = useState("working");
@@ -254,7 +276,7 @@ describe("Chip", () => {
 
   it("takes a whole accessible name from the screen", async () => {
     await render(<Chip role="checkbox" label="barbell" accessibilityLabel="Equipment barbell" selected onPress={() => {}} />);
-    expect(screen.getByRole("checkbox", { name: "Equipment barbell" })).toHaveTextContent("barbell");
+    expect(screen.getByRole("checkbox", { name: "Equipment barbell" })).toHaveTextContent(/barbell$/);
   });
 
   it("does nothing while disabled", async () => {

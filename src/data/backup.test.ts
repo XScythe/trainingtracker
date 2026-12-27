@@ -124,7 +124,7 @@ function populated() {
   const second = api.startSession({ workoutTemplateId: upper.id });
   api.swapSessionExercise(second.exercises[0].id, sled.id);
   api.skipSessionExercise(second.exercises[1].id);
-  api.setRest(second.id, { startedAt: 1_771_999_910_000, endsAt: 1_772_000_000_000, reason: "to-failure" });
+  api.setRest(second.id, { startedAt: 1_771_999_910_000, endsAt: 1_772_000_000_000, reason: "to-failure", pausedAt: 1_771_999_950_000 });
   api.setRestSettings({ adaptRest: false, restSound: false });
   return api;
 }

@@ -170,6 +170,8 @@ export const sessions = sqliteTable(
     restStartedAt: integer("rest_started_at"),
     /** Why that rest is not the prescribed one; null when it is. */
     restReason: text("rest_reason").$type<RestReason>(),
+    /** Epoch milliseconds when that rest was paused; null while it is not. */
+    restPausedAt: integer("rest_paused_at"),
     /** The Session Effort the user gave once it was finished; null while not answered. */
     effort: integer("effort").$type<SessionEffort>(),
   },

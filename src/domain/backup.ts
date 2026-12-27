@@ -2,7 +2,7 @@
  * The Backup: one JSON document holding all the user's data, with a format version. Any change to what it holds bumps
  * `BACKUP_VERSION`, adds a migration from the version before and keeps a frozen fixture of that version in the tests.
  */
-export const BACKUP_VERSION = 6;
+export const BACKUP_VERSION = 7;
 
 /** What a column holds; a trailing `?` allows null. `json` is an object or a list. */
 type ColumnKind = `${"text" | "integer" | "real" | "boolean" | "json"}${"" | "?"}`;
@@ -74,6 +74,7 @@ export const BACKUP_FORMAT = {
     restEndsAt: "integer?",
     restStartedAt: "integer?",
     restReason: "text?",
+    restPausedAt: "integer?",
     effort: "integer?",
     sourceStartedAt: "text?",
   },
@@ -230,6 +231,11 @@ const MIGRATIONS: Record<number, (document: Document) => Document> = {
   5: (document) => {
     const tables = isRecord(document.tables) ? document.tables : {};
     return { ...document, backupVersion: 6, tables: { ...tables, sessions: withColumns(tables.sessions, { effort: null }) } };
+  },
+  // Version 6 came before a rest could be paused.
+  6: (document) => {
+    const tables = isRecord(document.tables) ? document.tables : {};
+    return { ...document, backupVersion: 7, tables: { ...tables, sessions: withColumns(tables.sessions, { restPausedAt: null }) } };
   },
 };
 

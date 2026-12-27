@@ -263,6 +263,7 @@ const restColumns = (rest: Rest | null) => ({
   restStartedAt: rest?.startedAt ?? null,
   restEndsAt: rest?.endsAt ?? null,
   restReason: rest?.reason ?? null,
+  restPausedAt: rest?.pausedAt ?? null,
 });
 
 /** A note as saved: trimmed, and null when nothing is left. */
@@ -366,7 +367,14 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       endedAt: row.endedAt,
       // A rest from before its start was recorded is shown from its end alone.
       rest:
-        row.restEndsAt === null ? null : { startedAt: row.restStartedAt ?? row.restEndsAt, endsAt: row.restEndsAt, reason: row.restReason },
+        row.restEndsAt === null
+          ? null
+          : {
+              startedAt: row.restStartedAt ?? row.restEndsAt,
+              endsAt: row.restEndsAt,
+              reason: row.restReason,
+              ...(row.restPausedAt !== null && { pausedAt: row.restPausedAt }),
+            },
       effort: row.effort,
       exercises: (exercisesOf.get(row.id) ?? []).map((e) => ({
         id: e.id,

@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `rest_paused_at` integer;
