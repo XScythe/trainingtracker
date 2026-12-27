@@ -313,6 +313,22 @@ describe("bringing a skipped Exercise back", () => {
     api.reorderSessionExercises(session.id, [a.id, b.id, plank.id, deck.id]);
   });
 
+  it("joins two Exercises of a Session, around one skipped, and splits them again", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench, row, plank] = session.exercises;
+    api.skipSessionExercise(row.id);
+    api.joinSessionSuperset(plank.id, bench.id);
+    expect(planOf(api, session.id).filter((e) => e.endsWith("active"))).toEqual(["Plank:active", "Bench_Press:active"]);
+    const joined = () => api.getSession(session.id)!.exercises.filter((e) => e.status === "active");
+    expect(joined()[0].supersetId).not.toBeNull();
+    expect(joined()[1].supersetId).toBe(joined()[0].supersetId);
+    // The Workout Template is left as it was.
+    expect(api.listExerciseSlots(upper.id).every((slot) => slot.supersetId === null)).toBe(true);
+    api.splitSessionSuperset(session.id, joined()[0].supersetId!);
+    expect(joined().every((e) => e.supersetId === null)).toBe(true);
+  });
+
   it("is only for a skipped Exercise of an unfinished Session", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });

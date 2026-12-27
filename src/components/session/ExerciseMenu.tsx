@@ -10,6 +10,8 @@ export interface PlanChanges {
   onSkip: () => void;
   /** Opens the reordering of the Session's Exercises; null when there is only one. */
   onReorder: (() => void) | null;
+  /** Opens what the Exercise is done back to back with; null when it is the only one. */
+  onSuperset: (() => void) | null;
 }
 
 /** An Exercise's actions beside logging its sets: its helpers, where they apply, and the changes to the plan. Each closes the sheet. */
@@ -55,6 +57,7 @@ export function ExerciseMenu({
           <>
             {row("swap-horizontal", "Swap", changes.onSwap)}
             {row("swap-vertical", "Reorder", changes.onReorder)}
+            {row("link-variant", "Superset", changes.onSuperset)}
             {row("skip-forward-outline", "Skip", changes.onSkip)}
           </>
         )}

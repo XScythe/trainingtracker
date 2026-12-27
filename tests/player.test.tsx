@@ -600,6 +600,30 @@ describe("what comes after the rest", () => {
   });
 });
 
+describe("doing two Exercises back to back", () => {
+  it("has them take turns, with one rest after both, until they are split again", async () => {
+    const { api, id } = await setup();
+    await press("More options");
+    await press("Superset Bench");
+    expect(textProblems()).toEqual([]);
+    await press("Superset Bench with Row");
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    // No rest between the two.
+    expect(api.getSession(id)!.rest).toBeNull();
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    await pass(1);
+    await fill(1, "40", "10", "Row");
+    await logSet("set 1 Row");
+    expect(api.getSession(id)!.rest).not.toBeNull();
+    expect(button(/^Next in Superset, set 2 of 3: Bench/)).toBeTruthy();
+    await press("More options");
+    await press("Superset Bench");
+    await press("Split Superset");
+    expect(api.getSession(id)!.exercises.map((e) => e.supersetId)).toEqual([null, null]);
+  });
+});
+
 describe("one set more than planned", () => {
   /** Bench's three planned sets, with the rest after the last of them on. */
   const doneBench = async () => {

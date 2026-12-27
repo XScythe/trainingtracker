@@ -24,6 +24,8 @@ export interface TableActions {
   onSwap: (id: string) => void;
   onSkip: (id: string) => void;
   onReorder: () => void;
+  /** Opens what the Exercise is done back to back with. */
+  onSuperset: (id: string) => void;
   /** Shows the Exercise's sets, or only its name. */
   onToggle: (id: string) => void;
   /** Makes the Exercise the one to do next. */
@@ -67,7 +69,7 @@ export const SessionTable = memo(function SessionTable({
   open: boolean;
   focus: FocusRequest | null;
   unfinished: boolean;
-  /** Whether there is another Exercise to put it before or after. */
+  /** Whether there is another Exercise to put it before or after, or to do it with. */
   canReorder: boolean;
   actions: TableActions;
 }) {
@@ -106,7 +108,12 @@ export const SessionTable = memo(function SessionTable({
       onResume={current ? (actions.onResume ?? null) : null}
       changes={
         unfinished
-          ? { onSwap: () => actions.onSwap(id), onSkip: () => actions.onSkip(id), onReorder: canReorder ? actions.onReorder : null }
+          ? {
+              onSwap: () => actions.onSwap(id),
+              onSkip: () => actions.onSkip(id),
+              onReorder: canReorder ? actions.onReorder : null,
+              onSuperset: canReorder ? () => actions.onSuperset(id) : null,
+            }
           : null
       }
     />

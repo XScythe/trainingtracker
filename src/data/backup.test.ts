@@ -559,6 +559,15 @@ describe("a restore overtaken by a write", () => {
         );
       };
     },
+    joinSessionSuperset: (before) => {
+      const { id } = before.addSessionExercise(before.getUnfinishedSession()!.id, "Row");
+      return (api) => api.joinSessionSuperset(active(api).id, id);
+    },
+    splitSessionSuperset: (before) => {
+      const session = before.getUnfinishedSession()!.id;
+      before.joinSessionSuperset(active(before).id, before.addSessionExercise(session, "Row").id);
+      return (api) => api.splitSessionSuperset(session, active(api).supersetId!);
+    },
     recordSetLog: () => (api) =>
       api.recordSetLog(active(api).id, { setType: "working", ...measured(active(api).measure, { amount: 30 }), loadKg: null, rir: null }),
     setRestSettings: () => (api) => api.setRestSettings({ adaptRest: true }),
