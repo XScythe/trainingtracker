@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { SessionExercise } from "../../data/sessions";
+import { movedBodyWeightKg } from "../../domain/body-weight-share";
 import { bodyWeightLoadKg } from "../../domain/effective-load";
 import type { ExercisePerformance } from "../../domain/personal-records";
 import { isHardSet } from "../../domain/progression";
@@ -95,7 +96,9 @@ export function SetSheet({
 }) {
   const exerciseName = exerciseNameOf(exercise);
   const name = `set ${number} ${exerciseName}`;
-  const effectiveKg = bodyWeightLoadKg(exercise.loadType, load.kg, load.bodyWeightKg);
+  // Nothing of the body weight is in it for an Exercise that moves none.
+  const effectiveKg =
+    exercise.bodyWeightShare === 0 ? null : bodyWeightLoadKg(exercise.loadType, load.kg, movedBodyWeightKg(load.bodyWeightKg, exercise));
   const effectiveText = effectiveKg === null ? null : `${formatWeight(effectiveKg, load.unit)} ${load.unit}`;
   return (
     <BottomSheet

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
 import type { SessionExercise } from "../../data/sessions";
+import { movedBodyWeightKg } from "../../domain/body-weight-share";
 import { compareSet } from "../../domain/live-comparison";
 import { AMOUNT_STEP, steppedBy, type StepDirection } from "../../domain/load-step";
 import { distanceUnitFor, displayToKm, type Kg, type WeightUnit } from "../../domain/units";
@@ -81,7 +82,7 @@ export function JustLogged({
   const { log } = row;
   const { loadType } = exercise;
   const { sessionId, startedAt, bodyWeightKg } = session;
-  const comparison = compareSet({ ...log, loadType }, row.previous ?? null, bodyWeightKg);
+  const comparison = compareSet({ ...log, loadType }, row.previous ?? null, movedBodyWeightKg(bodyWeightKg, exercise));
   const compared = comparison && comparisonTexts(comparison, unit);
   const [record] = useMemo(
     () => liveRecords(exercise, past, { sessionId, startedAt, bodyWeightKg }).get(log.id) ?? [],

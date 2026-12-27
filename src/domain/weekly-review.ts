@@ -7,6 +7,7 @@ import {
   type TrainingRecord,
 } from "./best-practice-checks";
 import { DELOAD_RULES } from "./deload-rules";
+import { movedBodyWeightKg } from "./body-weight-share";
 import { effectiveLoadKg } from "./effective-load";
 import { setEstimatedOneRepMaxKg } from "./estimated-one-rep-max";
 import type { LoadType } from "./exercise-enrichment";
@@ -253,7 +254,8 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
         .filter((e) => e.exerciseId === exerciseId && e.loadType === loadType)
         .flatMap((e) => e.setLogs.filter((log) => isHardSet(log) && log.measure === measureFor(loadType)));
       if (hard.length > 0) {
-        last.unshift({ startedAt: session.startedAt, hard, bodyWeightKg: bodyWeightOn(session.startedAt) });
+        const share = session.exercises.find((e) => e.exerciseId === exerciseId) ?? {};
+        last.unshift({ startedAt: session.startedAt, hard, bodyWeightKg: movedBodyWeightKg(bodyWeightOn(session.startedAt), share) });
       }
     }
     // Judged only if it was trained in the week, which its last Session then was.

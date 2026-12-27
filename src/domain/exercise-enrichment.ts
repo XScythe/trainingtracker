@@ -41,6 +41,8 @@ export interface ExerciseEnrichment {
   unilateral: boolean;
   /** One set takes the sides in turn and counts every rep of both, as heel touchers do. */
   alternating?: boolean;
+  /** The part of the body weight a rep moves, where it is not the usual one of its Movement Pattern (`body-weight-share`). */
+  bodyWeightShare?: number;
   cues: string[];
 }
 
@@ -54,6 +56,8 @@ export function enrichmentProblems(e: Partial<ExerciseEnrichment> | undefined): 
   else for (const c of e.equipmentCategories) if (!isOneOf(EQUIPMENT_CATEGORIES, c)) problems.push(`unknown equipment category: ${c}`);
   if (!isOneOf(LOAD_TYPES, e.loadType)) problems.push(`unknown load type: ${e.loadType}`);
   if (typeof e.unilateral !== "boolean") problems.push("missing unilateral flag");
+  if (e.bodyWeightShare !== undefined && !(e.bodyWeightShare >= 0 && e.bodyWeightShare <= 1))
+    problems.push("body weight share not from 0 to 1");
   if (!Array.isArray(e.cues) || e.cues.length === 0) problems.push("no cues");
   return problems;
 }

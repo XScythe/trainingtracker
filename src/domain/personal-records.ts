@@ -153,7 +153,9 @@ const countsReps = (loadType: LoadType) => loadType === "external" || loadType =
  */
 function volumeOf({ setLogs, loadType, bodyWeightKg }: ExercisePerformance) {
   if (setLogs.length === 0 || (loadType !== "external" && bodyWeightKg === null)) return null;
-  return volumeKg(setLogs, loadType, bodyWeightKg);
+  const volume = volumeKg(setLogs, loadType, bodyWeightKg);
+  // An Exercise that moves nothing of the body has no volume until a load is added to it.
+  return volume === 0 && loadType === "bodyweight" ? null : volume;
 }
 
 /** What a Session's volume moved; empty when it has none to compare. */

@@ -1,4 +1,5 @@
 import type { LoadType } from "./exercise-enrichment";
+import { movedBodyWeightKg } from "./body-weight-share";
 import { setEstimatedOneRepMaxKg } from "./estimated-one-rep-max";
 import { personalRecordsSet, type ExercisePerformance, type NewPersonalRecord } from "./personal-records";
 import { isHardSet, isSameKind } from "./progression";
@@ -41,6 +42,7 @@ export function compareSet(now: DoneSet, before: DoneSet | null, bodyWeightKg: K
 /** Hard Sets of the Session so far, each beside last time's at its position. */
 export interface ComparedSets {
   loadType: LoadType;
+  bodyWeightShare?: number;
   sets: readonly { now: ReportSetLog; before: (ReportSetLog & { loadType: LoadType }) | null }[];
 }
 
@@ -51,11 +53,12 @@ export interface ComparedSets {
 export function volumeAheadKg(exercises: readonly ComparedSets[], bodyWeightKg: Kg | null): Kg | null {
   let ahead = 0;
   let compared = false;
-  for (const { loadType, sets } of exercises) {
+  for (const { loadType, bodyWeightShare, sets } of exercises) {
+    const movedKg = movedBodyWeightKg(bodyWeightKg, { bodyWeightShare });
     for (const { now, before } of sets) {
       if (before === null || !isHardSet(now) || now.measure !== "reps" || !isSameKind(before, { loadType, measure: now.measure })) continue;
       // Without the body weight an assisted set moves an unknown load, which counts as nothing on both sides.
-      const [volume, volumeBefore] = [now, before].map((set) => setVolumeKg(set, loadType, bodyWeightKg));
+      const [volume, volumeBefore] = [now, before].map((set) => setVolumeKg(set, loadType, movedKg));
       if (volume === 0 && volumeBefore === 0) continue;
       ahead += volume! - volumeBefore!;
       compared = true;

@@ -657,8 +657,8 @@ describe("the Session Report's body weight", () => {
     // Recorded the day after the Session, so it says nothing about it.
     api.addWeighIn({ weightKg: kg(100), recordedAt: clock });
     await openAt(api, `/sessions/${id}/report`);
-    // (80 kg body weight + 10 kg added) × 5 reps.
-    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 450 kg");
+    // (64% of 80 kg, as a push moves, + 10 kg added) × 5 reps.
+    expect(screen.getByTestId("report-volume")).toHaveAccessibleName("Total volume 306 kg");
   });
 
   it("counts only the added load before the first Weigh-in", async () => {
