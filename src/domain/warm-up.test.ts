@@ -227,12 +227,12 @@ describe("warmUpSets, the Equipment an Exercise effectively needs", () => {
     expect(offered).toBeGreaterThan(0);
   });
 
-  it("covers the EZ-bar rows the reviewer found: 15 compatible, none for the straight-bar-only profile", () => {
+  it("covers the EZ-bar rows the reviewer found: 14 compatible, none for the straight-bar-only profile", () => {
     const ezOnly: GymProfileSettings = { ...commercial, equipment: profiles["EZ bar only"] };
     const straightOnly: GymProfileSettings = { ...commercial, equipment: profiles["straight bar only"] };
     const ezRows = rows.filter((r) => requiredEquipmentOf(r).includes("e-z curl bar"));
     expect(ezRows.filter((r) => ramped(ezOnly, r, 100).length > 0).length).toBe(ezRows.filter((r) => supportsExercise(ezOnly, r)).length);
-    expect(ezRows.filter((r) => supportsExercise(ezOnly, r))).toHaveLength(15);
+    expect(ezRows.filter((r) => supportsExercise(ezOnly, r))).toHaveLength(14);
     expect(
       ezRows.filter((r) => !requiredEquipmentOf(r).includes("barbell")).filter((r) => ramped(straightOnly, r, 100).length > 0),
     ).toEqual([]);

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { LOAD_TYPES } from "./exercise-enrichment";
 import {
   defaultSetPrescription,
+  startingSetPrescription,
+  type RepsOf,
   followLoadType,
   measureFor,
   setPrescriptionProblems,
@@ -213,5 +215,24 @@ describe("the edges of a Set Prescription", () => {
 
   it("allows a load of 0", () => {
     expect(setPrescriptionProblems({ ...kilometres, loadKg: kg(0) })).toEqual([]);
+  });
+});
+
+describe("startingSetPrescription", () => {
+  const start = (exercise: RepsOf) => {
+    const { min, max } = startingSetPrescription("Hypertrophy", exercise, "intermediate");
+    return [min, max];
+  };
+
+  it("plans more reps for what only moves a part of the body, whose load cannot be raised", () => {
+    expect(start({ loadType: "bodyweight", primaryMuscles: ["abdominals"] })).toEqual([15, 30]);
+    expect(start({ loadType: "bodyweight", primaryMuscles: ["glutes"] })).toEqual([15, 30]);
+  });
+
+  it("keeps the Goal Profile's reps for what is loaded, hangs from a bar or moves the whole body, and the time of a hold", () => {
+    expect(start({ loadType: "external", primaryMuscles: ["abdominals"] })).toEqual([6, 15]);
+    expect(start({ loadType: "bodyweight", primaryMuscles: ["abdominals"], requiredEquipment: ["pull-up bar"] })).toEqual([6, 15]);
+    expect(start({ loadType: "bodyweight", primaryMuscles: ["lats"] })).toEqual([6, 15]);
+    expect(start({ loadType: "time", primaryMuscles: ["abdominals"] })).toEqual([30, 60]);
   });
 });

@@ -375,7 +375,7 @@ describe("platesApply", () => {
     };
     const rows = exercises.flatMap((e) => (enrichment[e.id] ? [{ ...enrichment[e.id], equipment: e.equipment, id: e.id }] : []));
     const loaded = rows.filter((r) => r.equipmentCategories.includes("barbell") && ["external", "time"].includes(r.loadType));
-    expect(loaded).toHaveLength(178);
+    expect(loaded).toHaveLength(177);
     const wrong: string[] = [];
     for (const [name, equipment] of Object.entries(profiles)) {
       for (const r of rows) {

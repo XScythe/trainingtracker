@@ -228,14 +228,14 @@ const HAND_CHECKED: [Case, template: string, exerciseId: string, sets: number, r
   // Muscular Endurance beginner: 12–20 reps, rest 0.5–2 min (1:15), 4 sets = 2 + 2.
   ["bodyweight Muscular Endurance beginner 2", "Full Body A", "Bodyweight_Squat", 2, "12–20 reps", 75, "bodyweight, first"],
   ["bodyweight Muscular Endurance beginner 2", "Full Body A", "Pushups", 2, "12–20 reps", 75, "bodyweight, first"],
-  ["bodyweight Muscular Endurance beginner 2", "Full Body A", "Butt_Lift_Bridge", 2, "12–20 reps", 75, "first: no bench"],
+  ["bodyweight Muscular Endurance beginner 2", "Full Body A", "Butt_Lift_Bridge", 2, "15–30 reps", 75, "first: no bench"],
   ["bodyweight Muscular Endurance beginner 2", "Full Body A", "Push-Ups_-_Close_Triceps_Position", 2, "12–20 reps", 75, "only: no bench"],
   ["bodyweight Muscular Endurance beginner 2", "Full Body A", "Plank", 2, "30–60 seconds", 75, "time held"],
   ["bodyweight Muscular Endurance beginner 2", "Full Body B", "Bodyweight_Walking_Lunge", 2, "12–20 reps", 75, "bodyweight, second"],
   ["bodyweight Muscular Endurance beginner 2", "Full Body B", "Push-Up_Wide", 2, "12–20 reps", 75, "second: no platform"],
-  ["bodyweight Muscular Endurance beginner 2", "Full Body B", "Single_Leg_Glute_Bridge", 2, "12–20 reps", 75, "second"],
+  ["bodyweight Muscular Endurance beginner 2", "Full Body B", "Single_Leg_Glute_Bridge", 2, "15–30 reps", 75, "second"],
   ["bodyweight Muscular Endurance beginner 2", "Full Body B", "Push-Ups_-_Close_Triceps_Position", 2, "12–20 reps", 75, "only, again"],
-  ["bodyweight Muscular Endurance beginner 2", "Full Body B", "Crunches", 2, "12–20 reps", 75, "second"],
+  ["bodyweight Muscular Endurance beginner 2", "Full Body B", "Crunches", 2, "15–30 reps", 75, "second"],
   // General Fitness advanced: 6–15 reps, rest 1.5–3 min (2:15), 8 sets = 4 + 4.
   ["home General Fitness advanced 5", "Upper", "Pushups", 4, "6–15 reps", 135, "frequency, first: no bench"],
   ["home General Fitness advanced 5", "Upper", "Bent_Over_Two-Dumbbell_Row", 4, "6–15 reps", 135, "only"],
@@ -246,8 +246,8 @@ const HAND_CHECKED: [Case, template: string, exerciseId: string, sets: number, r
   ["home General Fitness advanced 5", "Push", "Push-Ups_-_Close_Triceps_Position", 4, "6–15 reps", 135, "second"],
   ["home General Fitness advanced 5", "Pull", "Bent_Over_Two-Dumbbell_Row", 4, "6–15 reps", 135, "only, again"],
   ["home General Fitness advanced 5", "Pull", "Dumbbell_Bicep_Curl", 4, "6–15 reps", 135, "second"],
-  ["home General Fitness advanced 5", "Legs", "Single_Leg_Glute_Bridge", 4, "6–15 reps", 135, "second"],
-  ["home General Fitness advanced 5", "Legs", "Crunches", 4, "6–15 reps", 135, "second"],
+  ["home General Fitness advanced 5", "Legs", "Single_Leg_Glute_Bridge", 4, "15–30 reps", 135, "second"],
+  ["home General Fitness advanced 5", "Legs", "Crunches", 4, "15–30 reps", 135, "second"],
 ];
 
 /** A Workout Template's Exercises in order: `rule` order, muscle by muscle. */

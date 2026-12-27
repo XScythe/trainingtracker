@@ -94,7 +94,7 @@ export function BackupScreen() {
       }
     >
       <Card>
-        <IconHeader icon="cloud-upload-outline" title="Backup" />
+        <IconHeader icon="content-save-outline" title="Backup" />
         <Text className="font-body text-body text-text-muted">Keep it off the phone, such as in Drive.</Text>
       </Card>
       <Card>

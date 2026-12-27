@@ -27,7 +27,7 @@ export function ExerciseTags({ exercise }: { exercise: Exercise }) {
         accessibilityLabel={`Equipment ${exercise.equipment ?? "not listed"}`}
       />
       <Tag
-        icon="axis-arrow"
+        icon="arrow-all"
         label={sentence(exercise.movementPattern)}
         accessibilityLabel={`Movement pattern ${exercise.movementPattern}`}
       />
