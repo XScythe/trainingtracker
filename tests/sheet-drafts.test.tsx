@@ -15,7 +15,10 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockRoute,
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
   useFocusEffect: () => undefined,
-  Stack: { Screen: () => null },
+  // The navigator's header, which shows the screen's own actions.
+  Stack: {
+    Screen: ({ options }: { options: { headerRight?: (props: object) => React.ReactNode } }) => options.headerRight?.({}) ?? null,
+  },
 }));
 jest.setTimeout(60000);
 
@@ -98,7 +101,7 @@ const SHEETS: Sheet[] = [
     sheet: "rename a Program from inside it",
     open: async (ctx) => {
       await openProgram(ctx);
-      await press("Program name: Legs");
+      await press("Rename Program");
     },
     field: "Program name",
     initial: "Legs",

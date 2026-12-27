@@ -77,7 +77,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
         />
         <Text className="font-body text-caption text-text-muted">{formatDate(session.startedAt)}</Text>
       </View>
-      <SessionTotals report={report} change={change} unit={unit} />
+      <SessionTotals report={report} cardioLogs={session.cardioLogs} change={change} unit={unit} />
       <SessionPersonalRecords sessionId={sessionId} exercises={session.exercises} cardioLogs={session.cardioLogs} />
       {session.endedAt !== null && <SessionEffort session={session} onAnswer={() => setSession(api.getSession(sessionId)!)} />}
       <View className="gap-2">

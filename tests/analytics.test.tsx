@@ -113,10 +113,11 @@ const expectTexts = (testID: string, texts: string[]) => {
 /** The same, as they are read out. */
 const expectSpoken = (testID: string, names: string[]) =>
   expect(screen.queryAllByTestId(testID).map((element) => element.props.accessibilityLabel)).toEqual(names);
-/** The first rows with `testID` read these, in order; the rest read `rest`. */
+/** The columns with `testID`, from this week back: the first read these, the rest read `rest`. */
 const expectWeeks = (testID: string, first: string[], rest: (week: string) => string) => {
   const earlier = ["2 Mar", "23 Feb", "16 Feb", "9 Feb", "2 Feb", "26 Jan", "19 Jan", "12 Jan", "5 Jan", "29 Dec", "22 Dec"];
-  expectSpoken(testID, [...first, ...earlier.slice(first.length - 1).map((day) => rest(`Week of ${day}`))]);
+  // They are drawn oldest first.
+  expectSpoken(testID, [...first, ...earlier.slice(first.length - 1).map((day) => rest(`Week of ${day}`))].toReversed());
 };
 
 describe("analytics", () => {
@@ -160,7 +161,7 @@ describe("analytics", () => {
 
     await choose("Per Exercise");
     expect(screen.queryAllByTestId("exercise-week-volume")).toHaveLength(0);
-    expectTexts("exercise-total", ["980kg"]);
+    expectTexts("exercise-total", ["980"]);
     await press("Bench Press 980 kg over 12 weeks");
     expectWeeks("exercise-week-volume", ["This week: 500 kg", "Week of 2 Mar: 480 kg"], (week) => `${week}: 0 kg`);
     await press("Bench Press 980 kg over 12 weeks");
@@ -172,13 +173,29 @@ describe("analytics", () => {
     expect(textProblems()).toEqual([]);
   });
 
+  it("shows one week's figure large, and steps through the weeks", async () => {
+    const { api, upper } = setup();
+    perform(api, upper.id, LAST_WEEK, [[60, 8]]);
+    perform(api, upper.id, THIS_WEEK, [[62.5, 8]]);
+    await openAt(api, "/analytics");
+    await choose("Volume");
+    expect(screen.getByTestId("week-shown")).toHaveTextContent("This week");
+    expect(screen.getByTestId("week-volume-shown")).toHaveTextContent("500kg");
+    expect(screen.getByRole("button", { name: "Week after" })).toBeDisabled();
+    await press("Week before");
+    expect(screen.getByTestId("week-shown")).toHaveTextContent("Week of 2 Mar");
+    expect(screen.getByTestId("week-volume-shown")).toHaveTextContent("480kg");
+    await press("Week after");
+    expect(screen.getByTestId("week-volume-shown")).toHaveTextContent("500kg");
+  });
+
   it("reads volume in lb for a lifter who uses lb", async () => {
     const { api, upper } = setup("lb");
     perform(api, upper.id, THIS_WEEK, [[100, 1]]);
     await openAt(api, "/analytics");
     await choose("Volume");
     expect(screen.getByRole("header", { name: "Total volume per week" })).toBeTruthy();
-    expectWeeks("week-volume", ["This week: 220.5 lb"], (week) => `${week}: 0 lb`);
+    expectWeeks("week-volume", ["This week: 220 lb"], (week) => `${week}: 0 lb`);
   });
 
   it("keeps counting an Exercise excluded after it was performed", async () => {
@@ -242,7 +259,9 @@ describe("analytics against the Goal Profile's ranges", () => {
     await openAt(api, "/analytics");
     await choose("Cardio");
 
-    const [thisWeek, lastWeek] = screen.getAllByTestId("week-cardio");
+    const [lastWeek, thisWeek] = screen.getAllByTestId("week-cardio").slice(-2);
+    expect(screen.getByTestId("week-cardio-shown")).toHaveTextContent("60min");
+    expect(screen.getByText("40 min done")).toBeTruthy();
     expect(thisWeek).toHaveAccessibleName("This week: 40 min. Moderate-equivalent: 60 min · target 60–150 min");
     expect(lastWeek).toHaveAccessibleName("Week of 2 Mar: 0 min. Moderate-equivalent: 0 min · target 60–150 min");
     await press("About cardio minutes");
@@ -260,7 +279,9 @@ describe("analytics against the Goal Profile's ranges", () => {
     expect(screen.getByText(/Hypertrophy target: 10–20 prime-mover sets/)).toBeTruthy();
 
     await act(async () => router.push("/settings"));
+    await press("Goal Profile: Hypertrophy");
     await choose("Muscular Endurance");
+    await press("Training Experience: Intermediate");
     await choose("Beginner");
     await act(async () => testRouter.back());
     expect(screen.getByText(/Muscular Endurance target: 4–8 prime-mover sets/)).toBeTruthy();
@@ -299,7 +320,7 @@ describe("comparing Sessions", () => {
       [62.5, 6],
     ]);
     await openAt(api);
-    await press("Open Upper A Mon, 9 Mar 2026");
+    await press("Open Upper A Mon, 9 Mar 2026, 2 Hard Sets");
     await press("Compare Upper A");
 
     expect(screen).toHavePathname(`/history/compare/${second}`);
@@ -416,6 +437,7 @@ describe("a comparison's verdict against the figures it shows", () => {
     ["lb", "falling", ["132.3", "44.1", "22.1", "0.19", "mi"]],
   ] as const)("is a tie for every Load Type's measure that reads the same: %s, %s", async (unit, direction, shown) => {
     const [load, assistance, held, distance, distanceUnit] = shown;
+    const volume = String(Math.round(Number(load)));
     await compareSets(unit, ...(direction === "rising" ? ([smaller, larger] as const) : ([larger, smaller] as const)));
     const same = (label: string, value: string, suffix?: string) => {
       const figure = suffix ? `${value} ${suffix}` : value;
@@ -425,11 +447,11 @@ describe("a comparison's verdict against the figures it shows", () => {
       same("Hard Sets", "1"),
       same("Load", load, unit),
       same("Reps", "1"),
-      same("Volume", load, unit),
+      same("Volume", volume, unit),
       same("Hard Sets", "1"),
       same("Added load", load, unit),
       same("Reps", "1"),
-      same("Volume", load, unit),
+      same("Volume", volume, unit),
       same("Hard Sets", "1"),
       same("Assistance", assistance, unit),
       same("Reps", "5"),
@@ -449,17 +471,17 @@ describe("a comparison's verdict against the figures it shows", () => {
   });
 
   it("still calls a volume that reads differently better while its load reads the same", async () => {
-    await compareSets("kg", [["Bench_Press", 60.01, 10]], [["Bench_Press", 60.04, 10]]);
-    expectLines(["Hard Sets: 1, 1, same", "Load: 60 kg, 60 kg, same", "Reps: 10, 10, same", "Volume: 600.1 kg, 600.4 kg, better"]);
+    await compareSets("kg", [["Bench_Press", 60.01, 20]], [["Bench_Press", 60.04, 20]]);
+    expectLines(["Hard Sets: 1, 1, same", "Load: 60 kg, 60 kg, same", "Reps: 20, 20, same", "Volume: 1,200 kg, 1,201 kg, better"]);
     expect(textProblems()).toEqual([]);
   });
 
   it.each([
-    ["better", 60.04, 60.06, "60 kg, 60.1 kg"],
-    ["worse", 60.06, 60.04, "60.1 kg, 60 kg"],
-  ])("keeps %s for a load that crosses the shown precision", async (verdict, from, to, shown) => {
+    ["better", 60.44, 60.51, "60.4 kg, 60.5 kg", "60 kg, 61 kg"],
+    ["worse", 60.51, 60.44, "60.5 kg, 60.4 kg", "61 kg, 60 kg"],
+  ])("keeps %s for a load that crosses the shown precision", async (verdict, from, to, shown, volume) => {
     await compareSets("kg", [["Bench_Press", from, 1]], [["Bench_Press", to, 1]]);
-    expectLines(["Hard Sets: 1, 1, same", `Load: ${shown}, ${verdict}`, "Reps: 1, 1, same", `Volume: ${shown}, ${verdict}`]);
+    expectLines(["Hard Sets: 1, 1, same", `Load: ${shown}, ${verdict}`, "Reps: 1, 1, same", `Volume: ${volume}, ${verdict}`]);
     expect(textProblems()).toEqual([]);
   });
 });
@@ -625,20 +647,20 @@ describe("the numbers of the analytics and comparison screens", () => {
     api.addCardioLog(session.id, { exerciseId: "Rowing", durationSeconds: 20 * 60 + 30, distanceKm: null, intensity: "easy" });
     api.finishSession(session.id);
     clock = NOW;
-    const volume = unit === "kg" ? "1000" : "2204.6";
+    const volume = unit === "kg" ? "1,000" : "2,205";
     await openAt(api, "/analytics");
 
     await choose("Hard Sets");
     expectNumeric("muscle-hard-sets", ["1", "0.5", "0"], "text-row");
     await choose("Volume");
-    expectNumeric("week-volume", [volume, "0"], "text-row");
+    expectNumeric("week-volume-shown", [volume]);
     await choose("Per Exercise");
-    expectNumeric("exercise-total", [volume]);
+    expectNumeric("exercise-total", [volume], "text-heading");
     expect(screen.getByRole("button", { name: `Bench Press ${volume} ${unit} over 12 weeks` })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /^Bench Press/ }));
-    expectNumeric("exercise-week-volume", [volume, "0"], "text-row");
+    expectNumeric("exercise-week-volume-shown", [volume]);
     await choose("Cardio");
-    expectNumeric("week-cardio", ["20 min 30 s", "0"], "text-row");
+    expectNumeric("week-cardio-shown", ["20 min 30 s"]);
     expect(screen.getByLabelText("This week: 20 min 30 s")).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
@@ -743,7 +765,7 @@ describe("analytics progress per Exercise, whatever the volume", () => {
     logged(api, name.replaceAll(" ", "_"), set as Logged, at);
     await insights(api);
     expect(screen.queryByTestId("personal-records")).toBeNull();
-    await press(name);
+    await press(`${name} no volume in the last 12 weeks`);
     expect(records().getByText(shown)).toBeTruthy();
     // No week has volume to list.
     expect(screen.queryAllByTestId("exercise-week-volume")).toHaveLength(0);
@@ -753,7 +775,7 @@ describe("analytics progress per Exercise, whatever the volume", () => {
     const { api } = setup();
     logged(api, "Curl", reps(8, 20), OLD);
     await insights(api);
-    await press("Curl");
+    await press("Curl no volume in the last 12 weeks");
     expect(within(screen.getByTestId("estimated-one-rep-max")).getByTestId("one-rep-max-chart")).toBeTruthy();
   });
 
@@ -771,10 +793,10 @@ describe("analytics progress per Exercise, whatever the volume", () => {
     expect(buttons.filter((label) => label !== "Open Settings" && label !== "Weekly Review")).toEqual([
       "Bench Press 480 kg over 12 weeks",
       "Curl 80 kg over 12 weeks",
-      "Dip",
-      "Plank",
+      "Dip no volume in the last 12 weeks",
+      "Plank no volume in the last 12 weeks",
     ]);
-    await press("Plank");
+    await press("Plank no volume in the last 12 weeks");
     expect(textProblems()).toEqual([]);
   });
 

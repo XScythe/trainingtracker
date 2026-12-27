@@ -1,21 +1,19 @@
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 import type { ExerciseSlot, WorkoutTemplate } from "../data/api";
 import { restAppliesAfter, slotBlocks, type SlotBlock } from "../domain/superset";
+import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
-import {
-  loadTypeChange,
-  prescriptionChanged,
-  prescriptionDraft,
-  SetPrescriptionForm,
-  slotSummary,
-  type PrescriptionDraft,
-} from "./SetPrescriptionForm";
+import { headerActions } from "./navigation";
+import { NameSheet } from "./NameSheet";
+import { loadTypeChange, prescriptionDraft, SetPrescriptionSheet, slotSummary, type PrescriptionDraft } from "./SetPrescriptionForm";
 import { ExerciseThumb } from "./ExercisePhoto";
 import { Button } from "./ui/Button";
-import { BottomSheet } from "./ui/BottomSheet";
+import { EditableRow } from "./ui/EditableRow";
 import { EmptyState } from "./ui/EmptyState";
+import { HeaderButton } from "./ui/HeaderButton";
+import { Icon } from "./ui/Icon";
 import { ItemMenu, type ItemMenuItem } from "./ui/ItemMenu";
 import { ListRow } from "./ui/ListRow";
 import { ReorderList } from "./ui/ReorderList";
@@ -27,16 +25,12 @@ type Block = SlotBlock<ExerciseSlot>;
 const slotsOf = (block: Block) => (block.kind === "slot" ? [block.slot] : block.slots);
 const keyOf = (block: Block) => (block.kind === "slot" ? block.slot.id : block.supersetId);
 
-/** The narrowest screen, in dp, whose rows have room for a photo beside a whole summary. */
-const ROOM_FOR_PHOTOS = 360;
-
 /**
  * A Workout Template's Exercise Slots, one row each: the Exercise and a line summing up its Set Prescription. A row opens
  * the Set Prescription in a sheet; its ⋮ duplicates, groups into a Superset or deletes, and its handle drags it. A
  * Superset is one block that drags as a unit, its slots dragging within it.
  */
 export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate }) {
-  const { width } = useWindowDimensions();
   const api = useAppData();
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
@@ -44,6 +38,11 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
   // The open sheet's draft, by slot id. Null until the user types: the saved values.
   const [editing, setEditing] = useState<{ slotId: string; draft: PrescriptionDraft | null } | null>(null);
   const deletion = useUndoableDelete();
+  const [title, setTitle] = useState(template.name);
+  const [renaming, setRenaming] = useState(false);
+  const rename = headerActions(() => (
+    <HeaderButton quiet icon="pencil-outline" label="Rename Workout Template" onPress={() => setRenaming(true)} />
+  ));
   const refresh = () => setSlots(api.listExerciseSlots(template.id));
   // The Exercise picker is its own screen; coming back from it shows the slot it added.
   useFocusEffect(useCallback(() => setSlots(api.listExerciseSlots(template.id)), [api, template.id]));
@@ -91,22 +90,17 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
       },
     ];
     return (
-      <View className="flex-row items-center">
-        {handle}
-        <View className="flex-1">
-          <ListRow
-            testID="exercise-slot"
-            leading={width >= ROOM_FOR_PHOTOS && <ExerciseThumb exerciseId={slot.exerciseId} size="small" />}
-            title={name}
-            subtitle={slotSummary(slot, unit, restAppliesAfter(visible, slot.id))}
-            oneLineSubtitle
-            chevron={false}
-            onPress={() => setEditing({ slotId: slot.id, draft: null })}
-          />
-          {changed && <Text className="font-body text-caption text-warning">{changed}</Text>}
-        </View>
-        <ItemMenu name={name} items={items} />
-      </View>
+      <EditableRow handle={handle} menu={<ItemMenu name={name} items={items} />}>
+        <ListRow
+          testID="exercise-slot"
+          leading={<ExerciseThumb exerciseId={slot.exerciseId} size="small" />}
+          title={name}
+          subtitle={slotSummary(slot, unit, restAppliesAfter(visible, slot.id))}
+          chevron={false}
+          onPress={() => setEditing({ slotId: slot.id, draft: null })}
+        />
+        {changed && <Text className="font-body text-caption text-warning">{changed}</Text>}
+      </EditableRow>
     );
   };
 
@@ -119,14 +113,15 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
           <Button
             variant="primary"
             size="large"
+            icon="plus"
             label="Add Exercise"
             onPress={() => router.push({ pathname: "/workout-templates/[id]/add-exercise", params: { id: template.id } })}
           />
         </>
       }
     >
-      <Stack.Screen options={{ title: template.name }} />
-      {visible.length === 0 && <EmptyState icon="dumbbell" title="No Exercise Slots yet." />}
+      <Stack.Screen options={{ title, headerRight: rename }} />
+      {visible.length === 0 && <EmptyState icon="dumbbell" title="No Exercises yet" />}
       <ReorderList
         items={blocks.map((block) => {
           if (block.kind === "slot") {
@@ -139,23 +134,29 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
             label: `Superset ${names}`,
             render: (handle) => (
               <View testID="superset" accessibilityLabel={`Superset ${names}`} className="border-l-4 border-info pl-2">
-                <View className="flex-row items-center">
-                  {handle}
-                  <Text className="flex-1 font-strong text-caption text-text-muted">Superset</Text>
-                  <ItemMenu
-                    name={names}
-                    items={[
-                      {
-                        label: "Ungroup",
-                        onPress: () => {
-                          api.ungroupSuperset(template.id, block.supersetId);
-                          refresh();
+                <EditableRow
+                  handle={handle}
+                  menu={
+                    <ItemMenu
+                      name={names}
+                      items={[
+                        {
+                          label: "Ungroup",
+                          onPress: () => {
+                            api.ungroupSuperset(template.id, block.supersetId);
+                            refresh();
+                          },
                         },
-                      },
-                      ...(withNext ? [{ label: "Superset with next", onPress: withNext }] : []),
-                    ]}
-                  />
-                </View>
+                        ...(withNext ? [{ label: "Superset with next", onPress: withNext }] : []),
+                      ]}
+                    />
+                  }
+                >
+                  <View className="flex-row items-center gap-2">
+                    <Icon name="link-variant" size={18} color={colors.info} />
+                    <Text className="font-strong text-caption text-text-muted">Superset</Text>
+                  </View>
+                </EditableRow>
                 <ReorderList
                   items={block.slots.map((slot) => ({ key: slot.id, label: nameOf(slot), render: (h) => slotRow(slot, block, h) }))}
                   onReorder={(slotIds) =>
@@ -172,24 +173,34 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
         }}
       />
       {editing && editedSlot && (
-        <BottomSheet
+        <SetPrescriptionSheet
           title={nameOf(editedSlot)}
+          slot={editedSlot}
+          unit={unit}
+          draft={editing.draft ?? prescriptionDraft(editedSlot, unit)}
+          onDraftChange={(draft) => setEditing({ slotId: editedSlot.id, draft })}
+          showRest={restAppliesAfter(visible, editedSlot.id)}
           onClose={() => setEditing(null)}
-          unsaved={editing.draft !== null && prescriptionChanged(editedSlot, unit, editing.draft)}
-        >
-          <SetPrescriptionForm
-            slot={editedSlot}
-            unit={unit}
-            draft={editing.draft ?? prescriptionDraft(editedSlot, unit)}
-            onDraftChange={(draft) => setEditing({ slotId: editedSlot.id, draft })}
-            showRest={restAppliesAfter(visible, editedSlot.id)}
-            onSave={(prescription) => {
-              api.updateSetPrescription(editedSlot.id, prescription);
-              setEditing(null);
-              refresh();
-            }}
-          />
-        </BottomSheet>
+          onSave={(prescription) => {
+            api.updateSetPrescription(editedSlot.id, prescription);
+            setEditing(null);
+            refresh();
+          }}
+        />
+      )}
+      {renaming && (
+        <NameSheet
+          title="Rename Workout Template"
+          label="Workout Template name"
+          initial={title}
+          submitLabel="Save name"
+          onClose={() => setRenaming(false)}
+          onSubmit={(to) => {
+            api.renameWorkoutTemplate(template.id, to);
+            setTitle(api.getWorkoutTemplate(template.id)!.name);
+            setRenaming(false);
+          }}
+        />
       )}
     </Screen>
   );

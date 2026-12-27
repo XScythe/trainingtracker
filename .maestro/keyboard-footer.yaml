@@ -24,12 +24,7 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Set up your first Gym Profile"
     timeout: 15000
-# The first Gym Profile: Save and continue.
 - tapOn: "Commercial gym"
-- tapOn: "Name"
-- eraseText
-- inputText: "Home base"
-- tapOn: "Save and continue"
 - extendedWaitUntil:
     visible: "Your first Weigh-in"
     timeout: 15000
@@ -62,14 +57,14 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Gym Profiles"
 - tapOn: "Gym Profiles"
-- tapOn: "Edit Home base"
+- tapOn: "Edit Commercial gym.*"
 - tapOn: "Name"
 - eraseText
 - inputText: "Garage"
 - takeScreenshot: keyboard-footer-gym-profile
 - tapOn: "Save"
 - extendedWaitUntil:
-    visible: "Edit Garage"
+    visible: "Edit Garage.*"
     timeout: 15000
 # To Settings, then to Train.
 - back
@@ -96,7 +91,7 @@ appId: app.trainingtracker
 # The Workout Template editor, a Set Prescription sheet open: Save Set Prescription.
 - tapOn: "Lower A"
 - extendedWaitUntil:
-    visible: "No Exercise Slots yet."
+    visible: "No Exercises yet"
     timeout: 15000
 - tapOn: "Add Exercise"
 - tapOn: "Search exercises"
@@ -221,12 +216,6 @@ appId: app.trainingtracker
 - scrollUntilVisible:
     element: "Start Lower A"
 - tapOn: "Start Lower A"
-- extendedWaitUntil:
-    visible:
-      id: "start-session"
-    timeout: 15000
-- tapOn:
-    id: "start-session"
 - extendedWaitUntil:
     visible:
       id: "session-exercise-name"

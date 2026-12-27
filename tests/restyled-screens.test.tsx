@@ -13,6 +13,7 @@ import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { GymProfilesScreen } from "../src/components/GymProfilesScreen";
 import { HistorySessionScreen } from "../src/components/HistorySessionScreen";
+import { NewProgramScreen } from "../src/components/NewProgramScreen";
 import { ProgramsScreen } from "../src/components/ProgramsScreen";
 import { UnitsGate } from "../src/components/UnitsGate";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
@@ -113,7 +114,7 @@ describe("onboarding", () => {
   it("offers the presets, then the first Gym Profile", async () => {
     await show(newApi(), <GymProfileGate>{null}</GymProfileGate>);
     expect(styleProblems()).toEqual([]);
-    await press("Home dumbbells");
+    await press("Blank");
     expect(styleProblems()).toEqual([]);
     expectPrimary("Save and continue");
   });
@@ -124,7 +125,6 @@ describe("onboarding", () => {
     api.setTrainingExperience("beginner");
     await show(api, <GymProfileGate>{null}</GymProfileGate>);
     await press("Commercial gym");
-    await press("Save and continue");
     await press("Skip");
     expect(styleProblems()).toEqual([]);
     expectPrimary("Accept");
@@ -213,11 +213,12 @@ describe("Exercise library", () => {
 });
 
 describe("Program Builder", () => {
-  it("lists no Programs, then creates one from the footer", async () => {
+  it("lists no Programs, and creates one from the footer", async () => {
     await show(newApi(), <ProgramsScreen />);
     expect(styleProblems()).toEqual([]);
     expectPrimary("New Program");
-    await press("New Program");
+    await screen.unmount();
+    await show(newApi(), <NewProgramScreen />);
     expect(styleProblems()).toEqual([]);
     expectPrimary("Create Program");
   });
@@ -324,7 +325,8 @@ describe("what destroys data is drawn in the danger color", () => {
     const { api } = planned();
     api.createGymProfile(presetSettings("blank"));
     await show(api, <GymProfilesScreen />);
-    for (const { name } of api.listGymProfiles()) expect(iconGround(`Delete ${name}`)).toContain("bg-danger-tonal");
+    await press(`More options ${api.listGymProfiles()[0].name}`);
+    expect(colorsOf("Delete")).toEqual(["danger"]);
   });
 
   it("Delete, on a Program", async () => {
@@ -370,11 +372,11 @@ describe("what destroys data is drawn in the danger color", () => {
     expect(colorsOf("Delete Session")).toEqual(["danger"]);
   });
 
-  it("Discard, on an unfinished Session, and its confirmation", async () => {
+  it("Discard, on an unfinished Session, in its confirmation: its quiet bin destroys nothing yet", async () => {
     const { api, template } = planned();
     api.startSession({ workoutTemplateId: template.id });
     await show(api, <TrainScreen />);
-    expect(iconGround("Discard Lower A")).toContain("bg-danger-tonal");
+    expect(iconGround("Discard Lower A")).not.toContain("bg-danger-tonal");
     await press("Discard Lower A");
     expect(colorsOf("Discard Session")).toEqual(["danger"]);
   });

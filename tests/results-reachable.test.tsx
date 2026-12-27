@@ -13,7 +13,7 @@ import { ExerciseLibraryScreen } from "../src/components/ExerciseLibraryScreen";
 import { ExercisePicker } from "../src/components/ExercisePicker";
 import { GymProfileGate } from "../src/components/GymProfileGate";
 import { HistorySessionScreen } from "../src/components/HistorySessionScreen";
-import { ProgramsScreen } from "../src/components/ProgramsScreen";
+import { NewProgramScreen } from "../src/components/NewProgramScreen";
 import { SessionScreen } from "../src/components/SessionScreen";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -105,11 +105,8 @@ const FOOTERS: Case[] = [
     action: "Add 1 Exercise",
   },
   {
-    name: "Programs, with the new Program's form",
-    open: async () => {
-      await show(newApi(), <ProgramsScreen />);
-      await press("New Program");
-    },
+    name: "new Program",
+    open: () => show(newApi(), <NewProgramScreen />),
     field: "Program name",
     action: "Create Program",
   },
@@ -135,7 +132,7 @@ const FOOTERS: Case[] = [
       mockRoute.id = String(api.listGymProfiles()[0].id);
       return show(api, <EditGymProfileRoute />);
     },
-    field: "Plate pairs",
+    field: "20 kg plate pairs",
     action: "Save",
   },
   {
@@ -144,7 +141,7 @@ const FOOTERS: Case[] = [
       const api = createAppDataApi(openTestDatabase(), []);
       api.setWeightUnit("kg");
       await show(api, <GymProfileGate>{null}</GymProfileGate>);
-      await press("Home dumbbells");
+      await press("Blank");
     },
     field: "Name",
     action: "Save and continue",

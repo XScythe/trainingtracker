@@ -7,25 +7,19 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Goal Profile"
     timeout: 15000
-- assertVisible:
-    text: "Hypertrophy"
-    checked: true
-- scrollUntilVisible:
-    element:
-      text: "Intermediate"
-      checked: true
+- assertVisible: "Training Experience: Intermediate"
+# The row says what is chosen and opens the five in a sheet.
+- tapOn: "Goal Profile: Hypertrophy"
+- extendedWaitUntil:
+    visible: "Fat Loss"
+    timeout: 15000
+- takeScreenshot: settings-goal-profile
 - scrollUntilVisible:
     element: "Fat Loss"
-    direction: UP
-- runFlow: subflows/clear-of-header.yaml
 - tapOn: "Fat Loss"
-- assertVisible:
-    text: "Fat Loss"
-    checked: true
-- assertNotVisible:
-    text: "Hypertrophy"
-    checked: true
-- takeScreenshot: settings-goal-profile
+- extendedWaitUntil:
+    visible: "Goal Profile: Fat Loss"
+    timeout: 15000
 # Closed and opened again, without clearing its data: no onboarding, and the new Goal Profile is still chosen.
 - stopApp
 - launchApp
@@ -34,7 +28,5 @@ appId: app.trainingtracker
     timeout: 30000
 - tapOn: "Settings"
 - extendedWaitUntil:
-    visible:
-      text: "Fat Loss"
-      checked: true
+    visible: "Goal Profile: Fat Loss"
     timeout: 15000

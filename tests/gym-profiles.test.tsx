@@ -47,8 +47,7 @@ describe("GymProfileGate", () => {
     );
     expect(screen.getByText("Set up your first Gym Profile")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Home dumbbells" }));
-    expect(screen.getByRole("checkbox", { name: "dumbbell", checked: true })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Save and continue" }));
+    expect(api.listGymProfiles()).toMatchObject([{ name: "Home dumbbells", active: true }]);
     // The optional first Weigh-in comes next (tests/body-weight.test.tsx), then the Starter Program (tests/starter-program.test.tsx).
     await fireEvent.press(screen.getByRole("button", { name: "Skip" }));
     await fireEvent.press(screen.getByRole("button", { name: "Skip" }));
@@ -106,6 +105,28 @@ describe("saving an unchanged Gym Profile in lb", () => {
     await fireEvent.changeText(screen.getByLabelText("Machine stack maximum (lb)"), "50");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(achievableLoads(saved[0] as never).machine).toHaveLength(10);
+  });
+});
+
+describe("the loads of a Gym Profile", () => {
+  it("are asked only for Equipment the gym has, and kept while it is off", async () => {
+    const api = createAppDataApi(openTestDatabase(), exercises);
+    const profile = api.createGymProfile(presetSettings("home-dumbbells"));
+    const saved: { dumbbellMaxKg: number | null }[] = [];
+    await render(
+      <AppDataProvider api={api}>
+        <GymProfileEditor initial={profile} submitLabel="Save" onSubmit={(settings) => saved.push(settings)} />
+      </AppDataProvider>,
+    );
+    expect(screen.getByRole("header", { name: "Dumbbells" })).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Barbell" })).toBeNull();
+    expect(screen.queryByRole("header", { name: "Weight stacks" })).toBeNull();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "barbell", checked: false }));
+    expect(screen.getByRole("header", { name: "Barbell" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "dumbbell", checked: true }));
+    expect(screen.queryByRole("header", { name: "Dumbbells" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(saved[0].dumbbellMaxKg).toBe(profile.dumbbellMaxKg);
   });
 });
 

@@ -87,7 +87,7 @@ interface RestSettings {
 
 const DEFAULT_REST_SETTINGS: RestSettings = { adaptRest: true, restVibration: true, restSound: true };
 
-export interface ProgramSettings {
+interface ProgramSettings {
   name: string;
   goalProfile: GoalProfile;
 }
@@ -171,7 +171,7 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   updateExercise(id: string, metadata: ExerciseMetadata): void;
   setExercisePhoto(id: string, photoUri: string | null): void;
   /** Restores a bundled Exercise's bundled data; a Custom Exercise has nothing to reset. */
-  resetExercise(id: string): void;
+  resetExercise(id: string): ExerciseMetadata;
   getExerciseFilterOptions(): { muscles: string[]; equipment: string[] };
   getWeightUnit(): WeightUnit | null;
   setWeightUnit(unit: WeightUnit): void;
@@ -202,7 +202,7 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   listPrograms(): Program[];
   getProgram(id: string): Program | null;
   getActiveProgram(): Program | null;
-  /** The first Program created becomes active. */
+  /** Active from the start when no other Program is. */
   createProgram(settings: ProgramSettings): Program;
   updateProgram(id: string, settings: ProgramSettings): void;
   /**
@@ -685,7 +685,7 @@ export function createAppDataApi(
     getActiveProgram,
     createProgram(settings) {
       const values = validProgram(settings);
-      const active = listPrograms().length === 0;
+      const active = !listPrograms().some((program) => program.active);
       return toProgram(
         db
           .insert(schema.programs)
@@ -1017,8 +1017,9 @@ export function createAppDataApi(
       db.update(schema.customExercises).set({ photoUri }).where(eq(schema.customExercises.id, id)).run();
     },
     resetExercise(id) {
-      findExercise(id);
+      const before = metadataOf(findExercise(id));
       db.delete(schema.exerciseOverrides).where(eq(schema.exerciseOverrides.exerciseId, id)).run();
+      return before;
     },
     getExerciseImages(id) {
       const photo = exerciseById(id)?.photoUri;

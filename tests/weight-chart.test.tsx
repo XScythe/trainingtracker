@@ -13,7 +13,7 @@ import { kg, type Kg } from "../src/domain/units";
 jest.mock("@shopify/react-native-skia", () => ({
   ...jest.requireActual("@shopify/react-native-skia/lib/commonjs/renderer/components"),
   Skia: jest.requireActual("@shopify/react-native-skia/lib/commonjs/skia/web").JsiSkApi((globalThis as { CanvasKit?: unknown }).CanvasKit),
-  useFont: () => null,
+  useFont: () => ({}),
 }));
 
 type Row = { day: number; weighIn: number; trend: number | null };

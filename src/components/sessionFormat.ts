@@ -18,6 +18,13 @@ export function formatDate(time: number): string {
   return new Date(time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
+/** A date written year-month-day in full, e.g. "Saturday 26 December 2026". */
+export function spokenDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const written = { weekday: "long", day: "numeric", month: "long", year: "numeric" } as const;
+  return new Date(year!, month! - 1, day).toLocaleDateString("en-GB", written).replace(",", "");
+}
+
 /** A domain day number as a short date, e.g. "2 Mar 2026". */
 export function formatDayNumber(day: number): string {
   return new Date(day * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -57,6 +64,9 @@ export function cardioFigure(minutes: number): { value: string; unit?: string } 
 }
 
 /** One Cardio Log as the user reads it, e.g. "Rowing · 25 min · 4.2 km · moderate"; the distance is left out when none was recorded. */
+/** How long the cardio of a Session was in all, e.g. "30 min". */
+export const cardioTimeText = (logs: readonly CardioLog[]) => formatCardioDuration(logs.reduce((sum, log) => sum + log.durationSeconds, 0));
+
 export function cardioLogText(log: CardioLog, unit: WeightUnit): string {
   const parts = [log.exerciseName ?? log.exerciseId, formatCardioDuration(log.durationSeconds)];
   if (log.distanceKm !== null) parts.push(formatDistance(log.distanceKm, unit));
@@ -65,4 +75,4 @@ export function cardioLogText(log: CardioLog, unit: WeightUnit): string {
 }
 
 /** With a capital, as it starts a line of its own. */
-export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const sentence = (text: string) => (text.charAt(0).toUpperCase() + text.slice(1)).replace(/^E-z\b/, "E-Z");

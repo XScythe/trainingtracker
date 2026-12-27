@@ -1,7 +1,8 @@
 import { Stack, useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FlatList, Text, View } from "react-native";
 import type { Exercise } from "../data/api";
+import type { ExerciseMetadata } from "../domain/exercise-metadata";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseDemo } from "./ExerciseDemo";
 import { Cues, ExerciseNotes, ExerciseTags, HowTo } from "./ExerciseGuide";
@@ -14,6 +15,8 @@ import { ItemMenu } from "./ui/ItemMenu";
 import { PressArea } from "./ui/PressArea";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { Snackbar } from "./ui/Snackbar";
+import { UNDO_MS } from "./useUndoableDelete";
 
 /** Alternatives as cards of their photos, one row that scrolls sideways. */
 function AlternativeRow({ title, items }: { title: string; items: Exercise[] }) {
@@ -59,6 +62,13 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const [, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   useFocusEffect(refresh);
+  // What a reset took away, while that can be taken back.
+  const [beforeReset, setBeforeReset] = useState<ExerciseMetadata | null>(null);
+  useEffect(() => {
+    if (!beforeReset) return undefined;
+    const id = setTimeout(() => setBeforeReset(null), UNDO_MS);
+    return () => clearTimeout(id);
+  }, [beforeReset]);
   const exercise = api.getExercise(exerciseId);
   if (!exercise) {
     return (
@@ -85,7 +95,9 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
           exercise.excluded
             ? { label: "Restore", onPress: change((id) => api.restoreExercise(id)) }
             : { label: "Exclude", onPress: change((id) => api.excludeExercise(id)) },
-          ...(exercise.overridden ? [{ label: "Reset to original", danger: true, onPress: change((id) => api.resetExercise(id)) }] : []),
+          ...(exercise.overridden
+            ? [{ label: "Reset to original", danger: true, onPress: change((id) => setBeforeReset(api.resetExercise(id))) }]
+            : []),
         ]}
       />
     </>
@@ -93,7 +105,20 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   return (
     <>
       <Stack.Screen options={{ headerRight: actions }} />
-      <Screen>
+      <Screen
+        footer={
+          beforeReset && (
+            <Snackbar
+              message="Reset to original"
+              actionLabel="Undo"
+              onAction={() => {
+                api.updateExercise(exercise.id, beforeReset);
+                setBeforeReset(null);
+              }}
+            />
+          )
+        }
+      >
         <ExerciseDemo exerciseId={exercise.id} />
         <SectionHeader variant="title" title={exercise.name} />
         <ExerciseTags exercise={exercise} />

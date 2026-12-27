@@ -87,6 +87,13 @@ export function bodyWeightKgOn(weighIns: readonly WeighInInput[], time: number):
   return bodyWeightByDay(weighIns)(time);
 }
 
+/** Whether the latest Weigh-in is of the week up to the day of `at`: an older rate of change is not this week's. */
+export function isRecentWeighIn(latest: Pick<WeighInInput, "recordedAt">, at: number): boolean {
+  const recent = new Date(at);
+  recent.setDate(recent.getDate() - 7);
+  return dateText(latest.recordedAt) >= dateText(recent.getTime());
+}
+
 /** `bodyWeightKgOn` for many times: the Weigh-ins are sorted into days once, and each time then finds its day by halving. */
 export function bodyWeightByDay(weighIns: readonly WeighInInput[]): (time: number) => Kg | null {
   const days = [...latestOfEachDay(weighIns)];

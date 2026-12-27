@@ -3,7 +3,7 @@ import { colors, TOUCH_TARGET } from "../../theme";
 import { Icon } from "./Icon";
 
 /**
- * A pill for choosing: one of several (`radio`) or any number of them (`checkbox`, ticked where it is on). `name` completes its accessible name;
+ * A pill for choosing: one of several (`radio`) or any number of them (`checkbox`: + where it is off and ✓ where it is on, in one place, so that a row does not wrap anew). `name` completes its accessible name;
  * `accessibilityLabel` replaces it, e.g. "Equipment barbell" for the chip "barbell".
  */
 export function Chip({
@@ -34,7 +34,7 @@ export function Chip({
       style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET }}
       className={`flex-row items-center justify-center gap-1 rounded-full px-4 active:opacity-80 ${selected ? "bg-chosen" : "bg-surface-raised"}`}
     >
-      {selected && role === "checkbox" && <Icon name="check" size={18} color={colors["on-chosen"]} />}
+      {role === "checkbox" && <Icon name={selected ? "check" : "plus"} size={18} color={colors[selected ? "on-chosen" : "text-muted"]} />}
       <Text className={`font-strong text-body ${selected ? "text-on-chosen" : disabled ? "text-text-muted" : "text-text"}`}>{label}</Text>
     </Pressable>
   );

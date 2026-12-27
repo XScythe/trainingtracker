@@ -39,6 +39,11 @@ export function formatWeight(load: Kg, unit: WeightUnit): string {
   return String(shownWeight(load, unit));
 }
 
+/** A sum of many loads as the user reads it: in their unit, whole, and in thousands, as "103,481". Never for a field to type in. */
+export function formatVolume(volume: Kg, unit: WeightUnit): string {
+  return String(Math.round(kgToDisplay(volume, unit))).replace(/\B(?=(\d{3})+$)/g, ",");
+}
+
 /**
  * The load in kg a load field stands for; null when it is blank. `filledFromKg` is the stored load the field was filled with, if
  * any: while the field still reads as that load is displayed, it is that load itself, since reading its one-decimal display back

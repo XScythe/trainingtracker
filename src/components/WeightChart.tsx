@@ -50,36 +50,46 @@ export function WeightChart({ weighIns, unit }: { weighIns: readonly WeighInInpu
         accessibilityLabel={`Body weight chart: ${count} ${span}, with Trend Weight`}
         style={{ height: CHART_HEIGHT }}
       >
-        <CartesianChart
-          data={rows}
-          xKey="day"
-          yKeys={["weighIn", "trend"]}
-          // Room around the values, and a width for a single day. The Trend Weight is an average, so it stays within them.
-          domain={{
-            x: oneDay ? [first - 1, last + 1] : [first, last],
-            y: [Math.floor(Math.min(...weights)) - 1, Math.ceil(Math.max(...weights)) + 1],
-          }}
-          domainPadding={{ left: 16, right: 16 }}
-          xAxis={{ ...axis, tickValues: oneDay ? [first] : [first, last], formatXLabel: (day) => formatDayNumber(day) }}
-          yAxis={[{ ...axis, tickCount: 4 }]}
-        >
-          {({ points }) => (
-            <>
-              {oneDay ? (
-                // Wider than the dots, so it shows around them however many the day has. `style` is Skia's paint style.
-                // oxlint-disable-next-line react/style-prop-object
-                <Scatter points={points.trend} radius={TREND_RING_RADIUS} style="stroke" strokeWidth={3} color={colors.info} />
-              ) : (
-                <Line points={points.trend} color={colors.info} strokeWidth={3} connectMissingData />
-              )}
-              <Scatter points={points.weighIn} radius={4} color={colors["text-muted"]} />
-            </>
-          )}
-        </CartesianChart>
+        {/* Drawn once with its labels: without them first, it would move as they arrive. */}
+        {font && (
+          <CartesianChart
+            data={rows}
+            xKey="day"
+            yKeys={["weighIn", "trend"]}
+            // Room around the values, and a width for a single day. The Trend Weight is an average, so it stays within them.
+            domain={{
+              x: oneDay ? [first - 1, last + 1] : [first, last],
+              y: [Math.floor(Math.min(...weights)) - 1, Math.ceil(Math.max(...weights)) + 1],
+            }}
+            domainPadding={{ left: 16, right: 16 }}
+            xAxis={{ ...axis, tickValues: oneDay ? [first] : [first, last], formatXLabel: (day) => formatDayNumber(day) }}
+            yAxis={[{ ...axis, tickCount: 4 }]}
+          >
+            {({ points }) => (
+              <>
+                {oneDay ? (
+                  // Wider than the dots, so it shows around them however many the day has. `style` is Skia's paint style.
+                  // oxlint-disable-next-line react/style-prop-object
+                  <Scatter points={points.trend} radius={TREND_RING_RADIUS} style="stroke" strokeWidth={3} color={colors.info} />
+                ) : (
+                  <Line points={points.trend} color={colors.info} strokeWidth={3} connectMissingData />
+                )}
+                <Scatter points={points.weighIn} radius={4} color={colors["text-muted"]} />
+              </>
+            )}
+          </CartesianChart>
+        )}
       </View>
-      <Text className="font-body text-caption text-text-muted">
-        Dots: Weigh-ins ({unit}). {oneDay ? "Ring" : "Line"}: Trend Weight.
-      </Text>
+      <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
+        <View className="flex-row items-center gap-2">
+          <View className="h-2 w-2 rounded-full bg-text-muted" />
+          <Text className="font-body text-caption text-text-muted">Weigh-ins</Text>
+        </View>
+        <View className="flex-row items-center gap-2">
+          <View className={oneDay ? "h-3 w-3 rounded-full border-2 border-info" : "h-1 w-4 rounded-full bg-info"} />
+          <Text className="font-body text-caption text-text-muted">Trend Weight</Text>
+        </View>
+      </View>
     </View>
   );
 }

@@ -226,7 +226,7 @@ describe("the Exercise detail screen", () => {
     ).toBeTruthy();
     expect(screen.getByLabelText("Heaviest load 70 kg")).toBeTruthy();
     expect(screen.getByLabelText("Estimated 1RM 77 kg")).toBeTruthy();
-    expect(screen.getByLabelText("Session volume 1210 kg")).toBeTruthy();
+    expect(screen.getByLabelText("Session volume 1,210 kg")).toBeTruthy();
     expect(screen.getByTestId("personal-records")).toHaveTextContent(/Most reps at each load.*70 kg3 reps.*60 kg8 reps.*50 kg20 reps/);
   });
 

@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import type { SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { SET_TYPES, SIDES, setLogProblems, type Side, type SetType } from "../domain/set-log";
@@ -36,6 +36,8 @@ const SET_TYPE_ABOUT: Record<SetType, string> = {
   drop: "Less weight straight after a set, without rest. Saves time, builds as much muscle as normal sets.",
   failure: "Until no rep is left. Stopping a little sooner builds about as much muscle.",
 };
+/** The height of a line in caption, in dp at the usual text size. */
+const CAPTION_LINE = 18;
 const RIRS = [0, 1, 2, 3, 4, 5];
 
 /** A distance is typed in the user's distance unit, which goes with the weight unit. */
@@ -114,6 +116,10 @@ export function SetChoices({
   rir: number | null;
   onChange: (changes: Partial<SetDraft>) => void;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  // What the longest explanation takes, by how much text fits a line.
+  const fits = width / fontScale;
+  const aboutLines = fits < 250 ? 4 : fits < 384 ? 3 : 2;
   return (
     <>
       <View className="flex-row flex-wrap gap-2">
@@ -121,7 +127,12 @@ export function SetChoices({
           <Chip key={t} label={SET_TYPE_LABEL[t]} name={name} selected={setType === t} onPress={() => onChange({ setType: t })} />
         ))}
       </View>
-      <Text testID="set-type-about" className="font-body text-caption text-text-muted">
+      {/* The room of the longest, so that what stands below keeps its place. */}
+      <Text
+        testID="set-type-about"
+        style={{ minHeight: aboutLines * CAPTION_LINE * fontScale }}
+        className="font-body text-caption text-text-muted"
+      >
         {SET_TYPE_ABOUT[setType]}
       </Text>
       {unilateral && (
@@ -139,9 +150,6 @@ export function SetChoices({
           tone="chosen"
           onChoose={(r) => onChange({ rir: r === rir ? null : r })}
         />
-        <Text className="font-body text-caption text-text-muted">
-          How many more you could have done, also called reps in reserve (RIR). Press the marked one again to clear it.
-        </Text>
       </View>
     </>
   );

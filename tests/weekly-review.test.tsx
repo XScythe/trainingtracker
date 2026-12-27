@@ -301,7 +301,7 @@ const weighIns = (api: AppDataApi, weights: [number, number, number][]) => {
 describe("a week with Weigh-ins and no Session", () => {
   // [title, Weigh-ins, the Trend Weight shown, the Insight shown]
   const cases: [string, [number, number, number][], string, string | null][] = [
-    ["one recent Weigh-in", [[80, 3, 3]], "Trend WeightUnder a week of Weigh-ins80kg", null],
+    ["one recent Weigh-in", [[80, 3, 3]], "Trend Weight80kg", null],
     [
       "a pair with a rate in the range",
       [

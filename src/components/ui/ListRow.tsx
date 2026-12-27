@@ -38,6 +38,7 @@ export function ListRow({
   selected,
   tone,
   chevron = true,
+  expanded,
   onPress,
 }: {
   title: string;
@@ -62,6 +63,8 @@ export function ListRow({
   tone?: "danger";
   /** Without it a pressable row shows no chevron, for a row that has controls of its own beside it. */
   chevron?: boolean;
+  /** For a row that opens in its place: whether it is open. Its chevron points down, and up while it is. */
+  expanded?: boolean;
   onPress?: ((event: GestureResponderEvent) => void) | undefined;
 }) {
   const row = "flex-row items-center gap-3 py-2";
@@ -113,14 +116,16 @@ export function ListRow({
       // Set, so that the icons' glyphs never become part of the name.
       accessibilityLabel={accessibilityLabel ?? (name ? `${title} ${name}` : title)}
       accessibilityHint={subtitle}
-      accessibilityState={choice ? { checked: selected, disabled } : { disabled }}
+      accessibilityState={choice ? { checked: selected, disabled } : { disabled, expanded }}
       disabled={disabled}
       onPress={onPress}
       style={{ minHeight: BUTTON_HEIGHT }}
       className={`${row} active:opacity-80`}
     >
       {content}
-      {!choice && chevron && <Icon name="chevron-right" color={colors["text-muted"]} />}
+      {!choice && chevron && (
+        <Icon name={expanded === undefined ? "chevron-right" : expanded ? "chevron-up" : "chevron-down"} color={colors["text-muted"]} />
+      )}
     </Pressable>
   );
 }

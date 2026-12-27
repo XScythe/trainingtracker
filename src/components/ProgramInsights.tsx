@@ -1,9 +1,10 @@
-import { Text } from "react-native";
 import type { AppDataApi, Program } from "../data/api";
 import { programChecks } from "../domain/best-practice-checks";
 import { activeTargets } from "../domain/goal-profile-targets";
 import { checkedExercises, ChooseInSettings, Insights } from "./Insights";
 import { sentence } from "./sessionFormat";
+import { Folded } from "./Folded";
+import { TargetRange } from "./TargetRange";
 import { BarRow } from "./ui/BarRow";
 import { Card } from "./ui/Card";
 import { IconHeader } from "./ui/IconHeader";
@@ -34,22 +35,32 @@ export function ProgramInsights({ checks }: { checks: ReturnType<typeof readProg
     <>
       {hardSets.length > 0 && (
         <Card>
-          <IconHeader icon="dumbbell" title="Hard Sets per week" />
-          <Text className="font-body text-caption text-text-muted">
-            {`With each Workout Template done once a week. Target ${range.min}–${range.max} per muscle, marked on the bar`}
-          </Text>
-          {hardSets.map(({ muscle, sets, text, insight }) => (
-            <BarRow
-              key={muscle}
-              testID="projected-hard-sets"
-              label={sentence(muscle)}
-              detail={insight ? sentence(insight.action) : undefined}
-              text={String(sets)}
-              value={sets}
-              range={range}
-              accessibilityLabel={text}
-            />
-          ))}
+          <IconHeader
+            icon="dumbbell"
+            title="Hard Sets per week"
+            action={
+              <TargetRange
+                text={`${range.min}–${range.max}`}
+                spoken={`Each Workout Template once a week. Target ${range.min}–${range.max} a muscle`}
+              />
+            }
+          />
+          {/* Every muscle at once is a wall of bars. */}
+          <Folded
+            what="muscles"
+            rows={hardSets.map(({ muscle, sets, text, insight }) => (
+              <BarRow
+                key={muscle}
+                testID="projected-hard-sets"
+                label={sentence(muscle)}
+                detail={insight ? sentence(insight.action) : undefined}
+                text={String(sets)}
+                value={sets}
+                range={range}
+                accessibilityLabel={text}
+              />
+            ))}
+          />
         </Card>
       )}
       {insights.length > 0 && <Insights title="Insights" insights={insights} empty="" />}

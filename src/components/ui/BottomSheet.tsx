@@ -7,22 +7,28 @@ import { Button } from "./Button";
 import { GLASS_EDGE } from "./glassEdge";
 import { SectionHeader } from "./SectionHeader";
 
+/** A large button with the space above it, in dp. */
+const FOOTER_HEIGHT = 68;
+
 /**
  * A sheet from the bottom of the screen, for a choice with more than three options or a few fields. Android back or a tap
  * above it closes it. What it holds scrolls when it is taller than the room above the open keyboard.
  *
  * `unsaved` says it holds a draft: Android back and a tap above then keep the sheet and what was typed, and offer
- * "Discard changes", which alone calls `onClose` without saving.
+ * "Discard changes", which alone calls `onClose` without saving. `footer` holds the button that confirms: it stays in sight, however
+ * much there is to scroll.
  */
 export function BottomSheet({
   title,
   onClose,
   unsaved = false,
+  footer,
   children,
 }: {
   title: string;
   onClose: () => void;
   unsaved?: boolean;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const keyboardHeight = useKeyboardHeight();
@@ -58,12 +64,13 @@ export function BottomSheet({
               </View>
             )}
             <ScrollView
-              style={{ maxHeight: Math.max(160, height * 0.8 - keyboardHeight - 112) }}
+              style={{ maxHeight: Math.max(160, height * 0.8 - keyboardHeight - 112 - (footer ? FOOTER_HEIGHT : 0)) }}
               contentContainerClassName="gap-2"
               keyboardShouldPersistTaps="handled"
             >
               {children}
             </ScrollView>
+            {footer && <View className="gap-2 pt-1">{footer}</View>}
           </View>
         </SafeAreaView>
       </View>

@@ -1,12 +1,13 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import type { SessionExercise, SetLog } from "../data/sessions";
+import type { DeletedSetLog, SessionExercise, SetLog } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import type { WeightUnit } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
 import { SaveSetLogButton, SetLogForm, loadAndAmountText, setLogText, type SetDraft, type SetLogEdit } from "./SetLogForm";
 import { ExerciseThumb } from "./ExercisePhoto";
+import { LeaveGuard } from "./LeaveGuard";
 import { repsLeftText } from "./SetPrescriptionForm";
 import { cardioLogText, formatDuration, formatDate, sentence } from "./sessionFormat";
 import { Button } from "./ui/Button";
@@ -16,6 +17,8 @@ import { IconHeader } from "./ui/IconHeader";
 import { RoundButton } from "./ui/RoundButton";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
+import { Snackbar } from "./ui/Snackbar";
+import { UNDO_MS } from "./useUndoableDelete";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
 
@@ -41,8 +44,18 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState(() => api.getSession(sessionId)!);
   // The Set Log being edited and what has been typed into it, held here as its fields and its Save are drawn apart.
   const [editing, setEditing] = useState<{ id: string; typed: Partial<SetDraft> } | null>(null);
+  // The Set Log deleted last, while it can still be brought back.
+  const [deleted, setDeleted] = useState<DeletedSetLog | null>(null);
+  useEffect(() => {
+    if (!deleted) return undefined;
+    const id = setTimeout(() => setDeleted(null), UNDO_MS);
+    return () => clearTimeout(id);
+  }, [deleted]);
   // Deleting a Session removes its logs for good, so it asks first.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const typing = editing !== null && Object.keys(editing.typed).length > 0;
+  // Deleting the Session leaves nothing to keep.
+  const leaving = useRef(false);
   const refresh = () => setSession(api.getSession(sessionId)!);
   const setCount = session.exercises.reduce((n, e) => n + e.setLogs.length, 0);
   const cardioCount = session.cardioLogs.length;
@@ -71,8 +84,30 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
     />
   );
 
+  const undo = deleted && (
+    <Snackbar
+      message="Set deleted"
+      actionLabel="Undo"
+      onAction={() => {
+        api.restoreSetLog(deleted);
+        setDeleted(null);
+        refresh();
+      }}
+    />
+  );
+
   return (
-    <Screen footer={save}>
+    <Screen
+      footer={
+        (undo || save) && (
+          <>
+            {undo}
+            {save}
+          </>
+        )
+      }
+    >
+      <LeaveGuard unsaved={typing} saved={leaving} />
       <View>
         <SectionHeader variant="title" title={session.title} />
         <Text className="font-body text-caption text-text-muted">
@@ -121,6 +156,8 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                     look="plain"
                     icon="pencil-outline"
                     accessibilityLabel={`Edit set ${i + 1} ${name}`}
+                    // One at a time: what is typed into another would be lost.
+                    disabled={typing}
                     onPress={() => setEditing({ id: log.id, typed: {} })}
                   />
                   <RoundButton
@@ -128,7 +165,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
                     icon="trash-can-outline"
                     accessibilityLabel={`Delete set ${i + 1} ${name}`}
                     onPress={() => {
-                      api.deleteSetLog(log.id);
+                      setDeleted(api.deleteSetLog(log.id));
                       refresh();
                     }}
                   />
@@ -157,6 +194,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
             label="Delete Session"
             name={session.title}
             onPress={() => {
+              leaving.current = true;
               api.deleteSession(sessionId);
               // Its Session Report, which this was opened from, is gone with it.
               router.dismissTo("/");

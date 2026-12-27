@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { ExerciseComparison, ExerciseReport, ReportSetLog, Verdict } from "../domain/session-report";
-import { distanceUnitFor, formatDistanceAmount, formatWeight, kg, km, type WeightUnit } from "../domain/units";
+import { distanceUnitFor, formatDistanceAmount, formatWeight, kg, km, type WeightUnit, formatVolume } from "../domain/units";
 import { colors } from "../theme";
 import { ChangeMark } from "./ChangeMark";
 import { ExerciseThumb } from "./ExercisePhoto";
@@ -86,7 +86,7 @@ export function SessionReportExercise({
   const against =
     overall &&
     (overall.verdict === "same" ? "same as last time" : [change, `${overall.verdict} than last time`].filter(Boolean).join(", "));
-  const volume = formatWeight(exercise.volumeKg, unit);
+  const volume = formatVolume(exercise.volumeKg, unit);
   return (
     <View testID="report-exercise" className="rounded-control bg-surface">
       <PressArea

@@ -17,7 +17,7 @@ jest.setTimeout(60000);
 jest.mock("expo-haptics", () => ({ impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: "light" } }));
 
 // Skia draws on a native canvas, so the chart library is stood in for: what the chart is given reads as text.
-jest.mock("@shopify/react-native-skia", () => ({ useFont: () => null }));
+jest.mock("@shopify/react-native-skia", () => ({ useFont: () => ({}) }));
 jest.mock("victory-native", () => {
   const { Text: T } = jest.requireActual("react-native");
   return {
@@ -80,7 +80,7 @@ describe("recording a Weigh-in from the Body tab", () => {
     const api = setup();
     await openAt(api, "/body-weight");
     await press("Record Weigh-in");
-    expect(screen.getByLabelText("Date (year-month-day)")).toHaveDisplayValue("2026-03-20");
+    expect(screen.getByTestId("weigh-in-date")).toHaveTextContent(/Today$/);
     // That the keyboard is already on the weight field only a device can show: `.maestro/weigh-in.yaml` types without tapping it.
     expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("");
     expect(screen.getByRole("button", { name: "Save Weigh-in" })).toBeDisabled();
@@ -112,33 +112,61 @@ describe("recording a Weigh-in from the Body tab", () => {
     const api = setup();
     await openAt(api, "/weigh-ins/new");
     await type("Weight (kg)", "80");
-    await type("Date (year-month-day)", "2026-03-18");
+    await press("Date Friday 20 March 2026");
+    await press("Wednesday 18 March 2026");
     await press("Save Weigh-in");
     expect(api.listWeighIns()).toMatchObject([{ recordedAt: at(18, 12) }]);
   });
 
-  it("cannot be saved without a weight, or with a date after today", async () => {
+  it("steps the date by a day, never past today", async () => {
+    await openAt(setup(), "/weigh-ins/new");
+    const date = () => screen.getByTestId("weigh-in-date");
+    expect(screen.getByRole("button", { name: "Day after" })).toBeDisabled();
+    await press("Day before");
+    await press("Day before");
+    expect(date()).toHaveTextContent(/Wed, 18 Mar 2026$/);
+    await press("Day after");
+    expect(date()).toHaveTextContent(/Thu, 19 Mar 2026$/);
+    await press("Day after");
+    expect(date()).toHaveTextContent(/Today$/);
+  });
+
+  it("offers the days of any month up to today", async () => {
+    const api = setup();
+    await openAt(api, "/weigh-ins/new");
+    await type("Weight (kg)", "80");
+    await press("Date Friday 20 March 2026");
+    expect(screen.getByText("March 2026")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Friday 20 March 2026", selected: true })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Saturday 21 March 2026" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Month after" })).toBeDisabled();
+    await press("Month before");
+    await press("Saturday 28 February 2026");
+    await press("Save Weigh-in");
+    expect(api.listWeighIns()).toMatchObject([{ recordedAt: new Date(2026, 1, 28, 12).getTime() }]);
+  });
+
+  it("cannot be saved without a weight", async () => {
     const api = setup();
     await openAt(api, "/weigh-ins/new");
     const save = () => screen.getByRole("button", { name: "Save Weigh-in" });
     expect(save()).toBeDisabled();
-    await type("Weight (kg)", "0");
-    expect(save()).toBeDisabled();
     await type("Weight (kg)", "80");
     expect(save()).toBeEnabled();
-    await type("Date (year-month-day)", "2026-03-21");
-    expect(save()).toBeDisabled();
-    expect(screen.getByText("Enter a date up to today as year-month-day, e.g. 2026-03-20.")).toBeTruthy();
-    await act(() => fireEvent(screen.getByLabelText("Weight (kg)"), "submitEditing"));
-    expect(api.listWeighIns()).toEqual([]);
   });
 
   // The field hands over what is typed, unclamped: the form judges it.
-  it.each(["-80", "80..4", "1000.1"])("cannot be saved with %s typed as the weight", async (typed) => {
+  it.each(["-80", "80..4", "8", "0", "500.1"])("is refused with %s typed as the weight, and says why", async (typed) => {
     const api = setup();
     await openAt(api, "/weigh-ins/new");
     await type("Weight (kg)", typed);
-    expect(screen.getByRole("button", { name: "Save Weigh-in" })).toBeDisabled();
+    const why = "Enter a weight from 20 to 500 kg.";
+    expect(screen.queryByText(why)).toBeNull();
+    await press("Save Weigh-in");
+    expect(screen.getByText(why)).toBeTruthy();
+    expect(api.listWeighIns()).toEqual([]);
+    await type("Weight (kg)", "80");
+    expect(screen.queryByText(why)).toBeNull();
   });
 
   it("takes a decimal comma", async () => {
@@ -153,7 +181,10 @@ describe("recording a Weigh-in from the Body tab", () => {
     const api = setup();
     api.addWeighIn({ weightKg: kg(79.5), recordedAt: at(18) });
     await openAt(api, "/weigh-ins/new");
-    expect(screen.getByText("Last Weigh-in: 79.5 kg on Wed, 18 Mar 2026")).toBeTruthy();
+    expect(screen.getByLabelText("Last Weigh-in: 79.5 kg on Wed, 18 Mar 2026")).toBeTruthy();
+    // The steppers count from it.
+    await press("Increase Weight (kg)");
+    expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("79.6");
     expect(textProblems()).toEqual([]);
   });
 });
@@ -187,14 +218,14 @@ describe("body weight screen", () => {
     expect(screen.getByLabelText("Trend Weight 81 kg")).toBeTruthy();
   });
 
-  it.each([
-    ["one day", [12, 12], "Dots: Weigh-ins (kg). Ring: Trend Weight."],
-    ["several days", [11, 12], "Dots: Weigh-ins (kg). Line: Trend Weight."],
-  ])("says how the Trend Weight is drawn for Weigh-ins of %s", async (_name, days, caption) => {
+  it("names the two signs of the chart for the eye alone, as the chart's own label says them", async () => {
     const api = setup();
-    for (const day of days) api.addWeighIn({ weightKg: kg(80), recordedAt: at(day) });
+    for (const day of [11, 12]) api.addWeighIn({ weightKg: kg(80), recordedAt: at(day) });
     await openAt(api, "/body-weight");
-    expect(screen.getByText(caption)).toBeTruthy();
+    // The other of each is the number's label and the list's heading.
+    for (const name of ["Trend Weight", "Weigh-ins"]) {
+      expect(screen.getAllByText(name, { includeHiddenElements: true }).length).toBe(screen.getAllByText(name).length + 1);
+    }
   });
 
   it("opens a Weigh-in with what was saved, ready to be saved again", async () => {
@@ -202,11 +233,12 @@ describe("body weight screen", () => {
     const added = api.addWeighIn({ weightKg: kg(80), recordedAt: at(10) });
     await openAt(api, `/weigh-ins/${added.id}`);
     expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("80");
-    expect(screen.getByLabelText("Date (year-month-day)")).toHaveDisplayValue("2026-03-10");
+    expect(screen.getByTestId("weigh-in-date")).toHaveTextContent(/Tue, 10 Mar 2026$/);
     expect(screen.getByRole("button", { name: "Save Weigh-in" })).toBeEnabled();
   });
 
   it("shows the Trend Weight and its weekly change in the user's unit", async () => {
+    const clock = jest.spyOn(Date, "now").mockReturnValue(at(9));
     const api = setup("lb");
     api.addWeighIn({ weightKg: displayToKg(180, "lb"), recordedAt: at(1) });
     api.addWeighIn({ weightKg: displayToKg(178.5, "lb"), recordedAt: at(8) });
@@ -214,6 +246,7 @@ describe("body weight screen", () => {
     expect(screen.getByLabelText("Trend Weight 178.5 lb")).toBeTruthy();
     expect(screen.getByTestId("weekly-change")).toHaveTextContent("-1.5 lb per week");
     expect(textProblems()).toEqual([]);
+    clock.mockRestore();
   });
 
   it("says the weekly change needs more days while the Weigh-ins span less than 7", async () => {
@@ -221,7 +254,7 @@ describe("body weight screen", () => {
     api.addWeighIn({ weightKg: kg(80), recordedAt: at(14) });
     api.addWeighIn({ weightKg: kg(81), recordedAt: at(20) });
     await openAt(api, "/body-weight");
-    expect(screen.getByTestId("weekly-change")).toHaveTextContent("Shown once your Weigh-ins span 7 days.");
+    expect(screen.getByTestId("weekly-change")).toHaveAccessibleName("Shown once your Weigh-ins span 7 days, from Sat 21 Mar.");
   });
 
   it("lists the Weigh-ins newest first, each opening to be changed", async () => {
@@ -286,7 +319,6 @@ describe("onboarding's first Weigh-in", () => {
       ),
     });
     await press("Commercial gym");
-    await press("Save and continue");
   };
 
   it("is offered after the Gym Profile and can be skipped", async () => {
@@ -305,7 +337,7 @@ describe("onboarding's first Weigh-in", () => {
   it("starts empty and dated today, with nothing to save until a weight is typed", async () => {
     await onboard(setup());
     expect(screen.getByLabelText("Weight (kg)")).toHaveDisplayValue("");
-    expect(screen.getByLabelText("Date (year-month-day)")).toHaveDisplayValue("2026-03-20");
+    expect(screen.getByTestId("weigh-in-date")).toHaveTextContent(/Today$/);
     expect(screen.getByRole("button", { name: "Save Weigh-in" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Skip" })).toBeEnabled();
   });
@@ -341,6 +373,23 @@ describe("onboarding's first Weigh-in", () => {
 });
 
 describe("the Goal Profile's weekly change on the body weight screen", () => {
+  // The day after the last Weigh-in, which is then recent.
+  beforeEach(() => void jest.spyOn(Date, "now").mockReturnValue(at(9)));
+  afterEach(() => jest.restoreAllMocks());
+
+  it("says nothing of now once the last Weigh-in is more than a week old", async () => {
+    jest.spyOn(Date, "now").mockReturnValue(at(16));
+    await openAt(
+      withWeighIns([
+        [1, 80],
+        [8, 80.4],
+      ]),
+      "/body-weight",
+    );
+    expect(screen.getByTestId("weekly-change")).toHaveAccessibleName("Shown again after your next Weigh-in.");
+    expect(screen.queryByTestId("weekly-rate")).toBeNull();
+  });
+
   const withWeighIns = (weightsOnDays: [day: number, weightKg: number][], goal: GoalProfile = "Hypertrophy") => {
     const api = setup();
     api.setGoalProfile(goal);
@@ -362,7 +411,7 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
     expect(screen.getByTestId("weekly-rate")).toHaveTextContent("+0.498% of body weight per week: within the target range", {
       exact: true,
     });
-    expect(screen.getByText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
+    expect(screen.getByLabelText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
     expect(textProblems()).toEqual([]);
   });
 
@@ -380,7 +429,7 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
     expect(screen.getByTestId("weekly-rate")).toHaveTextContent("-2.56% of body weight per week: below the target range", {
       exact: true,
     });
-    expect(screen.getByText("Fat Loss target: -0.75% to -0.5% per week")).toBeTruthy();
+    expect(screen.getByLabelText("Fat Loss target: -0.75% to -0.5% per week")).toBeTruthy();
   });
 
   it("says that the ends of a maintenance range are outside it", async () => {
@@ -397,7 +446,7 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
     expect(screen.getByTestId("weekly-rate")).toHaveTextContent("+1.23% of body weight per week: above the target range", {
       exact: true,
     });
-    expect(screen.getByText("General Fitness target: between -0.25% and +0.25% per week")).toBeTruthy();
+    expect(screen.getByLabelText("General Fitness target: between -0.25% and +0.25% per week")).toBeTruthy();
   });
 
   it.each([
@@ -420,13 +469,10 @@ describe("the Goal Profile's weekly change on the body weight screen", () => {
     expect(screen.getByTestId("weekly-rate")).toHaveTextContent(text, { exact: true });
   });
 
-  it("shows the range, with nothing to judge, before there is a weekly change or any Weigh-in", async () => {
-    for (const weighIns of [[], [[1, 80]]] as [number, number][][]) {
-      const { unmount } = await openAt(withWeighIns(weighIns), "/body-weight");
-      expect(screen.getByText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
-      expect(screen.queryByTestId("weekly-rate")).toBeNull();
-      await unmount();
-    }
+  it("shows the range, with nothing to judge, before there is a weekly change", async () => {
+    await openAt(withWeighIns([[1, 80]]), "/body-weight");
+    expect(screen.getByLabelText("Hypertrophy target: +0.25% to +0.5% per week")).toBeTruthy();
+    expect(screen.queryByTestId("weekly-rate")).toBeNull();
   });
 
   it("shows no range while no Goal Profile is chosen", async () => {

@@ -329,7 +329,7 @@ export function weeklyReview(record: ReviewRecord, now: number): WeeklyReview {
   const sessions = record.sessions.filter((s) => s.startedAt <= end);
   const known: ReviewRecord = { ...record, sessions };
   const inWeek = sessions.filter((s) => weekStart(s.startedAt) === start);
-  const [week] = weeklyAnalytics(inWeek, record.exerciseOf, start, null).weeks;
+  const [week] = weeklyAnalytics(inWeek, record.exerciseOf, start).weeks;
   const reasons = deloadReasons(sessions, start, known);
   const { min, max } = record.targets.hardSetsPerMusclePerWeek;
   return {

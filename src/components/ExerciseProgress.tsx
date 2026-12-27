@@ -4,11 +4,12 @@ import type { LoadType } from "../domain/exercise-enrichment";
 import { estimatedOneRepMaxSeries, noEstimateReason, personalRecords, type PersonalRecords } from "../domain/personal-records";
 import { isHardSet } from "../domain/progression";
 import { measureFor } from "../domain/set-prescription";
-import { formatDistanceAmount, distanceUnitFor, formatWeight, type WeightUnit } from "../domain/units";
+import { formatDistanceAmount, distanceUnitFor, formatWeight, type WeightUnit, formatVolume } from "../domain/units";
 import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
 import { ExplainedHeader } from "./ExplainedHeader";
+import { FigureRow } from "./FigureRow";
 import { OneRepMaxChart } from "./OneRepMaxChart";
 import { LOAD_RECORD_LABEL, loadText, repsText } from "./recordFormat";
 import { BarRow } from "./ui/BarRow";
@@ -17,7 +18,6 @@ import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { Icon } from "./ui/Icon";
 import { IconHeader } from "./ui/IconHeader";
-import { NumberDisplay } from "./ui/NumberDisplay";
 import { SectionHeader } from "./ui/SectionHeader";
 
 /** Explains the records beside it; a section with nothing to show is an `EmptyState`. */
@@ -39,7 +39,7 @@ function numbersOf(records: PersonalRecords, loadType: LoadType, unit: WeightUni
   if (records.loadKg !== null && loadLabel) numbers.push({ label: loadLabel, value: formatWeight(records.loadKg, unit), unit });
   if (records.estimatedOneRepMaxKg !== null)
     numbers.push({ label: "Estimated 1RM", value: formatWeight(records.estimatedOneRepMaxKg, unit), unit });
-  if (records.sessionVolumeKg !== null) numbers.push({ label: "Session volume", value: formatWeight(records.sessionVolumeKg, unit), unit });
+  if (records.sessionVolumeKg !== null) numbers.push({ label: "Session volume", value: formatVolume(records.sessionVolumeKg, unit), unit });
   if (records.holdSeconds !== null) numbers.push({ label: "Longest hold", value: String(records.holdSeconds), unit: "s" });
   if (records.distanceKm !== null)
     numbers.push({ label: "Longest distance", value: formatDistanceAmount(records.distanceKm, unit), unit: distanceUnitFor(unit) });
@@ -98,9 +98,9 @@ export function ExerciseProgress({ exerciseId, loadType }: { exerciseId: string;
         <Card testID="personal-records">
           <IconHeader icon="trophy-outline" title="Personal Records" />
           {numbers.length === 0 && <EmptyState title="No Personal Records yet" />}
-          <View className="flex-row flex-wrap gap-x-6 gap-y-3">
+          <View>
             {numbers.map((n) => (
-              <NumberDisplay key={n.label} label={n.label} value={n.value} unit={n.unit} size="title" highlight />
+              <FigureRow key={n.label} testID="record-number" figure={{ ...n, text: `${n.label} ${n.value} ${n.unit}` }} />
             ))}
           </View>
           {records.repsAtLoad.length > 0 && (

@@ -1,19 +1,19 @@
 import { Text, useWindowDimensions, View } from "react-native";
 import { durationText, spokenDuration, wholeMinutes } from "../../domain/duration";
-import { formatWeight, kg, type Kg, type WeightUnit } from "../../domain/units";
+import { formatVolume, kg, type Kg, type WeightUnit } from "../../domain/units";
 import { ChangeMark } from "../ChangeMark";
 import { ProgressBar } from "../ui/ProgressBar";
 import { useNow } from "./useNow";
 
 /** The volume so far against last time's at the same point, e.g. "+120 kg vs last time". */
 export const aheadText = (aheadKg: Kg, unit: WeightUnit) => {
-  const size = formatWeight(kg(Math.abs(aheadKg)), unit);
+  const size = formatVolume(kg(Math.abs(aheadKg)), unit);
   return size === "0" ? "level with last time" : `${aheadKg > 0 ? "+" : "−"}${size} ${unit} vs last time`;
 };
 
 /** The same as an arrow with how much. */
 function Ahead({ aheadKg, unit }: { aheadKg: Kg; unit: WeightUnit }) {
-  const size = formatWeight(kg(Math.abs(aheadKg)), unit);
+  const size = formatVolume(kg(Math.abs(aheadKg)), unit);
   const same = size === "0";
   return (
     <ChangeMark

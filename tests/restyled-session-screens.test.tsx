@@ -286,6 +286,9 @@ describe("primary actions", () => {
     await show(api, <HistorySessionScreen sessionId={session.id} />);
     await press("Edit set 1 Bench Press");
     await fireEvent.changeText(screen.getByLabelText("Reps set 1 Bench Press"), "12");
+    // What is typed would be lost, so the others wait.
+    expect(screen.getByRole("button", { name: "Edit set 2 Bench Press" })).toBeDisabled();
+    await press("Cancel set 1 Bench Press");
     await press("Edit set 2 Bench Press");
     expect(screen.getByLabelText("Reps set 2 Bench Press").props.value).toBe("6");
     expect(placeOf("Save set 2 Bench Press")).toEqual(PINNED);
