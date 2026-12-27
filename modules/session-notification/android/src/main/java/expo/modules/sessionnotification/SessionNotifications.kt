@@ -7,6 +7,10 @@ import android.content.BroadcastReceiver.PendingResult
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import kotlin.math.min
+
+/** How long the warning's broadcast is kept, so that the process is not frozen before the rest is over; Android allows 10 seconds. */
+private const val WARNING_MS = 8000L
 
 /** How long a tap's broadcast may keep the process running for the app's JavaScript; Android allows 10 seconds. */
 private const val JAVASCRIPT_MS = 3000L
@@ -22,6 +26,14 @@ internal object SessionNotifications {
     val poster = NotificationPoster(context)
     val alarms = RestAlarms(context)
     val alert = RestAlert(context)
+    val clock = RestClock { endsAt -> restRanOut(context, endsAt) }
+
+    fun schedule(before: Held?, after: Held, now: Long) {
+      val plan = alarmPlan(before, after, now)
+      val endsAt = after.state.rest?.endsAt
+      alarms.apply(plan, endsAt)
+      if (plan.end != AlarmChange.Leave) clock.set(endsAt.takeIf { plan.end is AlarmChange.Set }, now)
+    }
   }
 
   private var made: Parts? = null
@@ -52,7 +64,7 @@ internal object SessionNotifications {
     if (movedOn(before, after)) parts.alert.stop()
     parts.store.save(after)
     parts.store.settleTaken()
-    parts.alarms.apply(alarmPlan(before, after, now), after.state.rest?.endsAt)
+    parts.schedule(before, after, now)
     parts.post(after, now)
     finishBroadcasts()
   }
@@ -62,6 +74,7 @@ internal object SessionNotifications {
     val parts = parts(context)
     parts.alert.stop()
     parts.alarms.cancel()
+    parts.clock.set(null, 0)
     parts.store.clear()
     parts.poster.cancel()
     finishBroadcasts()
@@ -95,7 +108,7 @@ internal object SessionNotifications {
       return null
     }
     parts.store.save(after, action)
-    parts.alarms.apply(alarmPlan(before, after, now), after.state.rest?.endsAt)
+    parts.schedule(before, after, now)
     parts.post(after, now)
     // The next tap is delivered only once this broadcast is finished, so it is held no longer than somebody uses it.
     return listener?.also { keepUntilAnswered(broadcast) }
@@ -116,25 +129,54 @@ internal object SessionNotifications {
     broadcasts.clear()
   }
 
+  /** `broadcast` is finished once the alarm has done what it is for. */
+  fun alarmWentOff(context: Context, kind: RestAlarms.Kind, endsAt: Long, broadcast: PendingResult) {
+    val waits: Long = when (kind) {
+      RestAlarms.Kind.WARNING -> warned(context, endsAt)
+      RestAlarms.Kind.END -> {
+        ended(context, endsAt)
+        0L
+      }
+    }
+    if (waits == 0L) broadcast.finish() else Handler(Looper.getMainLooper()).postDelayed(broadcast::finish, waits)
+  }
+
+  /** Warns of the rest's end, and stays awake for it. Returns how long the process has to be kept. */
   @Synchronized
-  fun alarmWentOff(context: Context, kind: RestAlarms.Kind, endsAt: Long) {
+  private fun warned(context: Context, endsAt: Long): Long {
     val parts = parts(context)
     val now = System.currentTimeMillis()
-    parts.alarms.wentOff(kind)
+    parts.alarms.wentOff(RestAlarms.Kind.WARNING)
+    val held = parts.store.held?.takeIf { it.restIsEnding(endsAt, now) } ?: return 0
+    parts.alert.warning(endsAt - now)
+    // The process may be a new one, which has yet to time the end.
+    parts.clock.set(held.state.rest?.endsAt, now)
+    return min(endsAt - now, WARNING_MS)
+  }
+
+  @Synchronized
+  private fun ended(context: Context, endsAt: Long) {
+    parts(context).alarms.wentOff(RestAlarms.Kind.END)
+    restRanOut(context, endsAt)
+  }
+
+  /** The end of a rest, from its alarm or from the clock, whichever is first: the other finds it settled. */
+  @Synchronized
+  private fun restRanOut(context: Context, endsAt: Long) {
+    val parts = parts(context)
+    val now = System.currentTimeMillis()
     val before = parts.store.held ?: return
-    if (kind == RestAlarms.Kind.WARNING) {
-      if (before.restIsEnding(endsAt, now)) parts.alert.warning()
-      return
-    }
-    val announce = !isInForeground()
+    val onTime = isOnTime(endsAt, now)
+    val announce = onTime && !isInForeground()
     val after = before.restEnded(endsAt, announce, now)
     if (after == null) {
-      // The alarm of a rest since paused or changed, or the clock was turned back: the present rest keeps its alarms.
-      parts.alarms.apply(alarmPlan(before, before, now), before.state.rest?.endsAt)
+      // A rest since paused, changed or settled, or the clock was turned back: the present rest keeps its alarms.
+      parts.schedule(before, before, now)
       return
     }
     parts.store.save(after)
-    parts.alert.restOver(after.state.alert)
+    parts.schedule(before, after, now)
+    if (onTime) parts.alert.restOver(after.state.alert)
     parts.post(after, now, announce)
   }
 
