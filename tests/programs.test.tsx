@@ -347,6 +347,18 @@ describe("Program editor", () => {
     expect(screen.getByRole("button", { name: "Goal Profile: Strength" })).toBeTruthy();
   });
 
+  it("offers to export the Program once it has an Exercise", async () => {
+    const { api, program } = withProgram();
+    const upper = api.addWorkoutTemplate(program.id, "Upper A");
+    await renderWith(api, <EditProgramRoute />);
+    expect(screen.queryByRole("button", { name: "More options Upper Lower" })).toBeNull();
+    api.addExerciseSlot(upper.id, bench.id);
+    await act(() => mockFocus.at(-1)!());
+    await press("More options Upper Lower");
+    await press("Export as text Upper Lower");
+    expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
+  });
+
   it("adds Workout Templates from the footer's sheet", async () => {
     const { api, program } = withProgram();
     await renderWith(api, <EditProgramRoute />);

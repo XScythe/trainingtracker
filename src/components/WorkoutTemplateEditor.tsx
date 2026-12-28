@@ -2,7 +2,7 @@ import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import type { ExerciseSlot, WorkoutTemplate } from "../data/api";
-import { estimateSeconds, setSeconds } from "../domain/session-length";
+import { slotsSeconds } from "../domain/session-length";
 import { restAppliesAfter, slotBlocks, type SlotBlock } from "../domain/superset";
 import { colors } from "../theme";
 import { useAppData } from "./AppDataProvider";
@@ -69,14 +69,8 @@ export function WorkoutTemplateEditor({ template }: { template: WorkoutTemplate 
     };
   };
 
-  // Each side is a set of its own.
   const [unilateral] = useState(() => new Set(api.listExercises().flatMap((e) => (e.unilateral ? e.id : []))));
-  const estimate = estimateSeconds(
-    visible.map((slot) => {
-      const sets = slot.sets * (unilateral.has(slot.exerciseId) ? 2 : 1);
-      return { id: slot.id, supersetId: slot.supersetId, sets, left: sets, setSeconds: setSeconds(slot), restSeconds: slot.restSeconds };
-    }),
-  );
+  const estimate = slotsSeconds(visible, (id) => unilateral.has(id));
 
   const slotRow = (slot: ExerciseSlot, block: Block, handle: ReactNode) => {
     const name = nameOf(slot);

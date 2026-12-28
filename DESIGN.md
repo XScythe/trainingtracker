@@ -114,6 +114,7 @@ W                   40     10        ✓      ← a warm-up shows its Set Type a
 ## Training Days
 
 - A Program is an order of workouts first. Its Training Days are optional, set in one sheet of the Program Builder or from Train, and without them nothing about a day is shown anywhere.
+- The Program Builder writes a Program out as Markdown for a language model or a coach, from the ⋮ of its page, once it has an Exercise. Its Sessions and the body weight go along only when switched on: both are off each time, since the text leaves the phone.
 - A Planned Day is an offer. Today stays today after its time has passed, and a day that went by untrained moves the workout on to the next Training Day without a word: nothing says missed, late or overdue. An unfinished Session shows no Planned Day.
 - Pushing back takes one press, says where the workout went and can be undone. It moves that workout only. The days further off are in the sheet behind the day itself.
 - There is one Reminder for a Planned Day, a set time before it: the workout, its time and how many Exercises. A tap opens its Start; "Tomorrow" pushes it back without opening the app. It leaves by itself at midnight. Leave to notify is asked when Training Days are saved, never before.
