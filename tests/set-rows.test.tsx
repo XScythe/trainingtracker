@@ -234,7 +234,9 @@ describe("a set added by hand stays the added one, whatever its Set Type", () =>
     for (let n = 1; n <= added; n++) {
       if (screen.queryByRole("button", { name: `Log set ${n} Lift` }) && (await offersRemove(n))) removable.push(n);
     }
-    expect(removable).toEqual([added]);
+    // A planned set can go too, but not the last one planned: that Exercise is skipped.
+    const open = Array.from({ length: added }, (_, i) => i + 1).filter((n) => screen.queryByRole("button", { name: `Log set ${n} Lift` }));
+    expect(removable).toEqual(sets === 1 ? [added] : open);
 
     const load = screen.queryByLabelText(new RegExp(`^(Load|Added load|Assistance) \\(kg\\) set ${added} Lift$`));
     if (load) await type(load.props.accessibilityLabel as string, "10");
@@ -533,12 +535,12 @@ describe("the same rules in other places", () => {
   });
 
   it("keeps an added set added when its Set Type goes to warm-up and back", async () => {
-    await openLift();
+    await openLift({ sets: 1 });
     await press("Add set Lift");
-    await choose(4, "Warm-up");
-    await choose(4, "Working");
-    expect(rowCount()).toBe(4);
-    expect(await offersRemove(4)).toBe(true);
-    expect(await offersRemove(3)).toBe(false);
+    await choose(2, "Warm-up");
+    await choose(2, "Working");
+    expect(rowCount()).toBe(2);
+    expect(await offersRemove(2)).toBe(true);
+    expect(await offersRemove(1)).toBe(false);
   });
 });

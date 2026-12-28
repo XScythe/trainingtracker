@@ -1,4 +1,4 @@
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 import type { SetLog, SetLogEntry } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
 import { SET_TYPES, SIDES, setLogProblems, type Side, type SetType } from "../domain/set-log";
@@ -15,8 +15,8 @@ import {
   type WeightUnit,
 } from "../domain/units";
 import { LOAD_SIGN, MEASURE_LABEL, repsLeftText } from "./SetPrescriptionForm";
+import { ExplainedHeader } from "./ExplainedHeader";
 import { Button } from "./ui/Button";
-import { Chip } from "./ui/Chip";
 import { Scale } from "./ui/Scale";
 import { NumberDisplay } from "./ui/NumberDisplay";
 
@@ -36,8 +36,6 @@ const SET_TYPE_ABOUT: Record<SetType, string> = {
   drop: "Less weight straight after a set, without rest. Saves time, builds as much muscle as normal sets.",
   failure: "Until no rep is left. Stopping a little sooner builds about as much muscle.",
 };
-/** The height of a line in caption, in dp at the usual text size. */
-const CAPTION_LINE = 18;
 const RIRS = [0, 1, 2, 3, 4, 5];
 
 /** A distance is typed in the user's distance unit, which goes with the weight unit. */
@@ -116,34 +114,39 @@ export function SetChoices({
   rir: number | null;
   onChange: (changes: Partial<SetDraft>) => void;
 }) {
-  const { width, fontScale } = useWindowDimensions();
-  // What the longest explanation takes, by how much text fits a line.
-  const fits = width / fontScale;
-  const aboutLines = fits < 250 ? 4 : fits < 384 ? 3 : 2;
   return (
     <>
-      <View className="flex-row flex-wrap gap-2">
-        {SET_TYPES.map((t) => (
-          <Chip key={t} label={SET_TYPE_LABEL[t]} name={name} selected={setType === t} onPress={() => onChange({ setType: t })} />
-        ))}
-      </View>
-      {/* The room of the longest, so that what stands below keeps its place. */}
-      <Text
-        testID="set-type-about"
-        style={{ minHeight: aboutLines * CAPTION_LINE * fontScale }}
-        className="font-body text-caption text-text-muted"
-      >
-        {SET_TYPE_ABOUT[setType]}
-      </Text>
-      {unilateral && (
-        <View className="flex-row flex-wrap gap-2">
-          {SIDES.map((x) => (
-            <Chip key={x} label={SIDE_LABEL[x]} name={name} selected={side === x} onPress={() => onChange({ side: x })} />
-          ))}
-        </View>
-      )}
       <View className="gap-1">
-        <Text className="font-strong text-body text-text">Reps to spare</Text>
+        <ExplainedHeader title="Set Type" about="Set Types">
+          {SET_TYPES.map((t) => (
+            <Text key={t} className="font-body text-caption text-text-muted">
+              <Text className="font-strong text-caption text-text">{SET_TYPE_LABEL[t]}</Text>
+              {`  ${SET_TYPE_ABOUT[t]}`}
+            </Text>
+          ))}
+        </ExplainedHeader>
+        <Scale
+          small
+          stages={SET_TYPES.map((t) => ({ value: t, text: SET_TYPE_LABEL[t], accessibilityLabel: `${SET_TYPE_LABEL[t]} ${name}` }))}
+          selected={setType}
+          tone="chosen"
+          onChoose={(t) => onChange({ setType: t })}
+        />
+      </View>
+      {unilateral && (
+        <Scale
+          small
+          label="Side"
+          stages={SIDES.map((x) => ({ value: x, text: SIDE_LABEL[x], accessibilityLabel: `${SIDE_LABEL[x]} ${name}` }))}
+          selected={side}
+          tone="chosen"
+          onChoose={(x) => onChange({ side: x })}
+        />
+      )}
+      <View className="gap-2 pt-1">
+        <Text accessibilityRole="header" className="font-display text-heading text-text">
+          Reps to spare
+        </Text>
         <Scale
           stages={RIRS.map((r) => ({ value: r, text: String(r), accessibilityLabel: `RIR ${r} ${name}` }))}
           selected={rir}

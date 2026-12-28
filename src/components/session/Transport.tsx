@@ -28,14 +28,14 @@ export function PreviousExercise({ previous, onPrevious }: Turns) {
   );
 }
 
-/** ⏭, on to the Exercise after, without the planned sets left of this one; ＋ where nothing is left to go on from or to. */
+/** ⏭, on to the Exercise after, without the planned sets left of this one; a dumbbell, for a new Exercise, where nothing is left to go on from or to: ＋ beside it adds a set. */
 export function NextExercise({ next, onNext, onSkip }: Turns) {
   const goesTo = next ? `Next Exercise: ${exerciseNameOf(next)}` : "Add Exercise";
   return (
     <RoundButton
       look="plain"
       size="large"
-      icon={next || onSkip ? "skip-next" : "plus"}
+      icon={next || onSkip ? "skip-next" : "dumbbell"}
       accessibilityLabel={onSkip && !next ? "Skip the sets left" : goesTo}
       {...(onSkip && { accessibilityHint: "Skips the sets left" })}
       onPress={onSkip ?? onNext}

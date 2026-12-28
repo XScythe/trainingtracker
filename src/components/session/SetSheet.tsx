@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Text, View } from "react-native";
 import type { SessionExercise } from "../../data/sessions";
 import { bodyWeightLoadKg } from "../../domain/effective-load";
@@ -9,14 +10,18 @@ import { hardSetsText } from "../recordFormat";
 import { SET_TYPE_LABEL, SetChoices } from "../SetLogForm";
 import { exerciseNameOf, formatShortDate } from "../sessionFormat";
 import { BottomSheet } from "../ui/BottomSheet";
-import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
+import { PressArea } from "../ui/PressArea";
+import { RoundButton } from "../ui/RoundButton";
 import { TextField } from "../ui/TextField";
+import { colors } from "../../theme";
 
 /** How many Sessions back the sheet looks. */
 const LAST_TIMES = 3;
 
-/** What the Exercise's Hard Sets were in its last Sessions, the latest first. */
+/** What the Exercise's Hard Sets were in its last Sessions, the latest first, behind a press: the row already says what the last one was. */
 function LastTimes({ performances, unit }: { performances: readonly ExercisePerformance[]; unit: WeightUnit }) {
+  const [open, setOpen] = useState(false);
   const last = performances
     .filter(({ setLogs }) => setLogs.some(isHardSet))
     .slice(-LAST_TIMES)
@@ -25,24 +30,34 @@ function LastTimes({ performances, unit }: { performances: readonly ExercisePerf
   if (last.length === 0) return null;
   return (
     <View className="gap-1">
-      <Text accessibilityRole="header" className="font-strong text-body text-text">
-        Last times
-      </Text>
-      {last.map(({ sessionId, startedAt, loadType, setLogs }) => (
-        <View key={`${sessionId}-${loadType}`} testID="last-time" accessible className="flex-row items-baseline gap-3">
-          <Text style={{ fontVariant: ["tabular-nums"] }} className="min-w-14 font-body text-body text-text-muted">
-            {formatShortDate(startedAt)}
-          </Text>
-          <Text style={{ fontVariant: ["tabular-nums"] }} className="flex-1 font-strong text-body text-text">
-            {hardSetsText(setLogs, loadType, unit)}
-          </Text>
-        </View>
-      ))}
+      <PressArea
+        accessibilityLabel="Last times"
+        expanded={open}
+        className="flex-row items-center justify-between"
+        onPress={() => setOpen(!open)}
+      >
+        <Text className="font-display text-heading text-text">Last times</Text>
+        <Icon name={open ? "chevron-up" : "chevron-down"} color={colors["text-muted"]} />
+      </PressArea>
+      {open &&
+        last.map(({ sessionId, startedAt, loadType, setLogs }) => (
+          <View key={`${sessionId}-${loadType}`} testID="last-time" accessible className="flex-row items-baseline gap-3">
+            <Text style={{ fontVariant: ["tabular-nums"] }} className="min-w-14 font-body text-body text-text-muted">
+              {formatShortDate(startedAt)}
+            </Text>
+            <Text style={{ fontVariant: ["tabular-nums"] }} className="flex-1 font-strong text-body text-text">
+              {hardSetsText(setLogs, loadType, unit)}
+            </Text>
+          </View>
+        ))}
     </View>
   );
 }
 
-/** What a set's set column opens: its Set Type, side, RIR and note, each applied as it is chosen, and the last times. */
+/**
+ * What a set's set column opens: its Set Type, side, RIR and note, each applied as it is chosen, and the last times. What is done to
+ * the whole set, taking it away and being done with it, stands beside its name, so that the choices fit a small screen.
+ */
 export function SetSheet({
   exercise,
   number,
@@ -84,8 +99,24 @@ export function SetSheet({
   const effectiveText = effectiveKg === null ? null : `${formatWeight(effectiveKg, load.unit)} ${load.unit}`;
   return (
     <BottomSheet
-      title={`${exerciseName}, ${setType === "working" ? `set ${label}` : SET_TYPE_LABEL[setType].toLowerCase()}`}
+      title={setType === "working" ? `Set ${label}` : `${SET_TYPE_LABEL[setType]} set`}
       onClose={onClose}
+      action={
+        <View className="flex-row gap-2">
+          {remove && (
+            <RoundButton
+              look="danger"
+              icon="trash-can-outline"
+              accessibilityLabel={`${remove.label} ${number} ${exerciseName}`}
+              onPress={() => {
+                remove.onPress();
+                onClose();
+              }}
+            />
+          )}
+          <RoundButton look="chosen" icon="check" accessibilityLabel={`Done ${name}`} onPress={onClose} />
+        </View>
+      }
     >
       <SetChoices name={name} unilateral={exercise.unilateral} setType={setType} side={side} rir={rir} onChange={onChange} />
       {effectiveText !== null && (
@@ -101,25 +132,13 @@ export function SetSheet({
           </Text>
         </View>
       )}
-      <LastTimes performances={performances} unit={load.unit} />
       <TextField label="Note" value={note} onChangeText={(text) => onChange({ note: text })} />
       {problems.map((problem) => (
         <Text key={problem} className="font-body text-caption text-danger">
           {problem}
         </Text>
       ))}
-      {remove && (
-        <Button
-          variant="danger"
-          label={remove.label}
-          name={`${number} ${exerciseName}`}
-          onPress={() => {
-            remove.onPress();
-            onClose();
-          }}
-        />
-      )}
-      <Button label="Done" name={name} onPress={onClose} />
+      <LastTimes performances={performances} unit={load.unit} />
     </BottomSheet>
   );
 }

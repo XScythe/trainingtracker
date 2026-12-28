@@ -37,15 +37,17 @@ const BESIDE_MARKS = 36;
 const BUTTON_ROOM = TOUCH_TARGET + 8;
 /** The bright mark with its clock: "Set 1", or a longer name such as "Warm-up 1". */
 const PILL_WIDTH = { set: 136, named: 174 };
-/** What a mark needs for its number, for one with a side, "2 R", and for its ✓. In a narrower one the fill alone says done or to come. */
-const LABEL_ROOM = { short: 14, long: 28 };
+/** What the bright mark takes where it stands alone and says of how many it is: "Set 3 of 3". */
+const ALONE_WIDTH = 160;
+/** What a mark needs for its number, for one with a side, "2 R", and for its ✓. */
+const LABEL_ROOM = { short: 18, long: 28 };
 const CHECK_ROOM = 18;
 /** What the set on show is called where it is not one of the Exercise's numbered sets. */
 const SET_TYPE_TEXT = { working: null, "warm-up": "Warm-up", drop: "Drop set", failure: "To failure" };
 
 /**
  * The Exercise's sets in a row, as its table numbers them: a ✓ for each one done, the one on show bright, named and with its clock,
- * and those to come dim.
+ * and those to come dim. Where they do not all fit with their ✓ or number, the one on show stands alone and says of how many it is.
  */
 function SetSteps({
   next: { rows, row: shown },
@@ -63,10 +65,16 @@ function SetSteps({
   const scale = Math.min(fontScale, 1.1);
   const pill = SET_TYPE_TEXT[shown.setType] === null ? PILL_WIDTH.set : PILL_WIDTH.named;
   // Each mark follows a gap of 4 dp.
-  const room = rows.length > 1 ? (width - BESIDE_MARKS - buttons * BUTTON_ROOM - pill * scale) / (rows.length - 1) - 4 : 0;
+  const across = width - BESIDE_MARKS - buttons * BUTTON_ROOM;
+  const room = rows.length > 1 ? (across - pill * scale) / (rows.length - 1) - 4 : 0;
+  const needs = (row: (typeof rows)[number]) =>
+    row.kind === "logged" ? CHECK_ROOM : (row.label.length > 2 ? LABEL_ROOM.long : LABEL_ROOM.short) * scale;
+  const fits = rows.every((row) => row === shown || room >= needs(row));
+  const named = SET_TYPE_TEXT[shown.setType] ?? `Set ${shown.label}`;
+  const alone = !fits && shown.setType === "working" && across >= ALONE_WIDTH * scale ? position.replace(/ · .*$/, "") : named;
   return (
     <View className="h-9 flex-1 flex-row items-stretch gap-1">
-      {rows.map((row) =>
+      {(fits ? rows : [shown]).map((row) =>
         row === shown ? (
           <View key="shown" className="flex-row items-center gap-1.5 rounded-full bg-chosen px-3.5">
             <Text
@@ -77,8 +85,8 @@ function SetSteps({
               maxFontSizeMultiplier={1.1}
               className="font-strong text-body text-on-chosen"
             >
-              {/* Which warm-up it is: in a narrow row the marks beside it are too thin to tell. */}
-              {shown.setType === "warm-up" ? position.replace(/ (of|·) .*$/, "") : (SET_TYPE_TEXT[shown.setType] ?? `Set ${shown.label}`)}
+              {/* Which warm-up it is, as the marks are numbered among all the sets. */}
+              {shown.setType === "warm-up" ? position.replace(/ (of|·) .*$/, "") : alone}
             </Text>
             {since !== null && <SetClock since={since} chosen />}
           </View>
@@ -89,13 +97,13 @@ function SetSteps({
             importantForAccessibility="no-hide-descendants"
             className={`max-w-12 flex-1 items-center justify-center rounded-full ${row.kind === "logged" ? "bg-tonal" : "bg-surface"}`}
           >
-            {row.kind === "logged"
-              ? room >= CHECK_ROOM && <Icon name="check" size={18} color={colors["on-tonal"]} />
-              : room >= (row.label.length > 2 ? LABEL_ROOM.long : LABEL_ROOM.short) * scale && (
-                  <Text numberOfLines={1} maxFontSizeMultiplier={1.1} className="font-strong text-body text-text-muted">
-                    {row.label}
-                  </Text>
-                )}
+            {row.kind === "logged" ? (
+              <Icon name="check" size={18} color={colors["on-tonal"]} />
+            ) : (
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.1} className="font-strong text-body text-text-muted">
+                {row.label}
+              </Text>
+            )}
           </View>
         ),
       )}
@@ -126,6 +134,7 @@ export function SetStage({
   onDemo,
   onOptions,
   warmUps,
+  onAddSet,
   onFinish,
   onDone,
   onStart,
@@ -144,6 +153,8 @@ export function SetStage({
   onOptions: () => void;
   /** The way to the Exercise's warm-ups, and whether the user is being led through them; null where it can have none. */
   warmUps: { underWay: boolean; onOpen: () => void } | null;
+  /** Gives the Exercise one set more after the one on show, its last; null where others follow. */
+  onAddSet: (() => void) | null;
   /** Ends the Session, where nothing planned is left; null while there is. */
   onFinish: (() => void) | null;
   onDone: (event: GestureResponderEvent) => void;
@@ -225,7 +236,13 @@ export function SetStage({
         {!typing && (
           <>
             <View className="flex-row items-center gap-2 pt-1">
-              <SetSteps next={next} position={position} since={underWay ? since : null} buttons={warmUps ? 2 : 1} />
+              <SetSteps
+                next={next}
+                position={position}
+                since={underWay ? since : null}
+                buttons={1 + Number(warmUps !== null) + Number(onAddSet !== null)}
+              />
+              {onAddSet && <RoundButton look="plain" icon="plus" accessibilityLabel={`Add set ${exerciseName}`} onPress={onAddSet} />}
               {warmUps && (
                 <RoundButton
                   look={warmUps.underWay ? "chosen" : "plain"}
@@ -315,7 +332,14 @@ export function SetStage({
                 onPress={onDone}
               />
             ) : (
-              <Button variant="primary" size="player" bare icon="play" label="Start" accessibilityLabel="Start set" onPress={onStart} />
+              <Button
+                variant="primary"
+                size="player"
+                icon="play"
+                label={placeOf(next).replace(/ of .*$/, "")}
+                accessibilityLabel="Start set"
+                onPress={onStart}
+              />
             )}
           </Transport>
         </View>

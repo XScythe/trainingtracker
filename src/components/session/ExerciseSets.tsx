@@ -32,8 +32,8 @@ import {
   addWarmUps,
   hasWarmUpToDo,
   movedSets,
-  removeRow,
   setRows,
+  setsExpected,
   typeInto,
   type ExerciseDraft,
   type LoggedRow,
@@ -121,6 +121,9 @@ export function ExerciseSets({
   onCommit,
   onPlace,
   onDelete,
+  onUnlog,
+  onRemove,
+  onResume,
   changes,
 }: {
   exercise: SessionExercise;
@@ -159,6 +162,12 @@ export function ExerciseSets({
   /** Keeps where Set Logs now stand in the table. */
   onPlace: (places: { id: string; place: number }[]) => void;
   onDelete: (setLogId: string) => void;
+  /** Takes the ✓ of a Set Log back: its row is to log again. */
+  onUnlog: (setLogId: string) => void;
+  /** Takes a set still to log away. */
+  onRemove: (table: ExerciseDraft, row: OpenRow) => void;
+  /** Goes back to the player, which has the Exercise on show; null for one it has not. */
+  onResume: (() => void) | null;
   /** Swap, skip and move, for an unfinished Session; null when the plan can no longer change. */
   changes: PlanChanges | null;
 }) {
@@ -246,7 +255,7 @@ export function ExerciseSets({
   const openSheet = sheet?.of === "open" ? open.find((row) => row.key === sheet.key) : undefined;
   const loggedSheet = sheet?.of === "logged" ? logged.find((row) => row.log.id === sheet.id) : undefined;
 
-  const { done, left } = hardSetsOf(exercise, rows, history);
+  const { done, left } = hardSetsOf(exercise, rows, setsExpected(exercise, history, table));
   // An Exercise nobody planned has no number of sets to reach.
   const progress = left === 0 && !exercise.prescription ? `${done} ${done === 1 ? "set" : "sets"}` : `${done} of ${done + left} sets`;
 
@@ -254,10 +263,10 @@ export function ExerciseSets({
     <View className="gap-1">
       <View testID={current ? "current-exercise" : undefined} className="flex-row items-center">
         <PressArea
-          accessibilityLabel={`${shown ? "Hide" : "Show"} sets ${name}`}
+          accessibilityLabel={onResume ? `Back to ${name}` : `${shown ? "Hide" : "Show"} sets ${name}`}
           accessibilityHint={[current && "Now", progress, summary].filter(Boolean).join(", ")}
-          expanded={shown}
-          onPress={onToggle}
+          {...(!onResume && { expanded: shown })}
+          onPress={onResume ?? onToggle}
           className="flex-1 flex-row items-center gap-3"
         >
           <ExerciseThumb exerciseId={exercise.exerciseId} size="small" />
@@ -286,6 +295,7 @@ export function ExerciseSets({
               )}
             </View>
           </View>
+          {onResume && <Icon name="arrow-expand" size={20} color={colors["text-muted"]} />}
         </PressArea>
         {changes && !current && open.length > 0 && <RoundButton icon="play" accessibilityLabel={`Do ${name} now`} onPress={onPlay} />}
         <MoreButton accessibilityLabel={`Options ${name}`} onPress={() => showSheet({ of: "exercise" })} />
@@ -309,6 +319,10 @@ export function ExerciseSets({
                   onBlur={() => {
                     onCommit();
                     leave(row.log.id);
+                  }}
+                  onUnlog={() => {
+                    setEdits({});
+                    onUnlog(row.log.id);
                   }}
                   onOptions={() => showSheet({ of: "logged", id: row.log.id })}
                 />
@@ -380,7 +394,7 @@ export function ExerciseSets({
           load={{ kg: openSheet.entry.loadKg, bodyWeightKg, unit }}
           performances={history.performances}
           onChange={(changed) => draftRow(openSheet.key, changed)}
-          remove={openSheet.removable ? { label: "Remove set", onPress: () => onDraft(removeRow(table, openSheet.key)) } : null}
+          remove={openSheet.removable ? { label: "Remove set", onPress: () => onRemove(table, openSheet) } : null}
           onClose={() => setSheet(null)}
         />
       )}

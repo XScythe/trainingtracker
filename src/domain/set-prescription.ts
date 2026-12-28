@@ -54,7 +54,8 @@ const NON_REP_DEFAULTS: Record<Exclude<Measure, "reps">, readonly [min: number, 
   km: [km(1), km(2)],
 };
 
-const DEFAULT_SETS = 3;
+/** How many sets an Exercise starts with, and how many are expected of one nobody planned and that was never done. */
+export const DEFAULT_SETS = 3;
 
 /** The midpoint of a range of minutes, in seconds, to the nearest 15 s. */
 const restFrom = ([min, max]: readonly [number, number]) => Math.round(((min + max) / 2) * 4) * 15;

@@ -22,12 +22,15 @@ export function BottomSheet({
   title,
   onClose,
   unsaved = false,
+  action,
   footer,
   children,
 }: {
   title: string;
   onClose: () => void;
   unsaved?: boolean;
+  /** Round buttons beside the title, for what is done to the whole of what the sheet is about. */
+  action?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -55,7 +58,7 @@ export function BottomSheet({
         >
           <View className="gap-2 px-5 pb-4 pt-3">
             <View className="mb-2 h-1 w-9 self-center rounded-full bg-border" />
-            <SectionHeader title={title} />
+            <SectionHeader title={title} action={action} />
             {/* Above what scrolls, so it is seen however far that is scrolled. */}
             {asked && unsaved && (
               <View accessibilityLiveRegion="polite" className="flex-row items-center justify-between gap-2">

@@ -3,6 +3,7 @@ import type { AppDataApi, Exercise } from "../../data/api";
 import type { Session, SessionExercise, SetLogEntry } from "../../data/sessions";
 import type { GymProfile } from "../../domain/gym-profile";
 import type { ExercisePerformance } from "../../domain/personal-records";
+import type { Rest } from "../../domain/rest-timer";
 import type { Kg } from "../../domain/units";
 import type { ExerciseDraft, ExerciseHistory } from "./setRows";
 
@@ -40,6 +41,9 @@ export interface SessionStore {
   /** The moment the set to do was begun, where no rest's end says it: Start was pressed, or no rest followed the set before. */
   begun: () => number | null;
   begin: (at: number | null) => void;
+  /** The rest ended before its time, until another set is logged, so that the user can go back to it. */
+  cutShort: () => Rest | null;
+  cut: (rest: Rest | null) => void;
   /** What logged sets being edited now read, by Set Log: what follows from them does so before the edit is saved. */
   held: () => ReadonlyMap<string, SetLogEntry>;
   /** Holds what a logged set now reads until its edit is completed; null while that cannot be saved. */
@@ -88,6 +92,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
   let held = NONE_HELD;
   let picked: string | null = null;
   let begun: number | null = null;
+  let cutShort: Rest | null = null;
   let pasts = new Map<string, Past>();
   const screens = new Set<() => void>();
   const observers = new Set<(change: SessionChange) => void>();
@@ -137,6 +142,10 @@ function createSessionStore(api: AppDataApi): SessionStore {
     begun: () => begun,
     begin(at) {
       begun = at;
+    },
+    cutShort: () => cutShort,
+    cut(rest) {
+      cutShort = rest;
     },
     held: () => held,
     hold(setLogId, entry) {
@@ -188,6 +197,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
       typed = null;
       picked = null;
       begun = null;
+      cutShort = null;
       held = NONE_HELD;
       pasts = new Map();
       tell("closed");

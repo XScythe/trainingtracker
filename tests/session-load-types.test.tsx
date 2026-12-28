@@ -108,14 +108,19 @@ describe("Load Types in the Session screen", () => {
 describe("effective load in the Session screen", () => {
   const typeIn = (label: string, text: string) => fireEvent.changeText(screen.getByLabelText(label), text);
   const weigh = (api: AppDataApi, weightKg: number) => api.addWeighIn({ weightKg: kg(weightKg), recordedAt: Date.now() });
-  /** The effective load each set's sheet says, in screen order: of the sets being entered, and of the sets recorded. */
+  /** The effective load each set's sheet says, in screen order: of the first set being entered of each Exercise, and of the sets recorded. */
   const effectiveLoads = async () => {
     const shown: { entries: string[]; recorded: string[] } = { entries: [], recorded: [] };
+    const entered = new Set<string>();
     for (const options of screen.queryAllByRole("button", { name: /^Options set / })) {
+      const name = String(options.props.accessibilityLabel).replace(/^Options set \d+ /, "");
       await fireEvent.press(options);
       const load = screen.queryByTestId("effective-load");
       const isLogged = screen.queryByRole("button", { name: /^Delete set / }) !== null;
-      if (load) shown[isLogged ? "recorded" : "entries"].push(String(load.props.accessibilityLabel).replace("Effective load ", ""));
+      const counts = isLogged || !entered.has(name);
+      if (!isLogged) entered.add(name);
+      if (load && counts)
+        shown[isLogged ? "recorded" : "entries"].push(String(load.props.accessibilityLabel).replace("Effective load ", ""));
       await fireEvent.press(screen.getByRole("button", { name: /^Done set / }));
     }
     return shown;

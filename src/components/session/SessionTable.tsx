@@ -19,6 +19,8 @@ export interface TableActions {
   onCommit: () => void;
   onPlace: (places: { id: string; place: number }[]) => void;
   onDelete: (setLogId: string) => void;
+  onUnlog: (setLogId: string) => void;
+  onRemove: (exercise: SessionExercise, table: ExerciseDraft, row: OpenRow) => void;
   onSwap: (id: string) => void;
   onSkip: (id: string) => void;
   onReorder: () => void;
@@ -26,6 +28,8 @@ export interface TableActions {
   onToggle: (id: string) => void;
   /** Makes the Exercise the one to do next. */
   onPlay: (id: string) => void;
+  /** Goes back to the player as it is; undefined where there is none. */
+  onResume: (() => void) | undefined;
 }
 
 /**
@@ -97,6 +101,9 @@ export const SessionTable = memo(function SessionTable({
       onCommit={actions.onCommit}
       onPlace={actions.onPlace}
       onDelete={actions.onDelete}
+      onUnlog={actions.onUnlog}
+      onRemove={(table, row) => actions.onRemove(exercise, table, row)}
+      onResume={current ? (actions.onResume ?? null) : null}
       changes={
         unfinished
           ? { onSwap: () => actions.onSwap(id), onSkip: () => actions.onSkip(id), onReorder: canReorder ? actions.onReorder : null }
