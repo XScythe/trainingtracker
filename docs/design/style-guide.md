@@ -10,7 +10,7 @@ Dark only. `app.json` sets `userInterfaceStyle: "dark"`, light status bar and na
 
 ### Color tokens
 
-The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a value instead of a class, import `colors` from `src/theme`.
+The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a value instead of a class, import `colors` from `src/theme`. The logo alone has shades of its own, in `scripts/generate-logo.ts`.
 
 | Token            | Value     | Use                                                                            |
 | ---------------- | --------- | ------------------------------------------------------------------------------ |

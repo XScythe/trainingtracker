@@ -1,4 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#db2777"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">T</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="17 17 74 74">
+  <defs>
+  <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="63" cy="54" r="55.5"><stop offset="0" stop-color="#4C7A5E"/><stop offset="0.55" stop-color="#20332A"/><stop offset="1" stop-color="#0D1310"/></radialGradient>
+  <linearGradient id="edge" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/><stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.1"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+  <filter id="shadow" x="-1" y="-1" width="3" height="3"><feDropShadow dx="-1.5" dy="0.5" stdDeviation="1.5" flood-opacity="0.6"/></filter>
+  <linearGradient id="bar0" x2="0" y2="1"><stop offset="0" stop-color="#D3DBD6"/><stop offset="1" stop-color="#6D7872"/></linearGradient>
+  <linearGradient id="bar1" x2="1"><stop offset="0" stop-color="#2B5049"/><stop offset="1" stop-color="#5A9186"/></linearGradient>
+  <linearGradient id="bar2" x2="1"><stop offset="0" stop-color="#4A7F58"/><stop offset="1" stop-color="#8CC497"/></linearGradient>
+  <linearGradient id="bar3" x2="1"><stop offset="0" stop-color="#86BE88"/><stop offset="1" stop-color="#E4F8D6"/></linearGradient>
+  <linearGradient id="bar4" x2="0" y2="1"><stop offset="0" stop-color="#D3DBD6"/><stop offset="1" stop-color="#6D7872"/></linearGradient>
+  </defs>
+  <rect x="17" y="17" width="74" height="74" rx="16" fill="url(#glow)"/>
+  <rect x="22" y="51.5" width="64" height="5" rx="2.5" fill="url(#bar0)"/>
+  <g filter="url(#shadow)"><rect x="28.5" y="42" width="15" height="24" rx="7" fill="url(#bar1)"/><rect x="28.9" y="42.4" width="14.2" height="23.2" rx="6.6" fill="none" stroke="url(#edge)" stroke-width="0.8" stroke-opacity="0.6"/></g>
+  <g filter="url(#shadow)"><rect x="40" y="35" width="15" height="38" rx="7" fill="url(#bar2)"/><rect x="40.4" y="35.4" width="14.2" height="37.2" rx="6.6" fill="none" stroke="url(#edge)" stroke-width="0.8" stroke-opacity="0.6"/></g>
+  <g filter="url(#shadow)"><rect x="51.5" y="28" width="17" height="52" rx="8" fill="url(#bar3)"/><rect x="51.9" y="28.4" width="16.2" height="51.2" rx="7.6" fill="none" stroke="url(#edge)" stroke-width="0.8" stroke-opacity="0.6"/></g>
+  <g filter="url(#shadow)"><rect x="71" y="46.5" width="6" height="15" rx="3" fill="url(#bar4)"/><rect x="71.4" y="46.9" width="5.2" height="14.2" rx="2.6" fill="none" stroke="url(#edge)" stroke-width="0.8" stroke-opacity="0.5"/></g>
 </svg>
