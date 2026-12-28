@@ -77,6 +77,14 @@ _Avoid_: RPE, effort score
 How hard the user says a finished **Session** was as a whole, from easy to maximal, on the session RPE scale.
 _Avoid_: Feeling, mood, rating
 
+**Expected Length**:
+How many minutes a **Session** should take: set on its **Workout Template** or for one **Session**, else worked out from its sets and rests.
+_Avoid_: Time limit, target duration
+
+**Pace**:
+How a live **Session**'s time stands against its **Expected Length**: on pace, taking long or going fast.
+_Avoid_: Tempo
+
 **Rest Timer**:
 The countdown between sets, started automatically when a **Set Log** is recorded, lasting the **Set Prescription**'s rest duration, made longer or shorter by how the set went. The user can pause it and let it run on, or end it early.
 

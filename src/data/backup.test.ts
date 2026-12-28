@@ -500,6 +500,7 @@ describe("a restore overtaken by a write", () => {
     deleteProgram: () => (api) => api.deleteProgram(program(api).id),
     setActiveProgram: () => (api) => api.setActiveProgram(null),
     addWorkoutTemplate: () => (api) => api.addWorkoutTemplate(program(api).id, "Upper B"),
+    setWorkoutTemplateMinutes: () => (api) => api.setWorkoutTemplateMinutes(template(api).id, 40),
     renameWorkoutTemplate: () => (api) => api.renameWorkoutTemplate(template(api).id, "Upper C"),
     reorderWorkoutTemplates: () => (api) =>
       api.reorderWorkoutTemplates(
@@ -537,6 +538,7 @@ describe("a restore overtaken by a write", () => {
     addSessionExercise: () => (api) => api.addSessionExercise(api.getUnfinishedSession()!.id, "Row"),
     swapSessionExercise: () => (api) => api.swapSessionExercise(active(api).id, "Bench_Press"),
     skipSessionExercise: () => (api) => api.skipSessionExercise(active(api).id),
+    setSessionMinutes: () => (api) => api.setSessionMinutes(api.getUnfinishedSession()!.id, 40),
     setPlannedSets: () => (api) => {
       const { id } = api.getUnfinishedSession()!.exercises.find((e) => e.status === "active" && e.prescription)!;
       api.setPlannedSets(id, 9);

@@ -121,6 +121,8 @@ export const workoutTemplates = sqliteTable(
     position: integer("position").notNull(),
     /** The calendar day it was pushed back to, "2026-12-29", until it is done or the Training Days change; null for the usual day. */
     pushedBackTo: text("pushed_back_to").$type<Day>(),
+    /** How long the user expects it to take; null to go by its sets. */
+    expectedMinutes: integer("expected_minutes"),
   },
   (t) => [index("workout_templates_program").on(t.programId, t.position)],
 );
@@ -188,6 +190,8 @@ export const sessions = sqliteTable(
     restPausedAt: integer("rest_paused_at"),
     /** The Session Effort the user gave once it was finished; null while not answered. */
     effort: integer("effort").$type<SessionEffort>(),
+    /** How long the user expects it to take, from its Workout Template or chosen while it runs; null to go by its sets. */
+    expectedMinutes: integer("expected_minutes"),
   },
   (t) => [
     index("sessions_started_at").on(t.startedAt),

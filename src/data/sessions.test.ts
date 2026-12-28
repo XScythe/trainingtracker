@@ -148,6 +148,22 @@ describe("starting a Session", () => {
     ]);
   });
 
+  it("expects the length its Workout Template says, and one chosen for this Session alone after that", () => {
+    const { api, upper } = setup();
+    api.setWorkoutTemplateMinutes(upper.id, 50);
+    const { id, expectedMinutes } = api.startSession({ workoutTemplateId: upper.id });
+    expect(expectedMinutes).toBe(50);
+    api.setSessionMinutes(id, 30);
+    expect(api.getSession(id)!.expectedMinutes).toBe(30);
+    expect(api.getWorkoutTemplate(upper.id)!.expectedMinutes).toBe(50);
+    expect(api.duplicateWorkoutTemplate(upper.id).expectedMinutes).toBe(50);
+    expect(() => api.setSessionMinutes(id, 0)).toThrow(RangeError);
+    expect(() => api.setWorkoutTemplateMinutes(upper.id, 2.5)).toThrow(RangeError);
+    api.finishSession(id);
+    expect(() => api.setSessionMinutes(id, 30)).toThrow("finished");
+    expect(api.startSession().expectedMinutes).toBeNull();
+  });
+
   it("freestyle starts empty and takes Exercises from the library as you go, measured by Load Type", () => {
     const { api } = setup();
     const session = api.startSession();
