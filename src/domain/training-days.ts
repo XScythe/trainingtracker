@@ -13,6 +13,15 @@ export interface TrainingDays {
 }
 
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+/** The weekday a week begins with, for whoever counts it from Sunday. */
+export const FIRST_WEEKDAYS = [0, 6] as const;
+export type FirstWeekday = (typeof FIRST_WEEKDAYS)[number];
+/** How many days into the week a weekday is. */
+export const daysIntoWeek = (weekday: number, first: FirstWeekday): number => (weekday - first + 7) % 7;
+/** The seven weekdays in the order of the week. */
+export const weekdaysFrom = (first: FirstWeekday): number[] => WEEKDAYS.map((_, i) => (first + i) % 7);
+/** What a week runs from and to, e.g. "Monday to Sunday". */
+export const weekText = (first: FirstWeekday): string => `${WEEKDAYS[first]} to ${WEEKDAYS[(first + 6) % 7]}`;
 export const DAY_MINUTES = 24 * 60;
 
 const pad = (n: number, digits = 2) => String(n).padStart(digits, "0");

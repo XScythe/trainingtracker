@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
 import { formatWeeklyChange } from "../domain/trend-weight";
+import { WEEKDAYS } from "../domain/training-days";
 import { formatWeight } from "../domain/units";
 import type { WeeklyReview } from "../domain/weekly-review";
 import { useAppData } from "./AppDataProvider";
@@ -171,7 +172,7 @@ export function WeeklyReviewScreen() {
         <EmptyState
           icon="calendar-blank"
           title="Nothing logged"
-          message="Each Monday this shows the week before: Hard Sets, cardio, body weight and what to change."
+          message={`Each ${WEEKDAYS[(new Date(review.weekStart).getDay() + 6) % 7]} this shows the week before: Hard Sets, cardio, body weight and what to change.`}
         />
       )}
     </Screen>

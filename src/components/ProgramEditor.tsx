@@ -152,7 +152,7 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
       <ListRow
         icon="calendar-week"
         title="Training days"
-        subtitle={trainingDays ? trainingDaysText(trainingDays) : "Not set"}
+        subtitle={trainingDays ? trainingDaysText(trainingDays, api.getFirstWeekday()) : "Not set"}
         onPress={() => setSheet({ kind: "training-days" })}
       />
       <GoalProfileRow

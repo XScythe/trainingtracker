@@ -65,6 +65,7 @@ const NEWER_COLUMNS = {
     rest_vibration: "integer",
     rest_sound: "integer",
     reminder: "text",
+    first_weekday: "integer",
   },
   programs: { training_weekdays: "text", training_time: "integer" },
   workout_templates: { pushed_back_to: "text", expected_minutes: "integer" },

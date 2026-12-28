@@ -18,6 +18,7 @@ import type { SetLogInput } from "./set-log";
 import { measureFor } from "./set-prescription";
 import { bodyWeightByDay, dateText, trendWeight, weeklyTrendChangeKg, type WeighInInput } from "./trend-weight";
 import type { Kg } from "./units";
+import type { FirstWeekday } from "./training-days";
 import { weeklyAnalytics, weekStart } from "./weekly-analytics";
 
 /** The Set Log facts a Weekly Review reads: those of the Best-Practice Checks, and the RIR. */
@@ -48,7 +49,7 @@ export interface DeloadSuggestion {
 }
 
 export interface WeeklyReview {
-  /** Monday 00:00 local time of the week reviewed, epoch milliseconds. */
+  /** 00:00 local time on the first day of the week reviewed, epoch milliseconds. */
   weekStart: number;
   /** Whether anything was logged that week. */
   trained: boolean;
@@ -75,8 +76,8 @@ export interface WeeklyReview {
   deload: DeloadSuggestion | null;
 }
 
-/** The Monday 00:00 of the last completed week: the one before the week `now` is in. */
-export const reviewWeekStart = (now: number): number => weekStart(now, 1);
+/** The first day, 00:00, of the last completed week: the one before the week `now` is in. */
+export const reviewWeekStart = (now: number, firstWeekday: FirstWeekday): number => weekStart(now, firstWeekday, 1);
 
 /**
  * A load as Sessions compare it: as it was entered, and what the set moved in kg where that can be known (a bodyweight set moves
@@ -239,7 +240,7 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
   const ordered = [...sessions].sort((a, b) => a.startedAt - b.startedAt);
   // Only an Exercise of the week can be judged, so the years before it are walked for those alone, and no further than needed.
   const inWeek = new Set(
-    ordered.filter((s) => weekStart(s.startedAt) === weekStartAt).flatMap((s) => s.exercises.map((e) => e.exerciseId)),
+    ordered.filter((s) => weekStart(s.startedAt, record.firstWeekday) === weekStartAt).flatMap((s) => s.exercises.map((e) => e.exerciseId)),
   );
   const ids = [...new Set(ordered.flatMap((s) => s.exercises.map((e) => e.exerciseId)))].filter((id) => inWeek.has(id));
   const bodyWeightOn = bodyWeightByDay(record.weighIns);
@@ -260,7 +261,7 @@ function deloadReasons(sessions: readonly ReviewSession[], weekStartAt: number, 
     }
     // Judged only if it was trained in the week, which its last Session then was.
     const latest = last.at(-1);
-    if (last.length < DELOAD_RULES.sessions || !latest || weekStart(latest.startedAt) !== weekStartAt) return [];
+    if (last.length < DELOAD_RULES.sessions || !latest || weekStart(latest.startedAt, record.firstWeekday) !== weekStartAt) return [];
     const found = `its last ${DELOAD_RULES.sessions} Sessions`;
     const [first, ...later] = last.map((s) => performances(s.hard, loadType, s.bodyWeightKg));
     const stalled = first !== undefined && later.every((p) => !progressed(p, first));
@@ -304,9 +305,9 @@ function trendOf(record: ReviewRecord, end: number): WeeklyReview["trend"] {
 const hasLogs = (s: ReviewSession) => s.cardioLogs.length > 0 || s.exercises.some((e) => e.setLogs.length > 0);
 
 /** Whether anything was logged in the last completed week before `now`. */
-function weekWasTrained(sessions: readonly ReviewSession[], now: number): boolean {
-  const start = reviewWeekStart(now);
-  return sessions.some((s) => weekStart(s.startedAt) === start && hasLogs(s));
+function weekWasTrained(sessions: readonly ReviewSession[], now: number, firstWeekday: FirstWeekday): boolean {
+  const start = reviewWeekStart(now, firstWeekday);
+  return sessions.some((s) => weekStart(s.startedAt, firstWeekday) === start && hasLogs(s));
 }
 
 /**
@@ -314,30 +315,36 @@ function weekWasTrained(sessions: readonly ReviewSession[], now: number): boolea
  * end gives a Trend Weight. Everything else a review holds (Hard Sets, cardio, Insights, a Deload) comes from logged Sessions or
  * that Trend Weight, so none of it exists without this. It needs no Goal Profile, and only the week's own Sessions.
  */
-export function weekIsReady(sessions: readonly ReviewSession[], weighIns: readonly WeighInInput[], now: number): boolean {
-  return weekWasTrained(sessions, now) || recentTrendPoints(weighIns, weekStart(now) - 1) !== null;
+export function weekIsReady(
+  sessions: readonly ReviewSession[],
+  weighIns: readonly WeighInInput[],
+  now: number,
+  firstWeekday: FirstWeekday,
+): boolean {
+  return weekWasTrained(sessions, now, firstWeekday) || recentTrendPoints(weighIns, weekStart(now, firstWeekday) - 1) !== null;
 }
 
 /**
  * The Weekly Review of the last completed week before `now`: Hard Sets per muscle against the range, cardio, Trend Weight and
- * its rate, the week's Insights, and a Deload when an Exercise stalls or tires. Weeks run Monday to Sunday, local time, and a
+ * its rate, the week's Insights, and a Deload when an Exercise stalls or tires. Weeks run from `firstWeekday`, local time, and a
  * Session belongs whole to the week it started in. Set Logs from before an Exercise's Load Type changed still count as Hard Sets
  * as logged, but no Deload is judged from them.
  */
 export function weeklyReview(record: ReviewRecord, now: number): WeeklyReview {
-  const start = reviewWeekStart(now);
+  const { firstWeekday } = record;
+  const start = reviewWeekStart(now, firstWeekday);
   // The last millisecond of the week, so that nothing after it is read.
-  const end = weekStart(now) - 1;
+  const end = weekStart(now, firstWeekday) - 1;
   const sessions = record.sessions.filter((s) => s.startedAt <= end);
   const known: ReviewRecord = { ...record, sessions };
-  const inWeek = sessions.filter((s) => weekStart(s.startedAt) === start);
-  const [week] = weeklyAnalytics(inWeek, record.exerciseOf, start).weeks;
+  const inWeek = sessions.filter((s) => weekStart(s.startedAt, firstWeekday) === start);
+  const [week] = weeklyAnalytics(inWeek, record.exerciseOf, start, firstWeekday).weeks;
   const reasons = deloadReasons(sessions, start, known);
   const { min, max } = record.targets.hardSetsPerMusclePerWeek;
   return {
     weekStart: start,
-    trained: weekWasTrained(inWeek, now),
-    ready: weekIsReady(inWeek, record.weighIns, now),
+    trained: weekWasTrained(inWeek, now, firstWeekday),
+    ready: weekIsReady(inWeek, record.weighIns, now, firstWeekday),
     hardSets: weekHardSets(known, end),
     range: { min, max },
     cardio: { minutes: week?.cardioMinutes ?? 0, moderateMinutes: week?.moderateCardioMinutes ?? 0 },

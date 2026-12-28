@@ -10,7 +10,7 @@ import type { Intensity } from "../domain/cardio-log";
 import type { SessionEffort } from "../domain/plan-advice";
 import type { Side, SetType } from "../domain/set-log";
 import type { ImportSource } from "../domain/import-source";
-import type { Day, Reminder } from "../domain/training-days";
+import type { Day, FirstWeekday, Reminder } from "../domain/training-days";
 import type { Kg, Km } from "../domain/units";
 import { sql } from "drizzle-orm";
 
@@ -35,6 +35,8 @@ export const settings = sqliteTable(
     trainingExperience: text("training_experience").$type<TrainingExperience>(),
     /** How long before a Planned Day's time its Reminder comes, or "off"; null until changed. */
     reminder: text("reminder").$type<Reminder>(),
+    /** The weekday a week begins with, Monday 0 or Sunday 6; null until changed, which is Monday. */
+    firstWeekday: integer("first_weekday").$type<FirstWeekday>(),
   },
   (t) => [check("settings_singleton", sql`${t.id} = 1`)],
 );

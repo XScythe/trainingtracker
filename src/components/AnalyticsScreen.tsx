@@ -7,6 +7,7 @@ import { recordedKinds, type RecordedKind } from "../domain/personal-records";
 import { bodyWeightByDay, trendWeight } from "../domain/trend-weight";
 import { kg, type Kg, formatVolume } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
+import { weekText } from "../domain/training-days";
 import { reviewWeekStart, weeklyReview } from "../domain/weekly-review";
 import { cardioFigure, sentence } from "./sessionFormat";
 import { useAppData } from "./AppDataProvider";
@@ -162,18 +163,20 @@ export function AnalyticsScreen() {
     const weighIns = api.listWeighIns();
     const targets = api.getActiveTargets();
     const now = Date.now();
+    const firstWeekday = api.getFirstWeekday();
     // The Sessions are read once, for the weeks below, this week's Insights and the last week's review.
-    const review = targets && weeklyReview({ sessions, weighIns, exerciseOf, targets }, now);
+    const review = targets && weeklyReview({ sessions, weighIns, exerciseOf, targets, firstWeekday }, now);
     // Before the first Weigh-in the body weighed about what it did then: counted as nothing, the first would look like a leap in volume.
     const bodyWeightOn = bodyWeightByDay(weighIns);
-    const weekly = weeklyAnalytics(sessions, exerciseOf, now, (time) => bodyWeightOn(time) ?? weighIns[0]?.weightKg ?? null);
+    const weekly = weeklyAnalytics(sessions, exerciseOf, now, firstWeekday, (time) => bodyWeightOn(time) ?? weighIns[0]?.weightKg ?? null);
     return {
       now,
+      firstWeekday,
       review,
       exerciseById: exercises,
       muscles: api.getExerciseFilterOptions().muscles,
       targets,
-      insights: targets && weekInsights({ sessions, weighIns, exerciseOf, targets }, now),
+      insights: targets && weekInsights({ sessions, weighIns, exerciseOf, targets, firstWeekday }, now),
       trend: trendWeight(weighIns),
       weeks: weekly.weeks,
       rows: progressRows(
@@ -187,7 +190,7 @@ export function AnalyticsScreen() {
   const [weekIndex, setWeekIndex] = useState(0);
   // Any number of them: one that closed another above it would leave from under the thumb.
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
-  const { weeks, rows, exerciseById, muscles, targets, trend, insights, review, now } = data;
+  const { weeks, rows, exerciseById, muscles, targets, trend, insights, review, now, firstWeekday } = data;
   // What the body weight does is said once, in its own card.
   const weightInsight = insights?.find(({ check }) => check === "trend-weight");
   const otherInsights = insights && insights.filter((insight) => insight !== weightInsight);
@@ -246,7 +249,7 @@ export function AnalyticsScreen() {
           <ListRow
             icon="calendar-check-outline"
             title="Weekly Review"
-            subtitle={weekRange(reviewWeekStart(now))}
+            subtitle={weekRange(reviewWeekStart(now, firstWeekday))}
             onPress={() => router.push("/weekly-review")}
           />
         </>
@@ -257,7 +260,7 @@ export function AnalyticsScreen() {
           <Card>
             <ExplainedHeader title={targets ? `Hard Sets, target ${setsRange}` : "Hard Sets"} about="Hard Sets">
               <Note>
-                {`Working, drop and failure sets, Monday to Sunday. A primary muscle counts ${MUSCLE_WEIGHTS.primary}, a secondary muscle ${MUSCLE_WEIGHTS.secondary}; one side of a unilateral set counts half.`}
+                {`Working, drop and failure sets, ${weekText(firstWeekday)}. A primary muscle counts ${MUSCLE_WEIGHTS.primary}, a secondary muscle ${MUSCLE_WEIGHTS.secondary}; one side of a unilateral set counts half.`}
               </Note>
               {targets && (
                 <Note>
@@ -350,7 +353,7 @@ export function AnalyticsScreen() {
                 {`${targets.goalProfile} target: ${cardioRange} of moderate cardio per week. A moderate minute counts once, a vigorous one twice, an easy one not at all.`}
               </Note>
             ) : (
-              <Note>Minutes of every Cardio Log, Monday to Sunday.</Note>
+              <Note>{`Minutes of every Cardio Log, ${weekText(firstWeekday)}.`}</Note>
             )}
             {healthMinimum && <Note>{`Health guideline: at least ${healthMinimum.minutes} min a week.`}</Note>}
           </ExplainedHeader>

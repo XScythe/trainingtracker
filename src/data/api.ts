@@ -45,12 +45,14 @@ import {
   dayOf,
   DEFAULT_REMINDER,
   isDay,
+  FIRST_WEEKDAYS,
   isReminder,
   isTrainingDays,
   plannedDay,
   addDays,
   startOf,
   type Day,
+  type FirstWeekday,
   type Reminder,
   type TrainingDays,
 } from "../domain/training-days";
@@ -149,16 +151,16 @@ export type PendingOnboardingStep = "weigh-in" | "starter-program";
 /**
  * What the database's `user_version` holds, which is this install's progress, not the user's data: it is in no table and no
  * Backup. The pending onboarding step is its remainder after dividing by `STATE_STEPS`, and the Weekly Review last seen the
- * rest, as the calendar day of its Monday counted from 1970; 0 in either, what every database starts with, means none.
+ * rest, as the calendar day of its first day counted from 1970; 0 in either, what every database starts with, means none.
  */
 const STATE_STEPS = 4;
 /** Indexed by the remainder: 0 means no step is pending. */
 const PENDING_STEPS = [null, "weigh-in", "starter-program"] as const;
 
-/** A Weekly Review's week as the number of its Monday, which never changes with a clock change or a time zone. */
+/** A Weekly Review's week as the number of its first day, which never changes with a clock change or a time zone. */
 const reviewWeekNumber = (startedAt: number) => {
-  const monday = new Date(startedAt);
-  return Date.UTC(monday.getFullYear(), monday.getMonth(), monday.getDate()) / 86_400_000;
+  const first = new Date(startedAt);
+  return Date.UTC(first.getFullYear(), first.getMonth(), first.getDate()) / 86_400_000;
 };
 
 /** The column of the approved tables that applies while the user has chosen no Training Experience. */
@@ -210,6 +212,9 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   getExerciseFilterOptions(): { muscles: string[]; equipment: string[] };
   getWeightUnit(): WeightUnit | null;
   setWeightUnit(unit: WeightUnit): void;
+  /** The weekday a week begins with: Monday until Sunday is chosen. */
+  getFirstWeekday(): FirstWeekday;
+  setFirstWeekday(firstWeekday: FirstWeekday): void;
   /** The user's Goal Profile, which the active targets are for; null until chosen. A Program has its own. */
   getGoalProfile(): GoalProfile | null;
   setGoalProfile(goalProfile: GoalProfile): void;
@@ -252,7 +257,7 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
   getPendingOnboardingStep(): PendingOnboardingStep | null;
   setPendingOnboardingStep(step: PendingOnboardingStep | null): void;
   /**
-   * The Weekly Review of the last completed week (Monday to Sunday, local time) from the finished Sessions and Weigh-ins; null
+   * The Weekly Review of the last completed week (from `getFirstWeekday`, local time) from the finished Sessions and Weigh-ins; null
    * until a Goal Profile and a Training Experience are chosen.
    */
   getWeeklyReview(): WeeklyReview | null;
@@ -739,6 +744,7 @@ export function createAppDataApi(
       .map((r) => r.workoutTemplateId!);
     return { program, workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed) };
   };
+  const getFirstWeekday = (): FirstWeekday => (db.select().from(schema.settings).get()?.firstWeekday === 6 ? 6 : 0);
   const readWeeklyReview = () => {
     const targets = getActiveTargets();
     if (!targets) return null;
@@ -747,7 +753,13 @@ export function createAppDataApi(
     const exercises = new Map(library.map((e) => [e.id, e]));
     const exerciseOf = (exerciseId: string) => exercises.get(exerciseId) ?? null;
     return weeklyReview(
-      { sessions: sessions.listSessions(undefined, library), weighIns: weighIns.listWeighIns(), exerciseOf, targets },
+      {
+        sessions: sessions.listSessions(undefined, library),
+        weighIns: weighIns.listWeighIns(),
+        exerciseOf,
+        targets,
+        firstWeekday: getFirstWeekday(),
+      },
       Date.now(),
     );
   };
@@ -788,9 +800,12 @@ export function createAppDataApi(
     getWeeklyReview: readWeeklyReview,
     hasNewWeeklyReview() {
       const now = Date.now();
-      const week = reviewWeekStart(now);
-      const lastWeek = sessions.listSessions({ from: week, before: weekStart(now) });
-      return weekIsReady(lastWeek, weighIns.listWeighIns(), now) && Math.floor(readState() / STATE_STEPS) < reviewWeekNumber(week);
+      const firstWeekday = getFirstWeekday();
+      const week = reviewWeekStart(now, firstWeekday);
+      const lastWeek = sessions.listSessions({ from: week, before: weekStart(now, firstWeekday) });
+      return (
+        weekIsReady(lastWeek, weighIns.listWeighIns(), now, firstWeekday) && Math.floor(readState() / STATE_STEPS) < reviewWeekNumber(week)
+      );
     },
     openWeeklyReview() {
       const review = readWeeklyReview();
@@ -1190,6 +1205,12 @@ export function createAppDataApi(
     getWeightUnit: storedWeightUnit,
     setWeightUnit(unit) {
       saveSettings({ weightUnit: unit });
+    },
+    getFirstWeekday,
+    setFirstWeekday(firstWeekday) {
+      if (!FIRST_WEEKDAYS.includes(firstWeekday))
+        throw new RangeError(`a week begins on Monday (0) or Sunday (6), not ${String(firstWeekday)}`);
+      saveSettings({ firstWeekday });
     },
     getGoalProfile,
     setGoalProfile(goalProfile) {

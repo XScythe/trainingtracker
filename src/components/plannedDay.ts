@@ -1,4 +1,14 @@
-import { clockText, daysBetween, startOf, WEEKDAYS, type Day, type Reminder, type TrainingDays } from "../domain/training-days";
+import {
+  clockText,
+  daysBetween,
+  startOf,
+  WEEKDAYS,
+  weekdaysFrom,
+  type Day,
+  type FirstWeekday,
+  type Reminder,
+  type TrainingDays,
+} from "../domain/training-days";
 
 const written = (day: Day, options: Intl.DateTimeFormatOptions) => new Date(startOf(day)).toLocaleDateString("en-GB", options);
 const shortDate = (day: Day) => written(day, { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
@@ -17,8 +27,15 @@ export function dayText(day: Day, today: Day): string {
 export const fullDayText = (day: Day): string => written(day, { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
 
 /** Training Days in a line, e.g. "Mon, Wed, Fri · 18:00". */
-export const trainingDaysText = ({ weekdays, time }: TrainingDays): string =>
-  `${weekdays.length === 7 ? "Every day" : weekdays.map((day) => WEEKDAYS[day]!.slice(0, 3)).join(", ")} · ${clockText(time)}`;
+export const trainingDaysText = ({ weekdays, time }: TrainingDays, first: FirstWeekday): string =>
+  `${
+    weekdays.length === 7
+      ? "Every day"
+      : weekdaysFrom(first)
+          .filter((day) => weekdays.includes(day))
+          .map((day) => WEEKDAYS[day]!.slice(0, 3))
+          .join(", ")
+  } · ${clockText(time)}`;
 
 export const REMINDER_TEXT: Record<Reminder, string> = {
   off: "Off",
