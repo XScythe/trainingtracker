@@ -117,7 +117,7 @@ export function BackupScreen() {
         )}
       </Card>
       <Card>
-        <IconHeader icon="table" title="Spreadsheet" />
+        <IconHeader icon="file-table-outline" title="Spreadsheet" />
         <Text className="font-body text-body text-text-muted">Sets only, without cardio and Weigh-ins. It cannot be restored.</Text>
         <Button label="Export CSV" disabled={busy} onPress={exportCsv} />
       </Card>

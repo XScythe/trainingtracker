@@ -150,6 +150,7 @@ export function TrainScreen() {
           <Button
             variant="primary"
             size="large"
+            bare
             icon="play"
             label="Continue"
             name={unfinished.title}
@@ -213,6 +214,7 @@ export function TrainScreen() {
                   <Button
                     variant="primary"
                     size="large"
+                    bare
                     icon="play"
                     label="Start"
                     name={nextTemplate.name}
@@ -332,7 +334,7 @@ export function TrainScreen() {
                 testID="history-session"
                 {...(item.exercises[0]
                   ? { leading: <ExerciseThumb exerciseId={item.exercises[0].exerciseId} size="small" /> }
-                  : { icon: item.cardioLogs.length > 0 ? ("heart-pulse" as const) : ("dumbbell" as const) })}
+                  : { icon: item.cardioLogs.length > 0 ? ("run" as const) : ("dumbbell" as const) })}
                 title={item.title}
                 subtitle={dayOf(item.startedAt)}
                 accessibilityLabel={`Open ${item.title} ${date}, ${cardio ? `${cardio} of cardio` : `${hardSets} Hard ${hardSets === 1 ? "Set" : "Sets"}`}`}

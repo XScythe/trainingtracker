@@ -39,9 +39,8 @@ export function Cues({ cues }: { cues: readonly string[] }) {
     <View testID="cues" className="gap-3">
       {cues.map((cue) => (
         <View key={cue} className="flex-row gap-3">
-          <View className="h-7 w-7 items-center justify-center rounded-full bg-tonal">
-            <Icon name="check" size={18} color={colors["on-tonal"]} />
-          </View>
+          {/* Not a ✓, which says that something is done. */}
+          <View className="mt-2.5 h-2 w-2 rounded-full bg-accent" />
           <Text className="flex-1 font-strong text-heading text-text">{cue}</Text>
         </View>
       ))}

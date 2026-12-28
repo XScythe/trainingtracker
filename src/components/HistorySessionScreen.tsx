@@ -185,7 +185,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
       })}
       {session.cardioLogs.length > 0 && (
         <Card>
-          <IconHeader icon="heart-pulse" title="Cardio Logs" />
+          <IconHeader icon="run" title="Cardio Logs" />
           {session.cardioLogs.map((log) => (
             <View key={log.id} className="flex-row items-center gap-2">
               <Text testID="cardio-log" className="flex-1 font-body text-body text-text">

@@ -128,7 +128,7 @@ interface Coming {
 /** What the card of the next set is headed with, and its sign: whether the Exercise goes on is told before which set it is. */
 const COMES = {
   same: { icon: "repeat", text: "Next set" },
-  round: { icon: "swap-vertical", text: "Next in Superset" },
+  round: { icon: "link-variant", text: "Next in Superset" },
   beyond: { icon: "plus", text: "Extra set" },
   another: { icon: "skip-next", text: "Next Exercise" },
 } as const;

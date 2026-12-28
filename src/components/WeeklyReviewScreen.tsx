@@ -107,7 +107,7 @@ function Review({ review }: { review: WeeklyReview }) {
           </Card>
           <Card>
             <IconHeader
-              icon="heart-pulse"
+              icon="run"
               title="Cardio"
               action={cardioRange && <TargetRange text={cardioRange} spoken={`Target ${cardioRange} of moderate cardio`} />}
             />

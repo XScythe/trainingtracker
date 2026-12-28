@@ -13,6 +13,9 @@ export interface Stage<Value> {
 
 const TONES = { tonal: "bg-tonal", chosen: "bg-chosen", info: "bg-info", accent: "bg-accent", warning: "bg-warning", danger: "bg-danger" };
 
+/** How tall the first of the rising bars is, as a part of the last. */
+const LOWEST = 0.25;
+
 /**
  * A question answered by how far along a bar the answer is: stages of equal width in one bar, one press each. With `filled` every stage
  * up to the chosen one is filled, for how much of something; without it only the chosen one is. An `icon` stands over its `text`.
@@ -24,6 +27,7 @@ export function Scale<Value extends string | number>({
   tone = "tonal",
   filled = false,
   small = false,
+  rising = false,
   label,
   onChoose,
 }: {
@@ -34,6 +38,8 @@ export function Scale<Value extends string | number>({
   filled?: boolean;
   /** For words rather than numbers on the stages. */
   small?: boolean;
+  /** Each stage is a bar taller than the one before, for how hard or how much; a stage has no text or icon then. */
+  rising?: boolean;
   onChoose: (value: Value) => void;
 }) {
   const at = stages.findIndex(({ value }) => value === selected);
@@ -50,8 +56,14 @@ export function Scale<Value extends string | number>({
             accessibilityState={{ checked: i === at }}
             onPress={() => onChoose(value)}
             style={{ minHeight: TOUCH_TARGET }}
-            className={`flex-1 items-center justify-center py-1 active:opacity-80 ${ends} ${on ? TONES[tone] : "bg-surface-raised"}`}
+            className={`flex-1 active:opacity-80 ${rising ? "justify-end" : `items-center justify-center py-1 ${ends} ${on ? TONES[tone] : "bg-surface-raised"}`}`}
           >
+            {rising && (
+              <View
+                style={{ height: TOUCH_TARGET * (LOWEST + ((1 - LOWEST) * i) / (stages.length - 1)) }}
+                className={`rounded-lg ${on ? TONES[tone] : "bg-surface-raised"}`}
+              />
+            )}
             {icon && <Icon name={icon} color={colors[on ? (tone === "tonal" ? "on-tonal" : "on-chosen") : "text-muted"]} />}
             {text !== undefined && (
               <Text

@@ -209,7 +209,7 @@ export function SetStage({
         <View style={{ height: width * PHOTO_ASPECT }} className="min-h-0 shrink overflow-hidden">
           <Arrival from={1} style={{ flex: 1 }}>
             <DemoPhoto
-              labelled
+              large
               exerciseId={exercise.exerciseId}
               name={exerciseName}
               onDemo={onDemo}

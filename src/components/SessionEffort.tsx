@@ -6,7 +6,6 @@ import { useAppData } from "./AppDataProvider";
 import { sentence } from "./sessionFormat";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
-import type { IconName } from "./ui/Icon";
 import { Scale } from "./ui/Scale";
 import { SectionHeader } from "./ui/SectionHeader";
 
@@ -18,15 +17,6 @@ const LAST_STAGE = 4;
 const ALIGNED = ["left", "center", "right"] as const;
 
 const setsText = (sets: number) => `${sets} ${sets === 1 ? "set" : "sets"}`;
-
-/** A face for each stage, from easy to maximal. */
-const FACES: readonly IconName[] = [
-  "emoticon-happy-outline",
-  "emoticon-neutral-outline",
-  "emoticon-confused-outline",
-  "emoticon-sad-outline",
-  "emoticon-dead-outline",
-];
 
 /** What the answers so far make of the plan: what to do, and in a smaller line why; nothing while there are too few. */
 function adviceText(advice: PlanAdvice): { todo?: string; why?: string } {
@@ -72,8 +62,9 @@ export function SessionEffort({ session, onAnswer }: { session: Session; onAnswe
       <SectionHeader title="How hard was it?" />
       <Scale
         filled
+        rising
         tone={at < 0 ? "info" : (TONES[at] ?? "info")}
-        stages={SESSION_EFFORTS.map(({ effort, label }, i) => ({ value: effort, icon: FACES[i], accessibilityLabel: `${label} Session` }))}
+        stages={SESSION_EFFORTS.map(({ effort, label }) => ({ value: effort, accessibilityLabel: `${label} Session` }))}
         selected={session.effort}
         onChoose={answer}
       />

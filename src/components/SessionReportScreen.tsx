@@ -100,7 +100,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
           />
         ))}
         {session.cardioLogs.map((log) => (
-          <ListRow key={log.id} testID="report-cardio" icon="heart-pulse" title={cardioLogText(log, unit)} />
+          <ListRow key={log.id} testID="report-cardio" icon="run" title={cardioLogText(log, unit)} />
         ))}
       </View>
       {session.endedAt !== null && comparable && (

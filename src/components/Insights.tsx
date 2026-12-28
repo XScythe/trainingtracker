@@ -21,9 +21,9 @@ export function checkedExercises(api: AppDataApi): (exerciseId: string) => Check
 
 const CHECKS: Record<BestPracticeCheck, { icon: IconName; title: string }> = {
   "hard-sets": { icon: "dumbbell", title: "Hard Sets" },
-  reps: { icon: "counter", title: "Reps" },
+  reps: { icon: "repeat", title: "Reps" },
   rest: { icon: "timer-outline", title: "Rest" },
-  cardio: { icon: "heart-pulse", title: "Cardio" },
+  cardio: { icon: "run", title: "Cardio" },
   "trend-weight": { icon: "scale-bathroom", title: "Body weight" },
 };
 

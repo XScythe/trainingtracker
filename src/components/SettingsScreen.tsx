@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { FIRST_WEEKDAYS, WEEKDAYS } from "../domain/training-days";
 import { WEIGHT_UNITS } from "../domain/units";
 import { useAppData } from "./AppDataProvider";
-import { experienceLabel, TrainingExperienceChoice } from "./GoalChoices";
+import { experienceIcon, experienceLabel, TrainingExperienceChoice } from "./GoalChoices";
 import { GoalProfileRow } from "./GoalProfileRow";
 import { useReportBugBeforeSettings } from "./ReportBugMenu";
 import { RestRow } from "./RestRow";
@@ -99,7 +99,11 @@ export function SettingsScreen() {
             setGoal(chosen);
           }}
         />
-        <ValueRow icon="signal-cellular-2" title="Training Experience" value={experience ? experienceLabel(experience) : "Not chosen"}>
+        <ValueRow
+          icon={experienceIcon(experience ?? "beginner")}
+          title="Training Experience"
+          value={experience ? experienceLabel(experience) : "Not chosen"}
+        >
           {(close) => (
             <TrainingExperienceChoice
               selected={experience}
@@ -127,7 +131,7 @@ export function SettingsScreen() {
           }}
         />
         <SwitchRow
-          icon="tune-variant"
+          icon="timer-cog-outline"
           label="Adapt to each set"
           accessibilityLabel="Adapt the rest to each set"
           value={restSettings.adaptRest}
@@ -152,7 +156,7 @@ export function SettingsScreen() {
         <SectionHeader title="Data" />
         <ListRow icon="content-save-outline" title="Backup and export" onPress={() => router.push("/backup")} />
         <ListRow icon="file-import-outline" title="Import from Lyfta" onPress={() => router.push("/import")} />
-        <ListRow icon="swap-horizontal" title="Exercise Mappings" onPress={() => router.push("/exercise-mappings")} />
+        <ListRow icon="file-link-outline" title="Exercise Mappings" onPress={() => router.push("/exercise-mappings")} />
         <ListRow icon="bug-outline" title="Report a bug" onPress={() => void reportBug()} />
       </Card>
     </Screen>

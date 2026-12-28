@@ -20,7 +20,7 @@ export function ExerciseMappingsScreen() {
     <Screen>
       {mappings.length === 0 ? (
         <EmptyState
-          icon="swap-horizontal"
+          icon="file-link-outline"
           title="No Exercise Mappings yet"
           message="They are remembered when you review names after an import."
         />

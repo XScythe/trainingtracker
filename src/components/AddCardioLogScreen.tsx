@@ -121,7 +121,7 @@ export function AddCardioLogScreen({ sessionId, cardioLogId }: { sessionId: stri
     return (
       <Screen>
         {guard}
-        {choices.length === 0 && <EmptyState icon="heart-pulse" title="No cardio Exercises" />}
+        {choices.length === 0 && <EmptyState icon="run" title="No cardio Exercises" />}
         <View className="-m-1 flex-row flex-wrap">
           {choices.map((each) => (
             <View key={each.id} className="w-1/3 p-1">
@@ -131,7 +131,7 @@ export function AddCardioLogScreen({ sessionId, cardioLogId }: { sessionId: stri
                 className="h-24 items-center justify-center gap-1 rounded-card bg-surface-raised px-1"
                 onPress={() => choose(each)}
               >
-                <Icon name={ICONS[each.id] ?? "heart-pulse"} size={28} />
+                <Icon name={ICONS[each.id] ?? "run"} size={28} />
                 <Text numberOfLines={2} maxFontSizeMultiplier={1.1} className="text-center font-body text-caption text-text">
                   {each.name}
                 </Text>
