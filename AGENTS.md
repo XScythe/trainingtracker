@@ -40,4 +40,4 @@ Load the `antislop` skills on demand: when a change alters how a screen looks, h
 
 Use **during** mode. This line is the mode choice, so never ask the mode question: factory agents run AFK. Skip the web-only rules (pages, Core Web Vitals, hover) and say so in the Delivery Gate. `expo-design-system` covers tokens and reusable primitives. `modern-web-guidance` does not apply: the app is native Android.
 
-`docs/agents/ui-evidence.md` says what evidence the Delivery Gate takes, with and without a device. Where the skills differ from it, it wins.
+`docs/agents/ui-evidence.md` says what evidence the Delivery Gate takes, with and without a device. Where the skills differ from it, it wins. A PR that changes a screen carries before and after pictures; that page says how.
