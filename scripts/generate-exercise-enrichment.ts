@@ -162,8 +162,25 @@ const BENCH_EXERCISES = new Set(
   ),
 );
 
+/** Sources in `src/domain/body-weight-share.ts`; a sprint or a jump is no load × reps, so it moves none. */
+const SHARES: Record<string, string> = {
+  "1": "Dips_-_Chest_Version Dips_-_Triceps_Version Gorilla_Chin_Crunch Parallel_Bar_Dip Ring_Dips",
+  "0.7": "Decline_Push-Up Push-Ups_With_Feet_Elevated Push-Ups_With_Feet_On_An_Exercise_Ball",
+  "0.6": "Floor_Glute-Ham_Raise Glute_Ham_Raise Isometric_Wipers Natural_Glute_Ham_Raise",
+  "0.5":
+    "Body-Up Body_Tricep_Press Incline_Push-Up Incline_Push-Up_Close-Grip Incline_Push-Up_Medium Incline_Push-Up_Reverse_Grip Incline_Push-Up_Wide",
+  "0": "Carioca_Quick_Step Fast_Skipping Linear_3-Part_Start_Technique Linear_Acceleration_Wall_Drill Moving_Claw_Series Single-Cone_Sprint_Drill",
+};
+const SHARE_OF = new Map(Object.entries(SHARES).flatMap(([share, ids]) => ids.split(" ").map((id) => [id, Number(share)] as const)));
+/** Only for one that moves the body weight, and only where its Movement Pattern does not already say it. */
+function shareOf(e: Source): { bodyWeightShare?: number } {
+  const share = e.category === "plyometrics" && !/push/i.test(e.name) ? 0 : SHARE_OF.get(e.id);
+  return share === undefined ? {} : { bodyWeightShare: share };
+}
+
 const known = new Set(source.map((e) => e.id));
-for (const id of [...PATTERN_OF.keys(), ...HELD, ...OWN_WEIGHT, ...ALTERNATING]) if (!known.has(id)) throw new Error(`no Exercise ${id}`);
+for (const id of [...PATTERN_OF.keys(), ...HELD, ...OWN_WEIGHT, ...ALTERNATING, ...SHARE_OF.keys()])
+  if (!known.has(id)) throw new Error(`no Exercise ${id}`);
 
 const out: Record<string, ExerciseEnrichment> = {};
 for (const e of source) {
@@ -179,6 +196,7 @@ for (const e of source) {
     ],
     ...(BAR_TAGS[e.id] ? { barTags: BAR_TAGS[e.id] } : {}),
     loadType: loadType(e, cats),
+    ...(loadType(e, cats) === "bodyweight" ? shareOf(e) : {}),
     // Sides taken in turn within a set are one set of both, not a set of each.
     unilateral:
       /single(?!-cone)|one[- ]arm|one[- ]leg|lunge|split squat|step[- ]up|unilateral|bulgarian|pistol/i.test(e.name) ||

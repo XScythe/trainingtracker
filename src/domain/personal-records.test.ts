@@ -462,6 +462,10 @@ describe("zero effective load", () => {
     expect(over(loadType, [[none, 8]], [[none, 8]], bodyWeightKg)).toEqual([]);
   });
 
+  it("is no volume of a bodyweight Exercise that moves none of the body", () => {
+    expect(personalRecords([session(1, [[null, 20]], "bodyweight", 0)], "bodyweight").sessionVolumeKg).toBeNull();
+  });
+
   it("is not a volume without a Hard Set, or without the body weight it needs", () => {
     expect(personalRecords([session(1, [[0, 8, "warm-up"]])], "external").sessionVolumeKg).toBeNull();
     expect(personalRecords([session(1, [[0, 8]], "assisted")], "assisted").sessionVolumeKg).toBeNull();

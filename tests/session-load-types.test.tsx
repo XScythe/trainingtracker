@@ -37,8 +37,8 @@ const cardio: { movementPattern: MovementPattern } = { movementPattern: "cardio"
 
 const setup = (unit: "kg" | "lb" = "kg") => {
   const api = createAppDataApi(openTestDatabase(), [
-    exercise("Dip", "bodyweight"),
-    exercise("Assisted Pull-up", "assisted"),
+    exercise("Dip", "bodyweight", { movementPattern: "vertical push" }),
+    exercise("Assisted Pull-up", "assisted", { movementPattern: "vertical pull" }),
     exercise("Plank", "time"),
     exercise("Rowing Piece", "distance"),
     exercise("Split Squat", "external", { unilateral: true }),

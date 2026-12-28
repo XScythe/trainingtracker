@@ -1,6 +1,7 @@
 import type { Intensity } from "./cardio-log";
 import type { LoadType } from "./exercise-enrichment";
 import { isHardSet } from "./progression";
+import { movedBodyWeightKg } from "./body-weight-share";
 import { volumeKg, type ReportSetLog } from "./session-report";
 import type { SetLogInput } from "./set-log";
 import { kg, type Kg } from "./units";
@@ -26,6 +27,7 @@ export interface AnalyticsExercise {
   exerciseName: string | null;
   /** The Load Type it was performed under. */
   loadType: LoadType;
+  bodyWeightShare?: number;
   setLogs: readonly (ReportSetLog & Pick<SetLogInput, "side">)[];
 }
 
@@ -143,7 +145,7 @@ export function weeklyAnalytics(
           });
         }
       }
-      const volume = volumeKg(hard, loadType, bodyWeightKg);
+      const volume = volumeKg(hard, loadType, movedBodyWeightKg(bodyWeightKg, performed));
       if (volume === 0) continue;
       week.volumeKg = kg(week.volumeKg + volume);
       const key = JSON.stringify([exerciseId, loadType]);

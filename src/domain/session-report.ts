@@ -1,4 +1,5 @@
 import type { LoadType } from "./exercise-enrichment";
+import { movedBodyWeightKg } from "./body-weight-share";
 import { isHardSet } from "./progression";
 import type { SetLogInput } from "./set-log";
 import { measured, measureFor, type Measured } from "./set-prescription";
@@ -12,6 +13,8 @@ export interface ReportExercise {
   /** The Exercise's current name; null if it no longer exists. */
   exerciseName: string | null;
   loadType: LoadType;
+  /** The part of the body weight a rep moves; all of it where this is left out. */
+  bodyWeightShare?: number;
   setLogs: readonly ReportSetLog[];
 }
 
@@ -33,7 +36,8 @@ export function hardSetCount(logs: readonly ReportSetLog[]): number {
 
 /**
  * The load × reps of one set, in kg. An external-weight set moves its load; a bodyweight set the body
- * weight plus any added load, and an assisted set the body weight less the assistance (never below 0).
+ * weight plus any added load, and an assisted set the body weight less the assistance (never below 0); `bodyWeightKg` is the part
+ * of it that the Exercise moves (`movedBodyWeightKg`).
  * Without a known body weight only a bodyweight set's added load counts, and an assisted set counts
  * nothing. Holds and distances are not load × reps and count nothing.
  */
@@ -107,6 +111,7 @@ interface Occurrences {
   exerciseId: string;
   exerciseName: string | null;
   loadType: LoadType;
+  bodyWeightShare: number | undefined;
   setLogs: ReportSetLog[];
 }
 
@@ -115,7 +120,7 @@ function occurrencesOf(session: ReportSession): Occurrences[] {
   const groups = new Map<string, Occurrences>();
   for (const e of session.exercises) {
     const key = JSON.stringify([e.exerciseId, e.loadType]);
-    const group = groups.get(key) ?? { exerciseId: e.exerciseId, exerciseName: e.exerciseName, loadType: e.loadType, setLogs: [] };
+    const group = groups.get(key) ?? { ...e, bodyWeightShare: e.bodyWeightShare, setLogs: [] };
     group.setLogs.push(...e.setLogs);
     groups.set(key, group);
   }
@@ -190,7 +195,7 @@ export function sessionReport(session: ReportSession, previous: ReportSession | 
     exerciseName: e.exerciseName,
     loadType: e.loadType,
     hardSets: hardSetCount(e.setLogs),
-    volumeKg: volumeKg(e.setLogs, e.loadType, bodyWeightKg),
+    volumeKg: volumeKg(e.setLogs, e.loadType, movedBodyWeightKg(bodyWeightKg, e)),
     comparison: comparisonOf(e, rows, before),
   }));
   return {
@@ -261,7 +266,7 @@ function performanceOf(now: Occurrences, load: Kg | null, bodyWeightKg: Kg | nul
     hardSets: hardSetCount(now.setLogs),
     loadKg: load,
     ...measured(measureFor(now.loadType), { amount: amountOf(now.setLogs) }),
-    volumeKg: hasVolume ? kg(clean(volumeKg(now.setLogs, now.loadType, bodyWeightKg))) : null,
+    volumeKg: hasVolume ? kg(clean(volumeKg(now.setLogs, now.loadType, movedBodyWeightKg(bodyWeightKg, now)))) : null,
   };
 }
 

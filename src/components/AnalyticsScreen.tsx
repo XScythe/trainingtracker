@@ -288,7 +288,10 @@ export function AnalyticsScreen() {
       {view === "Volume" && (
         <Card>
           <ExplainedHeader title="Total volume per week" about="volume">
-            <Note>Load × reps of Hard Sets. Bodyweight and assisted Exercises count your body weight too, once there is a Weigh-in.</Note>
+            <Note>
+              Load × reps of Hard Sets. Once there is a Weigh-in, a bodyweight Exercise adds the part of you it moves: all in a pull-up, two
+              thirds in a push-up, none in a crunch.
+            </Note>
           </ExplainedHeader>
           <WeekColumns weeks={weeks} testID="week-volume" amountOf={(w) => volumeOf(w.volumeKg)} />
         </Card>

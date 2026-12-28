@@ -1,5 +1,6 @@
 import { Text, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { movedBodyWeightKg } from "../../domain/body-weight-share";
 import { compareSet } from "../../domain/live-comparison";
 import { AMOUNT_STEP, steppedBy, steppedLoad, type StepDirection } from "../../domain/load-step";
 import { isSameKind, storedSetOf } from "../../domain/progression";
@@ -177,7 +178,9 @@ export function SetStage({
 
   const { previous } = row;
   const comparison =
-    row.problems.length === 0 ? compareSet({ ...row.entry, side: row.side, loadType }, previous ?? null, bodyWeightKg) : null;
+    row.problems.length === 0
+      ? compareSet({ ...row.entry, side: row.side, loadType }, previous ?? null, movedBodyWeightKg(bodyWeightKg, exercise))
+      : null;
   const compared = comparison && comparisonTexts(comparison, unit);
   const copy =
     previous && isSameKind(previous, exercise)

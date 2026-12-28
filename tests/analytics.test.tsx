@@ -53,7 +53,7 @@ const setup = (unit: "kg" | "lb" = "kg") => {
     exercise("Bench Press"),
     exercise("Curl", { primaryMuscles: ["biceps"], secondaryMuscles: [] }),
     exercise("Rowing", { primaryMuscles: ["lats"], secondaryMuscles: [], movementPattern: "cardio", loadType: "time" }),
-    exercise("Dip", { loadType: "bodyweight" }),
+    exercise("Dip", { loadType: "bodyweight", movementPattern: "vertical push" }),
     exercise("Assisted Pull-Up", { loadType: "assisted" }),
     exercise("Plank", { loadType: "time" }),
     exercise("Carry", { loadType: "distance", movementPattern: "cardio" }),

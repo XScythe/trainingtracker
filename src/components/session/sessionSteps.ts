@@ -1,5 +1,6 @@
 import type { AppDataApi } from "../../data/api";
 import type { PreviousSet, Session, SessionExercise, SetLogEntry } from "../../data/sessions";
+import { movedBodyWeightKg } from "../../domain/body-weight-share";
 import { adaptRest, type AdaptedRest } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { setGuidance, type SetGuidance } from "../../domain/set-guidance";
@@ -268,6 +269,7 @@ export const isHardRow = (row: LoggedRow | OpenRow): boolean => isHardSet(row.ki
 export const comparedSetsOf = (exercises: readonly { exercise: SessionExercise; rows: readonly (LoggedRow | OpenRow)[] }[]) =>
   exercises.map(({ exercise, rows }) => ({
     loadType: exercise.loadType,
+    bodyWeightShare: exercise.bodyWeightShare,
     sets: rows.flatMap((row) => (row.kind === "logged" ? [{ now: row.log, before: row.previous ?? null }] : [])),
   }));
 
@@ -290,10 +292,16 @@ export function placeOf({ exercise, rows, row }: Pick<NextSet, "exercise" | "row
 
 /** The Personal Records the Exercise's sets set in this Session, by Set Log. */
 export const liveRecords = (
-  { loadType, setLogs }: SessionExercise,
+  { loadType, setLogs, bodyWeightShare }: SessionExercise,
   { performances }: Past,
-  session: { sessionId: string; startedAt: number; bodyWeightKg: Kg | null },
-) => recordsBySet(performances, { ...session, loadType, setLogs: [...setLogs].sort((a, b) => a.recordedAt - b.recordedAt) });
+  { bodyWeightKg, ...session }: { sessionId: string; startedAt: number; bodyWeightKg: Kg | null },
+) =>
+  recordsBySet(performances, {
+    ...session,
+    bodyWeightKg: movedBodyWeightKg(bodyWeightKg, { bodyWeightShare }),
+    loadType,
+    setLogs: [...setLogs].sort((a, b) => a.recordedAt - b.recordedAt),
+  });
 
 /** The rest due after `set`, done of `exercise` after its Set Logs in `earlier`. */
 export function restDue(

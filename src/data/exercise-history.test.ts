@@ -61,7 +61,7 @@ const set = (api: AppDataApi, sessionId: string) =>
   personalRecordsSet(api.getExerciseHistory("Bench_Press"), sessionId, "external").map((r) => r.kind);
 
 describe("an Exercise's history", () => {
-  it("knows the body weight of each Session's day once there are Weigh-ins", () => {
+  it("knows the body weight moved on each Session's day once there are Weigh-ins", () => {
     const api = setup();
     api.updateExercise("Bench_Press", { ...api.getExercise("Bench_Press")!, loadType: "bodyweight" });
     const before = perform(api, [[0, 5]]);
@@ -70,10 +70,10 @@ describe("an Exercise's history", () => {
     const light = perform(api, [[10, 5]]);
     perform(api, [[20, 5]]);
     const history = api.getExerciseHistory("Bench_Press");
-    expect(history.map((p) => p.bodyWeightKg)).toEqual([null, 80, 80]);
+    expect(history.map((p) => p.bodyWeightKg)).toEqual([null, 51.2, 51.2]);
     expect(history.slice(0, 2).map((p) => p.sessionId)).toEqual([before.id, light.id]);
-    // (80 kg body weight + 20 kg added) × 5 reps.
-    expect(personalRecords(history, "bodyweight").sessionVolumeKg).toBe(500);
+    // (64% of 80 kg, as a push moves, + 20 kg added) × 5 reps.
+    expect(personalRecords(history, "bodyweight").sessionVolumeKg).toBeCloseTo(356);
   });
 
   it("is what each finished Session did with it, oldest first, without the other Exercises or the unfinished Session", () => {

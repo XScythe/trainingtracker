@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, type ComponentRef, type ReactNode, type Ref } from "react";
 import { Text, View, type TextInput } from "react-native";
 import type { SessionExercise } from "../../data/sessions";
+import { movedBodyWeightKg } from "../../domain/body-weight-share";
 import type { LoadType } from "../../domain/exercise-enrichment";
 import { compareSet } from "../../domain/live-comparison";
 import type { NewPersonalRecord } from "../../domain/personal-records";
@@ -115,7 +116,10 @@ function PreviousCell({
 }) {
   const { previous } = row;
   if (!previous) return <CellButton muted text="" accessibilityLabel={`Previous ${name}: none`} />;
-  const comparison = row.kind === "logged" ? compareSet({ ...row.log, loadType: exercise.loadType }, previous, bodyWeightKg) : null;
+  const comparison =
+    row.kind === "logged"
+      ? compareSet({ ...row.log, loadType: exercise.loadType }, previous, movedBodyWeightKg(bodyWeightKg, exercise))
+      : null;
   const compared = comparison && comparisonTexts(comparison, unit);
   return (
     <CellButton

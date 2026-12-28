@@ -15,6 +15,7 @@ import type { Kg, Km, WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
 import { isExpectedMinutes } from "../domain/session-length";
+import { bodyWeightShareOf, movedBodyWeightKg } from "../domain/body-weight-share";
 import { followLoadType, measured, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { randomUuid } from "./ids";
 import * as schema from "./schema";
@@ -66,6 +67,8 @@ export interface SessionExercise {
   loadType: LoadType;
   /** What its Set Logs count. */
   measure: Measure;
+  /** The part of the body weight a rep of the Exercise moves, as it is known now. */
+  bodyWeightShare: number;
   /** Whether the Exercise was unilateral when it was added: its Set Logs are then per side. */
   unilateral: boolean;
   /** The Superset it is in, shared with its adjacent neighbours in it; null for a single Exercise. */
@@ -256,6 +259,7 @@ interface SessionLibraryExercise {
   requiredEquipment: string[];
   loadType: LoadType;
   unilateral: boolean;
+  bodyWeightShare?: number;
   movementPattern: MovementPattern;
   excluded: boolean;
 }
@@ -380,6 +384,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       .all();
     if (sessionRows.length === 0) return [];
     const names = new Map(exercises.map((e) => [e.id, e.name]));
+    const shares = new Map(exercises.map((e) => [e.id, bodyWeightShareOf(e)]));
     const sessionIds = db.select({ id: schema.sessions.id }).from(schema.sessions).where(which);
     const exerciseRows = db
       .select()
@@ -434,6 +439,8 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         exerciseName: names.get(e.exerciseId) ?? null,
         loadType: e.loadType,
         measure: measureFor(e.loadType),
+        // Of an Exercise that is gone nothing says how much it moved: all, as it was counted before.
+        bodyWeightShare: shares.get(e.exerciseId) ?? 1,
         unilateral: isUnilateral(e, exercises),
         supersetId: e.supersetId,
         status: e.status,
@@ -945,13 +952,15 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       type Performance = ExercisePerformance & { setLogs: SetLog[]; cardioDistancesKm?: Km[] };
       const performances = new Map<string, { order: number; performance: Performance }>();
       const bodyWeightOn = deps.bodyWeightByDay();
+      const libraryExercise = deps.exercise(exerciseId);
+      const bodyWeightShare = libraryExercise && bodyWeightShareOf(libraryExercise);
       const performanceOf = (key: string, session: { id: string; startedAt: number }, order: number, loadType: LoadType) => {
         const found = performances.get(key) ?? {
           order,
           performance: {
             sessionId: session.id,
             startedAt: session.startedAt,
-            bodyWeightKg: bodyWeightOn(session.startedAt),
+            bodyWeightKg: movedBodyWeightKg(bodyWeightOn(session.startedAt), { bodyWeightShare }),
             loadType,
             setLogs: [],
           },
