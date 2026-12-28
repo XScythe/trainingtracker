@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import type { Program, WorkoutTemplate } from "../data/api";
 import { useAppData } from "./AppDataProvider";
 import { ExerciseThumb } from "./ExercisePhoto";
+import { ExportProgramSheet } from "./ExportProgramSheet";
 import { GoalProfileRow } from "./GoalProfileRow";
 import { NameSheet } from "./NameSheet";
 import { headerActions } from "./navigation";
@@ -27,11 +28,16 @@ const contents = (slots: readonly { sets: number }[]) =>
     ? "Tap to add Exercises"
     : `${slots.length} ${slots.length === 1 ? "Exercise" : "Exercises"} · ${slots.reduce((n, { sets }) => n + sets, 0)} sets`;
 
-type Sheet = { kind: "add" } | { kind: "rename"; template: WorkoutTemplate } | { kind: "program-name" } | { kind: "training-days" };
+type Sheet =
+  | { kind: "add" }
+  | { kind: "rename"; template: WorkoutTemplate }
+  | { kind: "program-name" }
+  | { kind: "training-days" }
+  | { kind: "export" };
 
 /**
- * A Program's Workout Templates, one row each, then its Training Days, its Goal Profile and its Insights; the pencil in the header renames it. A row opens its
- * Workout Template; its ⋮ holds rename, duplicate, start and delete, and its handle drags it to reorder.
+ * A Program's Workout Templates, one row each, then its Training Days, its Goal Profile and its Insights; the pencil in the header renames it, and the ⋮ beside it
+ * exports it. A row opens its Workout Template; its ⋮ holds rename, duplicate, start and delete, and its handle drags it to reorder.
  */
 export function ProgramEditor({ program: opened }: { program: Program }) {
   const api = useAppData();
@@ -59,10 +65,15 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
   const checks = readProgramChecks(api, program, deletion.hidden);
   const open = (id: string) => router.push({ pathname: "/workout-templates/[id]", params: { id } });
 
-  const renameButton = (
-    <HeaderButton quiet icon="pencil-outline" label="Rename Program" onPress={() => setSheet({ kind: "program-name" })} />
-  );
-  const rename = headerActions(() => renameButton);
+  // Of a Program without an Exercise there is nothing to judge yet, nor to ask advice on.
+  const planned = templates.some(({ slots }) => slots.length > 0);
+
+  const actions = headerActions(() => (
+    <>
+      <HeaderButton quiet icon="pencil-outline" label="Rename Program" onPress={() => setSheet({ kind: "program-name" })} />
+      {planned && <ItemMenu name={program.name} items={[{ label: "Export as text", onPress: () => setSheet({ kind: "export" }) }]} />}
+    </>
+  ));
   return (
     <Screen
       footer={
@@ -75,7 +86,7 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
       <Stack.Screen
         options={{
           title: program.name,
-          headerRight: rename,
+          headerRight: actions,
         }}
       />
       <SectionHeader title="Workout Templates" />
@@ -162,8 +173,7 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
           refresh();
         }}
       />
-      {/* Of a Program without an Exercise there is nothing to judge yet. */}
-      {templates.some(({ slots }) => slots.length > 0) && <ProgramInsights checks={checks} />}
+      {planned && <ProgramInsights checks={checks} />}
       {sheet?.kind === "add" && (
         <NameSheet
           title="New Workout Template"
@@ -202,6 +212,7 @@ export function ProgramEditor({ program: opened }: { program: Program }) {
           }}
         />
       )}
+      {sheet?.kind === "export" && <ExportProgramSheet program={program} without={deletion.hidden} onClose={() => setSheet(null)} />}
       {sheet?.kind === "program-name" && (
         <NameSheet
           title="Rename Program"

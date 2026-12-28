@@ -50,6 +50,17 @@ function secondsOf(exercises: readonly TimedExercise[], count: (exercise: TimedE
 }
 
 export const estimateSeconds = (exercises: readonly TimedExercise[]) => secondsOf(exercises, (e) => e.sets);
+/** What the Exercise Slots of a Workout Template take; each side of a unilateral Exercise is a set of its own. */
+export const slotsSeconds = (
+  slots: readonly (SupersetMember & Range & Pick<SetPrescription, "sets" | "restSeconds"> & { exerciseId: string })[],
+  isUnilateral: (exerciseId: string) => boolean,
+) =>
+  estimateSeconds(
+    slots.map(({ id, supersetId, restSeconds, exerciseId, ...slot }) => {
+      const sets = slot.sets * (isUnilateral(exerciseId) ? 2 : 1);
+      return { id, supersetId, sets, left: sets, setSeconds: setSeconds(slot), restSeconds };
+    }),
+  );
 export const estimateLeftSeconds = (exercises: readonly TimedExercise[]) => secondsOf(exercises, (e) => e.left);
 
 /** What a live Session's time is judged by. */

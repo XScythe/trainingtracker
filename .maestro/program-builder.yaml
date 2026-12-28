@@ -122,6 +122,14 @@ appId: app.trainingtracker
     text: "Barbell Bench Press - Medium Grip"
     below: "Pullups"
 - back
+# What the Program is written out as for advice.
+- tapOn: "More options Upper Lower"
+- tapOn: "Export as text.*"
+- extendedWaitUntil:
+    visible: "Share"
+    timeout: 15000
+- takeScreenshot: export-program-sheet
+- back
 - back
 - extendedWaitUntil:
     visible: "New Program"
