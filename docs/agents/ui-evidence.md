@@ -25,6 +25,24 @@ The Delivery Gate report goes in the PR body under Evidence, in a `<details>` bl
 - An item that can only be judged on a rendered screen (overflow, alignment, hierarchy, the keyboard) reads `pending Maestro: <flow>`. It is not a FAIL and does not stop the handover.
 - Every other item passes or fails as the skills say.
 
+## Before and after pictures
+
+The owner reviews a UI change by looking at it, so the body of every PR that changes how a screen looks or what it says has a table under "Before and after": one row for each changed screen or state, "new" where there was none.
+
+```md
+|                   | Before                                                                                                    | After                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Rest between sets | <img width="240" src="https://github.com/XScythe/trainingtracker/raw/pr-screenshots/218/rest-before.png"> | <img width="240" src="https://github.com/XScythe/trainingtracker/raw/pr-screenshots/218/rest-after.png"> |
+```
+
+1. **After** is the PR's own Maestro run in CI, **before** the run of its base: `bun run shots <pr> <name>...` fetches both, by the number of the PR below in a stack, or of the last one merged into `main`. CI keeps them 3 days; for a base without a run, start one with `gh workflow run maestro.yml --ref <branch>`.
+2. A state no flow shows gets a `takeScreenshot` in the PR's own flow. Its "before" comes from a temporary branch on the base with that same step.
+3. The pictures go on the branch `pr-screenshots` as `<pr>/<name>-before.png` and `<pr>/<name>-after.png`. It shares no history with `main`, is never merged and never deleted: PR bodies show its files. A branch without the app's hooks takes the commit: `git worktree add ../pr-screenshots pr-screenshots`, then push it with plain `git push --no-verify`.
+4. The repo is public: only the flows' synthetic data is in a picture.
+5. A later push that changes a pictured screen replaces its picture.
+
+An agent that hands over before CI has run writes the table with `pending Maestro: <flow>` in it; whoever looks at the screens fills it in.
+
 ## Interaction checklist
 
 `expo-native-ui` is not vendored, on purpose: do not fetch or install it. This list replaces its Behavior section. Styling questions the skills send there are answered by `DESIGN.md` and `docs/design/style-guide.md`. For each changed screen:
