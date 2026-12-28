@@ -194,7 +194,7 @@ describe("Double Progression", () => {
           (e) => requiredEquipmentOf(e).every((t) => t === tag || t === "other" || t === "bands") && requiredEquipmentOf(e).includes(tag),
         );
       expect(only("cable")).toHaveLength(81);
-      expect(only("kettlebells")).toHaveLength(52);
+      expect(only("kettlebells")).toHaveLength(55);
       expect(only("e-z curl bar").length).toBeGreaterThan(0);
     });
   });

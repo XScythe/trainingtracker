@@ -367,14 +367,14 @@ A pill for choosing: `role="radio"` (default) for one of several, `role="checkbo
 
 ### Tag
 
-A fact in a word or two behind the icon of its kind: a muscle, the Equipment, "Excluded". It is read and never pressed, so it is square where a Chip is round. `tonal` for the ones that matter most, `warning` for what needs attention. `accessibilityLabel` says what the icon does.
+A fact in a word or two: a muscle, the Equipment, "Excluded". The word is enough: no sign stands for "Abdominals" or "Horizontal push", so a Tag has an `icon` only where everybody knows it for the word, as the crossed eye of Excluded. It is read and never pressed, so it is square where a Chip is round. `tonal` for the ones that matter most, `warning` for what needs attention. `accessibilityLabel` adds what kind of fact it is.
 
 ```tsx
 // Do
-<Tag tone="tonal" icon="arm-flex" label="Chest" accessibilityLabel="Primary muscle chest" />
+<Tag tone="tonal" label="Chest" accessibilityLabel="Primary muscle chest" />
 
 // Don't: a choice, which is a Chip.
-<Tag icon="filter" label="Chest" accessibilityLabel="Filter by chest" />
+<Tag label="Chest" accessibilityLabel="Filter by chest" />
 ```
 
 ### ChipRow

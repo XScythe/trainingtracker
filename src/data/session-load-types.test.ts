@@ -407,7 +407,7 @@ describe("migrating to the Load Type and Cardio Log schema", () => {
     for (const [position, { id }] of catalog.entries()) insertOldExercise(db, `row-${position}`, position, id);
     migrateToLatest(db);
     const exercises = createAppDataApi(db).getUnfinishedSession()!.exercises;
-    expect(catalog.filter((e) => e.unilateral).length).toBeGreaterThan(100);
+    expect(catalog.filter((e) => e.unilateral).length).toBeGreaterThan(80);
     expect(exercises.map((e) => [e.exerciseId, e.unilateral])).toEqual(catalog.map((e) => [e.id, e.unilateral]));
   });
 

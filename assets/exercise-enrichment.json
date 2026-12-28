@@ -7,8 +7,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "90_90_Hamstring": {
@@ -31,8 +31,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Ab_Roller": {
@@ -40,11 +40,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Brace and resist the twist",
-   "Keep hips and shoulders square"
+   "Tighten the belly before you roll out",
+   "Only as far as your lower back stays flat"
   ]
  },
  "Adductor": {
@@ -79,20 +79,21 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Eyes on the bell, arm locked",
+   "Push the hip out and bend sideways with a flat back"
   ]
  },
  "Air_Bike": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
+  "alternating": true,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Turn the shoulder toward the knee, not just the elbow",
+   "Don't pull on your neck"
   ]
  },
  "All_Fours_Quad_Stretch": {
@@ -113,10 +114,10 @@
    "dumbbell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Alternate_Heel_Touchers": {
@@ -125,10 +126,11 @@
    "bodyweight"
   ],
   "loadType": "bodyweight",
-  "unilateral": true,
+  "unilateral": false,
+  "alternating": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Shoulders just off the floor, chin off the chest",
+   "Bend from side to side, reaching for each heel"
   ]
  },
  "Alternate_Incline_Dumbbell_Curl": {
@@ -137,22 +139,22 @@
    "dumbbell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Alternate_Leg_Diagonal_Bound": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Alternating_Cable_Shoulder_Press": {
@@ -161,7 +163,7 @@
    "cable"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
    "Brace the core and glutes",
    "Press straight overhead, ribs down"
@@ -173,10 +175,10 @@
    "dumbbell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Alternating_Floor_Press": {
@@ -185,10 +187,10 @@
    "kettlebell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lower until the upper arm touches the floor",
+   "Pause there, then press straight up"
   ]
  },
  "Alternating_Hang_Clean": {
@@ -196,11 +198,11 @@
   "equipmentCategories": [
    "kettlebell"
   ],
-  "loadType": "time",
-  "unilateral": true,
+  "loadType": "external",
+  "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Alternating_Kettlebell_Press": {
@@ -209,7 +211,7 @@
    "kettlebell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
    "Brace the core and glutes",
    "Press straight overhead, ribs down"
@@ -221,7 +223,7 @@
    "kettlebell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
    "Lead with the elbows",
    "Squeeze the shoulder blades together at the end"
@@ -233,7 +235,7 @@
    "kettlebell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
    "Lead with the elbows",
    "Squeeze the shoulder blades together at the end"
@@ -271,8 +273,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Anti-Gravity_Press": {
@@ -283,8 +285,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Chest on the bench",
+   "Press straight ahead in line with the body"
   ]
  },
  "Arm_Circles": {
@@ -319,32 +321,32 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Atlas_Stone_Trainer": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Hold it close, with a flat back",
+   "Lift with the legs and hips, not the arms"
   ]
  },
  "Atlas_Stones": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Hold it close, with a flat back",
+   "Lift with the legs and hips, not the arms"
   ]
  },
  "Axle_Deadlift": {
@@ -360,27 +362,27 @@
   ]
  },
  "Back_Flyes_-_With_Bands": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "band"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Backward_Drag": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "carry",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Lean back with a straight back",
+   "Short, quick steps, pushing through the legs"
   ]
  },
  "Backward_Medicine_Ball_Throw": {
@@ -391,8 +393,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Balance_Board": {
@@ -400,11 +402,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Knees soft, eyes on one point",
+   "Correct from the ankles"
   ]
  },
  "Ball_Leg_Curl": {
@@ -412,11 +414,11 @@
   "equipmentCategories": [
    "ball"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Band_Assisted_Pull-Up": {
@@ -429,8 +431,7 @@
   "unilateral": false,
   "cues": [
    "Hang from the pull-up bar with arms fully extended",
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Band_Good_Morning": {
@@ -465,8 +466,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Move from the hips, trunk still",
+   "Return slowly, don't let it snap back"
   ]
  },
  "Band_Pull_Apart": {
@@ -477,8 +478,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Band_Skull_Crusher": {
@@ -489,8 +490,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Barbell_Ab_Rollout": {
@@ -501,8 +502,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and resist the twist",
-   "Keep hips and shoulders square"
+   "Tighten the belly before you roll out",
+   "Only as far as your lower back stays flat"
   ]
  },
  "Barbell_Ab_Rollout_-_On_Knees": {
@@ -513,8 +514,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and resist the twist",
-   "Keep hips and shoulders square"
+   "Tighten the belly before you roll out",
+   "Only as far as your lower back stays flat"
   ]
  },
  "Barbell_Bench_Press_-_Medium_Grip": {
@@ -537,8 +538,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Barbell_Curls_Lying_Against_An_Incline": {
@@ -550,8 +551,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Barbell_Deadlift": {
@@ -586,8 +587,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Push through the heels, ribs down",
+   "Squeeze the glutes at the top"
   ]
  },
  "Barbell_Guillotine_Bench_Press": {
@@ -622,8 +623,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Push through the heels, ribs down",
+   "Squeeze the glutes at the top"
   ]
  },
  "Barbell_Incline_Bench_Press_-_Medium_Grip": {
@@ -646,8 +647,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms stay straight, only the shoulders move",
+   "Push up, pause, lower slowly"
   ]
  },
  "Barbell_Lunge": {
@@ -670,8 +671,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Elbows wide, level with the shoulders",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Barbell_Rollout_from_Bench": {
@@ -682,8 +683,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and resist the twist",
-   "Keep hips and shoulders square"
+   "Tighten the belly before you roll out",
+   "Only as far as your lower back stays flat"
   ]
  },
  "Barbell_Seated_Calf_Raise": {
@@ -694,8 +695,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Barbell_Shoulder_Press": {
@@ -718,8 +719,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Barbell_Shrug_Behind_The_Back": {
@@ -730,8 +731,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Barbell_Side_Bend": {
@@ -742,8 +743,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bend straight to the side, not forward",
+   "Move slowly, hips still"
   ]
  },
  "Barbell_Side_Split_Squat": {
@@ -811,23 +812,23 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Knees soft, trunk still",
+   "Whip the ropes from the shoulders, keep the rhythm"
   ]
  },
  "Bear_Crawl_Sled_Drags": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "carry",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lean into it with a straight back",
+   "Drive the ground away in short, strong steps"
   ]
  },
  "Behind_Head_Chest_Stretch": {
@@ -850,8 +851,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Shoulders down, away from the ears",
+   "Lower until the upper arms are level, no deeper"
   ]
  },
  "Bench_Jump": {
@@ -863,7 +864,7 @@
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Bench_Press_-_Powerlifting": {
@@ -903,15 +904,15 @@
   ]
  },
  "Bench_Sprint": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Bent-Arm_Barbell_Pullover": {
@@ -922,8 +923,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Keep the arms nearly straight",
+   "Move from the shoulders, ribs down"
   ]
  },
  "Bent-Arm_Dumbbell_Pullover": {
@@ -934,8 +935,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep the arms nearly straight",
+   "Move from the shoulders, ribs down"
   ]
  },
  "Bent-Knee_Hip_Raise": {
@@ -946,8 +947,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up off the floor",
+   "Lower slowly, lower back kept down"
   ]
  },
  "Bent_Over_Barbell_Row": {
@@ -970,8 +971,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Bent_Over_Low-Pulley_Side_Lateral": {
@@ -982,8 +983,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Bent_Over_One-Arm_Long_Bar_Row": {
@@ -1035,15 +1036,15 @@
   ]
  },
  "Bent_Press": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "rotation",
   "equipmentCategories": [
    "kettlebell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Eyes on the bell, arm locked",
+   "Push the hip out and bend sideways with a flat back"
   ]
  },
  "Bicycling": {
@@ -1071,42 +1072,6 @@
   ]
  },
  "Board_Press": {
-  "movementPattern": "vertical push",
-  "equipmentCategories": [
-   "barbell"
-  ],
-  "loadType": "external",
-  "unilateral": false,
-  "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
-  ]
- },
- "Body-Up": {
-  "movementPattern": "isolation",
-  "equipmentCategories": [
-   "bodyweight"
-  ],
-  "loadType": "bodyweight",
-  "unilateral": false,
-  "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
-  ]
- },
- "Body_Tricep_Press": {
-  "movementPattern": "isolation",
-  "equipmentCategories": [
-   "bodyweight"
-  ],
-  "loadType": "bodyweight",
-  "unilateral": false,
-  "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
-  ]
- },
- "Bodyweight_Flyes": {
   "movementPattern": "horizontal push",
   "equipmentCategories": [
    "barbell"
@@ -1118,16 +1083,52 @@
    "Press through a full range without flaring the elbows"
   ]
  },
+ "Body-Up": {
+  "movementPattern": "isolation",
+  "equipmentCategories": [
+   "bodyweight"
+  ],
+  "loadType": "bodyweight",
+  "unilateral": false,
+  "cues": [
+   "Body in one straight line",
+   "Straighten the elbows, forearms do not flare"
+  ]
+ },
+ "Body_Tricep_Press": {
+  "movementPattern": "isolation",
+  "equipmentCategories": [
+   "bodyweight"
+  ],
+  "loadType": "bodyweight",
+  "unilateral": false,
+  "cues": [
+   "Body in one straight line",
+   "Straighten the elbows, forearms do not flare"
+  ]
+ },
+ "Bodyweight_Flyes": {
+  "movementPattern": "horizontal push",
+  "equipmentCategories": [
+   "barbell"
+  ],
+  "loadType": "bodyweight",
+  "unilateral": false,
+  "cues": [
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
+  ]
+ },
  "Bodyweight_Mid_Row": {
   "movementPattern": "horizontal pull",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Body in one straight line",
+   "Pull the chest to the hands"
   ]
  },
  "Bodyweight_Squat": {
@@ -1162,8 +1163,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bend straight to the side, not forward",
+   "Move slowly, hips still"
   ]
  },
  "Bottoms-Up_Clean_From_The_Hang_Position": {
@@ -1171,23 +1172,23 @@
   "equipmentCategories": [
    "kettlebell"
   ],
-  "loadType": "time",
+  "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Bottoms_Up": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Curl the hips up off the floor",
+   "Lower slowly, lower back kept down"
   ]
  },
  "Box_Jump_Multiple_Response": {
@@ -1195,23 +1196,23 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Box_Skip": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Box_Squat": {
@@ -1259,8 +1260,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Bradford_Rocky_Presses": {
@@ -1276,18 +1277,6 @@
   ]
  },
  "Butt-Ups": {
-  "movementPattern": "horizontal pull",
-  "equipmentCategories": [
-   "bodyweight"
-  ],
-  "loadType": "bodyweight",
-  "unilateral": false,
-  "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
-  ]
- },
- "Butt_Lift_Bridge": {
   "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
@@ -1295,8 +1284,20 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the hips with the belly, not the legs",
+   "Lower until the body is straight"
+  ]
+ },
+ "Butt_Lift_Bridge": {
+  "movementPattern": "hinge",
+  "equipmentCategories": [
+   "bodyweight"
+  ],
+  "loadType": "bodyweight",
+  "unilateral": false,
+  "cues": [
+   "Push through the heels, ribs down",
+   "Squeeze the glutes at the top"
   ]
  },
  "Butterfly": {
@@ -1307,8 +1308,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Cable_Chest_Press": {
@@ -1331,8 +1332,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Cable_Crunch": {
@@ -1343,8 +1344,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Cable_Deadlifts": {
@@ -1367,8 +1368,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Cable_Hip_Adduction": {
@@ -1379,8 +1380,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Move from the hips, trunk still",
+   "Return slowly, don't let it snap back"
   ]
  },
  "Cable_Incline_Pushdown": {
@@ -1391,8 +1392,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the arms nearly straight",
+   "Move from the shoulders, ribs down"
   ]
  },
  "Cable_Incline_Triceps_Extension": {
@@ -1403,8 +1404,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Cable_Internal_Rotation": {
@@ -1415,8 +1416,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Elbow at your side, bent at a right angle",
+   "Light weight, slowly both ways"
   ]
  },
  "Cable_Iron_Cross": {
@@ -1427,20 +1428,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Cable_Judo_Flip": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "rotation",
   "equipmentCategories": [
    "cable"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Cable_Lying_Triceps_Extension": {
@@ -1451,8 +1452,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Cable_One_Arm_Tricep_Extension": {
@@ -1463,8 +1464,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Cable_Preacher_Curl": {
@@ -1475,20 +1476,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Cable_Rear_Delt_Fly": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "cable"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Cable_Reverse_Crunch": {
@@ -1499,8 +1500,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up off the floor",
+   "Lower slowly, lower back kept down"
   ]
  },
  "Cable_Rope_Overhead_Triceps_Extension": {
@@ -1511,8 +1512,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Cable_Rope_Rear-Delt_Rows": {
@@ -1523,8 +1524,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Elbows wide, level with the shoulders",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Cable_Russian_Twists": {
@@ -1535,8 +1536,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Cable_Seated_Crunch": {
@@ -1547,8 +1548,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Cable_Seated_Lateral_Raise": {
@@ -1559,8 +1560,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Cable_Shoulder_Press": {
@@ -1583,8 +1584,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Cable_Wrist_Curl": {
@@ -1595,8 +1596,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Calf-Machine_Shoulder_Shrug": {
@@ -1607,8 +1608,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Calf_Press": {
@@ -1619,20 +1620,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Calf_Press_On_The_Leg_Press_Machine": {
-  "movementPattern": "squat",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "machine"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Calf_Raise_On_A_Dumbbell": {
@@ -1643,8 +1644,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Calf_Raises_-_With_Bands": {
@@ -1655,8 +1656,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Calf_Stretch_Elbows_Against_Wall": {
@@ -1691,8 +1692,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Car_Deadlift": {
@@ -1703,8 +1704,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Hold it close, with a flat back",
+   "Lift with the legs and hips, not the arms"
   ]
  },
  "Car_Drivers": {
@@ -1715,20 +1716,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms straight out at shoulder height",
+   "Turn the plate slowly from side to side"
   ]
  },
  "Carioca_Quick_Step": {
-  "movementPattern": "isolation",
+  "movementPattern": "lunge",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Stay tall and relaxed",
+   "Quick feet, arms and knees driving forward"
   ]
  },
  "Cat_Stretch": {
@@ -1751,8 +1752,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Chain_Handle_Extension": {
@@ -1763,8 +1764,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Chain_Press": {
@@ -1847,8 +1848,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Chest_Push_multiple_response": {
@@ -1859,8 +1860,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Chest_Push_single_response": {
@@ -1871,8 +1872,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Chest_Push_with_Run_Release": {
@@ -1883,8 +1884,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Chest_Stretch_on_Stability_Ball": {
@@ -1920,8 +1921,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Hang from the pull-up bar with arms fully extended",
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Chin_To_Chest_Stretch": {
@@ -1944,8 +1945,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Drive it up with the legs",
+   "Lock the arm, ribs down"
   ]
  },
  "Clean": {
@@ -1956,8 +1957,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Clean_Deadlift": {
@@ -1968,8 +1969,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Push the floor away, shoulders over the bar"
   ]
  },
  "Clean_Pull": {
@@ -1980,8 +1981,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Push the floor away, shoulders over the bar"
   ]
  },
  "Clean_Shrug": {
@@ -1992,8 +1993,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Clean_and_Jerk": {
@@ -2004,8 +2005,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Clean_and_Press": {
@@ -2016,8 +2017,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Clean_from_Blocks": {
@@ -2028,8 +2029,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Clock_Push-Up": {
@@ -2040,8 +2041,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Close-Grip_Barbell_Bench_Press": {
@@ -2057,15 +2058,15 @@
   ]
  },
  "Close-Grip_Dumbbell_Press": {
-  "movementPattern": "vertical push",
+  "movementPattern": "horizontal push",
   "equipmentCategories": [
    "dumbbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Shoulder blades down and back",
+   "Press through a full range without flaring the elbows"
   ]
  },
  "Close-Grip_EZ-Bar_Curl_with_Band": {
@@ -2077,20 +2078,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Close-Grip_EZ-Bar_Press": {
-  "movementPattern": "vertical push",
+  "movementPattern": "horizontal push",
   "equipmentCategories": [
    "barbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Shoulder blades down and back",
+   "Press through a full range without flaring the elbows"
   ]
  },
  "Close-Grip_EZ_Bar_Curl": {
@@ -2104,8 +2105,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Close-Grip_Front_Lat_Pulldown": {
@@ -2128,8 +2129,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows close to your sides"
   ]
  },
  "Close-Grip_Standing_Barbell_Curl": {
@@ -2140,32 +2141,32 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Cocoons": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Bring the knees and chest together with the belly",
+   "Straighten out slowly, without touching down"
   ]
  },
  "Conans_Wheel": {
-  "movementPattern": "squat",
+  "movementPattern": "carry",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Hold it close, with a flat back",
+   "Lift with the legs and hips, not the arms"
   ]
  },
  "Concentration_Curls": {
@@ -2176,20 +2177,21 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Cross-Body_Crunch": {
-  "movementPattern": "isolation",
+  "movementPattern": "rotation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
+  "alternating": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Turn the shoulder toward the knee, not just the elbow",
+   "Don't pull on your neck"
   ]
  },
  "Cross_Body_Hammer_Curl": {
@@ -2200,8 +2202,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Cross_Over_-_With_Bands": {
@@ -2212,8 +2214,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Crossover_Reverse_Lunge": {
@@ -2233,11 +2235,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms straight out at shoulder height",
+   "Stand tall, keep breathing"
   ]
  },
  "Crunch_-_Hands_Overhead": {
@@ -2248,8 +2250,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Crunch_-_Legs_On_Exercise_Ball": {
@@ -2260,8 +2262,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Crunches": {
@@ -2272,8 +2274,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Cuban_Press": {
@@ -2284,8 +2286,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Elbows at shoulder height, then turn the arms up",
+   "Light weight, slowly"
   ]
  },
  "Dancers_Stretch": {
@@ -2308,8 +2310,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Brace and resist the twist",
-   "Keep hips and shoulders square"
+   "Press your lower back into the floor",
+   "Move the opposite arm and leg slowly"
   ]
  },
  "Deadlift_with_Bands": {
@@ -2357,8 +2359,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Decline_Crunch": {
@@ -2369,8 +2371,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Decline_Dumbbell_Bench_Press": {
@@ -2393,8 +2395,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Decline_Dumbbell_Triceps_Extension": {
@@ -2405,8 +2407,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Decline_EZ_Bar_Triceps_Extension": {
@@ -2421,8 +2423,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Decline_Oblique_Crunch": {
@@ -2433,8 +2435,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Turn the shoulder toward the knee, not just the elbow",
+   "Don't pull on your neck"
   ]
  },
  "Decline_Push-Up": {
@@ -2445,8 +2447,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Decline_Reverse_Crunch": {
@@ -2457,8 +2459,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up off the floor",
+   "Lower slowly, lower back kept down"
   ]
  },
  "Decline_Smith_Press": {
@@ -2490,11 +2492,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Dip_Machine": {
@@ -2505,8 +2507,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Shoulders down, away from the ears",
+   "Lower until the upper arms are level, no deeper"
   ]
  },
  "Dips_-_Chest_Version": {
@@ -2514,11 +2516,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Shoulders down, away from the ears",
+   "Lower until the upper arms are level, no deeper"
   ]
  },
  "Dips_-_Triceps_Version": {
@@ -2529,8 +2531,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Shoulders down, away from the ears",
+   "Lower until the upper arms are level, no deeper"
   ]
  },
  "Donkey_Calf_Raises": {
@@ -2541,8 +2543,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Double_Kettlebell_Alternating_Hang_Clean": {
@@ -2550,11 +2552,11 @@
   "equipmentCategories": [
    "kettlebell"
   ],
-  "loadType": "time",
-  "unilateral": true,
+  "loadType": "external",
+  "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "Double_Kettlebell_Jerk": {
@@ -2565,8 +2567,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Catch it with locked arms, then stand"
   ]
  },
  "Double_Kettlebell_Push_Press": {
@@ -2577,8 +2579,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Finish with the arms locked overhead"
   ]
  },
  "Double_Kettlebell_Snatch": {
@@ -2589,8 +2591,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "Double_Kettlebell_Windmill": {
@@ -2601,20 +2603,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Eyes on the bell, arm locked",
+   "Push the hip out and bend sideways with a flat back"
   ]
  },
  "Double_Leg_Butt_Kick": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Downward_Facing_Balance": {
@@ -2622,11 +2624,11 @@
   "equipmentCategories": [
    "ball"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Hands under the shoulders",
+   "Lift the legs from the glutes"
   ]
  },
  "Drag_Curl": {
@@ -2637,8 +2639,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Drop_Push": {
@@ -2649,8 +2651,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Push off fast, land with soft elbows"
   ]
  },
  "Dumbbell_Alternate_Bicep_Curl": {
@@ -2659,10 +2661,10 @@
    "dumbbell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Dumbbell_Bench_Press": {
@@ -2697,8 +2699,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Dumbbell_Clean": {
@@ -2709,8 +2711,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Dumbbell_Floor_Press": {
@@ -2721,8 +2723,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lower until the upper arm touches the floor",
+   "Pause there, then press straight up"
   ]
  },
  "Dumbbell_Flyes": {
@@ -2733,8 +2735,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Dumbbell_Incline_Row": {
@@ -2757,8 +2759,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms stay straight, only the shoulders move",
+   "Push up, pause, lower slowly"
   ]
  },
  "Dumbbell_Lunges": {
@@ -2781,8 +2783,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Dumbbell_Lying_Pronation": {
@@ -2793,8 +2795,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Dumbbell_Lying_Rear_Lateral_Raise": {
@@ -2805,8 +2807,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Dumbbell_Lying_Supination": {
@@ -2817,8 +2819,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Dumbbell_One-Arm_Shoulder_Press": {
@@ -2841,8 +2843,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Dumbbell_One-Arm_Upright_Row": {
@@ -2853,8 +2855,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, weight close to the body",
+   "Stop when the elbows reach shoulder height"
   ]
  },
  "Dumbbell_Prone_Incline_Curl": {
@@ -2865,8 +2867,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Dumbbell_Raise": {
@@ -2877,8 +2879,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Dumbbell_Rear_Lunge": {
@@ -2901,8 +2903,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Dumbbell_Seated_Box_Jump": {
@@ -2913,8 +2915,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, drive up through the legs",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Load the hips and knees, then drive up through the legs",
+   "Land softly, knees over the toes"
   ]
  },
  "Dumbbell_Seated_One-Leg_Calf_Raise": {
@@ -2925,8 +2927,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Dumbbell_Shoulder_Press": {
@@ -2949,8 +2951,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Dumbbell_Side_Bend": {
@@ -2961,8 +2963,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bend straight to the side, not forward",
+   "Move slowly, hips still"
   ]
  },
  "Dumbbell_Squat": {
@@ -3009,8 +3011,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Dynamic_Back_Stretch": {
@@ -3045,8 +3047,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "EZ-Bar_Skullcrusher": {
@@ -3058,8 +3060,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Elbow_Circles": {
@@ -3075,15 +3077,15 @@
   ]
  },
  "Elbow_to_Knee": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Turn the shoulder toward the knee, not just the elbow",
+   "Don't pull on your neck"
   ]
  },
  "Elbows_Back": {
@@ -3139,23 +3141,23 @@
   "equipmentCategories": [
    "ball"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Exercise_Ball_Pull-In": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "ball"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Bring the knees and chest together with the belly",
+   "Straighten out slowly, without touching down"
   ]
  },
  "Extended_Range_One-Arm_Kettlebell_Floor_Press": {
@@ -3166,8 +3168,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lower until the upper arm touches the floor",
+   "Pause there, then press straight up"
   ]
  },
  "External_Rotation": {
@@ -3178,8 +3180,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Elbow at your side, bent at a right angle",
+   "Light weight, slowly both ways"
   ]
  },
  "External_Rotation_with_Band": {
@@ -3190,8 +3192,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Elbow at your side, bent at a right angle",
+   "Light weight, slowly both ways"
   ]
  },
  "External_Rotation_with_Cable": {
@@ -3202,8 +3204,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Elbow at your side, bent at a right angle",
+   "Light weight, slowly both ways"
   ]
  },
  "Face_Pull": {
@@ -3214,8 +3216,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Pull to the face, elbows high",
+   "Squeeze the shoulder blades together"
   ]
  },
  "Farmers_Walk": {
@@ -3231,15 +3233,15 @@
   ]
  },
  "Fast_Skipping": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "lunge",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Stay tall and relaxed",
+   "Quick feet, arms and knees driving forward"
   ]
  },
  "Finger_Curls": {
@@ -3250,8 +3252,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Squeeze as hard as you can",
+   "Shoulders down, arms relaxed"
   ]
  },
  "Flat_Bench_Cable_Flyes": {
@@ -3262,20 +3264,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Flat_Bench_Leg_Pull-In": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Bring the knees and chest together with the belly",
+   "Straighten out slowly, without touching down"
   ]
  },
  "Flat_Bench_Lying_Leg_Raise": {
@@ -3286,8 +3288,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up off the floor",
+   "Lower slowly, lower back kept down"
   ]
  },
  "Flexor_Incline_Dumbbell_Curls": {
@@ -3298,8 +3300,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Floor_Glute-Ham_Raise": {
@@ -3310,8 +3312,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Floor_Press": {
@@ -3322,8 +3324,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lower until the upper arm touches the floor",
+   "Pause there, then press straight up"
   ]
  },
  "Floor_Press_with_Chains": {
@@ -3334,20 +3336,21 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lower until the upper arm touches the floor",
+   "Pause there, then press straight up"
   ]
  },
  "Flutter_Kicks": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
+  "alternating": true,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Lift from the glutes, legs nearly straight",
+   "Small, quick kicks"
   ]
  },
  "Foot-SMR": {
@@ -3358,8 +3361,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Forward_Drag_with_Press": {
@@ -3394,8 +3397,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, drive up through the legs",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Load the hips and knees, then drive up through the legs",
+   "Land softly, knees over the toes"
   ]
  },
  "Frog_Hops": {
@@ -3418,8 +3421,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Front_Barbell_Squat": {
@@ -3451,11 +3454,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Front_Cable_Raise": {
@@ -3466,20 +3469,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Front_Cone_Hops_or_hurdle_hops": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Front_Dumbbell_Raise": {
@@ -3490,8 +3493,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Front_Incline_Dumbbell_Raise": {
@@ -3502,8 +3505,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Front_Leg_Raises": {
@@ -3526,8 +3529,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Front_Raise_And_Pullover": {
@@ -3538,20 +3541,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the arms nearly straight",
+   "Move from the shoulders, ribs down"
   ]
  },
  "Front_Squat_Clean_Grip": {
-  "movementPattern": "hinge",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "barbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Brace and keep the chest up",
+   "Knees track over the toes, drive through mid-foot"
   ]
  },
  "Front_Squats_With_Two_Kettlebells": {
@@ -3574,8 +3577,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Full_Range-Of-Motion_Lat_Pulldown": {
@@ -3595,11 +3598,11 @@
   "equipmentCategories": [
    "pull-up bar"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Hang from the pull-up bar with arms fully extended",
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Glute_Ham_Raise": {
@@ -3607,11 +3610,11 @@
   "equipmentCategories": [
    "machine"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Glute_Kickback": {
@@ -3622,8 +3625,8 @@
   "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Push back from the hip, lower back still",
+   "Squeeze the glute at the end"
   ]
  },
  "Goblet_Squat": {
@@ -3671,8 +3674,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up, don't swing the legs",
+   "Lower slowly, without swinging"
   ]
  },
  "Groin_and_Back_Stretch": {
@@ -3719,8 +3722,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Hammer_Grip_Incline_DB_Bench_Press": {
@@ -3743,8 +3746,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Hamstring_Stretch": {
@@ -3767,8 +3770,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Hands just wider than the shoulders",
+   "Body tight, lower slowly"
   ]
  },
  "Hang_Clean": {
@@ -3776,11 +3779,11 @@
   "equipmentCategories": [
    "barbell"
   ],
-  "loadType": "time",
+  "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Hang_Clean_-_Below_the_Knees": {
@@ -3788,11 +3791,11 @@
   "equipmentCategories": [
    "barbell"
   ],
-  "loadType": "time",
+  "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Hang_Snatch": {
@@ -3800,11 +3803,11 @@
   "equipmentCategories": [
    "barbell"
   ],
-  "loadType": "time",
+  "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Hang_Snatch_-_Below_Knees": {
@@ -3812,11 +3815,11 @@
   "equipmentCategories": [
    "barbell"
   ],
-  "loadType": "time",
+  "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Hanging_Bar_Good_Morning": {
@@ -3840,12 +3843,12 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up, don't swing the legs",
+   "Lower slowly, without swinging"
   ]
  },
  "Hanging_Pike": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight",
    "pull-up bar"
@@ -3853,8 +3856,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Curl the hips up, don't swing the legs",
+   "Lower slowly, without swinging"
   ]
  },
  "Heaving_Snatch_Balance": {
@@ -3865,8 +3868,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Drop under the bar fast",
+   "Catch it with locked arms and a tight trunk"
   ]
  },
  "Heavy_Bag_Thrust": {
@@ -3877,8 +3880,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "High_Cable_Curls": {
@@ -3889,8 +3892,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Hip_Circles_prone": {
@@ -3906,6 +3909,18 @@
   ]
  },
  "Hip_Extension_with_Bands": {
+  "movementPattern": "hinge",
+  "equipmentCategories": [
+   "band"
+  ],
+  "loadType": "external",
+  "unilateral": false,
+  "cues": [
+   "Push back from the hip, lower back still",
+   "Squeeze the glute at the end"
+  ]
+ },
+ "Hip_Flexion_with_Band": {
   "movementPattern": "isolation",
   "equipmentCategories": [
    "band"
@@ -3913,32 +3928,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
-  ]
- },
- "Hip_Flexion_with_Band": {
-  "movementPattern": "horizontal pull",
-  "equipmentCategories": [
-   "band"
-  ],
-  "loadType": "external",
-  "unilateral": false,
-  "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Lift the knee, trunk tall",
+   "Lower slowly against the band"
   ]
  },
  "Hip_Lift_with_Band": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "band"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Push through the heels, ribs down",
+   "Squeeze the glutes at the top"
   ]
  },
  "Hug_A_Ball": {
@@ -3966,39 +3969,39 @@
   ]
  },
  "Hurdle_Hops": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Hyperextensions_Back_Extensions": {
-  "movementPattern": "isolation",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bend at the hips with a flat back",
+   "Stop when the body is straight"
   ]
  },
  "Hyperextensions_With_No_Hyperextension_Bench": {
-  "movementPattern": "isolation",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bend at the hips with a flat back",
+   "Stop when the body is straight"
   ]
  },
  "IT_Band_and_Glute_Stretch": {
@@ -4021,8 +4024,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Inchworm": {
@@ -4046,20 +4049,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Incline_Bench_Pull": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "horizontal pull",
   "equipmentCategories": [
    "barbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lead with the elbows",
+   "Squeeze the shoulder blades together at the end"
   ]
  },
  "Incline_Cable_Chest_Press": {
@@ -4082,8 +4085,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Incline_Dumbbell_Bench_With_Palms_Facing_In": {
@@ -4106,8 +4109,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Incline_Dumbbell_Flyes": {
@@ -4118,8 +4121,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Incline_Dumbbell_Flyes_-_With_A_Twist": {
@@ -4130,8 +4133,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Incline_Dumbbell_Press": {
@@ -4154,8 +4157,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Incline_Inner_Biceps_Curl": {
@@ -4166,8 +4169,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Incline_Push-Up": {
@@ -4178,8 +4181,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Incline_Push-Up_Close-Grip": {
@@ -4190,8 +4193,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows close to your sides"
   ]
  },
  "Incline_Push-Up_Depth_Jump": {
@@ -4199,11 +4202,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Push off fast, land with soft elbows"
   ]
  },
  "Incline_Push-Up_Medium": {
@@ -4214,8 +4217,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Incline_Push-Up_Reverse_Grip": {
@@ -4226,8 +4229,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Incline_Push-Up_Wide": {
@@ -4238,8 +4241,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Intermediate_Groin_Stretch": {
@@ -4274,8 +4277,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Elbow at your side, bent at a right angle",
+   "Light weight, slowly both ways"
   ]
  },
  "Inverted_Row": {
@@ -4286,8 +4289,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Body in one straight line",
+   "Pull the chest to the hands"
   ]
  },
  "Inverted_Row_with_Straps": {
@@ -4295,11 +4298,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Body in one straight line",
+   "Pull the chest to the hands"
   ]
  },
  "Iron_Cross": {
@@ -4310,8 +4313,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Iron_Crosses_stretch": {
@@ -4334,8 +4337,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Press the hands together the whole time",
+   "Shoulders down, keep breathing"
   ]
  },
  "Isometric_Neck_Exercise_-_Front_And_Back": {
@@ -4346,8 +4349,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start light, move slowly",
+   "Never jerk the head"
   ]
  },
  "Isometric_Neck_Exercise_-_Sides": {
@@ -4358,32 +4361,32 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start light, move slowly",
+   "Never jerk the head"
   ]
  },
  "Isometric_Wipers": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
-  "loadType": "time",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Shift slowly from one hand to the other"
   ]
  },
  "JM_Press": {
-  "movementPattern": "vertical push",
+  "movementPattern": "horizontal push",
   "equipmentCategories": [
    "barbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Jackknife_Sit-Up": {
@@ -4394,8 +4397,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bring the knees and chest together with the belly",
+   "Straighten out slowly, without touching down"
   ]
  },
  "Janda_Sit-Up": {
@@ -4406,8 +4409,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Jefferson_Squats": {
@@ -4430,8 +4433,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Drop under the bar fast",
+   "Catch it with locked arms and a tight trunk"
   ]
  },
  "Jerk_Dip_Squat": {
@@ -4459,15 +4462,15 @@
   ]
  },
  "Keg_Load": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Hold it close, with a flat back",
+   "Lift with the legs and hips, not the arms"
   ]
  },
  "Kettlebell_Arnold_Press": {
@@ -4490,8 +4493,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "Kettlebell_Figure_8": {
@@ -4502,8 +4505,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Flat back, hips pushed back",
+   "Pass the bell smoothly from hand to hand"
   ]
  },
  "Kettlebell_Halo": {
@@ -4514,8 +4517,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Circle it close around the head",
+   "Ribs down, no leaning"
   ]
  },
  "Kettlebell_Halo_With_Overhead_Extension": {
@@ -4526,8 +4529,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Circle it close around the head",
+   "Ribs down, no leaning"
   ]
  },
  "Kettlebell_Hang_Clean": {
@@ -4535,11 +4538,11 @@
   "equipmentCategories": [
    "kettlebell"
   ],
-  "loadType": "time",
+  "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "Kettlebell_One-Legged_Deadlift": {
@@ -4562,20 +4565,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Kettlebell_Pass_Between_The_Legs": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "kettlebell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Flat back, hips pushed back",
+   "Pass the bell smoothly from hand to hand"
   ]
  },
  "Kettlebell_Pirate_Ships": {
@@ -4586,8 +4589,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Swing from the hips, trunk tall",
+   "Let the bell rise, don't pull it up"
   ]
  },
  "Kettlebell_Pistol_Squat": {
@@ -4634,20 +4637,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Lead with the elbows, weight close to the body",
+   "Stop when the elbows reach shoulder height"
   ]
  },
  "Kettlebell_Thruster": {
-  "movementPattern": "squat",
+  "movementPattern": "vertical push",
   "equipmentCategories": [
    "kettlebell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Brace the core and glutes",
+   "Press straight overhead, ribs down"
   ]
  },
  "Kettlebell_Turkish_Get-Up_Lunge_style": {
@@ -4658,8 +4661,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Keep the torso upright",
-   "Front knee tracks over the toes"
+   "Eyes on the bell, arm locked",
+   "One slow step at a time"
   ]
  },
  "Kettlebell_Turkish_Get-Up_Squat_style": {
@@ -4670,8 +4673,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Eyes on the bell, arm locked",
+   "One slow step at a time"
   ]
  },
  "Kettlebell_Windmill": {
@@ -4682,8 +4685,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Eyes on the bell, arm locked",
+   "Push the hip out and bend sideways with a flat back"
   ]
  },
  "Kipping_Muscle_Up": {
@@ -4691,11 +4694,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Pull explosively, chest to the bar",
+   "Lean over the bar, then press up"
   ]
  },
  "Knee_Across_The_Body": {
@@ -4727,11 +4730,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up, don't swing the legs",
+   "Lower slowly, without swinging"
   ]
  },
  "Knee_Tuck_Jump": {
@@ -4742,8 +4745,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Load the hips and knees, then drive up through the legs",
+   "Land softly, knees over the toes"
   ]
  },
  "Kneeling_Arm_Drill": {
@@ -4754,8 +4757,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Stay tall and relaxed",
+   "Quick feet, arms and knees driving forward"
   ]
  },
  "Kneeling_Cable_Crunch_With_Alternating_Oblique_Twists": {
@@ -4764,10 +4767,10 @@
    "cable"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Turn the shoulder toward the knee, not just the elbow",
+   "Don't pull on your neck"
   ]
  },
  "Kneeling_Cable_Triceps_Extension": {
@@ -4778,8 +4781,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Kneeling_Forearm_Stretch": {
@@ -4826,8 +4829,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Hold the weight tight, drive up through the legs",
+   "Land softly, knees over the toes"
   ]
  },
  "Kneeling_Single-Arm_High_Pulley_Row": {
@@ -4855,15 +4858,15 @@
   ]
  },
  "Landmine_180s": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "rotation",
   "equipmentCategories": [
    "barbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Landmine_Linear_Jammer": {
@@ -4879,15 +4882,15 @@
   ]
  },
  "Lateral_Bound": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Lateral_Box_Jump": {
@@ -4895,23 +4898,23 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Lateral_Cone_Hops": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Lateral_Raise_-_With_Bands": {
@@ -4922,8 +4925,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Latissimus_Dorsi-SMR": {
@@ -4934,8 +4937,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Leg-Over_Floor_Press": {
@@ -4946,8 +4949,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lower until the upper arm touches the floor",
+   "Pause there, then press straight up"
   ]
  },
  "Leg-Up_Hamstring_Stretch": {
@@ -4970,8 +4973,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Straighten the knees without a jerk",
+   "Pause at the top, lower slowly"
   ]
  },
  "Leg_Lift": {
@@ -4982,8 +4985,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Push back from the hip, lower back still",
+   "Squeeze the glute at the end"
   ]
  },
  "Leg_Press": {
@@ -4994,20 +4997,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Lower back stays on the pad",
+   "Push through the whole foot, knees over the toes"
   ]
  },
  "Leg_Pull-In": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Bring the knees and chest together with the belly",
+   "Straighten out slowly, without touching down"
   ]
  },
  "Leverage_Chest_Press": {
@@ -5102,32 +5105,32 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Linear_3-Part_Start_Technique": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "lunge",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Stay tall and relaxed",
+   "Quick feet, arms and knees driving forward"
   ]
  },
  "Linear_Acceleration_Wall_Drill": {
-  "movementPattern": "hinge",
+  "movementPattern": "lunge",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Stay tall and relaxed",
+   "Quick feet, arms and knees driving forward"
   ]
  },
  "Linear_Depth_Jump": {
@@ -5135,11 +5138,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Log_Lift": {
@@ -5150,8 +5153,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Hold it close, with a flat back",
+   "Lift with the legs and hips, not the arms"
   ]
  },
  "London_Bridges": {
@@ -5159,11 +5162,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Pull the elbows down to your sides",
+   "Lower yourself hand under hand, no sliding"
   ]
  },
  "Looking_At_Ceiling": {
@@ -5186,8 +5189,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Low_Cable_Triceps_Extension": {
@@ -5198,8 +5201,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Low_Pulley_Row_To_Neck": {
@@ -5210,8 +5213,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Pull to the face, elbows high",
+   "Squeeze the shoulder blades together"
   ]
  },
  "Lower_Back-SMR": {
@@ -5222,8 +5225,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Lower_Back_Curl": {
@@ -5258,8 +5261,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Keep the torso upright",
-   "Front knee tracks over the toes"
+   "Stay tall and relaxed",
+   "Quick feet, arms and knees driving forward"
   ]
  },
  "Lying_Bent_Leg_Groin": {
@@ -5282,8 +5285,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Lying_Cambered_Barbell_Row": {
@@ -5306,8 +5309,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head": {
@@ -5323,8 +5326,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Lying_Close-Grip_Barbell_Triceps_Press_To_Chin": {
@@ -5340,8 +5343,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Lying_Crossover": {
@@ -5364,8 +5367,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Lying_Face_Down_Plate_Neck_Resistance": {
@@ -5376,8 +5379,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start light, move slowly",
+   "Never jerk the head"
   ]
  },
  "Lying_Face_Up_Plate_Neck_Resistance": {
@@ -5388,8 +5391,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start light, move slowly",
+   "Never jerk the head"
   ]
  },
  "Lying_Glute": {
@@ -5429,8 +5432,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Lying_Leg_Curls": {
@@ -5441,8 +5444,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Lying_Machine_Squat": {
@@ -5453,8 +5456,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Lower back stays on the pad",
+   "Push through the whole foot, knees over the toes"
   ]
  },
  "Lying_One-Arm_Lateral_Raise": {
@@ -5465,8 +5468,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Lying_Prone_Quadriceps": {
@@ -5489,8 +5492,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Lying_Supine_Dumbbell_Curl": {
@@ -5501,8 +5504,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Lying_T-Bar_Row": {
@@ -5530,8 +5533,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Machine_Bench_Press": {
@@ -5554,8 +5557,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Machine_Preacher_Curls": {
@@ -5566,8 +5569,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Machine_Shoulder_Military_Press": {
@@ -5590,8 +5593,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Medicine_Ball_Chest_Pass": {
@@ -5602,8 +5605,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Medicine_Ball_Full_Twist": {
@@ -5614,8 +5617,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Medicine_Ball_Scoop_Throw": {
@@ -5626,8 +5629,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Middle_Back_Shrug": {
@@ -5638,8 +5641,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Middle_Back_Stretch": {
@@ -5655,51 +5658,51 @@
   ]
  },
  "Mixed_Grip_Chin": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "vertical pull",
   "equipmentCategories": [
    "pull-up bar"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Hang from the pull-up bar with arms fully extended",
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Monster_Walk": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "band"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Keep the bands tight all the way",
+   "Knees apart, small steps"
   ]
  },
  "Mountain_Climbers": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Hips level, shoulders over the hands",
+   "Bring the knee forward, keep the belly tight"
   ]
  },
  "Moving_Claw_Series": {
-  "movementPattern": "hinge",
+  "movementPattern": "lunge",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Stay tall and relaxed",
+   "Quick feet, arms and knees driving forward"
   ]
  },
  "Muscle_Snatch": {
@@ -5710,8 +5713,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Muscle_Up": {
@@ -5719,11 +5722,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Pull explosively, chest to the bar",
+   "Lean over the bar, then press up"
   ]
  },
  "Narrow_Stance_Hack_Squats": {
@@ -5746,8 +5749,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Lower back stays on the pad",
+   "Push through the whole foot, knees over the toes"
   ]
  },
  "Narrow_Stance_Squats": {
@@ -5770,8 +5773,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Neck-SMR": {
@@ -5782,8 +5785,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Neck_Press": {
@@ -5799,15 +5802,16 @@
   ]
  },
  "Oblique_Crunches": {
-  "movementPattern": "isolation",
+  "movementPattern": "rotation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
+  "alternating": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Turn the shoulder toward the knee, not just the elbow",
+   "Don't pull on your neck"
   ]
  },
  "Oblique_Crunches_-_On_The_Floor": {
@@ -5818,8 +5822,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Turn the shoulder toward the knee, not just the elbow",
+   "Don't pull on your neck"
   ]
  },
  "Olympic_Squat": {
@@ -5878,8 +5882,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "One-Arm_High-Pulley_Cable_Side_Bends": {
@@ -5890,8 +5894,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bend straight to the side, not forward",
+   "Move slowly, hips still"
   ]
  },
  "One-Arm_Incline_Lateral_Raise": {
@@ -5902,8 +5906,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "One-Arm_Kettlebell_Clean": {
@@ -5914,8 +5918,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "One-Arm_Kettlebell_Clean_and_Jerk": {
@@ -5926,8 +5930,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "One-Arm_Kettlebell_Floor_Press": {
@@ -5938,8 +5942,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lower until the upper arm touches the floor",
+   "Pause there, then press straight up"
   ]
  },
  "One-Arm_Kettlebell_Jerk": {
@@ -5950,8 +5954,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Catch it with locked arms, then stand"
   ]
  },
  "One-Arm_Kettlebell_Military_Press_To_The_Side": {
@@ -5986,8 +5990,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Finish with the arms locked overhead"
   ]
  },
  "One-Arm_Kettlebell_Row": {
@@ -6010,8 +6014,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "One-Arm_Kettlebell_Split_Jerk": {
@@ -6022,8 +6026,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Catch it with locked arms, then stand"
   ]
  },
  "One-Arm_Kettlebell_Split_Snatch": {
@@ -6034,8 +6038,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "One-Arm_Kettlebell_Swings": {
@@ -6046,8 +6050,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips forward, the arms only guide",
+   "Flat back, bell close to the thighs on the way down"
   ]
  },
  "One-Arm_Long_Bar_Row": {
@@ -6070,8 +6074,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "One-Arm_Open_Palm_Kettlebell_Clean": {
@@ -6082,8 +6086,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "One-Arm_Overhead_Kettlebell_Squats": {
@@ -6118,8 +6122,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "One-Legged_Cable_Kickback": {
@@ -6130,8 +6134,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Push back from the hip, lower back still",
+   "Squeeze the glute at the end"
   ]
  },
  "One_Arm_Against_Wall": {
@@ -6151,11 +6155,11 @@
   "equipmentCategories": [
    "pull-up bar"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Hang from the pull-up bar with arms fully extended",
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "One_Arm_Dumbbell_Bench_Press": {
@@ -6178,8 +6182,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "One_Arm_Floor_Press": {
@@ -6190,8 +6194,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lower until the upper arm touches the floor",
+   "Pause there, then press straight up"
   ]
  },
  "One_Arm_Lat_Pulldown": {
@@ -6214,8 +6218,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "One_Arm_Supinated_Dumbbell_Triceps_Extension": {
@@ -6226,8 +6230,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "One_Half_Locust": {
@@ -6286,20 +6290,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "Otis-Up": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Overhead_Cable_Curl": {
@@ -6310,8 +6314,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Overhead_Lat": {
@@ -6334,8 +6338,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Overhead_Squat": {
@@ -6382,8 +6386,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and resist the twist",
-   "Keep hips and shoulders square"
+   "Press straight out, don't let the cable turn you",
+   "Hips and shoulders face forward"
   ]
  },
  "Pallof_Press_With_Rotation": {
@@ -6394,8 +6398,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and resist the twist",
-   "Keep hips and shoulders square"
+   "Press straight out, don't let the cable turn you",
+   "Hips and shoulders face forward"
   ]
  },
  "Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench": {
@@ -6406,8 +6410,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Palms-Down_Wrist_Curl_Over_A_Bench": {
@@ -6418,8 +6422,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench": {
@@ -6430,8 +6434,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench": {
@@ -6442,8 +6446,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Parallel_Bar_Dip": {
@@ -6451,11 +6455,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Shoulders down, away from the ears",
+   "Lower until the upper arms are level, no deeper"
   ]
  },
  "Pelvic_Tilt_Into_Bridge": {
@@ -6478,8 +6482,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Peroneals_Stretch": {
@@ -6495,27 +6499,27 @@
   ]
  },
  "Physioball_Hip_Bridge": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "ball"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Push through the heels, ribs down",
+   "Squeeze the glutes at the top"
   ]
  },
  "Pin_Presses": {
-  "movementPattern": "vertical push",
+  "movementPattern": "horizontal push",
   "equipmentCategories": [
    "barbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Shoulder blades down and back",
+   "Press through a full range without flaring the elbows"
   ]
  },
  "Piriformis-SMR": {
@@ -6526,8 +6530,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Plank": {
@@ -6538,8 +6542,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Brace and resist the twist",
-   "Keep hips and shoulders square"
+   "One straight line from head to heels",
+   "Brace the belly and keep breathing"
   ]
  },
  "Plate_Pinch": {
@@ -6547,11 +6551,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Squeeze as hard as you can",
+   "Shoulders down, arms relaxed"
   ]
  },
  "Plate_Twist": {
@@ -6562,8 +6566,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Platform_Hamstring_Slides": {
@@ -6571,11 +6575,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Plie_Dumbbell_Squat": {
@@ -6595,11 +6599,11 @@
   "equipmentCategories": [
    "kettlebell"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Push off fast, land with soft elbows"
   ]
  },
  "Plyo_Push-up": {
@@ -6610,8 +6614,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Push off fast, land with soft elbows"
   ]
  },
  "Posterior_Tibialis_Stretch": {
@@ -6634,8 +6638,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Power_Clean_from_Blocks": {
@@ -6646,8 +6650,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Power_Jerk": {
@@ -6658,8 +6662,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Catch it with locked arms, then stand"
   ]
  },
  "Power_Partials": {
@@ -6670,8 +6674,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Power_Snatch": {
@@ -6682,8 +6686,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Power_Snatch_from_Blocks": {
@@ -6694,20 +6698,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Power_Stairs": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Hold it close, with a flat back",
+   "Lift with the legs and hips, not the arms"
   ]
  },
  "Preacher_Curl": {
@@ -6722,8 +6726,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Preacher_Hammer_Dumbbell_Curl": {
@@ -6734,8 +6738,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Press_Sit-Up": {
@@ -6746,8 +6750,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the bar over the shoulders",
+   "Lower slowly"
   ]
  },
  "Prone_Manual_Hamstring": {
@@ -6758,8 +6762,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Prowler_Sprint": {
@@ -6796,8 +6800,7 @@
   "unilateral": false,
   "cues": [
    "Hang from the pull-up bar with arms fully extended",
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Push-Up_Wide": {
@@ -6808,8 +6811,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Push-Ups_-_Close_Triceps_Position": {
@@ -6820,8 +6823,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows close to your sides"
   ]
  },
  "Push-Ups_With_Feet_Elevated": {
@@ -6832,8 +6835,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Push-Ups_With_Feet_On_An_Exercise_Ball": {
@@ -6841,11 +6844,11 @@
   "equipmentCategories": [
    "ball"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Push_Press": {
@@ -6856,8 +6859,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Finish with the arms locked overhead"
   ]
  },
  "Push_Press_-_Behind_the_Neck": {
@@ -6868,8 +6871,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Finish with the arms locked overhead"
   ]
  },
  "Push_Up_to_Side_Plank": {
@@ -6877,11 +6880,11 @@
   "equipmentCategories": [
    "bodyweight"
   ],
-  "loadType": "time",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Brace and resist the twist",
-   "Keep hips and shoulders square"
+   "One straight line from head to heels",
+   "Brace the belly and keep breathing"
   ]
  },
  "Pushups": {
@@ -6892,8 +6895,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Pushups_Close_and_Wide_Hand_Positions": {
@@ -6904,8 +6907,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Pyramid": {
@@ -6940,20 +6943,20 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Quick_Leap": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Rack_Delivery": {
@@ -6964,8 +6967,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Whip the elbows forward and up",
+   "Let the bar land on the shoulders, not the hands"
   ]
  },
  "Rack_Pull_with_Bands": {
@@ -7025,8 +7028,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Reverse_Band_Bench_Press": {
@@ -7102,8 +7105,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Reverse_Barbell_Preacher_Curls": {
@@ -7115,8 +7118,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Reverse_Cable_Curl": {
@@ -7127,8 +7130,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Reverse_Crunch": {
@@ -7139,32 +7142,32 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up off the floor",
+   "Lower slowly, lower back kept down"
   ]
  },
  "Reverse_Flyes": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "dumbbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Reverse_Flyes_With_External_Rotation": {
-  "movementPattern": "rotation",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "dumbbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Reverse_Grip_Bent-Over_Rows": {
@@ -7187,11 +7190,23 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Elbows pinned to your sides",
+   "Straighten the arms fully, return slowly"
   ]
  },
  "Reverse_Hyperextension": {
+  "movementPattern": "hinge",
+  "equipmentCategories": [
+   "machine"
+  ],
+  "loadType": "external",
+  "unilateral": false,
+  "cues": [
+   "Lift the legs with the glutes",
+   "Lower them under control, no swinging"
+  ]
+ },
+ "Reverse_Machine_Flyes": {
   "movementPattern": "isolation",
   "equipmentCategories": [
    "machine"
@@ -7199,20 +7214,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
-  ]
- },
- "Reverse_Machine_Flyes": {
-  "movementPattern": "horizontal push",
-  "equipmentCategories": [
-   "machine"
-  ],
-  "loadType": "external",
-  "unilateral": false,
-  "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Reverse_Plate_Curls": {
@@ -7223,8 +7226,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Reverse_Triceps_Bench_Press": {
@@ -7247,8 +7250,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Ease into the stretch, no bouncing",
-   "Breathe and relax into the position"
+   "Roll slowly along the muscle",
+   "Pause where it is tender, and breathe"
   ]
  },
  "Rickshaw_Carry": {
@@ -7280,11 +7283,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Shoulders down, away from the ears",
+   "Lower until the upper arms are level, no deeper"
   ]
  },
  "Rocket_Jump": {
@@ -7296,7 +7299,7 @@
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Rocking_Standing_Calf_Raise": {
@@ -7307,8 +7310,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Rocky_Pull-Ups_Pulldowns": {
@@ -7316,11 +7319,11 @@
   "equipmentCategories": [
    "pull-up bar"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Hang from the pull-up bar with arms fully extended",
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Romanian_Deadlift": {
@@ -7352,11 +7355,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Pull the elbows down to your sides",
+   "Lower yourself hand under hand, no sliding"
   ]
  },
  "Rope_Crunch": {
@@ -7367,8 +7370,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Rope_Jumping": {
@@ -7379,8 +7382,8 @@
   "loadType": "time",
   "unilateral": false,
   "cues": [
-   "Turn the rope from the wrists and keep the elbows close to the sides",
-   "Hop lightly on the balls of the feet and find a pace you can sustain"
+   "Turn the rope from the wrists",
+   "Small jumps, at a pace you can keep"
   ]
  },
  "Rope_Straight-Arm_Pulldown": {
@@ -7391,8 +7394,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Keep the arms nearly straight",
+   "Move from the shoulders, ribs down"
   ]
  },
  "Round_The_World_Shoulder_Stretch": {
@@ -7450,21 +7453,22 @@
   ],
   "loadType": "bodyweight",
   "unilateral": false,
+  "alternating": true,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Sandbag_Load": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Hold it close, with a flat back",
+   "Lift with the legs and hips, not the arms"
   ]
  },
  "Scapular_Pull-Up": {
@@ -7476,8 +7480,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Hang from the pull-up bar with straight arms",
+   "Move only the shoulder blades, down and back up"
   ]
  },
  "Scissor_Kick": {
@@ -7501,7 +7505,7 @@
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Seated_Band_Hamstring_Curl": {
@@ -7513,8 +7517,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Seated_Barbell_Military_Press": {
@@ -7537,8 +7541,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Seated_Bent-Over_One-Arm_Dumbbell_Triceps_Extension": {
@@ -7549,8 +7553,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Seated_Bent-Over_Rear_Delt_Raise": {
@@ -7561,8 +7565,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Seated_Bent-Over_Two-Arm_Dumbbell_Triceps_Extension": {
@@ -7573,8 +7577,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Seated_Biceps": {
@@ -7621,8 +7625,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Seated_Calf_Stretch": {
@@ -7650,8 +7654,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Seated_Dumbbell_Curl": {
@@ -7662,8 +7666,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Seated_Dumbbell_Inner_Biceps_Curl": {
@@ -7674,8 +7678,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Seated_Dumbbell_Palms-Down_Wrist_Curl": {
@@ -7686,8 +7690,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Seated_Dumbbell_Palms-Up_Wrist_Curl": {
@@ -7698,8 +7702,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Seated_Dumbbell_Press": {
@@ -7715,15 +7719,15 @@
   ]
  },
  "Seated_Flat_Bench_Leg_Pull-In": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Bring the knees and chest together with the belly",
+   "Straighten out slowly, without touching down"
   ]
  },
  "Seated_Floor_Hamstring_Stretch": {
@@ -7806,8 +7810,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start light, move slowly",
+   "Never jerk the head"
   ]
  },
  "Seated_Leg_Curl": {
@@ -7818,8 +7822,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Seated_Leg_Tucks": {
@@ -7830,8 +7834,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bring the knees and chest together with the belly",
+   "Straighten out slowly, without touching down"
   ]
  },
  "Seated_One-Arm_Dumbbell_Palms-Down_Wrist_Curl": {
@@ -7842,8 +7846,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Seated_One-Arm_Dumbbell_Palms-Up_Wrist_Curl": {
@@ -7854,8 +7858,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Seated_One-arm_Cable_Pulley_Rows": {
@@ -7890,8 +7894,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Seated_Palms-Down_Barbell_Wrist_Curl": {
@@ -7902,8 +7906,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Seated_Side_Lateral_Raise": {
@@ -7914,8 +7918,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Seated_Triceps_Press": {
@@ -7926,8 +7930,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Seated_Two-Arm_Palms-Up_Low-Pulley_Wrist_Curl": {
@@ -7938,8 +7942,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "See-Saw_Press_Alternating_Side_Press": {
@@ -7948,7 +7952,7 @@
    "dumbbell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
    "Brace the core and glutes",
    "Press straight overhead, ribs down"
@@ -8027,6 +8031,30 @@
   ]
  },
  "Side_Bridge": {
+  "movementPattern": "anti-rotation",
+  "equipmentCategories": [
+   "bodyweight"
+  ],
+  "loadType": "time",
+  "unilateral": false,
+  "cues": [
+   "One straight line from head to heels",
+   "Brace the belly and keep breathing"
+  ]
+ },
+ "Side_Hop-Sprint": {
+  "movementPattern": "squat",
+  "equipmentCategories": [
+   "other"
+  ],
+  "loadType": "bodyweight",
+  "unilateral": false,
+  "cues": [
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
+  ]
+ },
+ "Side_Jackknife": {
   "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
@@ -8034,32 +8062,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
-  ]
- },
- "Side_Hop-Sprint": {
-  "movementPattern": "horizontal push",
-  "equipmentCategories": [
-   "other"
-  ],
-  "loadType": "external",
-  "unilateral": false,
-  "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
-  ]
- },
- "Side_Jackknife": {
-  "movementPattern": "horizontal pull",
-  "equipmentCategories": [
-   "bodyweight"
-  ],
-  "loadType": "bodyweight",
-  "unilateral": false,
-  "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Bring the knees and chest together with the belly",
+   "Straighten out slowly, without touching down"
   ]
  },
  "Side_Lateral_Raise": {
@@ -8070,8 +8074,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Side_Laterals_to_Front_Raise": {
@@ -8082,8 +8086,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Side_Leg_Raises": {
@@ -8131,7 +8135,7 @@
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Side_To_Side_Chins": {
@@ -8139,11 +8143,11 @@
   "equipmentCategories": [
    "pull-up bar"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Hang from the pull-up bar with arms fully extended",
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Side_Wrist_Pull": {
@@ -8159,15 +8163,15 @@
   ]
  },
  "Side_to_Side_Box_Shuffle": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Single-Arm_Cable_Crossover": {
@@ -8178,8 +8182,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Keep a slight bend in the elbows",
+   "Open until the chest stretches, then hug the arms in"
   ]
  },
  "Single-Arm_Linear_Jammer": {
@@ -8202,20 +8206,20 @@
   "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Single-Cone_Sprint_Drill": {
-  "movementPattern": "isolation",
+  "movementPattern": "lunge",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
-  "unilateral": true,
+  "loadType": "bodyweight",
+  "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Stay tall and relaxed",
+   "Quick feet, arms and knees driving forward"
   ]
  },
  "Single-Leg_High_Box_Squat": {
@@ -8231,27 +8235,27 @@
   ]
  },
  "Single-Leg_Hop_Progression": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Single-Leg_Lateral_Hop": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Single-Leg_Leg_Extension": {
@@ -8262,8 +8266,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Straighten the knees without a jerk",
+   "Pause at the top, lower slowly"
   ]
  },
  "Single-Leg_Stride_Jump": {
@@ -8271,11 +8275,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Single_Dumbbell_Raise": {
@@ -8286,20 +8290,20 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Single_Leg_Butt_Kick": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Single_Leg_Glute_Bridge": {
@@ -8310,20 +8314,20 @@
   "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Push through the heels, ribs down",
+   "Squeeze the glutes at the top"
   ]
  },
  "Single_Leg_Push-off": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "squat",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Load the hips and knees before takeoff, arms swing to assist",
+   "Land softly, knees over the toes"
   ]
  },
  "Sit-Up": {
@@ -8334,8 +8338,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Sit_Squats": {
@@ -8363,27 +8367,27 @@
   ]
  },
  "Sled_Drag_-_Harness": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "carry",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lean into it with a straight back",
+   "Drive the ground away in short, strong steps"
   ]
  },
  "Sled_Overhead_Backward_Walk": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "carry",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Lean back with a straight back",
+   "Short, quick steps, pushing through the legs"
   ]
  },
  "Sled_Overhead_Triceps_Extension": {
@@ -8394,32 +8398,32 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Sled_Push": {
-  "movementPattern": "horizontal push",
+  "movementPattern": "carry",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Lean into it with a straight back",
+   "Drive the ground away in short, strong steps"
   ]
  },
  "Sled_Reverse_Flye": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Arms nearly straight, open them wide",
+   "Squeeze the shoulder blades, no swinging"
   ]
  },
  "Sled_Row": {
@@ -8442,8 +8446,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Turn through the hips",
+   "Let the top hand slide down as you swing"
   ]
  },
  "Smith_Incline_Shoulder_Raise": {
@@ -8454,8 +8458,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms stay straight, only the shoulders move",
+   "Push up, pause, lower slowly"
   ]
  },
  "Smith_Machine_Behind_the_Back_Shrug": {
@@ -8466,8 +8470,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Smith_Machine_Bench_Press": {
@@ -8502,8 +8506,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Smith_Machine_Close-Grip_Bench_Press": {
@@ -8519,15 +8523,15 @@
   ]
  },
  "Smith_Machine_Decline_Press": {
-  "movementPattern": "isolation",
+  "movementPattern": "horizontal push",
   "equipmentCategories": [
    "machine"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Shoulder blades down and back",
+   "Press through a full range without flaring the elbows"
   ]
  },
  "Smith_Machine_Hang_Power_Clean": {
@@ -8535,11 +8539,11 @@
   "equipmentCategories": [
    "machine"
   ],
-  "loadType": "time",
+  "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Smith_Machine_Hip_Raise": {
@@ -8550,8 +8554,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up off the floor",
+   "Lower slowly, lower back kept down"
   ]
  },
  "Smith_Machine_Incline_Bench_Press": {
@@ -8574,8 +8578,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Lower back stays on the pad",
+   "Push through the whole foot, knees over the toes"
   ]
  },
  "Smith_Machine_One-Arm_Upright_Row": {
@@ -8586,8 +8590,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, weight close to the body",
+   "Stop when the elbows reach shoulder height"
   ]
  },
  "Smith_Machine_Overhead_Shoulder_Press": {
@@ -8622,8 +8626,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Pull the toes up as high as you can",
+   "Lower slowly"
   ]
  },
  "Smith_Machine_Squat": {
@@ -8658,8 +8662,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, weight close to the body",
+   "Stop when the elbows reach shoulder height"
   ]
  },
  "Smith_Single-Leg_Split_Squat": {
@@ -8682,8 +8686,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Snatch_Balance": {
@@ -8694,8 +8698,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Drop under the bar fast",
+   "Catch it with locked arms and a tight trunk"
   ]
  },
  "Snatch_Deadlift": {
@@ -8706,8 +8710,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Push the floor away, shoulders over the bar"
   ]
  },
  "Snatch_Pull": {
@@ -8718,8 +8722,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Push the floor away, shoulders over the bar"
   ]
  },
  "Snatch_Shrug": {
@@ -8730,8 +8734,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lift the shoulders straight up, no rolling",
+   "Pause at the top, lower slowly"
   ]
  },
  "Snatch_from_Blocks": {
@@ -8742,8 +8746,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Speed_Band_Overhead_Triceps": {
@@ -8754,8 +8758,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Speed_Box_Squat": {
@@ -8784,27 +8788,28 @@
   ]
  },
  "Spell_Caster": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "rotation",
   "equipmentCategories": [
    "dumbbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Spider_Crawl": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
+  "alternating": true,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Hips level, shoulders over the hands",
+   "Bring the knee forward, keep the belly tight"
   ]
  },
  "Spider_Curl": {
@@ -8819,8 +8824,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Spinal_Stretch": {
@@ -8843,8 +8848,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Split_Jerk": {
@@ -8855,8 +8860,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Catch it with locked arms, then stand"
   ]
  },
  "Split_Jump": {
@@ -8868,7 +8873,7 @@
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Split_Snatch": {
@@ -8879,8 +8884,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Keep the bar close and the back flat",
+   "Extend the hips hard before the arms pull"
   ]
  },
  "Split_Squat_with_Dumbbells": {
@@ -8915,8 +8920,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace and keep the chest up",
-   "Knees track over the toes, drive through mid-foot"
+   "Dip straight down, then drive with the legs",
+   "Catch it with locked arms, then stand"
   ]
  },
  "Squat_with_Bands": {
@@ -8986,7 +8991,7 @@
    "dumbbell"
   ],
   "loadType": "external",
-  "unilateral": true,
+  "unilateral": false,
   "cues": [
    "Brace the core and glutes",
    "Press straight overhead, ribs down"
@@ -9000,8 +9005,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Standing_Barbell_Press_Behind_Neck": {
@@ -9024,8 +9029,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Standing_Bent-Over_Two-Arm_Dumbbell_Triceps_Extension": {
@@ -9036,8 +9041,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Standing_Biceps_Cable_Curl": {
@@ -9048,8 +9053,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Standing_Biceps_Stretch": {
@@ -9089,15 +9094,15 @@
   ]
  },
  "Standing_Cable_Lift": {
-  "movementPattern": "isolation",
+  "movementPattern": "rotation",
   "equipmentCategories": [
    "cable"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Standing_Cable_Wood_Chop": {
@@ -9108,8 +9113,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Turn the ribs and shoulders, not just the arms",
+   "Go slowly, hips steady"
   ]
  },
  "Standing_Calf_Raises": {
@@ -9120,8 +9125,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Standing_Concentration_Curl": {
@@ -9132,8 +9137,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Standing_Dumbbell_Calf_Raise": {
@@ -9144,8 +9149,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Rise as high as you can and pause",
+   "Lower until the calf stretches"
   ]
  },
  "Standing_Dumbbell_Press": {
@@ -9168,8 +9173,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Standing_Dumbbell_Straight-Arm_Front_Delt_Raise_Above_Head": {
@@ -9180,8 +9185,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms nearly straight all the way up",
+   "Ribs down, lower slowly"
   ]
  },
  "Standing_Dumbbell_Triceps_Extension": {
@@ -9192,8 +9197,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Standing_Dumbbell_Upright_Row": {
@@ -9204,8 +9209,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, weight close to the body",
+   "Stop when the elbows reach shoulder height"
   ]
  },
  "Standing_Elevated_Quad_Stretch": {
@@ -9228,8 +9233,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Arms nearly straight all the way up",
+   "Ribs down, lower slowly"
   ]
  },
  "Standing_Gastrocnemius_Calf_Stretch": {
@@ -9288,8 +9293,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Standing_Lateral_Stretch": {
@@ -9312,8 +9317,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the hips still",
+   "Pull the heels in, return slowly"
   ]
  },
  "Standing_Long_Jump": {
@@ -9325,7 +9330,7 @@
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Standing_Low-Pulley_Deltoid_Raise": {
@@ -9336,8 +9341,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Standing_Low-Pulley_One-Arm_Triceps_Extension": {
@@ -9348,8 +9353,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Standing_Military_Press": {
@@ -9372,8 +9377,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Squeeze as hard as you can",
+   "Shoulders down, arms relaxed"
   ]
  },
  "Standing_One-Arm_Cable_Curl": {
@@ -9384,8 +9389,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Standing_One-Arm_Dumbbell_Curl_Over_Incline_Bench": {
@@ -9396,8 +9401,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Standing_One-Arm_Dumbbell_Triceps_Extension": {
@@ -9408,8 +9413,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Standing_Overhead_Barbell_Triceps_Extension": {
@@ -9424,8 +9429,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Standing_Palm-In_One-Arm_Dumbbell_Press": {
@@ -9460,8 +9465,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Standing_Pelvic_Tilt": {
@@ -9484,8 +9489,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Standing_Soleus_And_Achilles_Stretch": {
@@ -9520,8 +9525,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Standing_Two-Arm_Overhead_Throw": {
@@ -9532,8 +9537,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Star_Jump": {
@@ -9544,20 +9549,20 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Load the hips and knees, then drive up through the legs",
+   "Land softly, knees over the toes"
   ]
  },
  "Step-up_with_Knee_Raise": {
-  "movementPattern": "isolation",
+  "movementPattern": "lunge",
   "equipmentCategories": [
    "bodyweight"
   ],
   "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the torso upright",
+   "Front knee tracks over the toes"
   ]
  },
  "Step_Mill": {
@@ -9628,8 +9633,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Keep the arms nearly straight",
+   "Move from the shoulders, ribs down"
   ]
  },
  "Straight-Arm_Pulldown": {
@@ -9640,8 +9645,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Keep the arms nearly straight",
+   "Move from the shoulders, ribs down"
   ]
  },
  "Straight_Bar_Bench_Mid_Rows": {
@@ -9652,8 +9657,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Body in one straight line",
+   "Pull the chest to the hands"
   ]
  },
  "Straight_Raises_on_Incline_Bench": {
@@ -9664,8 +9669,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, not the hands",
+   "Stop at shoulder height, lower slowly"
   ]
  },
  "Stride_Jump_Crossover": {
@@ -9673,11 +9678,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
    "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Land softly, knees over the toes"
   ]
  },
  "Sumo_Deadlift": {
@@ -9737,8 +9742,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Supine_One-Arm_Overhead_Throw": {
@@ -9749,8 +9754,8 @@
   "loadType": "external",
   "unilateral": true,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Supine_Two-Arm_Overhead_Throw": {
@@ -9761,20 +9766,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Start from the legs and hips",
+   "Throw as hard as you can, reset each time"
   ]
  },
  "Suspended_Fallout": {
-  "movementPattern": "isolation",
+  "movementPattern": "anti-rotation",
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Tighten the belly before you roll out",
+   "Only as far as your lower back stays flat"
   ]
  },
  "Suspended_Push-Up": {
@@ -9782,11 +9787,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Body in one straight line",
+   "Elbows about halfway out, chest to the floor"
   ]
  },
  "Suspended_Reverse_Crunch": {
@@ -9794,11 +9799,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the hips up off the floor",
+   "Lower slowly, lower back kept down"
   ]
  },
  "Suspended_Row": {
@@ -9806,11 +9811,11 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Body in one straight line",
+   "Pull the chest to the hands"
   ]
  },
  "Suspended_Split_Squat": {
@@ -9818,7 +9823,7 @@
   "equipmentCategories": [
    "other"
   ],
-  "loadType": "external",
+  "loadType": "bodyweight",
   "unilateral": true,
   "cues": [
    "Keep the torso upright",
@@ -9833,8 +9838,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Press the hands together the whole time",
+   "Shoulders down, keep breathing"
   ]
  },
  "T-Bar_Row_with_Handle": {
@@ -9857,8 +9862,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "The_Straddle": {
@@ -9881,8 +9886,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Move from the hips, trunk still",
+   "Return slowly, don't let it snap back"
   ]
  },
  "Thigh_Adductor": {
@@ -9893,20 +9898,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Move from the hips, trunk still",
+   "Return slowly, don't let it snap back"
   ]
  },
  "Tire_Flip": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "other"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Hold it close, with a flat back",
+   "Lift with the legs and hips, not the arms"
   ]
  },
  "Toe_Touchers": {
@@ -9965,8 +9970,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Upper arm still, level with the back",
+   "Straighten the arm fully, no swinging"
   ]
  },
  "Tricep_Side_Stretch": {
@@ -9989,8 +9994,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the upper arms still",
+   "Straighten the elbows fully, lower slowly"
   ]
  },
  "Triceps_Pushdown": {
@@ -10001,8 +10006,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Elbows pinned to your sides",
+   "Straighten the arms fully, return slowly"
   ]
  },
  "Triceps_Pushdown_-_Rope_Attachment": {
@@ -10013,8 +10018,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Elbows pinned to your sides",
+   "Straighten the arms fully, return slowly"
   ]
  },
  "Triceps_Pushdown_-_V-Bar_Attachment": {
@@ -10025,8 +10030,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Elbows pinned to your sides",
+   "Straighten the arms fully, return slowly"
   ]
  },
  "Triceps_Stretch": {
@@ -10049,8 +10054,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bring the knees and chest together with the belly",
+   "Straighten out slowly, without touching down"
   ]
  },
  "Two-Arm_Dumbbell_Preacher_Curl": {
@@ -10061,8 +10066,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Two-Arm_Kettlebell_Clean": {
@@ -10073,8 +10078,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips, the arm only guides",
+   "Keep the bell close, let it turn around the wrist gently"
   ]
  },
  "Two-Arm_Kettlebell_Jerk": {
@@ -10085,8 +10090,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Brace the core and glutes",
-   "Press straight overhead, ribs down"
+   "Dip straight down, then drive with the legs",
+   "Catch it with locked arms, then stand"
   ]
  },
  "Two-Arm_Kettlebell_Military_Press": {
@@ -10157,8 +10162,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Lead with the elbows, weight close to the body",
+   "Stop when the elbows reach shoulder height"
   ]
  },
  "Upright_Cable_Row": {
@@ -10169,8 +10174,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Lead with the elbows, weight close to the body",
+   "Stop when the elbows reach shoulder height"
   ]
  },
  "Upright_Row_-_With_Bands": {
@@ -10181,8 +10186,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Lead with the elbows, weight close to the body",
+   "Stop when the elbows reach shoulder height"
   ]
  },
  "Upward_Stretch": {
@@ -10218,8 +10223,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Hang from the pull-up bar with arms fully extended",
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Vertical_Swing": {
@@ -10230,8 +10235,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Push the hips back with a flat back",
-   "Squeeze the glutes to finish"
+   "Snap the hips forward, the arms only guide",
+   "Flat back, bell close to the thighs on the way down"
   ]
  },
  "Walking_Treadmill": {
@@ -10247,15 +10252,15 @@
   ]
  },
  "Weighted_Ball_Hyperextension": {
-  "movementPattern": "isolation",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "ball"
   ],
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bend at the hips with a flat back",
+   "Stop when the body is straight"
   ]
  },
  "Weighted_Ball_Side_Bend": {
@@ -10266,8 +10271,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Bend straight to the side, not forward",
+   "Move slowly, hips still"
   ]
  },
  "Weighted_Bench_Dip": {
@@ -10278,8 +10283,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Shoulder blades down and back",
-   "Press through a full range without flaring the elbows"
+   "Shoulders down, away from the ears",
+   "Lower until the upper arms are level, no deeper"
   ]
  },
  "Weighted_Crunches": {
@@ -10290,8 +10295,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Weighted_Jump_Squat": {
@@ -10302,8 +10307,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Load the hips and knees before takeoff, arms swing to assist",
-   "Land softly, knees over the toes, hips absorbing the impact"
+   "Hold the weight tight, drive up through the legs",
+   "Land softly, knees over the toes"
   ]
  },
  "Weighted_Pull_Ups": {
@@ -10315,8 +10320,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Hang from the pull-up bar with arms fully extended",
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Weighted_Sissy_Squat": {
@@ -10340,8 +10345,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Curl the ribs toward the hips",
+   "Lower slowly, don't pull on your neck"
   ]
  },
  "Weighted_Squat": {
@@ -10388,8 +10393,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Keep the arms nearly straight",
+   "Move from the shoulders, ribs down"
   ]
  },
  "Wide-Grip_Lat_Pulldown": {
@@ -10425,8 +10430,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Start by pulling the shoulder blades down",
-   "Drive the elbows toward the hips"
+   "Hang from the pull-up bar with arms fully extended",
+   "Shoulder blades down first, then elbows to the hips"
   ]
  },
  "Wide-Grip_Standing_Barbell_Curl": {
@@ -10437,8 +10442,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Wide_Stance_Barbell_Squat": {
@@ -10454,19 +10459,19 @@
   ]
  },
  "Wide_Stance_Stiff_Legs": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "hinge",
   "equipmentCategories": [
    "barbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Push the hips back with a flat back",
+   "Squeeze the glutes to finish"
   ]
  },
  "Wind_Sprints": {
-  "movementPattern": "horizontal pull",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "bodyweight",
    "pull-up bar"
@@ -10474,8 +10479,8 @@
   "loadType": "bodyweight",
   "unilateral": false,
   "cues": [
-   "Lead with the elbows",
-   "Squeeze the shoulder blades together at the end"
+   "Curl the hips up, don't swing the legs",
+   "Lower slowly, without swinging"
   ]
  },
  "Windmills": {
@@ -10522,20 +10527,20 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Wrist_Rotations_with_Straight_Bar": {
-  "movementPattern": "rotation",
+  "movementPattern": "isolation",
   "equipmentCategories": [
    "barbell"
   ],
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Rotate from the torso, not the arms",
-   "Control the return"
+   "Keep the forearm still, only the wrist moves",
+   "Slowly both ways"
   ]
  },
  "Yoke_Walk": {
@@ -10570,8 +10575,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  },
  "Zottman_Preacher_Curl": {
@@ -10582,8 +10587,8 @@
   "loadType": "external",
   "unilateral": false,
   "cues": [
-   "Control the weight on the way down",
-   "Keep the target muscle doing the work"
+   "Keep the elbows in one place",
+   "Lower all the way, slowly"
   ]
  }
 }
