@@ -9,6 +9,12 @@ private const val NOW_MS = 1000L
 /** A tap this soon after its button took the place of another was meant for that one: Done becomes Pause or Start set as it is pressed, and Pause Continue. */
 private const val SETTLES_MS = 700L
 
+/** An alert that comes later than this after the rest's end would sound in the middle of the set. */
+private const val ALERT_LATE_MS = 5000L
+
+/** Whether the end of a rest is still news. */
+internal fun isOnTime(endsAt: Long, now: Long): Boolean = now - endsAt < ALERT_LATE_MS
+
 private fun justNow(at: Long, now: Long): Boolean = now - at in 0 until SETTLES_MS
 
 internal val Held.restIsSettled: Boolean

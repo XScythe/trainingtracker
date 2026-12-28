@@ -201,6 +201,24 @@ class SessionRulesTest {
   }
 
   @Test
+  fun `the end of a rest is news for a moment, and no longer`() {
+    assertTrue(isOnTime(rest.endsAt, rest.endsAt))
+    assertTrue(isOnTime(rest.endsAt, rest.endsAt + 4_000))
+    // An alarm Android held back for a minute, in the middle of the set: the rest is settled without a sound.
+    val late = rest.endsAt + 50_000
+    assertFalse(isOnTime(rest.endsAt, late))
+    val ended = resting.restEnded(rest.endsAt, announced = false, now = late)!!
+    assertTrue(ended.restIsSettled)
+    assertNull(ended.announcedEnd)
+  }
+
+  @Test
+  fun `once the rest is settled its alarms are taken away`() {
+    val ended = resting.restEnded(rest.endsAt, announced = true, now = rest.endsAt)!!
+    assertEquals(none, alarmPlan(resting, ended, rest.endsAt))
+  }
+
+  @Test
   fun `warns while the rest runs`() {
     assertTrue(resting.restIsEnding(rest.endsAt, rest.endsAt - 10_000))
     assertFalse(resting.restIsEnding(rest.endsAt, rest.endsAt))
