@@ -12,7 +12,7 @@ const DISABLED = { box: "bg-surface", label: "text-text-muted", color: colors["t
 /** How far the system's text size grows a large button's label: further, and the button grows past its 52 dp. */
 const LARGE_LABEL_MAX_SCALE = 1.5;
 /** The icon of a button that shows nothing else, in dp. */
-const BARE_ICON = 40;
+const BARE_ICON = { player: 40, other: 32 };
 
 /** What each size takes: its height in dp, the size of its icon, and the classes of its box and its label. */
 const SIZES = {
@@ -58,7 +58,7 @@ export function Button({
   variant?: keyof typeof LOOKS;
   size?: keyof typeof SIZES;
   icon?: IconName;
-  /** Shows its icon alone, where that says it: ▶ and ✓ in the player. The label is still its name. */
+  /** Shows its icon alone, where that says it: ▶ and ✓ in the player, ▶ on Train. The label is still its name. */
   bare?: boolean;
   haptic?: boolean;
   disabled?: boolean;
@@ -82,7 +82,7 @@ export function Button({
       style={{ minHeight: height }}
       className={`items-center justify-center py-1 active:opacity-80 ${box} ${size === "link" ? "" : look.box}`}
     >
-      {icon && <Icon name={icon} size={bare ? BARE_ICON : iconSize} color={look.color} />}
+      {icon && <Icon name={icon} size={bare ? BARE_ICON[size === "player" ? "player" : "other"] : iconSize} color={look.color} />}
       {!bare && (
         <Text
           numberOfLines={oneLine ? 1 : undefined}

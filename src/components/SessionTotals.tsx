@@ -91,7 +91,7 @@ export function SessionTotals({
       )}
       {allCardio && (
         <>
-          <Total icon="heart-pulse" testID="report-cardio-time" label="Cardio" value={cardioTimeText(cardioLogs)} width={1} {...ALONE} />
+          <Total icon="run" testID="report-cardio-time" label="Cardio" value={cardioTimeText(cardioLogs)} width={1} {...ALONE} />
           {distanceKm > 0 && (
             <Total
               icon="map-marker-distance"

@@ -108,6 +108,23 @@ A light haptic impact (`expo-haptics`) on primary actions and on whatever logs s
 
 One set: `MaterialCommunityIcons` from `@expo/vector-icons`, through the primitives' `icon` props. An icon stands alone where everybody knows its sign: play, pause, next, close, edit, delete, undo, search, add, ✓, ⋮ and the gear. It then has an accessible name that says it in words. Any other icon supports a label and does not replace it.
 
+A sign has one meaning across the app, and a thing has one sign. Look here before choosing one:
+
+| Sign                                 | Means                                             |
+| ------------------------------------ | ------------------------------------------------- |
+| `check`                              | Done or chosen, never a bullet                    |
+| `run`                                | Cardio; `heart-pulse` is the General Fitness goal |
+| `dumbbell`, `repeat`, `weight`       | Sets and Exercises, reps, load and volume         |
+| `timer-outline`, `timer-cog-outline` | Rest and a time held, the rest that adapts        |
+| `link-variant`                       | Superset                                          |
+| `skip-next`, `swap-horizontal`       | The next Exercise, another one in its place       |
+| `tune-variant`, `filter-variant`     | Options of a set, filters of a list               |
+| `chevron-up` to `chevron-triple-up`  | Training Experience, as a rank                    |
+| `trophy`                             | A Personal Record                                 |
+| `scale-bathroom`                     | Body weight                                       |
+
+No icon is better than one that has to be explained: a muscle, a Movement Pattern and helping sets are told in words.
+
 ## Charts
 
 victory-native charts, in token colors from `colors`: the smoothed or derived series is a line in `info` (while it has a single point, a ring in `info` around that day's dot), the raw measurements are dots in `text-muted` (a series charted alone marks its own points with dots in `info`), grid lines are `border` and axis labels `text-muted` in Geist at caption size. Sit a chart in a `Card` with a caption saying what the dots and the line (or ring) are. The canvas says nothing to a screen reader, so the box around it is `accessible` and describes what is charted. `src/components/WeightChart.tsx` and `src/components/OneRepMaxChart.tsx` are the examples.
@@ -246,7 +263,7 @@ How far something is, `value` from 0 to 1, as a bar 6 dp high filled in `accent`
 
 ### BarRow
 
-One line of a list of amounts to be compared at a glance: a name with an optional `detail` under it, a bar and the number. A detail that is only a number has a `detailIcon` before it. `range` marks on the bar where the amount should be, and the fill turns `warning` past it; without a range the bar is as full as `value` is of `most`. A screen reader reads the row as one, by `accessibilityLabel`. `overIsFine` keeps the bar in `accent` past its range, where more is no fault, as with cardio.
+One line of a list of amounts to be compared at a glance: a name with an optional `detail` under it, a bar and the number. `range` marks on the bar where the amount should be, and the fill turns `warning` past it; without a range the bar is as full as `value` is of `most`. A screen reader reads the row as one, by `accessibilityLabel`. `overIsFine` keeps the bar in `accent` past its range, where more is no fault, as with cardio.
 
 ```tsx
 // Do
@@ -269,11 +286,11 @@ Amounts over time, one column a week, oldest first: for the shape of the weeks, 
 
 ### Scale
 
-A question answered by how far along a bar the answer is: up to six stages of equal width in one bar, one press each, 48 dp high. `filled` fills every stage up to the chosen one, for how much of something, in the `tone` the answer calls for; without it only the chosen stage is marked. A stage without `text` is named beside the question once chosen; `icon` puts a sign everybody knows on it, such as a face, or stands over its `text`. `tone="chosen"` is for a choice of one, such as how many minutes or reps to spare, filled as a chosen Chip is. `small` is for two to four short words that are all to be in sight on one line, such as the Set Types.
+A question answered by how far along a bar the answer is: up to six stages of equal width in one bar, one press each, 48 dp high. `filled` fills every stage up to the chosen one, for how much of something, in the `tone` the answer calls for; without it only the chosen stage is marked. A stage without `text` is named beside the question once chosen; `icon` puts a sign everybody knows on it, or stands over its `text`. `rising` makes each stage a bar taller than the one before, for how hard something was: the shape says which way is more. `tone="chosen"` is for a choice of one, such as how many minutes or reps to spare, filled as a chosen Chip is. `small` is for two to four short words that are all to be in sight on one line, such as the Set Types.
 
 ```tsx
 // Do
-<Scale filled tone="info" stages={efforts} selected={session.effort} onChoose={answer} />
+<Scale filled rising tone="info" stages={efforts} selected={session.effort} onChoose={answer} />
 
 // Don't: for more words than fit one line, which are Chips.
 ```

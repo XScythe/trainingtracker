@@ -93,7 +93,7 @@ export function Records({
                 <View className="flex-row gap-3">
                   {weight && (
                     <Held
-                      icon="weight-lifter"
+                      icon="weight"
                       value={loadText(weight.loadKg!, loadType, unit)}
                       beside={`× ${amountText(weight, loadType, unit).replace(/ reps?$/, "")}`}
                       surpassed={weight.surpassed}

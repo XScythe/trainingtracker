@@ -379,7 +379,7 @@ export function ExerciseFinder({
             {!everything && (
               <RoundButton
                 look="plain"
-                icon="tune-variant"
+                icon="filter-variant"
                 accessibilityLabel={filtersOn > 0 ? `Filters, ${filtersOn} on` : "Filters"}
                 count={filtersOn}
                 onPress={() => setFiltering(true)}

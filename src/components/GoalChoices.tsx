@@ -9,17 +9,18 @@ const GOALS: Record<GoalProfile, { icon: IconName; meaning: string }> = {
   Strength: { icon: "weight-lifter", meaning: "Lift heavier weights" },
   Hypertrophy: { icon: "arm-flex-outline", meaning: "Build bigger muscles" },
   "Muscular Endurance": { icon: "repeat", meaning: "Do more reps before tiring" },
-  "Fat Loss": { icon: "scale-bathroom", meaning: "Lose fat and keep muscle" },
+  "Fat Loss": { icon: "trending-down", meaning: "Lose fat and keep muscle" },
   "General Fitness": { icon: "heart-pulse", meaning: "Some of everything, for health" },
 };
 
 /** What each Training Experience means; the boundaries are the approved targets document's. */
 const EXPERIENCE: Record<TrainingExperience, { label: string; meaning: string; icon: IconName }> = {
-  beginner: { label: "Beginner", meaning: "Under about 1 year of consistent training", icon: "signal-cellular-1" },
-  intermediate: { label: "Intermediate", meaning: "About 1 to 3 years", icon: "signal-cellular-2" },
-  advanced: { label: "Advanced", meaning: "More than about 3 years", icon: "signal-cellular-3" },
+  beginner: { label: "Beginner", meaning: "Under about 1 year of consistent training", icon: "chevron-up" },
+  intermediate: { label: "Intermediate", meaning: "About 1 to 3 years", icon: "chevron-double-up" },
+  advanced: { label: "Advanced", meaning: "More than about 3 years", icon: "chevron-triple-up" },
 };
 
+export const experienceIcon = (experience: TrainingExperience) => EXPERIENCE[experience].icon;
 export const experienceLabel = (experience: TrainingExperience) => EXPERIENCE[experience].label;
 
 /** One of the five Goal Profiles; `selected` is null while none is chosen. */

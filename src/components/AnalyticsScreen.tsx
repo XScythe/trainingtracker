@@ -277,7 +277,7 @@ export function AnalyticsScreen() {
               </Note>
               {targets && (
                 <Note>
-                  {`${targets.goalProfile} target: ${setsRange} prime-mover sets per muscle per week. A prime-mover set counts only for the muscles it trains as primary ones. Sets where a muscle only helps are shown under its name beside an arm, half each.`}
+                  {`${targets.goalProfile} target: ${setsRange} prime-mover sets per muscle per week. A prime-mover set counts only for the muscles it trains as primary ones. Sets where a muscle only helps are shown under its name, half each.`}
                 </Note>
               )}
             </ExplainedHeader>
@@ -288,8 +288,7 @@ export function AnalyticsScreen() {
                   key={muscle}
                   testID="muscle-hard-sets"
                   label={sentence(muscle)}
-                  detail={targets && helping > 0 ? `+${helping}` : undefined}
-                  detailIcon="arm-flex-outline"
+                  detail={targets && helping > 0 ? `+${helping} helping` : undefined}
                   text={String(targets ? primeMoverSets : sets)}
                   value={targets ? primeMoverSets : sets}
                   range={targets?.hardSetsPerMusclePerWeek}
