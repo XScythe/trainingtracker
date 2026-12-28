@@ -28,12 +28,12 @@ appId: app.trainingtracker
 # The Trend Weight card follows the week's Insights, below the first screen of the CI emulator.
 - scrollUntilVisible:
     element: "Trend Weight"
-# Each other view is a chip at the top.
+# The four views stand on one line at the top.
 - scrollUntilVisible:
-    element: "Per Exercise"
+    element: "Weeks"
     direction: UP
 - runFlow: subflows/clear-of-header.yaml
-- tapOn: "Hard Sets"
+- tapOn: "Weeks"
 - extendedWaitUntil:
     visible: "Hard Sets, target 10–20"
     timeout: 15000
@@ -48,26 +48,23 @@ appId: app.trainingtracker
 - takeScreenshot: analytics-hard-sets
 # Twelve weeks as columns, the shown one's figure large.
 - scrollUntilVisible:
-    element: "Per Exercise"
+    element: "Exercises"
     direction: UP
 - runFlow: subflows/clear-of-header.yaml
-# The chips after it are past the edge of a narrow screen.
-- swipe:
-    from: "Per Exercise"
-    direction: LEFT
-    duration: 400
-- waitForAnimationToEnd
 - tapOn: "Volume"
 - extendedWaitUntil:
     visible: "Total volume per week"
     timeout: 15000
 - takeScreenshot: analytics-volume
-# An Exercise's Estimated 1RM and Personal Records open from its row under Per Exercise. One Session draws one dot.
-- scrollUntilVisible:
-    element: "Per Exercise"
-    direction: UP
-- runFlow: subflows/clear-of-header.yaml
-- tapOn: "Per Exercise"
+# The Personal Records of every Exercise.
+- tapOn: "Records"
+- extendedWaitUntil:
+    visible:
+      id: "exercise-records"
+    timeout: 15000
+- takeScreenshot: records
+# An Exercise's Estimated 1RM and Personal Records open from its row under Exercises. One Session draws one dot.
+- tapOn: "Exercises"
 - scrollUntilVisible:
     element: "Barbell Bench Press - Medium Grip 960 kg over 12 weeks"
 - runFlow: subflows/clear-of-bars.yaml

@@ -10,7 +10,7 @@ import { ExercisePhoto, ExerciseThumb } from "./ExercisePhoto";
 import { liveSessionHref } from "./liveSession";
 import { MoveSheet } from "./MoveSheet";
 import { dayText, fullDayText, weekdayText } from "./plannedDay";
-import { cardioTimeText, counted, formatDate, sessionDeletionText } from "./sessionFormat";
+import { cardioTimeText, counted, formatDate, sessionDeletionText, monthText } from "./sessionFormat";
 import { onTrainChanged } from "./trainChanged";
 import { TrainingDaysSheet } from "./TrainingDaysSheet";
 import { useOnForeground } from "./useFocusedRead";
@@ -47,7 +47,6 @@ const dayOf = (time: number) => {
   const date = new Date(time);
   return `${date.toLocaleDateString("en-GB", { weekday: "short" })} ${date.getDate()}`;
 };
-const monthOf = (time: number) => new Date(time).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
 /**
  * The Train tab's first screen: the Next Up with its Planned Day and its Start, or Continue while a Session is unfinished, and below it
@@ -319,14 +318,14 @@ export function TrainScreen() {
         ListEmptyComponent={<EmptyState quiet title="No Sessions yet." />}
         renderItem={({ item, index }) => {
           const before = sessions[index - 1];
-          const month = monthOf(item.startedAt);
+          const month = monthText(item.startedAt);
           const date = formatDate(item.startedAt);
           const hardSets = item.exercises.reduce((n, e) => n + hardSetCount(e.setLogs), 0);
           // One that was all cardio says how long that was.
           const cardio = hardSets === 0 && item.cardioLogs.length > 0 ? cardioTimeText(item.cardioLogs) : null;
           return (
             <>
-              {(!before || monthOf(before.startedAt) !== month) && (
+              {(!before || monthText(before.startedAt) !== month) && (
                 <Text className="pt-2 font-strong text-caption text-text-muted">{month}</Text>
               )}
               <ListRow

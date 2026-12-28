@@ -110,6 +110,10 @@ _Avoid_: Max, e1RM
 The best result ever achieved for an **Exercise** in a given measure (load, reps at a load, **Estimated 1RM**, volume).
 _Avoid_: PB, best
 
+**Records**:
+The **Personal Records** in load and in reps of every **Exercise** together, the newest first.
+_Avoid_: Achievement, award, hall of fame
+
 **Best-Practice Check**:
 A rule from a **Goal Profile**, with a cited source, evaluated against **Programs** or performed **Sessions** to produce **Insights**.
 _Avoid_: Rule, guideline, lint
