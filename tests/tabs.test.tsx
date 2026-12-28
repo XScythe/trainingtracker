@@ -553,7 +553,7 @@ describe("Insights", () => {
     const { api, template } = setup();
     perform(api, template.id, 1, 60);
     await open("/analytics");
-    await press("Per Exercise", "radio");
+    await press("Exercises", "radio");
     expect(screen.queryByRole("header", { name: "Personal Records" })).toBeNull();
     await press(/^Barbell Bench Press/);
     expect(screen.getByRole("header", { name: "Estimated 1RM" })).toBeTruthy();

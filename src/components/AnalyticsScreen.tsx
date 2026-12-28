@@ -8,6 +8,7 @@ import { bodyWeightByDay, trendWeight } from "../domain/trend-weight";
 import { kg, type Kg, formatVolume } from "../domain/units";
 import { MUSCLE_WEIGHTS, weeklyAnalytics, type ExerciseVolume, type TrainingWeek } from "../domain/weekly-analytics";
 import { weekText } from "../domain/training-days";
+import { exerciseRecords } from "../domain/exercise-records";
 import { reviewWeekStart, weeklyReview } from "../domain/weekly-review";
 import { cardioFigure, sentence } from "./sessionFormat";
 import { useAppData } from "./AppDataProvider";
@@ -21,24 +22,27 @@ import { BarRow } from "./ui/BarRow";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Columns, type Column } from "./ui/Columns";
-import { Chip } from "./ui/Chip";
-import { ChipRow } from "./ui/ChipRow";
+import { Records } from "./Records";
 import { EmptyState } from "./ui/EmptyState";
 import { IconHeader } from "./ui/IconHeader";
 import { ListRow } from "./ui/ListRow";
 import { NumberDisplay } from "./ui/NumberDisplay";
 import { RoundButton } from "./ui/RoundButton";
+import { Scale } from "./ui/Scale";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { WeeklyChange } from "./WeeklyChange";
 import { weekRange } from "./week-range";
 import { useFocusedRead } from "./useFocusedRead";
 
-const VIEWS = ["Overview", "Hard Sets", "Per Exercise", "Volume", "Cardio"] as const;
+const VIEWS = ["Overview", "Weeks", "Exercises", "Records"] as const;
+/** What the last weeks are counted in. */
+const WEEKLY = ["Hard Sets", "Volume", "Cardio"] as const;
 
-type AnalyticsView = (typeof VIEWS)[number];
+const stagesOf = <Name extends string>(names: readonly Name[]) =>
+  names.map((name) => ({ value: name, text: name, accessibilityLabel: name }));
 
-/** An Exercise under one Load Type, as Per Exercise lists it; `volume` is null without volume in the weeks shown. */
+/** An Exercise under one Load Type, as Exercises lists it; `volume` is null without volume in the weeks shown. */
 interface ProgressRow extends RecordedKind {
   volume: ExerciseVolume | null;
 }
@@ -146,8 +150,8 @@ function WeekColumns({
 
 /**
  * How the training stands against the Goal Profile, one view at a time. Overview has this week's Insights and the Trend Weight against
- * its target weekly change. The others go over the last 12 weeks: Hard Sets per muscle, progress per Exercise, volume and cardio
- * minutes. Per Exercise also lists every Exercise with Personal Records and no volume in those weeks; each opens to its Estimated 1RM
+ * its target weekly change. Weeks goes over the last 12 of them, in Hard Sets per muscle, volume or cardio minutes, and Exercises over the
+ * progress of each. Exercises also lists every Exercise with Personal Records and no volume in those weeks; each opens to its Estimated 1RM
  * and Personal Records under the Load Type of its row, then its volume by week. Hard Sets and cardio stand against the Goal Profile's
  * ranges, each counted as its range counts them.
  */
@@ -168,7 +172,7 @@ export function AnalyticsScreen() {
     const review = targets && weeklyReview({ sessions, weighIns, exerciseOf, targets, firstWeekday }, now);
     // Before the first Weigh-in the body weighed about what it did then: counted as nothing, the first would look like a leap in volume.
     const bodyWeightOn = bodyWeightByDay(weighIns);
-    const weekly = weeklyAnalytics(sessions, exerciseOf, now, firstWeekday, (time) => bodyWeightOn(time) ?? weighIns[0]?.weightKg ?? null);
+    const counted = weeklyAnalytics(sessions, exerciseOf, now, firstWeekday, (time) => bodyWeightOn(time) ?? weighIns[0]?.weightKg ?? null);
     return {
       now,
       firstWeekday,
@@ -177,20 +181,22 @@ export function AnalyticsScreen() {
       muscles: api.getExerciseFilterOptions().muscles,
       targets,
       insights: targets && weekInsights({ sessions, weighIns, exerciseOf, targets, firstWeekday }, now),
+      records: exerciseRecords(sessions, (id) => exercises.get(id)?.loadType ?? null),
       trend: trendWeight(weighIns),
-      weeks: weekly.weeks,
+      weeks: counted.weeks,
       rows: progressRows(
-        weekly.exercises,
+        counted.exercises,
         recordedKinds(sessions, (id) => exercises.get(id)?.loadType ?? null),
       ),
     };
   }, [api]);
   const data = useFocusedRead(read);
-  const [view, setView] = useState<AnalyticsView>("Overview");
+  const [view, setView] = useState<(typeof VIEWS)[number]>("Overview");
+  const [weekly, setWeekly] = useState<(typeof WEEKLY)[number]>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
   // Any number of them: one that closed another above it would leave from under the thumb.
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
-  const { weeks, rows, exerciseById, muscles, targets, trend, insights, review, now, firstWeekday } = data;
+  const { weeks, rows, exerciseById, muscles, targets, trend, insights, review, now, firstWeekday, records } = data;
   // What the body weight does is said once, in its own card.
   const weightInsight = insights?.find(({ check }) => check === "trend-weight");
   const otherInsights = insights && insights.filter((insight) => insight !== weightInsight);
@@ -210,20 +216,18 @@ export function AnalyticsScreen() {
   };
 
   // With its Load Type, when the Exercise has another row to tell it from or is of another Load Type now.
-  const rowName = (row: ProgressRow) => {
+  const rowName = (row: RecordedKind) => {
     const name = row.exerciseName ?? row.exerciseId;
     const apart =
-      exerciseById.get(row.exerciseId)?.loadType !== row.loadType || rows.some((r) => r !== row && r.exerciseId === row.exerciseId);
+      exerciseById.get(row.exerciseId)?.loadType !== row.loadType ||
+      rows.some((r) => r.loadType !== row.loadType && r.exerciseId === row.exerciseId);
     return apart ? `${name} · ${LOAD_TYPE_LABELS[row.loadType]}` : name;
   };
 
   return (
     <Screen>
-      <ChipRow label="View">
-        {VIEWS.map((v) => (
-          <Chip key={v} label={v} selected={v === view} onPress={() => setView(v)} />
-        ))}
-      </ChipRow>
+      <Scale small tone="chosen" label="View" stages={stagesOf(VIEWS)} selected={view} onChoose={setView} />
+      {view === "Weeks" && <Scale small label="Counted in" stages={stagesOf(WEEKLY)} selected={weekly} onChoose={setWeekly} />}
       {view === "Overview" && (
         <>
           <DeloadSuggestion suggestion={review?.deload ?? null} />
@@ -252,9 +256,18 @@ export function AnalyticsScreen() {
             subtitle={weekRange(reviewWeekStart(now, firstWeekday))}
             onPress={() => router.push("/weekly-review")}
           />
+          {records[0] && (
+            <ListRow
+              icon="trophy-outline"
+              title="Records"
+              subtitle={`Newest: ${rowName(records[0])}`}
+              oneLineSubtitle
+              onPress={() => setView("Records")}
+            />
+          )}
         </>
       )}
-      {view === "Hard Sets" && (
+      {view === "Weeks" && weekly === "Hard Sets" && (
         <>
           <WeekSwitch weeks={weeks} index={weekIndex} onChange={setWeekIndex} />
           <Card>
@@ -288,7 +301,7 @@ export function AnalyticsScreen() {
           </Card>
         </>
       )}
-      {view === "Volume" && (
+      {view === "Weeks" && weekly === "Volume" && (
         <Card>
           <ExplainedHeader title="Total volume per week" about="volume">
             <Note>
@@ -299,7 +312,7 @@ export function AnalyticsScreen() {
           <WeekColumns weeks={weeks} testID="week-volume" amountOf={(w) => volumeOf(w.volumeKg)} />
         </Card>
       )}
-      {view === "Per Exercise" && (
+      {view === "Exercises" && (
         // Not in a Card: an opened Exercise's progress has Cards of its own.
         <View className="gap-2">
           {rows.some((row) => row.volume) && <SectionHeader title={`Volume in 12 weeks, ${unit}`} />}
@@ -345,7 +358,8 @@ export function AnalyticsScreen() {
           })}
         </View>
       )}
-      {view === "Cardio" && (
+      {view === "Records" && <Records records={records} nameOf={rowName} unit={unit} />}
+      {view === "Weeks" && weekly === "Cardio" && (
         <Card>
           <ExplainedHeader title={cardioRange ? `Cardio, target ${cardioRange}` : "Cardio"} about="cardio minutes">
             {targets ? (

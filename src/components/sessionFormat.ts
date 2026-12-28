@@ -30,6 +30,9 @@ export function formatDate(time: number): string {
   return new Date(time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
+/** The month a list of days is headed by, e.g. "March 2026". */
+export const monthText = (time: number) => new Date(time).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
 /** A moment as its time of day, e.g. "18:05". */
 export const timeOfDay = (time: number) => new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 

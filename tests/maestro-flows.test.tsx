@@ -170,7 +170,7 @@ const mustFind = (pattern: string) => {
 
 type Command = {
   runFlow?: string | { when: { visible: string }; commands: unknown[] };
-  extendedWaitUntil?: { visible: string };
+  extendedWaitUntil?: { visible: string | { id: string } };
   scrollUntilVisible?: { element: string };
   assertVisible?: string;
   tapOn?: string | { id?: string };
@@ -199,7 +199,7 @@ const passFirstRun = async (commands: unknown[]): Promise<void> => {
       else if (typeof runFlow === "object") {
         if (onScreen(runFlow.when.visible)) await run(runFlow.commands);
       } else if (extendedWaitUntil) {
-        mustFind(extendedWaitUntil.visible);
+        mustFind(extendedWaitUntil.visible as string);
         train = extendedWaitUntil.visible === "Next Up";
       } else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
       else if (tapOn !== undefined) {
@@ -457,7 +457,8 @@ describe("Maestro flows' Estimated 1RM charts", () => {
     expect(opened).toBeGreaterThan(-1);
     for (const command of commands.slice(opened + 1)) {
       const { extendedWaitUntil, scrollUntilVisible, assertVisible, tapOn, takeScreenshot } = command;
-      if (extendedWaitUntil) mustFind(extendedWaitUntil.visible);
+      if (typeof extendedWaitUntil?.visible === "object") screen.getByTestId(extendedWaitUntil.visible.id);
+      else if (extendedWaitUntil) mustFind(extendedWaitUntil.visible);
       else if (scrollUntilVisible) mustFind(scrollUntilVisible.element);
       else if (assertVisible !== undefined) mustFind(assertVisible);
       else if (typeof tapOn === "string") await fireEvent.press(mustFind(tapOn));

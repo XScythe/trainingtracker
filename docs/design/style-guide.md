@@ -379,12 +379,12 @@ A fact in a word or two: a muscle, the Equipment, "Excluded". The word is enough
 
 ### ChipRow
 
-Chips on one line that scrolls sideways, fading out where more follow: the views of a screen and its filters. At most two such rows on a screen. A form whose choices are all wanted in sight wraps its Chips in a `flex-row flex-wrap` instead.
+Chips on one line that scrolls sideways, fading out where more follow: filters, and choices whose number the user decides, such as Gym Profiles. The views of a screen stand in a small `Scale` instead, all in sight: at most four, of one word each. At most two such rows on a screen. A form whose choices are all wanted in sight wraps its Chips in a `flex-row flex-wrap` instead.
 
 ```tsx
-<ChipRow label="View">
-  {VIEWS.map((view) => (
-    <Chip key={view} label={view} selected={view === shown} onPress={() => show(view)} />
+<ChipRow label="Gym Profile">
+  {profiles.map(({ id, name }) => (
+    <Chip key={id} label={name} selected={id === chosen} onPress={() => choose(id)} />
   ))}
 </ChipRow>
 ```
