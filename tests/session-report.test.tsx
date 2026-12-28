@@ -509,7 +509,9 @@ describe("editing past Sessions", () => {
     const { api, id, upper, lower } = await detail();
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(lower.id);
     await press("Delete Session");
-    expect(screen.getByText("Delete Upper A and its 2 Set Logs? This cannot be undone.")).toBeTruthy();
+    expect(screen.getByText("This also deletes its 2 Set Logs. This cannot be undone.")).toBeTruthy();
+    // The question comes over the screen: the button that asked is still where it was.
+    expect(screen.getByRole("button", { name: "Delete Session" })).toBeTruthy();
     await press("Keep Upper A");
     expect(api.getSession(id)).not.toBeNull();
 
@@ -566,7 +568,7 @@ describe("editing past Sessions", () => {
 
       expectTexts("cardio-log", ["Rowing · 25 min · 4.2 km · moderate", "Rowing · 1 min 30 s · vigorous"]);
       await press("Delete Session");
-      expect(screen.getByText(`Delete ${session.title} and its 0 Set Logs and 2 Cardio Logs? This cannot be undone.`)).toBeTruthy();
+      expect(screen.getByText("This also deletes its 2 Cardio Logs. This cannot be undone.")).toBeTruthy();
       await press(`Delete Session ${session.title}`);
       expect(api.getSession(session.id)).toBeNull();
     },

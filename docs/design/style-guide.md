@@ -440,6 +440,27 @@ The ⋮ at the end of an item's row, for what is done to that item (`DESIGN.md`,
 <View className="flex-row gap-2"><Button label="Rename" onPress={rename} /><Button variant="danger" label="Delete" onPress={remove} /></View>
 ```
 
+### ConfirmSheet
+
+The question before something is destroyed for good, where Undo cannot bring it back: a `BottomSheet` that says what goes with it, then the `danger` button and Keep. The button that asks stays as it is, so nothing on the screen moves.
+
+```tsx
+<Button variant="danger" label="Delete Session" onPress={() => setAsking(true)} />;
+{
+  asking && (
+    <ConfirmSheet
+      title="Delete Upper A?"
+      message="This also deletes its 2 Set Logs. This cannot be undone."
+      confirmLabel="Delete Session"
+      name="Upper A"
+      onClose={() => setAsking(false)}
+      onConfirm={remove}
+    />
+  );
+}
+// Don't: a question that takes the button's place, which grows the screen under the thumb.
+```
+
 ### Snackbar
 
 One line saying what just happened with the one action that takes it back, for a delete that can be undone instead of a confirmation. It goes in the screen's `footer`, above the primary action, and `useUndoableDelete` (`src/components/useUndoableDelete.tsx`) drives it: the item is hidden at once, deleted for good when Undo's time is up, another delete starts or the screen is left, and never deleted if Undo is pressed. A live Session instead deletes a Set Log at once, because the rows around it are logged against what is saved, and Undo restores it; the snackbar shows for the same time (`UNDO_MS`). Train says so too where a workout was pushed back to. Editing what stays commits nothing: the edit is made with the hidden item named (`orderKeeping` in `src/domain/superset.ts`), so Undo still brings it back.

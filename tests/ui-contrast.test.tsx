@@ -10,6 +10,7 @@ import { Card } from "../src/components/ui/Card";
 import { CellButton } from "../src/components/ui/CellButton";
 import { Chip } from "../src/components/ui/Chip";
 import { ChoiceRow } from "../src/components/ui/ChoiceRow";
+import { ConfirmSheet } from "../src/components/ui/ConfirmSheet";
 import { EmptyState } from "../src/components/ui/EmptyState";
 import { HeaderButton } from "../src/components/ui/HeaderButton";
 import { ListRow } from "../src/components/ui/ListRow";
@@ -82,6 +83,20 @@ const STATES: Record<string, [string, ReactElement][]> = {
     tone,
     <Tag key="t" tone={tone} icon="dumbbell" label="Barbell" accessibilityLabel="Equipment barbell" />,
   ]),
+  ConfirmSheet: [
+    [
+      "asking",
+      <ConfirmSheet
+        key="s"
+        title="Delete Upper A?"
+        message="This cannot be undone."
+        confirmLabel="Delete Session"
+        name="Upper A"
+        onConfirm={none}
+        onClose={none}
+      />,
+    ],
+  ],
   Snackbar: [["with Undo", <Snackbar key="s" message="Deleted Upper A" actionLabel="Undo" onAction={none} />]],
   TextField: BOTH.flatMap((editable) =>
     BOTH.flatMap((error) =>
