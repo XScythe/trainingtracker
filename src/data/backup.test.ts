@@ -72,6 +72,7 @@ function populated() {
   api.deleteGymProfile(home.id);
   api.createGymProfile(presetSettings("bodyweight"));
   api.excludeExercise("Curl");
+  api.setFavorite("Row", true);
   const sled = api.createCustomExercise({
     name: "Invented Sled",
     movementPattern: "carry",
@@ -478,6 +479,7 @@ describe("a restore overtaken by a write", () => {
   /** Every method of the app data API that writes, by name, each given what it needs before the restore is confirmed. */
   const writes: Record<string, (api: AppDataApi) => Write> = {
     excludeExercise: () => (api) => api.excludeExercise("Row"),
+    setFavorite: () => (api) => api.setFavorite("Bench_Press", true),
     restoreExercise: () => (api) => api.restoreExercise("Curl"),
     createCustomExercise: () => (api) => addRope(api),
     updateExercise: () => (api) => api.updateExercise("Row", { ...api.getExercise("Row")!, notes: "new" }),

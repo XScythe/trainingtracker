@@ -426,8 +426,8 @@ describe("migrating to the Load Type and Cardio Log schema", () => {
       notes: "",
     });
     const custom = seedAtOldVersion(db, () => old.createCustomExercise({ ...edited("Landmine Row", true), photoUri: null }));
-    old.updateExercise("Bench_Press", edited("Bench Press", true));
-    old.updateExercise("Split_Squat", edited("Split Squat", false));
+    seedAtOldVersion(db, () => old.updateExercise("Bench_Press", edited("Bench Press", true)));
+    seedAtOldVersion(db, () => old.updateExercise("Split_Squat", edited("Split Squat", false)));
     insertOldSession(db);
     for (const [position, id] of [custom.id, "Bench_Press", "Split_Squat", "gone"].entries()) insertOldExercise(db, id, position, id);
     migrateToLatest(db);

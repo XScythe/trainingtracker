@@ -159,6 +159,10 @@ _Avoid_: Movement, lift
 **Custom Exercise**:
 An **Exercise** created by the user rather than bundled with the app. Once deleted it is in no **Workout Template** and offered nowhere, and the **Sessions** it was done in keep it.
 
+**Favorite Exercise**:
+An **Exercise** the user has marked with a star, to have it first wherever an **Exercise** is looked for.
+_Avoid_: Starred, bookmarked
+
 **Excluded Exercise**:
 An **Exercise** the user has marked as disliked; it is never offered as an **Alternative** or suggestion.
 _Avoid_: Blacklisted, hidden, disliked

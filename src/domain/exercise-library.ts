@@ -48,7 +48,7 @@ export function musclesByUse(exercises: readonly LibraryExercise[]): string[] {
 }
 
 /** Why Exercises stand together before anything is searched for. */
-export type ShelfKind = "together" | "recent" | "common" | "others";
+export type ShelfKind = "favorite" | "together" | "recent" | "common" | "others";
 
 export interface Shelf<T> {
   kind: ShelfKind;
@@ -67,14 +67,19 @@ const MOST_RECENT = 5;
 const MOST_COMMON = 24;
 
 /**
- * The library as it is looked through without a search: first what was done in the same Session last time as the Exercises `here`
+ * The library as it is looked through without a search: first the `favorites`, then what was done in the same Session last time as the Exercises `here`
  * already, then what was done lately, then the common ones, then all the rest by name. `done` is newest first. Each Exercise stands
  * once, and one that is `here` is not proposed again. Cardio is recorded elsewhere, so it is never proposed. With a `muscle`, what
  * trains it first of all stands before what it only helps in.
  */
 export function shelves<T extends LibraryExercise & { movementPattern: string }>(
   exercises: readonly T[],
-  { done = [], here = [], muscle }: { done?: readonly DoneBefore[]; here?: readonly string[]; muscle?: string | undefined } = {},
+  {
+    done = [],
+    here = [],
+    favorites = [],
+    muscle,
+  }: { done?: readonly DoneBefore[]; here?: readonly string[]; favorites?: readonly string[]; muscle?: string | undefined } = {},
 ): Shelf<T>[] {
   const byId = new Map(exercises.map((e) => [e.id, e]));
   const taken = new Set<string>();
@@ -87,6 +92,7 @@ export function shelves<T extends LibraryExercise & { movementPattern: string }>
   const beside = new Set(done.filter(({ exerciseId }) => here.includes(exerciseId)).map(({ sessionId }) => sessionId));
   const trains = (e: T) => !muscle || e.primaryMuscles.includes(muscle);
 
+  const favorite = take(favorites.map((id) => proposed(byId.get(id))));
   const lately = done.map(({ exerciseId, sessionId }) => ({ exercise: proposed(byId.get(exerciseId)), sessionId }));
   const together = take(lately.filter(({ sessionId }) => beside.has(sessionId)).map(({ exercise }) => exercise));
   const recent = take(
@@ -101,6 +107,7 @@ export function shelves<T extends LibraryExercise & { movementPattern: string }>
     (a, b) => Number(trains(b)) - Number(trains(a)) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1),
   );
   const all: Shelf<T>[] = [
+    { kind: "favorite", exercises: favorite },
     { kind: "together", exercises: together },
     { kind: "recent", exercises: recent },
     { kind: "common", exercises: common },

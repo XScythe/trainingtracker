@@ -64,6 +64,10 @@ export const excludedExercises = sqliteTable("excluded_exercises", {
   exerciseId: text("exercise_id").primaryKey(),
 });
 
+export const favoriteExercises = sqliteTable("favorite_exercises", {
+  exerciseId: text("exercise_id").primaryKey(),
+});
+
 export const customExercises = sqliteTable("custom_exercises", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
