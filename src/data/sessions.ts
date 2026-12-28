@@ -10,7 +10,7 @@ import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../do
 import type { Rest } from "../domain/rest-timer";
 import { rirAimOf, type RirAim } from "../domain/set-guidance";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
-import { supersetsStayTogether } from "../domain/superset";
+import { joinSuperset, supersetsStayTogether } from "../domain/superset";
 import type { Kg, Km, WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
@@ -171,6 +171,10 @@ export interface SessionApi {
    * Exercises adjacent; skipped and swapped-out Exercises keep their places among the others.
    */
   reorderSessionExercises(sessionId: string, orderedIds: string[]): void;
+  /** Has two active Exercises of an unfinished Session done back to back: the second moves behind the first, into its Superset. */
+  joinSessionSuperset(sessionExerciseId: string, otherId: string): void;
+  /** Has the Exercises of a Session's Superset done one after the other again, in the order they stand. */
+  splitSessionSuperset(sessionId: string, supersetId: string): void;
   /** Saves a Set Log at once, after the Session Exercise's others; only while its Session is unfinished and the Exercise active. */
   recordSetLog(sessionExerciseId: string, entry: SetLogEntry, recordedAt?: number): SetLog;
   /** Stores the Rest Timer's rest, or null for none, so resuming the Session shows the right remaining time; only while it is unfinished. */
@@ -506,6 +510,22 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     if (row.status !== "active") throw new RangeError(`Session Exercise ${id} is not active: it was ${row.status}`);
     return row;
   };
+  /** All rows of a Session's Exercises, in order. */
+  const exerciseRows = (sessionId: string) =>
+    db
+      .select()
+      .from(schema.sessionExercises)
+      .where(eq(schema.sessionExercises.sessionId, sessionId))
+      .orderBy(asc(schema.sessionExercises.position))
+      .all();
+  /** The active Exercises among `rows` take the active places in the order `activeIds`; the others stay put. */
+  const placeActive = (rows: ReturnType<typeof exerciseRows>, activeIds: readonly string[], tx: Pick<typeof db, "update">) => {
+    let next = 0;
+    const order = rows.map((r) => (r.status === "active" ? (activeIds[next++] ?? r.id) : r.id));
+    for (const [position, id] of order.entries()) {
+      tx.update(schema.sessionExercises).set({ position }).where(eq(schema.sessionExercises.id, id)).run();
+    }
+  };
   const findSetLog = (id: string) => {
     const log = db.select().from(schema.setLogs).where(eq(schema.setLogs.id, id)).get();
     if (!log) throw new RangeError(`no Set Log ${id}`);
@@ -695,12 +715,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     },
     reorderSessionExercises(sessionId, orderedIds) {
       findUnfinished(sessionId);
-      const rows = db
-        .select()
-        .from(schema.sessionExercises)
-        .where(eq(schema.sessionExercises.sessionId, sessionId))
-        .orderBy(asc(schema.sessionExercises.position))
-        .all();
+      const rows = exerciseRows(sessionId);
       const active = rows.filter((r) => r.status === "active");
       if (
         orderedIds.length !== active.length ||
@@ -713,14 +728,27 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       if (!supersetsStayTogether(orderedIds.flatMap((id) => byId.get(id) ?? []))) {
         throw new RangeError("a Superset's Exercises must stay adjacent");
       }
-      // The active Exercises take the active places in the new order; the others stay put.
-      let next = 0;
-      const order = rows.map((r) => (r.status === "active" ? (orderedIds[next++] ?? r.id) : r.id));
+      db.transaction((tx) => placeActive(rows, orderedIds, tx));
+    },
+    joinSessionSuperset(sessionExerciseId, otherId) {
+      const { sessionId } = findActive(sessionExerciseId);
+      if (findActive(otherId).sessionId !== sessionId) throw new RangeError("a Superset's Exercises must be in one Session");
+      const rows = exerciseRows(sessionId);
+      const active = rows.filter((r) => r.status === "active");
+      const { order, assignment } = joinSuperset(active, sessionExerciseId, otherId, randomUuid);
       db.transaction((tx) => {
-        for (const [position, id] of order.entries()) {
-          tx.update(schema.sessionExercises).set({ position }).where(eq(schema.sessionExercises.id, id)).run();
+        placeActive(rows, order, tx);
+        for (const [id, supersetId] of assignment) {
+          tx.update(schema.sessionExercises).set({ supersetId }).where(eq(schema.sessionExercises.id, id)).run();
         }
       });
+    },
+    splitSessionSuperset(sessionId, supersetId) {
+      findUnfinished(sessionId);
+      db.update(schema.sessionExercises)
+        .set({ supersetId: null })
+        .where(and(eq(schema.sessionExercises.sessionId, sessionId), eq(schema.sessionExercises.supersetId, supersetId)))
+        .run();
     },
     recordSetLog(sessionExerciseId, entry, recordedAt = now()) {
       const exercise = findActive(sessionExerciseId);

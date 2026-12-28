@@ -105,6 +105,32 @@ export function groupSuperset(slots: readonly SupersetMember[], slotIds: readonl
   );
 }
 
+/**
+ * Has `otherId` done back to back with `slotId`: it moves right behind it, into its Superset or a new one with id `newId()`. It
+ * leaves the Superset it was in, and what remains of that is normalized. Returns the order and each one's Superset.
+ */
+export function joinSuperset(
+  slots: readonly SupersetMember[],
+  slotId: string,
+  otherId: string,
+  newId: () => string,
+): { order: string[]; assignment: SupersetAssignment } {
+  const blocks = slotBlocks(slots);
+  const { block } = blockOf(blocks, slotId);
+  const { block: from } = blockOf(blocks, otherId);
+  if (block === from || slotId === otherId) throw new RangeError("They are one Superset already.");
+  const members = blockSlots(block);
+  const supersetId = block.kind === "superset" ? block.supersetId : newId();
+  const other = { id: otherId, supersetId };
+  const ordered = slots.flatMap((slot): SupersetMember[] => {
+    if (slot.id === otherId) return [];
+    if (!members.includes(slot)) return [slot];
+    const member = { id: slot.id, supersetId };
+    return slot === members.at(-1) ? [member, other] : [member];
+  });
+  return { order: ordered.map(({ id }) => id), assignment: normalizeSupersets(ordered, newId) };
+}
+
 /** The slot order after moving the block holding `slotId` past its neighbouring block; null at either end. */
 export function moveBlock(slots: readonly SupersetMember[], slotId: string, by: -1 | 1): string[] | null {
   const blocks = slotBlocks(slots);

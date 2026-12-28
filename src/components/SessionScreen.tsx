@@ -15,6 +15,7 @@ import { RestBar } from "./session/RestBar";
 import { SessionProgress } from "./session/SessionProgress";
 import { useSessionActions } from "./session/useSessionActions";
 import { useSinglePress } from "./session/useSinglePress";
+import { SupersetSheet } from "./session/SupersetSheet";
 import { SessionTable, type TableActions } from "./session/SessionTable";
 import type { FocusField } from "./session/SetTable";
 import { sessionStoreOf } from "./session/sessionStore";
@@ -23,6 +24,7 @@ import {
   isHardRow,
   nothingLogged,
   activeOf,
+  changeSuperset,
   comparedSetsOf,
   currentOf,
   endRest,
@@ -96,6 +98,8 @@ export function SessionScreen({
   // The fields that can take it: the first of each open row, by Session Exercise and row.
   const [fields] = useState(() => new Map<string, Map<number, FocusField>>());
   const [reordering, setReordering] = useState(false);
+  // The Exercise whose Superset is being chosen, by its id.
+  const [joining, setJoining] = useState<string | null>(null);
   // The Exercises whose sets are shown: the one being done, and those opened by hand or by having been it.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // The Set Log deleted or taken back last, while that can still be undone.
@@ -126,6 +130,7 @@ export function SessionScreen({
   // Skipped and swapped-out Exercises are shown apart, so Supersets and rest follow the Exercises still to do.
   const active = activeOf(session);
   const notPerformed = session.exercises.filter((e) => e.status !== "active");
+  const joined = active.find((e) => e.id === joining);
   const reorder = (orderedIds: string[]) => {
     api.reorderSessionExercises(sessionId, orderedIds);
     refresh();
@@ -186,6 +191,7 @@ export function SessionScreen({
         store.saved();
       },
       onReorder: () => setReordering(true),
+      onSuperset: setJoining,
       onToggle: (id) => setOpened((all) => ({ ...all, [id]: !all[id] })),
       onPlay: (id) => {
         store.pick(id);
@@ -193,7 +199,7 @@ export function SessionScreen({
       },
       onResume: onPlay,
     }),
-    [onPlay, api, store, sessionId, router, commit, fields, setFocus, setDeleted, setReordering],
+    [onPlay, api, store, sessionId, router, commit, fields, setFocus, setDeleted, setReordering, setJoining],
   );
   const table = (exercise: SessionExercise) => (
     <SessionTable
@@ -342,6 +348,14 @@ export function SessionScreen({
         />
       ))}
       {reordering && <ReorderSheet exercises={active} onReorder={reorder} onClose={() => setReordering(false)} />}
+      {joined && (
+        <SupersetSheet
+          exercise={joined}
+          active={active}
+          onChange={(other) => changeSuperset(api, sessionId, joined, other)}
+          onClose={() => setJoining(null)}
+        />
+      )}
       {finishing && (
         <FinishSheet
           nothingLogged={nothingLogged(session)}

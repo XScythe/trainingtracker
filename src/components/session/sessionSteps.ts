@@ -446,6 +446,19 @@ export function removeSet(
   store.saved();
 }
 
+/** Has `other` done back to back with `exercise`, or, with none, the Exercises of its Superset one after the other again. */
+export function changeSuperset(api: AppDataApi, sessionId: string, exercise: SessionExercise, other: SessionExercise | null): void {
+  if (other) api.joinSessionSuperset(exercise.id, other.id);
+  else if (exercise.supersetId !== null) api.splitSessionSuperset(sessionId, exercise.supersetId);
+  sessionStoreOf(api).saved();
+}
+
+/** The Exercises of the Superset `exercise` is in, in order; empty where it is in none. */
+export const supersetOf = (active: readonly SessionExercise[], exercise: SessionExercise): SessionExercise[] => {
+  const members = turnsOf(active).find((turn) => turn.some((e) => e.id === exercise.id)) ?? [];
+  return members.length > 1 ? members : [];
+};
+
 /** Leaves out what `exercises` still have to do, with the sets logged on them kept, and goes on with `next`. */
 export function skipExercises(api: AppDataApi, exercises: readonly SessionExercise[], next: SessionExercise | null): void {
   for (const { id } of exercises) api.skipSessionExercise(id);
