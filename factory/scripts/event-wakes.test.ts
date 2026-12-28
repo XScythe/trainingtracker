@@ -15,6 +15,7 @@ const respond =
     if (name === "live-implementers.ts")
       return JSON.stringify({ live: 0, unrepresented: 0, reaped: census.reaped ?? [], unstopped: [], deferred: [], settled: true });
     if (name === "usage-limit.ts") return JSON.stringify({ until, settled: true });
+    if (name === "end-closed-reviews.ts") return JSON.stringify({ ended: [] });
     if (name === "resume-limited.ts") return JSON.stringify({ resumed: [] });
     return undefined;
   };
@@ -22,7 +23,7 @@ const respond =
 const reaper = () => {
   let store: Record<string, unknown> = {};
   return async (now: number, serverStart = SERVER, answers = respond()) => {
-    const run = await runWorkflow("tt-reap", 3, {}, { journal: { clock: clock(serverStart, now) }, store, respond: answers });
+    const run = await runWorkflow("tt-reap", 4, {}, { journal: { clock: clock(serverStart, now) }, store, respond: answers });
     store = { ...store, ...run.stored };
     return run;
   };
@@ -166,7 +167,7 @@ describe("tt-implement v4", () => {
 describe("triggers", () => {
   test("only the newest dispatch and reap have timers", async () => {
     expect(await triggeredVersions("tt-dispatch")).toEqual([6]);
-    expect(await triggeredVersions("tt-reap")).toEqual([3]);
+    expect(await triggeredVersions("tt-reap")).toEqual([4]);
     expect(await triggeredVersions("tt-wake")).toEqual([]);
   });
 });

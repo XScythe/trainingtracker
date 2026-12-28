@@ -11,6 +11,7 @@ import { join } from "node:path";
 const SCRIPT = join(import.meta.dir, "usage-limit.ts");
 const CENSUS = join(import.meta.dir, "live-implementers.ts");
 const RESUME = join(import.meta.dir, "resume-limited.ts");
+const END_CLOSED = join(import.meta.dir, "end-closed-reviews.ts");
 export const NOTICE = "You've hit your 5-hour limit · resets 1:50pm (Europe/Berlin)";
 const RATE_LIMIT = "Claude API rate limit reached. Try again later.";
 
@@ -57,7 +58,14 @@ export type FakeRun = {
 };
 /** The `t3` commands a test can break. */
 export type T3Command =
-  "thread list" | "thread show" | "workflow list" | "workflow show" | "workflow store list" | "workflow store set" | "workflow resume";
+  | "thread list"
+  | "thread show"
+  | "workflow list"
+  | "workflow show"
+  | "workflow store list"
+  | "workflow store set"
+  | "workflow resume"
+  | "workflow cancel";
 
 export const threadId = (id: string) => `workflow:${id.repeat(64)}`;
 const runId = (id: string, ordinal: number) => `run:${id}:${ordinal}`;
@@ -79,6 +87,7 @@ case "$1 $2 $3" in
   "workflow list "*) cat "$d/runs.json" ;;
   "workflow show "*) cat "$d/run-$3.json" ;;
   "workflow resume "*) echo "$3" >> "$d/resumed" ;;
+  "workflow cancel "*) echo "$3" >> "$d/cancelled" ;;
   "workflow store list") cat "$d/store.json" ;;
   "workflow store set") echo "$5" >> "$d/sets"; printf '[{"key":"%s","value":%s}]' "$4" "$5" > "$d/store.json" ;;
   *) echo "unexpected t3 $*" >&2; exit 2 ;;
@@ -86,7 +95,8 @@ esac
 `,
     { mode: 0o755 },
   );
-  // `gh pr view <url> --json state,number --jq …` prints "<state> <number>", open unless the test says otherwise. As the
+  // `gh pr view <url> --json state,number --jq …` prints "<state> <number>", open unless the test says otherwise, and
+  // `--json state,closedAt` "<state> <when>", or null while it is open. As the
   // real `gh` does, it reads the number from any `http(s)://<host>/<owner>/<repo>/pull/<n>` URL with any suffix, and
   // takes anything else for a branch name no pull request has.
   writeFileSync(
@@ -96,11 +106,13 @@ d='${dir}'
 if [ -e "$d/broken-gh $1 $2" ]; then echo "gh $1 $2: broken" >&2; exit 1; fi
 n=$(printf '%s' "$3" | sed -nE 's#^https?://[^/?#]+/[^/?#]+/[^/?#]+/pull/0*([0-9]+)([^0-9].*)?$#\\1#p')
 if [ -z "$n" ]; then echo "no pull requests found for branch $3" >&2; exit 1; fi
-echo "$(cat "$d/pr-$n" 2>/dev/null || echo OPEN) $n"
+state=$(cat "$d/pr-$n" 2>/dev/null || echo OPEN)
+if [ "$5" = state,closedAt ]; then echo "$state $(cat "$d/closed-$n" 2>/dev/null || echo null)"; else echo "$state $n"; fi
 `,
     { mode: 0o755 },
   );
   writeFileSync(join(dir, "resumed"), "");
+  writeFileSync(join(dir, "cancelled"), "");
   writeFileSync(join(dir, "list.json"), "[]");
   writeFileSync(join(dir, "runs.json"), "[]");
   writeFileSync(join(dir, "store.json"), "[]");
@@ -222,12 +234,21 @@ echo "$(cat "$d/pr-$n" 2>/dev/null || echo OPEN) $n"
       renameSync(`${database}.gone`, database);
     },
     /** What `gh pr view` says about pull request `number`. */
-    pullRequest(number: number, state: "OPEN" | "MERGED" | "CLOSED"): void {
+    pullRequest(number: number, state: "OPEN" | "MERGED" | "CLOSED", closedAt?: number): void {
       writeFileSync(join(dir, `pr-${number}`), `${state}\n`);
+      if (closedAt !== undefined) writeFileSync(join(dir, `closed-${number}`), new Date(closedAt).toISOString());
     },
     /** Every run `t3 workflow resume` was asked for, in order. */
     resumed(): string[] {
       return readFileSync(join(dir, "resumed"), "utf8").split("\n").filter(Boolean);
+    },
+    /** Every run `t3 workflow cancel` was asked for, in order. */
+    cancelled(): string[] {
+      return readFileSync(join(dir, "cancelled"), "utf8").split("\n").filter(Boolean);
+    },
+    /** Runs end-closed-reviews.ts while the clock reads `now`. */
+    endClosed(now: number): { out: string; err: string } {
+      return run(now, END_CLOSED, []);
     },
     /** Runs resume-limited.ts while the clock reads `now`. */
     resume(now: number): { out: string; err: string } {
