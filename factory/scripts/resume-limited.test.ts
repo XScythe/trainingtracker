@@ -205,11 +205,12 @@ describe("resume-limited, one pull request under any URL", () => {
   });
 });
 
-describe("tt-reap v3", () => {
+describe("tt-reap", () => {
   const answers = (call: Call) => {
     const ran = script(call);
     if (ran?.name === "live-implementers.ts") return JSON.stringify({ reaped: [], settled: true });
     if (ran?.name === "usage-limit.ts") return JSON.stringify({ until: null, settled: true });
+    if (ran?.name === "end-closed-reviews.ts") return JSON.stringify({ ended: [] });
     if (ran?.name === "resume-limited.ts") return t3.resume(AFTER).out;
     return undefined;
   };
@@ -217,11 +218,11 @@ describe("tt-reap v3", () => {
     refused("a");
     t3.runs([paused("a", 135)]);
     const clock = JSON.stringify({ now: AFTER, serverStart: AFTER - 60 * MINUTE });
-    return runWorkflow("tt-reap", 3, {}, { journal: { clock }, store, respond: answers });
+    return runWorkflow("tt-reap", 4, {}, { journal: { clock }, store, respond: answers });
   };
 
   test("is the reap that ticks", async () => {
-    expect(await triggeredVersions("tt-reap")).toEqual([3]);
+    expect(await triggeredVersions("tt-reap")).toEqual([4]);
   });
 
   test("a sweep resumes the run and stays on the page", async () => {
@@ -257,7 +258,7 @@ describe("tt-reap v3", () => {
     const clock = JSON.stringify({ now: AFTER, serverStart: AFTER - 60 * MINUTE });
     const run = await runWorkflow(
       "tt-reap",
-      3,
+      4,
       {},
       {
         journal: { clock },
@@ -287,7 +288,7 @@ describe("tt-reap v3", () => {
     const tick = async (now: number) => {
       const run = await runWorkflow(
         "tt-reap",
-        3,
+        4,
         {},
         {
           journal: { clock: JSON.stringify({ now, serverStart: AFTER - 60 * MINUTE }) },

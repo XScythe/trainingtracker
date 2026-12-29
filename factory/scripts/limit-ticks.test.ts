@@ -41,6 +41,7 @@ const respond = (now: number) => (call: Call) => {
   if (name === "usage-limit.ts") return t3.record(now, ...script(call)!.args).out;
   if (name === "live-implementers.ts") return JSON.stringify({ live: 0, unrepresented: 0, reaped: [], unstopped: [] });
   if (name === "ready-tickets.ts") return JSON.stringify([{ number: 1, url: "u1", title: "t" }]);
+  if (name === "end-closed-reviews.ts") return JSON.stringify({ ended: [] });
   if (name === "resume-limited.ts") return JSON.stringify({ resumed: [] });
   return undefined;
 };
@@ -50,7 +51,7 @@ type Caller = (
   now: number,
 ) => Promise<{ calls: Call[]; stopped?: string; result?: unknown; starts: { workflow?: string }[] }>;
 const callers: [string, Caller][] = [
-  ["tt-reap", (_thread, now) => runWorkflow("tt-reap", 3, {}, { respond: respond(now) })],
+  ["tt-reap", (_thread, now) => runWorkflow("tt-reap", 4, {}, { respond: respond(now) })],
   [
     "tt-implement",
     (thread, now) =>

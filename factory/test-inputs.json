@@ -21,6 +21,14 @@
   "factory/scripts/dispatch-cap.test.ts": {},
   "factory/scripts/dispatch-limit.test.ts": {},
   "factory/scripts/docs-fast-path.test.ts": {},
+  "factory/scripts/end-closed-reviews.test.ts": {
+    "reads": [
+      "factory/scripts/end-closed-reviews.ts",
+      "factory/scripts/live-implementers.ts",
+      "factory/scripts/resume-limited.ts",
+      "factory/scripts/usage-limit.ts"
+    ]
+  },
   "factory/scripts/event-wakes.test.ts": {},
   "factory/scripts/export-size.test.ts": {},
   "factory/scripts/factory-inputs.test.ts": {
@@ -29,7 +37,12 @@
   "factory/scripts/guards-tools.test.ts": {},
   "factory/scripts/host.test.ts": {},
   "factory/scripts/implement-outcomes.test.ts": {
-    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+    "reads": [
+      "factory/scripts/end-closed-reviews.ts",
+      "factory/scripts/live-implementers.ts",
+      "factory/scripts/resume-limited.ts",
+      "factory/scripts/usage-limit.ts"
+    ]
   },
   "factory/scripts/install-hooks.test.ts": {
     "reads": ["scripts/install-hooks.ts"]
@@ -38,7 +51,12 @@
     "reads": ["knip.jsonc"]
   },
   "factory/scripts/limit-ticks.test.ts": {
-    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+    "reads": [
+      "factory/scripts/end-closed-reviews.ts",
+      "factory/scripts/live-implementers.ts",
+      "factory/scripts/resume-limited.ts",
+      "factory/scripts/usage-limit.ts"
+    ]
   },
   "factory/scripts/live-implementers.test.ts": {},
   "factory/scripts/maestro-shards.test.ts": {
@@ -82,14 +100,24 @@
   },
   "factory/scripts/ready-tickets.test.ts": {},
   "factory/scripts/reap-sweeps.test.ts": {
-    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+    "reads": [
+      "factory/scripts/end-closed-reviews.ts",
+      "factory/scripts/live-implementers.ts",
+      "factory/scripts/resume-limited.ts",
+      "factory/scripts/usage-limit.ts"
+    ]
   },
   "factory/scripts/red-main-issue.test.ts": {
     "reads": [".github/workflows"]
   },
   "factory/scripts/repo-guards.test.ts": {},
   "factory/scripts/resume-limited.test.ts": {
-    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+    "reads": [
+      "factory/scripts/end-closed-reviews.ts",
+      "factory/scripts/live-implementers.ts",
+      "factory/scripts/resume-limited.ts",
+      "factory/scripts/usage-limit.ts"
+    ]
   },
   "factory/scripts/review-models.test.ts": {
     "live": true
@@ -111,7 +139,12 @@
   },
   "factory/scripts/test-internals.test.ts": {},
   "factory/scripts/usage-limit.test.ts": {
-    "reads": ["factory/scripts/live-implementers.ts", "factory/scripts/resume-limited.ts", "factory/scripts/usage-limit.ts"]
+    "reads": [
+      "factory/scripts/end-closed-reviews.ts",
+      "factory/scripts/live-implementers.ts",
+      "factory/scripts/resume-limited.ts",
+      "factory/scripts/usage-limit.ts"
+    ]
   },
   "factory/scripts/wip-branch.test.ts": {
     "reads": ["factory/scripts/wip-branch.ts", "scripts/wip-branch.ts"]

@@ -423,7 +423,7 @@ const REAP_STATE = store.entry(
 const REAP_BACKSTOP = 30 * MINUTE;
 /** A start this far from the recorded one is a new server; clock and uptime jitter stay well under it. */
 const RESTART_TOLERANCE = 10_000;
-const reapBody = () =>
+const reapBody = (endsClosed: boolean) =>
   Effect.fn(function* () {
     const clock = JSON.parse(
       yield* step(
@@ -459,6 +459,10 @@ const reapBody = () =>
     );
     const found = typeof limit.until === "number" && limit.until > clock.now;
     if (found) yield* step("wake-at-reset", { returns: Schema.String }, wakeAtReset(limit.until));
+    // Paused or not, like the census. Before the resumes, which then have fewer paused runs to ask about.
+    const ended: string[] = endsClosed
+      ? JSON.parse(yield* step("end-closed", { returns: Schema.String }, script("end-closed-reviews.ts"))).ended
+      : [];
     // Resume the runs a limit paused (and, from resume-limited.ts's own rules, those a silent stall paused). Not while the factory is paused or a limit is still in force (a weekly one
     // outlasts a 5-hour one): the resumed agent would only spend its two attempts again. In force is what this sweep's
     // scan found, saved or not, as much as what the store holds.
@@ -485,10 +489,19 @@ const reapBody = () =>
     );
     const reaped = (census.reaped ?? []).length;
     const left = unfinished.length > 0 ? `${unfinished.join(" and ")} not finished, again next tick` : "";
-    if (reaped === 0 && resumed.length === 0) return yield* skip(`swept (${why}): ${left || "nothing to stop"}`);
-    return { why, reaped, limitedUntil: limit.until ?? null, ...(left ? { left } : {}), ...(resumed.length > 0 ? { resumed } : {}) };
+    if (reaped === 0 && resumed.length === 0 && ended.length === 0) return yield* skip(`swept (${why}): ${left || "nothing to stop"}`);
+    return {
+      why,
+      reaped,
+      limitedUntil: limit.until ?? null,
+      ...(left ? { left } : {}),
+      ...(resumed.length > 0 ? { resumed } : {}),
+      ...(ended.length > 0 ? { ended } : {}),
+    };
   });
-workflow("tt-reap", { version: 3, payload: Tick, triggers: [every("2 minutes")], concurrency: 1 }, reapBody());
+// v3 only finishes what it started.
+workflow("tt-reap", { version: 3, payload: Tick, concurrency: 1 }, reapBody(false));
+workflow("tt-reap", { version: 4, payload: Tick, triggers: [every("2 minutes")], concurrency: 1 }, reapBody(true));
 
 // ---------- Wake: one dispatch at a known time (a usage-limit reset, or just after an implement run ends) ----------
 
