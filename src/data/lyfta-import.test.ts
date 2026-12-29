@@ -2,7 +2,6 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -278,8 +277,7 @@ const mapEveryName = (api: AppDataApi) => api.rememberExerciseMapping("lyfta", "
 
 const pushAt = (date: number, title = "Push") => lyftaSession(title, date, lyftaDuration(0, 30, 0), [{ Exercise: "Pullups", Reps: 5 }]);
 
-// A worker thread keeps its process's zone whatever TZ says. Only mutation testing runs these tests in one; `check` runs them all.
-describe.skipIf(!isMainThread)("recognising a Session again, whatever the phone's time zone", () => {
+describe("recognising a Session again, whatever the phone's time zone", () => {
   it("changes zones in this test run", () => {
     expect(inZone("America/New_York", () => new Date(2024, 0, 1).getTimezoneOffset())).toBe(300);
     expect(inZone("Europe/Berlin", () => new Date(2024, 0, 1).getTimezoneOffset())).toBe(-60);
