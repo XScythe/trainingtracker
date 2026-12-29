@@ -5,6 +5,17 @@ import { Snackbar } from "./ui/Snackbar";
 /** How long Undo stays on offer. */
 export const UNDO_MS = 6000;
 
+/** What was just done, while it can still be taken back: kept until Undo's time is up, counted anew from each thing set. */
+export function useWhileUndoable<T>() {
+  const [done, setDone] = useState<T | null>(null);
+  useEffect(() => {
+    if (done === null) return undefined;
+    const id = setTimeout(() => setDone(null), UNDO_MS);
+    return () => clearTimeout(id);
+  }, [done]);
+  return [done, setDone] as const;
+}
+
 type Pending = { id: string; message: string; commit: () => void };
 
 /**

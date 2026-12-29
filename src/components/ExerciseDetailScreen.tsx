@@ -1,5 +1,5 @@
 import { Stack, useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { FlatList, Text, View } from "react-native";
 import type { Exercise } from "../data/api";
 import type { ExerciseMetadata } from "../domain/exercise-metadata";
@@ -17,7 +17,7 @@ import { PressArea } from "./ui/PressArea";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { Snackbar } from "./ui/Snackbar";
-import { UNDO_MS } from "./useUndoableDelete";
+import { useWhileUndoable } from "./useUndoableDelete";
 
 /** Alternatives as cards of their photos, one row that scrolls sideways. */
 function AlternativeRow({ title, items }: { title: string; items: Exercise[] }) {
@@ -68,12 +68,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   useFocusEffect(refresh);
   // What a reset took away, while that can be taken back.
-  const [beforeReset, setBeforeReset] = useState<ExerciseMetadata | null>(null);
-  useEffect(() => {
-    if (!beforeReset) return undefined;
-    const id = setTimeout(() => setBeforeReset(null), UNDO_MS);
-    return () => clearTimeout(id);
-  }, [beforeReset]);
+  const [beforeReset, setBeforeReset] = useWhileUndoable<ExerciseMetadata>();
   const [deleting, setDeleting] = useState(false);
   const exercise = api.getExercise(exerciseId);
   if (!exercise) {

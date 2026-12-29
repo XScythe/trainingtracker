@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Keyboard, Modal, Pressable, View } from "react-native";
 import { TOUCH_TARGET } from "../../theme";
+import { atMost } from "../atMost";
 import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 
@@ -45,7 +46,7 @@ export function HeaderMenu({
             Keyboard.dismiss();
             setOpen(true);
           };
-          if (before) void Promise.race([before(), new Promise((done) => setTimeout(done, BEFORE_MS))]).then(show, show);
+          if (before) void atMost(BEFORE_MS, before()).then(show, show);
           else show();
         }}
       />

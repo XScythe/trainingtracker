@@ -1,6 +1,7 @@
 import { useGlobalSearchParams, useRouter, useSegments } from "expo-router";
 import { useEffect, useRef } from "react";
 import { captureScreen } from "react-native-view-shot";
+import { atMost } from "./atMost";
 import { pictureFrom, setReportSubject, type ReportSubject } from "./reportSubject";
 import { HeaderMenu } from "./ui/HeaderMenu";
 
@@ -58,7 +59,7 @@ export function useOpenSettings() {
     if (opening.current) return;
     opening.current = true;
     beforeSettings = look();
-    await Promise.race([beforeSettings, new Promise((done) => setTimeout(done, SETTINGS_WAIT_MS))]);
+    await atMost(SETTINGS_WAIT_MS, beforeSettings);
     router.push("/settings");
     opening.current = false;
   };
