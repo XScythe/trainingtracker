@@ -17,7 +17,6 @@ const deleted = (caches: CacheEntry[], open: number[] = [], active: Record<strin
 const families = [
   ["bun", "bun-Linux-aaa", "bun-Linux-bbb"],
   ["gradle", "gradle-v3-aaa", "gradle-v3-bbb"],
-  ["apk", "journey-apk-v2-aaa-m", "journey-apk-v2-bbb-m"],
 ] as const;
 
 describe("planDeletions", () => {
@@ -49,13 +48,13 @@ describe("planDeletions", () => {
     expect(deleted(caches, [8])).toEqual([]);
   });
 
-  test("an open PR keeps every APK it wrote; a closed PR's entries all go", () => {
+  test("an open PR keeps every entry it wrote; a closed PR's entries all go", () => {
     const caches = [
-      entry("journey-apk-v2-x-m", "refs/pull/7/merge", "2026-12-05T00:00:00Z"),
-      entry("journey-apk-v2-y-m", PR, "2026-12-04T00:00:00Z"),
-      entry("journey-apk-v2-z-m", PR, "2026-12-05T00:00:00Z"),
+      entry("gradle-v3-x", "refs/pull/7/merge", "2026-12-05T00:00:00Z"),
+      entry("gradle-v3-y", PR, "2026-12-04T00:00:00Z"),
+      entry("gradle-v3-z", PR, "2026-12-05T00:00:00Z"),
     ];
-    expect(deleted(caches, [8], { [MAIN]: ["journey-apk-v2-q-m"] })).toEqual(["journey-apk-v2-x-m refs/pull/7/merge PR #7 is closed"]);
+    expect(deleted(caches, [8], { [MAIN]: ["gradle-v3-q"] })).toEqual(["gradle-v3-x refs/pull/7/merge PR #7 is closed"]);
   });
 
   test("keys no workflow writes any more are deleted", () => {
@@ -81,10 +80,10 @@ describe("planDeletions", () => {
 
 describe("parseActive", () => {
   test("reads each --active ref=key,key argument and ignores empty keys", () => {
-    const active = parseActive(["--dry-run", "--active", `${MAIN}=bun-Linux-a,gradle-v3-b,`, "--active", `${PR}=journey-apk-v2-c-m`]);
+    const active = parseActive(["--dry-run", "--active", `${MAIN}=bun-Linux-a,gradle-v3-b,`, "--active", `${PR}=gradle-v3-c`]);
     expect(Object.fromEntries(active)).toEqual({
       [MAIN]: ["bun-Linux-a", "gradle-v3-b"],
-      [PR]: ["journey-apk-v2-c-m"],
+      [PR]: ["gradle-v3-c"],
     });
   });
   test("a malformed --active argument is an error, not an empty protection list", () => {

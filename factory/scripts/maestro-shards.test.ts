@@ -223,11 +223,11 @@ function plannedMatrix(dir: string, timings: Record<string, number> = {}): Entry
 }
 
 type Step = { name?: string; run?: string; if?: string; with?: { name?: string; script?: string } };
-type Job = { needs?: string; env?: Record<string, string>; steps: Step[] };
+type Job = { needs?: string; if?: string; concurrency?: Record<string, unknown>; env?: Record<string, string>; steps: Step[] };
 
-const { plan, build, journey } = (
+const { plan, build, native, journey } = (
   Bun.YAML.parse(readFileSync(path.join(repo, ".github/workflows/maestro.yml"), "utf8")) as {
-    jobs: { plan: Job; build: Job; journey: Job };
+    jobs: { plan: Job; build: Job; native: Job; journey: Job };
   }
 ).jobs;
 
@@ -444,7 +444,7 @@ describe("a failed shard's download instructions", () => {
 
 /**
  * `gh` as the wait for the APK calls it: the artifact downloads from the FAKE_READY_AFTER-th try, and the jobs API
- * reports the build job's conclusion, or fails like a dropped connection for "error".
+ * reports the native job's conclusion, or fails like a dropped connection for "error".
  */
 const FAKE_GH = `#!/usr/bin/env bash
 if [[ $1 == api ]]; then
@@ -500,7 +500,7 @@ describe("a shard waiting for the APK", () => {
     expect(waitForApk(2, "success")).toMatchObject({ exitCode: 0, apk: "apk\n" });
   });
 
-  test.each(["failure", "cancelled", "skipped", "success"])("gives up when the build job ended in %s without an APK", (conclusion) => {
+  test.each(["failure", "cancelled", "skipped", "success"])("gives up when the native job ended in %s without an APK", (conclusion) => {
     const waited = waitForApk(1_000_000, conclusion);
     expect(waited.exitCode).not.toBe(0);
     expect(waited.stderr).toContain(conclusion);
@@ -508,19 +508,70 @@ describe("a shard waiting for the APK", () => {
   });
 });
 
-describe("the build job", () => {
-  const gradle = () => build.steps.filter((s) => s.run?.includes("gradlew assemble") || s.run?.includes("gradlew :app"));
+describe("the native APK", () => {
+  const gradle = (job: Job) => job.steps.filter((s) => /gradlew (assemble|:)/.test(s.run ?? ""));
 
-  test("starts Gradle only to build the whole APK", () => {
-    expect(gradle().length).toBeGreaterThan(0);
-    for (const s of gradle()) expect(s.if, s.name).toBe("steps.apk.outputs.cache-hit != 'true'");
+  test("is built by Gradle only when no run has built it", () => {
+    expect(gradle(build)).toEqual([]);
+    expect(native.if).toBe("needs.build.outputs.found == 'false'");
+    expect(gradle(native).length).toBeGreaterThan(0);
+    for (const s of gradle(native)) expect(s.if, s.name).toBe("steps.apk.outputs.found == 'false'");
   });
 
-  test("builds a cached APK's JS without it, and checks that against Gradle's on every full build", () => {
-    const direct = step((s) => s.name === "JS bundle into the cached APK", build);
-    expect(direct.run).toContain("scripts/ci/bundle-js.sh");
-    const full = step((s) => s.name === "Full APK build", build);
+  test("is built by one run at a time, and no run waiting for it is cancelled", () => {
+    expect(native.concurrency).toEqual({ group: "native-apk-${{ needs.build.outputs.key }}", queue: "max" });
+  });
+
+  test("gets this commit's JS without Gradle, and that is checked against Gradle's on every full build", () => {
+    for (const job of [build, native]) {
+      expect(step((s) => s.name === "JS bundle into the native APK", job).run).toContain("scripts/ci/bundle-js.sh");
+    }
+    const full = step((s) => s.name === "Full APK build", native);
     expect(full.run).toContain("scripts/ci/bundle-js.sh");
     expect(full.run).toContain("cmp ");
+  });
+});
+
+/** The artifacts API and the download, over the artifacts in artifacts.json; those of a run in `gone` no longer download. */
+const FAKE_STORE = `#!/usr/bin/env bash
+if [[ $1 == api ]]; then
+  [[ $2 == "repos/owner/repo/actions/artifacts?name=key-1&per_page=100" ]] || exit 2
+  exec jq -r "$4" artifacts.json
+fi
+[[ "$1 $2 $4 $5" == "run download --name key-1" ]] || exit 2
+[[ " $GONE " == *" $3 "* ]] && exit 1
+echo "apk of run $3" > "$7/app-release.apk"
+`;
+
+describe("native-apk.sh, looking for an APK another run built", () => {
+  const artifact = (run: number, { expired = false, from = 1 } = {}) => ({
+    expired,
+    workflow_run: { id: run, repository_id: 1, head_repository_id: from },
+  });
+  function find(artifacts: unknown[] | null, gone = "") {
+    const dir = workspace({});
+    writeFileSync(path.join(dir, "bin", "gh"), FAKE_STORE);
+    chmodSync(path.join(dir, "bin", "gh"), 0o755);
+    if (artifacts) writeFileSync(path.join(dir, "artifacts.json"), JSON.stringify({ artifacts }));
+    const env = { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, GITHUB_REPOSITORY: "owner/repo", GONE: gone };
+    const result = Bun.spawnSync(["bash", path.join(repo, "scripts/ci/native-apk.sh"), "key-1", "native.apk"], { cwd: dir, env });
+    const apk = path.join(dir, "native.apk");
+    return { exitCode: result.exitCode, stdout: result.stdout.toString(), apk: existsSync(apk) ? readFileSync(apk, "utf8") : "" };
+  }
+
+  test("takes one of any PR of this repository", () => {
+    expect(find([artifact(7)])).toEqual({ exitCode: 0, stdout: "found=true\n", apk: "apk of run 7\n" });
+  });
+
+  test("never takes one of a fork, nor one that expired", () => {
+    expect(find([artifact(7, { from: 2 }), artifact(8, { expired: true })])).toEqual({ exitCode: 0, stdout: "found=false\n", apk: "" });
+  });
+
+  test("goes on to the next when one is gone", () => {
+    expect(find([artifact(7), artifact(8)], "7")).toMatchObject({ stdout: "found=true\n", apk: "apk of run 8\n" });
+  });
+
+  test("fails when the store cannot be read, rather than build again", () => {
+    expect(find(null).exitCode).not.toBe(0);
   });
 });

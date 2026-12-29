@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Downloads this run's app-apk artifact into the current folder, waiting for the `build` job to upload it: a shard boots
-# its emulator while the APK is built. Gives up when that job has ended and there is still no APK.
+# Downloads this run's app-apk artifact into the current folder, waiting for the job that uploads it: a shard boots its
+# emulator while the APK is made. `build` uploads it, or `native` after it when the native part has to be built. `native`
+# ends last, skipped when it had nothing to do, so with it ended and still no APK this gives up.
 # Needs GH_TOKEN with actions: read.
 set -euo pipefail
 
@@ -16,11 +17,11 @@ download() {
 until download; do
   # Empty while the job runs; a failed request is asked again.
   conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest" \
-    --jq '.jobs[] | select(.name == "build") | .conclusion // ""') || conclusion=
+    --jq '.jobs[] | select(.name == "native") | .conclusion // ""') || conclusion=
   if [[ -n $conclusion ]]; then
     # It may have uploaded the APK just after the try above.
     download && break
-    echo "no APK: the build job ended in $conclusion" >&2
+    echo "no APK: the native job ended in $conclusion (see the build job too)" >&2
     cat "$work/error" >&2 2>/dev/null || true
     exit 1
   fi
