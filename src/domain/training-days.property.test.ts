@@ -10,7 +10,11 @@ const situation = fc
 
 describe("Training Days, whatever they are", () => {
   it("name a day by the date on the phone's clock", () => {
-    fc.assert(fc.property(day, (d) => expect(dayOf(startOf(d))).toBe(d)));
+    fc.assert(
+      fc.property(day, (d) => {
+        expect(dayOf(startOf(d))).toBe(d);
+      }),
+    );
   });
 
   it("have the next one within a week, on one of the weekdays, with none skipped", () => {
