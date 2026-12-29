@@ -132,6 +132,7 @@
   },
   "factory/scripts/shell-tools.test.ts": {},
   "factory/scripts/shots.test.ts": {},
+  "factory/scripts/shrink-shots.test.ts": {},
   "factory/scripts/spend.test.ts": {},
   "factory/scripts/status.test.ts": {},
   "factory/scripts/sync.test.ts": {

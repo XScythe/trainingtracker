@@ -159,12 +159,12 @@ afterAll(() => {
  */
 const FAKE_MAESTRO = `#!/usr/bin/env bash
 shift
-flows=() format= output=
+flows=() format= output= out=
 while (($#)); do
   case $1 in
     --format) format=$2; shift 2 ;;
     --output) output=$2; shift 2 ;;
-    --test-output-dir) shift 2 ;;
+    --test-output-dir) out=$2; shift 2 ;;
     *) flows+=("$1"); shift ;;
   esac
 done
@@ -183,6 +183,7 @@ for flow in "\${flows[@]}"; do
   fi
 done
 if [[ $format ]]; then echo "<testsuites/>" > "$output" || exit 1; fi
+mkdir -p "$out/flow/logs" && echo "a log" > "$out/flow/logs/device-logcat.txt"
 exit $status
 `;
 
@@ -402,6 +403,16 @@ describe("a shard's records", () => {
     const [entry, ...more] = plannedMatrix(dir);
     expect(more).toEqual([]);
     expectRecords(dir, entry, path.parse(file).name);
+  });
+
+  test("only a shard that failed keeps the device's log of its flows", () => {
+    const dir = workspace({ "a.yaml": flow });
+    const [entry] = plannedMatrix(dir) as [Entry];
+    const log = path.join(dir, "maestro-out/flow/logs/device-logcat.txt");
+    runShard(dir, entry);
+    expect(existsSync(log)).toBe(false);
+    runShard(dir, entry, "a");
+    expect(existsSync(log)).toBe(true);
   });
 
   test("a shard of several flows records each timing and the failed one", () => {

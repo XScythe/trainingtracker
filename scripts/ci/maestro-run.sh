@@ -15,4 +15,6 @@ maestro test "${flows[@]}" --format junit --output maestro-out/report.xml --test
 # What Android and the app logged can say why a step failed when the screenshot does not: a keyboard request that was
 # ignored, a crash. The emulator is gone once this script ends.
 if [[ $failed -ne 0 ]]; then timeout 60 adb logcat -d -v time > maestro-out/logcat.txt || true; fi
+# Maestro also keeps the device's log of each flow, a third of what CI uploads. Nobody reads those of a shard that passed.
+if [[ $failed -eq 0 ]]; then find maestro-out -name device-logcat.txt -delete; fi
 exit "$failed"

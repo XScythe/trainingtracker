@@ -258,6 +258,17 @@ jobs:
             echo
             echo "Screenshots and Maestro's command log for each flow: the \`$SCREENSHOTS\` artifact (\`gh run download ${{ github.run_id }} -n $SCREENSHOTS\`)."
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      # Large screenshots are better than a red journey: neither step can fail it.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: always()
+        continue-on-error: true
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - name: Shrink the screenshots
+        if: always()
+        continue-on-error: true
+        run: bun scripts/ci/shrink-shots.ts maestro-out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
