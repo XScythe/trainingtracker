@@ -1,6 +1,6 @@
 name: maestro
 on:
-  # On main the journey only refreshes the bun, APK, Gradle and AVD caches PRs read from: when their inputs change, and
+  # On main the journey only refreshes the bun, Gradle and AVD caches and the native APK PRs read from: when their inputs change, and
   # weekly (GitHub evicts caches unused for 7 days). PRs already ran the journey before merging.
   push:
     branches: [main]
@@ -42,8 +42,8 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
-# `plan` splits the flows into shards; then `build` makes the APK once while one `journey` job per shard boots its own
-# emulator, and each takes the APK when it is uploaded.
+# `plan` splits the flows into shards; then one `journey` job per shard boots its own emulator while `build` (or `native`,
+# for a native change nobody has built yet) makes the APK, and each takes it when it is uploaded.
 jobs:
   plan:
     # Draft PRs are still in factory review; the emulator journey runs once they are ready.
@@ -84,11 +84,72 @@ jobs:
           bun scripts/ci/maestro-shards.ts plan "${timed[@]}" >> "$GITHUB_OUTPUT" 2> plan.txt
           { echo "### Maestro shards"; echo; sed "s/^/- /" plan.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # The APK of this commit: the native APK an earlier run built for the same key, with this commit's JS in it.
   build:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    # A native change rebuilds the APK from scratch.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Finds and takes the APK another run built.
+      actions: read
+    outputs:
+      key: ${{ steps.native.outputs.key }}
+      found: ${{ steps.apk.outputs.found }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
+      # Everything in the APK but the JS bundle: when a run has built an APK with the same key, only the bundle is rebuilt.
+      # The script runs expo prebuild to see what Gradle would build from, and leaves the android/ the APK is signed from.
+      - name: Native key
+        id: native
+        run: scripts/ci/native-key.sh >> "$GITHUB_OUTPUT"
+      - name: Native APK of an earlier run
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.native.outputs.key }}
+        run: scripts/ci/native-apk.sh "$KEY" native.apk >> "$GITHUB_OUTPUT"
+      # Without Gradle, which spends about two minutes on what the bundler and hermesc do in forty seconds.
+      - name: JS bundle into the native APK
+        if: steps.apk.outputs.found == 'true'
+        run: |
+          scripts/ci/bundle-js.sh js-bundle
+          scripts/ci/swap-js-bundle.sh native.apk js-bundle/index.android.bundle app.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.apk.outputs.found == 'true'
+        with:
+          name: app-apk
+          path: app.apk
+          retention-days: 1
+      # GitHub evicts caches unused for 7 days: main reads Gradle's even when it builds nothing.
+      - name: Keep the Gradle cache
+        if: steps.apk.outputs.found == 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/transforms-*
+            ~/.gradle/caches/jars-*
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.native.outputs.gradle }}
+
+  # Only for a native key nobody has built. One run at a time builds a key, whichever PR it is for: the others wait here,
+  # without a runner, and then take what it built.
+  native:
+    needs: build
+    if: needs.build.outputs.found == 'false'
+    runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: native-apk-${{ needs.build.outputs.key }}
+      queue: max
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -98,23 +159,27 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: ./.github/actions/bun-deps # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
-      # Everything in the APK but the JS bundle: when a cached APK has the same key, only the bundle is rebuilt. The script
-      # runs expo prebuild to see what Gradle would build from, and the steps below build from the android/ it leaves.
+      # The steps below build from the android/ it leaves.
       - name: Native key
         id: native
         run: scripts/ci/native-key.sh >> "$GITHUB_OUTPUT"
-      - name: Cached APK
+      - name: Native APK of the run waited for
         id: apk
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: journey-apk/app-release.apk
-          key: ${{ steps.native.outputs.key }}
-      # Gradle's downloads and build cache (the compiled React Native and Expo build plugins) are keyed by the native fingerprint, the only input that changes them. Main writes a new entry
-      # when the fingerprint is new; PRs read main's (or the newest older one) and never write.
-      # Main restores it even with a cached APK: GitHub evicts caches unused for 7 days.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.native.outputs.key }}
+        run: scripts/ci/native-apk.sh "$KEY" native.apk >> "$GITHUB_OUTPUT"
+      - name: JS bundle into the native APK
+        if: steps.apk.outputs.found == 'true'
+        run: |
+          scripts/ci/bundle-js.sh js-bundle
+          scripts/ci/swap-js-bundle.sh native.apk js-bundle/index.android.bundle app.apk
+      # Gradle's downloads and build cache (the compiled React Native and Expo build plugins) are keyed by the native
+      # fingerprint, the only input that changes them. Main writes a new entry when the fingerprint is new; PRs read main's
+      # (or the newest older one) and never write.
       - name: Gradle cache
         id: gradle
-        if: steps.apk.outputs.cache-hit != 'true' || github.ref == 'refs/heads/main'
+        if: steps.apk.outputs.found == 'false'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -125,32 +190,38 @@ jobs:
             ~/.gradle/wrapper/dists
           key: ${{ steps.native.outputs.gradle }}
           restore-keys: gradle-v3-
-      # Without Gradle, which spends about two minutes on what the bundler and hermesc do in forty seconds.
-      - name: JS bundle into the cached APK
-        if: steps.apk.outputs.cache-hit == 'true'
-        run: |
-          scripts/ci/bundle-js.sh js-bundle
-          scripts/ci/swap-js-bundle.sh journey-apk/app-release.apk js-bundle/index.android.bundle app.apk
       # A change to a module's Kotlin or its tests changes the APK's key (the native fingerprint hashes the module's folder),
-      # and the APK is saved further down: one that is cached passed these tests.
+      # and the APK is kept further down: one that was built before passed these tests.
       - name: Kotlin unit tests
-        if: steps.apk.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.found == 'false'
         run: (cd android && ./gradlew :session-notification:testDebugUnitTest --build-cache -PreactNativeArchitectures=x86_64)
       - name: Full APK build
-        if: steps.apk.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.found == 'false'
         run: |
           (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=x86_64)
-          mkdir -p journey-apk
-          cp android/app/build/outputs/apk/release/app-release.apk journey-apk/app-release.apk
-          cp journey-apk/app-release.apk app.apk
-          # What could change Gradle's bundle (React Native, a config plugin) also changes the APK's cache key and lands
-          # here: fail if the script that replaces it on a cache hit no longer makes the same bytes.
+          cp android/app/build/outputs/apk/release/app-release.apk app-release.apk
+          cp app-release.apk app.apk
+          # What could change Gradle's bundle (React Native, a config plugin) also changes the APK's key and lands here:
+          # fail if the script that replaces it in a kept APK no longer makes the same bytes.
           scripts/ci/bundle-js.sh js-bundle
           cmp js-bundle/index.android.bundle android/app/build/generated/assets/react/release/index.android.bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: app-apk
+          path: app.apk
+          retention-days: 1
+      # For every later run with this key, of any PR (scripts/ci/native-apk.sh).
+      - name: Keep the native APK
+        if: steps.apk.outputs.found == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.native.outputs.key }}
+          path: app-release.apk
+          retention-days: 30
       - name: Save Gradle cache
-        if: github.ref == 'refs/heads/main' && steps.apk.outputs.cache-hit != 'true' && steps.gradle.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.apk.outputs.found == 'false' && steps.gradle.outputs.cache-hit != 'true'
         run: (cd android && ./gradlew --stop)
-      - if: github.ref == 'refs/heads/main' && steps.apk.outputs.cache-hit != 'true' && steps.gradle.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && steps.apk.outputs.found == 'false' && steps.gradle.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -160,26 +231,13 @@ jobs:
             ~/.gradle/caches/build-cache-1
             ~/.gradle/wrapper/dists
           key: ${{ steps.native.outputs.gradle }}
-      # Saved from PR runs too (36 MB): the PR's own later pushes reuse it, and main's copy serves every PR. The cache
-      # janitor deletes a PR's entries when it closes.
-      - name: Save APK
-        if: steps.apk.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: journey-apk/app-release.apk
-          key: ${{ steps.native.outputs.key }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: app-apk
-          path: app.apk
-          retention-days: 1
 
   journey:
     needs: plan
     name: journey ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    # A full native build (up to `build`'s 30 minutes) is waited for, then a shard takes a few minutes.
-    timeout-minutes: 40
+    # A full native build is waited for, this run's or the one it queues behind, then a shard takes a few minutes.
+    timeout-minutes: 60
     permissions:
       contents: read
       # Takes this run's APK while the run is still going.
@@ -277,7 +335,7 @@ jobs:
 
   # Nobody watches a run on main: a red one opens an issue, or adds to the open one.
   alert:
-    needs: [plan, build, journey]
+    needs: [plan, build, native, journey]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
