@@ -1,0 +1,96 @@
+name: fuzz
+# Walks the app at random on emulators before a release, started by hand (README.md, Releasing). It gates nothing: faults
+# go to one issue, and the screenshots are for somebody to look through.
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long each walk takes
+        type: choice
+        options: ["15", "30", "60"]
+        default: "15"
+permissions:
+  contents: read
+jobs:
+  apk:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/apk.yml # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
+
+  walk:
+    name: walk ${{ matrix.walk }}
+    runs-on: ubuntu-latest
+    # The longest walk, after a native build it may have to wait for.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      # Takes this run's APK while the run is still going.
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The AVD's own small screen, with nothing in the app.
+          - { walk: 1, big: false, font: "1.0", start: .maestro/subflows/start.yaml }
+          - { walk: 2, big: true, font: "1.0", start: .maestro/starter-program.yaml }
+          - { walk: 3, big: true, font: "1.3", start: .maestro/starter-program.yaml }
+          # Sessions to look back on.
+          - { walk: 4, big: true, font: "1.0", start: .maestro/lyfta-import.yaml }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/emulator # zizmor: ignore[self-repository] actionlint 1.x rejects the $/ form
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WALK: ${{ matrix.walk }}
+          MINUTES: ${{ inputs.minutes }}
+          BIG: ${{ matrix.big }}
+          FONT: ${{ matrix.font }}
+          START: ${{ matrix.start }}
+        with:
+          force-avd-creation: false
+          # Not the journey's swiftshader_indirect: with it the emulator crashed in 5 of 7 walks, with this one in none of 10.
+          emulator-options: -no-snapshot-save -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-metrics
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          # 411 x 914 dp, as a 1080 x 2400 phone, in fewer pixels.
+          pre-emulator-launch-script: |
+            if [ "$BIG" = true ]; then sed -i '/^hw\.lcd\./d' ~/.android/avd/test.avd/config.ini; fi
+            if [ "$BIG" = true ]; then printf 'hw.lcd.width=720\nhw.lcd.height=1600\nhw.lcd.density=280\n' >> ~/.android/avd/test.avd/config.ini; fi
+          script: scripts/ci/fuzz-run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: fuzz-${{ matrix.walk }}
+          path: fuzz-out
+          retention-days: 14
+
+  # Its own job: only it may write issues, and it installs no packages. A walk that failed leaves the others' faults to report.
+  issue:
+    needs: walk
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: fuzz-*
+          path: walks
+      - run: bun scripts/ci/fuzz-issue.ts walks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
