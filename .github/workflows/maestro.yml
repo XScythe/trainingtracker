@@ -217,7 +217,7 @@ jobs:
         with:
           name: ${{ steps.native.outputs.key }}
           path: app-release.apk
-          retention-days: 30
+          retention-days: 7
       - name: Save Gradle cache
         if: github.ref == 'refs/heads/main' && steps.apk.outputs.found == 'false' && steps.gradle.outputs.cache-hit != 'true'
         run: (cd android && ./gradlew --stop)
