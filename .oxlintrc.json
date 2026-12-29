@@ -101,8 +101,39 @@
       }
     },
     {
+      "files": ["app/**/*.tsx", "src/components/**/*.tsx"],
+      "excludeFiles": ["**/use*.tsx"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "setTimeout",
+            "message": "A timer in a component gets copied. Undo: useWhileUndoable (src/components/useUndoableDelete.tsx). A wait with an end: atMost (src/components/atMost.ts). A clock: useNow. Anything else: a hook of its own."
+          },
+          {
+            "name": "setInterval",
+            "message": "A timer in a component gets copied. Undo: useWhileUndoable (src/components/useUndoableDelete.tsx). A wait with an end: atMost (src/components/atMost.ts). A clock: useNow. Anything else: a hook of its own."
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.{ts,tsx}"],
-      "rules": { "typescript/no-explicit-any": "off", "no-restricted-properties": "off" }
+      "rules": {
+        "typescript/no-explicit-any": "off",
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "TZ",
+            "message": "Mutation testing runs tests where a zone set this way is ignored, and stops. Use describeInZones and inZone (src/domain/time-zone-testing.ts)."
+          },
+          {
+            "object": "vi",
+            "property": "stubEnv",
+            "message": "Mutation testing runs tests where a zone set this way is ignored, and stops. Use describeInZones and inZone (src/domain/time-zone-testing.ts)."
+          }
+        ]
+      }
     },
     {
       "files": ["src/domain/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],

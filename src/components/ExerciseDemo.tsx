@@ -59,6 +59,7 @@ function Playing({ sources, onOpen }: { sources: readonly ImageSourcePropType[];
   const [end] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!playing) return;
+    // oxlint-disable-next-line no-restricted-globals -- the photos take turns for as long as the demo plays
     const timer = setInterval(() => setAt((shown) => 1 - shown), HOLD_MS);
     return () => clearInterval(timer);
   }, [playing]);

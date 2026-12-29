@@ -4,6 +4,9 @@ Usage: python3 scripts/ci/fuzz-walk.py <seed> <minutes> <out dir>    (needs uiau
 
 Takes a screenshot of every state it has not seen, and puts them on sheets of 24 to look through. Each step also goes to
 the device's log under the tag FuzzWalk, so scripts/ci/fuzz-issue.ts can say what was done before a fault.
+
+Kea2 (Fastbot), the established tool for this, was tried on 29 December 2026 with its default settings: in 15 minutes it saw
+36 to 73 states a walk, where this sees 230 to 316, and it met neither of the two crashes known then.
 """
 
 import hashlib

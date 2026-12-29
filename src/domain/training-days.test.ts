@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { describeInZones, inZone } from "./time-zone-testing";
 import {
   addDays,
   clockText,
@@ -53,30 +54,24 @@ describe("calendar days", () => {
   });
 });
 
-describe("a day where the user is", () => {
-  const zone = process.env.TZ;
-  afterEach(() => {
-    if (zone === undefined) delete process.env.TZ;
-    else process.env.TZ = zone;
-  });
-
+describeInZones("a day where the user is", () => {
   it.each([
     ["Pacific/Auckland", TUE],
     ["Europe/Berlin", MON],
     ["America/Los_Angeles", MON],
   ])("is that of the clock there: %s", (tz, day) => {
-    process.env.TZ = tz;
     // Midday on Monday in London is already Tuesday in Auckland.
-    expect(dayOf(Date.UTC(2026, 11, 28, 12))).toBe(day);
+    expect(inZone(tz, () => dayOf(Date.UTC(2026, 11, 28, 12)))).toBe(day);
   });
 
   it("is as long as the clocks make it", () => {
-    process.env.TZ = "Europe/Berlin";
-    const hours = (day: string) => (startOf(addDays(day, 1)) - startOf(day)) / 3_600_000;
-    // Summer time starts on 29 March 2026 and ends on 25 October.
-    expect([hours("2026-03-28"), hours("2026-03-29"), hours("2026-10-25")]).toEqual([24, 23, 25]);
-    expect(dayOf(startOf("2026-03-30") - 1)).toBe("2026-03-29");
-    expect(nextTrainingDay([0], "2026-03-28")).toBe("2026-03-30");
+    inZone("Europe/Berlin", () => {
+      const hours = (day: string) => (startOf(addDays(day, 1)) - startOf(day)) / 3_600_000;
+      // Summer time starts on 29 March 2026 and ends on 25 October.
+      expect([hours("2026-03-28"), hours("2026-03-29"), hours("2026-10-25")]).toEqual([24, 23, 25]);
+      expect(dayOf(startOf("2026-03-30") - 1)).toBe("2026-03-29");
+      expect(nextTrainingDay([0], "2026-03-28")).toBe("2026-03-30");
+    });
   });
 });
 

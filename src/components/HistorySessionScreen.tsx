@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import type { DeletedSetLog, SessionExercise, SetLog } from "../data/sessions";
 import type { LoadType } from "../domain/exercise-enrichment";
@@ -22,7 +22,7 @@ import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { Snackbar } from "./ui/Snackbar";
 import { useDeletedCardio } from "./useDeletedCardio";
-import { UNDO_MS } from "./useUndoableDelete";
+import { useWhileUndoable } from "./useUndoableDelete";
 
 const nameOf = (e: SessionExercise) => e.exerciseName ?? e.exerciseId;
 
@@ -47,12 +47,7 @@ export function HistorySessionScreen({ sessionId }: { sessionId: string }) {
   // The Set Log being edited and what has been typed into it, held here as its fields and its Save are drawn apart.
   const [editing, setEditing] = useState<{ id: string; typed: Partial<SetDraft> } | null>(null);
   // The Set Log deleted last, while it can still be brought back.
-  const [deleted, setDeleted] = useState<DeletedSetLog | null>(null);
-  useEffect(() => {
-    if (!deleted) return undefined;
-    const id = setTimeout(() => setDeleted(null), UNDO_MS);
-    return () => clearTimeout(id);
-  }, [deleted]);
+  const [deleted, setDeleted] = useWhileUndoable<DeletedSetLog>();
   // Deleting a Session removes its logs for good, so it asks first.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const typing = editing !== null && Object.keys(editing.typed).length > 0;

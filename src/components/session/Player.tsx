@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Keyboard, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CardioLog, SessionExercise } from "../../data/sessions";
@@ -23,7 +23,7 @@ import { PressArea } from "../ui/PressArea";
 import { RoundButton } from "../ui/RoundButton";
 import { Snackbar } from "../ui/Snackbar";
 import { useKeyboardHeight } from "../useKeyboardHeight";
-import { UNDO_MS } from "../useUndoableDelete";
+import { useWhileUndoable } from "../useUndoableDelete";
 import { ExerciseMenu } from "./ExerciseMenu";
 import { FinishSheet } from "./FinishSheet";
 import { Ground, type Mode } from "./Ground";
@@ -170,12 +170,7 @@ export function Player({
   const settled = useSettled(mode);
   const turned = useSettled(next?.exercise.id);
   // What was skipped or logged last, while that can be taken back.
-  const [undoable, setUndoable] = useState<{ message: string; undo: () => void; isSet?: true } | null>(null);
-  useEffect(() => {
-    if (!undoable) return undefined;
-    const id = setTimeout(() => setUndoable(null), UNDO_MS);
-    return () => clearTimeout(id);
-  }, [undoable]);
+  const [undoable, setUndoable] = useWhileUndoable<{ message: string; undo: () => void; isSet?: true }>();
   // Pause and Continue take each other's place.
   const held = useSettled(rest?.pausedAt);
   const beyond = next !== null && isBeyond(store, next);

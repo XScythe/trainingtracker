@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { describeInZones, inZone } from "./time-zone-testing";
 import type { LoadType } from "./exercise-enrichment";
 import type { Intensity } from "./cardio-log";
 import type { SetType, Side } from "./set-log";
@@ -62,8 +63,6 @@ const analyse = (sessions: AnalyticsSession[], now = NOW, bodyWeightKg: number |
     () => (bodyWeightKg === null ? null : kg(bodyWeightKg)),
   );
 
-afterEach(() => vi.unstubAllEnvs());
-
 describe("weeks from Sunday", () => {
   it("count a Sunday to the week after it, not the one before", () => {
     const sunday = new Date(2026, 2, 8, 9).getTime();
@@ -113,21 +112,24 @@ describe("the last 12 weeks", () => {
     expect(weeks.map((w) => w.volumeKg)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20]);
   });
 
-  it("stay on Monday midnight across a change to summer time", () => {
-    vi.stubEnv("TZ", "Europe/Berlin");
-    // Clocks go forward on Sunday 29 March 2026.
-    const { weeks } = analyse([session(at(3, 29, 23, 30), [exercise("bench", [set(1, 10)])])], at(4, 1));
-    expect(weeks[0].weekStart).toBe(new Date("2026-03-30T00:00:00+02:00").getTime());
-    expect(weeks[1].weekStart).toBe(new Date("2026-03-23T00:00:00+01:00").getTime());
-    expect(weeks[1].volumeKg).toBe(10);
-  });
-
   it("put a Session spanning midnight into the week it started in", () => {
     // Sunday 23:30 to Monday 00:30, with a set recorded on each side of midnight.
     const { weeks } = analyse([session(at(3, 8, 23, 30), [exercise("bench", [set(), set()])], [1200])]);
     expect(weeks[0]).toMatchObject({ hardSets: [], volumeKg: 0, cardioMinutes: 0 });
     expect(weeks[1]).toMatchObject({ volumeKg: 1600, cardioMinutes: 20 });
     expect(weeks[1].hardSets[0]).toEqual({ muscle: "chest", sets: 2, primeMoverSets: 2 });
+  });
+});
+
+describeInZones("the last 12 weeks, where the clocks change", () => {
+  it("stay on Monday midnight across a change to summer time", () => {
+    inZone("Europe/Berlin", () => {
+      // Clocks go forward on Sunday 29 March 2026.
+      const { weeks } = analyse([session(at(3, 29, 23, 30), [exercise("bench", [set(1, 10)])])], at(4, 1));
+      expect(weeks[0].weekStart).toBe(new Date("2026-03-30T00:00:00+02:00").getTime());
+      expect(weeks[1].weekStart).toBe(new Date("2026-03-23T00:00:00+01:00").getTime());
+      expect(weeks[1].volumeKg).toBe(10);
+    });
   });
 });
 
