@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "vitest",
   "plugins": ["@stryker-mutator/vitest-runner"],
-  "vitest": { "configFile": "vitest.config.mts", "pool": "forks" },
+  "vitest": { "configFile": "vitest.config.mts" },
   "mutate": ["src/domain/**/*.ts", "!src/domain/**/*.test.ts"],
   "ignorePatterns": [".agents"],
   "reporters": ["clear-text", "progress", "html", "json"],

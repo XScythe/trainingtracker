@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { sql } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { describeInZones, inZone } from "../domain/time-zone-testing";
 import {
   lyftaDuration,
   lyftaSession,
@@ -262,22 +263,12 @@ describe("importing a Lyfta export", () => {
   });
 });
 
-/** Runs `run` with the device in another time zone. */
-function inZone<T>(zone: string, run: () => T): T {
-  vi.stubEnv("TZ", zone);
-  try {
-    return run();
-  } finally {
-    vi.unstubAllEnvs();
-  }
-}
-
 /** Gives the fixture's one unknown name a meaning, so every Session of it imports. */
 const mapEveryName = (api: AppDataApi) => api.rememberExerciseMapping("lyfta", "Imaginary Sled Contraption", idOf(api, "Barbell Squat"));
 
 const pushAt = (date: number, title = "Push") => lyftaSession(title, date, lyftaDuration(0, 30, 0), [{ Exercise: "Pullups", Reps: 5 }]);
 
-describe("recognising a Session again, whatever the phone's time zone", () => {
+describeInZones("recognising a Session again, whatever the phone's time zone", () => {
   it("changes zones in this test run", () => {
     expect(inZone("America/New_York", () => new Date(2024, 0, 1).getTimezoneOffset())).toBe(300);
     expect(inZone("Europe/Berlin", () => new Date(2024, 0, 1).getTimezoneOffset())).toBe(-60);
