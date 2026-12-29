@@ -21,6 +21,7 @@ TrainingTracker: a personal, local-first Android app (Expo, React, TypeScript, B
 ## Read when it applies
 
 - Choosing where code goes, or how to test it: `CODING_STANDARDS.md`, the rules review enforces.
+- Weighing one good solution against another: `docs/goals.md`, in order of importance.
 - A decision that looks odd: `docs/adr/`.
 - Issues, labels, blocking: `docs/agents/issue-tracker.md` (GitHub Issues on `XScythe/trainingtracker`, via `gh`) and `docs/agents/triage-labels.md`.
 - Working on the factory itself: `factory/README.md`.
