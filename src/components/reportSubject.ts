@@ -1,4 +1,5 @@
 import type { AppStateFacts } from "../domain/bug-report";
+import { atMost } from "./atMost";
 
 /** What the user was looking at when they chose to report a bug. */
 export interface ReportSubject {
@@ -20,15 +21,9 @@ const PICTURE_MS = 2000;
 
 /** What a capture under way makes: null when it fails or does not end. */
 export async function pictureFrom(capture: Promise<string>): Promise<string | null> {
-  let late: ReturnType<typeof setTimeout> | undefined;
-  const tooLate = new Promise<null>((done) => {
-    late = setTimeout(() => done(null), PICTURE_MS);
-  });
   try {
-    return await Promise.race([capture, tooLate]);
+    return await atMost(PICTURE_MS, capture);
   } catch {
     return null;
-  } finally {
-    clearTimeout(late);
   }
 }

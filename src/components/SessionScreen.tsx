@@ -45,7 +45,7 @@ import { EmptyState } from "./ui/EmptyState";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { Snackbar } from "./ui/Snackbar";
-import { UNDO_MS } from "./useUndoableDelete";
+import { useWhileUndoable } from "./useUndoableDelete";
 
 /** The clock, read when the user acts, never while rendering. */
 const currentTime = () => Date.now();
@@ -105,12 +105,7 @@ export function SessionScreen({
   // The Exercises whose sets are shown: the one being done, and those opened by hand or by having been it.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // The Set Log deleted or taken back last, while that can still be undone.
-  const [deleted, setDeleted] = useState<{ message: string; undo: () => void } | null>(null);
-  useEffect(() => {
-    if (!deleted) return;
-    const id = setTimeout(() => setDeleted(null), UNDO_MS);
-    return () => clearTimeout(id);
-  }, [deleted]);
+  const [deleted, setDeleted] = useWhileUndoable<{ message: string; undo: () => void }>();
   const deletedCardio = useDeletedCardio(refresh);
   const [finishing, setFinishing] = useState(false);
   const [timing, setTiming] = useState(false);

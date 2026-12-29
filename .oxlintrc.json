@@ -101,6 +101,23 @@
       }
     },
     {
+      "files": ["app/**/*.tsx", "src/components/**/*.tsx"],
+      "excludeFiles": ["**/use*.tsx"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "setTimeout",
+            "message": "A timer in a component gets copied. Undo: useWhileUndoable (src/components/useUndoableDelete.tsx). A wait with an end: atMost (src/components/atMost.ts). A clock: useNow. Anything else: a hook of its own."
+          },
+          {
+            "name": "setInterval",
+            "message": "A timer in a component gets copied. Undo: useWhileUndoable (src/components/useUndoableDelete.tsx). A wait with an end: atMost (src/components/atMost.ts). A clock: useNow. Anything else: a hook of its own."
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.{ts,tsx}"],
       "rules": {
         "typescript/no-explicit-any": "off",

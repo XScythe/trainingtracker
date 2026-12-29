@@ -16,7 +16,7 @@ import { TrainingDaysSheet } from "./TrainingDaysSheet";
 import { useOnForeground } from "./useFocusedRead";
 import { weekRange } from "./week-range";
 import { useStartSession } from "./useStartSession";
-import { UNDO_MS } from "./useUndoableDelete";
+import { useWhileUndoable } from "./useUndoableDelete";
 import { updateReminder } from "./workoutReminder";
 import { sessionStoreOf } from "./session/sessionStore";
 import { Button } from "./ui/Button";
@@ -68,12 +68,7 @@ export function TrainScreen() {
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [sheet, setSheet] = useState<"move" | "training-days" | null>(null);
   // The push-back just made, while it can still be taken back: what it said, and the day it was pushed back to before.
-  const [moved, setMoved] = useState<{ message: string; workoutTemplateId: string; before: Day | null } | null>(null);
-  useEffect(() => {
-    if (!moved) return;
-    const id = setTimeout(() => setMoved(null), UNDO_MS);
-    return () => clearTimeout(id);
-  }, [moved]);
+  const [moved, setMoved] = useWhileUndoable<{ message: string; workoutTemplateId: string; before: Day | null }>();
   /** What depends on the day it is, and on what the reminder's notification did. */
   const readPlan = useCallback(() => {
     setNext(api.getNextUp());
@@ -88,7 +83,7 @@ export function TrainScreen() {
     setSessions(api.listSessions());
     setConfirmingDiscard(false);
     setMoved(null);
-  }, [api, readPlan]);
+  }, [api, readPlan, setMoved]);
   useFocusEffect(
     useCallback(() => {
       // The focus the screen opens with follows its first render, which has just read it all.
