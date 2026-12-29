@@ -22,6 +22,7 @@ TrainingTracker: a personal, local-first Android app (Expo, React, TypeScript, B
 
 - The owner corrects you, or a review finds a mistake made before: `factory/skills/correct/SKILL.md`, so that it cannot be made a third time. Its rule table is `docs/agents/owned-by-tooling.md` for what a check enforces and `CODING_STANDARDS.md` for judgement calls.
 - Choosing where code goes, or how to test it: `CODING_STANDARDS.md`, the rules review enforces.
+- Weighing one good solution against another: `docs/goals.md`, in order of importance.
 - A decision that looks odd: `docs/adr/`.
 - Issues, labels, blocking: `docs/agents/issue-tracker.md` (GitHub Issues on `XScythe/trainingtracker`, via `gh`) and `docs/agents/triage-labels.md`.
 - Working on the factory itself: `factory/README.md`.
