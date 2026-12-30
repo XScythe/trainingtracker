@@ -67,7 +67,7 @@ jobs:
         with:
           name: fuzz-${{ matrix.walk }}
           path: fuzz-out
-          retention-days: 14
+          retention-days: 7
 
   # Its own job: only it may write issues, and it installs no packages. A walk that failed leaves the others' faults to report.
   issue:
