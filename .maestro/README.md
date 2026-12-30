@@ -18,4 +18,4 @@ CI splits the flows across emulator jobs that run at once (`scripts/ci/maestro-s
 4. `lyfta-import.yaml` picks a file from the phone's Downloads, so put the synthetic export there: `adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/`.
 5. From the repo root: `maestro test .maestro` (one flow: `maestro test .maestro/home.yaml`).
 
-Screenshots land in the working directory; CI uploads them as one `maestro-screenshots-<shard>` artifact per shard. `bun run shots <pr>` fetches those of a PR, says which flows passed and writes them as one page; names after the PR pick screenshots.
+Screenshots land in the working directory; CI stores them with 256 colours (`scripts/ci/shrink-shots.ts`: photos show slight bands) and uploads them as one `maestro-screenshots-<shard>` artifact per shard. `bun run shots <pr>` fetches those of a PR, says which flows passed and writes them as one page; names after the PR pick screenshots.
