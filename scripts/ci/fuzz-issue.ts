@@ -94,7 +94,7 @@ export function reportFaults(faults: Fault[], run: Run, gh: Gh): void {
         ].join("\n\n"),
       ),
     ...(faults.length > FAULTS_SHOWN ? [`${faults.length - FAULTS_SHOWN} more are in the logs.`] : []),
-    `Screenshots, named by walk and step, and the whole logs: \`gh run download ${run.id} -p "fuzz-*"\` (kept 14 days). Close this issue once they are dealt with: the next faults open a new one.`,
+    `Screenshots, named by walk and step, and the whole logs: \`gh run download ${run.id} -p "fuzz-*"\` (kept 7 days). Close this issue once they are dealt with: the next faults open a new one.`,
   ].join("\n\n");
   openOrComment(TITLE, body, gh);
 }
