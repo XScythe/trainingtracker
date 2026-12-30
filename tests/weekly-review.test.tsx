@@ -7,7 +7,7 @@ import SettingsRoute from "../app/(tabs)/(train)/settings";
 import WeeklyReviewRoute from "../app/weekly-review";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
-import { openTestDatabase } from "../src/data/testing";
+import { openTestDatabase, watchReads } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
 import { measured } from "../src/domain/set-prescription";
 import { kg } from "../src/domain/units";
@@ -500,7 +500,7 @@ describe("a Hard Set count with an unknown Exercise", () => {
 });
 
 describe("opening a screen reads the Sessions once", () => {
-  /** The database client, to count how many Sessions' Exercises a screen loads from it. */
+  /** Counts how many Sessions' Exercises a screen loads. */
   const counted = () => {
     const db = openTestDatabase();
     const api = createAppDataApi(db, LIBRARY);
@@ -510,22 +510,10 @@ describe("opening a screen reads the Sessions once", () => {
     api.setTrainingExperience("intermediate");
     for (let day = 1; day <= 6; day++) perform(api, at(2, day * 3), [[60, 8, null]]);
     perform(api, at(3, 3), [[60, 8, null]]);
-    const client = db.$client as unknown as { prepare: (text: string) => { all: (...values: unknown[]) => unknown[] } };
-    const prepare = client.prepare.bind(client);
     let loads = 0;
-    client.prepare = (text) => {
-      const statement = prepare(text);
-      // Rows, not queries: one query reads many Sessions. A subquery's table is not the one the rows come from.
-      if (/from "(\w+)"/i.exec(text)?.[1] !== "session_exercises") return statement;
-      const all = statement.all.bind(statement);
-      statement.all = (...values) => {
-        const rows = all(...values);
-        loads += rows.length;
-        return rows;
-      };
-      return statement;
-    };
-    return { api, loads: () => loads, stop: () => (client.prepare = prepare) };
+    // Rows, not queries: one query reads many Sessions.
+    const stop = watchReads(db, "session_exercises", (rows) => (loads += rows));
+    return { api, loads: () => loads, stop };
   };
 
   it("loads only last week's for the badge on Home, once", async () => {

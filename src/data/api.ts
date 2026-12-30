@@ -61,6 +61,7 @@ import { weekStart } from "../domain/weekly-analytics";
 import { createBackupApi, type BackupApi } from "./backup";
 import { readBugReportFacts, type BugReportFacts } from "./bug-report";
 import { randomUuid } from "./ids";
+import { builtOnce } from "./prepared";
 import { createImportApi, type ImportApi } from "./imports";
 import { createSessionApi, type SessionApi } from "./sessions";
 import { createWeighInApi, type WeighInApi } from "./weigh-ins";
@@ -484,27 +485,31 @@ export function createAppDataApi(
   bundled: BundledExercise[] = bundledExercises.map((e) => withEnrichment(e)),
   images: Record<string, number[]> = {},
 ): AppDataApi {
-  const allExercises = (): Exercise[] => {
-    const marked = (table: typeof schema.excludedExercises | typeof schema.favoriteExercises) =>
-      new Set(
-        db
-          .select()
-          .from(table)
-          .all()
-          .map((r) => r.exerciseId),
-      );
-    const excluded = marked(schema.excludedExercises);
-    const favorite = marked(schema.favoriteExercises);
-    const overrides = new Map(
-      db
-        .select()
-        .from(schema.exerciseOverrides)
-        .all()
-        .map((r) => [r.exerciseId, r.metadata]),
-    );
-    const custom = db.select().from(schema.customExercises).orderBy(asc(schema.customExercises.name)).all().map(fromCustomRow);
+  const givenId = sql.placeholder("id");
+  const settingsQuery = builtOnce(() => db.select().from(schema.settings).prepare());
+  const settingsRow = () => settingsQuery().get();
+  const libraryQueries = builtOnce(() => ({
+    excluded: db.select().from(schema.excludedExercises).prepare(),
+    favorite: db.select().from(schema.favoriteExercises).prepare(),
+    overrides: db.select().from(schema.exerciseOverrides).prepare(),
+    custom: db.select().from(schema.customExercises).orderBy(asc(schema.customExercises.name)).prepare(),
+  }));
+  const exerciseQueries = builtOnce(() => ({
+    excluded: db.select().from(schema.excludedExercises).where(eq(schema.excludedExercises.exerciseId, givenId)).prepare(),
+    favorite: db.select().from(schema.favoriteExercises).where(eq(schema.favoriteExercises.exerciseId, givenId)).prepare(),
+    override: db.select().from(schema.exerciseOverrides).where(eq(schema.exerciseOverrides.exerciseId, givenId)).prepare(),
+    custom: db.select().from(schema.customExercises).where(eq(schema.customExercises.id, givenId)).prepare(),
+  }));
+  /** The Exercise library, or with `only` just those of it. */
+  const allExercises = (only?: ReadonlySet<string>): Exercise[] => {
+    const queries = libraryQueries();
+    const excluded = new Set(queries.excluded.all().map((r) => r.exerciseId));
+    const favorite = new Set(queries.favorite.all().map((r) => r.exerciseId));
+    const overrides = new Map(queries.overrides.all().map((r) => [r.exerciseId, r.metadata]));
+    const wanted = <E extends { id: string }>(exercises: E[]) => (only ? exercises.filter((e) => only.has(e.id)) : exercises);
+    const custom = wanted(queries.custom.all()).map(fromCustomRow);
     return [
-      ...bundled.map((e) => fromBundled(e, overrides.get(e.id), { excluded: excluded.has(e.id), favorite: favorite.has(e.id) })),
+      ...wanted(bundled).map((e) => fromBundled(e, overrides.get(e.id), { excluded: excluded.has(e.id), favorite: favorite.has(e.id) })),
       ...custom.map((e) => ({ ...e, excluded: e.excluded || excluded.has(e.id), favorite: favorite.has(e.id) })),
     ];
   };
@@ -513,15 +518,13 @@ export function createAppDataApi(
   const bundledById = new Map(bundled.map((e) => [e.id, e]));
   /** One Exercise by its id, without building the whole library: screens ask for one on every render. */
   const exerciseById = (id: string): Exercise | undefined => {
-    const { excludedExercises, favoriteExercises, exerciseOverrides, customExercises } = schema;
-    const isMarked = (table: typeof excludedExercises | typeof favoriteExercises) =>
-      db.select().from(table).where(eq(table.exerciseId, id)).get() !== undefined;
-    const marks = { excluded: isMarked(excludedExercises), favorite: isMarked(favoriteExercises) };
+    const queries = exerciseQueries();
+    const marks = { excluded: queries.excluded.get({ id }) !== undefined, favorite: queries.favorite.get({ id }) !== undefined };
     const entry = bundledById.get(id);
     if (entry) {
-      return fromBundled(entry, db.select().from(exerciseOverrides).where(eq(exerciseOverrides.exerciseId, id)).get()?.metadata, marks);
+      return fromBundled(entry, queries.override.get({ id })?.metadata, marks);
     }
-    const custom = db.select().from(customExercises).where(eq(customExercises.id, id)).get();
+    const custom = queries.custom.get({ id });
     return custom && { ...fromCustomRow(custom), ...marks, excluded: custom.deleted || marks.excluded };
   };
   const findExercise = (id: string) => {
@@ -529,7 +532,8 @@ export function createAppDataApi(
     if (!exercise) throw new RangeError(`no Exercise ${id}`);
     return exercise;
   };
-  const listGymProfiles = () => db.select().from(schema.gymProfiles).orderBy(asc(schema.gymProfiles.id)).all().map(toGymProfile);
+  const gymProfilesQuery = builtOnce(() => db.select().from(schema.gymProfiles).orderBy(asc(schema.gymProfiles.id)).prepare());
+  const listGymProfiles = () => gymProfilesQuery().all().map(toGymProfile);
   const getActiveGymProfile = () => listGymProfiles().find((p) => p.active) ?? null;
   const getGymProfile = (id: number) => {
     const profile = listGymProfiles().find((p) => p.id === id);
@@ -588,11 +592,11 @@ export function createAppDataApi(
         .get(),
     );
   const getGoalProfile = () => {
-    const stored = db.select().from(schema.settings).get()?.goalProfile;
+    const stored = settingsRow()?.goalProfile;
     return isGoalProfile(stored) ? stored : null;
   };
   const getTrainingExperience = () => {
-    const stored = db.select().from(schema.settings).get()?.trainingExperience;
+    const stored = settingsRow()?.trainingExperience;
     return isTrainingExperience(stored) ? stored : null;
   };
   const experienceInUse = () => getTrainingExperience() ?? UNCHOSEN_EXPERIENCE;
@@ -683,7 +687,7 @@ export function createAppDataApi(
     }
   };
   const storedWeightUnit = (): WeightUnit | null => {
-    const row = db.select().from(schema.settings).get();
+    const row = settingsRow();
     return isWeightUnit(row?.weightUnit) ? row.weightUnit : null;
   };
   const sessions = createSessionApi(db, {
@@ -744,7 +748,7 @@ export function createAppDataApi(
       .map((r) => r.workoutTemplateId!);
     return { program, workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed) };
   };
-  const getFirstWeekday = (): FirstWeekday => (db.select().from(schema.settings).get()?.firstWeekday === 6 ? 6 : 0);
+  const getFirstWeekday = (): FirstWeekday => (settingsRow()?.firstWeekday === 6 ? 6 : 0);
   const readWeeklyReview = () => {
     const targets = getActiveTargets();
     if (!targets) return null;
@@ -1069,7 +1073,7 @@ export function createAppDataApi(
       db.update(schema.workoutTemplates).set({ pushedBackTo: day }).where(eq(schema.workoutTemplates.id, workoutTemplateId)).run();
     },
     getReminder() {
-      const stored = db.select().from(schema.settings).get()?.reminder;
+      const stored = settingsRow()?.reminder;
       return isReminder(stored) ? stored : DEFAULT_REMINDER;
     },
     setReminder(reminder) {
@@ -1265,14 +1269,14 @@ export function createAppDataApi(
       db.update(schema.exerciseSlots).set({ sets: to }).where(eq(schema.exerciseSlots.id, slotId)).run();
     },
     getDefaultRestSeconds() {
-      return db.select().from(schema.settings).get()?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
+      return settingsRow()?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
     },
     setDefaultRestSeconds(seconds) {
       if (!Number.isInteger(seconds) || seconds < 0) throw new RangeError("the default rest must be whole seconds from 0");
       saveSettings({ defaultRestSeconds: seconds });
     },
     getRestSettings() {
-      const row = db.select().from(schema.settings).get();
+      const row = settingsRow();
       return {
         adaptRest: row?.adaptRest ?? DEFAULT_REST_SETTINGS.adaptRest,
         restVibration: row?.restVibration ?? DEFAULT_REST_SETTINGS.restVibration,
