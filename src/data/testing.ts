@@ -9,6 +9,49 @@ import * as schema from "./schema";
 
 const migrationsFolder = path.join(__dirname, "..", "..", "drizzle");
 
+type Reader = (...values: unknown[]) => unknown;
+type Watcher = (table: string, rows: number) => void;
+const watchers = new WeakMap<object, Set<Watcher>>();
+
+/** `client`, with each run of a statement that reads told to its watchers: a statement prepared once is run many times. */
+const watched = (client: Database.Database): Database.Database => {
+  const own = new Set<Watcher>();
+  watchers.set(client, own);
+  const prepare = client.prepare.bind(client) as (text: string) => Record<"all" | "get", Reader>;
+  const watchedPrepare = (text: string) => {
+    const statement = prepare(text);
+    const table = /from "(\w+)"/i.exec(text)?.[1];
+    if (table === undefined) return statement;
+    const tell = (rows: number) => {
+      for (const watcher of own) watcher(table, rows);
+    };
+    const all = statement.all.bind(statement);
+    const get = statement.get.bind(statement);
+    statement.all = (...values) => {
+      const rows = all(...values) as unknown[];
+      tell(rows.length);
+      return rows;
+    };
+    statement.get = (...values) => {
+      const row = get(...values);
+      tell(row === undefined ? 0 : 1);
+      return row;
+    };
+    return statement;
+  };
+  return Object.assign(client, { prepare: watchedPrepare });
+};
+
+/** Tells `onRead` how many rows each query of `table` gives from now on, until the function it returns is called. */
+export function watchReads(db: ReturnType<typeof openTestDatabase>, table: string, onRead: (rows: number) => void): () => void {
+  const own = watchers.get(db.$client)!;
+  const watcher: Watcher = (from, rows) => {
+    if (from === table) onRead(rows);
+  };
+  own.add(watcher);
+  return () => void own.delete(watcher);
+}
+
 /** An empty database at the latest version, as bytes: running every migration for each test took 40% of the unit tests' time. */
 let latest: Buffer | undefined;
 
@@ -24,9 +67,9 @@ export function openTestDatabase(options: { version?: number; file?: string } = 
       latest = migrated.serialize();
       migrated.close();
     }
-    return drizzle(new Database(latest), { schema });
+    return drizzle(watched(new Database(latest)), { schema });
   }
-  const db = drizzle(new Database(options.file ?? ":memory:"), { schema });
+  const db = drizzle(watched(new Database(options.file ?? ":memory:")), { schema });
   const migrations = readMigrationFiles({ migrationsFolder });
   const version = options.version ?? migrations.length;
   if (version >= migrations.length) {
@@ -103,28 +146,15 @@ export function createTestAppDataApi() {
  * counted, only the one the rows come from. A query is a round trip to native code on the phone, so this is what a read costs.
  */
 export function countReads(db: ReturnType<typeof openTestDatabase>, table: string, read: () => unknown): { queries: number; rows: number } {
-  interface Statement {
-    all: (...values: unknown[]) => unknown[];
-  }
-  const client = db.$client as unknown as { prepare: (text: string) => Statement };
-  const prepare = client.prepare.bind(client);
   const counted = { queries: 0, rows: 0 };
-  client.prepare = (text) => {
-    const statement = prepare(text);
-    if (/from "(\w+)"/i.exec(text)?.[1] !== table) return statement;
+  const stop = watchReads(db, table, (rows) => {
     counted.queries += 1;
-    const all = statement.all.bind(statement);
-    statement.all = (...values) => {
-      const rows = all(...values);
-      counted.rows += rows.length;
-      return rows;
-    };
-    return statement;
-  };
+    counted.rows += rows;
+  });
   try {
     read();
   } finally {
-    client.prepare = prepare;
+    stop();
   }
   return counted;
 }

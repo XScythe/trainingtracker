@@ -18,6 +18,7 @@ import { isExpectedMinutes } from "../domain/session-length";
 import { bodyWeightShareOf, movedBodyWeightKg } from "../domain/body-weight-share";
 import { followLoadType, measured, measureFor, type Measure, type SetPrescription } from "../domain/set-prescription";
 import { randomUuid } from "./ids";
+import { builtOnce } from "./prepared";
 import * as schema from "./schema";
 import type { SessionExerciseStatus } from "./schema";
 
@@ -269,7 +270,8 @@ interface SessionLibraryExercise {
 
 /** What the Session module needs from the rest of the app data API. */
 export interface SessionDependencies {
-  exercises(): SessionLibraryExercise[];
+  /** The Exercise library; with `only`, just those of it, which builds no others. */
+  exercises(only?: ReadonlySet<string>): SessionLibraryExercise[];
   /** One Exercise by its id, without building the whole library; nothing when it does not exist. */
   exercise(id: string): SessionLibraryExercise | undefined;
   /** The active Gym Profile's settings; null when there is none. */
@@ -363,7 +365,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
    * checked against are both decided here.
    */
   const isUnilateral = (row: { unilateral: boolean | null; exerciseId: string }, exercises?: ReturnType<typeof deps.exercises>) =>
-    row.unilateral ?? (exercises ?? deps.exercises()).find((e) => e.id === row.exerciseId)?.unilateral ?? false;
+    row.unilateral ?? (exercises ? exercises.find((e) => e.id === row.exerciseId) : deps.exercise(row.exerciseId))?.unilateral ?? false;
   const byKey = <T>(rows: readonly T[], keyOf: (row: T) => string) => {
     const groups = new Map<string, T[]>();
     for (const row of rows) {
@@ -377,10 +379,10 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
    * The Sessions `which` picks, hydrated. Each table is read once, however many Sessions there are: a query per Session adds up
    * to a second over years of history. The Exercises are read once by the caller for the same reason.
    */
-  const readSessions = (which: SQL | undefined, exercises = deps.exercises(), { limit = -1, skip = 0 } = {}): Session[] => {
+  const sessionReads = (which: SQL | undefined, { limit = -1, skip = 0 } = {}) => {
     // Newest first; Sessions that started in the same millisecond keep the order they were saved in, latest first.
     const newestFirst = [desc(schema.sessions.startedAt), desc(sql`rowid`)];
-    const sessionRows = db
+    const sessions = db
       .select()
       .from(schema.sessions)
       .where(which)
@@ -388,10 +390,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       // To SQLite a negative limit is none.
       .limit(limit)
       .offset(skip)
-      .all();
-    if (sessionRows.length === 0) return [];
-    const names = new Map(exercises.map((e) => [e.id, e.name]));
-    const shares = new Map(exercises.map((e) => [e.id, bodyWeightShareOf(e)]));
+      .prepare();
     const sessionIds = db
       .select({ id: schema.sessions.id })
       .from(schema.sessions)
@@ -399,13 +398,13 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       .orderBy(...newestFirst)
       .limit(limit)
       .offset(skip);
-    const exerciseRows = db
+    const exercises = db
       .select()
       .from(schema.sessionExercises)
       .where(inArray(schema.sessionExercises.sessionId, sessionIds))
       .orderBy(asc(schema.sessionExercises.position))
-      .all();
-    const logRows = db
+      .prepare();
+    const setLogs = db
       .select()
       .from(schema.setLogs)
       .where(
@@ -418,13 +417,25 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
         ),
       )
       .orderBy(asc(schema.setLogs.position))
-      .all();
-    const cardioRows = db
+      .prepare();
+    const cardioLogs = db
       .select()
       .from(schema.cardioLogs)
       .where(inArray(schema.cardioLogs.sessionId, sessionIds))
       .orderBy(asc(schema.cardioLogs.position))
-      .all();
+      .prepare();
+    return { sessions, exercises, setLogs, cardioLogs };
+  };
+  const hydrate = (reads: ReturnType<typeof sessionReads>, values: { id?: string } = {}, library?: SessionLibraryExercise[]): Session[] => {
+    const sessionRows = reads.sessions.all(values);
+    if (sessionRows.length === 0) return [];
+    const exerciseRows = reads.exercises.all(values);
+    const logRows = reads.setLogs.all(values);
+    const cardioRows = reads.cardioLogs.all(values);
+    // Only the Exercises that were done: the library holds hundreds, and a Session is read again after every set.
+    const exercises = library ?? deps.exercises(new Set([...exerciseRows, ...cardioRows].map((row) => row.exerciseId)));
+    const names = new Map(exercises.map((e) => [e.id, e.name]));
+    const shares = new Map(exercises.map((e) => [e.id, bodyWeightShareOf(e)]));
     const exercisesOf = byKey(exerciseRows, (e) => e.sessionId);
     const logsOf = byKey(logRows, (l) => l.sessionExerciseId);
     const cardioOf = byKey(cardioRows, (c) => c.sessionId);
@@ -464,8 +475,18 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       cardioLogs: (cardioOf.get(row.id) ?? []).map((log) => toCardioLog(log, names)),
     }));
   };
-  const sessionRow = (id: string) => db.select().from(schema.sessions).where(eq(schema.sessions.id, id)).get();
-  const getSession = (id: string) => readSessions(eq(schema.sessions.id, id))[0] ?? null;
+  const givenId = sql.placeholder("id");
+  const oneSession = builtOnce(() => sessionReads(eq(schema.sessions.id, givenId)));
+  const unfinishedSession = builtOnce(() => sessionReads(isNull(schema.sessions.endedAt)));
+  const sessionById = builtOnce(() => db.select().from(schema.sessions).where(eq(schema.sessions.id, givenId)).prepare());
+  const sessionExerciseById = builtOnce(() =>
+    db.select().from(schema.sessionExercises).where(eq(schema.sessionExercises.id, givenId)).prepare(),
+  );
+  const setLogsOf = builtOnce(() =>
+    db.select().from(schema.setLogs).where(eq(schema.setLogs.sessionExerciseId, givenId)).orderBy(asc(schema.setLogs.position)).prepare(),
+  );
+  const sessionRow = (id: string) => sessionById().get({ id });
+  const getSession = (id: string) => hydrate(oneSession(), { id })[0] ?? null;
   const findUnfinished = (id: string) => {
     const row = sessionRow(id);
     if (!row) throw new RangeError(`no Session ${id}`);
@@ -473,7 +494,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     return row;
   };
   const findSessionExercise = (id: string) => {
-    const row = db.select().from(schema.sessionExercises).where(eq(schema.sessionExercises.id, id)).get();
+    const row = sessionExerciseById().get({ id });
     if (!row) throw new RangeError(`no Session Exercise ${id}`);
     return row;
   };
@@ -516,12 +537,8 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     for (const row of rows) sessions.set(row.sessionId, [...(sessions.get(row.sessionId) ?? []), row]);
     for (const [sessionId, sessionRows] of sessions) {
       const sets = sessionRows.flatMap((row) =>
-        db
-          .select()
-          .from(schema.setLogs)
-          .where(eq(schema.setLogs.sessionExerciseId, row.id))
-          .orderBy(asc(schema.setLogs.position))
-          .all()
+        setLogsOf()
+          .all({ id: row.id })
           .filter(isHardSet)
           .map((log) => ({ ...toSetLog(log), loadType: row.loadType })),
       );
@@ -633,7 +650,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     },
     getSession,
     getUnfinishedSession() {
-      return readSessions(isNull(schema.sessions.endedAt))[0] ?? null;
+      return hydrate(unfinishedSession())[0] ?? null;
     },
     addSessionExercise(sessionId, exerciseId) {
       findUnfinished(sessionId);
@@ -1033,16 +1050,16 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       findUnfinished(id);
       removeSession(id);
     },
-    listSessions({ from, before, limit, skip } = {}, library = deps.exercises()) {
-      return readSessions(
+    listSessions({ from, before, limit, skip } = {}, library) {
+      const reads = sessionReads(
         and(
           isNotNull(schema.sessions.endedAt),
           from === undefined ? undefined : gte(schema.sessions.startedAt, from),
           before === undefined ? undefined : lt(schema.sessions.startedAt, before),
         ),
-        library,
         { limit, skip },
       );
+      return hydrate(reads, {}, library);
     },
     getPreviousSession(id) {
       const row = sessionRow(id);

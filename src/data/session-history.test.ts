@@ -80,6 +80,22 @@ describe("Session history", () => {
     expect(listed[2].endedAt! - listed[2].startedAt).toBe(45 * 60_000);
   });
 
+  it("shows a change made since it was last read: a corrected set, an Exercise renamed", () => {
+    const { api, upper } = setup();
+    const { id } = perform(api, upper.id);
+    const shown = () => api.getSession(id)!.exercises.map((e) => [e.exerciseName, e.setLogs.map((l) => l.amount)]);
+    expect(shown()).toEqual([["Bench Press", [8]]]);
+    api.updateSetLog(api.getSession(id)!.exercises[0].setLogs[0].id, {
+      setType: "working",
+      measure: "reps",
+      amount: 9,
+      loadKg: kg(60),
+      rir: null,
+    });
+    api.updateExercise("Bench_Press", { ...api.getExercise("Bench_Press")!, name: "Flat Bench" });
+    expect(shown()).toEqual([["Flat Bench", [9]]]);
+  });
+
   it("is empty before the first Session is finished", () => {
     expect(setup().api.listSessions()).toEqual([]);
   });
