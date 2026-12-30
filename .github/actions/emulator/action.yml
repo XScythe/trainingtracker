@@ -1,0 +1,49 @@
+name: emulator
+description: >-
+  What an Android emulator needs on a runner: KVM, Maestro, and the AVD with its snapshot from the cache. The job then
+  boots it with android-emulator-runner and `force-avd-creation: false`, API 34, x86_64, google_apis.
+inputs:
+  save:
+    description: Whether this job may write the AVD cache on main. One job of a run does.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Enable KVM
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    - name: Install Maestro
+      shell: bash
+      run: |
+        curl -fsSL "https://get.maestro.mobile.dev" | bash
+        echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+    # 1.8 GB and never changes: only main writes it, so a PR that misses builds a throwaway snapshot.
+    - name: AVD cache
+      id: avd-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ~/.android/avd/*
+          ~/.android/adb*
+        key: avd-api34-x86_64
+    - name: Create AVD snapshot
+      if: steps.avd-cache.outputs.cache-hit != 'true'
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+      with:
+        api-level: 34
+        arch: x86_64
+        target: google_apis
+        force-avd-creation: false
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics
+        disable-animations: false
+        script: echo "Generated AVD snapshot for caching."
+    - if: github.ref == 'refs/heads/main' && steps.avd-cache.outputs.cache-hit != 'true' && inputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ~/.android/avd/*
+          ~/.android/adb*
+        key: avd-api34-x86_64

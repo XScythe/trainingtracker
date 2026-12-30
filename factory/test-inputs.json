@@ -34,6 +34,7 @@
   "factory/scripts/factory-inputs.test.ts": {
     "reads": ["factory/scripts/coverage-untracked.test.ts", "scripts/factory-tests.ts"]
   },
+  "factory/scripts/fuzz-issue.test.ts": {},
   "factory/scripts/guards-tools.test.ts": {},
   "factory/scripts/host.test.ts": {},
   "factory/scripts/implement-outcomes.test.ts": {
@@ -60,7 +61,7 @@
   },
   "factory/scripts/live-implementers.test.ts": {},
   "factory/scripts/maestro-shards.test.ts": {
-    "reads": [".github/workflows/maestro.yml", ".maestro", "scripts/ci"]
+    "reads": [".github/workflows/apk.yml", ".github/workflows/maestro.yml", ".maestro", "scripts/ci"]
   },
   "factory/scripts/merge-main.test.ts": {},
   "factory/scripts/migration-order.test.ts": {},

@@ -6,6 +6,14 @@ Created in [T3 Code](https://t3.codes).
 
 ## Releasing
 
+First let the app be walked at random, on four emulators for a quarter of an hour (about 20 minutes in all):
+
+```sh
+gh workflow run fuzz.yml --ref main
+```
+
+A crash, a freeze or an error it runs into opens the issue "Fuzzing found faults". What only a look can find is on the sheets of screenshots: `gh run download <run> -p "fuzz-*"`, then the `sheet-*.jpg` files.
+
 Only version tags publish an APK. Set the same version in `app.json` (`expo.version`) and `package.json`, merge that to `main`, then tag it:
 
 ```sh

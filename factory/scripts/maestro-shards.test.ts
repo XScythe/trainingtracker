@@ -225,11 +225,10 @@ function plannedMatrix(dir: string, timings: Record<string, number> = {}): Entry
 type Step = { name?: string; run?: string; if?: string; with?: { name?: string; script?: string } };
 type Job = { needs?: string; if?: string; concurrency?: Record<string, unknown>; env?: Record<string, string>; steps: Step[] };
 
-const { plan, build, native, journey } = (
-  Bun.YAML.parse(readFileSync(path.join(repo, ".github/workflows/maestro.yml"), "utf8")) as {
-    jobs: { plan: Job; build: Job; native: Job; journey: Job };
-  }
-).jobs;
+const jobsOf = <Name extends string>(file: string) =>
+  (Bun.YAML.parse(readFileSync(path.join(repo, ".github/workflows", file), "utf8")) as { jobs: Record<Name, Job> }).jobs;
+const { plan, journey } = jobsOf<"plan" | "journey">("maestro.yml");
+const { build, native } = jobsOf<"build" | "native">("apk.yml");
 
 function step(found: (step: Step) => boolean, job: Job = journey): Step {
   const match = job.steps.find(found);

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Gh, reportRedRun } from "../../scripts/ci/red-main-issue";
+import type { Gh } from "../../scripts/ci/open-issue";
+import { reportRedRun } from "../../scripts/ci/red-main-issue";
 
 type Issue = { number: number; title: string; author: string; state: string; comments: string[]; pullRequest?: true };
 
