@@ -487,6 +487,17 @@ describe("a long history", () => {
     expect(queries(30, list)).toEqual(queries(2, list));
   });
 
+  it("is read a part at a time, each part hydrated and no more than it", () => {
+    const { api, db, upper } = setup();
+    for (let i = 0; i < 7; i++) perform(api, upper.id);
+    const all = api.listSessions();
+    let parts: ReturnType<Api["listSessions"]> = [];
+    const read = () => (parts = [0, 3, 6, 9].flatMap((skip) => api.listSessions({ limit: 3, skip })));
+    expect(countReads(db, "sessions", read).rows).toBe(all.length);
+    expect(parts).toEqual(all);
+    expect(countReads(db, "set_logs", () => api.listSessions({ limit: 1 })).rows).toBe(all[0].exercises.flatMap((e) => e.setLogs).length);
+  });
+
   it("is not read through to find the Session before one", () => {
     const { api, db, upper } = setup();
     const ids = Array.from({ length: 30 }, () => perform(api, upper.id).id);

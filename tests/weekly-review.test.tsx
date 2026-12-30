@@ -530,7 +530,7 @@ describe("opening a screen reads the Sessions once", () => {
 
   it("loads only last week's for the badge on Home, once", async () => {
     const { api, loads, stop } = counted();
-    // Home also lists every Session for Past Sessions, so the badge is measured against what one read of the list and of the badge cost.
+    // Home also lists past Sessions, all of these few, so the badge is measured against what one read of the list and of the badge cost.
     const cost = (read: () => unknown) => {
       const before = loads();
       read();

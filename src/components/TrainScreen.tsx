@@ -36,6 +36,9 @@ import { WeekStrip } from "./WeekStrip";
 /** Clear over the photo's upper half, and the card's own colour where its text begins. */
 const FADE = `linear-gradient(${colors.surface}00 20%, ${colors.surface}E6 65%, ${colors.surface} 100%)`;
 
+/** How many past Sessions are read at a time: more than fill a screen or are done in a week, and quick to read however many there are. */
+const PAGE = 30;
+
 const planText = (slots: readonly { sets: number }[]) =>
   `${counted(slots.length, "Exercise")} · ${counted(
     slots.reduce((n, { sets }) => n + sets, 0),
@@ -59,7 +62,7 @@ export function TrainScreen() {
   const [next, setNext] = useState(() => api.getNextUp());
   const [plan, setPlan] = useState(() => api.getPlannedNextUp());
   const [unfinished, setUnfinished] = useState(() => api.getUnfinishedSession());
-  const [sessions, setSessions] = useState(() => api.listSessions());
+  const [sessions, setSessions] = useState(() => api.listSessions({ limit: PAGE }));
   const [reviewIsNew, setReviewIsNew] = useState(() => api.hasNewWeeklyReview());
   const [openedAt, setOpenedAt] = useState(() => Date.now());
   const [firstWeekday, setFirstWeekday] = useState(() => api.getFirstWeekday());
@@ -80,7 +83,8 @@ export function TrainScreen() {
   const refresh = useCallback(() => {
     readPlan();
     setUnfinished(api.getUnfinishedSession());
-    setSessions(api.listSessions());
+    // As many as were there, so that a list scrolled down stays where it is.
+    setSessions((shown) => api.listSessions({ limit: Math.max(PAGE, shown.length) }));
     setConfirmingDiscard(false);
     setMoved(null);
   }, [api, readPlan, setMoved]);
@@ -291,9 +295,13 @@ export function TrainScreen() {
 
   return (
     <Screen scroll={false} footer={undo}>
-      {/* Sessions add up over years, so only those in view are drawn. */}
+      {/* Sessions add up over years, so they are read as the list is scrolled, and only those in view are drawn. */}
       <ScreenList
         data={sessions}
+        onEndReached={() => {
+          const older = api.listSessions({ limit: PAGE, skip: sessions.length });
+          if (older.length > 0) setSessions([...sessions, ...older]);
+        }}
         keyExtractor={(session) => session.id}
         ListHeaderComponent={
           <View className="gap-4">

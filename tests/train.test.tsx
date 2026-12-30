@@ -144,6 +144,29 @@ describe("TrainScreen", () => {
     now.mockRestore();
   });
 
+  it("reads a long history as it is scrolled, and keeps what was reached when a Session changes", async () => {
+    const api = createAppDataApi(openTestDatabase(), []);
+    const ids = Array.from({ length: 70 }, () => {
+      const { id } = api.startSession({ workoutTemplateId: null });
+      api.finishSession(id);
+      return id;
+    });
+    const list = jest.spyOn(api, "listSessions");
+    const read = () => list.mock.results.map(({ value }) => (value as unknown[]).length);
+    await renderTrain(api);
+    expect(read()).toEqual([30]);
+    const reachEnd = () => fireEvent(screen.getAllByTestId("history-session")[0], "endReached", { distanceFromEnd: 0 });
+    await reachEnd();
+    await reachEnd();
+    // All were read: reaching the end again finds nothing more.
+    await reachEnd();
+    expect(read()).toEqual([30, 30, 10, 0]);
+    api.deleteSession(ids[0]);
+    await act(async () => trainChanged(api));
+    expect(read().at(-1)).toBe(69);
+    list.mockRestore();
+  });
+
   it("starts the Next Up, or a freestyle Session, from its card", async () => {
     const api = createAppDataApi(openTestDatabase(), [squat]);
     const program = api.createProgram({ name: "Upper Lower", goalProfile: "Hypertrophy" });

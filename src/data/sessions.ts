@@ -235,10 +235,13 @@ export interface SessionApi {
   discardSession(id: string): void;
   /**
    * Finished Sessions, newest first; with `range` only those that started from `from` (inclusive) up to `before` (exclusive),
-   * so that a read of one week hydrates that week's Sessions and no others. A caller that already built the Exercise library
-   * passes it as `library`, so that it is not built again.
+   * so that a read of one week hydrates that week's Sessions and no others, and at most `limit` of them, after the newest `skip`.
+   * A caller that already built the Exercise library passes it as `library`, so that it is not built again.
    */
-  listSessions(range?: { from?: number; before?: number }, library?: ReturnType<SessionDependencies["exercises"]>): Session[];
+  listSessions(
+    range?: { from?: number; before?: number; limit?: number; skip?: number },
+    library?: ReturnType<SessionDependencies["exercises"]>,
+  ): Session[];
   /** The latest finished Session of the same Workout Template that started before this one; null for the first, and for a freestyle or unknown Session. */
   getPreviousSession(id: string): Session | null;
   /** Replaces a Set Log's values, in a finished Session too; its measure, place and time stay, and its side may change. */
@@ -374,18 +377,28 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
    * The Sessions `which` picks, hydrated. Each table is read once, however many Sessions there are: a query per Session adds up
    * to a second over years of history. The Exercises are read once by the caller for the same reason.
    */
-  const readSessions = (which: SQL | undefined, exercises = deps.exercises()): Session[] => {
+  const readSessions = (which: SQL | undefined, exercises = deps.exercises(), { limit = -1, skip = 0 } = {}): Session[] => {
+    // Newest first; Sessions that started in the same millisecond keep the order they were saved in, latest first.
+    const newestFirst = [desc(schema.sessions.startedAt), desc(sql`rowid`)];
     const sessionRows = db
       .select()
       .from(schema.sessions)
       .where(which)
-      // Newest first; Sessions that started in the same millisecond keep the order they were saved in, latest first.
-      .orderBy(desc(schema.sessions.startedAt), desc(sql`rowid`))
+      .orderBy(...newestFirst)
+      // To SQLite a negative limit is none.
+      .limit(limit)
+      .offset(skip)
       .all();
     if (sessionRows.length === 0) return [];
     const names = new Map(exercises.map((e) => [e.id, e.name]));
     const shares = new Map(exercises.map((e) => [e.id, bodyWeightShareOf(e)]));
-    const sessionIds = db.select({ id: schema.sessions.id }).from(schema.sessions).where(which);
+    const sessionIds = db
+      .select({ id: schema.sessions.id })
+      .from(schema.sessions)
+      .where(which)
+      .orderBy(...newestFirst)
+      .limit(limit)
+      .offset(skip);
     const exerciseRows = db
       .select()
       .from(schema.sessionExercises)
@@ -1020,7 +1033,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
       findUnfinished(id);
       removeSession(id);
     },
-    listSessions({ from, before } = {}, library = deps.exercises()) {
+    listSessions({ from, before, limit, skip } = {}, library = deps.exercises()) {
       return readSessions(
         and(
           isNotNull(schema.sessions.endedAt),
@@ -1028,6 +1041,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
           before === undefined ? undefined : lt(schema.sessions.startedAt, before),
         ),
         library,
+        { limit, skip },
       );
     },
     getPreviousSession(id) {
