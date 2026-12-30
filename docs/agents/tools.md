@@ -7,3 +7,5 @@ Installed on the agent host (`~/.local/bin`).
 - `ast-grep` searches and rewrites code by shape: `ast-grep -p 'console.log($$$)' -r '' -U -l tsx`. Good for finding every instance of a review finding's class.
 - `dust -d 2 <dir>` sizes folders, much faster than `du` over many worktrees.
 - `hyperfine 'bun run typecheck'` times a command. The host's CPU speed varies a lot, so compare the fastest runs, not the averages.
+
+In Claude Code each command starts in the project folder, whatever the one before it did (`.claude/settings.json`), so relative paths always start there. To work elsewhere, begin the command with `cd <dir> &&`.
