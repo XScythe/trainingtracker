@@ -243,6 +243,35 @@ describe("analytics", () => {
     expectSpoken("muscle-hard-sets", ["chest: 1", "triceps: 0.5", "biceps: 0", "lats: 0"]);
   });
 
+  it("keeps counting a Custom Exercise deleted after it was performed", async () => {
+    const { api } = setup();
+    const beltPress = api.createCustomExercise({
+      name: "Belt Press",
+      movementPattern: "horizontal push",
+      primaryMuscles: ["chest"],
+      secondaryMuscles: ["triceps"],
+      equipment: "machine",
+      requiredEquipment: ["machine"],
+      loadType: "external",
+      unilateral: false,
+      notes: "",
+      photoUri: null,
+    });
+    clock = THIS_WEEK;
+    const session = api.startSession({ workoutTemplateId: null });
+    const added = api.addSessionExercise(session.id, beltPress.id);
+    api.recordSetLog(added.id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+    api.finishSession(session.id);
+    clock = NOW;
+    api.deleteCustomExercise(beltPress.id);
+    await openAt(api, "/analytics");
+    await chooseWeekly("Hard Sets");
+    expectSpoken("muscle-hard-sets", ["chest: 1", "triceps: 0.5", "biceps: 0", "lats: 0"]);
+    await choose("Records");
+    // Its Load Type is still known, so there is nothing to tell the row apart from.
+    expect(screen.getByText("Belt Press")).toBeTruthy();
+  });
+
   it("says there is nothing per Exercise before there is any", async () => {
     const { api } = setup();
     await openAt(api, "/analytics");

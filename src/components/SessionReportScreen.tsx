@@ -1,12 +1,10 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
-import { sessionInsights } from "../domain/best-practice-checks";
 import { comparableSessions, sessionReport, totalsChange, type ExerciseReport } from "../domain/session-report";
-import { weekStart } from "../domain/weekly-analytics";
 import { useAppData } from "./AppDataProvider";
 import { LOAD_TYPE_LABELS } from "./ExerciseEditor";
-import { checkedExercises, Insights } from "./Insights";
+import { Insights } from "./Insights";
 import { SessionEffort } from "./SessionEffort";
 import { SessionPersonalRecords } from "./SessionPersonalRecords";
 import { SessionReportExercise } from "./SessionReportExercise";
@@ -41,22 +39,7 @@ export function SessionReportScreen({ sessionId }: { sessionId: string }) {
   const report = sessionReport(session, previous, api.getBodyWeightKg(session.startedAt));
   // Without a Session before it, only a later one is left to compare with, so the years before are never read.
   const comparable = previous !== null || comparableSessions(session, api.listSessions({ from: session.startedAt })).length > 0;
-  const readInsights = useCallback(() => {
-    const targets = api.getActiveTargets();
-    if (!targets) return null;
-    const read = api.getSession(sessionId)!;
-    // The Insights on a Session are about it and the totals of its week.
-    const firstWeekday = api.getFirstWeekday();
-    const week = { from: weekStart(read.startedAt, firstWeekday), before: weekStart(read.startedAt, firstWeekday, -1) };
-    const record = {
-      sessions: api.listSessions(week),
-      weighIns: api.listWeighIns(),
-      exerciseOf: checkedExercises(api),
-      targets,
-      firstWeekday,
-    };
-    return sessionInsights(record, read, Date.now());
-  }, [api, sessionId]);
+  const readInsights = useCallback(() => api.getSessionInsights(sessionId), [api, sessionId]);
   const [insights, setInsights] = useState(readInsights);
   // Coming back from Settings shows what the settings chosen there make of the Session.
   useFocusEffect(useCallback(() => setInsights(readInsights()), [readInsights]));
