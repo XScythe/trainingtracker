@@ -269,23 +269,23 @@ export function liveSessionOf(api: AppDataApi, id: string) {
     /** Goes on from an Exercise whose planned sets are done: what was added to it is no longer to do. */
     goOn: (from: SessionExercise, to: SessionExercise) => steps.goOn(api, id, from, to),
     /**
-     * Leaves out what Exercises still have to do. Where the one being done is among them, the Session goes on with the rest of its
-     * Superset, or else with what comes after it. Returns what has them to do again, from the first of them on.
+     * Leaves out what Exercises still have to do. With `go` they are gone on from, to the rest of their Superset or else to what comes
+     * after; without it the Session keeps its order, so that one brought back is the one to do again. Returns what has them to do again,
+     * from the first of them on.
      */
-    skip(exercises: readonly SessionExercise[]) {
-      const { next, left } = read();
-      const skipped = new Set(exercises.map((e) => e.id));
-      if (next && skipped.has(next.exercise.id)) {
-        const { leftOut, neighbours } = around({ next, left }, false);
-        const alone = leftOut.some((e) => !skipped.has(e.id));
+    skip(exercises: readonly SessionExercise[], { go }: { go: boolean }) {
+      const skipped = exercises.map((e) => e.id);
+      if (go) {
+        const { leftOut, neighbours } = around(read(), false);
+        const alone = leftOut.some((e) => !skipped.includes(e.id));
         steps.skipExercises(api, exercises, alone ? null : neighbours.next);
       } else {
         for (const exerciseId of skipped) api.skipSessionExercise(exerciseId);
         store.saved();
       }
-      return () => steps.bringBack(api, id, [...skipped]);
+      return () => steps.bringBack(api, id, skipped);
     },
-    /** Has a skipped Exercise to do again, in its place. What is being done stays. */
+    /** Has a skipped Exercise to do again, in its place. One the user turned to stays the one to do. */
     bringBack(exerciseId: string) {
       api.unskipSessionExercise(exerciseId);
       store.saved();
