@@ -17,7 +17,7 @@ import { DemoPhoto } from "./DemoPhoto";
 import { Arrival } from "./Ground";
 import { LateAlert } from "./LateAlert";
 import { REST_REASON_TEXT } from "./restReason";
-import { placeOf, type NextSet } from "./sessionSteps";
+import { placeOf, type NextSet } from "./liveSessionModule";
 import { NextExercise, Transport, type Turns } from "./Transport";
 import { useNow } from "./useNow";
 

@@ -1,10 +1,8 @@
 import { usePathname, useRouter, useSegments } from "expo-router";
-import { useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 import { durationText } from "../../domain/duration";
 import { restProgress, restRemainingSeconds, restTimerAt, type Rest } from "../../domain/rest-timer";
 import { colors } from "../../theme";
-import { useAppData } from "../AppDataProvider";
 import { ExerciseThumb } from "../ExercisePhoto";
 import { liveSessionHref } from "../liveSession";
 import { loadAndAmountText } from "../SetLogForm";
@@ -16,8 +14,7 @@ import { PressArea } from "../ui/PressArea";
 import { ProgressBar } from "../ui/ProgressBar";
 import { RoundButton } from "../ui/RoundButton";
 import { useKeyboardHeight } from "../useKeyboardHeight";
-import { sessionStoreOf } from "./sessionStore";
-import { endText, placeOf, sessionView, setBegunAt, toggleRestPause } from "./sessionSteps";
+import { endText, placeOf, useLiveSession, useLiveSessionId } from "./liveSessionModule";
 import { LiveDot, SetClock } from "./SetClock";
 import { useClockWidth } from "./clockWidth";
 import { useNow } from "./useNow";
@@ -63,27 +60,20 @@ function RestBarBelow({ rest }: { rest: Rest }) {
  * under way with its clock or the rest with its countdown, which can be held from here. A press goes back to it.
  */
 export function MiniPlayer() {
-  const api = useAppData();
   const pathname = usePathname();
   const typing = useKeyboardHeight() > 0;
-  const store = sessionStoreOf(api);
-  const id = useSyncExternalStore(store.observe, () => api.getUnfinishedSession()?.id);
+  const id = useLiveSessionId();
   if (id === undefined || typing || offersSession(pathname, id)) return null;
   return <RunningSession id={id} />;
 }
 
 function RunningSession({ id }: { id: string }) {
-  const api = useAppData();
+  const live = useLiveSession(id);
   const router = useRouter();
   // Leaving the Session comes back to the tab it is opened from.
   const [, tab] = useSegments() as string[];
-  const store = sessionStoreOf(api);
-  const session = useSyncExternalStore(store.subscribe, () => store.session(id));
-  const drafts = useSyncExternalStore(store.subscribe, () => store.drafts(id));
-  useSyncExternalStore(store.subscribe, store.picked);
-  const unit = api.getWeightUnit() ?? "kg";
   const blurTarget = useBlurTarget();
-  const { next, done } = sessionView(store, session, drafts, unit);
+  const { session, unit, next, done, begunAt } = live.read();
   const title = next ? exerciseNameOf(next.exercise) : session.title;
   const detail = !next
     ? endText(session, done)
@@ -93,7 +83,7 @@ function RunningSession({ id }: { id: string }) {
   const running = useRestRunning(session.rest);
   const rest = running && next ? session.rest : null;
   const paused = rest?.pausedAt !== undefined;
-  const since = next && !running ? setBegunAt(store, session) : null;
+  const since = next && !running ? begunAt : null;
   return (
     <Glass target={blurTarget} className="flex-row items-center gap-2 rounded-card pr-2.5">
       <PressArea
@@ -125,7 +115,7 @@ function RunningSession({ id }: { id: string }) {
           look="plain"
           icon={paused ? "timer-play-outline" : "pause"}
           accessibilityLabel={paused ? "Continue rest" : "Pause rest"}
-          onPress={() => toggleRestPause(api, id, currentTime())}
+          onPress={() => live.pauseOrResumeRest(currentTime())}
         />
       )}
       {rest && <RestBarBelow rest={rest} />}

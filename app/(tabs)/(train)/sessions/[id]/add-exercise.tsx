@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAppData } from "../../../../../src/components/AppDataProvider";
 import { ExercisePicker } from "../../../../../src/components/ExercisePicker";
-import { addExercise } from "../../../../../src/components/session/sessionSteps";
+import { liveSessionOf } from "../../../../../src/components/session/liveSessionModule";
 
 /** @public Consumed by expo-router. Picks Exercises to add to a Session as you go. */
 export default function AddSessionExerciseRoute() {
@@ -15,7 +15,7 @@ export default function AddSessionExerciseRoute() {
         const freestyle = api.getSession(id)?.workoutTemplateId === null;
         // Of several, the first picked is the one to do next.
         for (const [i, exerciseId] of exerciseIds.entries())
-          addExercise(api, id, exerciseId, { go: i === 0 && (freestyle || go !== undefined) });
+          liveSessionOf(api, id).addExercise(exerciseId, { go: i === 0 && (freestyle || go !== undefined) });
         router.back();
       }}
     />

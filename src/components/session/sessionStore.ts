@@ -5,10 +5,14 @@ import type { GymProfile } from "../../domain/gym-profile";
 import type { ExercisePerformance } from "../../domain/personal-records";
 import type { Rest } from "../../domain/rest-timer";
 import type { Kg } from "../../domain/units";
+import type { SetDraft } from "../SetLogForm";
 import type { ExerciseDraft, ExerciseHistory } from "./setRows";
 
 /** Each Session Exercise's table rows and what is typed into them, by its id. */
 export type SessionDrafts = Readonly<Record<string, ExerciseDraft>>;
+
+/** What was typed over a logged set. */
+export type SetLogChanges = Partial<SetDraft> & { note?: string };
 
 /** What is read of a Session Exercise's past: what fills and compares its sets, and the performances its records stand against. */
 export interface Past extends ExerciseHistory {
@@ -46,9 +50,13 @@ export interface SessionStore {
   cut: (rest: Rest | null) => void;
   /** What logged sets being edited now read, by Set Log: what follows from them does so before the edit is saved. */
   held: () => ReadonlyMap<string, SetLogEntry>;
-  /** Holds what a logged set now reads until its edit is completed; null while that cannot be saved. */
-  hold: (setLogId: string, entry: SetLogEntry | null) => void;
-  /** What is held, to be saved, and held no longer. */
+  /** What is typed over a logged set, until that is left; the same object until something is. */
+  editOf: (setLogId: string) => SetLogChanges;
+  /** Keeps what is typed over a logged set, and holds what it then reads until the edit is completed; null where nothing is to be saved. */
+  edit: (setLogId: string, typed: SetLogChanges, entry: SetLogEntry | null) => void;
+  /** Forgets what is typed over the Set Log, or over all of them. */
+  forgetEdits: (setLogId?: string) => void;
+  /** What is held, to be saved, and held no longer. What was typed stays until it is left. */
   takeHeld: () => ReadonlyMap<string, SetLogEntry>;
   /** What history says of a Session Exercise. Derived when it is first asked for, never stored. */
   past: (exercise: SessionExercise) => Past;
@@ -57,6 +65,8 @@ export interface SessionStore {
    * screen is not beneath, so history is right for as long as it is up.
    */
   reread: () => void;
+  /** Reads the Session anew, telling nobody; history stays. */
+  renew: () => void;
   /** Something saved of the Session changed. */
   saved: () => void;
   /** Something the Session's sets are filled from changed outside it: a setting, the Gym Profile, history. */
@@ -65,6 +75,8 @@ export interface SessionStore {
   unitChanged: () => void;
   /** The live Session was finished, discarded or replaced: what was typed is forgotten. The screen, on its way out, stays as it is. */
   closed: () => void;
+  /** Counts what `subscribe` tells of. */
+  revision: () => number;
   /** Hears that the screen must be drawn again. */
   subscribe: (listener: () => void) => () => void;
   /** Hears every change, and which. */
@@ -73,6 +85,10 @@ export interface SessionStore {
 
 const NONE: SessionDrafts = {};
 const NONE_HELD: ReadonlyMap<string, SetLogEntry> = new Map();
+const NONE_EDITED: ReadonlyMap<string, SetLogChanges> = new Map();
+const UNTOUCHED: SetLogChanges = {};
+
+const without = <T>(all: ReadonlyMap<string, T>, id: string): Map<string, T> => new Map([...all].filter(([other]) => other !== id));
 
 /** `earlier` when it reads the same as `now`, so that what is drawn from it need not be drawn again. */
 const unlessSame = <T>(earlier: T | undefined, now: T): T =>
@@ -90,6 +106,8 @@ function createSessionStore(api: AppDataApi): SessionStore {
   };
   let typed: { sessionId: string; drafts: SessionDrafts } | null = null;
   let held = NONE_HELD;
+  let edits = NONE_EDITED;
+  let revision = 0;
   let picked: string | null = null;
   let begun: number | null = null;
   let cutShort: Rest | null = null;
@@ -97,7 +115,10 @@ function createSessionStore(api: AppDataApi): SessionStore {
   const screens = new Set<() => void>();
   const observers = new Set<(change: SessionChange) => void>();
   const tell = (change: SessionChange) => {
-    if (change !== "closed") for (const listener of screens) listener();
+    if (change !== "closed") {
+      revision += 1;
+      for (const listener of screens) listener();
+    }
     for (const listener of observers) listener(change);
   };
   const drafts = (id: string) => (typed?.sessionId === id ? typed.drafts : NONE);
@@ -148,9 +169,16 @@ function createSessionStore(api: AppDataApi): SessionStore {
       cutShort = rest;
     },
     held: () => held,
-    hold(setLogId, entry) {
-      const others = [...held].filter(([id]) => id !== setLogId);
-      held = new Map(entry ? [...others, [setLogId, entry]] : others);
+    editOf: (setLogId) => edits.get(setLogId) ?? UNTOUCHED,
+    edit(setLogId, typing, entry) {
+      edits = without(edits, setLogId).set(setLogId, typing);
+      held = entry ? without(held, setLogId).set(setLogId, entry) : without(held, setLogId);
+      tell("typed");
+    },
+    forgetEdits(setLogId) {
+      if (setLogId === undefined ? edits.size === 0 : !edits.has(setLogId)) return;
+      edits = setLogId === undefined ? NONE_EDITED : without(edits, setLogId);
+      held = setLogId === undefined ? NONE_HELD : without(held, setLogId);
       tell("typed");
     },
     takeHeld() {
@@ -169,6 +197,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
       pasts.set(id, past);
       return past;
     },
+    renew: forget,
     reread,
     saved() {
       forget();
@@ -190,6 +219,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
         ]);
         typed = { ...typed, drafts: Object.fromEntries(rows) };
       }
+      edits = NONE_EDITED;
       reread();
       tell("saved");
     },
@@ -199,9 +229,11 @@ function createSessionStore(api: AppDataApi): SessionStore {
       begun = null;
       cutShort = null;
       held = NONE_HELD;
+      edits = NONE_EDITED;
       pasts = new Map();
       tell("closed");
     },
+    revision: () => revision,
     subscribe: (listener) => listenIn(screens, listener),
     observe: (listener) => listenIn(observers, listener),
   };

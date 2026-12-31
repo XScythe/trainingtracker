@@ -13,6 +13,7 @@ Read by the review agent. Mechanical rules belong in lint, typecheck or tests; t
 ## Modules
 
 - Prefer deep modules: a small interface hiding real behaviour. Read the `codebase-design` skill when adding a module or seam.
+- What the live Session reads as and everything done to it goes through `liveSessionOf` or `useLiveSession` (`src/components/session/liveSessionModule.ts`), for the player, the plan and the notification alike. A screen that writes to a live Session through the data module, or works out for itself what comes next, is a finding.
 - The database schema has one source of truth (Drizzle schema + generated migrations). Every schema change ships with a test that migrates a populated database.
 - The Backup format is versioned; any change bumps the version and keeps importing older versions.
 

@@ -3,7 +3,7 @@ import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from "rea
 import appConfig from "../app.json";
 import type { SessionNotificationAction, SessionNotificationState } from "../modules/session-notification";
 import { AppDataProvider } from "../src/components/AppDataProvider";
-import { addExercise, endRest, toggleRestPause } from "../src/components/session/sessionSteps";
+import { liveSessionOf } from "../src/components/session/liveSessionModule";
 import { startSessionNotifier } from "../src/components/session/sessionNotifier";
 import { sessionStoreOf } from "../src/components/session/sessionStore";
 import { SettingsScreen } from "../src/components/SettingsScreen";
@@ -220,11 +220,11 @@ describe("what the Session's notification says", () => {
     await openSession(api, id);
     await tapLog("Bench Press");
     const { endsAt } = mockSystem.shown!.rest!;
-    await act(() => toggleRestPause(api, id, START + 10_000));
+    await act(() => liveSessionOf(api, id).pauseOrResumeRest(START + 10_000));
     expect(mockSystem.shown!.rest).toEqual({ startedAt: START, endsAt, pausedAt: START + 10_000 });
-    await act(() => toggleRestPause(api, id, START + 40_000));
+    await act(() => liveSessionOf(api, id).pauseOrResumeRest(START + 40_000));
     expect(mockSystem.shown!.rest).toEqual({ startedAt: START, endsAt: endsAt + 30_000, pausedAt: null });
-    await act(() => endRest(api, id));
+    await act(() => liveSessionOf(api, id).endRest(Date.now()));
     expect(mockSystem.shown!.rest).toBeNull();
   });
 
@@ -234,7 +234,7 @@ describe("what the Session's notification says", () => {
     launch(api);
     const over = { startedAt: START - 60_000, endsAt: START, reason: null };
     api.setRest(id, over);
-    toggleRestPause(api, id, START + 1000);
+    liveSessionOf(api, id).pauseOrResumeRest(START + 1000);
     expect(api.getSession(id)!.rest).toEqual(over);
   });
 
@@ -263,7 +263,7 @@ describe("what the Session's notification says", () => {
   it("offers one more set of an Exercise nobody planned, in the rest after as many as last time and after it", async () => {
     const { api } = setup();
     const { id } = api.startSession();
-    addExercise(api, id, "Bench_Press", { go: true });
+    liveSessionOf(api, id).addExercise("Bench_Press", { go: true });
     launch(api);
     await tap(logAction());
     expect(mockSystem.shown).toMatchObject({

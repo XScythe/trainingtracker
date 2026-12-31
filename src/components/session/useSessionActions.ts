@@ -1,19 +1,15 @@
 import { useRouter } from "expo-router";
-import { useAppData } from "../AppDataProvider";
-import { sessionStoreOf } from "./sessionStore";
+import { useLiveSession } from "./liveSessionModule";
 
 /** What a live Session's screens lead to: its end, and the screens that change its plan. */
 export function useSessionActions(sessionId: string) {
-  const api = useAppData();
+  const live = useLiveSession(sessionId);
   const router = useRouter();
   const params = { id: sessionId };
   return {
     finish: () => {
       // Pressed twice, it is finished once.
-      if (api.getSession(sessionId)?.endedAt !== null) return;
-      api.finishSession(sessionId);
-      sessionStoreOf(api).closed();
-      router.replace({ pathname: "/sessions/[id]/report", params });
+      if (live.finish()) router.replace({ pathname: "/sessions/[id]/report", params });
     },
     /** With `go` the Exercise added is the one to do next, as it is in any freestyle Session. */
     addExercise: ({ go }: { go: boolean }) =>

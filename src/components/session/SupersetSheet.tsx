@@ -5,7 +5,7 @@ import { exerciseNameOf } from "../sessionFormat";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Button } from "../ui/Button";
 import { ListRow } from "../ui/ListRow";
-import { supersetOf } from "./sessionSteps";
+import { supersetOf } from "./liveSessionModule";
 
 /**
  * Which Exercise is done back to back with `exercise`, a set of each in turn and one rest after both. One in a Superset says with what,

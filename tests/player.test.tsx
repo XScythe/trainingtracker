@@ -3,7 +3,7 @@ import { AccessibilityInfo, Animated, Dimensions, StyleSheet } from "react-nativ
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { LiveSession } from "../src/components/session/LiveSession";
-import { addExercise, undoSet } from "../src/components/session/sessionSteps";
+import { liveSessionOf } from "../src/components/session/liveSessionModule";
 import { sessionStoreOf } from "../src/components/session/sessionStore";
 import { createAppDataApi, type AppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -572,7 +572,7 @@ describe("what comes after the rest", () => {
 
   it("is another set or a new Exercise when nothing was planned", async () => {
     const { api, id } = await setup({ freestyle: true });
-    await act(async () => addExercise(api, id, "Row", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Row", { go: true }));
     await fireEvent.changeText(load(1, "Row"), "40");
     await fireEvent.changeText(reps(1, "Row"), "10");
     await logSet("set 1 Row");
@@ -590,7 +590,7 @@ describe("what comes after the rest", () => {
     await press("Change to a new Exercise");
     expect(mockRouter.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: "/sessions/[id]/add-exercise" }));
     // The Exercise added is the one to do next, and the one left can be gone back to.
-    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
     expect(button(/^Next Exercise, set 1: Bench/)).toBeTruthy();
     await pass(1);
     await press("Start set");
@@ -714,7 +714,7 @@ describe("going back to the rest", () => {
 describe("what the rest never leaves out", () => {
   it("offers another set of an Exercise nobody planned, also past as many as last time", async () => {
     const { api, id } = await setup({ freestyle: true, before: true });
-    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
     for (const n of [1, 2, 3]) {
       if (n > 1) {
         await pass(1);
@@ -739,10 +739,10 @@ describe("what the rest never leaves out", () => {
 
   it("offers another set beside the Exercise that follows one nobody planned", async () => {
     const { api, id } = await setup({ freestyle: true });
-    await act(async () => addExercise(api, id, "Row", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Row", { go: true }));
     await fill(1, "40", "10", "Row");
     await logSet("set 1 Row");
-    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
     await press("Extra set of Row");
     expect(button("Next set, set 2: Row, 40 kg × 10 reps")).toBeTruthy();
     expect(button("Next Exercise: Bench")).toBeTruthy();
@@ -880,7 +880,7 @@ describe("what the rest never leaves out", () => {
 
   it("goes from a warm-up of an Exercise nobody planned to its next one, and does not offer to finish", async () => {
     const { api, id } = await setup({ freestyle: true });
-    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
     await fill(1, "60", "8");
     await press("Warm-ups Bench");
     await press("Add warm-ups Bench");
@@ -920,7 +920,7 @@ describe("what the rest never leaves out", () => {
 
   it("finishes from the extra set nobody planned, once for a double tap", async () => {
     const { api, id } = await setup({ freestyle: true, before: true });
-    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
     for (const n of [1, 2, 3]) {
       if (n > 1) {
         await pass(1);
@@ -942,7 +942,7 @@ describe("what the rest never leaves out", () => {
 
   it("offers to finish on every set past those expected of an Exercise nobody planned", async () => {
     const { api, id } = await setup({ freestyle: true });
-    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
     const finish = () => screen.queryByRole("button", { name: "Finish Session" });
     await fill(1, "60", "8");
     expect(finish()).toBeNull();
@@ -958,12 +958,12 @@ describe("what the rest never leaves out", () => {
 
   it("offers no more of an Exercise once the one done after it is skipped", async () => {
     const { api, id } = await setup({ freestyle: true, before: true });
-    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
     const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
     await act(async () => {
       const [bench] = api.getSession(id)!.exercises;
       for (const at of [1, 2, 3]) api.recordSetLog(bench.id, set, START + at);
-      addExercise(api, id, "Row", { go: true });
+      liveSessionOf(api, id).addExercise("Row", { go: true });
     });
     await fill(1, "40", "10", "Row");
     await logSet("set 1 Row");
@@ -1000,7 +1000,7 @@ describe("the whole plan", () => {
 
   it("counts the usual number of sets for an Exercise nobody planned", async () => {
     const { api, id } = await setup({ freestyle: true });
-    await act(async () => addExercise(api, id, "Bench", { go: true }));
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
     await press("Whole plan");
     expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Bench");
     expectTexts("session-exercise-summary", ["0/3"]);
@@ -1252,7 +1252,7 @@ describe("the end", () => {
   it("still asks about the last set, once every set is logged", async () => {
     const { api, id } = await setup({ done: true });
     const row = api.getSession(id)!.exercises[1];
-    await act(async () => undoSet(api, id, row, row.setLogs[2]));
+    await act(async () => liveSessionOf(api, id).undoSet(row, row.setLogs[2]));
     await logSet("set 3 Row");
     expect(screen.getByText("All sets logged")).toBeTruthy();
     await press("Decrease Reps done set 3 Row");

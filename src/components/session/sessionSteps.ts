@@ -35,6 +35,17 @@ import {
   type OpenRow,
 } from "./setRows";
 
+/** One Exercise of the live Session as its sets read now. What is done to a set names the reading it was seen in. */
+export interface ExerciseSetsRead {
+  exercise: SessionExercise;
+  rows: readonly (LoggedRow | OpenRow)[];
+  /** The live Session's own: what a change of these sets starts from. */
+  table: ExerciseDraft;
+}
+
+/** The set expected next, with the Exercise it is of. */
+export type NextSet = ExerciseSetsRead & { row: OpenRow };
+
 /** The Session Exercises still to do; those skipped or swapped out are shown apart. */
 export const activeOf = (session: Session): SessionExercise[] => session.exercises.filter((e) => e.status === "active");
 
@@ -60,7 +71,7 @@ const turnsOf = (active: readonly SessionExercise[]): SessionExercise[][] =>
  * elsewhere once every set planned is logged. The Exercise the user picked, or the Superset it is in, comes before the others while it
  * has sets left.
  */
-export function currentOf(store: SessionStore, active: readonly SessionExercise[], drafts: SessionDrafts): SessionExercise | null {
+function currentOf(store: SessionStore, active: readonly SessionExercise[], drafts: SessionDrafts): SessionExercise | null {
   const pickedId = store.picked();
   // Warm-ups begun are done to the end, also by one of a Superset, whose Hard Sets take turns.
   const lastAt = Math.max(...active.map(lastSetAt));
@@ -142,11 +153,29 @@ export function setBegunAt(store: SessionStore, { rest }: Session): number | nul
   return rest === null ? begun : Math.max(rest.endsAt, begun ?? 0);
 }
 
-/** The rows of an Exercise as they read, those of its logged sets being edited too. */
-function rowsOf(store: SessionStore, exercise: SessionExercise, drafts: SessionDrafts, unit: WeightUnit) {
+/** An Exercise's rows, and all they and what is offered beside them were read from. */
+interface RowsRead {
+  from: readonly unknown[];
+  read: ExerciseSetsRead;
+}
+const lastRead = new WeakMap<SessionExercise, RowsRead>();
+
+/**
+ * The rows of an Exercise as they read, those of its logged sets being edited too: the same object until something of its own changes,
+ * so that a digit typed draws one table again and not every one.
+ */
+function rowsOf(store: SessionStore, exercise: SessionExercise, drafts: SessionDrafts, unit: WeightUnit): ExerciseSetsRead {
   const held = store.held();
+  const past = store.past(exercise);
+  const draft = drafts[exercise.id] ?? NO_DRAFT;
+  const edited = exercise.setLogs.flatMap(({ id }) => [held.get(id), store.editOf(id)]);
+  const from = [past, store.profile(), draft, unit, ...edited];
+  const last = lastRead.get(exercise);
+  if (last && last.from.length === from.length && last.from.every((value, i) => value === from[i])) return last.read;
   const asTyped = exercise.setLogs.map((log) => ({ ...log, ...held.get(log.id) }));
-  return { exercise, ...setRows(exercise, store.past(exercise), drafts[exercise.id] ?? NO_DRAFT, unit, asTyped) };
+  const read = { exercise, ...setRows(exercise, past, draft, unit, asTyped) };
+  lastRead.set(exercise, { from, read });
+  return read;
 }
 
 /**
@@ -175,6 +204,8 @@ export function sessionView(
   return {
     exercises,
     next: upNext && row ? { ...upNext, row } : null,
+    /** The Exercise a set is expected on, one nobody planned the sets of left out. */
+    due,
     /** The rest, where there is a set to rest for: also one nobody planned, which `planned` leaves out of `next`. */
     rest: (due ?? openEnded(store, session)) && session.rest,
     /** The Exercises with sets that count: those to do, and those left with sets logged. */
@@ -208,9 +239,6 @@ export function setsJustDone(store: SessionStore, session: Session, drafts: Sess
     return rows.map((row) => ({ of, row }));
   });
 }
-
-/** The set expected next, with the Exercise and the table it is in. */
-export type NextSet = NonNullable<ReturnType<typeof sessionView>["next"]>;
 
 /**
  * The Hard Sets done and those still planned: what the Set Prescriptions leave, the sets added by hand, and for an Exercise without
@@ -446,7 +474,7 @@ export const isBeyond = (store: SessionStore, { exercise, table, rows, row }: Ne
     (exercise.prescription === null && hardSetsOf(exercise, rows, setsExpected(exercise, store.past(exercise), table)).left === 0));
 
 /** Gives an Exercise one set more, after those it has. */
-export function addSet(api: AppDataApi, sessionId: string, exercise: SessionExercise): void {
+function addSet(api: AppDataApi, sessionId: string, exercise: SessionExercise): void {
   const store = sessionStoreOf(api);
   const { table } = setRows(exercise, store.past(exercise), store.drafts(sessionId)[exercise.id] ?? NO_DRAFT, "kg");
   store.setDraft(sessionId, exercise.id, addRow(table, exercise));

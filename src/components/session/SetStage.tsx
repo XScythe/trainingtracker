@@ -15,12 +15,9 @@ import { NumberStepper } from "../ui/NumberStepper";
 import { PressArea } from "../ui/PressArea";
 import { RoundButton } from "../ui/RoundButton";
 import { useKeyboardHeight } from "../useKeyboardHeight";
-import { useAppData } from "../AppDataProvider";
 import { DemoPhoto } from "./DemoPhoto";
 import { Arrival } from "./Ground";
-import { sessionStoreOf } from "./sessionStore";
-import { placeOf, type NextSet } from "./sessionSteps";
-import { comparisonTexts, previousCell, previousText, typeInto, type RowDraft } from "./setRows";
+import { comparisonTexts, placeOf, previousCell, previousText, type LiveSession, type NextSet, type RowDraft } from "./liveSessionModule";
 import { SetClock } from "./SetClock";
 import { NextExercise, PreviousExercise, Transport, type Turns } from "./Transport";
 
@@ -125,7 +122,7 @@ const PROBLEM_LINE = 18;
  * While a number is typed only the numbers and the button stay, above the keyboard.
  */
 export function SetStage({
-  sessionId,
+  live,
   next,
   unit,
   bodyWeightKg,
@@ -140,7 +137,7 @@ export function SetStage({
   onDone,
   onStart,
 }: {
-  sessionId: string;
+  live: LiveSession;
   next: NextSet;
   unit: WeightUnit;
   bodyWeightKg: Kg | null;
@@ -162,19 +159,17 @@ export function SetStage({
   /** Ends the rest. */
   onStart: () => void;
 }) {
-  const api = useAppData();
-  const store = sessionStoreOf(api);
   const { width, height, fontScale } = useWindowDimensions();
   const keyboardHeight = useKeyboardHeight();
   const typing = keyboardHeight > 0;
   // Above the keyboard of a short phone there is room for the numbers and the button, and no more.
   const tight = typing && height - keyboardHeight < ROOM_TO_TYPE;
   const { top } = useSafeAreaInsets();
-  const { exercise, table, row } = next;
+  const { exercise, row } = next;
   const { loadType, measure } = exercise;
   const exerciseName = exerciseNameOf(exercise);
   const name = `set ${row.number} ${exerciseName}`;
-  const type = (changes: RowDraft) => store.setDraft(sessionId, exercise.id, typeInto(table, row.key, changes));
+  const type = (changes: RowDraft) => live.type(next, row, changes);
 
   const { previous } = row;
   const comparison =
@@ -189,8 +184,9 @@ export function SetStage({
 
   const stepLoad = (direction: StepDirection) => {
     const at = typedNumber(row.load);
-    const from = { profile: store.profile(), exercise: store.past(exercise).details };
-    type({ load: formatWeight(steppedLoad(from, Number.isNaN(at) ? kg(0) : displayToKg(at, unit), direction, unit), unit) });
+    type({
+      load: formatWeight(steppedLoad(live.loadSteps(exercise), Number.isNaN(at) ? kg(0) : displayToKg(at, unit), direction, unit), unit),
+    });
   };
   const stepAmount = (direction: StepDirection) => {
     const at = typedNumber(row.amount);
