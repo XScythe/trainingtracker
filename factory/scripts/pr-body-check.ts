@@ -5,15 +5,15 @@
 import { fetchPrFiles, gh, print, readConfig, touchedPaths } from "./lib";
 
 // A PR touching these paths names the area in its first line (CODING_STANDARDS.md, "Pull requests").
-const FLAGGED_AREAS: { area: string; paths: string[]; words: RegExp }[] = [
+export const FLAGGED_AREAS: { area: string; paths: string[]; words: RegExp }[] = [
   { area: "the factory", paths: ["factory/"], words: /factory/i },
   { area: "CI", paths: [".github/"], words: /\bCI\b|GitHub Actions|\.github/i },
   {
     area: "the schema or migrations",
-    paths: ["drizzle/", "src/db/schema", "src/db/migrations", "src/data/schema", "src/data/migrations"],
+    paths: ["drizzle/", "src/data/schema.ts"],
     words: /schema|migration/i,
   },
-  { area: "the Backup format", paths: ["src/backup/"], words: /backup/i },
+  { area: "the Backup format", paths: ["src/data/backup.ts", "src/domain/backup.ts"], words: /backup/i },
   { area: "dependencies", paths: ["bun.lock"], words: /dependenc|bun\.lock/i },
 ];
 

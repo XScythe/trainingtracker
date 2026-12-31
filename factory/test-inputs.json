@@ -87,6 +87,19 @@
     ],
     "names": true
   },
+  "factory/scripts/path-lists.test.ts": {
+    "reads": [
+      ".github",
+      "app.json",
+      "bun.lock",
+      "drizzle",
+      "package.json",
+      "src/components/backupFiles.ts",
+      "src/data/backup.ts",
+      "src/data/schema.ts",
+      "src/domain/backup.ts"
+    ]
+  },
   "factory/scripts/pr-body-check.test.ts": {},
   "factory/scripts/pr-edits.test.ts": {
     "reads": ["factory/scripts/pr-edits.ts"]
