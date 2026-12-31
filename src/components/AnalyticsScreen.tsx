@@ -160,34 +160,27 @@ export function AnalyticsScreen() {
   const router = useRouter();
   const unit = api.getWeightUnit() ?? "kg";
   const read = useCallback(() => {
-    // Excluded Exercises too: excluding one does not undo the sets it was performed with.
-    const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
-    const exerciseOf = (id: string) => exercises.get(id) ?? null;
-    const sessions = api.listSessions();
-    const weighIns = api.listWeighIns();
-    const targets = api.getActiveTargets();
     const now = Date.now();
-    const firstWeekday = api.getFirstWeekday();
-    // The Sessions are read once, for the weeks below, this week's Insights and the last week's review.
-    const review = targets && weeklyReview({ sessions, weighIns, exerciseOf, targets, firstWeekday }, now);
+    // Read once, for the weeks below, this week's Insights and the last week's review.
+    const training = api.getTrainingRecord();
+    const { sessions, weighIns, exerciseOf, targets, firstWeekday } = training;
+    const judged = targets && { ...training, targets };
+    const loadTypeOf = (id: string) => exerciseOf(id)?.loadType ?? null;
     // Before the first Weigh-in the body weighed about what it did then: counted as nothing, the first would look like a leap in volume.
     const bodyWeightOn = bodyWeightByDay(weighIns);
     const counted = weeklyAnalytics(sessions, exerciseOf, now, firstWeekday, (time) => bodyWeightOn(time) ?? weighIns[0]?.weightKg ?? null);
     return {
       now,
       firstWeekday,
-      review,
-      exerciseById: exercises,
+      review: judged && weeklyReview(judged, now),
+      loadTypeOf,
       muscles: api.getExerciseFilterOptions().muscles,
       targets,
-      insights: targets && weekInsights({ sessions, weighIns, exerciseOf, targets, firstWeekday }, now),
-      records: exerciseRecords(sessions, (id) => exercises.get(id)?.loadType ?? null),
+      insights: judged && weekInsights(judged, now),
+      records: exerciseRecords(sessions, loadTypeOf),
       trend: trendWeight(weighIns),
       weeks: counted.weeks,
-      rows: progressRows(
-        counted.exercises,
-        recordedKinds(sessions, (id) => exercises.get(id)?.loadType ?? null),
-      ),
+      rows: progressRows(counted.exercises, recordedKinds(sessions, loadTypeOf)),
     };
   }, [api]);
   const data = useFocusedRead(read);
@@ -196,7 +189,7 @@ export function AnalyticsScreen() {
   const [weekIndex, setWeekIndex] = useState(0);
   // Any number of them: one that closed another above it would leave from under the thumb.
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
-  const { weeks, rows, exerciseById, muscles, targets, trend, insights, review, now, firstWeekday, records } = data;
+  const { weeks, rows, loadTypeOf, muscles, targets, trend, insights, review, now, firstWeekday, records } = data;
   // What the body weight does is said once, in its own card.
   const weightInsight = insights?.find(({ check }) => check === "trend-weight");
   const otherInsights = insights && insights.filter((insight) => insight !== weightInsight);
@@ -219,8 +212,7 @@ export function AnalyticsScreen() {
   const rowName = (row: RecordedKind) => {
     const name = row.exerciseName ?? row.exerciseId;
     const apart =
-      exerciseById.get(row.exerciseId)?.loadType !== row.loadType ||
-      rows.some((r) => r.loadType !== row.loadType && r.exerciseId === row.exerciseId);
+      loadTypeOf(row.exerciseId) !== row.loadType || rows.some((r) => r.loadType !== row.loadType && r.exerciseId === row.exerciseId);
     return apart ? `${name} · ${LOAD_TYPE_LABELS[row.loadType]}` : name;
   };
 

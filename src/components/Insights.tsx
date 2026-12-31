@@ -1,7 +1,6 @@
 import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
-import type { AppDataApi } from "../data/api";
-import type { BestPracticeCheck, CheckedExercise, Insight } from "../domain/best-practice-checks";
+import type { BestPracticeCheck, Insight } from "../domain/best-practice-checks";
 import { sentence } from "./sessionFormat";
 import { TargetRange } from "./TargetRange";
 import { BarRow } from "./ui/BarRow";
@@ -12,12 +11,6 @@ import { Icon, type IconName } from "./ui/Icon";
 import { IconHeader } from "./ui/IconHeader";
 import { SectionHeader } from "./ui/SectionHeader";
 import { colors } from "../theme";
-
-/** The Exercises as the Best-Practice Checks read them, Excluded ones too: excluding one does not undo what was done with it. */
-export function checkedExercises(api: AppDataApi): (exerciseId: string) => CheckedExercise | null {
-  const exercises = new Map([...api.listExercises(), ...api.listExercises({ excluded: true })].map((e) => [e.id, e]));
-  return (id) => exercises.get(id) ?? null;
-}
 
 const CHECKS: Record<BestPracticeCheck, { icon: IconName; title: string }> = {
   "hard-sets": { icon: "dumbbell", title: "Hard Sets" },

@@ -58,13 +58,14 @@ import {
 } from "../domain/training-days";
 import { bodyWeightByDay } from "../domain/trend-weight";
 import { weekStart } from "../domain/weekly-analytics";
+import { sessionInsights, type Insight, type TrainingRecord } from "../domain/best-practice-checks";
 import { createBackupApi, type BackupApi } from "./backup";
 import { readBugReportFacts, type BugReportFacts } from "./bug-report";
 import { randomUuid } from "./ids";
 import { builtOnce } from "./prepared";
 import { createImportApi, type ImportApi } from "./imports";
-import { createSessionApi, type SessionApi } from "./sessions";
-import { createWeighInApi, type WeighInApi } from "./weigh-ins";
+import { createSessionApi, type Session, type SessionApi } from "./sessions";
+import { createWeighInApi, type WeighIn, type WeighInApi } from "./weigh-ins";
 import * as schema from "./schema";
 
 export type AppDatabase = BaseSQLiteDatabase<"sync", unknown, typeof schema>;
@@ -186,6 +187,15 @@ export interface PlannedNextUp {
 /** A bundled image (from `require`) or a photo on the device. */
 type ExerciseImage = number | { uri: string };
 
+/** What was trained and what it is judged by; `targets` is null until a Goal Profile and a Training Experience are chosen. */
+interface PerformedTraining extends Omit<TrainingRecord, "sessions" | "weighIns" | "exerciseOf" | "targets"> {
+  /** Finished Sessions, newest first. */
+  sessions: Session[];
+  weighIns: WeighIn[];
+  exerciseOf: (exerciseId: string) => Exercise | null;
+  targets: ActiveTargets | null;
+}
+
 export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi {
   /** What a bug report says about the database: counts and versions, nothing the user entered. */
   getBugReportFacts(): BugReportFacts;
@@ -262,6 +272,13 @@ export interface AppDataApi extends SessionApi, BackupApi, ImportApi, WeighInApi
    * until a Goal Profile and a Training Experience are chosen.
    */
   getWeeklyReview(): WeeklyReview | null;
+  /**
+   * What was trained, as everything that judges it reads it. An Exercise that was excluded or deleted since is still in it: neither
+   * undoes the sets it was performed with. With `range` only the Sessions that started in it, as `listSessions` has it.
+   */
+  getTrainingRecord(range?: { from?: number; before?: number }): PerformedTraining;
+  /** The Insights on a finished Session and the totals of its week; null while no Goal Profile or Training Experience gives targets. */
+  getSessionInsights(sessionId: string): Insight[] | null;
   /**
    * Whether the last completed week has a Weekly Review to show (`WeeklyReview.ready`) that has not been opened: what the home
    * badge shows. It reads only that week's Sessions.
@@ -749,23 +766,31 @@ export function createAppDataApi(
     return { program, workoutTemplate: nextUp(listWorkoutTemplates(program.id), performed) };
   };
   const getFirstWeekday = (): FirstWeekday => (settingsRow()?.firstWeekday === 6 ? 6 : 0);
-  const readWeeklyReview = () => {
-    const targets = getActiveTargets();
-    if (!targets) return null;
-    // The library is built once, for the Sessions and for the review. Excluding an Exercise does not undo what was done with it.
+  const getTrainingRecord = (range?: { from?: number; before?: number }): PerformedTraining => {
+    // The library is built once, for the Sessions and for what judges them.
     const library = allExercises();
     const exercises = new Map(library.map((e) => [e.id, e]));
-    const exerciseOf = (exerciseId: string) => exercises.get(exerciseId) ?? null;
-    return weeklyReview(
-      {
-        sessions: sessions.listSessions(undefined, library),
-        weighIns: weighIns.listWeighIns(),
-        exerciseOf,
-        targets,
-        firstWeekday: getFirstWeekday(),
-      },
-      Date.now(),
-    );
+    return {
+      sessions: sessions.listSessions(range, library),
+      weighIns: weighIns.listWeighIns(),
+      exerciseOf: (exerciseId) => exercises.get(exerciseId) ?? null,
+      targets: getActiveTargets(),
+      firstWeekday: getFirstWeekday(),
+    };
+  };
+  const readWeeklyReview = () => {
+    // Without targets there is nothing to judge by, so the history is not read.
+    const targets = getActiveTargets();
+    return targets && weeklyReview({ ...getTrainingRecord(), targets }, Date.now());
+  };
+  const getSessionInsights = (sessionId: string) => {
+    const targets = getActiveTargets();
+    if (!targets) return null;
+    const session = sessions.getSession(sessionId);
+    if (!session) throw new RangeError(`no Session ${sessionId}`);
+    const firstWeekday = getFirstWeekday();
+    const week = { from: weekStart(session.startedAt, firstWeekday), before: weekStart(session.startedAt, firstWeekday, -1) };
+    return sessionInsights({ ...getTrainingRecord(week), targets }, session, Date.now());
   };
   const suggestStarterProgram = (trainingDays: DaysPerWeek) => {
     const goalProfile = getGoalProfile();
@@ -802,6 +827,8 @@ export function createAppDataApi(
       writeState(Math.max(0, PENDING_STEPS.indexOf(step)) + STATE_STEPS * Math.floor(readState() / STATE_STEPS));
     },
     getWeeklyReview: readWeeklyReview,
+    getTrainingRecord,
+    getSessionInsights,
     hasNewWeeklyReview() {
       const now = Date.now();
       const firstWeekday = getFirstWeekday();

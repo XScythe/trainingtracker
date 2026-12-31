@@ -1,7 +1,7 @@
 import type { AppDataApi, Program } from "../data/api";
 import { programChecks } from "../domain/best-practice-checks";
 import { activeTargets } from "../domain/goal-profile-targets";
-import { checkedExercises, ChooseInSettings, Insights } from "./Insights";
+import { ChooseInSettings, Insights } from "./Insights";
 import { sentence } from "./sessionFormat";
 import { Folded } from "./Folded";
 import { TargetRange } from "./TargetRange";
@@ -21,7 +21,7 @@ export function readProgramChecks(api: AppDataApi, program: Program, without: st
     .listWorkoutTemplates(program.id)
     .filter((t) => t.id !== without)
     .flatMap((t) => api.listExerciseSlots(t.id));
-  return { targets, ...programChecks(slots, checkedExercises(api), targets) };
+  return { targets, ...programChecks(slots, (id) => api.getExercise(id), targets) };
 }
 
 /** The Program's projected Hard Sets per muscle against its range, and the Insights on its rep ranges and rests. */
