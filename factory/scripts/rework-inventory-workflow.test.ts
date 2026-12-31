@@ -233,6 +233,8 @@ const stepResult = async (name: string, effect: Eff): Promise<unknown> => {
     return JSON.stringify({ ok, problems: ok ? [] : ["no Evidence section"] });
   }
   if (name.startsWith("paused-")) return false;
+  if (name.startsWith("reviewer-gate")) return JSON.stringify({ choice: "sol", by: "size", reason: "12 lines" });
+  if (name.startsWith("reviewer-chosen")) return JSON.stringify({ choice: "sol", by: "size", reason: "12 lines" });
   if (name.endsWith("-mergeable")) return scenario.conflicting?.includes(name) ? "CONFLICTING" : "MERGEABLE";
   if (name.endsWith("-merge-main")) {
     const merged = scenario.mergeMain?.[name] ?? { outcome: "left", resolved: [], left: ["src/a.ts"] };

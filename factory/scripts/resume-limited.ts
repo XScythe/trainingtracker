@@ -1,18 +1,19 @@
-// Resumes the factory runs a spent Claude usage limit paused, once that limit has reset, and the runs a silent stall
-// paused (Claude answered none of the agent's turns, silent-stall.ts), once Claude answers again. T3 retries a failed agent turn
-// once, at once, so into the same limit, and then pauses the run until someone runs `t3 workflow resume`: on 2026-12-13
-// five reviews paused on 2026-12-09 were still waiting. Resume starts a fresh turn, and a resumed run queues for its
-// pool place again, so several at once still work within the pool.
+// Resumes the factory runs a spent Claude usage limit or Copilot quota (copilot-quota.ts) paused, once it has reset,
+// and the runs a silent stall paused (Claude answered none of the agent's turns, silent-stall.ts), once Claude answers
+// again. T3 retries a failed agent turn once, at once, so into the same limit, and then pauses the run until someone
+// runs `t3 workflow resume`: on 2026-12-13 five reviews paused on 2026-12-09 were still waiting. Resume starts a fresh
+// turn, and a resumed run queues for its pool place again, so several at once still work within the pool.
 // A run is resumed only when all of: it is a factory run paused because its agent's turn was cut short; that agent's
-// thread ended with the provider's limit notice (usage-limit.ts decides) and its reset has passed, or it was never
-// answered, the Claude API has answered a turn since, and the run has paused fewer than three times (an agent that stalls
-// every time does not loop); its subject is a
-// pull request GitHub calls open; and no other run on that pull request is running, waiting or just resumed. A pull
+// thread ended with the provider's limit notice (usage-limit.ts decides) or with Copilot's quota refusal
+// (copilot-quota.ts decides) and its reset has passed, or it was never answered, the Claude API has answered a turn
+// since, and the run has paused fewer than three times (an agent that stalls every time does not loop); its subject is
+// a pull request GitHub calls open; and no other run on that pull request is running, waiting or just resumed. A pull
 // request is its number, whatever URL a run's subject holds it under. A run with no pull request (triage, nightly)
 // stays paused.
 // Whatever T3 or GitHub cannot say leaves the run paused for the next sweep; the script itself never fails.
 // Usage: bun factory/scripts/resume-limited.ts   Prints {"resumed": [<run id>]}.
 import { factoryDir, print, runIn } from "./lib";
+import { quotaResetsAt } from "./copilot-quota";
 import { claudeAnsweredSince, silentStallEnd } from "./silent-stall";
 import { resetOf, t3Json, type ThreadDetail } from "./usage-limit";
 
@@ -40,7 +41,7 @@ const factoryRuns = (status: string): Run[] | null => {
 const STALL_PAUSES = 3;
 
 /**
- * Whether what stopped this run's last agent turn is over: the limit that refused it has reset, or Claude, which never
+ * Whether what stopped this run's last agent turn is over: the limit or quota that refused it has reset, or Claude, which never
  * answered it, has answered a turn since.
  */
 const pauseIsOver = (run: Run, now: number): boolean => {
@@ -48,7 +49,7 @@ const pauseIsOver = (run: Run, now: number): boolean => {
   const thread = detail?.steps?.findLast((step) => step.kind === "agent" && step.status === "failed")?.threadId;
   if (!thread) return false;
   const shown = t3Json<ThreadDetail>(["thread", "show", thread, "--json"]);
-  const { resetsAt } = resetOf(shown);
+  const resetsAt = resetOf(shown).resetsAt ?? quotaResetsAt(shown);
   if (resetsAt !== null) return resetsAt <= now;
   const stalled = silentStallEnd(shown);
   return stalled !== null && (run.pauses ?? 0) < STALL_PAUSES && claudeAnsweredSince(stalled);

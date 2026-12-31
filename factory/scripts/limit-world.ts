@@ -28,6 +28,9 @@ export type FakeThread = {
   id: string;
   status?: string;
   provider?: string;
+  model?: string;
+  /** When its latest turn ended, as T3's run row holds it; defaults to `at`. */
+  endedAt?: number | null;
   createdBy?: string;
   title?: string;
   /** T3's reason for the failure. */
@@ -124,7 +127,7 @@ if [ "$5" = state,closedAt ]; then echo "$state $(cat "$d/closed-$n" 2>/dev/null
   db.exec(
     "create table orchestration_v2_projection_messages (message_id text primary key, thread_id text, run_id text, role text, created_at text, payload_json text)",
   );
-  db.exec("create table orchestration_v2_projection_runs (run_id text primary key, thread_id text, provider text)");
+  db.exec("create table orchestration_v2_projection_runs (run_id text primary key, thread_id text, provider text, completed_at text)");
   const rows: Record<string, unknown>[] = [];
   let messages = 0;
   const env = (now: number) => ({
@@ -158,6 +161,7 @@ if [ "$5" = state,closedAt ]; then echo "$state $(cat "$d/closed-$n" 2>/dev/null
         status: thread.status ?? "failed",
         createdBy: thread.createdBy ?? "system",
         providerInstanceId: thread.provider ?? "claudeAgent",
+        model: thread.model ?? "claude-opus-5-6",
         latestRunId: runId(thread.id, latest),
         updatedAt: new Date(thread.updatedAt ?? thread.at).toISOString(),
         createdAt: new Date(thread.createdAt ?? thread.at).toISOString(),
@@ -165,10 +169,11 @@ if [ "$5" = state,closedAt ]; then echo "$state $(cat "$d/closed-$n" 2>/dev/null
       db.query("delete from orchestration_v2_projection_messages where thread_id = ?").run(id);
       db.query("delete from orchestration_v2_projection_runs where thread_id = ?").run(id);
       for (let ordinal = 1; ordinal <= latest; ordinal++) {
-        db.query("insert into orchestration_v2_projection_runs values (?, ?, ?)").run(
+        db.query("insert into orchestration_v2_projection_runs values (?, ?, ?, ?)").run(
           runId(thread.id, ordinal),
           id,
           row.providerInstanceId,
+          thread.endedAt === null ? null : new Date(thread.endedAt ?? thread.at).toISOString(),
         );
       }
       for (const message of said) {

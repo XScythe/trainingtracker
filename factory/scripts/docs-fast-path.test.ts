@@ -70,6 +70,8 @@ const stepResult = (name: string): unknown => {
   }
   if (name.startsWith("body-check-")) return JSON.stringify({ ok: true, problems: [] });
   if (name.startsWith("paused-")) return false;
+  if (name.startsWith("reviewer-gate")) return JSON.stringify({ choice: "sol", by: "size", reason: "12 lines" });
+  if (name.startsWith("reviewer-chosen")) return JSON.stringify({ choice: "sol", by: "size", reason: "12 lines" });
   if (name.startsWith("load-") || name.endsWith("-conflict-brief")) return spec;
   if (name.endsWith("-mergeable")) {
     const tag = name.slice(0, -"-mergeable".length);

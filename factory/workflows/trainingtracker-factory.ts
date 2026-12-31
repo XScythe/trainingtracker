@@ -582,6 +582,11 @@ type ReviewFeatures = {
    * same way (retry, resolved or hold), instead of v18's silent label and stopped run (#154 sat five days).
    */
   checksQuestion?: boolean;
+  /**
+   * v20 (rereview v19): `review-gate.ts` chooses round 1's model, Astra for a dangerous, large or complex PR and Sol for
+   * the rest, and asks the `review-rater` agent about those its rules leave open. The choice is posted on the PR.
+   */
+  reviewerGate?: boolean;
 };
 const REVIEW_POOL = "tt-review";
 const REVIEW_PLACES = 2;
@@ -900,15 +905,51 @@ const checkReworkInventory = (input: {
     return { kind: "incomplete", round, key, head: result.head, problems: result.problems } as InventoryStatus;
   });
 
+const Rating = Schema.Struct({
+  impact: Schema.Literals(["small", "medium", "large"]),
+  rollback: Schema.Literals(["low", "medium", "high"]),
+  timing: Schema.Boolean,
+  restart: Schema.Boolean,
+  agreement: Schema.Boolean,
+  calculations: Schema.Boolean,
+  reason: Schema.String,
+});
+type ModelChoice = { instance: string; model: string };
+/** The model `review-gate.ts` chooses for round 1, or undefined for the reviewer's own (Sol). */
+const gatedModel = (pr: { url: string }, astra: ModelChoice, suffix: string) =>
+  Effect.gen(function* () {
+    const number = String(prNumber(pr.url));
+    const gate = JSON.parse(yield* step(`reviewer-gate${suffix}`, { returns: Schema.String }, script("review-gate.ts", [number])));
+    let rating: unknown = null;
+    if (gate.choice === "rate") {
+      const spec = yield* step(`load-rater${suffix}`, { returns: AgentSpec }, loadAgent("review-rater", { prUrl: pr.url }));
+      // A rater that fails must not stop the review: without a rating the PR gets Astra.
+      const rated = yield* placed(agent.try(`rate-review${suffix}`, { ...agentOptions(spec), returns: Rating }));
+      if (rated.outcome !== "failed") rating = rated.value;
+    }
+    const settled = JSON.parse(
+      yield* step(
+        `reviewer-chosen${suffix}`,
+        { returns: Schema.String },
+        script("review-gate.ts", [number, "--record", JSON.stringify({ gate, rating })]),
+      ),
+    );
+    return settled.choice === "astra" ? { instanceId: astra.instance, model: astra.model } : undefined;
+  });
+
 // The body check and review rounds. `suffix` keeps step names unique when a run reviews a second head (an empty suffix
 // keeps the names every older version journaled). A docs-only PR stops after the body check.
 const reviewRounds = (
   pr: { url: string; title: string },
-  config: { throttle: { maxReviewRounds: number }; review: { lightModel: string; laterRounds?: { instance: string; model: string } } },
+  config: {
+    throttle: { maxReviewRounds: number };
+    review: { lightModel: string; laterRounds?: ModelChoice; gate?: { astra: ModelChoice } };
+  },
   size: ReviewSize,
   // `settled`: findings whose dispute a human accepted. Every later round is told not to raise them again, so a run
   // that reviews twice passes the same list.
-  options: { suffix: string; docsOnly: boolean; settled: string[] },
+  // `gated`: review-gate.ts chooses round 1's model.
+  options: { suffix: string; docsOnly: boolean; settled: string[]; gated: boolean },
 ) =>
   Effect.gen(function* () {
     const number = prNumber(pr.url);
@@ -988,14 +1029,19 @@ const reviewRounds = (
         loadAgent("reviewer", { prUrl: pr.url, round, scope }),
       );
       const reviewOptions = agentOptions(reviewSpec);
+      const chosen =
+        round === 1 && options.gated && config.review.gate ? yield* gatedModel(pr, config.review.gate.astra, options.suffix) : undefined;
       const review = yield* placed(
         agent(`review-${round}${options.suffix}`, {
           ...reviewOptions,
-          // Round 1, light or full, runs on the reviewer's own model and later rounds on `review.laterRounds`. A config
+          // Round 1, light or full, runs on the reviewer's own model unless the gate chose Astra, and later rounds on
+          // `review.laterRounds`. A config
           // journaled before `laterRounds` existed leaves every round on the reviewer's own model.
           ...(round > 1 && config.review.laterRounds
             ? { model: { instanceId: config.review.laterRounds.instance, model: config.review.laterRounds.model } }
-            : {}),
+            : chosen
+              ? { model: chosen }
+              : {}),
           returns: Schema.Struct({
             verdict: Schema.Literals(["pass", "fail"]),
             findings: Schema.Array(Schema.String),
@@ -1167,8 +1213,10 @@ const reviewPullRequest = (pr: { url: string; title: string }, features: ReviewF
     // every head it is about to ask about, and sends a head that is no longer docs only through review and risk.
     const docsOnly = size.docsOnly === true;
     const settled: string[] = [];
-    const reviewAgain = (suffix: string, newSize: ReviewSize) => reviewRounds(pr, config, newSize, { suffix, docsOnly: false, settled });
-    const first = yield* reviewRounds(pr, config, size, { suffix: "", docsOnly, settled });
+    const gated = features.reviewerGate === true;
+    const reviewAgain = (suffix: string, newSize: ReviewSize) =>
+      reviewRounds(pr, config, newSize, { suffix, docsOnly: false, settled, gated });
+    const first = yield* reviewRounds(pr, config, size, { suffix: "", docsOnly, settled, gated });
 
     // Resolve conflicts while the PR is still a draft, so CI runs once on the merged result. Docs only has no reviewer;
     // `mergeWithRework` sizes its head again.
@@ -1576,18 +1624,21 @@ const rereviewWorkflow = (version: number, features: ReviewFeatures) =>
 reviewWorkflow(16, {}, false);
 reviewWorkflow(17, { mechanicalMerge: true }, false);
 reviewWorkflow(18, { mechanicalMerge: true, conflictQuestion: true }, false);
-reviewWorkflow(19, { mechanicalMerge: true, conflictQuestion: true, checksQuestion: true }, true);
+reviewWorkflow(19, { mechanicalMerge: true, conflictQuestion: true, checksQuestion: true }, false);
+reviewWorkflow(20, { mechanicalMerge: true, conflictQuestion: true, checksQuestion: true, reviewerGate: true }, true);
 rereviewWorkflow(15, {});
 rereviewWorkflow(16, { mechanicalMerge: true });
 rereviewWorkflow(17, { mechanicalMerge: true, conflictQuestion: true });
 rereviewWorkflow(18, { mechanicalMerge: true, conflictQuestion: true, checksQuestion: true });
+rereviewWorkflow(19, { mechanicalMerge: true, conflictQuestion: true, checksQuestion: true, reviewerGate: true });
 
 // ---------- Nightly: sync, budget, sampled scoring, gated retro ----------
 
 const ScorerLabel = Schema.Literals(["excellent", "good", "needs-work", "poor"]);
 const Score = Schema.Struct({ prUrl: Schema.String, codeQuality: ScorerLabel, efficiency: ScorerLabel, reasons: Schema.String });
 
-const nightlyWorkflow = (version: number, triggered: boolean) =>
+/** `gateReport` (v6): once enough PRs went through the reviewer gate, `gate-report.ts` files how Astra and Sol did. */
+const nightlyWorkflow = (version: number, features: { gateReport?: boolean }, triggered: boolean) =>
   workflow(
     "tt-nightly",
     { version, payload: Tick, triggers: triggered ? [daily("03:30")] : [] },
@@ -1618,6 +1669,8 @@ const nightlyWorkflow = (version: number, triggered: boolean) =>
         runs({ status: "paused" }).pipe(Effect.map((list) => list.length)),
       );
       const metrics = JSON.parse(yield* step("metrics", { returns: Schema.String }, script("metrics.ts", [String(paused)])));
+
+      if (features.gateReport) yield* step("gate-report", { returns: Schema.String }, script("gate-report.ts"));
 
       const scores: (typeof Score.Type)[] = [];
       for (const [index, prUrl] of (metrics.sample as string[]).entries()) {
@@ -1661,4 +1714,5 @@ const nightlyWorkflow = (version: number, triggered: boolean) =>
     }),
   );
 
-nightlyWorkflow(5, true);
+nightlyWorkflow(5, {}, false);
+nightlyWorkflow(6, { gateReport: true }, true);

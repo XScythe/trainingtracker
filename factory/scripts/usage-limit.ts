@@ -113,6 +113,8 @@ export type ThreadFields = {
   providerInstanceId: string;
   updatedAt: string;
   latestRunId?: string | null;
+  /** The model it ran on (`github-copilot/gpt-6.2-sol`), as `thread show` prints it. */
+  model?: string | null;
 };
 /** What `t3 thread show <id> --json` prints that this reads: `error` is T3's own reason the thread failed. */
 export type ThreadDetail = {

@@ -10,7 +10,20 @@ export type FactoryConfig = {
   prGuard: { maxDeletedFiles: number; maxDeletedShare: number; allowedAuthorEmails: string[] };
   autoMerge: { enabled: boolean; enableAfterCleanPrs: number; maxChangedLines: number; protectedPaths: string[] };
   // `lightModel` is legacy: only tt-review v4–7 and tt-rereview v3–6 read it.
-  review: { lightMaxChangedLines: number; laterRounds: { instance: string; model: string }; lightModel: string };
+  review: {
+    lightMaxChangedLines: number;
+    laterRounds: { instance: string; model: string };
+    lightModel: string;
+    /** Which PRs review-gate.ts gives to Astra in round 1; Sol is the reviewer's own model. */
+    gate: {
+      astra: { instance: string; model: string };
+      dangerPaths: string[];
+      solUpToLines: number;
+      astraAboveLines: number;
+      astraAtComplexity: number;
+      reportAfterPrs: number;
+    };
+  };
   nightly: {
     scorerSampleRate: number;
     retroThresholds: { reviewRoundsPerPr: number; escalatedPrs: number; pausedRuns: number; mainCiFailures: number; dailyCostUsd?: number };
@@ -95,7 +108,13 @@ export function gh<T = unknown>(args: string[]): T {
 }
 
 /** One changed file of a PR. A rename has both endpoints: a check that reads only `path` misses where the file came from. */
-export type PrFile = { path: string; previousPath?: string; status: string };
+export type PrFile = {
+  path: string;
+  previousPath?: string;
+  status: string;
+  /** Added plus deleted lines, when GitHub gave them. */
+  lines?: number;
+};
 /** A PR's changed files and whether the list is the whole diff (GitHub's files endpoint stops at 3000). */
 export type PrFileList = { files: PrFile[]; complete: boolean; changedFiles: number };
 
@@ -105,13 +124,14 @@ export const touchedPaths = (files: PrFile[]): string[] =>
 
 /** Turns the pages of `GET /pulls/{n}/files` into a file list, complete only when it holds all `changedFiles` files. */
 export function parsePrFiles(
-  pages: { filename: string; previous_filename?: string; status: string }[][],
+  pages: { filename: string; previous_filename?: string; status: string; changes?: number }[][],
   changedFiles: number,
 ): PrFileList {
   const files = pages.flat().map((file) => ({
     path: file.filename,
     ...(file.previous_filename ? { previousPath: file.previous_filename } : {}),
     status: file.status,
+    ...(file.changes === undefined ? {} : { lines: file.changes }),
   }));
   return { files, complete: files.length === changedFiles, changedFiles };
 }
@@ -119,7 +139,7 @@ export function parsePrFiles(
 /** The whole file list of a PR from GitHub's REST API (`gh pr view --json files` stops at 100 files and drops rename sources). */
 export function fetchPrFiles(repo: string, number: string | number): PrFileList {
   const { changed_files } = gh<{ changed_files: number }>(["api", `repos/${repo}/pulls/${number}`]);
-  const pages = gh<{ filename: string; previous_filename?: string; status: string }[][]>([
+  const pages = gh<{ filename: string; previous_filename?: string; status: string; changes: number }[][]>([
     "api",
     "--paginate",
     "--slurp",
