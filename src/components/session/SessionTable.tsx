@@ -85,7 +85,7 @@ export const SessionTable = memo(function SessionTable({
         unfinished
           ? {
               onSwap: () => actions.onSwap(id),
-              onSkip: () => live.skip([exercise]),
+              onSkip: () => live.skip([exercise], { go: false }),
               onReorder: canReorder ? actions.onReorder : null,
               onSuperset: canReorder ? () => actions.onSuperset(id) : null,
             }

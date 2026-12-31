@@ -124,7 +124,7 @@ export function Player({
   const held = useSettled(rest?.pausedAt);
   const { neighbours, leftOut, justDone, doneLast, comes, more, nothingPlanned } = live.around(view, running);
   const skip = (exercises: readonly SessionExercise[]) =>
-    setUndoable({ message: `Skipped ${exercises.map(exerciseNameOf).join(" + ")}`, undo: live.skip(exercises) });
+    setUndoable({ message: `Skipped ${exercises.map(exerciseNameOf).join(" + ")}`, undo: live.skip(exercises, { go: true }) });
   // Another Exercise is on show already in the rest before it: on from there is past it, and leaves out nothing.
   const change = resting && comes === "another";
   const onAnotherSet = more && { of: more, go: () => live.anotherSet(more) };

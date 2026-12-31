@@ -56,7 +56,7 @@ describe("skipping", () => {
     const { live, sets, next, log } = setup();
     log("Row");
     expect(next()).toBe("Row");
-    const undo = live.skip([sets("Row").exercise]);
+    const undo = live.skip([sets("Row").exercise], { go: true });
     // Not back to Bench, which was passed over.
     expect(next()).toBe("Curl");
     undo();
@@ -65,15 +65,25 @@ describe("skipping", () => {
 
   it("goes on with the other of a Superset when one of it is skipped", () => {
     const { live, sets, next } = setup({ superset: true });
-    live.skip([sets("Bench").exercise]);
+    live.skip([sets("Bench").exercise], { go: true });
     expect(next()).toBe("Row");
+  });
+
+  it("comes back to the Exercise being done once it is brought back in the whole plan", () => {
+    const { live, sets, next, log } = setup();
+    log("Bench");
+    const bench = sets("Bench").exercise;
+    live.skip([bench], { go: false });
+    expect(next()).toBe("Row");
+    live.bringBack(bench.id);
+    expect(next()).toBe("Bench");
   });
 
   it("leaves what is being done alone when another Exercise is skipped or brought back", () => {
     const { api, id, live, sets, next } = setup();
     live.turnTo(sets("Row").exercise.id);
     const curl = sets("Curl").exercise;
-    live.skip([curl]);
+    live.skip([curl], { go: false });
     expect(next()).toBe("Row");
     live.bringBack(curl.id);
     expect(next()).toBe("Row");
