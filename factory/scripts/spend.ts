@@ -8,6 +8,7 @@ export type Session = {
   parentID?: string;
   title?: string;
   cost?: number;
+  model?: { id?: string };
   time?: { created?: number };
 };
 

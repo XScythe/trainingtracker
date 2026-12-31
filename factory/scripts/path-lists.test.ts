@@ -9,9 +9,10 @@ import { classifyReviewSize } from "./review-size";
 // new path in the list and in this test's entry in factory/test-inputs.json.
 const root = join(import.meta.dir, "../..");
 const { protectedPaths } = config.autoMerge;
+const { dangerPaths } = config.review.gate;
 // Not in the repo today, and protected from the day it is added.
 const ABSENT = ["eas.json"];
-const listed = new Set([...protectedPaths, ...FLAGGED_AREAS.flatMap((area) => area.paths)]);
+const listed = new Set([...protectedPaths, ...dangerPaths, ...FLAGGED_AREAS.flatMap((area) => area.paths)]);
 
 describe("the paths the factory treats with more care", () => {
   test.each([...listed].filter((path) => !ABSENT.includes(path)))("%s exists", (path) => {

@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { factoryDir, readConfig } from "./lib";
+import { answeringCommands } from "./workflow-harness";
 
 const WORKFLOW_FILE = join(factoryDir, "workflows", "trainingtracker-factory.ts");
 
@@ -45,9 +46,15 @@ type Scenario = {
   config: unknown;
   size: { light: boolean; reason?: string };
   lastRound: number;
+  /** What review-gate.ts answers; Sol unless a test says otherwise. */
+  gate?: "astra" | "sol" | "rate";
+  /** What the rater answers when the gate leaves the choice to it. */
+  rated?: { outcome: string; value?: unknown };
 };
 let scenario: Scenario | undefined;
 let models: Model[] = [];
+/** The `{gate, rating}` handed to review-gate.ts to settle. */
+let settled: { gate: { choice: string }; rating: unknown } | undefined;
 /** Every step and agent name the run reached, in order: only for which versions have a step, never for what it did. */
 let trail: string[] = [];
 
@@ -69,7 +76,7 @@ const agentMd = (name: string) => {
 };
 const reviewer = agentMd("reviewer");
 
-const stepResult = (name: string): unknown => {
+const stepResult = (name: string, effect: Eff): unknown => {
   if (!scenario) throw new Error("no scenario");
   trail.push(name);
   if (name.startsWith("inventory-check-")) return JSON.stringify({ ok: true, problems: [], head: "abc" });
@@ -78,6 +85,19 @@ const stepResult = (name: string): unknown => {
   if (name === "pr-size") return JSON.stringify(scenario.size);
   if (name.startsWith("body-check-")) return JSON.stringify({ ok: true, problems: [] });
   if (name.startsWith("paused-")) return false;
+  if (name === "reviewer-gate") return JSON.stringify({ choice: scenario.gate ?? "sol", by: "size", reason: "" });
+  if (name === "load-rater") return agentMd("review-rater");
+  if (name === "reviewer-chosen") {
+    // The step's own command says what it settles: `tryPromise` below hands over the arguments.
+    void answeringCommands(
+      (call) => {
+        settled = JSON.parse(call.args.at(-1)!);
+        return "";
+      },
+      () => effect.run(),
+    );
+    return JSON.stringify({ choice: settled!.gate.choice === "sol" ? "sol" : "astra", by: "size", reason: "" });
+  }
   if (name.startsWith("load-reviewer-")) return reviewer;
   if (name.startsWith("load-rework-") || name.startsWith("load-inventory-fix-")) return agentMd("rework");
   if (["to-draft", "make-draft", "unescalate"].includes(name) || name.startsWith("reviewed-head-")) return "ok";
@@ -91,6 +111,7 @@ const agentResult = (name: string, options: { model?: Model }): unknown => {
     if (Number(round[1]) >= scenario!.lastRound) throw new Ended();
     return { value: { verdict: "fail", findings: ["a finding"] } };
   }
+  if (name === "rate-review") return scenario!.rated;
   if (name.startsWith("rework-") || name.startsWith("inventory-fix-")) return { value: { outcome: "fixed", notes: "" } };
   throw new Error(`unexpected agent ${name}`);
 };
@@ -100,7 +121,7 @@ const T3Fake = {
     loading.push({ name, version: options.version, body });
     return { name, version: options.version };
   },
-  step: (name: string) => new Eff(() => stepResult(name)),
+  step: (name: string, _options: unknown, effect: Eff) => new Eff(() => stepResult(name, effect)),
   agent: Object.assign((name: string, options: { model?: Model }) => new Eff(() => agentResult(name, options)), {
     try: (name: string, options: { model?: Model }) => new Eff(() => agentResult(name, options)),
   }),
@@ -127,7 +148,7 @@ const EffectFake = {
       new Eff(() => drive(f(...args))),
   map: (fn: (value: unknown) => unknown) => (e: Eff) => new Eff(() => fn(e.run())),
   try: () => inert,
-  tryPromise: () => inert,
+  tryPromise: ({ try: attempt }: { try: () => Promise<unknown> }) => new Eff(() => attempt()),
 };
 
 // Workflow bodies read these globals both at load and while they run. Returns a function that restores them.
@@ -207,13 +228,30 @@ describe("review round models", () => {
   }
 
   for (const name of ["tt-review", "tt-rereview"]) {
-    test(`${name} newest version: round 1 (light or full) on the reviewer's model, later rounds on review.laterRounds`, () => {
+    test(`${name} newest version: round 1 (light or full) on the reviewer's model when the gate says Sol, later rounds on review.laterRounds`, () => {
       const w = newest(name);
       const later = { instanceId: current.review.laterRounds?.instance, model: current.review.laterRounds?.model };
       expect(valid(later)).toBe(true);
       expect(later).not.toEqual(ownModel);
       for (const size of [LIGHT_DOCS, LIGHT_SMALL]) expect(reviewModels(w, { config: current, size, lastRound: 1 })).toEqual([ownModel]);
       expect(reviewModels(w, { config: current, size: FULL, lastRound: 3 })).toEqual([ownModel, later, later]);
+    });
+
+    test(`${name} newest version: round 1 on Astra when the gate says so, later rounds as before`, () => {
+      const w = newest(name);
+      const astra = { instanceId: current.review.gate.astra.instance, model: current.review.gate.astra.model };
+      const later = { instanceId: current.review.laterRounds.instance, model: current.review.laterRounds.model };
+      expect(astra).not.toEqual(ownModel);
+      expect(reviewModels(w, { config: current, size: LIGHT_SMALL, lastRound: 1, gate: "astra" })).toEqual([astra]);
+      expect(reviewModels(w, { config: current, size: FULL, lastRound: 3, gate: "astra" })).toEqual([astra, later, later]);
+    });
+
+    test.each([
+      ["its rating", { outcome: "completed", value: { impact: "large" } }, { impact: "large" }],
+      ["no rating when it failed", { outcome: "failed" }, null],
+    ])(`${name} newest version: a PR the rules leave open is settled with the rater's answer: %s`, (_name, rated, rating) => {
+      reviewModels(newest(name), { config: current, size: FULL, lastRound: 1, gate: "rate", rated });
+      expect(settled).toMatchObject({ gate: { choice: "rate" }, rating });
     });
 
     test(`${name} newest version replaying a journaled old config: every round on the reviewer's model`, () => {

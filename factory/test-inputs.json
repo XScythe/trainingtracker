@@ -35,6 +35,7 @@
     "reads": ["factory/scripts/coverage-untracked.test.ts", "scripts/factory-tests.ts"]
   },
   "factory/scripts/fuzz-issue.test.ts": {},
+  "factory/scripts/gate-report.test.ts": {},
   "factory/scripts/guards-tools.test.ts": {},
   "factory/scripts/host.test.ts": {},
   "factory/scripts/implement-outcomes.test.ts": {
@@ -96,8 +97,15 @@
       "package.json",
       "src/components/backupFiles.ts",
       "src/data/backup.ts",
+      "src/data/imports.ts",
       "src/data/schema.ts",
-      "src/domain/backup.ts"
+      "src/data/sessions.ts",
+      "src/domain/backup.ts",
+      "src/data/weigh-ins.ts",
+      "src/domain/import-source.ts",
+      "src/domain/lyfta-import.ts",
+      "src/domain/lyfta.ts",
+      "src/domain/xlsx.ts"
     ]
   },
   "factory/scripts/pr-body-check.test.ts": {},
@@ -133,6 +141,7 @@
       "factory/scripts/usage-limit.ts"
     ]
   },
+  "factory/scripts/review-gate.test.ts": {},
   "factory/scripts/review-models.test.ts": {
     "live": true
   },

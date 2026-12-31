@@ -62,6 +62,46 @@ describe("resume-limited", () => {
     expect(t3.resumed()).toEqual([]);
   });
 
+  describe("a review the Copilot quota refused", () => {
+    const REFUSED = Date.parse("2026-12-21T02:54:28Z");
+    const NEW_YEAR = Date.parse("2027-01-01T00:00:00Z");
+    const spent = (over: Partial<FakeThread> = {}) => {
+      t3.thread({
+        id: "q",
+        at: REFUSED,
+        title: "tt-review: review-1",
+        provider: "opencode",
+        model: "github-copilot/gpt-6.2-sol",
+        error: "You have exceeded your monthly quota",
+        messages: [{ role: "system", text: "brief" }],
+        // T3 moved this on for a week after the refusal on #165.
+        updatedAt: Date.parse("2027-01-02T00:00:00Z"),
+        ...over,
+      });
+      t3.runs([paused("q", 165, { detail: "review-1: the agent's turn was cut short: failed: You have exceeded your monthly quota" })]);
+    };
+
+    test("goes on once the month is over, and not before", () => {
+      spent();
+      expect(resumedAt(NEW_YEAR - MINUTE)).toEqual([]);
+      expect(resumedAt(NEW_YEAR + MINUTE)).toEqual(["run-q"]);
+    });
+
+    test("waits for the next month when it is refused again after the reset", () => {
+      spent({ endedAt: NEW_YEAR + MINUTE });
+      expect(resumedAt(NEW_YEAR + 2 * MINUTE)).toEqual([]);
+    });
+
+    test.each<[string, Partial<FakeThread>]>([
+      ["another failure", { error: "boom" }],
+      ["another provider's quota", { model: "opencode/deepseek-free" }],
+      ["a refusal T3 has no time for", { endedAt: null }],
+    ])("%s stays paused", (_name, over) => {
+      spent(over);
+      expect(resumedAt(NEW_YEAR + MINUTE)).toEqual([]);
+    });
+  });
+
   const left: [string, () => FakeRun[]][] = [
     ["whose agent failed for another reason", () => (refused("a", { error: "boom", text: "tests red" }), [paused("a", 135)])],
     ["whose agent only quoted the notice", () => (refused("a", { text: `The log said: ${WEEKLY}` }), [paused("a", 135)])],

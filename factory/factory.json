@@ -38,6 +38,28 @@
   "review": {
     "lightMaxChangedLines": 30,
     "laterRounds": { "instance": "claudeAgent", "model": "claude-opus-5-6" },
+    "gate": {
+      "$comment": "review-gate.ts: which PRs get Astra in round 1. A label review:astra or review:sol on the PR or its ticket decides first.",
+      "astra": { "instance": "opencode", "model": "github-copilot/gpt-6.3-astra" },
+      "dangerPaths": [
+        "drizzle/",
+        "src/data/schema.ts",
+        "src/data/backup.ts",
+        "src/data/sessions.ts",
+        "src/data/imports.ts",
+        "src/data/weigh-ins.ts",
+        "src/domain/backup.ts",
+        "src/domain/import-source.ts",
+        "src/domain/lyfta.ts",
+        "src/domain/lyfta-import.ts",
+        "src/domain/xlsx.ts",
+        "src/components/backupFiles.ts"
+      ],
+      "solUpToLines": 200,
+      "astraAboveLines": 1000,
+      "astraAtComplexity": 2,
+      "reportAfterPrs": 20
+    },
     "$comment": "lightModel is read only by tt-review v4-7 and tt-rereview v3-6 (light round 1); delete it with those versions.",
     "lightModel": "github-copilot/gpt-6.2-sol"
   },
