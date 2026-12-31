@@ -16,7 +16,7 @@ import { CellButton } from "../ui/CellButton";
 import { CheckButton } from "../ui/CheckButton";
 import { Icon } from "../ui/Icon";
 import { NumberDisplay } from "../ui/NumberDisplay";
-import { comparisonTexts, previousCell, previousText, type LoggedRow, type OpenRow, type RowDraft } from "./setRows";
+import { comparisonTexts, previousCell, previousText, type LoggedRow, type OpenRow, type RowDraft } from "./liveSessionModule";
 
 /** The column headed by what is typed into it: "kg", "+kg" for added load, "−kg" for assistance; "km", "Time", "Reps". */
 const loadHeading = (loadType: LoadType, unit: WeightUnit) => `${LOAD_SIGN[loadType] ?? ""}${unit}`;

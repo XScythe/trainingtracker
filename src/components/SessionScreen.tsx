@@ -1,10 +1,8 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, Keyboard, View } from "react-native";
-import type { SessionExercise } from "../data/sessions";
 import { volumeAheadKg } from "../domain/live-comparison";
-import { restAppliesAfter, slotBlocks } from "../domain/superset";
-import { useAppData } from "./AppDataProvider";
+import { slotBlocks } from "../domain/superset";
 import { CardioLogActions } from "./CardioLogActions";
 import { useDeletedCardio } from "./useDeletedCardio";
 import { CardioLogRow } from "./session/CardioLogRow";
@@ -19,25 +17,7 @@ import { useSinglePress } from "./session/useSinglePress";
 import { SupersetSheet } from "./session/SupersetSheet";
 import { SessionTable, type TableActions } from "./session/SessionTable";
 import type { FocusField } from "./session/SetTable";
-import { sessionStoreOf } from "./session/sessionStore";
-import {
-  finishAsks,
-  isHardRow,
-  nothingLogged,
-  activeOf,
-  changeSuperset,
-  comparedSetsOf,
-  currentOf,
-  endRest,
-  logRow,
-  removeSet,
-  sessionLengthOf,
-  sessionView,
-  toggleRestPause,
-  unlogSet,
-  updateSet,
-} from "./session/sessionSteps";
-import { NO_DRAFT } from "./session/setRows";
+import { isHardRow, useLiveSession, type ExerciseSetsRead } from "./session/liveSessionModule";
 import { exerciseNameOf } from "./sessionFormat";
 import { loadAndAmountText } from "./SetLogForm";
 import { Button } from "./ui/Button";
@@ -67,34 +47,18 @@ export function SessionScreen({
   /** Leaves a Session with nothing logged, for good. */
   onDiscard?: () => void;
 }) {
-  const api = useAppData();
+  const live = useLiveSession(sessionId);
   const router = useRouter();
-  const unit = api.getWeightUnit() ?? "kg";
-  const [store] = useState(() => {
-    const opened = sessionStoreOf(api);
-    opened.reread();
-    return opened;
-  });
-  const session = useSyncExternalStore(store.subscribe, () => store.session(sessionId));
-  const drafts = useSyncExternalStore(store.subscribe, () => store.drafts(sessionId));
-  useSyncExternalStore(store.subscribe, store.picked);
-  const refresh = store.saved;
-  // Edits of logged sets that can be saved are held: written once completed, never keystroke by keystroke, so that one that
-  // ends in something that cannot be saved leaves the Set Log as it was.
-  useSyncExternalStore(store.subscribe, store.held);
-  /** Saves what is held and reads the Session again, as the next edit of a Set Log is built from what was read. */
-  const commit = useCallback(() => {
-    const edits = store.takeHeld();
-    if (edits.size === 0) return;
-    for (const [setLogId, entry] of edits) updateSet(api, sessionId, setLogId, entry, currentTime());
-  }, [api, store, sessionId]);
+  useState(() => live.reread());
   // A field still focused is not left when the app goes to the background, so its edit is completed here.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") commit();
+      if (state !== "active") live.commitEdits();
     });
     return () => subscription.remove();
-  }, [commit]);
+  }, [live]);
+  // What is typed over a logged set does not outlive the screen: it is saved if it can be.
+  useEffect(() => () => live.leaveEdits(), [live]);
   // Asks the next set's field to take the focus after a ✓; the row that takes it ends the request.
   const [focus, setFocus] = useState<(FocusRequest & { exerciseId: string }) | null>(null);
   // The fields that can take it: the first of each open row, by Session Exercise and row.
@@ -106,7 +70,7 @@ export function SessionScreen({
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // The Set Log deleted or taken back last, while that can still be undone.
   const [deleted, setDeleted] = useWhileUndoable<{ message: string; undo: () => void }>();
-  const deletedCardio = useDeletedCardio(refresh);
+  const deletedCardio = useDeletedCardio(live.refresh);
   const [finishing, setFinishing] = useState(false);
   const [timing, setTiming] = useState(false);
   // The footer's button is the next set's as soon as one is logged, and then Finish Session.
@@ -115,34 +79,25 @@ export function SessionScreen({
   // The Exercise picker is its own screen; coming back from it shows the Exercise it added. A Weigh-in recorded meanwhile counts.
   useFocusEffect(
     useCallback(() => {
-      store.saved();
+      live.refresh();
       // Leaving the screen, for another one or for good, completes an edit whose field was never left.
-      return () => commit();
-    }, [store, commit]),
+      return () => live.commitEdits();
+    }, [live]),
   );
 
-  const profile = store.profile();
-  // Bodyweight and assisted sets are measured with the body weight of the Session's day, as in its Session Report.
-  const bodyWeightKg = store.bodyWeightKg(session);
-  const unfinished = session.endedAt === null;
   // Skipped and swapped-out Exercises are shown apart, so Supersets and rest follow the Exercises still to do.
-  const active = activeOf(session);
+  // Each Exercise's rows are as they read, for its table and for what the screen says around the tables: where the Session stands and
+  // what comes next. Bodyweight and assisted sets are measured with the body weight of the Session's day, as in its Session Report.
+  const view = live.read({ planned: true });
+  const { session, unit, bodyWeightKg, active, next, done, left, rest, length } = view;
+  const unfinished = session.endedAt === null;
   const notPerformed = session.exercises.filter((e) => e.status !== "active");
   const joined = active.find((e) => e.id === joining);
-  const reorder = (orderedIds: string[]) => {
-    api.reorderSessionExercises(sessionId, orderedIds);
-    refresh();
-  };
-
-  // Each Exercise's rows as they read, for its table and for what the screen says around the tables: where the Session stands and
-  // what comes next.
-  const { counted, next, done, left, rest, sets } = sessionView(store, session, drafts, unit, { planned: true });
+  const setsOf = new Map(view.exercises.map((sets) => [sets.exercise.id, sets]));
   const current = next?.exercise ?? null;
-  const length = sessionLengthOf(api, session, sets);
   if (current && opened[current.id] === undefined) setOpened({ ...opened, [current.id]: true });
   const actions = useMemo<TableActions>(
     () => ({
-      onDraft: (id, draft) => store.setDraft(sessionId, id, draft),
       onFocused: () => setFocus(null),
       onField: (id, key, field) => {
         const rows = fields.get(id) ?? new Map<number, FocusField>();
@@ -150,12 +105,11 @@ export function SessionScreen({
         else rows.delete(key);
         fields.set(id, rows);
       },
-      onLog: (id, rows, row) => {
+      onLog: (sets, row) => {
         const keyboard = Keyboard.isVisible();
-        // ✓ leaves whatever logged set was being edited.
-        commit();
-        logRow(api, sessionId, { exerciseId: id, table: rows, row }, currentTime());
-        const upNext = currentOf(store, activeOf(store.session(sessionId)), store.drafts(sessionId));
+        const { id } = sets.exercise;
+        live.log(sets, row, currentTime());
+        const upNext = live.read({ planned: true }).due;
         setFocus(upNext && { exerciseId: upNext.id, keyboard });
         if (!upNext || !keyboard) return;
         // A focused field sends the keyboard away as its row goes, and Android may then not bring it back for the next one: the
@@ -163,70 +117,42 @@ export function SessionScreen({
         const waiting = [...(fields.get(upNext.id) ?? [])].filter(([key]) => upNext.id !== id || key !== row.key);
         waiting.sort(([a], [b]) => a - b)[0]?.[1].focus();
       },
-      onUpdate: (setLogId, entry) => updateSet(api, sessionId, setLogId, entry, currentTime()),
-      onHold: store.hold,
-      onCommit: commit,
-      onPlace: (places) => {
-        api.placeSetLogs(places);
-        store.saved();
-      },
-      onDelete: (setLogId) => {
-        const log = api.deleteSetLog(setLogId);
-        const undo = () => {
-          api.restoreSetLog(log);
-          store.saved();
-        };
-        setDeleted({ message: "Set deleted", undo });
-        store.saved();
-      },
-      onUnlog: (setLogId) => {
-        commit();
-        setDeleted({ message: "Set to log again", undo: unlogSet(api, sessionId, setLogId) });
-      },
-      onRemove: (exercise, rows, row) => removeSet(api, sessionId, exercise, rows, row),
+      onUndoable: (message, undo) => setDeleted({ message, undo }),
       onSwap: (id) => router.push({ pathname: "/sessions/[id]/swap", params: { id: sessionId, sessionExerciseId: id } }),
-      onSkip: (id) => {
-        api.skipSessionExercise(id);
-        store.saved();
-      },
       onReorder: () => setReordering(true),
       onSuperset: setJoining,
       onToggle: (id) => setOpened((all) => ({ ...all, [id]: !all[id] })),
       onPlay: (id) => {
-        store.pick(id);
+        live.turnTo(id);
         onPlay?.();
       },
       onResume: onPlay,
     }),
-    [onPlay, api, store, sessionId, router, commit, fields, setFocus, setDeleted, setReordering, setJoining],
+    [onPlay, live, sessionId, router, fields, setFocus, setDeleted, setReordering, setJoining],
   );
-  const table = (exercise: SessionExercise) => (
-    <SessionTable
-      key={exercise.id}
-      exercise={exercise}
-      startedAt={session.startedAt}
-      sessionId={sessionId}
-      past={store.past(exercise)}
-      profile={profile}
-      unit={unit}
-      bodyWeightKg={bodyWeightKg}
-      showRest={restAppliesAfter(active, exercise.id)}
-      draft={drafts[exercise.id] ?? NO_DRAFT}
-      current={exercise.id === current?.id}
-      open={opened[exercise.id] ?? false}
-      focus={focus?.exerciseId === exercise.id ? focus : null}
-      unfinished={unfinished}
-      canReorder={active.length > 1}
-      actions={actions}
-    />
-  );
-  const finish = () => {
-    commit();
-    leads.finish();
+  const table = (sets: ExerciseSetsRead) => {
+    const { exercise } = sets;
+    return (
+      <SessionTable
+        key={exercise.id}
+        live={live}
+        sets={sets}
+        startedAt={session.startedAt}
+        unit={unit}
+        bodyWeightKg={bodyWeightKg}
+        showRest={live.restsAfter(exercise)}
+        current={exercise.id === current?.id}
+        open={opened[exercise.id] ?? false}
+        focus={focus?.exerciseId === exercise.id ? focus : null}
+        unfinished={unfinished}
+        canReorder={active.length > 1}
+        actions={actions}
+      />
+    );
   };
   const askOrFinish = () => {
-    if (finishAsks(session, left)) setFinishing(true);
-    else finish();
+    if (view.finishAsks) setFinishing(true);
+    else leads.finish();
   };
 
   const footer = (unfinished || deleted || deletedCardio.snackbar) && (
@@ -244,8 +170,8 @@ export function SessionScreen({
       )}
       <RestBar
         rest={unfinished ? rest : null}
-        onPause={() => toggleRestPause(api, sessionId, currentTime())}
-        onSkip={() => endRest(api, sessionId, currentTime())}
+        onPause={() => live.pauseOrResumeRest(currentTime())}
+        onSkip={() => live.endRest(currentTime())}
         onOpen={onPlay}
       />
       {unfinished &&
@@ -261,7 +187,7 @@ export function SessionScreen({
                 : `Enter ${isHardRow(next.row) ? `set ${next.row.label}` : "the warm-up"} of ${exerciseNameOf(next.exercise)}`
             }
             disabled={next.row.problems.length > 0}
-            onPress={once(() => actions.onLog(next.exercise.id, next.table, next.row))}
+            onPress={once(() => actions.onLog(next, next.row))}
           />
         ) : (
           <Button variant="primary" size="large" label="Finish Session" onPress={once(askOrFinish)} />
@@ -279,7 +205,7 @@ export function SessionScreen({
             beat={session.rest?.endsAt ?? session.startedAt}
             done={done}
             planned={done + left}
-            aheadKg={volumeAheadKg(comparedSetsOf(counted), bodyWeightKg)}
+            aheadKg={volumeAheadKg(view.compared, bodyWeightKg)}
             unit={unit}
             length={length}
             onPress={() => setTiming(true)}
@@ -291,7 +217,7 @@ export function SessionScreen({
       {active.length + notPerformed.length + session.cardioLogs.length === 0 && <EmptyState icon="dumbbell" title="No Exercises yet." />}
       {slotBlocks(active).map((block) =>
         block.kind === "slot" ? (
-          table(block.slot)
+          table(setsOf.get(block.slot.id)!)
         ) : (
           <View
             key={block.supersetId}
@@ -300,7 +226,7 @@ export function SessionScreen({
             className="gap-2 border-l-4 border-text-muted pl-3"
           >
             <SectionHeader title="Superset" />
-            {block.slots.map(table)}
+            {block.slots.map((slot) => table(setsOf.get(slot.id)!))}
           </View>
         ),
       )}
@@ -338,22 +264,15 @@ export function SessionScreen({
           key={e.id}
           exercise={e}
           unit={unit}
-          onBringBack={
-            unfinished && e.status === "skipped"
-              ? () => {
-                  api.unskipSessionExercise(e.id);
-                  refresh();
-                }
-              : null
-          }
+          onBringBack={unfinished && e.status === "skipped" ? () => live.bringBack(e.id) : null}
         />
       ))}
-      {reordering && <ReorderSheet exercises={active} onReorder={reorder} onClose={() => setReordering(false)} />}
+      {reordering && <ReorderSheet exercises={active} onReorder={live.reorder} onClose={() => setReordering(false)} />}
       {joined && (
         <SupersetSheet
           exercise={joined}
           active={active}
-          onChange={(other) => changeSuperset(api, sessionId, joined, other)}
+          onChange={(other) => live.changeSuperset(joined, other)}
           onClose={() => setJoining(null)}
         />
       )}
@@ -362,18 +281,15 @@ export function SessionScreen({
           length={length}
           since={session.startedAt}
           setsLeft={left}
-          onChange={(minutes) => {
-            api.setSessionMinutes(sessionId, minutes);
-            refresh();
-          }}
+          onChange={live.setMinutes}
           onClose={() => setTiming(false)}
         />
       )}
       {finishing && (
         <FinishSheet
-          nothingLogged={nothingLogged(session)}
+          nothingLogged={view.nothingLogged}
           setsLeft={left}
-          onFinish={finish}
+          onFinish={leads.finish}
           onDiscard={onDiscard}
           onClose={() => setFinishing(false)}
         />

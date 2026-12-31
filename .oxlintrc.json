@@ -118,6 +118,23 @@
       }
     },
     {
+      "files": ["app/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
+      "excludeFiles": ["src/components/session/{liveSessionModule,sessionSteps,sessionStore}.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "(^|/)(sessionSteps|setRows)$",
+                "message": "These are the inside of the live Session. Read and change it through liveSessionOf or useLiveSession (src/components/session/liveSessionModule.ts)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.{ts,tsx}"],
       "rules": {
         "typescript/no-explicit-any": "off",

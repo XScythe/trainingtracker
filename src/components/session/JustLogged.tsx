@@ -15,9 +15,7 @@ import { Icon } from "../ui/Icon";
 import { RoundButton } from "../ui/RoundButton";
 import { Scale } from "../ui/Scale";
 import { guidanceText } from "./guidanceText";
-import { liveRecords, type GuidedSets } from "./sessionSteps";
-import type { Past } from "./sessionStore";
-import { comparisonTexts, type LoggedRow } from "./setRows";
+import { liveRecords, type GuidedSets, type Past, comparisonTexts, type LoggedRow } from "./liveSessionModule";
 
 /** The RIR offered here, which one press says; the set's own sheet has the rest. */
 const QUICK_RIRS = [0, 1, 2, 3, 4];

@@ -7,7 +7,7 @@ import { SessionScreen } from "../SessionScreen";
 import { RoundButton } from "../ui/RoundButton";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Player } from "./Player";
-import { sessionStoreOf } from "./sessionStore";
+import { liveSessionOf } from "./liveSessionModule";
 
 /**
  * The live Session: the player, and over it the whole plan while that is open. Back closes the plan first, then the Session, which
@@ -15,15 +15,16 @@ import { sessionStoreOf } from "./sessionStore";
  */
 export function LiveSession({ sessionId, from }: { sessionId: string; from?: string | undefined }) {
   const api = useAppData();
+  const [live] = useState(() => liveSessionOf(api, sessionId));
   const router = useRouter();
   const navigation = useNavigation();
   const { top } = useSafeAreaInsets();
   const [planOpen, setPlanOpen] = useState(false);
   const [discarded, setDiscarded] = useState(false);
   // History is edited only where this screen is not beneath, so what it says is read once, as the screen opens.
-  useState(() => sessionStoreOf(api).reread());
+  useState(() => live.reread());
   // An Exercise was added or swapped on a screen of its own.
-  useFocusEffect(useCallback(() => sessionStoreOf(api).saved(), [api]));
+  useFocusEffect(useCallback(() => live.refresh(), [live]));
   const minimise = () => {
     if (router.canGoBack()) router.back();
     else router.dismissTo("/");
@@ -33,8 +34,7 @@ export function LiveSession({ sessionId, from }: { sessionId: string; from?: str
   const discard = () => {
     // Nothing is left to draw while the screen goes.
     setDiscarded(true);
-    api.discardSession(sessionId);
-    sessionStoreOf(api).closed();
+    live.discard();
     // Only this screen: a form with changes under it would hold up going past it.
     if (router.canGoBack()) router.back();
     else router.dismissTo("/");

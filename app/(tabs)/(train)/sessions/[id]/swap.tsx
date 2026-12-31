@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAppData } from "../../../../../src/components/AppDataProvider";
-import { swapExercise } from "../../../../../src/components/session/sessionSteps";
+import { liveSessionOf } from "../../../../../src/components/session/liveSessionModule";
 import { SwapExerciseScreen } from "../../../../../src/components/SwapExerciseScreen";
 import { EmptyState } from "../../../../../src/components/ui/EmptyState";
 import { Screen } from "../../../../../src/components/ui/Screen";
@@ -22,7 +22,7 @@ export default function SwapSessionExerciseRoute() {
       exercise={exercise}
       canUpdateWorkoutTemplate={api.canUpdateExerciseSlot(exercise.id)}
       onSwap={(exerciseId, updateWorkoutTemplate) => {
-        swapExercise(api, id, sessionExerciseId, exerciseId, { updateWorkoutTemplate });
+        liveSessionOf(api, id).swap(sessionExerciseId, exerciseId, { updateWorkoutTemplate });
         router.back();
       }}
     />

@@ -1,0 +1,163 @@
+import { liveSessionOf, type ExerciseSetsRead, type OpenRow } from "../src/components/session/liveSessionModule";
+import { sessionStoreOf } from "../src/components/session/sessionStore";
+import { createAppDataApi, type BundledExercise } from "../src/data/api";
+import { openTestDatabase } from "../src/data/testing";
+import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
+
+// The live Session through its own interface: the rules the player, the whole plan and the notification share.
+
+const exercise = (id: string): BundledExercise => ({
+  id,
+  name: id,
+  equipment: "barbell",
+  level: null,
+  category: "strength",
+  primaryMuscles: ["chest"],
+  secondaryMuscles: [],
+  instructions: [],
+  movementPattern: "horizontal push",
+  equipmentCategories: [],
+  loadType: "external",
+  unilateral: false,
+  cues: [],
+});
+
+const START = new Date(2026, 2, 11, 12).getTime();
+beforeEach(() => void jest.useFakeTimers({ now: START }));
+afterEach(() => void jest.useRealTimers());
+
+/** Bench, Row and Curl, three sets each; with `superset` Bench and Row in turn. */
+const setup = ({ superset = false } = {}) => {
+  const api = createAppDataApi(openTestDatabase(), ["Bench", "Row", "Curl"].map(exercise));
+  api.setWeightUnit("kg");
+  api.createGymProfile(presetSettings("commercial"));
+  const program = api.createProgram({ name: "Push Pull", goalProfile: "Hypertrophy" });
+  const push = api.addWorkoutTemplate(program.id, "Push A");
+  const slots = ["Bench", "Row", "Curl"].map((id) => api.addExerciseSlot(push.id, id).id);
+  if (superset) api.groupSuperset(push.id, slots.slice(0, 2));
+  const { id } = api.startSession({ workoutTemplateId: push.id });
+  const live = liveSessionOf(api, id);
+  const sets = (name: string) => live.read().exercises.find((e) => e.exercise.exerciseId === name)!;
+  const open = (of: ExerciseSetsRead) => of.rows.find((row): row is OpenRow => row.kind === "open")!;
+  const next = () => live.read().next?.exercise.exerciseId;
+  let at = START;
+  const log = (name: string, load = "60", amount = "8") => {
+    live.type(sets(name), open(sets(name)), { load, amount });
+    at += 60_000;
+    return live.log(sets(name), open(sets(name)), at);
+  };
+  const logged = (name: string) => api.getSession(id)!.exercises.find((e) => e.exerciseId === name)!.setLogs;
+  return { api, id, live, sets, open, next, log, logged };
+};
+
+describe("skipping", () => {
+  it("goes on with what comes after the Exercise being done, and Undo comes back to it", () => {
+    const { live, sets, next, log } = setup();
+    log("Row");
+    expect(next()).toBe("Row");
+    const undo = live.skip([sets("Row").exercise]);
+    // Not back to Bench, which was passed over.
+    expect(next()).toBe("Curl");
+    undo();
+    expect(next()).toBe("Row");
+  });
+
+  it("goes on with the other of a Superset when one of it is skipped", () => {
+    const { live, sets, next } = setup({ superset: true });
+    live.skip([sets("Bench").exercise]);
+    expect(next()).toBe("Row");
+  });
+
+  it("leaves what is being done alone when another Exercise is skipped or brought back", () => {
+    const { api, id, live, sets, next } = setup();
+    live.turnTo(sets("Row").exercise.id);
+    const curl = sets("Curl").exercise;
+    live.skip([curl]);
+    expect(next()).toBe("Row");
+    live.bringBack(curl.id);
+    expect(next()).toBe("Row");
+    expect(api.getSession(id)!.exercises.map((e) => e.status)).toEqual(["active", "active", "active"]);
+  });
+});
+
+describe("a logged set typed over", () => {
+  it("is saved by whatever is done next, without being completed first", () => {
+    const { live, sets, log, logged } = setup();
+    log("Bench");
+    live.edit(sets("Bench"), logged("Bench")[0], { amount: "12" });
+    expect(logged("Bench")[0].amount).toBe(8);
+    log("Bench");
+    expect(logged("Bench").map((set) => set.amount)).toEqual([12, 8]);
+  });
+
+  it("is saved as it is left, and forgotten where it cannot be saved", () => {
+    const { live, sets, log, logged } = setup();
+    log("Bench");
+    live.edit(sets("Bench"), logged("Bench")[0], { amount: "12" });
+    live.leaveEdits();
+    expect(logged("Bench")[0].amount).toBe(12);
+    live.edit(sets("Bench"), logged("Bench")[0], { amount: "" });
+    expect(live.editOf(sets("Bench"), logged("Bench")[0]).problems).not.toEqual([]);
+    live.leaveEdits();
+    expect(logged("Bench")[0].amount).toBe(12);
+    expect(live.editOf(sets("Bench"), logged("Bench")[0]).typed).toEqual({});
+  });
+
+  it("does not read a load typed in kg as lb after the unit changed", () => {
+    const { api, live, sets, log, logged } = setup();
+    log("Bench");
+    live.edit(sets("Bench"), logged("Bench")[0], { load: "80" });
+    api.setWeightUnit("lb");
+    sessionStoreOf(api).unitChanged();
+    live.leaveEdits();
+    expect(logged("Bench")[0].loadKg).toBe(kg(80));
+    expect(live.editOf(sets("Bench"), logged("Bench")[0]).typed).toEqual({});
+  });
+});
+
+describe("the sets of an Exercise", () => {
+  it("read as the same object until something of its own changes", () => {
+    const { live, sets, open } = setup();
+    const [bench, row] = [sets("Bench"), sets("Row")];
+    live.type(bench, open(bench), { load: "60" });
+    expect(sets("Bench")).not.toBe(bench);
+    expect(sets("Row")).toBe(row);
+  });
+
+  it("offer warm-ups toward the next load until the first Hard Set", () => {
+    const { live, sets, open, log } = setup();
+    live.type(sets("Bench"), open(sets("Bench")), { load: "100" });
+    const helpers = live.helpers(sets("Bench"));
+    expect(helpers).toMatchObject({ canWarmUp: true, hasPlates: true, warming: false });
+    expect(helpers.warmUps().length).toBeGreaterThan(0);
+    live.warmUp(sets("Bench"), helpers.warmUps());
+    expect(live.helpers(sets("Bench")).warming).toBe(true);
+    live.skipWarmUps(sets("Bench"));
+    log("Bench", "100");
+    expect(live.helpers(sets("Bench"))).toMatchObject({ canWarmUp: false, warming: false });
+  });
+
+  it("take a set back with its rest, and bring a deleted one back", () => {
+    const { api, id, live, sets, log, logged } = setup();
+    const { resting, undo } = log("Bench");
+    expect(resting).toBe(true);
+    undo();
+    expect(logged("Bench")).toEqual([]);
+    expect(api.getSession(id)!.rest).toBeNull();
+    log("Bench");
+    const [saved] = logged("Bench");
+    const restore = live.deleteSet(sets("Bench"), saved.id);
+    expect(logged("Bench")).toEqual([]);
+    restore();
+    expect(logged("Bench")).toEqual([saved]);
+  });
+});
+
+it("is finished once, with the edit that was not completed", () => {
+  const { live, sets, log, logged } = setup();
+  log("Bench");
+  live.edit(sets("Bench"), logged("Bench")[0], { amount: "12" });
+  expect([live.finish(), live.finish()]).toEqual([true, false]);
+  expect(logged("Bench")[0].amount).toBe(12);
+});

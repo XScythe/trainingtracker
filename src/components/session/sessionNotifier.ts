@@ -5,16 +5,14 @@ import type { SetLogEntry } from "../../data/sessions";
 import type { RestReason } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { REST_WARNING_SECONDS, type Rest } from "../../domain/rest-timer";
-import { restAppliesAfter } from "../../domain/superset";
 import { formatWeight } from "../../domain/units";
 import { askToNotify, onSessionActions, showSession, takeSessionActions } from "../../notifications/session-notification";
 import { exerciseNameOf } from "../sessionFormat";
 import { loadAndAmountText } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
 import { REST_REASON_TEXT } from "./restReason";
-import { sessionStoreOf, type SessionStore } from "./sessionStore";
-import { activeOf, endRest, endText, logRow, logSet, placeOf, restDue, sessionView } from "./sessionSteps";
-import { previousCell, typeInto } from "./setRows";
+import { endText, liveSessionOf, placeOf, previousCell, type LiveSession } from "./liveSessionModule";
+import { sessionStoreOf } from "./sessionStore";
 
 /** The notification is drawn again this long after the last thing typed: Android drops updates that come faster than a few a second. */
 const TYPING_MS = 500;
@@ -32,22 +30,17 @@ interface Token {
   restSeconds: number;
 }
 
-function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): NotifiedSet | null {
-  if (!view.next) return null;
-  const { exercise, rows, row } = view.next;
-  const unit = api.getWeightUnit() ?? "kg";
+function notifiedSet(live: LiveSession, view: ReturnType<LiveSession["read"]>): NotifiedSet | null {
+  const { next, unit } = view;
+  if (!next) return null;
+  const { exercise, row } = next;
   const { entry } = row;
   const { loadType } = exercise;
   const canLog = row.problems.length === 0;
   const inReps = entry.measure === "reps";
   const load = entry.loadKg === null ? null : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(entry.loadKg, unit)} ${unit}`;
   // Adapted to the set as it is offered, for when Android starts the rest without the app.
-  const rest = restAppliesAfter(
-    view.exercises.map((e) => e.exercise),
-    exercise.id,
-  )
-    ? restDue(api, exercise, { ...entry, side: row.side }, row.previous ?? null)
-    : { seconds: 0, reason: null };
+  const rest = live.restAfter(next);
   const token: Token = {
     exerciseId: exercise.id,
     logged: exercise.setLogs.length,
@@ -57,7 +50,7 @@ function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): Not
   return {
     token: JSON.stringify(token),
     exercise: exerciseNameOf(exercise),
-    position: [placeOf({ exercise, rows, row }), row.side].filter(Boolean).join(" · "),
+    position: [placeOf(next), row.side].filter(Boolean).join(" · "),
     load: !canLog ? null : inReps ? load : loadAndAmountText(entry, loadType, unit),
     reps: canLog && inReps ? entry.amount : null,
     previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
@@ -69,13 +62,19 @@ function notifiedSet(api: AppDataApi, view: ReturnType<typeof sessionView>): Not
   };
 }
 
+function unfinishedOf(api: AppDataApi): LiveSession | null {
+  const id = api.getUnfinishedSession()?.id;
+  return id === undefined ? null : liveSessionOf(api, id);
+}
+
 /** What the notification shows of the live Session; null without one. */
-function notificationState(api: AppDataApi, store: SessionStore): SessionNotificationState | null {
-  const session = api.getUnfinishedSession();
-  if (!session) return null;
+function notificationState(api: AppDataApi): SessionNotificationState | null {
+  const live = unfinishedOf(api);
+  if (!live) return null;
   const { restVibration, restSound } = api.getRestSettings();
-  const view = sessionView(store, session, store.drafts(session.id), api.getWeightUnit() ?? "kg");
-  const next = notifiedSet(api, view);
+  const view = live.read();
+  const { session } = view;
+  const next = notifiedSet(live, view);
   const sets = session.exercises.flatMap((e) => e.setLogs);
   // Kept in the Session, so that it runs on should an Exercise be added; with no set to come there is nothing to rest for.
   const rest = next && session.rest;
@@ -96,39 +95,36 @@ const restOf = ({ startedAt, endsAt, pausedAt }: NotifiedRest, reason: RestReaso
   pausedAt === null ? { startedAt, endsAt, reason } : { startedAt, endsAt, reason, pausedAt };
 
 /** Does to the Session what the user did in its notification. */
-function apply(api: AppDataApi, store: SessionStore, action: SessionNotificationAction): void {
-  const session = api.getUnfinishedSession();
-  if (!session) return;
+function apply(api: AppDataApi, action: SessionNotificationAction): void {
+  const live = unfinishedOf(api);
+  if (!live) return;
+  const { session, exercises } = live.read();
   if (action.kind === "rest") {
-    if (action.rest === null) return endRest(api, session.id, action.at);
+    if (action.rest === null) return live.endRest(action.at);
     // As it was left there, not toggled here: an action given twice changes nothing the second time.
-    api.setRest(session.id, restOf(action.rest, session.rest?.reason ?? null));
-    store.saved();
+    live.setRest(restOf(action.rest, session.rest?.reason ?? null));
     return;
   }
   const token = JSON.parse(action.token) as Token;
-  const exercise = activeOf(session).find((e) => e.id === token.exerciseId);
+  const sets = exercises.find(({ exercise }) => exercise.id === token.exerciseId);
   // Already logged, on the screen or by a second tap, or its Exercise swapped or skipped since.
-  if (exercise?.setLogs.length !== token.logged) return;
-  const unit = api.getWeightUnit() ?? "kg";
-  const { table, rows } = sessionView(store, session, store.drafts(session.id), unit).exercises.find((e) => e.exercise.id === exercise.id)!;
-  const row = rows.find((r) => r.kind === "open");
+  if (sets?.exercise.setLogs.length !== token.logged) return;
+  const row = sets.rows.find((r) => r.kind === "open");
   if (action.kind === "amount") {
-    if (row) store.setDraft(session.id, exercise.id, typeInto(table, row.key, { amount: String(action.reps) }));
+    if (row) live.type(sets, row, { amount: String(action.reps) });
     return;
   }
   const { entry } = token;
   const { reps, at } = action;
   const done = reps !== null && entry.measure === "reps" ? { ...entry, amount: reps } : entry;
-  if (row) logRow(api, session.id, { exerciseId: exercise.id, table, row, entry: done }, at);
+  if (row) live.log(sets, row, at, done);
   // A set added by hand, whose row went with the app.
-  else logSet(api, session.id, exercise.id, done, at);
+  else live.logBeside(token.exerciseId, done, at);
   // Its rest is over and announced, though the app would have made it longer: it does not begin again.
   const ranUntil = at + token.restSeconds * 1000;
-  const { rest } = api.getSession(session.id)!;
+  const { rest } = live.read().session;
   if (rest?.startedAt === at && rest.endsAt > Date.now() && ranUntil <= Date.now()) {
-    api.setRest(session.id, { startedAt: at, endsAt: ranUntil, reason: null });
-    store.saved();
+    live.setRest({ startedAt: at, endsAt: ranUntil, reason: null });
   }
 }
 
@@ -144,7 +140,7 @@ export function startSessionNotifier(api: AppDataApi): () => void {
   let applying = false;
   const publish = () => {
     clearTimeout(typing);
-    const state = notificationState(api, store);
+    const state = notificationState(api);
     const text = JSON.stringify(state);
     if (text === shown) return;
     shown = text;
@@ -158,14 +154,16 @@ export function startSessionNotifier(api: AppDataApi): () => void {
   /** Shows it whatever was shown last: the system may have dropped it, or its alarms, since. */
   const republish = () => {
     shown = null;
+    store.renew();
     publish();
   };
   const takeActions = () => {
     const actions = takeSessionActions();
+    store.renew();
     applying = true;
     for (const action of actions) {
       try {
-        apply(api, store, action);
+        apply(api, action);
       } catch (error) {
         console.warn("Session notification action failed", error);
       }
@@ -178,6 +176,8 @@ export function startSessionNotifier(api: AppDataApi): () => void {
   const stopObserving = store.observe((change) => {
     if (applying) return;
     clearTimeout(typing);
+    // Another Session may have come in its place, under its id where a Backup was restored.
+    if (change === "closed") store.renew();
     if (change === "typed") typing = setTimeout(publish, TYPING_MS);
     else publish();
   });

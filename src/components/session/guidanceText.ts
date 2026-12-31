@@ -1,4 +1,4 @@
-import type { GuidedSets } from "./sessionSteps";
+import type { GuidedSets } from "./liveSessionModule";
 
 /** Set Guidance in words. `to` is the load or reps it asks for, e.g. "42.5 kg"; null where a button beside the words says that. */
 export function guidanceText({ guidance, setsLeft }: GuidedSets, to: string | null): string {
