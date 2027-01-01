@@ -35,7 +35,9 @@
     "reads": ["factory/scripts/coverage-untracked.test.ts", "scripts/factory-tests.ts"]
   },
   "factory/scripts/fuzz-issue.test.ts": {},
-  "factory/scripts/guards-tools.test.ts": {},
+  "factory/scripts/guards-tools.test.ts": {
+    "reads": [".gitleaks.toml", "scripts/setup-tools.ts"]
+  },
   "factory/scripts/host.test.ts": {},
   "factory/scripts/implement-outcomes.test.ts": {
     "reads": [
