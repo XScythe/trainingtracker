@@ -66,7 +66,7 @@ function notifiedSet(api: AppDataApi, live: LiveSession, view: ReturnType<LiveSe
     canLog,
     // An Exercise nobody planned the sets of has another after it for as long as the user likes.
     last: view.left === 1 && isHardSet(entry) && view.exercises.every((e) => e.exercise.prescription !== null),
-    photo: photoOf(api, exercise.id),
+    photo: photoOf(api, exercise.exerciseId),
   };
 }
 
