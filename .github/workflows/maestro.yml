@@ -135,6 +135,8 @@ jobs:
             scripts/ci/wait-for-apk.sh
             adb install app.apk
             adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/synthetic-lyfta-export.xlsx
+            python3 -I scripts/ci/redate-export.py tests/fixtures/synthetic-lyfta-export.xlsx synthetic-lyfta-last-week.xlsx
+            adb push synthetic-lyfta-last-week.xlsx /sdcard/Download/synthetic-lyfta-last-week.xlsx
             scripts/ci/maestro-run.sh
       - name: Failure summary
         if: failure()

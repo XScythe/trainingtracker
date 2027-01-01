@@ -14,7 +14,13 @@ const filesIn = (dir: string, end: RegExp) =>
     .map((file) => `${dir}/${file}`);
 
 /** What Android shows, not the app: its file picker with the file to import, and its keyboard. */
-const OUTSIDE = ["Show roots", "Downloads", "synthetic-lyfta-export.xlsx", "com.google.android.inputmethod.latin:id/keyboard_holder"];
+const OUTSIDE = [
+  "Show roots",
+  "Downloads",
+  "synthetic-lyfta-export.xlsx",
+  "synthetic-lyfta-last-week.xlsx",
+  "com.google.android.inputmethod.latin:id/keyboard_holder",
+];
 
 describe("a Maestro flow", () => {
   const flows = filesIn(".maestro", /\.yaml$/).map((file) => [file, Bun.YAML.parse(read(file))] as const);

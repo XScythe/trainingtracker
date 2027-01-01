@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import fs from "node:fs";
 import path from "node:path";
+import { ScrollView } from "react-native";
 import { createAppDataApi, type AppDataApi } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
@@ -135,7 +136,7 @@ describe("the three tabs", () => {
   const seeThisWeekFromTrain = async () => {
     await tab("Train");
     await press(/^Weekly Review/);
-    await press("See this week");
+    await press("See this week", "link");
   };
   const insightsShown = () => screen.queryByRole("header", { name: "Insights this week" }) !== null;
 
@@ -164,6 +165,47 @@ describe("the three tabs", () => {
     await tab("Train");
     await tab("Insights");
     expect(insightsShown()).toBe(false);
+  });
+
+  /** Which scrolls went back to the top: Jest lays nothing out, so the offset itself is not there to read. */
+  const watchScrolls = () => {
+    const scroll = jest.spyOn(ScrollView.prototype, "scrollTo");
+    scroll.mockClear();
+    return () =>
+      scroll.mock.calls.filter(([to], i) => {
+        const of = scroll.mock.contexts[i] as unknown as { props: { testID?: string } };
+        return of.props.testID === "screen-body" && (to as unknown as { y?: number }).y === 0;
+      }).length;
+  };
+
+  it.each([
+    ["from Train, Insights left scrolled on the Overview", "Overview", "Train", true],
+    ["from Train, Insights left scrolled on Records", "Records", "Train", true],
+    ["from Insights' own row", "Overview", "Insights", true],
+    ["from Insights' own row, with nothing logged last week", "Overview", "Insights", false],
+  ] as const)("shows the top of this week's Insights %s", async (_, view, from, weighed) => {
+    if (weighed) untrainedLastWeek();
+    else setup();
+    await open();
+    await tab("Insights");
+    await press(view, "radio");
+    await fireEvent.scroll(screen.getByTestId("screen-body"), {
+      // Too short a screen for the bars to leave: they are one for the whole app, and Jest's outlive each test's views.
+      nativeEvent: {
+        contentOffset: { x: 0, y: 60 },
+        contentSize: { width: 320, height: 700 },
+        layoutMeasurement: { width: 320, height: 640 },
+      },
+    });
+    if (from === "Train") await tab("Train");
+    const scrolledToTop = watchScrolls();
+    for (let time = 1; time <= 2; time++) {
+      await press(/^Weekly Review/);
+      await press("See this week", "link");
+      expect(insightsShown()).toBe(true);
+      expect(scrolledToTop()).toBe(time);
+      if (from === "Train") await tab("Train");
+    }
   });
 
   it("shows the Next Up with one Start button, and past Sessions newest first, each opening its Session Report", async () => {

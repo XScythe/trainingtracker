@@ -156,7 +156,7 @@ Bottom tabs, three of them, each a stack:
 - Settings (units, the first day of the week, Gym Profiles, Goal Profile, Import, Backup, Report a bug) is set once and opened rarely: it sits behind the gear on Train, two taps deep, never as a tab. Each setting is one row that says its value and opens its choices in a sheet, in three groups: training, rest and data.
 - A bug report asks one thing, what went wrong. The picture of the screen is taken before the menu opens over it and attached unasked, with a ✕ to leave it out and a press to see it whole; what will be sent is folded. From Settings it is about the screen Settings was opened from.
 - Diet recommendations come from Trend Weight against the Goal Profile ("losing 0.3 %/week, Fat Loss target 0.5–1 %"). The app logs no food, so it gives no calorie or macro advice.
-- The Weekly Review is of the last completed week, never the one under way, and says so: "Last week" and its dates, on the review and on the rows that lead to it, on Train and in Insights. After a week without a Session one line stands where Hard Sets and cardio would be, saying why they are not there, and a button leads to this week in Insights.
+- The Weekly Review is of the last completed week, never the one under way, and says so: "Last week" and its dates, on the review and on the rows that lead to it, on Train and in Insights. After a week without sets or cardio one line stands where Hard Sets and cardio would be, saying why they are not there, and a button leads to this week in Insights.
 - Every header shows a human title ("Push A", "Bench Press"), never a route.
 - No hub screen of cards pointing at other screens: the tabs are the hub.
 - The ⋮ in the header holds only actions about the whole screen.

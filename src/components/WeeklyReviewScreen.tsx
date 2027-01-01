@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { Link } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
@@ -25,13 +25,10 @@ import { lastWeekText } from "./week-range";
 
 /** To this week's Insights, for someone who came for what was trained since the week reviewed. */
 function SeeThisWeek() {
-  const router = useRouter();
   return (
-    <Button
-      icon="chart-bar"
-      label="See this week"
-      onPress={() => router.dismissTo({ pathname: "/analytics", params: { view: "Overview" } })}
-    />
+    <Link href={{ pathname: "/analytics", params: { view: "Overview" } }} dismissTo asChild>
+      <Button role="link" icon="chart-bar" label="See this week" />
+    </Link>
   );
 }
 
@@ -79,7 +76,7 @@ function Review({ review }: { review: WeeklyReview }) {
   const cardioInsight = insights.find((i) => i.check === "cardio");
   const trendInsight = insights.find((i) => i.check === "trend-weight");
   const others = insights.filter((i) => i.check === "reps" || i.check === "rest");
-  // A week with Weigh-ins alone has its Trend Weight, and what is judged from it; in place of Hard Sets and cardio it says why.
+  // A week with Weigh-ins and neither sets nor cardio has its Trend Weight, and what is judged from it; in place of Hard Sets and cardio it says why.
   return (
     <>
       <DeloadSuggestion suggestion={deload} />
@@ -141,7 +138,7 @@ function Review({ review }: { review: WeeklyReview }) {
         </>
       ) : (
         <View className="gap-2">
-          <EmptyState quiet title="No Session logged last week. This week's are reviewed once it is over." />
+          <EmptyState quiet title="No sets or cardio. This week's is next." />
           <SeeThisWeek />
         </View>
       )}

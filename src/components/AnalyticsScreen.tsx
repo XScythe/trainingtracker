@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { Text, View, type ScrollView } from "react-native";
 import { weekInsights } from "../domain/best-practice-checks";
 import { formatDuration } from "../domain/cardio-log";
 import { recordedKinds, type RecordedKind } from "../domain/personal-records";
@@ -186,12 +186,16 @@ export function AnalyticsScreen() {
   }, [api]);
   const data = useFocusedRead(read);
   const [view, setView] = useState<(typeof VIEWS)[number]>("Overview");
-  // The Weekly Review leads to this week, which is the Overview, whatever view the tab was left on. Taken once: asked again, it works again.
+  // The Weekly Review leads to this week, which is the top of the Overview, whatever view and scroll offset the tab was left on. Taken once:
+  // asked again, it works again.
+  const body = useRef<ComponentRef<typeof ScrollView>>(null);
   const { view: asked } = useLocalSearchParams<{ view?: "Overview" }>();
   if (asked !== undefined && asked !== view) setView(asked);
   useEffect(() => {
     // This screen's own, not the router's: the screen that asked may still be the one in focus.
-    if (asked !== undefined) navigation.setParams({ view: undefined });
+    if (asked === undefined) return;
+    body.current?.scrollTo({ y: 0, animated: false });
+    navigation.setParams({ view: undefined });
   }, [asked, navigation]);
   const [weekly, setWeekly] = useState<(typeof WEEKLY)[number]>("Hard Sets");
   const [weekIndex, setWeekIndex] = useState(0);
@@ -225,7 +229,7 @@ export function AnalyticsScreen() {
   };
 
   return (
-    <Screen>
+    <Screen scrollRef={body}>
       <Scale small tone="chosen" label="View" stages={stagesOf(VIEWS)} selected={view} onChoose={setView} />
       {view === "Weeks" && <Scale small label="Counted in" stages={stagesOf(WEEKLY)} selected={weekly} onChoose={setWeekly} />}
       {view === "Overview" && (
