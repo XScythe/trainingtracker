@@ -338,6 +338,16 @@ describe("the rest", () => {
     expect(hint()).toHaveTextContent("");
   });
 
+  it("keeps the question's room above ✓, in a polite live region that is there before it asks", async () => {
+    await secondSet();
+    // The same line before and after: nothing moves as it fills, and a screen reader hears only what changed in it.
+    const line = () => ({ region: hint().props.accessibilityLiveRegion, style: hint().props.style });
+    expect(line()).toEqual({ region: "polite", style: { minHeight: expect.any(Number) } });
+    const before = line();
+    await pass(90);
+    expect(line()).toEqual(before);
+  });
+
   it.each([
     // The Set Prescription asks for 30 to 60 s, which take 45 s, and for 1 to 2 km, which take 9 minutes.
     ["time", "Seconds", "45", 90],
