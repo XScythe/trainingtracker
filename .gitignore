@@ -3,6 +3,7 @@ node_modules/
 .githooks/
 dist/
 /android/
+modules/*/android/build/
 ios/
 *.apk
 *.aab

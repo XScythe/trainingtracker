@@ -4,14 +4,6 @@
     "noUncheckedIndexedAccess": false,
     "types": ["jest", "node", "bun", "bun-types/vitest"]
   },
-  "include": [
-    "**/*.test.ts",
-    "**/*.test.tsx",
-    "tests/**/*.ts",
-    "tests/**/*.tsx",
-    "src/data/testing.ts",
-    "nativewind-env.d.ts",
-    "expo-env.d.ts"
-  ],
+  "include": ["**/*.test.ts", "**/*.test.tsx", "tests/**/*.ts", "tests/**/*.tsx", "src/data/testing.ts", "nativewind-env.d.ts"],
   "exclude": ["node_modules", "factory", ".agents"]
 }

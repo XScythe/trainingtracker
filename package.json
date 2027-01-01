@@ -6,7 +6,7 @@
   "packageManager": "bun@1.5.0",
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
+    "android": "expo run:android",
     "lint": "bun lint --type-aware",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json && tsrs --noEmit --fast -p tsconfig.test.json && tsrs --noEmit --fast -p factory/tsconfig.json && tsrs --noEmit --fast -p scripts/tsconfig.json",
     "knip": "knip",
