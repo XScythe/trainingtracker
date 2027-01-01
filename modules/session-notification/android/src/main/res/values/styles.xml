@@ -8,19 +8,19 @@
     <item name="android:fontFamily">sans-serif-medium</item>
   </style>
   <style name="SessionNotification.Quiet">
-    <item name="android:textSize">13sp</item>
+    <item name="android:textSize">12sp</item>
   </style>
   <style name="SessionNotification.Exercise">
-    <item name="android:textSize">15sp</item>
+    <item name="android:textSize">14sp</item>
     <item name="android:fontFamily">sans-serif-medium</item>
   </style>
   <style name="SessionNotification.Amount">
-    <item name="android:textSize">20sp</item>
+    <item name="android:textSize">18sp</item>
     <item name="android:fontFamily">sans-serif-medium</item>
     <item name="android:fontFeatureSettings">tnum</item>
   </style>
   <style name="SessionNotification.Timer">
-    <item name="android:textSize">32sp</item>
+    <item name="android:textSize">28sp</item>
     <item name="android:fontFamily">sans-serif-medium</item>
     <item name="android:fontFeatureSettings">tnum</item>
   </style>
@@ -28,7 +28,7 @@
     <item name="android:textSize">17sp</item>
   </style>
   <style name="SessionNotification.Button">
-    <item name="android:textSize">15sp</item>
+    <item name="android:textSize">13sp</item>
     <item name="android:fontFamily">sans-serif-medium</item>
     <item name="android:textColor">@color/session_notification_on_button</item>
   </style>

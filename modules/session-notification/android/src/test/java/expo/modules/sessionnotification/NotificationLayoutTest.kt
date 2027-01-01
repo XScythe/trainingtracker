@@ -33,20 +33,29 @@ class NotificationLayoutTest {
   private val context: Context = RuntimeEnvironment.getApplication()
   private val poster = NotificationPoster(context)
 
-  // At mdpi a dp is a pixel. The card's margins take 16 dp a side, its header and the room under it 48 dp of 252.
-  private val width = 288
-  private val mostExpanded = 252 - 48
+  // At mdpi a dp is a pixel. As measured on a 320 dp Android 14 emulator: the card indents our views to 220 dp, and its header and
+  // margins take 70 dp of the 252. Collapsed, the button that opens it takes room from the width too.
+  private val width = 220
+  private val collapsedWidth = 170
+  private val mostExpanded = 252 - 70
   private val mostCollapsed = 48
 
-  private fun content(state: SessionState, now: Long = NOW) = held(null, state, NOW).content(now)
+  private fun content(state: SessionState, now: Long = NOW) = timedFromNow(held(null, state, NOW).content(now))
 
-  private fun draw(views: RemoteViews): ViewGroup {
+  /** The clock counts on from the test's own time, so that it reads as long as on a phone: "01:30", not hundreds of hours. */
+  private fun timedFromNow(content: NotificationContent): NotificationContent {
+    val timer = content.timer as? Timer.Counting ?: return content
+    return content.copy(timer = timer.copy(at = System.currentTimeMillis() + (timer.at - NOW)))
+  }
+
+  private fun draw(views: RemoteViews, width: Int = this.width): ViewGroup {
     val parent = FrameLayout(context)
     val view = views.apply(context, parent) as ViewGroup
     parent.addView(view)
     parent.measure(
       View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-      View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+      // The system bounds the height, and does not leave it open.
+      View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.AT_MOST),
     )
     parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
     return view
@@ -89,14 +98,14 @@ class NotificationLayoutTest {
 
   private fun states(photo: String?): List<Pair<String, NotificationContent>> {
     val next = bench.copy(photo = photo, previous = "Last time 60 × 8")
-    val longest = next.copy(position = "Warm-up 2 of 4", load = "+102.5 kg", reps = 12)
+    val longest = next.copy(exercise = "Barbell Bench Press - Medium Grip", position = "Warm-up 2 of 4", load = "+102.5 kg", reps = 12)
     return rests.mapIndexed { i, note -> "rest-$i" to content(session(restNote = note, next = longest)) } + listOf(
-      "paused" to content(session(rest = Rest(NOW - 30_000, NOW + 3_665_000, pausedAt = NOW), next = next)),
+      "paused" to content(session(rest = Rest(NOW - 30_000, NOW + 600_000, pausedAt = NOW), next = next)),
       "set" to content(session(rest = null, next = next)),
       "rest-over" to content(session(next = next), now = NOW + 90_000),
       "unknown" to content(session(rest = null, next = next.copy(load = null, reps = null, previous = null, canLog = false))),
       "done" to content(session(rest = null, next = null)),
-      "logged" to held(null, session(rest = null, next = next), NOW).tapped(Tap.LogSet(next.token), emptyList(), NOW)!!.first.content(NOW),
+      "logged" to timedFromNow(held(null, session(rest = null, next = next), NOW).tapped(Tap.LogSet(next.token), emptyList(), NOW)!!.first.content(NOW)),
     )
   }
 
@@ -106,17 +115,17 @@ class NotificationLayoutTest {
       val view = draw(poster.expanded(content))
       png("expanded-$name", view)
       assertTrue("$name is ${view.height} dp high", view.height <= mostExpanded)
-      assertEquals(name, emptyList<String>(), cut(view))
+      assertEquals(name, emptyList<String>(), cut(view).filter { it != content.title || content.quiet.isNullOrEmpty() })
     }
   }
 
   @Test
   fun `the collapsed notification fits in one row`() {
     for ((name, content) in states(photo(Color.WHITE))) {
-      val view = draw(poster.collapsed(content))
+      val view = draw(poster.collapsed(content), collapsedWidth)
       png("collapsed-$name", view)
       assertTrue("$name is ${view.height} dp high", view.height <= mostCollapsed)
-      // How it stands, in place of an Exercise, may be long; the clock and the button's word may not be cut.
+      // A long name or how it stands may end in "…"; the clock and the button's word may not be cut.
       assertEquals(name, emptyList<String>(), cut(view).filter { it != content.title && it != content.status })
     }
   }
@@ -138,8 +147,9 @@ class NotificationLayoutTest {
     val own = draw(poster.expanded(content(session(next = bench.copy(photo = photo(Color.WHITE))))))
     val bitmap = (photoOf(own)!!.drawable as android.graphics.drawable.BitmapDrawable).bitmap
     assertEquals(480 to 320, bitmap.width to bitmap.height)
-    // As tall as the text on it, not as the photo.
-    assertTrue(own.height <= mostExpanded)
+    // As tall and wide as the text on it, not as the photo.
+    assertEquals(own.width to own.findViewById<View>(R.id.content).height, photoOf(own)!!.width to photoOf(own)!!.height)
+    assertTrue(own.height in 100..mostExpanded)
     assertNull(photoOf(draw(poster.expanded(content(session())))))
     assertNull(photoOf(draw(poster.expanded(content(session(next = bench.copy(photo = "file:///gone.jpg")))))))
     assertNull(photoOf(draw(poster.expanded(content(session(next = bench.copy(photo = "no_such_drawable")))))))

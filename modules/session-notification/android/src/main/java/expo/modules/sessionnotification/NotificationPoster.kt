@@ -22,6 +22,9 @@ private const val ALERT_CHANNEL = "session-rest-over"
 // Not the launcher's or the reminder's, whose PendingIntents this one must not replace.
 private const val EDIT_REQUEST = 23
 
+// About what one line of the expanded notification holds at a text size a step up.
+private const val ONE_LINE = 24
+
 // The app's `accent` for a set and `info` for a rest. The system makes them legible on its own light or dark shade.
 private const val SET_COLOR = 0xFF8FB996.toInt()
 private const val REST_COLOR = 0xFF8AB2D0.toInt()
@@ -167,6 +170,8 @@ internal class NotificationPoster(private val context: Context) {
   internal fun expanded(content: NotificationContent) = views(R.layout.session_notification_expanded, content).apply {
     setTextViewText(R.id.headline, content.headline)
     setTextViewText(R.id.title, content.title)
+    // A long note needs two lines, and then a long name gets one: both on two would not fit the height there is.
+    setInt(R.id.title, "setMaxLines", if ((content.quiet?.length ?: 0) > ONE_LINE) 1 else 2)
     setTextOrHide(R.id.amount, content.amount)
     setTextOrHide(R.id.quiet, content.quiet)
     setViewVisibility(R.id.buttons, if (content.buttons.isEmpty()) View.GONE else View.VISIBLE)
