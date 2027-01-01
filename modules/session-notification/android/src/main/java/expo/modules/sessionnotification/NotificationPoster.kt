@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
@@ -22,8 +23,9 @@ private const val ALERT_CHANNEL = "session-rest-over"
 // Not the launcher's or the reminder's, whose PendingIntents this one must not replace.
 private const val EDIT_REQUEST = 23
 
-// About what one line of the expanded notification holds at a text size a step up.
-private const val ONE_LINE = 24
+// A name longer than this is set smaller, so that two lines hold the longest the app comes with, at a text size a step up.
+private const val LONG_NAME = 40
+private const val LONGEST_NAME = 54
 
 // The app's `accent` for a set and `info` for a rest. The system makes them legible on its own light or dark shade.
 private const val SET_COLOR = 0xFF8FB996.toInt()
@@ -33,7 +35,7 @@ private const val REST_COLOR = 0xFF8AB2D0.toInt()
  * Draws the content and posts it. There is one notification only: at a rest's end it moves to a channel of high importance, which
  * makes it a heads-up, and it moves back when the user goes on. So nothing is left over next to it.
  */
-internal class NotificationPoster(private val context: Context) {
+internal class NotificationPoster(private val context: Context, private val sdk: Int = Build.VERSION.SDK_INT) {
   private data class Posted(val content: NotificationContent, val channel: String)
 
   private val manager = context.getSystemService(NotificationManager::class.java)
@@ -107,7 +109,7 @@ internal class NotificationPoster(private val context: Context) {
       // Before channels, only a notification that vibrates becomes a heads-up. This one does so for no time.
       builder.setVibrate(longArrayOf(0))
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) drawLiveUpdate(builder, content) else drawCustom(builder, content)
+    if (sdk >= Build.VERSION_CODES.BAKLAVA) drawLiveUpdate(builder, content) else drawCustom(builder, content)
     return builder.build()
   }
 
@@ -116,8 +118,8 @@ internal class NotificationPoster(private val context: Context) {
    * chip; a paused time stands in the title and the chip as text. There is no progress bar: nothing would move it while the app
    * does not run. The photo is the template's large icon, the one place it has for a picture: our own views would cost the chip.
    */
-  internal fun drawLiveUpdate(builder: NotificationCompat.Builder, content: NotificationContent) {
-    val lines = listOfNotNull(content.next, content.quiet).joinToString("\n")
+  private fun drawLiveUpdate(builder: NotificationCompat.Builder, content: NotificationContent) {
+    val lines = listOfNotNull(content.next, content.note, content.previous).joinToString("\n")
     builder
       .setStyle(NotificationCompat.BigTextStyle().bigText(lines))
       .setRequestPromotedOngoing(true)
@@ -159,25 +161,42 @@ internal class NotificationPoster(private val context: Context) {
       .setCustomContentView(collapsed(content))
       .setCustomBigContentView(expanded(content))
       .extend(NotificationCompat.WearableExtender().addActions(content.buttons.map { action(it, content.link) }))
+    // The heads-up at a rest's end would be the collapsed view, which has no word for what happened.
+    if (content.restOver) builder.setCustomHeadsUpContentView(headsUp(content))
   }
 
-  internal fun collapsed(content: NotificationContent) = views(R.layout.session_notification_collapsed, content).apply {
+  private fun collapsed(content: NotificationContent) = views(R.layout.session_notification_collapsed, content).apply {
     // The Exercise, and in one without a set to do how it stands: there is no room for both.
-    setTextViewText(R.id.title, if (content.amount == null) content.status else content.title)
+    setTextViewText(R.id.title, content.exercise ?: content.status)
     setButton(R.id.quick, R.id.quick_sign, R.id.quick_word, content.quick, content)
   }
 
-  internal fun expanded(content: NotificationContent) = views(R.layout.session_notification_expanded, content).apply {
+  /** The collapsed view with "Rest over" where the clock is, which has counted nothing yet. */
+  private fun headsUp(content: NotificationContent) = collapsed(content).apply {
+    setViewVisibility(R.id.timer, View.GONE)
+    setTextOrHide(R.id.still, content.status)
+  }
+
+  private fun expanded(content: NotificationContent) = views(R.layout.session_notification_expanded, content).apply {
     setTextViewText(R.id.headline, content.headline)
     setTextViewText(R.id.title, content.title)
-    // A long note needs two lines, and then a long name gets one: both on two would not fit the height there is.
-    setInt(R.id.title, "setMaxLines", if ((content.quiet?.length ?: 0) > ONE_LINE) 1 else 2)
     setTextOrHide(R.id.amount, content.amount)
-    setTextOrHide(R.id.quiet, content.quiet)
+    setTextOrHide(R.id.note, content.note)
+    setTextOrHide(R.id.previous, content.previous)
+    // With both lines under the amount, all above them is set smaller: at full size they would not fit the height there is.
+    val isFull = content.note != null && content.previous != null
+    setSize(R.id.timer, if (isFull) 24f else 28f)
+    setSize(R.id.still, if (isFull) 24f else 28f)
+    setSize(R.id.headline, if (isFull) 12f else 13f)
+    val length = content.title.length
+    setSize(R.id.title, if (length > LONGEST_NAME) 10f else if (length > LONG_NAME) 11f else if (isFull) 12f else 14f)
+    setSize(R.id.amount, if (isFull) 16f else 18f)
     setViewVisibility(R.id.buttons, if (content.buttons.isEmpty()) View.GONE else View.VISIBLE)
     setButton(R.id.first, R.id.first_sign, R.id.first_word, content.buttons.getOrNull(0), content)
     setButton(R.id.second, R.id.second_sign, R.id.second_word, content.buttons.getOrNull(1), content)
   }
+
+  private fun RemoteViews.setSize(id: Int, sp: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp)
 
   private fun views(layout: Int, content: NotificationContent) = RemoteViews(context.packageName, layout).apply {
     val ground = if (content.isRest) R.color.session_notification_rest_ground else R.color.session_notification_set_ground

@@ -1,10 +1,18 @@
 appId: app.trainingtracker
 ---
-# The live Session in the notification shade: the rest, paused and run on, then the next set, opened from there to be edited, logged
-# there and found in the app.
+# The live Session in the notification shade, with the app's process gone: the rest, paused and run on, then the next set, opened
+# from there to be edited, and, with the process gone again, logged there and found in the app.
 - runFlow: subflows/start.yaml
 - runFlow: subflows/perform-session.yaml
+# Out of the Session to Train, and the app's process killed as Android does it when it needs the memory: the notification stays, and
+# whatever its buttons do from here, they do without the app.
+- back
+- back
+- extendedWaitUntil:
+    visible: "Unfinished Session"
+    timeout: 15000
 - pressKey: Home
+- killApp
 # The status bar pulls the shade down; so does a swipe down the home screen, for when the first is missed.
 - retry:
     maxRetries: 3
@@ -44,13 +52,15 @@ appId: app.trainingtracker
 - assertVisible: "Barbell Bench Press.*"
 - assertVisible: "60 kg × 8"
 - takeScreenshot: session-notification-next-set
-# Edit opens the app at the set.
+# Edit starts the app at the set.
 - tapOn: "Edit set"
 - extendedWaitUntil:
     visible: "(Log|Done,) set 3 Barbell Bench Press - Medium Grip.*"
     timeout: 30000
 - takeScreenshot: session-from-notification-edit
+# With the app's process gone again.
 - pressKey: Home
+- killApp
 - retry:
     maxRetries: 3
     commands:
@@ -77,8 +87,24 @@ appId: app.trainingtracker
 - assertVisible: "Tap to finish"
 - assertNotVisible: "Pause rest"
 - takeScreenshot: session-notification-done
-# The notification's own text opens the app, on the Session it was left on.
+# The notification's own text opens the app, which takes what was done without it: on the Session, or on Train with the way to it.
 - tapOn: "All sets logged"
+- extendedWaitUntil:
+    visible: "Whole plan|Unfinished Session|Logged set 3 Barbell Bench Press - Medium Grip.*"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Unfinished Session"
+    commands:
+      - tapOn: "Continue.*"
+      - extendedWaitUntil:
+          visible: "Whole plan|Logged set 3 Barbell Bench Press - Medium Grip.*"
+          timeout: 30000
+- runFlow:
+    when:
+      visible: "Whole plan"
+    commands:
+      - tapOn: "Whole plan"
 - extendedWaitUntil:
     visible: "Logged set 3 Barbell Bench Press - Medium Grip: 60 kg × 8 reps.*"
     timeout: 30000

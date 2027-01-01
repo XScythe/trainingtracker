@@ -40,23 +40,25 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 
 Every pair meets WCAG AA: 4.5:1 for body text, 3:1 for large text. `src/theme/theme.test.ts` reads this table and computes each ratio, so a new pair goes here first. "large" means `heading` size and up in the display font (`heading`, `title`, `timer`, `display`).
 
+`rest-photo` and `set-photo` are the Session notification's grounds: the Exercise's photo drawn at a quarter onto `rest` or `set`, measured over a white photo, the brightest there is. `on-accent` on `info` is its Start set button.
+
 A disabled control gets no exception: its label, its body text and its read-only values are `text-muted`, never `text-subtle`.
 
 `tests/ui-contrast.test.tsx` renders each state of each primitive against this table, and `src/theme/screen-contrast.test.ts` reads the classes of each state of the screens and other components, taking a background from the same file only. Neither measures the momentary dimming of a pressed control, the platform's own color for text that names none, or what a color prop draws (icons, a placeholder outside the primitives).
 
-| Text          | Background                                                | Sizes |
-| ------------- | --------------------------------------------------------- | ----- |
-| `text`        | `bg`, `surface`, `surface-raised`, `tonal`, `rest`, `set` | any   |
-| `text-muted`  | `bg`, `surface`, `surface-raised`, `tonal`, `rest`, `set` | any   |
-| `text-subtle` | `bg`, `surface`, `surface-raised`                         | large |
-| `accent`      | `bg`, `surface`, `surface-raised`, `tonal`, `set`         | any   |
-| `danger`      | `bg`, `surface`, `surface-raised`, `tonal`, `set`         | any   |
-| `warning`     | `bg`, `surface`, `surface-raised`, `rest`, `set`          | any   |
-| `info`        | `bg`, `surface`, `surface-raised`                         | any   |
-| `on-accent`   | `accent`                                                  | any   |
-| `on-tonal`    | `tonal`                                                   | any   |
-| `on-chosen`   | `chosen`                                                  | any   |
-| `danger`      | `danger-tonal`                                            | any   |
+| Text          | Background                                                                           | Sizes |
+| ------------- | ------------------------------------------------------------------------------------ | ----- |
+| `text`        | `bg`, `surface`, `surface-raised`, `tonal`, `rest`, `set`, `rest-photo`, `set-photo` | any   |
+| `text-muted`  | `bg`, `surface`, `surface-raised`, `tonal`, `rest`, `set`                            | any   |
+| `text-subtle` | `bg`, `surface`, `surface-raised`                                                    | large |
+| `accent`      | `bg`, `surface`, `surface-raised`, `tonal`, `set`                                    | any   |
+| `danger`      | `bg`, `surface`, `surface-raised`, `tonal`, `set`                                    | any   |
+| `warning`     | `bg`, `surface`, `surface-raised`, `rest`, `set`                                     | any   |
+| `info`        | `bg`, `surface`, `surface-raised`                                                    | any   |
+| `on-accent`   | `accent`, `info`                                                                     | any   |
+| `on-tonal`    | `tonal`                                                                              | any   |
+| `on-chosen`   | `chosen`                                                                             | any   |
+| `danger`      | `danger-tonal`                                                                       | any   |
 
 ## Type
 

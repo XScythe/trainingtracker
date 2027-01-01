@@ -194,7 +194,12 @@ describe("what the Session's notification says", () => {
     await type("Reps", "Bench Press", "6");
     await typingSettles();
     // Last time had 8, and the prescribed 2m 30s grows by a quarter.
-    expect(mockSystem.shown!.next).toMatchObject({ reps: 6, restSeconds: 195, restNote: "Longer rest: fewer reps than last time" });
+    expect(mockSystem.shown!.next).toMatchObject({
+      reps: 6,
+      restSeconds: 195,
+      restNote: "Longer rest: fewer reps",
+      previous: "Last time 60 × 8",
+    });
   });
 
   it("is the rest, why it is longer, and the next set once one is logged", async () => {

@@ -32,6 +32,22 @@ const COLORS = {
   info: "#8AB2D0",
 };
 
+const over = (top: string, alpha: number, below: string) =>
+  `#${[1, 3, 5]
+    .map((at) => Number.parseInt(top.slice(at, at + 2), 16) * alpha + Number.parseInt(below.slice(at, at + 2), 16) * (1 - alpha))
+    .map((channel) => Math.round(channel).toString(16).padStart(2, "0"))
+    .join("")}`;
+
+/** The brightest the Session notification's ground gets: a white photo drawn onto it as strongly as Kotlin draws one. */
+const onWhitePhoto = (ground: string) => {
+  const kotlin = fs.readFileSync(
+    path.join(root, "modules/session-notification/android/src/main/java/expo/modules/sessionnotification/NotificationPhoto.kt"),
+    "utf8",
+  );
+  return over("#FFFFFF", Number(/PHOTO_ALPHA = ([\d.]+)f/.exec(kotlin)![1]), ground);
+};
+const GROUNDS: Record<string, string> = { ...COLORS, "rest-photo": onWhitePhoto(COLORS.rest), "set-photo": onWhitePhoto(COLORS.set) };
+
 /** The body rows of the table under a `###` heading of the guide, each cell without its backticks. */
 const guideTable = (heading: string): string[][] => {
   const section = guide().split(`\n### ${heading}\n`)[1]?.split("\n#")[0];
@@ -107,20 +123,14 @@ describe("contrast of the text-on-background pairs the style guide allows", () =
   it.each(pairs)("$text on $background ($sizes size) meets AA", ({ text, background, sizes }) => {
     expect(["any", "large"]).toContain(sizes);
     expect(COLORS).toHaveProperty([text]);
-    expect(COLORS).toHaveProperty([background]);
-    const color = (name: string) => COLORS[name as keyof typeof COLORS];
-    expect(ratio(color(text), color(background))).toBeGreaterThanOrEqual(sizes === "any" ? 4.5 : 3);
+    expect(GROUNDS).toHaveProperty([background]);
+    expect(ratio(COLORS[text as keyof typeof COLORS], GROUNDS[background])).toBeGreaterThanOrEqual(sizes === "any" ? 4.5 : 3);
   });
 });
 
 describe("text on glass", () => {
   const glass = fs.readFileSync(path.join(root, "src/components/ui/Glass.tsx"), "utf8");
   const found = (pattern: RegExp) => Number(glass.match(pattern)?.[1]) / 100;
-  const over = (top: string, alpha: number, below: string) =>
-    `#${[1, 3, 5]
-      .map((at) => Number.parseInt(top.slice(at, at + 2), 16) * alpha + Number.parseInt(below.slice(at, at + 2), 16) * (1 - alpha))
-      .map((channel) => Math.round(channel).toString(16).padStart(2, "0"))
-      .join("")}`;
   // expo-blur's dark tint: #191919 at 69% of the intensity.
   const blurred = (below: string) =>
     over(COLORS.surface, found(/blurs \? "bg-surface\/(\d+)"/), over("#191919", found(/intensity=\{(\d+)\}/) * 0.69, below));
@@ -162,6 +172,37 @@ describe("the Session notification", () => {
       ["text", COLORS.text],
     ] as const)
       expect(color(name)).toBe(token.toUpperCase());
+  });
+
+  it("keeps to the 4 dp grid and the corners of a control, as the style guide asks", () => {
+    const res = path.join(root, "modules/session-notification/android/src/main/res");
+    const read = (folder: string, prefix: string) =>
+      fs
+        .readdirSync(path.join(res, folder))
+        .filter((name) => name.startsWith(prefix))
+        .map((name) => fs.readFileSync(path.join(res, folder, name), "utf8"));
+    const layouts = read("layout", "session_notification_");
+    const spacings = layouts.flatMap((layout) => [...layout.matchAll(/="(\d+)dp"/g)].map((match) => Number(match[1])));
+    expect(spacings.filter((dp) => dp % 4 !== 0)).toEqual([]);
+    const shapes = [...read("drawable", "session_notification_button"), ...read("drawable", "session_notification_ground_")];
+    const corners = shapes.flatMap((shape) => [...shape.matchAll(/android:radius="(\w+)"/g)].map((match) => match[1]));
+    expect(corners).toEqual(Array(5).fill("16dp"));
+  });
+
+  it("draws only pairs the style guide allows", () => {
+    const allowed = guideTable("Allowed text and background pairs").flatMap(([text = "", backgrounds = ""]) =>
+      backgrounds.split(", ").map((background) => `${text} on ${background}`),
+    );
+    for (const pair of [
+      "text on rest",
+      "text on set",
+      "text on rest-photo",
+      "text on set-photo",
+      "text on surface-raised",
+      "on-accent on accent",
+      "on-accent on info",
+    ])
+      expect(allowed).toContain(pair);
   });
 
   it("is legible on its grounds and its buttons", () => {

@@ -10,7 +10,7 @@ import { askToNotify, onSessionActions, showSession, takeSessionActions } from "
 import { exerciseNameOf } from "../sessionFormat";
 import { loadAndAmountText } from "../SetLogForm";
 import { LOAD_SIGN } from "../SetPrescriptionForm";
-import { REST_REASON_TEXT } from "./restReason";
+import { NOTIFICATION_REST_REASON_TEXT } from "./restReason";
 import { endText, liveSessionOf, placeOf, previousCell, type LiveSession } from "./liveSessionModule";
 import { sessionStoreOf } from "./sessionStore";
 
@@ -62,7 +62,7 @@ function notifiedSet(api: AppDataApi, live: LiveSession, view: ReturnType<LiveSe
     reps: canLog && inReps ? entry.amount : null,
     previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
     restSeconds: rest.seconds,
-    restNote: rest.reason && REST_REASON_TEXT[rest.reason],
+    restNote: rest.reason && NOTIFICATION_REST_REASON_TEXT[rest.reason],
     canLog,
     // An Exercise nobody planned the sets of has another after it for as long as the user likes.
     last: view.left === 1 && isHardSet(entry) && view.exercises.every((e) => e.exercise.prescription !== null),
@@ -92,7 +92,7 @@ function notificationState(api: AppDataApi): SessionNotificationState | null {
     // Cardio counts where there is nothing else: the time of the set under way does not begin again with it.
     loggedAt: (sets.length > 0 ? sets : session.cardioLogs).reduce<number | null>((last, log) => Math.max(last ?? 0, log.recordedAt), null),
     rest: rest && { startedAt: rest.startedAt, endsAt: rest.endsAt, pausedAt: rest.pausedAt ?? null },
-    restNote: rest?.reason ? REST_REASON_TEXT[rest.reason] : null,
+    restNote: rest?.reason ? NOTIFICATION_REST_REASON_TEXT[rest.reason] : null,
     next,
     done: endText(session, view.done),
     link: `trainingtracker://sessions/${encodeURIComponent(session.id)}`,

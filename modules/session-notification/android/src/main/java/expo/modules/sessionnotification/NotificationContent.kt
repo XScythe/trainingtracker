@@ -16,14 +16,20 @@ internal data class NotificationContent(
   val next: String,
   /** The same in parts, for a layout of our own: the Exercise, or what there is to say instead of one, */
   val title: String,
+  /** the Exercise alone, null where there is no set to do, */
+  val exercise: String?,
   /** and its load × reps. */
   val amount: String?,
   /** The photo of the Exercise to do, as NextSet.photo. */
   val photo: String?,
   /** The address that opens the app at this Session. */
   val link: String,
-  /** Why the rest is not the prescribed one, or else what was done last time. */
-  val quiet: String?,
+  /** Why the rest is not the prescribed one, or that the set has to be entered in the app. */
+  val note: String?,
+  /** What was done last time. */
+  val previous: String?,
+  /** Whether a rest has just ended and nothing was done since, which is what its alert is about. */
+  val restOver: Boolean,
   val buttons: List<Button>,
   /** The one of the buttons to have when there is room for one. */
   val quick: Button?,
@@ -46,9 +52,11 @@ internal fun Held.content(now: Long): NotificationContent {
   val next = state.next
   // A rest is for the set after it: with none to come there is nothing to rest for.
   val rest = state.rest?.takeIf { (next != null || logged != null) && !restIsOver(now) }
+  val restOver = state.rest != null && rest == null && (next != null || logged != null)
   val status = when {
     rest != null -> if (rest.pausedAt == null) "Rest" else "Paused"
-    next != null -> if (state.rest == null) next.position else "Rest over"
+    restOver -> "Rest over"
+    next != null -> next.position
     logged != null -> "Set logged"
     state.loggedAt == null -> "No set yet"
     else -> state.done
@@ -71,12 +79,14 @@ internal fun Held.content(now: Long): NotificationContent {
     },
     next = nextLine(),
     title = next?.exercise ?: nextLine(),
+    exercise = next?.exercise,
     amount = next?.amount,
     photo = next?.photo,
     link = state.link,
-    quiet = state.restNote.takeIf { rest != null }
-      ?: next?.previous
-      ?: "Open the app to enter the set".takeIf { next?.canLog == false },
+    note = state.restNote.takeIf { rest != null }
+      ?: "Open the app to enter the set".takeIf { next?.canLog == false && next.previous == null },
+    previous = next?.previous,
+    restOver = restOver,
     buttons = buttons,
     quick = buttons.find { it.sign == Sign.PAUSE || it.sign == Sign.CONTINUE || it.sign == Sign.DONE } ?: buttons.singleOrNull(),
   )

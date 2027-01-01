@@ -19,10 +19,12 @@ class NotificationContentTest {
     assertEquals("Push A", content.session)
     assertEquals(Timer.Counting(NOW + 90_000, down = true), content.timer)
     assertEquals("60 kg × 8 · Bench Press", content.next)
-    assertEquals("Longer rest: fewer reps than last time", content.quiet)
+    assertEquals("Longer rest: fewer reps than last time", content.note)
+    assertEquals("Last time 60 × 8", content.previous)
     assertEquals(listOf("Pause", "Start set"), content.labels)
     assertEquals("Pause rest", content.quick?.description)
-    assertEquals("Last time 60 × 8", content(session()).quiet)
+    assertNull(content(session()).note)
+    assertEquals("Last time 60 × 8", content(session()).previous)
   }
 
   @Test
@@ -48,7 +50,8 @@ class NotificationContentTest {
     assertEquals("Set 2 of 3", content(session(rest = null)).headline)
     assertEquals(Timer.Counting(NOW + 90_000, down = false), content.timer)
     assertEquals("60 kg × 8 · Bench Press", content.next)
-    assertEquals("Last time 60 × 8", content.quiet)
+    assertNull(content.note)
+    assertEquals("Last time 60 × 8", content.previous)
     assertEquals(listOf("Done", "Edit"), content.labels)
     assertEquals("Log 60 kg × 8", content.quick?.description)
   }
@@ -65,7 +68,7 @@ class NotificationContentTest {
     assertEquals("Edit set", unknown.quick?.description)
     assertNull(unknown.buttons.single().tap)
     assertEquals("Bench Press", unknown.next)
-    assertEquals("Open the app to enter the set", unknown.quiet)
+    assertEquals("Open the app to enter the set", unknown.note)
   }
 
   @Test
@@ -129,7 +132,8 @@ class NotificationContentTest {
     assertEquals("Logged 60 kg × 8. Open the app for the next set.", logged.content(NOW).next)
     assertEquals(listOf("Pause", "Start set"), logged.content(NOW).labels)
     assertEquals(emptyList<String>(), logged.content(NOW + 120_000).labels)
-    assertEquals("Set logged", logged.content(NOW + 120_000).headline)
+    assertEquals("Rest over", logged.content(NOW + 120_000).headline)
+    assertTrue(logged.content(NOW + 120_000).restOver)
     val paused = logged.tapped(Tap.PauseRest(NOW), emptyList(), NOW + 1_000)!!.first
     assertEquals("Logged 60 kg × 8. Open the app for the next set.", paused.content(NOW).next)
     assertEquals("Open the app for the next set", after(bench.copy(load = null, reps = null)).content(NOW).next)
