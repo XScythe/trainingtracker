@@ -680,3 +680,23 @@ describe("leave to notify and exact alarms", () => {
     expect(notice()).toBeNull();
   });
 });
+
+describe("an Exercise removed from the Session", () => {
+  it("leaves the notification, with the rest that followed its set", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    await openSession(api, session.id);
+    const benchSet = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    await act(async () => {
+      liveSessionOf(api, session.id).logBeside(session.exercises[0].id, benchSet, Date.now());
+    });
+    expect(mockSystem.shown!.rest).not.toBeNull();
+    const live = liveSessionOf(api, session.id);
+    await act(async () => {
+      live.remove(live.read().session.exercises[0]);
+    });
+    expect(mockSystem.shown!.next!.exercise).toBe("Fly");
+    expect(mockSystem.shown!.rest).toBeNull();
+  });
+});

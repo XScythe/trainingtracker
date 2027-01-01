@@ -459,7 +459,7 @@ The ⋮ at the end of an item's row, for what is done to that item (`DESIGN.md`,
 
 ### ConfirmSheet
 
-The question before something is destroyed for good, where Undo cannot bring it back: a `BottomSheet` that says what goes with it, then the `danger` button and Keep. The button that asks stays as it is, so nothing on the screen moves.
+The question before something is destroyed for good, where Undo cannot bring it back: a `BottomSheet` that says what goes with it, then the `danger` button and Keep. The button that asks stays as it is, so nothing on the screen moves. One delete asks although Undo follows it: removing an Exercise with sets logged from a live Session.
 
 ```tsx
 <Button variant="danger" label="Delete Session" onPress={() => setAsking(true)} />;

@@ -294,15 +294,55 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Next Exercise, set 2: Barbell Squat.*"
     timeout: 15000
+# Remove takes an Exercise out of the Session. One with sets logged asks first, and Undo brings it back.
 - tapOn: "More options"
 - scrollUntilVisible:
-    element: "Finish Session"
+    element: "Remove Barbell Squat"
+- takeScreenshot: session-player-menu-remove
+- tapOn: "Remove Barbell Squat"
+- extendedWaitUntil:
+    visible: "Keep Barbell Squat"
+    timeout: 15000
+- takeScreenshot: session-remove-question
+- tapOn: "Remove Barbell Squat"
+- extendedWaitUntil:
+    visible: "Removed Barbell Squat"
+    timeout: 15000
+- takeScreenshot: session-removed
+- tapOn: "Undo"
+# A skipped Exercise is removed from its line in the plan. This removal stays: the Session Report is without it.
+- tapOn: "Whole plan"
+- scrollUntilVisible:
+    element: "Options Barbell Squat"
+    direction: UP
+- tapOn: "Options Barbell Squat"
+- tapOn: "Skip Barbell Squat"
+- scrollUntilVisible:
+    element: "Bring back Barbell Squat"
+- tapOn: "Options Barbell Squat"
+- extendedWaitUntil:
+    visible: "Remove Barbell Squat"
+    timeout: 15000
+- takeScreenshot: session-skipped-menu
+- tapOn: "Remove Barbell Squat"
+- extendedWaitUntil:
+    visible: "Keep Barbell Squat"
+    timeout: 15000
+- takeScreenshot: session-plan-remove-question
+- tapOn: "Remove Barbell Squat"
+- extendedWaitUntil:
+    visible: "Removed Barbell Squat"
+    timeout: 15000
+- takeScreenshot: session-plan-removed
+# Every set left in the plan is logged, so there is nothing to ask.
 - tapOn: "Finish Session"
-- tapOn: "Finish now"
 - extendedWaitUntil:
     visible:
       id: "report-hard-sets"
     timeout: 15000
+- assertVisible: "Hard Sets 3"
+- assertNotVisible: ".*Barbell Squat.*"
+- takeScreenshot: session-report-after-remove
 - tapOn: "Done"
 - extendedWaitUntil:
     visible:

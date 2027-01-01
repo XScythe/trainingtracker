@@ -3,7 +3,7 @@ import { BottomSheet } from "./BottomSheet";
 import { Button } from "./Button";
 
 /**
- * Asks before something is destroyed that cannot be brought back. It comes over the screen, so nothing on it moves for the question.
+ * Asks before something is destroyed that cannot be brought back, or more at once than a glance shows. It comes over the screen, so nothing on it moves for the question.
  * `message` says what goes with it; `name` completes both buttons' accessible names.
  */
 export function ConfirmSheet({
