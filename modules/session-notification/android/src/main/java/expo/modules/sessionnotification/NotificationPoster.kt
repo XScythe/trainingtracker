@@ -114,9 +114,9 @@ internal class NotificationPoster(private val context: Context) {
   /**
    * A Live Update must use a standard template, and the system draws its buttons. It counts in the header and in the status bar's
    * chip; a paused time stands in the title and the chip as text. There is no progress bar: nothing would move it while the app
-   * does not run.
+   * does not run. The photo is the template's large icon, the one place it has for a picture: our own views would cost the chip.
    */
-  private fun drawLiveUpdate(builder: NotificationCompat.Builder, content: NotificationContent) {
+  internal fun drawLiveUpdate(builder: NotificationCompat.Builder, content: NotificationContent) {
     val lines = listOfNotNull(content.next, content.quiet).joinToString("\n")
     builder
       .setStyle(NotificationCompat.BigTextStyle().bigText(lines))

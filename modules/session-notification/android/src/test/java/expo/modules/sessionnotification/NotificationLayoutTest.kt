@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.RemoteViews
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -218,6 +219,18 @@ class NotificationLayoutTest {
     }
     assertEquals(NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel(posted(false).channelId).importance)
     assertEquals(NotificationManager.IMPORTANCE_HIGH, manager.getNotificationChannel(posted(true).channelId).importance)
+  }
+
+  @Test
+  fun `the Live Update of Android 16 has the photo as its large icon, and the two buttons`() {
+    fun live(next: NextSet) = NotificationCompat.Builder(context, "session").also {
+      it.setSmallIcon(R.drawable.session_notification_icon)
+      poster.drawLiveUpdate(it, content(session(rest = null, next = next)))
+    }.build()
+    val with = live(bench.copy(photo = photo(Color.WHITE)))
+    assertNotNull(with.getLargeIcon())
+    assertEquals(listOf("Done", "Edit"), with.actions.map { it.title.toString() })
+    assertNull(live(bench).getLargeIcon())
   }
 
   @Test
