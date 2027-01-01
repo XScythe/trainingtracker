@@ -1,14 +1,5 @@
 import type { PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../../data/sessions";
-import {
-  carryLoad,
-  isHardSet,
-  isSameKind,
-  setPrefill,
-  storedSetOf,
-  type LoadDone,
-  type ProgressionSuggestion,
-  type StoredSet,
-} from "../../domain/progression";
+import { carryLoad, isHardSet, isSameKind, setPrefill, storedSetOf, type LoadDone, type StoredSet } from "../../domain/progression";
 import { setLogProblems, SIDES, type Side, type SetType } from "../../domain/set-log";
 import { DEFAULT_SETS, measured } from "../../domain/set-prescription";
 import { openSets, otherSide } from "../../domain/set-sequence";
@@ -207,10 +198,9 @@ export const hasAddedToLog = ({ prescription }: Pick<SessionExercise, "prescript
     ? draft.some((row) => row.added && row.logId === null && !row.warmUp)
     : draft.some((row) => row.added) && draft.some((row) => row.logId === null);
 
-/** What history says of a Session Exercise: its last performance, and what to aim for now. */
+/** What history says of a Session Exercise: its last performance. */
 export interface ExerciseHistory {
   previous: PreviousPerformance | null;
-  suggestion: ProgressionSuggestion | null;
 }
 
 interface Row {
@@ -218,7 +208,7 @@ interface Row {
   number: number;
   /** What the set column shows: the Set Type's letter, or the Hard Set's number, and the side of a unilateral Exercise. */
   label: string;
-  /** Last Session's Hard Set at the same position among Hard Sets; none for a warm-up. */
+  /** Last Session's Hard Set at the same position among Hard Sets, of its side for a unilateral Exercise; none for a warm-up. */
   previous: PreviousSet | undefined;
 }
 
@@ -316,14 +306,13 @@ function justLogged(logs: readonly SetLog[], side: Side | null): SetLog | null {
 
 /**
  * The rows of a Session Exercise's set table, as they read: each Set Log, and each set still to log filled from the
- * Progression Suggestion, else the previous set at its position, else the set just logged; a load changed in a set before it
- * is changed in it too, where it was the same. `table` is `draft` brought up to
- * date, which a change to the table starts from. `typedLogs` are the Set Logs as they read while one is being edited,
+ * previous set at its position, else from the set just logged; a load changed in a set before it is changed in a set filled
+ * from history too, where it was the same. `table` is `draft` brought up to date, which a change to the table starts from. `typedLogs` are the Set Logs as they read while one is being edited,
  * which is what the set just logged is taken from.
  */
 export function setRows(
   exercise: SessionExercise,
-  { previous, suggestion }: ExerciseHistory,
+  { previous }: ExerciseHistory,
   draft: ExerciseDraft,
   unit: WeightUnit,
   typedLogs: readonly SetLog[] = exercise.setLogs,
@@ -336,15 +325,20 @@ export function setRows(
   const before: { setType: SetType; side: Side | null }[] = [];
   const done: LoadDone[] = [];
   const place = (setType: SetType, side: Side | null) => {
-    const position = before.filter(isHardSet).length;
+    // Each side of a unilateral Exercise has its own positions; a set from before sides were recorded stands for both.
+    const onSide = (s: { side: Side | null }) => !unilateral || s.side === null || s.side === side;
+    const position = before.filter((s) => isHardSet(s) && onSide(s)).length;
     const row: Row = {
       number: before.length + 1,
       label: labelOf(setType, side, before),
-      previous: isHardSet({ setType }) ? lastTime[position] : undefined,
+      previous: isHardSet({ setType }) ? lastTime.filter(onSide)[position] : undefined,
     };
     before.push({ setType, side });
     return row;
   };
+
+  /** What the row starts from by history alone: nothing where last time had no set of its kind at its position. */
+  const fromHistory = (row: Row) => setPrefill({ previous: row.previous ?? null, justLogged: null, loadType, measure });
 
   const rows = table.flatMap((tableRow): (LoggedRow | OpenRow)[] => {
     const { key, logId, added, typed, surplus = false } = tableRow;
@@ -353,7 +347,7 @@ export function setRows(
       const log = logs.get(logId);
       if (!log) return [];
       const row = place(log.setType, log.side);
-      const planned = setPrefill({ suggestion, previous: row.previous ?? null, justLogged: null, loadType, measure });
+      const planned = fromHistory(row);
       // A drop set is lighter by what it is, and says nothing of the sets after it.
       if (planned && isHardSet(log) && log.setType !== "drop")
         done.push({ prefilledKg: planned.loadKg, loadKg: typedLogs.find(({ id }) => id === logId)!.loadKg });
@@ -362,16 +356,9 @@ export function setRows(
     const setType = typed.setType ?? "working";
     const side = unilateral ? (sideOf(tableRow) ?? "left") : null;
     const row = place(setType, side);
-    const prefill = carryLoad(
-      setPrefill({
-        suggestion,
-        previous: row.previous ?? null,
-        justLogged: justLogged(typedLogs, side),
-        loadType,
-        measure,
-      }),
-      done,
-    );
+    // The set just logged is done with the load it was done with, so only history has one to change.
+    const prefill =
+      carryLoad(fromHistory(row), done) ?? setPrefill({ previous: null, justLogged: justLogged(typedLogs, side), loadType, measure });
     const source = typed.copied ?? prefill;
     const counted = source && storedSetOf(source);
     const load = typed.load ?? (source?.loadKg == null ? "" : formatWeight(source.loadKg, unit));

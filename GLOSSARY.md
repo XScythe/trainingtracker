@@ -99,7 +99,7 @@ The progression rule: reach the top of the rep range on all **Hard Sets**, then 
 _Avoid_: Linear progression, overload rule
 
 **Progression Suggestion**:
-The load and reps the app proposes for an **Exercise Slot** in the next **Session**, derived by **Double Progression**.
+The load and reps **Double Progression** would try next for an **Exercise**, from its last **Session**. It fills no set: a set starts from last time's numbers.
 _Avoid_: Target, recommendation
 
 **Estimated 1RM**:

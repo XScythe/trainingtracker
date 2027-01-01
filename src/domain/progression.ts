@@ -123,21 +123,18 @@ export function isSameKind(previous: Kind, now: Kind): boolean {
 }
 
 /**
- * What a set about to be logged starts from: the Progression Suggestion, else the previous set at its position when it is of
- * the same kind, else the Hard Set just logged in this Session, so that a repeated set is one tap. Null with none of them.
+ * What a set about to be logged starts from: last time's set at its position when it is of the same kind, load and amount as
+ * they were, else the Hard Set just logged in this Session, so that a repeated set is one tap. Null with neither. The
+ * Progression Suggestion fills nothing: doing more is the user's choice.
  */
 export function setPrefill({
-  suggestion,
   previous,
   justLogged,
   ...now
 }: {
-  suggestion: ProgressionSuggestion | null;
   previous: DoneAs | null;
   justLogged: StoredSet | null;
 } & Kind): StoredSet | null {
-  // A Progression Suggestion is reps or seconds, whichever the Exercise counts now.
-  if (suggestion) return storedSetOf({ loadKg: suggestion.loadKg, ...measured(now.measure, { amount: suggestion.amount }) });
   const source = previous && isSameKind(previous, now) ? previous : justLogged;
   return source && storedSetOf(source);
 }

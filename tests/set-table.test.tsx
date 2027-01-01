@@ -80,7 +80,7 @@ const benchLogs = (api: AppDataApi) => api.getUnfinishedSession()!.exercises[0].
 const loggedSets = () => screen.queryAllByTestId("set-log").map((e) => e.props.accessibilityLabel as string);
 
 describe("the set table", () => {
-  it("logs a set prefilled from the Progression Suggestion with one tap", async () => {
+  it("logs a set prefilled with last time's numbers with one tap", async () => {
     const { api, upper } = setup();
     performed(api, upper.id, [
       [20, 8],
@@ -89,13 +89,13 @@ describe("the set table", () => {
     await start(api, upper.id);
 
     expect(field("Load (kg) set 1 Bench Press")).toHaveDisplayValue("20");
-    expect(field("Reps set 1 Bench Press")).toHaveDisplayValue("9");
+    expect(field("Reps set 1 Bench Press")).toHaveDisplayValue("8");
     await press("Log set 1 Bench Press");
 
-    expect(benchLogs(api)).toMatchObject([{ setType: "working", amount: 9, loadKg: 20, rir: null, note: null }]);
-    expect(loggedSets()).toEqual(["Logged set 1 Bench Press: 20 kg × 9 reps · working"]);
+    expect(benchLogs(api)).toMatchObject([{ setType: "working", amount: 8, loadKg: 20, rir: null, note: null }]);
+    expect(loggedSets()).toEqual(["Logged set 1 Bench Press: 20 kg × 8 reps · working"]);
     // Two sets of the prescribed three are left, filled the same.
-    expect(field("Reps set 3 Bench Press")).toHaveDisplayValue("9");
+    expect(field("Reps set 3 Bench Press")).toHaveDisplayValue("8");
     await press("Log set 2 Bench Press");
     expect(benchLogs(api)).toHaveLength(2);
   });

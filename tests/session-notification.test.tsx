@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import appConfig from "../app.json";
 import type { SessionNotificationAction, SessionNotificationState } from "../modules/session-notification";
 import { AppDataProvider } from "../src/components/AppDataProvider";
+import { LiveSession } from "../src/components/session/LiveSession";
 import { liveSessionOf } from "../src/components/session/liveSessionModule";
 import { startSessionNotifier } from "../src/components/session/sessionNotifier";
 import { sessionStoreOf } from "../src/components/session/sessionStore";
@@ -18,6 +20,7 @@ import { expectSetLogs, finishSession, nextSet, tapLog } from "./support/set-tab
 jest.mock("expo-router", () => ({
   Link: () => null,
   useFocusEffect: () => undefined,
+  useNavigation: () => ({ isFocused: () => true }),
   useRouter: () => ({ push: jest.fn(), dismissTo: jest.fn(), replace: jest.fn() }),
   useSegments: () => [],
   useGlobalSearchParams: () => ({}),
@@ -169,7 +172,7 @@ describe("what the Session's notification says", () => {
         exercise: "Bench Press",
         position: "Set 1 of 3",
         load: "62.5 kg",
-        reps: 9,
+        reps: 8,
         previous: "Last time 60 × 8",
         restSeconds: 150,
         restNote: null,
@@ -539,7 +542,7 @@ describe("what changes outside the Session screen", () => {
     const changed = calls.slice(before).map(([, listener]) => listener as (state: AppStateStatus) => void);
     await openSession(api, session.id);
     await type("Reps", "Bench Press", "6");
-    expect(mockSystem.shown?.next?.reps).toBe(9);
+    expect(mockSystem.shown?.next?.reps).toBe(8);
     await act(() => {
       for (const listener of changed) listener("background");
     });
@@ -594,5 +597,46 @@ describe("leave to notify and exact alarms", () => {
       for (const [, listener] of listen.mock.calls) (listener as (state: AppStateStatus) => void)("active");
     });
     expect(notice()).toBeNull();
+  });
+});
+
+describe("the numbers of a set still to log", () => {
+  it("are last time's on the set screen, in the rest's next set, in the notification and in the set table", async () => {
+    const { api, upper } = setup();
+    jest.setSystemTime(START - 86_400_000);
+    const before = api.startSession({ workoutTemplateId: upper.id });
+    for (const amount of [10, 9, 8]) {
+      api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount, loadKg: kg(60), rir: 2 });
+    }
+    api.finishSession(before.id);
+    jest.setSystemTime(START);
+    const { id } = api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    // The player, which is the set screen and the rest's.
+    await render(
+      <SafeAreaProvider
+        initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 24, right: 0, bottom: 16, left: 0 } }}
+      >
+        <AppDataProvider api={api}>
+          <LiveSession sessionId={id} />
+        </AppDataProvider>
+      </SafeAreaProvider>,
+    );
+
+    expect(screen.getByLabelText("Load (kg) set 1 Bench Press")).toHaveDisplayValue("60");
+    expect(screen.getByLabelText("Reps set 1 Bench Press")).toHaveDisplayValue("10");
+    expect(mockSystem.shown!.next).toMatchObject({ load: "60 kg", reps: 10 });
+
+    jest.setSystemTime(START + 1000);
+    await press("Done, set 1 Bench Press");
+    expect(screen.getByRole("button", { name: /^Next set, set 2 of 3: Bench Press, 60 kg × 9 reps$/ })).toBeTruthy();
+    expect(mockSystem.shown!.next).toMatchObject({ load: "60 kg", reps: 9 });
+
+    await press("Whole plan");
+    // The plan's table takes the focus a moment after it opens.
+    await typingSettles();
+    expect(screen.getByLabelText("Load (kg) set 2 Bench Press")).toHaveDisplayValue("60");
+    expect(screen.getByLabelText("Reps set 2 Bench Press")).toHaveDisplayValue("9");
+    expect(screen.getByLabelText("Reps set 3 Bench Press")).toHaveDisplayValue("8");
   });
 });

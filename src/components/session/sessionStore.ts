@@ -189,7 +189,6 @@ function createSessionStore(api: AppDataApi): SessionStore {
     past({ id, exerciseId }) {
       const past = pasts.get(id) ?? {
         previous: api.getPreviousPerformance(id),
-        suggestion: api.getProgressionSuggestion(id),
         performances: api.getExerciseHistory(exerciseId),
         details: api.getExercise(exerciseId),
         rirAim: api.getRirAim(id),
