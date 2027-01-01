@@ -1,0 +1,65 @@
+# The synthetic export dated into last week: the rows that lead to the Weekly Review say "Last week" with its dates, and so
+# does the review of a trained week.
+# The file must be in the phone's Downloads first (CI does this; see README.md).
+appId: app.trainingtracker
+---
+- runFlow: subflows/start.yaml
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Import from Lyfta"
+- tapOn: "Import from Lyfta"
+- extendedWaitUntil:
+    visible: "Choose Lyfta export"
+    timeout: 15000
+- tapOn: "Choose Lyfta export"
+- extendedWaitUntil:
+    visible: "synthetic-lyfta-last-week.xlsx|Show roots"
+    timeout: 30000
+# The picker may open on recent files, which need not list one that was pushed: go to Downloads.
+- runFlow:
+    when:
+      notVisible: "synthetic-lyfta-last-week.xlsx"
+    commands:
+      - tapOn: "Show roots"
+      - tapOn: "Downloads"
+      - extendedWaitUntil:
+          visible: "synthetic-lyfta-last-week.xlsx"
+          timeout: 15000
+- tapOn: "synthetic-lyfta-last-week.xlsx"
+- extendedWaitUntil:
+    visible: "Import summary"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "View history"
+- runFlow: subflows/clear-of-bars.yaml
+- tapOn: "View history"
+- extendedWaitUntil:
+    visible: "Next Up"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Weekly Review, new"
+- runFlow: subflows/clear-of-bars.yaml
+- takeScreenshot: train-weekly-review
+# The tab bar left with the scroll; it returns on the way up.
+- swipe:
+    start: 50%, 40%
+    end: 50%, 48%
+    duration: 400
+- waitForAnimationToEnd
+- tapOn:
+    id: "tab-insights"
+- extendedWaitUntil:
+    visible: "Overview"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Weekly Review"
+- runFlow: subflows/clear-of-bars.yaml
+- takeScreenshot: insights-weekly-review
+- tapOn: "Weekly Review"
+- extendedWaitUntil:
+    visible: "Last week · .*"
+    timeout: 15000
+- takeScreenshot: weekly-review-trained
+# Trained: its Hard Sets are on it.
+- scrollUntilVisible:
+    element: "Hard Sets"

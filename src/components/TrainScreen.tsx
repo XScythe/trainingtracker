@@ -14,7 +14,7 @@ import { cardioTimeText, counted, formatDate, sessionDeletionText, monthText } f
 import { onTrainChanged } from "./trainChanged";
 import { TrainingDaysSheet } from "./TrainingDaysSheet";
 import { useOnForeground } from "./useFocusedRead";
-import { weekRange } from "./week-range";
+import { lastWeekText } from "./week-range";
 import { useStartSession } from "./useStartSession";
 import { useWhileUndoable } from "./useUndoableDelete";
 import { updateReminder } from "./workoutReminder";
@@ -311,7 +311,7 @@ export function TrainScreen() {
               <ListRow
                 icon="calendar-check-outline"
                 title="Weekly Review"
-                subtitle={weekRange(reviewWeekStart(openedAt, firstWeekday))}
+                subtitle={lastWeekText(reviewWeekStart(openedAt, firstWeekday))}
                 accessibilityLabel={reviewIsNew ? "Weekly Review, new" : "Weekly Review"}
                 trailing={reviewIsNew ? <Text className="font-strong text-caption text-info">New</Text> : undefined}
                 onPress={() => router.push("/weekly-review")}
