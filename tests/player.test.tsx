@@ -1361,3 +1361,100 @@ describe("removing an Exercise from the player", () => {
     expect(exercises(api, id)).toEqual(["Row"]);
   });
 });
+
+describe("a removal waiting to be taken back", () => {
+  const exercises = (api: AppDataApi, id: string) => api.getSession(id)!.exercises.map((e) => e.exerciseId);
+  const offered = (message: string) => screen.queryByText(message) !== null;
+  /** The Undo beside `message`. */
+  const undo = (message: string) =>
+    fireEvent.press(
+      within(screen.getAllByTestId("snackbar").find((bar) => within(bar).queryByText(message) !== null)!).getByRole("button", {
+        name: "Undo",
+      }),
+    );
+  const removeInPlayer = async () => {
+    await press("More options");
+    await press(/^Remove /);
+  };
+  const removeInPlan = async (name: string) => {
+    await press(`Options ${name}`);
+    await press(`Remove ${name}`);
+  };
+
+  it("is still offered in the plan after the player that removed it is gone", async () => {
+    const { api, id } = await setup();
+    await removeInPlayer();
+    await press("Whole plan");
+    await undo("Removed Bench");
+    expect(exercises(api, id)).toEqual(["Bench", "Row"]);
+  });
+
+  it("is still offered in the player after the plan that removed it is closed", async () => {
+    const { api, id } = await setup();
+    await press("Whole plan");
+    await removeInPlan("Bench");
+    await press("Close plan");
+    await undo("Removed Bench");
+    expect(exercises(api, id)).toEqual(["Bench", "Row"]);
+  });
+
+  it("is kept beside a set logged in the player, and ends after its own six seconds", async () => {
+    const { api, id } = await setup({ superset: true });
+    await removeInPlayer();
+    await pass(2);
+    await logSet("set 1 Row");
+    expect(offered("Removed Bench")).toBe(true);
+    await pass(4);
+    expect(offered("Removed Bench")).toBe(false);
+    expect(exercises(api, id)).toEqual(["Row"]);
+  });
+
+  it("is kept beside a set taken back or deleted in the plan", async () => {
+    const { api, id } = await setup();
+    await logSet("set 1 Bench");
+    await press("Whole plan");
+    await removeInPlan("Row");
+    await press(/^Logged set 1 Bench/);
+    expect(offered("Set to log again")).toBe(true);
+    await undo("Set to log again");
+    expect(offered("Removed Row")).toBe(true);
+    await press("Options set 1 Bench");
+    await press("Delete set 1 Bench");
+    expect(offered("Set deleted")).toBe(true);
+    await undo("Removed Row");
+    expect(exercises(api, id)).toEqual(["Bench", "Row"]);
+    expect(offered("Set deleted")).toBe(true);
+  });
+
+  it("is kept beside a skip, and hides what can no longer be taken back of the Exercise it removed", async () => {
+    const { api, id } = await setup();
+    await logSet("set 1 Bench");
+    await press("Whole plan");
+    await press(/^Logged set 1 Bench/);
+    await removeInPlan("Bench");
+    expect(offered("Set to log again")).toBe(false);
+    await undo("Removed Bench");
+    expect(offered("Set to log again")).toBe(true);
+    await press("Close plan");
+    await removeInPlayer();
+    await press("More options");
+    await press("Skip Row");
+    expect(offered("Skipped Row")).toBe(true);
+    expect(offered("Removed Bench")).toBe(true);
+    await undo("Removed Bench");
+    expect(exercises(api, id)).toEqual(["Bench", "Row"]);
+  });
+
+  it("says No Exercises yet, not Cardio logged, where a swapped-in Exercise was the only one left", async () => {
+    const { api, id } = await setup();
+    const live = liveSessionOf(api, id);
+    await act(async () => {
+      live.remove(live.read().session.exercises[1]);
+      live.swap(live.read().session.exercises[0].id, "Row", { updateWorkoutTemplate: false });
+    });
+    await removeInPlayer();
+    expect(screen.getByText("No Exercises yet")).toBeTruthy();
+    expect(screen.queryByText("Cardio logged")).toBeNull();
+    expect(button("Add Exercise")).toBeTruthy();
+  });
+});

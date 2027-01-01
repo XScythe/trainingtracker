@@ -70,8 +70,8 @@ export function SessionScreen({
   const [joining, setJoining] = useState<string | null>(null);
   // The Exercises whose sets are shown: the one being done, and those opened by hand or by having been it.
   const [opened, setOpened] = useState<Record<string, boolean>>({});
-  // The Set Log deleted or taken back last, while that can still be undone.
-  const [deleted, setDeleted] = useWhileUndoable<{ message: string; undo: () => void }>();
+  // The Set Log deleted or taken back last, while that can still be undone, and the Exercise it is of.
+  const [deleted, setDeleted] = useWhileUndoable<{ message: string; undo: () => void; of: string }>();
   const deletedCardio = useDeletedCardio(live.refresh);
   const [finishing, setFinishing] = useState(false);
   const [timing, setTiming] = useState(false);
@@ -96,8 +96,9 @@ export function SessionScreen({
   const notPerformed = session.exercises.filter((e) => e.status !== "active");
   const joined = active.find((e) => e.id === joining);
   const setsOf = new Map(view.exercises.map((sets) => [sets.exercise.id, sets]));
-  const removed = useCallback((message: string, undo: () => void) => setDeleted({ message, undo }), [setDeleted]);
-  const removal = useRemoveExercise(live, session, removed);
+  const removal = useRemoveExercise(live, session);
+  // One of an Exercise since removed cannot be taken back.
+  const offered = deleted && session.exercises.some((e) => e.id === deleted.of) ? deleted : null;
   const askRemoval = removal.ask;
   const current = next?.exercise ?? null;
   if (current && opened[current.id] === undefined) setOpened({ ...opened, [current.id]: true });
@@ -122,7 +123,7 @@ export function SessionScreen({
         const waiting = [...(fields.get(upNext.id) ?? [])].filter(([key]) => upNext.id !== id || key !== row.key);
         waiting.sort(([a], [b]) => a - b)[0]?.[1].focus();
       },
-      onUndoable: (message, undo) => setDeleted({ message, undo }),
+      onUndoable: (of, message, undo) => setDeleted({ message, undo, of }),
       onSwap: (id) => router.push({ pathname: "/sessions/[id]/swap", params: { id: sessionId, sessionExerciseId: id } }),
       onReorder: () => setReordering(true),
       onSuperset: setJoining,
@@ -161,15 +162,16 @@ export function SessionScreen({
     else leads.finish();
   };
 
-  const footer = (unfinished || deleted || deletedCardio.snackbar) && (
+  const footer = (unfinished || offered || deletedCardio.snackbar) && (
     <>
       {deletedCardio.snackbar}
-      {deleted && (
+      {view.removal && <Snackbar message={view.removal.message} actionLabel="Undo" onAction={view.removal.undo} />}
+      {offered && (
         <Snackbar
-          message={deleted.message}
+          message={offered.message}
           actionLabel="Undo"
           onAction={() => {
-            deleted.undo();
+            offered.undo();
             setDeleted(null);
           }}
         />

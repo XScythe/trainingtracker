@@ -10,7 +10,7 @@ import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../do
 import type { Rest } from "../domain/rest-timer";
 import { rirAimOf, type RirAim } from "../domain/set-guidance";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
-import { joinSuperset, orderKeeping, supersetsStayTogether } from "../domain/superset";
+import { joinSuperset, orderRestoring, supersetsStayTogether } from "../domain/superset";
 import type { Kg, Km, WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
@@ -800,14 +800,7 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
     },
     restoreSessionExercise({ exercise, setLogs, order: stood }) {
       findUnfinished(exercise.sessionId);
-      const rows = exerciseRows(exercise.sessionId);
-      const byId = new Map([...rows, exercise].map((r) => [r.id, r]));
-      // Where it stood among the others, by the Supersets they are in now.
-      const order = orderKeeping(
-        stood.flatMap((id) => byId.get(id) ?? []),
-        exercise.id,
-        rows.map((r) => r.id),
-      );
+      const order = orderRestoring(stood, exerciseRows(exercise.sessionId), exercise);
       db.transaction((tx) => {
         tx.insert(schema.sessionExercises).values(exercise).run();
         for (const log of setLogs) tx.insert(schema.setLogs).values(log).run();

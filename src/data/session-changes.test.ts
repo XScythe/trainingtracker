@@ -6,6 +6,8 @@ import { LOAD_TYPES } from "../domain/exercise-enrichment";
 import { defaultSetPrescription, measureFor, measured } from "../domain/set-prescription";
 import { createAppDataApi, type BundledExercise } from "./api";
 import { migrateToLatest, openTestDatabase, seedAtOldVersion } from "./testing";
+import { sessionReport } from "../domain/session-report";
+import { slotBlocks } from "../domain/superset";
 import { kg } from "../domain/units";
 
 const exercise = (
@@ -790,4 +792,92 @@ describe("removing an Exercise from an unfinished Session", () => {
     expect(() => api.removeSessionExercise(row.id)).toThrow(/finished/);
     expect(() => api.restoreSessionExercise(removed)).toThrow(/finished/);
   });
+});
+
+describe("putting a removed Exercise back after the plan was changed", () => {
+  /** Upper A's three and Pec Deck, the first two a Superset. */
+  const started = () => {
+    const { api, upper } = setup();
+    api.addExerciseSlot(upper.id, "Pec_Deck");
+    const slots = api.listExerciseSlots(upper.id);
+    api.groupSuperset(upper.id, [slots[0].id, slots[1].id]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const rows = () => api.getSession(session.id)!.exercises;
+    const ids = rows().map((e) => e.id);
+    /** The active Exercises' names, those of a Superset joined. */
+    const turns = () =>
+      slotBlocks(rows().filter((e) => e.status === "active")).map((block) =>
+        (block.kind === "slot" ? [block.slot] : block.slots).map((e) => e.exerciseId).join("+"),
+      );
+    return { api, id: session.id, ids, rows, turns };
+  };
+
+  it("keeps every row where it was on an Undo at once, also beside a skipped neighbour", () => {
+    const { api, id, ids, rows } = started();
+    const [bench, row, plank, pec] = ids;
+    api.skipSessionExercise(bench);
+    api.reorderSessionExercises(id, [plank, row, pec]);
+    const before = rows();
+    for (const { id: removedId } of before) {
+      api.restoreSessionExercise(api.removeSessionExercise(removedId));
+      expect(rows()).toEqual(before);
+    }
+  });
+
+  it("stays beside its Superset where that was reordered", () => {
+    const { api, id, ids, turns } = started();
+    const [bench, row, plank, pec] = ids;
+    const removed = api.removeSessionExercise(bench);
+    api.reorderSessionExercises(id, [pec, row, plank]);
+    api.restoreSessionExercise(removed);
+    expect(turns()).toEqual(["Pec_Deck", "Bench_Press+Barbell_Row", "Plank"]);
+  });
+
+  it("goes after what its neighbour was swapped for, in their Superset", () => {
+    const { api, ids, turns } = started();
+    const [bench, row] = ids;
+    const removed = api.removeSessionExercise(row);
+    api.swapSessionExercise(bench, "Dumbbell_Press");
+    api.restoreSessionExercise(removed);
+    expect(turns()).toEqual(["Dumbbell_Press+Barbell_Row", "Plank", "Pec_Deck"]);
+  });
+
+  it("splits no Superset made meanwhile by adding and joining", () => {
+    const { api, id, ids, turns } = started();
+    const [bench, row] = ids;
+    const removed = api.removeSessionExercise(row);
+    const added = api.addSessionExercise(id, "Dip");
+    api.joinSessionSuperset(bench, added.id);
+    api.restoreSessionExercise(removed);
+    expect(turns()).toEqual(["Bench_Press+Dip", "Barbell_Row", "Plank", "Pec_Deck"]);
+  });
+});
+
+describe("finishing with an Exercise removed", () => {
+  const set = { setType: "working", measure: "reps", amount: 6, loadKg: kg(80), rir: 2 } as const;
+
+  it.each(["to do", "skipped", "swapped out", "in a Superset"] as const)(
+    "leaves one %s out of the Session Report, and the rotation moves on to the next Workout Template",
+    (how) => {
+      const { api, upper } = setup();
+      const program = api.getActiveProgram()!;
+      const lower = api.addWorkoutTemplate(program.id, "Lower A");
+      api.addExerciseSlot(lower.id, "Pec_Deck");
+      api.addWorkoutTemplate(program.id, "Upper B");
+      const slots = api.listExerciseSlots(upper.id);
+      if (how === "in a Superset") api.groupSuperset(upper.id, [slots[0].id, slots[1].id]);
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      const [bench, row] = session.exercises;
+      api.recordSetLog(bench.id, set);
+      api.recordSetLog(row.id, { ...set, loadKg: kg(50) });
+      if (how === "skipped") api.skipSessionExercise(bench.id);
+      if (how === "swapped out") api.swapSessionExercise(bench.id, "Dumbbell_Press");
+      api.removeSessionExercise(bench.id);
+      api.finishSession(session.id);
+      const report = sessionReport(api.getSession(session.id)!, null, null);
+      expect(report.exercises.map((e) => e.exerciseId)).not.toContain("Bench_Press");
+      expect([report.hardSets, report.volumeKg]).toEqual([1, 300]);
+      expect(api.getNextUp()?.workoutTemplate?.id).toBe(lower.id);
+    },
+  );
 });
