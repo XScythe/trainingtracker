@@ -686,3 +686,88 @@ describe("a swap's Set Prescription follows one pure policy", () => {
     }
   });
 });
+
+describe("removing an Exercise from an unfinished Session", () => {
+  const set = { setType: "working", measure: "reps", amount: 6, loadKg: kg(80), rir: 2 } as const;
+
+  it("takes it and its Set Logs out of the Session, and not out of the Workout Template", () => {
+    const { api, upper } = setup();
+    const slots = api.listExerciseSlots(upper.id);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench] = session.exercises;
+    api.recordSetLog(bench.id, set);
+    api.removeSessionExercise(bench.id);
+    expect(planOf(api, session.id)).toEqual(["Barbell_Row:active", "Plank:active"]);
+    expect(api.listExerciseSlots(upper.id)).toEqual(slots);
+    api.finishSession(session.id);
+    expect(planOf(api, session.id)).toEqual(["Barbell_Row:active", "Plank:active"]);
+    expect(api.listSessions()[0].exercises.map((e) => e.exerciseId)).toEqual(["Barbell_Row", "Plank"]);
+    expect(api.getExerciseHistory("Bench_Press")).toEqual([]);
+    expect(api.getNextUp()?.workoutTemplate?.id).toBe(upper.id);
+  });
+
+  it("takes a skipped and a swapped-out one too", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench, row] = session.exercises;
+    api.recordSetLog(row.id, set);
+    api.skipSessionExercise(row.id);
+    api.swapSessionExercise(bench.id, "Dumbbell_Press");
+    api.removeSessionExercise(row.id);
+    api.removeSessionExercise(bench.id);
+    expect(planOf(api, session.id)).toEqual(["Dumbbell_Press:active", "Plank:active"]);
+  });
+
+  it("is put back as it was: its place, its sets in their order, its Superset and its status", () => {
+    const { api, upper } = setup();
+    const slots = api.listExerciseSlots(upper.id);
+    api.groupSuperset(upper.id, [slots[0].id, slots[1].id]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench, row] = session.exercises;
+    api.recordSetLog(row.id, set, 1000);
+    const second = api.recordSetLog(row.id, { ...set, amount: 5 }, 2000);
+    const third = api.recordSetLog(row.id, { ...set, amount: 4 }, 3000);
+    api.placeSetLogs([
+      { id: third.id, place: 1 },
+      { id: second.id, place: 2 },
+    ]);
+    api.recordSetLog(bench.id, set, 4000);
+    const before = api.getSession(session.id);
+    const removed = api.removeSessionExercise(row.id);
+    api.restoreSessionExercise(removed);
+    expect(api.getSession(session.id)).toEqual(before);
+  });
+
+  it("is put back last where it was last, before one added since", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const removed = api.removeSessionExercise(session.exercises[2].id);
+    api.addSessionExercise(session.id, "Pec_Deck");
+    api.restoreSessionExercise(removed);
+    expect(planOf(api, session.id)).toEqual(["Bench_Press:active", "Barbell_Row:active", "Plank:active", "Pec_Deck:active"]);
+  });
+
+  it("is put back beside its Superset where that moved meanwhile", () => {
+    const { api, upper } = setup();
+    const slots = api.listExerciseSlots(upper.id);
+    api.groupSuperset(upper.id, [slots[0].id, slots[1].id]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench, row, plank] = session.exercises;
+    const removed = api.removeSessionExercise(row.id);
+    api.reorderSessionExercises(session.id, [plank.id, bench.id]);
+    api.restoreSessionExercise(removed);
+    expect(planOf(api, session.id)).toEqual(["Plank:active", "Bench_Press:active", "Barbell_Row:active"]);
+    expect(api.getSession(session.id)!.exercises.map((e) => e.supersetId !== null)).toEqual([false, true, true]);
+  });
+
+  it("is only for an unfinished Session's Exercise", () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const [bench, row] = session.exercises;
+    const removed = api.removeSessionExercise(bench.id);
+    expect(() => api.removeSessionExercise(bench.id)).toThrow(/no Session Exercise/);
+    api.finishSession(session.id);
+    expect(() => api.removeSessionExercise(row.id)).toThrow(/finished/);
+    expect(() => api.restoreSessionExercise(removed)).toThrow(/finished/);
+  });
+});

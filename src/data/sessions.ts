@@ -10,7 +10,7 @@ import { isHardSet, suggestProgression, type ProgressionSuggestion } from "../do
 import type { Rest } from "../domain/rest-timer";
 import { rirAimOf, type RirAim } from "../domain/set-guidance";
 import { setLogProblems, type SetLogInput } from "../domain/set-log";
-import { joinSuperset, supersetsStayTogether } from "../domain/superset";
+import { joinSuperset, orderKeeping, supersetsStayTogether } from "../domain/superset";
 import type { Kg, Km, WeightUnit } from "../domain/units";
 import type { TrainingExperience } from "../domain/goal-profile-targets";
 import type { GoalProfile } from "../domain/program";
@@ -42,6 +42,14 @@ interface SavedSetLog {
 
 /** A deleted Set Log, whole, as `restoreSetLog` takes it to put it back. */
 export type DeletedSetLog = Readonly<typeof schema.setLogs.$inferSelect>;
+
+/** A Session Exercise taken out of its Session, whole with its Set Logs, as `restoreSessionExercise` takes it to put it back. */
+interface RemovedSessionExercise {
+  readonly exercise: Readonly<typeof schema.sessionExercises.$inferSelect>;
+  readonly setLogs: readonly DeletedSetLog[];
+  /** The ids of the Session's Exercises as they stood, this one among them: what says where it was. */
+  readonly order: readonly string[];
+}
 
 /** A deleted Cardio Log, whole, as `restoreCardioLog` takes it to put it back. */
 export type DeletedCardioLog = Readonly<typeof schema.cardioLogs.$inferSelect>;
@@ -166,6 +174,16 @@ export interface SessionApi {
   canUpdateExerciseSlot(sessionExerciseId: string): boolean;
   /** Marks an active Exercise skipped; it stays in the Session with any Set Logs already recorded. */
   skipSessionExercise(sessionExerciseId: string): void;
+  /**
+   * Takes an Exercise, whatever its status, out of an unfinished Session with its Set Logs, and returns it for
+   * `restoreSessionExercise`. Its Workout Template keeps its Exercise Slot.
+   */
+  removeSessionExercise(sessionExerciseId: string): RemovedSessionExercise;
+  /**
+   * Puts a removed Exercise back into its still unfinished Session with its Set Logs: where it stood, and in its Superset where
+   * that is still one, wherever it was moved to meanwhile.
+   */
+  restoreSessionExercise(removed: RemovedSessionExercise): void;
   /** Sets how long an unfinished Session is expected to take, in minutes, or null to go by its sets; its Workout Template keeps its own. */
   setSessionMinutes(sessionId: string, minutes: number | null): void;
   /** Plans another number of sets for a Session Exercise with a Set Prescription, in this Session alone. */
@@ -766,6 +784,36 @@ export function createSessionApi(db: Database, deps: SessionDependencies, now: (
           tx.update(schema.sessionExercises).set({ position }).where(eq(schema.sessionExercises.id, id)).run();
         }
         tx.update(schema.sessionExercises).set({ status: "active" }).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();
+      });
+    },
+    removeSessionExercise(sessionExerciseId) {
+      const exercise = findSessionExercise(sessionExerciseId);
+      findUnfinished(exercise.sessionId);
+      const order = exerciseRows(exercise.sessionId).map((r) => r.id);
+      return db.transaction((tx) => {
+        const ofIt = eq(schema.setLogs.sessionExerciseId, sessionExerciseId);
+        const setLogs = tx.select().from(schema.setLogs).where(ofIt).all();
+        tx.delete(schema.setLogs).where(ofIt).run();
+        tx.delete(schema.sessionExercises).where(eq(schema.sessionExercises.id, sessionExerciseId)).run();
+        return { exercise, setLogs, order };
+      });
+    },
+    restoreSessionExercise({ exercise, setLogs, order: stood }) {
+      findUnfinished(exercise.sessionId);
+      const rows = exerciseRows(exercise.sessionId);
+      const byId = new Map([...rows, exercise].map((r) => [r.id, r]));
+      // Where it stood among the others, by the Supersets they are in now.
+      const order = orderKeeping(
+        stood.flatMap((id) => byId.get(id) ?? []),
+        exercise.id,
+        rows.map((r) => r.id),
+      );
+      db.transaction((tx) => {
+        tx.insert(schema.sessionExercises).values(exercise).run();
+        for (const log of setLogs) tx.insert(schema.setLogs).values(log).run();
+        for (const [position, id] of order.entries()) {
+          tx.update(schema.sessionExercises).set({ position }).where(eq(schema.sessionExercises.id, id)).run();
+        }
       });
     },
     reorderSessionExercises(sessionId, orderedIds) {
