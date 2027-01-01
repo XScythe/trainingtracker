@@ -706,6 +706,26 @@ describe("removing an Exercise from an unfinished Session", () => {
     expect(api.getNextUp()?.workoutTemplate?.id).toBe(upper.id);
   });
 
+  it("leaves the later suggestion to the sets that are left, as if they had never been logged", () => {
+    const { api, upper } = setup();
+    const finished = (amount: number, remove = false) => {
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      api.recordSetLog(session.exercises[0].id, { ...set, amount });
+      if (remove) api.removeSessionExercise(session.exercises[0].id);
+      api.finishSession(session.id);
+    };
+    const suggested = () => {
+      const session = api.startSession({ workoutTemplateId: upper.id });
+      const suggestion = api.getProgressionSuggestion(session.exercises[0].id);
+      api.discardSession(session.id);
+      return suggestion;
+    };
+    finished(6);
+    const before = suggested();
+    finished(8, true);
+    expect(suggested()).toEqual(before);
+  });
+
   it("takes a skipped and a swapped-out one too", () => {
     const { api, upper } = setup();
     const session = api.startSession({ workoutTemplateId: upper.id });

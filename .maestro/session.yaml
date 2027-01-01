@@ -264,6 +264,22 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Next Exercise, set 2: Barbell Squat.*"
     timeout: 15000
+# Remove takes an Exercise out of the Session. One with sets logged asks first, and Undo brings it back.
+- tapOn: "More options"
+- scrollUntilVisible:
+    element: "Remove Barbell Squat"
+- takeScreenshot: session-player-menu-remove
+- tapOn: "Remove Barbell Squat"
+- extendedWaitUntil:
+    visible: "Keep Barbell Squat"
+    timeout: 15000
+- takeScreenshot: session-remove-question
+- tapOn: "Remove Barbell Squat"
+- extendedWaitUntil:
+    visible: "Removed Barbell Squat"
+    timeout: 15000
+- takeScreenshot: session-removed
+- tapOn: "Undo"
 - tapOn: "More options"
 - scrollUntilVisible:
     element: "Finish Session"
