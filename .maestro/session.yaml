@@ -102,6 +102,17 @@ appId: app.trainingtracker
     visible: "Done with this set\\?"
     timeout: 150000
 - takeScreenshot: session-set-probably-done
+# It stays over ✓ while a number is typed, above the keyboard.
+- tapOn: "Reps set 3 Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible:
+      id: "com.google.android.inputmethod.latin:id/keyboard_holder"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: "Done with this set\\?"
+- takeScreenshot: session-set-probably-done-typing
+- hideKeyboard
+- waitForAnimationToEnd
 # The mini player's clock says so too.
 - tapOn: "Minimise Session"
 - tapOn:

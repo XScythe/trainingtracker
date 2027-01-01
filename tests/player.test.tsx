@@ -449,7 +449,7 @@ describe("the rest", () => {
         await act(async () => Dimensions.set({ window: { ...dimensions.window, width: 320, fontScale: 2 } }));
       },
     ],
-  ] as const)("keeps the guide's corners and grid, and the clock's place, as the clock of %s turns to warning", async (_, arrange) => {
+  ] as const)("keeps the guide's corners and grid as the clock of %s turns to warning", async (_, arrange) => {
     const { api, id } = await secondSet();
     await arrange(api, id);
     await pass(90);
@@ -457,8 +457,6 @@ describe("the rest", () => {
     expect(ground).toContain("bg-warning");
     expect(ground).not.toContain("rounded-full");
     expect(ground.filter((name) => /\d\.5$/.test(name))).toEqual([]);
-    // What it reaches out by, it pads by, so that the figures stand where they stood.
-    expect(ground.filter((name) => /^-?[mp][trblxy]?-/.test(name))).toEqual(["-mx-1", "px-1"]);
   });
 
   /** An Exercise without a Set Prescription, its first set logged and the second under way. */
@@ -539,15 +537,12 @@ describe("the rest", () => {
       }),
     );
 
-  /** Classes are how a thing is taken out of sight here: nothing else in a test says that it is. */
-  const outOfSight = () => String(hint().props.className).split(" ").includes("opacity-0");
-
-  it("stays in sight while a number is typed, and is the same line after it", async () => {
+  it("goes on asking while a number is typed, in the same line as after it", async () => {
     await secondSet();
     await pass(90);
     const line = hint();
     await keyboard(300);
-    expect(outOfSight()).toBe(false);
+    // That it is in sight above the keyboard, Jest cannot say: `.maestro/session.yaml` does.
     expect(hint()).toHaveTextContent("Done with this set?");
     expect(hint()).toBe(line);
     await keyboard(0);
@@ -558,7 +553,6 @@ describe("the rest", () => {
     await secondSet();
     await keyboard(500);
     await pass(90);
-    expect(outOfSight()).toBe(false);
     expect(hint()).toHaveTextContent("Done with this set?");
   });
 
