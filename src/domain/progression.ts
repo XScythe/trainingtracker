@@ -146,6 +146,16 @@ export interface LoadDone {
 }
 
 /**
+ * Adds to `done` a load changed in a set that had no history, from the one it started with: every set that was to have that
+ * load takes the new one.
+ */
+export function changeLoad(done: LoadDone[], from: Kg | null, to: Kg | null): void {
+  const planned = [...new Set([...done.map(({ prefilledKg }) => prefilledKg), from])];
+  const had = planned.filter((prefilledKg) => carryLoad({ loadKg: prefilledKg, measure: "reps", amount: 0 }, done)!.loadKg === from);
+  done.push(...had.map((prefilledKg) => ({ prefilledKg, loadKg: to })));
+}
+
+/**
  * What a set still to log starts from after the sets `done` before it: one planned with the load that was changed on the way takes the
  * changed one. A set planned with another load keeps it, so that a ramp or a back-off set stays what it is.
  */

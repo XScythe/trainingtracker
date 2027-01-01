@@ -809,6 +809,66 @@ describe("a set still to log starts from last time's set at its position", () =>
     expect(shown("Reps set 2 Bench Press")).toBe("10");
   });
 
+  /** Last time's `count` Hard Sets at 60 kg on `side` alone, of a unilateral Exercise. */
+  const only = (side: "left" | "right", count = 3) => Array.from({ length: count }, () => ({ amount: 8, side }));
+  const loads = (...numbers: number[]) => numbers.map((n) => shown(`Load (kg) set ${n} Bench Press`));
+  const change = async (number: number, load: string, reps = "8") => {
+    await fill(`Load (kg) set ${number} Bench Press`, load);
+    await fill(`Reps set ${number} Bench Press`, reps);
+    await tap(`Log set ${number} Bench Press`);
+  };
+  const setTypeOf = async (number: number, type: "Failure" | "Drop") => {
+    await tap(`Options set ${number} Bench Press`);
+    await fireEvent.press(screen.getByRole("radio", { name: `${type} set ${number} Bench Press` }));
+    await tap(`Done set ${number} Bench Press`);
+  };
+
+  it("carries a load changed on a side with no history to the sets filled from history", async () => {
+    await oneSided(only("left"));
+    await tap("Log set 1 Bench Press");
+    expect(loads(2)).toEqual(["60"]);
+    await change(2, "65");
+    expect(loads(3, 5)).toEqual(["65", "65"]);
+    // The side without history stays with the load it was done with.
+    expect(loads(4)).toEqual(["65"]);
+  });
+
+  it("carries it from the left side too, when that is the one without history", async () => {
+    await oneSided(only("right"));
+    await change(1, "60");
+    await tap("Log set 2 Bench Press");
+    await change(3, "65");
+    expect(loads(4, 6)).toEqual(["65", "65"]);
+  });
+
+  it("carries it from a Failure set, and from one beyond its side's sets of last time", async () => {
+    await oneSided([...only("left", 1), ...only("right")]);
+    await tap("Log set 1 Bench Press");
+    await tap("Log set 2 Bench Press");
+    await setTypeOf(3, "Failure");
+    await change(3, "65");
+    expect(loads(4, 6)).toEqual(["65", "65"]);
+  });
+
+  it("carries a second change, made to a set filled with a changed load", async () => {
+    await oneSided(only("left"));
+    await change(1, "65");
+    expect(loads(2)).toEqual(["65"]);
+    await change(2, "70");
+    expect(loads(3, 5)).toEqual(["70", "70"]);
+  });
+
+  it("carries nothing from a set filled from a drop set", async () => {
+    await oneSided(only("left"));
+    await tap("Log set 1 Bench Press");
+    await setTypeOf(2, "Drop");
+    await change(2, "45");
+    // Filled with the drop set's 45.
+    await tap("Add set Bench Press");
+    await change(4, "60");
+    expect(loads(3, 5)).toEqual(["60", "60"]);
+  });
+
   it("gives a warm-up nothing of last time's Hard Sets, and starts it from the Hard Set just logged", async () => {
     const { api, upper } = setup();
     await after(api, upper.id, [{ amount: 10 }, { amount: 9 }, { amount: 8 }]);

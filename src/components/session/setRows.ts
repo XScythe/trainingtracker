@@ -1,5 +1,6 @@
 import type { PreviousPerformance, PreviousSet, SessionExercise, SetLog, SetLogEntry } from "../../data/sessions";
-import { carryLoad, isHardSet, isSameKind, setPrefill, storedSetOf, type LoadDone, type StoredSet } from "../../domain/progression";
+import { isHardSet, isSameKind, storedSetOf, type StoredSet } from "../../domain/progression";
+import { fillSets, type StartingLoad } from "../../domain/set-fill";
 import { setLogProblems, SIDES, type Side, type SetType } from "../../domain/set-log";
 import { DEFAULT_SETS, measured } from "../../domain/set-prescription";
 import { openSets, otherSide } from "../../domain/set-sequence";
@@ -37,6 +38,8 @@ export interface TableRow {
   surplus?: boolean;
   /** One of the warm-ups the user is led through before the first Hard Set. */
   warmUp?: true;
+  /** What it started from when it was logged here, which `fillSets` asks for. */
+  startingLoad?: StartingLoad | null;
   /** Taken away by hand from an Exercise without a Set Prescription, of which one less is then expected. Never drawn. */
   removed?: true;
 }
@@ -178,8 +181,8 @@ export const withoutExpected = (table: ExerciseDraft, key: number): ExerciseDraf
 export const withoutAdded = (table: ExerciseDraft): ExerciseDraft => table.filter((row) => row.logId !== null || !row.added || row.warmUp);
 
 /** The row, now the Set Log `logId`. */
-export const loggedAs = (table: ExerciseDraft, key: number, logId: string): ExerciseDraft =>
-  table.map((row) => (row.key === key ? { ...row, logId, typed: {} } : row));
+export const loggedAs = (table: ExerciseDraft, key: number, logId: string, startingLoad: StartingLoad | null): ExerciseDraft =>
+  table.map((row) => (row.key === key ? { ...row, logId, startingLoad, typed: {} } : row));
 
 /** The row that became the Set Log `logId`, to log again with `typed` in it; the same table when no row did. */
 export const reopened = (table: ExerciseDraft, logId: string, typed: RowDraft): ExerciseDraft =>
@@ -221,6 +224,8 @@ export interface OpenRow extends Row {
   kind: "open";
   /** The `TableRow` it is. */
   key: number;
+  /** To keep with the Set Log it becomes. */
+  startingLoad: StartingLoad | null;
   side: Side | null;
   setType: SetType;
   rir: number | null;
@@ -297,18 +302,18 @@ export function comparisonTexts(comparison: SetComparison, unit: WeightUnit): { 
   return { short: `${load} · ${shortAmount}`, spoken: `${load} ${unit}, ${amount}, ${verdict} overall` };
 }
 
-/** The Hard Set just logged, on `side` when one was: what a set with nothing else to start from repeats. */
-function justLogged(logs: readonly SetLog[], side: Side | null): SetLog | null {
-  // By the time each was recorded: the table's order, which `logs` is in, is not the order of logging.
-  const hard = logs.filter(isHardSet).sort((a, b) => a.recordedAt - b.recordedAt);
-  return hard.findLast((l) => l.side === side) ?? hard.at(-1) ?? null;
+/** A row of the table that reads: still to log, or with its Set Log. */
+interface Reading {
+  tableRow: TableRow;
+  log: SessionExercise["setLogs"][number] | null;
+  setType: SetType;
+  side: Side | null;
 }
 
 /**
- * The rows of a Session Exercise's set table, as they read: each Set Log, and each set still to log filled from the
- * previous set at its position, else from the set just logged; a load changed in a set before it is changed in a set filled
- * from history too, where it was the same. `table` is `draft` brought up to date, which a change to the table starts from. `typedLogs` are the Set Logs as they read while one is being edited,
- * which is what the set just logged is taken from.
+ * The rows of a Session Exercise's set table, as they read: each Set Log, and each set still to log filled as `fillSets`
+ * says. `table` is `draft` brought up to date, which a change to the table starts from. `typedLogs` are the Set Logs as they
+ * read while one is being edited, which is what the set just logged is taken from.
  */
 export function setRows(
   exercise: SessionExercise,
@@ -322,43 +327,33 @@ export function setRows(
   const table = tableRows(exercise, setsExpected(exercise, { previous }, draft), draft);
   const canPlanLess = exercise.prescription ? exercise.prescription.sets > 1 : table.filter(isPlannedToDo).length > 1;
   const logs = new Map(exercise.setLogs.map((log) => [log.id, log]));
-  const before: { setType: SetType; side: Side | null }[] = [];
-  const done: LoadDone[] = [];
-  const place = (setType: SetType, side: Side | null) => {
-    // Each side of a unilateral Exercise has its own positions; a set from before sides were recorded stands for both.
-    const onSide = (s: { side: Side | null }) => !unilateral || s.side === null || s.side === side;
-    const position = before.filter((s) => isHardSet(s) && onSide(s)).length;
-    const row: Row = {
-      number: before.length + 1,
-      label: labelOf(setType, side, before),
-      previous: isHardSet({ setType }) ? lastTime.filter(onSide)[position] : undefined,
-    };
-    before.push({ setType, side });
-    return row;
-  };
-
-  /** What the row starts from by history alone: nothing where last time had no set of its kind at its position. */
-  const fromHistory = (row: Row) => setPrefill({ previous: row.previous ?? null, justLogged: null, loadType, measure });
-
-  const rows = table.flatMap((tableRow): (LoggedRow | OpenRow)[] => {
-    const { key, logId, added, typed, surplus = false } = tableRow;
+  // The rows that read, each with the Set Type and side it has.
+  const reading = table.flatMap((tableRow): Reading[] => {
     if (tableRow.removed) return [];
-    if (logId !== null) {
-      const log = logs.get(logId);
-      if (!log) return [];
-      const row = place(log.setType, log.side);
-      const planned = fromHistory(row);
-      // A drop set is lighter by what it is, and says nothing of the sets after it.
-      if (planned && isHardSet(log) && log.setType !== "drop")
-        done.push({ prefilledKg: planned.loadKg, loadKg: typedLogs.find(({ id }) => id === logId)!.loadKg });
-      return [{ ...row, kind: "logged", log }];
+    const { logId, typed } = tableRow;
+    if (logId === null) {
+      const setType = typed.setType ?? "working";
+      const side = unilateral ? (sideOf(tableRow) ?? "left") : null;
+      return [{ tableRow, log: null, setType, side }];
     }
-    const setType = typed.setType ?? "working";
-    const side = unilateral ? (sideOf(tableRow) ?? "left") : null;
-    const row = place(setType, side);
-    // The set just logged is done with the load it was done with, so only history has one to change.
-    const prefill =
-      carryLoad(fromHistory(row), done) ?? setPrefill({ previous: null, justLogged: justLogged(typedLogs, side), loadType, measure });
+    const log = logs.get(logId);
+    return log ? [{ tableRow, log, setType: log.setType, side: log.side }] : [];
+  });
+  const fills = fillSets(
+    reading.map(({ tableRow, log, setType, side }) => ({
+      setType,
+      side,
+      log: log && typedLogs.find(({ id }) => id === log.id)!,
+      startingLoad: tableRow.startingLoad,
+    })),
+    { lastTime, logs: typedLogs, loadType, measure, unilateral },
+  );
+
+  const rows = reading.map(({ tableRow, log, setType, side }, index): LoggedRow | OpenRow => {
+    const { key, added, typed, surplus = false } = tableRow;
+    const { previous: previousSet, prefill, startingLoad } = fills[index]!;
+    const row: Row = { number: index + 1, label: labelOf(setType, side, reading.slice(0, index)), previous: previousSet };
+    if (log) return { ...row, kind: "logged", log };
     const source = typed.copied ?? prefill;
     const counted = source && storedSetOf(source);
     const load = typed.load ?? (source?.loadKg == null ? "" : formatWeight(source.loadKg, unit));
@@ -372,24 +367,23 @@ export function setRows(
     const problems = setLogProblems({ ...entry, side: entry.side ?? null }, loadType, unilateral, distanceUnitFor(unit));
     const extra = added || surplus || setType === "warm-up";
     const removable = extra || canPlanLess;
-    return [
-      {
-        ...row,
-        kind: "open",
-        key,
-        side,
-        setType,
-        rir,
-        note,
-        load,
-        amount,
-        entry,
-        problems,
-        extra,
-        removable,
-        warmUp: tableRow.warmUp === true,
-      },
-    ];
+    return {
+      ...row,
+      kind: "open",
+      startingLoad,
+      key,
+      side,
+      setType,
+      rir,
+      note,
+      load,
+      amount,
+      entry,
+      problems,
+      extra,
+      removable,
+      warmUp: tableRow.warmUp === true,
+    };
   });
   return { table, rows };
 }
