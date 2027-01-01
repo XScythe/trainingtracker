@@ -511,7 +511,7 @@ export function logRow(
 ): string {
   const store = sessionStoreOf(api);
   const logged = record(api, sessionId, exerciseId, entry, row.previous ?? null, at);
-  const after = loggedAs(table, row.key, logged.id);
+  const after = loggedAs(table, row.key, logged.id, row.startingLoad);
   // The first Hard Set ends the warming up, also where some of it was left out.
   store.setDraft(sessionId, exerciseId, isHardSet(entry) ? withoutWarmUps(after) : after);
   // Kept where its table shows it, also when a set after it was logged first and no table is on show.

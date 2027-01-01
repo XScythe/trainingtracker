@@ -108,7 +108,11 @@ appId: app.trainingtracker
     timeout: 15000
 - takeScreenshot: session-demo-steps
 - tapOn: "Close demo Barbell Bench Press - Medium Grip"
-# The fields are pre-filled from the first Session.
+# The fields are filled with the first Session's numbers; one rep more of them is a Personal Record.
+- takeScreenshot: session-filled-set
+- tapOn: "Reps set 1 Barbell Bench Press - Medium Grip"
+- inputText: "9"
+- hideKeyboard
 - tapOn: "Done, set 1 Barbell Bench Press - Medium Grip"
 - extendedWaitUntil:
     visible:

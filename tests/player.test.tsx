@@ -220,8 +220,7 @@ describe("the set to do", () => {
   });
 
   it("follows the load of a logged set that is put right, and leaves another Exercise alone", async () => {
-    const { api, id } = await setup();
-    const row = sessionStoreOf(api).past(api.getSession(id)!.exercises[1]).suggestion?.loadKg ?? null;
+    await setup();
     await fireEvent.changeText(load(1), "65");
     await logSet("set 1 Bench");
     await press("Undo set 1 Bench");
@@ -230,7 +229,7 @@ describe("the set to do", () => {
     await fireEvent.press(screen.getByTestId("rest-next"));
     expect(load(2)).toHaveDisplayValue("57.5");
     await swipe(10, -120);
-    expect(load(1, "Row")).toHaveDisplayValue(row === null ? "" : String(row));
+    expect(load(1, "Row")).toHaveDisplayValue("");
   });
 
   it("shows the last times in the set's sheet, and none for an Exercise never done", async () => {
@@ -673,7 +672,7 @@ describe("the rest", () => {
     await press(/^Next set, set 2 of 3/);
     await fireEvent.changeText(load(2), "65");
     await press(/^Rest \d+ minutes?( \d+ seconds?)?$/);
-    expect(button(/^Next set, set 2 of 3: Bench, 65 kg × 9 reps$/)).toBeTruthy();
+    expect(button(/^Next set, set 2 of 3: Bench, 65 kg × 8 reps$/)).toBeTruthy();
   });
 
   it("says a Personal Record at once", async () => {
@@ -976,7 +975,7 @@ describe("what the rest never leaves out", () => {
       await logSet(`set ${n} Bench`);
     }
     expect(screen.getByTestId("rest-timer")).toBeTruthy();
-    expect(button("Extra set, set 4: Bench, 60 kg × 9 reps")).toBeTruthy();
+    expect(button("Extra set, set 4: Bench, 60 kg × 8 reps")).toBeTruthy();
     expect(button("Change to a new Exercise")).toBeTruthy();
     // Begun early, it is the fourth set, and not the end.
     await pass(1);
@@ -1696,7 +1695,7 @@ describe("removing an Exercise from the player", () => {
     expect(load(1, "Row")).toBeTruthy();
     expect(api.getSession(id)!.rest).toBeNull();
     await press("Undo");
-    expect(logs(api, id).map((l) => l.amount)).toEqual([9]);
+    expect(logs(api, id).map((l) => l.amount)).toEqual([8]);
     expect(exercises(api, id)).toEqual(["Bench", "Row"]);
   });
 
