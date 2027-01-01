@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gitleaksScope, guardsFor, toolBinDir } from "../../scripts/guards";
+import { installTools } from "../../scripts/setup-tools";
 
 test("linked worktrees share the clone's tool directory, and it is not inside any worktree", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tools-"));
@@ -28,6 +29,48 @@ describe("gitleaksScope", () => {
 
   test("the pre-commit check scans only what is staged", () => {
     expect(gitleaksScope(true, {}, () => true)).toEqual(["--staged"]);
+  });
+});
+
+// The real scanner with this repository's config, over one committed line.
+describe("gitleaks and the AVD cache name", () => {
+  const root = path.resolve(import.meta.dir, "../..");
+  const bin = toolBinDir(root);
+  const action = ".github/actions/emulator/action.yml";
+  // Built from parts, so that this file holds nothing a scan of the history would report.
+  const madeUp = ["q7Rk2mZx", "9TfLw4Vb", "N8pYc3Hd"].join("");
+
+  beforeAll(() => installTools(bin), 120_000);
+
+  const leaks = (file: string, value: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gitleaks-"));
+    try {
+      const git = (...a: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...a]);
+      git("init", "-q");
+      fs.copyFileSync(path.join(root, ".gitleaks.toml"), path.join(dir, ".gitleaks.toml"));
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), `        key: ${value}\n`);
+      git("add", "-A");
+      git("commit", "-qm", "x");
+      return spawnSync(path.join(bin, "gitleaks"), ["git", "--no-banner", "--redact"], { cwd: dir }).status !== 0;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  const cacheName = (api: number) => `avd-api${api}-x86_64`;
+
+  test.each([34, 36, 361, 370])("passes the cache name of API %d", (api) => {
+    expect(leaks(action, cacheName(api))).toBe(false);
+  });
+
+  test.each<[string, string, string]>([
+    ["another value in the emulator action", action, madeUp],
+    ["a secret that starts like a cache name", action, `${cacheName(361)}${madeUp}`],
+    ["a secret that ends like a cache name", action, `${madeUp}${cacheName(361)}`],
+    ["the cache name's shape in another file", "app.yml", cacheName(361)],
+  ])("still reports %s", (_name, file, value) => {
+    expect(leaks(file, value)).toBe(true);
   });
 });
 
