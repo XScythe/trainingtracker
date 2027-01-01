@@ -818,6 +818,22 @@ describe("a live Session", () => {
     expect(screen.queryByLabelText("Search exercises")).toBeNull();
   });
 
+  it("leads back to Train after it is discarded, having been gone back to from an Exercise's page", async () => {
+    const { api } = setup();
+    const live = api.startSession({ workoutTemplateId: null });
+    const shown = await open(`/sessions/${live.id}`);
+    await press("Whole plan");
+    await press("Add Exercise");
+    await press(`Show ${BENCH_NAME}`);
+    await press(/^Continue Freestyle/);
+    // The Session is the one already open, with its plan still up.
+    await press("Finish Session");
+    await press("Discard Session");
+    expect(api.getSession(live.id)).toBeNull();
+    expect(shown.getPathname()).toBe("/");
+    expect(headerTitle()).toEqual(["Train"]);
+  });
+
   it("is not reopened once it is finished elsewhere", async () => {
     const { api, shown, live } = await onLiveSession();
     await goBack();
