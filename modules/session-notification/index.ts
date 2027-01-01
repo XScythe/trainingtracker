@@ -10,7 +10,7 @@ export interface NotifiedSet {
   position: string;
   /** What to do, without its reps when `reps` is given: "60 kg", or "60 s" whole. Null when nothing is to be said. */
   load: string | null;
-  /** The reps to do, which the notification can step by one; null for a set not counted in reps, or with none entered. */
+  /** The reps to do; null for a set not counted in reps, or with none entered. */
   reps: number | null;
   /** The set it is compared with, e.g. "Last time 60 × 8"; null for none. */
   previous: string | null;
@@ -22,6 +22,8 @@ export interface NotifiedSet {
   canLog: boolean;
   /** Whether nothing is left to do after it: native code then starts no rest, and says that all sets are logged. */
   last: boolean;
+  /** The Exercise's photo: a file's URI, or the name of a bundled image; null without one. */
+  photo: string | null;
 }
 
 /** A rest; held where it was at `pausedAt`, which is null while it is not paused. */
@@ -46,6 +48,8 @@ export interface SessionNotificationState {
   next: NotifiedSet | null;
   /** What it says once there is no next, e.g. "All sets logged". */
   done: string;
+  /** The address that opens the app at this Session, as the notification's Edit does. */
+  link: string;
   alert: {
     vibrate: boolean;
     sound: boolean;
@@ -56,13 +60,11 @@ export interface SessionNotificationState {
 
 /**
  * What the user did in the notification, `at` a moment in epoch milliseconds. `rest`: the rest was paused or
- * runs on, and is now `rest`, or was ended (null). `amount`: the next set's reps were stepped to `reps`. `log`: the next set was logged with `reps` (null as in
+ * runs on, and is now `rest`, or was ended (null). `log`: the next set was logged with `reps` (null as in
  * its `NotifiedSet`), and native code has by itself started the rest of `restSeconds` from `at`.
  */
 export type SessionNotificationAction =
-  | { kind: "rest"; rest: NotifiedRest | null; at: number }
-  | { kind: "amount"; token: string; reps: number; at: number }
-  | { kind: "log"; token: string; reps: number | null; at: number };
+  { kind: "rest"; rest: NotifiedRest | null; at: number } | { kind: "log"; token: string; reps: number | null; at: number };
 
 declare class SessionNotificationModule extends NativeModule<{ actions: () => void }> {
   /** Shows the notification, or replaces what it shows, and sets the alarms of its rest. */

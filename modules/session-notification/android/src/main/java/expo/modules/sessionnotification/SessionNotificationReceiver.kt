@@ -40,27 +40,23 @@ class SessionNotificationReceiver : BroadcastReceiver() {
     }
 
     private fun uriOf(tap: Tap): Uri {
-      val (kind, id, by) = when (tap) {
-        is Tap.PauseRest -> Triple("pause", tap.restStartedAt.toString(), 0)
-        is Tap.ContinueRest -> Triple("continue", tap.restStartedAt.toString(), 0)
-        is Tap.EndRest -> Triple("end", tap.restStartedAt.toString(), 0)
-        is Tap.StepReps -> Triple("step", tap.token, tap.step)
-        is Tap.LogSet -> Triple("log", tap.token, 0)
+      val (kind, id) = when (tap) {
+        is Tap.PauseRest -> "pause" to tap.restStartedAt.toString()
+        is Tap.ContinueRest -> "continue" to tap.restStartedAt.toString()
+        is Tap.EndRest -> "end" to tap.restStartedAt.toString()
+        is Tap.LogSet -> "log" to tap.token
       }
       return Uri.Builder().scheme("session-notification").authority(kind)
         .appendQueryParameter("id", id)
-        .appendQueryParameter("by", by.toString())
         .build()
     }
 
     private fun tapOf(uri: Uri): Tap? {
       val id = uri.getQueryParameter("id") ?: return null
-      val by = uri.getQueryParameter("by")?.toIntOrNull() ?: return null
       return when (uri.authority) {
         "pause" -> id.toLongOrNull()?.let { Tap.PauseRest(it) }
         "continue" -> id.toLongOrNull()?.let { Tap.ContinueRest(it) }
         "end" -> id.toLongOrNull()?.let { Tap.EndRest(it) }
-        "step" -> Tap.StepReps(id, by)
         "log" -> Tap.LogSet(id)
         else -> null
       }

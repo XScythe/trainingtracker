@@ -49,22 +49,43 @@ class NotificationContentTest {
     assertEquals(Timer.Counting(NOW + 90_000, down = false), content.timer)
     assertEquals("60 kg × 8 · Bench Press", content.next)
     assertEquals("Last time 60 × 8", content.quiet)
-    assertEquals(listOf("Done", "−1 rep", "+1 rep"), content.labels)
+    assertEquals(listOf("Done", "Edit"), content.labels)
     assertEquals("Log 60 kg × 8", content.quick?.description)
   }
 
   @Test
   fun `offers only what can be done with the set`() {
     fun of(next: NextSet) = content(session(rest = null, next = next))
-    assertEquals(listOf("Done"), of(bench.copy(load = "60 s", reps = null)).labels)
+    assertEquals(listOf("Done", "Edit"), of(bench.copy(load = "60 s", reps = null)).labels)
     assertEquals("Log 1 rep", of(bench.copy(load = null, reps = 1)).quick?.description)
     assertEquals("Log set", of(bench.copy(load = null, reps = null)).quick?.description)
 
     val unknown = of(bench.copy(load = null, reps = null, previous = null, canLog = false))
-    assertEquals(emptyList<String>(), unknown.labels)
-    assertNull(unknown.quick)
+    assertEquals(listOf("Edit"), unknown.labels)
+    assertEquals("Edit set", unknown.quick?.description)
+    assertNull(unknown.buttons.single().tap)
     assertEquals("Bench Press", unknown.next)
     assertEquals("Open the app to enter the set", unknown.quiet)
+  }
+
+  @Test
+  fun `has the Exercise, load × reps, which set and its photo apart for its own layout`() {
+    val next = bench.copy(photo = "bench_0", position = "Set 2 of 3 · Left")
+    val set = content(session(rest = null, next = next).copy(link = "trainingtracker://sessions/1"))
+    assertEquals("Bench Press", set.title)
+    assertEquals("60 kg × 8", set.amount)
+    assertEquals("Set 2 of 3 · Left", set.headline)
+    assertEquals("bench_0", set.photo)
+    assertEquals("trainingtracker://sessions/1", set.link)
+  }
+
+  @Test
+  fun `has no photo once the set is logged there, until the app gives the next`() {
+    val held = held(null, session(rest = null, next = bench.copy(photo = "bench_0")), NOW)
+    val logged = held.tapped(Tap.LogSet(bench.token), emptyList(), NOW)!!.first.content(NOW)
+    assertNull(logged.photo)
+    assertNull(logged.amount)
+    assertEquals("Logged 60 kg × 8. Open the app for the next set.", logged.title)
   }
 
   @Test

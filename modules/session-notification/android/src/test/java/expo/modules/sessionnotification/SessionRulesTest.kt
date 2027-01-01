@@ -83,29 +83,16 @@ class SessionRulesTest {
     assertNull(resting.tap(Tap.PauseRest(rest.startedAt - 1)))
     assertNull(lifting.tap(Tap.EndRest(rest.startedAt)))
     assertNull(lifting.tap(Tap.LogSet("set-1")))
-    assertNull(lifting.tap(Tap.StepReps("set-1", 1)))
   }
 
   @Test
-  fun `steps the reps, never below one`() {
-    val (after, action) = lifting.tap(Tap.StepReps("set-2", 1))!!
-    assertEquals(9, after.state.next?.reps)
-    assertEquals(Action.Amount("set-2", 9, NOW), action)
-
-    val single = held(null, session(rest = null, next = bench.copy(reps = 1)), NOW)
-    assertNull(single.tap(Tap.StepReps("set-2", -1)))
-    assertNull(held(null, session(rest = null, next = bench.copy(reps = null)), NOW).tap(Tap.StepReps("set-2", 1)))
-  }
-
-  @Test
-  fun `logs the set with its stepped reps and starts its rest`() {
-    val (stepped) = lifting.tap(Tap.StepReps("set-2", -1))!!
-    val (after, action) = stepped.tap(Tap.LogSet("set-2"))!!
-    assertEquals(Action.Log("set-2", 7, NOW), action)
+  fun `logs the set as it reads and starts its rest`() {
+    val (after, action) = lifting.tap(Tap.LogSet("set-2"))!!
+    assertEquals(Action.Log("set-2", 8, NOW), action)
     assertEquals(Rest(NOW, NOW + 120_000), after.state.rest)
     assertEquals("Longer rest: below the rep range", after.state.restNote)
     assertNull(after.state.next)
-    assertEquals(AlarmPlan(AlarmChange.Set(NOW + 120_000), AlarmChange.Set(NOW + 110_000)), alarmPlan(stepped, after, NOW))
+    assertEquals(AlarmPlan(AlarmChange.Set(NOW + 120_000), AlarmChange.Set(NOW + 110_000)), alarmPlan(lifting, after, NOW))
   }
 
   @Test

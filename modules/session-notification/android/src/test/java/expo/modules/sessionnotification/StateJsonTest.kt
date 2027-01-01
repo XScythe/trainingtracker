@@ -13,12 +13,23 @@ class StateJsonTest {
   }
 
   @Test
+  fun `reads back the photo of the set and the address of the Session`() {
+    val held = Held(session(next = bench.copy(photo = "file:///photos/belt.jpg")).copy(link = "trainingtracker://sessions/1"))
+    assertEquals(held, StateJson.read(StateJson.write(held)))
+  }
+
+  @Test
+  fun `keeps the logged sets an earlier version wrote down beside the reps it stepped`() {
+    val written = """[{"kind":"amount","token":"a","reps":9,"at":$NOW},{"kind":"log","token":"a","reps":9,"at":$NOW}]"""
+    assertEquals(listOf(Action.Log("a", 9, NOW)), StateJson.readActions(written))
+  }
+
+  @Test
   fun `reads back the actions it wrote, in order`() {
     val actions = listOf(
       Action.RestChanged(Rest(NOW, NOW + 2, NOW + 1), NOW),
       Action.RestChanged(Rest(NOW, NOW + 2), NOW),
       Action.RestChanged(null, NOW),
-      Action.Amount("a", 9, NOW),
       Action.Log("a", 9, NOW),
       Action.Log("b", null, NOW),
     )

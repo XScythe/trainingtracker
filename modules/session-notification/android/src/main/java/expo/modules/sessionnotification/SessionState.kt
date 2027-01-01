@@ -12,6 +12,8 @@ internal data class SessionState(
   val alert: AlertSettings,
   /** What to say once there is no next. */
   val done: String = ALL_LOGGED,
+  /** The address that opens the app at this Session; "" from a version of the app that did not say it. */
+  val link: String = "",
 )
 
 internal const val ALL_LOGGED = "All sets logged"
@@ -31,6 +33,8 @@ internal data class NextSet(
   val canLog: Boolean,
   /** Whether nothing is left to do after it, so that no rest follows. */
   val last: Boolean,
+  /** The Exercise's photo: the address of a file, or the name of a bundled image; null without one. */
+  val photo: String? = null,
 ) {
   /** What to do, as "60 kg × 8", "8 reps" or "60 s"; null when there is nothing to say. */
   val amount: String?
@@ -49,7 +53,6 @@ internal sealed interface Action {
 
   /** The rest as it now is; null when it was ended. */
   data class RestChanged(val rest: Rest?, override val at: Long) : Action
-  data class Amount(val token: String, val reps: Int, override val at: Long) : Action
   data class Log(val token: String, val reps: Int?, override val at: Long) : Action
 }
 
@@ -58,7 +61,6 @@ internal sealed interface Tap {
   data class PauseRest(val restStartedAt: Long) : Tap
   data class ContinueRest(val restStartedAt: Long) : Tap
   data class EndRest(val restStartedAt: Long) : Tap
-  data class StepReps(val token: String, val step: Int) : Tap
   data class LogSet(val token: String) : Tap
 }
 

@@ -52,7 +52,6 @@ class SessionNotificationModule : Module() {
 // A JavaScript number is a double, which holds epoch milliseconds exactly.
 private fun toJavaScript(action: Action): Map<String, Any?> = when (action) {
   is Action.RestChanged -> mapOf("kind" to "rest", "rest" to action.rest?.let(::toJavaScript), "at" to action.at.toDouble())
-  is Action.Amount -> mapOf("kind" to "amount", "token" to action.token, "reps" to action.reps, "at" to action.at.toDouble())
   is Action.Log -> mapOf("kind" to "log", "token" to action.token, "reps" to action.reps, "at" to action.at.toDouble())
 }
 
@@ -71,6 +70,7 @@ internal class StateRecord : Record {
   @Field val next: SetRecord? = null
   @Field val alert: AlertRecord = AlertRecord()
   @Field val done: String = ALL_LOGGED
+  @Field val link: String = ""
 
   fun toState() = SessionState(
     title = title,
@@ -81,6 +81,7 @@ internal class StateRecord : Record {
     next = next?.toNextSet(),
     alert = AlertSettings(alert.vibrate, alert.sound, alert.warningSeconds.toInt()),
     done = done,
+    link = link,
   )
 }
 
@@ -101,8 +102,10 @@ internal class SetRecord : Record {
   @Field val restNote: String? = null
   @Field val canLog: Boolean = false
   @Field val last: Boolean = false
+  @Field val photo: String? = null
 
-  fun toNextSet() = NextSet(token, exercise, position, load, reps?.toInt(), previous, restSeconds.toInt(), restNote, canLog, last)
+  fun toNextSet() =
+    NextSet(token, exercise, position, load, reps?.toInt(), previous, restSeconds.toInt(), restNote, canLog, last, photo)
 }
 
 internal class AlertRecord : Record {

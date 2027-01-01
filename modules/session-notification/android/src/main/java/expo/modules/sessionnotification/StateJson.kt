@@ -13,6 +13,7 @@ internal object StateJson {
     .put("restNote", held.state.restNote)
     .put("next", held.state.next?.let(::nextToJson))
     .put("done", held.state.done)
+    .put("link", held.state.link)
     .put("vibrate", held.state.alert.vibrate)
     .put("sound", held.state.alert.sound)
     .put("warningSeconds", held.state.alert.warningSeconds)
@@ -35,6 +36,7 @@ internal object StateJson {
         alert = AlertSettings(json.getBoolean("vibrate"), json.getBoolean("sound"), json.getInt("warningSeconds")),
         // Written down by a version of the app that did not say it.
         done = json.optString("done", ALL_LOGGED),
+        link = json.optString("link"),
       ),
       logged = json.stringOrNull("logged"),
       settledEnd = json.longOrNull("settledEnd"),
@@ -61,6 +63,7 @@ internal object StateJson {
     .put("restNote", next.restNote)
     .put("canLog", next.canLog)
     .put("last", next.last)
+    .put("photo", next.photo)
 
   private fun nextFromJson(json: JSONObject) = NextSet(
     token = json.getString("token"),
@@ -74,13 +77,13 @@ internal object StateJson {
     canLog = json.getBoolean("canLog"),
     // Written down by a version of the app that did not say it.
     last = json.optBoolean("last"),
+    photo = json.stringOrNull("photo"),
   )
 
   fun writeActions(actions: List<Action>): String = JSONArray(
     actions.map { action ->
       when (action) {
         is Action.RestChanged -> JSONObject().put("kind", "rest").put("rest", action.rest?.let(::restToJson))
-        is Action.Amount -> JSONObject().put("kind", "amount").put("token", action.token).put("reps", action.reps)
         is Action.Log -> JSONObject().put("kind", "log").put("token", action.token).put("reps", action.reps)
       }.put("at", action.at)
     },
@@ -88,12 +91,13 @@ internal object StateJson {
 
   fun readActions(text: String): List<Action> {
     val array = JSONArray(text)
-    return List(array.length()) { index ->
+    return (0 until array.length()).mapNotNull { index ->
       val json = array.getJSONObject(index)
       val at = json.getLong("at")
       when (val kind = json.getString("kind")) {
         "rest" -> Action.RestChanged(json.optJSONObject("rest")?.let(::restFromJson), at)
-        "amount" -> Action.Amount(json.getString("token"), json.getInt("reps"), at)
+        // Stepped reps, which an earlier version of the app wrote down: what it logged after them carries its own.
+        "amount" -> null
         "log" -> Action.Log(json.getString("token"), json.intOrNull("reps"), at)
         else -> error("Unknown action $kind")
       }

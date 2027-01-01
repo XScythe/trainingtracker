@@ -1,6 +1,5 @@
 package expo.modules.sessionnotification
 
-import kotlin.math.max
 import kotlin.math.min
 
 /** A rest set to end sooner than this is over: the app ended it. */
@@ -52,7 +51,6 @@ internal fun Held.tapped(tap: Tap, untaken: List<Action>, now: Long): Pair<Held,
     rest.pausedAt?.takeIf { !justNow(it, now) }?.let { withRest(rest.copy(endsAt = rest.endsAt + (now - it), pausedAt = null), now) }
   }
   is Tap.EndRest -> restOf(tap.restStartedAt)?.takeIf { !justNow(it.startedAt, now) }?.let { withRest(null, now) }
-  is Tap.StepReps -> stepReps(tap, now)
   is Tap.LogSet -> logSet(tap, untaken, now)
 }
 
@@ -60,14 +58,6 @@ private fun Held.restOf(startedAt: Long): Rest? = state.rest?.takeIf { it.starte
 
 private fun Held.withRest(rest: Rest?, now: Long): Pair<Held, Action> =
   held(this, state.copy(rest = rest), now).copy(logged = logged) to Action.RestChanged(rest, now)
-
-private fun Held.stepReps(tap: Tap.StepReps, now: Long): Pair<Held, Action>? {
-  val next = state.next?.takeIf { it.token == tap.token } ?: return null
-  val before = next.reps ?: return null
-  val reps = max(1, before + tap.step)
-  if (reps == before) return null
-  return copy(state = state.copy(next = next.copy(reps = reps))) to Action.Amount(next.token, reps, now)
-}
 
 /** Logs the set once: the state forgets it, and one the app has yet to hear of is not logged again if the app shows it still. */
 private fun Held.logSet(tap: Tap.LogSet, untaken: List<Action>, now: Long): Pair<Held, Action>? {

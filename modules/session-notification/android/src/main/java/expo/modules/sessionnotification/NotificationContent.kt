@@ -14,6 +14,14 @@ internal data class NotificationContent(
   val timer: Timer?,
   /** What to do: the amount first, since the name of an Exercise may be long and its end cut off. */
   val next: String,
+  /** The same in parts, for a layout of our own: the Exercise, or what there is to say instead of one, */
+  val title: String,
+  /** and its load × reps. */
+  val amount: String?,
+  /** The photo of the Exercise to do, as NextSet.photo. */
+  val photo: String?,
+  /** The address that opens the app at this Session. */
+  val link: String,
   /** Why the rest is not the prescribed one, or else what was done last time. */
   val quiet: String?,
   val buttons: List<Button>,
@@ -29,10 +37,10 @@ internal sealed interface Timer {
   data class Still(val text: String) : Timer
 }
 
-internal enum class Sign { PAUSE, CONTINUE, START, DONE, LESS, MORE }
+internal enum class Sign { PAUSE, CONTINUE, START, DONE, EDIT }
 
-/** `description` is what a screen reader says where the button shows only its sign. */
-internal data class Button(val sign: Sign, val label: String, val description: String, val tap: Tap)
+/** `description` is what a screen reader says. Without a `tap` the button opens the app at the set. */
+internal data class Button(val sign: Sign, val label: String, val description: String, val tap: Tap?)
 
 internal fun Held.content(now: Long): NotificationContent {
   val next = state.next
@@ -62,11 +70,15 @@ internal fun Held.content(now: Long): NotificationContent {
       else -> Timer.Counting(setSince, down = false)
     },
     next = nextLine(),
+    title = next?.exercise ?: nextLine(),
+    amount = next?.amount,
+    photo = next?.photo,
+    link = state.link,
     quiet = state.restNote.takeIf { rest != null }
       ?: next?.previous
       ?: "Open the app to enter the set".takeIf { next?.canLog == false },
     buttons = buttons,
-    quick = buttons.find { it.sign == Sign.PAUSE || it.sign == Sign.CONTINUE || it.sign == Sign.DONE },
+    quick = buttons.find { it.sign == Sign.PAUSE || it.sign == Sign.CONTINUE || it.sign == Sign.DONE } ?: buttons.singleOrNull(),
   )
 }
 
@@ -100,8 +112,5 @@ private fun restButtons(rest: Rest) = listOf(
 
 private fun setButtons(next: NextSet) = buildList {
   if (next.canLog) add(Button(Sign.DONE, "Done", "Log ${next.amount ?: "set"}", Tap.LogSet(next.token)))
-  if (next.reps != null) {
-    add(Button(Sign.LESS, "−1 rep", "−1 rep", Tap.StepReps(next.token, -1)))
-    add(Button(Sign.MORE, "+1 rep", "+1 rep", Tap.StepReps(next.token, 1)))
-  }
+  add(Button(Sign.EDIT, "Edit", "Edit set", tap = null))
 }

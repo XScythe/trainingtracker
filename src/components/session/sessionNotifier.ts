@@ -1,4 +1,4 @@
-import { AppState } from "react-native";
+import { AppState, Image } from "react-native";
 import type { NotifiedRest, NotifiedSet, SessionNotificationAction, SessionNotificationState } from "../../../modules/session-notification";
 import type { AppDataApi } from "../../data/api";
 import type { SetLogEntry } from "../../data/sessions";
@@ -20,7 +20,7 @@ const TYPING_MS = 500;
 /**
  * Which set the notification stands for, and all of it: a set logged there while the app was gone is recorded as it read, though
  * what was typed into the screen went with the app. `logged` counts the Exercise's sets before it, so that it is logged once.
- * The reps are not in it but beside it: they are stepped there, and a button is only good for the token it was drawn with.
+ * The reps are not in it but beside it, and come back with the action.
  */
 interface Token {
   exerciseId: string;
@@ -30,7 +30,14 @@ interface Token {
   restSeconds: number;
 }
 
-function notifiedSet(live: LiveSession, view: ReturnType<LiveSession["read"]>): NotifiedSet | null {
+/** The Exercise's photo as native code reads it, which it also does while the app's JavaScript is not running. */
+function photoOf(api: AppDataApi, exerciseId: string): string | null {
+  const [photo] = api.getExerciseImages(exerciseId);
+  // A bundled image is a number to React Native, and a drawable of a name of its own to Android.
+  return photo === undefined ? null : (Image.resolveAssetSource(photo)?.uri ?? null);
+}
+
+function notifiedSet(api: AppDataApi, live: LiveSession, view: ReturnType<LiveSession["read"]>): NotifiedSet | null {
   const { next, unit } = view;
   if (!next) return null;
   const { exercise, row } = next;
@@ -59,6 +66,7 @@ function notifiedSet(live: LiveSession, view: ReturnType<LiveSession["read"]>): 
     canLog,
     // An Exercise nobody planned the sets of has another after it for as long as the user likes.
     last: view.left === 1 && isHardSet(entry) && view.exercises.every((e) => e.exercise.prescription !== null),
+    photo: photoOf(api, exercise.id),
   };
 }
 
@@ -74,7 +82,7 @@ function notificationState(api: AppDataApi): SessionNotificationState | null {
   const { restVibration, restSound } = api.getRestSettings();
   const view = live.read();
   const { session } = view;
-  const next = notifiedSet(live, view);
+  const next = notifiedSet(api, live, view);
   const sets = session.exercises.flatMap((e) => e.setLogs);
   // Kept in the Session, so that it runs on should an Exercise be added; with no set to come there is nothing to rest for.
   const rest = next && session.rest;
@@ -87,6 +95,7 @@ function notificationState(api: AppDataApi): SessionNotificationState | null {
     restNote: rest?.reason ? REST_REASON_TEXT[rest.reason] : null,
     next,
     done: endText(session, view.done),
+    link: `trainingtracker://sessions/${encodeURIComponent(session.id)}`,
     alert: { vibrate: restVibration, sound: restSound, warningSeconds: restVibration ? REST_WARNING_SECONDS : 0 },
   };
 }
@@ -110,10 +119,6 @@ function apply(api: AppDataApi, action: SessionNotificationAction): void {
   // Already logged, on the screen or by a second tap, or its Exercise swapped or skipped since.
   if (sets?.exercise.setLogs.length !== token.logged) return;
   const row = sets.rows.find((r) => r.kind === "open");
-  if (action.kind === "amount") {
-    if (row) live.type(sets, row, { amount: String(action.reps) });
-    return;
-  }
   const { entry } = token;
   const { reps, at } = action;
   const done = reps !== null && entry.measure === "reps" ? { ...entry, amount: reps } : entry;
