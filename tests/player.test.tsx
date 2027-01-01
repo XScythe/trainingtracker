@@ -13,7 +13,13 @@ import { textProblems } from "./support/rendered-text";
 
 // The live Session as a player: the set to do, the rest that follows it by itself, and the way to the whole plan.
 
-const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), dismissTo: jest.fn(), canGoBack: () => true };
+const mockRouter = {
+  push: jest.fn(),
+  replace: jest.fn(),
+  back: jest.fn(),
+  dismissTo: jest.fn(),
+  canGoBack: () => true,
+};
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   useRouter: () => mockRouter,
@@ -91,17 +97,32 @@ const setup = async ({
     jest.setSystemTime(START - 7 * 86_400_000);
     const before = api.startSession({ workoutTemplateId: push.id });
     for (let i = 0; i < 3; i++) {
-      api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+      api.recordSetLog(before.exercises[0].id, {
+        setType: "working",
+        measure: "reps",
+        amount: 8,
+        loadKg: kg(60),
+        rir: null,
+      });
     }
     api.finishSession(before.id);
     jest.setSystemTime(START);
   }
   const session = api.startSession(freestyle ? {} : { workoutTemplateId: push.id });
-  const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(62.5), rir: null } as const;
+  const set = {
+    setType: "working",
+    measure: "reps",
+    amount: 8,
+    loadKg: kg(62.5),
+    rir: null,
+  } as const;
   if (done) for (const { id } of session.exercises) for (let i = 0; i < 3; i++) api.recordSetLog(id, set);
   await render(
     <SafeAreaProvider
-      initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 24, right: 0, bottom: 16, left: 0 } }}
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 360, height: 800 },
+        insets: { top: 24, right: 0, bottom: 16, left: 0 },
+      }}
     >
       <AppDataProvider api={api}>
         <LiveSession sessionId={session.id} />
@@ -410,6 +431,36 @@ describe("the rest", () => {
     expect(hint()).toHaveTextContent("");
   });
 
+  /** The classes of the ground the set's clock stands on. */
+  const clockGround = () => String(screen.getByTestId("set-clock").parent!.props.className).split(" ");
+
+  it.each([
+    ["a numbered set", async () => undefined],
+    [
+      "a warm-up",
+      async (api: AppDataApi, id: string) => {
+        const live = liveSessionOf(api, id);
+        await act(async () => live.warmUp(live.read().exercises[0], [{ reps: 5, loadKg: kg(20) }]));
+      },
+    ],
+    [
+      "the one mark that stands alone",
+      async () => {
+        await act(async () => Dimensions.set({ window: { ...dimensions.window, width: 320, fontScale: 2 } }));
+      },
+    ],
+  ] as const)("keeps the guide's corners and grid, and the clock's place, as the clock of %s turns to warning", async (_, arrange) => {
+    const { api, id } = await secondSet();
+    await arrange(api, id);
+    await pass(90);
+    const ground = clockGround();
+    expect(ground).toContain("bg-warning");
+    expect(ground).not.toContain("rounded-full");
+    expect(ground.filter((name) => /\d\.5$/.test(name))).toEqual([]);
+    // What it reaches out by, it pads by, so that the figures stand where they stood.
+    expect(ground.filter((name) => /^-?[mp][trblxy]?-/.test(name))).toEqual(["-mx-1", "px-1"]);
+  });
+
   /** An Exercise without a Set Prescription, its first set logged and the second under way. */
   const unprescribed = async (loadType: "external" | "time" | "distance", field: string, amount: string) => {
     const { api, id } = await setup({ freestyle: true, loadType });
@@ -419,7 +470,11 @@ describe("the rest", () => {
     await logSet("set 1 Bench");
     await pass(1);
     await press("Start set");
-    return { api, id, type: (to: string) => fireEvent.changeText(screen.getByLabelText(`${field} set 2 Bench`), to) };
+    return {
+      api,
+      id,
+      type: (to: string) => fireEvent.changeText(screen.getByLabelText(`${field} set 2 Bench`), to),
+    };
   };
 
   it.each([
@@ -478,7 +533,11 @@ describe("the rest", () => {
   });
 
   const keyboard = (height: number) =>
-    act(async () => DeviceEventEmitter.emit(height ? "keyboardDidShow" : "keyboardDidHide", { endCoordinates: { height } }));
+    act(async () =>
+      DeviceEventEmitter.emit(height ? "keyboardDidShow" : "keyboardDidHide", {
+        endCoordinates: { height },
+      }),
+    );
 
   /** Classes are how a thing is taken out of sight here: nothing else in a test says that it is. */
   const outOfSight = () => String(hint().props.className).split(" ").includes("opacity-0");
@@ -967,7 +1026,13 @@ describe("what the rest never leaves out", () => {
 
   it("goes on with an Exercise added once every planned set is done, and can still finish", async () => {
     const { api, id } = await setup();
-    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    const set = {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    } as const;
     await act(async () => {
       const [bench, row] = api.getSession(id)!.exercises;
       api.addSessionExercise(id, "Row");
@@ -987,7 +1052,13 @@ describe("what the rest never leaves out", () => {
   it("asks for both sides of a Superset's round that ends with a set of both", async () => {
     const { api, id } = await setup({ superset: true, unilateral: true, before: false });
     const [bench, row] = api.getSession(id)!.exercises;
-    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    const set = {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    } as const;
     await act(async () => {
       api.recordSetLog(bench.id, { ...set, side: "left" }, START + 1);
       api.recordSetLog(bench.id, { ...set, side: "right" }, START + 2);
@@ -1096,7 +1167,13 @@ describe("what the rest never leaves out", () => {
   it("asks at the end about the set logged last, not the one a rest followed", async () => {
     const { api, id } = await setup({ superset: true });
     const [bench, row] = api.getSession(id)!.exercises;
-    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    const set = {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    } as const;
     await act(async () => {
       for (const at of [1, 2, 3]) api.recordSetLog(row.id, set, START + at);
       for (const at of [4, 5]) api.recordSetLog(bench.id, set, START + at);
@@ -1159,7 +1236,13 @@ describe("what the rest never leaves out", () => {
   it("offers no more of an Exercise once the one done after it is skipped", async () => {
     const { api, id } = await setup({ freestyle: true, before: true });
     await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
-    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    const set = {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    } as const;
     await act(async () => {
       const [bench] = api.getSession(id)!.exercises;
       for (const at of [1, 2, 3]) api.recordSetLog(bench.id, set, START + at);
@@ -1358,7 +1441,9 @@ describe("what the reps left say of the next set", () => {
     await answer(4);
     expect(screen.getByTestId("set-guidance")).toBeTruthy();
     const countdownIn = async (height: number) => {
-      await fireEvent(screen.getByTestId("rest-room"), "layout", { nativeEvent: { layout: { height } } });
+      await fireEvent(screen.getByTestId("rest-room"), "layout", {
+        nativeEvent: { layout: { height } },
+      });
       return StyleSheet.flatten(within(screen.getByTestId("rest-timer")).getByText("m").props.style).fontSize / 0.36;
     };
     expect(await countdownIn(300)).toBeCloseTo(112);
