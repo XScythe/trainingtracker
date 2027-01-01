@@ -13,6 +13,7 @@ export function PressArea({
   selected,
   testID,
   className = "",
+  wraps = false,
   onPress,
   children,
 }: {
@@ -22,14 +23,20 @@ export function PressArea({
   expanded?: boolean;
   /** For one of several of which one is shown. */
   selected?: boolean;
-  testID?: string;
+  testID?: string | undefined;
   className?: string;
+  /**
+   * For one around other controls, which a screen reader then reaches one by one: it passes this by, so something inside must be
+   * pressed for the same. Its label is not read.
+   */
+  wraps?: boolean;
   onPress?: (() => void) | undefined;
   children: ReactNode;
 }) {
   return (
     <Pressable
       testID={testID}
+      accessible={!wraps}
       accessibilityRole={onPress ? "button" : "text"}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}

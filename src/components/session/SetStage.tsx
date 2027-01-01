@@ -17,7 +17,17 @@ import { RoundButton } from "../ui/RoundButton";
 import { useKeyboardHeight } from "../useKeyboardHeight";
 import { DemoPhoto } from "./DemoPhoto";
 import { Arrival } from "./Ground";
-import { comparisonTexts, placeOf, previousCell, previousText, type LiveSession, type NextSet, type RowDraft } from "./liveSessionModule";
+import {
+  comparisonTexts,
+  placeOf,
+  previousCell,
+  previousText,
+  type ExerciseSetsRead,
+  type LiveSession,
+  type NextSet,
+  type OpenRow,
+  type RowDraft,
+} from "./liveSessionModule";
 import { SetClock } from "./SetClock";
 import { NextExercise, PreviousExercise, Transport, type Turns } from "./Transport";
 
@@ -37,6 +47,8 @@ const BUTTON_ROOM = TOUCH_TARGET + 8;
 const PILL_WIDTH = { set: 136, named: 174 };
 /** What the bright mark takes where it stands alone and says of how many it is: "Set 3 of 3". */
 const ALONE_WIDTH = 160;
+/** What the link sign of a Superset's set adds to the pill. */
+const SIGN_WIDTH = 24;
 /** What a mark needs for its number, for one with a side, "2 R", and for its ✓. */
 const LABEL_ROOM = { short: 18, long: 28 };
 const CHECK_ROOM = 18;
@@ -47,13 +59,16 @@ const SET_TYPE_TEXT = { working: null, "warm-up": "Warm-up", drop: "Drop set", f
  * The Exercise's sets in a row, as its table numbers them: a ✓ for each one done, the one on show bright, named and with its clock,
  * and those to come dim. Where they do not all fit with their ✓ or number, the one on show stands alone and says of how many it is.
  */
-function SetSteps({
+export function SetSteps({
+  linked = false,
   next: { rows, row: shown },
   position,
   since,
   overdue,
   buttons,
 }: {
+  /** Whether the set is one of a Superset, which the pill then shows with its sign. */
+  linked?: boolean;
   next: NextSet;
   position: string;
   since: number | null;
@@ -63,7 +78,8 @@ function SetSteps({
 }) {
   const { width, fontScale } = useWindowDimensions();
   const scale = Math.min(fontScale, 1.1);
-  const pill = SET_TYPE_TEXT[shown.setType] === null ? PILL_WIDTH.set : PILL_WIDTH.named;
+  const sign = linked ? SIGN_WIDTH : 0;
+  const pill = (SET_TYPE_TEXT[shown.setType] === null ? PILL_WIDTH.set : PILL_WIDTH.named) + sign;
   // Each mark follows a gap of 4 dp.
   const across = width - BESIDE_MARKS - buttons * BUTTON_ROOM;
   const room = rows.length > 1 ? (across - pill * scale) / (rows.length - 1) - 4 : 0;
@@ -71,12 +87,17 @@ function SetSteps({
     row.kind === "logged" ? CHECK_ROOM : (row.label.length > 2 ? LABEL_ROOM.long : LABEL_ROOM.short) * scale;
   const fits = rows.every((row) => row === shown || room >= needs(row));
   const named = SET_TYPE_TEXT[shown.setType] ?? `Set ${shown.label}`;
-  const alone = !fits && shown.setType === "working" && across >= ALONE_WIDTH * scale ? position.replace(/ · .*$/, "") : named;
+  const alone = !fits && shown.setType === "working" && across >= (ALONE_WIDTH + sign) * scale ? position.replace(/ · .*$/, "") : named;
   return (
     <View className="h-9 flex-1 flex-row items-stretch gap-1">
       {(fits ? rows : [shown]).map((row) =>
         row === shown ? (
           <View key="shown" className="flex-row items-center gap-1.5 rounded-full bg-chosen px-3.5">
+            {linked && (
+              <View testID="superset-sign">
+                <Icon name="link-variant" size={18} color={colors["on-chosen"]} />
+              </View>
+            )}
             <Text
               testID="set-position"
               accessibilityLabel={position}
@@ -108,6 +129,169 @@ function SetSteps({
         ),
       )}
     </View>
+  );
+}
+
+/** One set to log as its screen changes it: what is typed, the steps, last time's numbers to take back and how it stands against them. */
+export function setNumbers(
+  live: LiveSession,
+  of: ExerciseSetsRead,
+  row: OpenRow,
+  { unit, bodyWeightKg }: { unit: WeightUnit; bodyWeightKg: Kg | null },
+) {
+  const { exercise } = of;
+  const { loadType, measure } = exercise;
+  const type = (changes: RowDraft) => live.type(of, row, changes);
+  const { previous } = row;
+  const comparison =
+    row.problems.length === 0
+      ? compareSet({ ...row.entry, side: row.side, loadType }, previous ?? null, movedBodyWeightKg(bodyWeightKg, exercise))
+      : null;
+  const loadLabel = LOAD_LABEL[loadType];
+  // With the room of a half kilogram also where there is none, so that a step to one changes no size.
+  const wholeDigits = row.load.search(/[.,]|$/);
+  return {
+    type,
+    previous,
+    comparison,
+    compared: comparison && comparisonTexts(comparison, unit),
+    copy:
+      previous && isSameKind(previous, exercise)
+        ? () => type({ load: undefined, amount: undefined, copied: storedSetOf(previous) })
+        : undefined,
+    problems: row.amount.trim() === "" ? [] : row.problems,
+    /** The tiles the set is typed into, the load's first where it has one. */
+    tiles: [
+      ...(loadLabel
+        ? [
+            {
+              label: `${loadLabel} (${unit})`,
+              unit: `${LOAD_SIGN[loadType] ?? ""}${unit}`,
+              value: row.load,
+              onChangeText: (load: string) => type({ load }),
+              onStep: (direction: StepDirection) => {
+                const at = typedNumber(row.load);
+                const from = Number.isNaN(at) ? kg(0) : displayToKg(at, unit);
+                type({ load: formatWeight(steppedLoad(live.loadSteps(exercise), from, direction, unit), unit) });
+              },
+            },
+          ]
+        : []),
+      {
+        label: amountLabel(measure, unit),
+        unit: measure === "km" ? distanceUnitFor(unit) : measure,
+        value: row.amount,
+        onChangeText: (amount: string) => type({ amount }),
+        onStep: (direction: StepDirection) => {
+          const at = typedNumber(row.amount);
+          type({ amount: String(steppedBy(Number.isNaN(at) ? 0 : at, AMOUNT_STEP[measure], direction)) });
+        },
+      },
+    ],
+    digits: Math.max(loadLabel ? Math.max(row.load.length, wholeDigits + 2) : 0, row.amount.length),
+  };
+}
+
+/** The set's place and side, as the pill says it to a screen reader. */
+export const positionOf = (of: Pick<NextSet, "exercise" | "rows" | "row">) =>
+  [placeOf(of), of.row.side && (of.row.side === "left" ? "Left" : "Right")].filter(Boolean).join(" · ");
+
+/**
+ * What stands at the bottom of a set: the question whether it is done, and ✓ between ⏮ and ⏭, which logs it. Looked at during
+ * the rest, ▶ stands in the place of ✓.
+ */
+export function SetActions({
+  next,
+  underWay,
+  probablyDone,
+  turns,
+  hint,
+  onDone,
+  onStart,
+}: {
+  next: NextSet;
+  underWay: boolean;
+  probablyDone: boolean;
+  turns: Turns;
+  /** What a screen reader says of ✓ after its name. */
+  hint?: string | undefined;
+  onDone: (event: GestureResponderEvent) => void;
+  onStart: () => void;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const name = `set ${next.row.number} ${exerciseNameOf(next.exercise)}`;
+  return (
+    <View>
+      {/* Its room is kept, so that neither the numbers nor the button move as it appears, also while a number is typed. */}
+      <Text
+        testID="probably-done"
+        accessibilityLiveRegion="polite"
+        style={{ minHeight: PROBLEM_LINE * fontScale }}
+        className="text-center font-body text-caption text-warning"
+      >
+        {probablyDone ? "Done with this set?" : ""}
+      </Text>
+      <Transport left={<PreviousExercise {...turns} />} right={<NextExercise {...turns} />}>
+        {underWay ? (
+          <Button
+            variant="primary"
+            size="player"
+            bare
+            icon="check"
+            testID="log-next-set"
+            label="Done"
+            accessibilityLabel={`Done, ${name}`}
+            accessibilityHint={hint}
+            disabled={next.row.problems.length > 0}
+            onPress={onDone}
+          />
+        ) : (
+          <Button
+            variant="primary"
+            size="player"
+            icon="play"
+            label={placeOf(next).replace(/ of .*$/, "")}
+            accessibilityLabel="Start set"
+            onPress={onStart}
+          />
+        )}
+      </Transport>
+    </View>
+  );
+}
+
+/** What the set on show has beside its marks: ＋ on its last, the warm-ups' flame and ⚙. */
+export function SetOptions({
+  next: { exercise, row },
+  warmUps,
+  onAddSet,
+  onOptions,
+}: {
+  next: NextSet;
+  warmUps: { underWay: boolean; onOpen: () => void } | null;
+  onAddSet: (() => void) | null;
+  onOptions: () => void;
+}) {
+  const exerciseName = exerciseNameOf(exercise);
+  return (
+    <>
+      {onAddSet && <RoundButton look="plain" icon="plus" accessibilityLabel={`Add set ${exerciseName}`} onPress={onAddSet} />}
+      {warmUps && (
+        <RoundButton
+          look={warmUps.underWay ? "chosen" : "plain"}
+          icon="fire"
+          accessibilityLabel={`Warm-ups ${exerciseName}`}
+          onPress={warmUps.onOpen}
+        />
+      )}
+      <RoundButton
+        look={row.rir !== null || row.note.trim() !== "" ? "chosen" : "plain"}
+        icon="tune-variant"
+        accessibilityLabel={`Options set ${row.number} ${exerciseName}`}
+        {...(row.rir !== null && { accessibilityHint: leaveRepsText(row.rir) })}
+        onPress={onOptions}
+      />
+    </>
   );
 }
 
@@ -171,38 +355,10 @@ export function SetStage({
   const tight = typing && height - keyboardHeight < ROOM_TO_TYPE;
   const { top } = useSafeAreaInsets();
   const { exercise, row } = next;
-  const { loadType, measure } = exercise;
   const exerciseName = exerciseNameOf(exercise);
   const name = `set ${row.number} ${exerciseName}`;
-  const type = (changes: RowDraft) => live.type(next, row, changes);
-
-  const { previous } = row;
-  const comparison =
-    row.problems.length === 0
-      ? compareSet({ ...row.entry, side: row.side, loadType }, previous ?? null, movedBodyWeightKg(bodyWeightKg, exercise))
-      : null;
-  const compared = comparison && comparisonTexts(comparison, unit);
-  const copy =
-    previous && isSameKind(previous, exercise)
-      ? () => type({ load: undefined, amount: undefined, copied: storedSetOf(previous) })
-      : undefined;
-
-  const stepLoad = (direction: StepDirection) => {
-    const at = typedNumber(row.load);
-    type({
-      load: formatWeight(steppedLoad(live.loadSteps(exercise), Number.isNaN(at) ? kg(0) : displayToKg(at, unit), direction, unit), unit),
-    });
-  };
-  const stepAmount = (direction: StepDirection) => {
-    const at = typedNumber(row.amount);
-    type({ amount: String(steppedBy(Number.isNaN(at) ? 0 : at, AMOUNT_STEP[measure], direction)) });
-  };
-  const position = [placeOf(next), row.side && (row.side === "left" ? "Left" : "Right")].filter(Boolean).join(" · ");
-  const loadLabel = LOAD_LABEL[loadType];
-  // With the room of a half kilogram also where there is none, so that a step to one changes no size.
-  const wholeDigits = row.load.search(/[.,]|$/);
-  const digits = Math.max(loadLabel ? Math.max(row.load.length, wholeDigits + 2) : 0, row.amount.length);
-  const problems = row.amount.trim() === "" ? [] : row.problems;
+  const { previous, comparison, compared, copy, problems, tiles, digits } = setNumbers(live, next, row, { unit, bodyWeightKg });
+  const position = positionOf(next);
 
   return (
     <View className="flex-1">
@@ -247,22 +403,7 @@ export function SetStage({
                 overdue={probablyDone}
                 buttons={1 + Number(warmUps !== null) + Number(onAddSet !== null)}
               />
-              {onAddSet && <RoundButton look="plain" icon="plus" accessibilityLabel={`Add set ${exerciseName}`} onPress={onAddSet} />}
-              {warmUps && (
-                <RoundButton
-                  look={warmUps.underWay ? "chosen" : "plain"}
-                  icon="fire"
-                  accessibilityLabel={`Warm-ups ${exerciseName}`}
-                  onPress={warmUps.onOpen}
-                />
-              )}
-              <RoundButton
-                look={row.rir !== null || row.note.trim() !== "" ? "chosen" : "plain"}
-                icon="tune-variant"
-                accessibilityLabel={`Options ${name}`}
-                {...(row.rir !== null && { accessibilityHint: leaveRepsText(row.rir) })}
-                onPress={onOptions}
-              />
+              <SetOptions next={next} warmUps={warmUps} onAddSet={onAddSet} onOptions={onOptions} />
             </View>
           </>
         )}
@@ -297,66 +438,13 @@ export function SetStage({
         )}
         <Arrival>
           <View className="flex-row gap-2">
-            {loadLabel && (
-              <NumberStepper
-                label={`${loadLabel} (${unit})`}
-                name={name}
-                compact={tight}
-                digits={digits}
-                unit={`${LOAD_SIGN[loadType] ?? ""}${unit}`}
-                value={row.load}
-                onChangeText={(load) => type({ load })}
-                onStep={stepLoad}
-              />
-            )}
-            <NumberStepper
-              label={amountLabel(measure, unit)}
-              name={name}
-              compact={tight}
-              digits={digits}
-              unit={measure === "km" ? distanceUnitFor(unit) : measure}
-              value={row.amount}
-              onChangeText={(amount) => type({ amount })}
-              onStep={stepAmount}
-            />
+            {tiles.map((tile) => (
+              <NumberStepper key={tile.label} name={name} compact={tight} digits={digits} {...tile} />
+            ))}
           </View>
         </Arrival>
         {onFinish && !typing && <Button icon="flag-checkered" label="Finish" accessibilityLabel="Finish Session" onPress={onFinish} />}
-        <View>
-          {/* Its room is kept, so that neither the numbers nor the button move as it appears, also while a number is typed. */}
-          <Text
-            testID="probably-done"
-            accessibilityLiveRegion="polite"
-            style={{ minHeight: PROBLEM_LINE * fontScale }}
-            className="text-center font-body text-caption text-warning"
-          >
-            {probablyDone ? "Done with this set?" : ""}
-          </Text>
-          <Transport left={<PreviousExercise {...turns} />} right={<NextExercise {...turns} />}>
-            {underWay ? (
-              <Button
-                variant="primary"
-                size="player"
-                bare
-                icon="check"
-                testID="log-next-set"
-                label="Done"
-                accessibilityLabel={`Done, ${name}`}
-                disabled={row.problems.length > 0}
-                onPress={onDone}
-              />
-            ) : (
-              <Button
-                variant="primary"
-                size="player"
-                icon="play"
-                label={placeOf(next).replace(/ of .*$/, "")}
-                accessibilityLabel="Start set"
-                onPress={onStart}
-              />
-            )}
-          </Transport>
-        </View>
+        <SetActions next={next} underWay={underWay} probablyDone={probablyDone} turns={turns} onDone={onDone} onStart={onStart} />
       </View>
     </View>
   );

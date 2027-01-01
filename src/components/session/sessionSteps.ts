@@ -19,7 +19,7 @@ import {
 import { setLogProblems, type SetLogInput } from "../../domain/set-log";
 import { estimateLeftSeconds, estimateSeconds, setSeconds, type SessionLength } from "../../domain/session-length";
 import { measured, type Measure } from "../../domain/set-prescription";
-import { endsRound, expectedExercise, roundClosedBy, roundSets, setsToDo } from "../../domain/set-sequence";
+import { doneThisRound, endsRound, expectedExercise, roundClosedBy, roundSets, setsToDo } from "../../domain/set-sequence";
 import { everInSuperset, restSource, slotBlocks } from "../../domain/superset";
 import { formatWeight, km, type Kg, type WeightUnit } from "../../domain/units";
 import { recordsBySet } from "../../domain/live-comparison";
@@ -105,8 +105,15 @@ function currentOf(store: SessionStore, active: readonly SessionExercise[], draf
   const warming = active.find((e) => lastAt > 0 && lastSetAt(e) === lastAt && hasWarmUpToDo(drafts[e.id] ?? NO_DRAFT));
   if (pickedId === null && warming) return warming;
   const picked = turnsOf(active).find((members) => members.some((e) => e.id === pickedId));
+  // Of a Superset, the member picked comes first, so that it can be done before its turn.
+  const chosen = picked?.find((e) => e.id === pickedId);
   const under = lastAt > 0 ? turnsOf(active).find((members) => members.some((e) => lastSetAt(e) === lastAt)) : undefined;
-  return (picked && nextWhenPicked(store, picked, drafts)) ?? (under && nextOf(store, under, drafts)) ?? nextOf(store, active, drafts);
+  return (
+    (chosen && nextWhenPicked(store, [chosen], drafts)) ??
+    (picked && nextWhenPicked(store, picked, drafts)) ??
+    (under && nextOf(store, under, drafts)) ??
+    nextOf(store, active, drafts)
+  );
 }
 
 /** When a set of the Exercise was logged last; 0 before the first. */
@@ -659,6 +666,63 @@ export function changeSuperset(api: AppDataApi, sessionId: string, exercise: Ses
   if (other) api.joinSessionSuperset(exercise.id, other.id);
   else if (exercise.supersetId !== null) api.splitSessionSuperset(sessionId, exercise.supersetId);
   sessionStoreOf(api).saved();
+}
+
+/** The Set Log the set to do would be, as long as it is not one. */
+const UNSAVED = "unsaved";
+
+/** The Exercise the set after `next` would be of, were `next` logged now; null where there is none. */
+function followingOf(
+  store: SessionStore,
+  active: readonly SessionExercise[],
+  drafts: SessionDrafts,
+  { exercise, table, row }: NextSet,
+): SessionExercise | null {
+  const after = loggedAs(table, row.key, UNSAVED);
+  const hard = isHardSet(row.entry);
+  const draft = hard ? withoutWarmUps(after) : after;
+  // Warm-ups begun are done to the end.
+  if (!hard && hasWarmUpToDo(draft)) return exercise;
+  const log = { ...row.entry, id: UNSAVED, side: row.side, note: row.note, recordedAt: Number.MAX_SAFE_INTEGER, place: row.number - 1 };
+  const then = active.map((e) => (e.id === exercise.id ? { ...e, setLogs: [...e.setLogs, log] } : e));
+  const now = { ...drafts, [exercise.id]: draft };
+  const found = nextOf(store, turnOf(then, exercise.id), now) ?? nextOf(store, then, now);
+  return active.find((e) => e.id === found?.id) ?? null;
+}
+
+/** One Exercise of the Superset on show. */
+export interface SupersetMemberRead {
+  of: ExerciseSetsRead;
+  /** The set it does next; null once it has none left. */
+  row: OpenRow | null;
+  /** Its Hard Set logged last. */
+  last: LoggedRow | null;
+  /** Whether it is done with the round under way, or with all its sets. */
+  done: boolean;
+}
+
+/** The Superset `next` is a set of, as its screen shows it; null where it is done by itself. */
+export function supersetOnShow(
+  store: SessionStore,
+  active: readonly SessionExercise[],
+  drafts: SessionDrafts,
+  exercises: readonly ExerciseSetsRead[],
+  next: NextSet,
+): { id: string; members: SupersetMemberRead[]; follows: SessionExercise | null } | null {
+  const turn = supersetOf(active, next.exercise);
+  if (turn.length === 0) return null;
+  const toDo = (e: SessionExercise) => nextWhenPicked(store, [e], drafts) !== null;
+  const done = new Set(doneThisRound(turn, toDo));
+  const members = turn.map((exercise) => {
+    const of = exercises.find((e) => e.exercise.id === exercise.id)!;
+    return {
+      of,
+      row: toDo(exercise) ? (of.rows.find((row): row is OpenRow => row.kind === "open") ?? null) : null,
+      last: of.rows.findLast((row): row is LoggedRow => row.kind === "logged" && isHardRow(row)) ?? null,
+      done: done.has(exercise),
+    };
+  });
+  return { id: next.exercise.supersetId!, members, follows: followingOf(store, active, drafts, next) };
 }
 
 /** The Exercises of the Superset `exercise` is in, in order; empty where it is in none. */

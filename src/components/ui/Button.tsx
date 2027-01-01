@@ -42,6 +42,7 @@ export function Button({
   label,
   name,
   accessibilityLabel,
+  accessibilityHint,
   variant = "secondary",
   size = "regular",
   icon,
@@ -55,6 +56,7 @@ export function Button({
   label: string;
   name?: string;
   accessibilityLabel?: string;
+  accessibilityHint?: string | undefined;
   variant?: keyof typeof LOOKS;
   size?: keyof typeof SIZES;
   icon?: IconName;
@@ -72,6 +74,7 @@ export function Button({
       testID={testID}
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? (name ? `${label} ${name}` : label)}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={(event) => {

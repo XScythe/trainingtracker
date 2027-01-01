@@ -31,6 +31,7 @@ import { aheadText } from "./SessionProgress";
 import { Elapsed, SessionTimeSheet, useSessionTime } from "./SessionTime";
 import { SetSheet } from "./SetSheet";
 import { SetStage } from "./SetStage";
+import { SupersetStage } from "./SupersetStage";
 import { SupersetSheet } from "./SupersetSheet";
 import { useRemoveExercise } from "./useRemoveExercise";
 import { Transport, type Turns } from "./Transport";
@@ -225,27 +226,34 @@ export function Player({
       />
     );
   } else if (next) {
-    stage = (
-      <SetStage
-        // Another Exercise comes in as a new screen. The set looked at stays as its rest ends, with what is being typed.
-        key={next.exercise.id}
-        live={live}
-        next={next}
-        unit={unit}
-        bodyWeightKg={bodyWeightKg}
-        underWay={mode === "set"}
-        since={view.begunAt}
-        probablyDone={probablyDone}
-        turns={turns}
-        onDemo={onDemo}
-        onOptions={() => setSheet("set")}
-        warmUps={helpers?.canWarmUp ? { underWay: helpers.warming, onOpen: () => setSheet("warm-up") } : null}
-        onAddSet={mode === "set" && isHardRow(next.row) && next.row === next.rows.at(-1) ? () => live.addSet(next) : null}
-        // Nobody planned this set: it may as well be the end. Before the first there is nothing to finish.
-        onFinish={nothingPlanned && !view.nothingLogged && isHardRow(next.row) ? finish : null}
-        onDone={once(() => settled(() => log(next)))}
-        onStart={start}
+    const superset = live.superset(view, next);
+    const shown = {
+      live,
+      next,
+      unit,
+      bodyWeightKg,
+      underWay: mode === "set",
+      since: view.begunAt,
+      probablyDone,
+      turns,
+      onOptions: () => setSheet("set"),
+      warmUps: helpers?.canWarmUp ? { underWay: helpers.warming, onOpen: () => setSheet("warm-up") } : null,
+      onAddSet: mode === "set" && isHardRow(next.row) && next.row === next.rows.at(-1) ? () => live.addSet(next) : null,
+      // Nobody planned this set: it may as well be the end. Before the first there is nothing to finish.
+      onFinish: nothingPlanned && !view.nothingLogged && isHardRow(next.row) ? finish : null,
+      onDone: once(() => settled(() => log(next))),
+      onStart: start,
+    };
+    // Another Exercise, or Superset, comes in as a new screen. The set looked at stays as its rest ends, with what is being typed.
+    stage = superset ? (
+      <SupersetStage
+        key={superset.id}
+        {...shown}
+        superset={superset}
+        onDemoOf={(exercise) => (live.past(exercise).details ? () => setDemo(exercise) : null)}
       />
+    ) : (
+      <SetStage key={next.exercise.id} {...shown} onDemo={onDemo} />
     );
   } else {
     const nothing = isBlank(session);

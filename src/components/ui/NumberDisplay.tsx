@@ -19,6 +19,7 @@ export function TypedNumber({
   value,
   onChangeText,
   onBlur,
+  onFocus,
   inputRef,
   softKeyboard = true,
   fontSize,
@@ -28,6 +29,7 @@ export function TypedNumber({
   value: string;
   onChangeText: (text: string) => void;
   onBlur?: (() => void) | undefined;
+  onFocus?: (() => void) | undefined;
   inputRef?: Ref<ComponentRef<typeof TextInput>> | undefined;
   /** False while focus is given without opening the keyboard. */
   softKeyboard?: boolean | undefined;
@@ -50,7 +52,10 @@ export function TypedNumber({
       onPress={() => {
         if (!Keyboard.isVisible()) field.current?.setSelection(0, value.length);
       }}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        setFocused(true);
+        onFocus?.();
+      }}
       onBlur={() => {
         setFocused(false);
         onBlur?.();

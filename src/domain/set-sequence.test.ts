@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SIDES, type SetType, type Side } from "./set-log";
 import {
+  doneThisRound,
   endsRound,
   roundClosedBy,
   roundSets,
@@ -343,5 +344,54 @@ describe("the sets of a round", () => {
   it("is a warm-up's own Exercise alone, and one set of an Exercise in no Superset", () => {
     expect(of("b3")).toEqual(["b3"]);
     expect(roundSets([a], "a2", new Set())).toEqual(["a2"]);
+  });
+});
+
+describe("which members of a Superset are done with the round under way", () => {
+  const done = (exercises: SequencedExercise[], finished: string[] = []) =>
+    doneThisRound(exercises, (e) => !finished.includes(e.id)).map((e) => e.id);
+  const pair = (b: { unilateral?: boolean } = {}) => [exercise("A", { superset: "s" }), exercise("B", { superset: "s", ...b })];
+
+  it("is none before a set, the one ahead within a round, and none once the round is done", () => {
+    expect(done(pair())).toEqual([]);
+    expect(done(after(pair(), "A"))).toEqual(["A"]);
+    expect(done(after(pair(), "B"))).toEqual(["B"]);
+    expect(done(after(pair(), "A", "B"))).toEqual([]);
+  });
+
+  it("counts a unilateral Exercise's set once both sides are done", () => {
+    expect(done(after(pair({ unilateral: true }), "B:left"))).toEqual([]);
+    expect(done(after(pair({ unilateral: true }), "B:left", "B:right"))).toEqual(["B"]);
+  });
+
+  it("counts no warm-up", () => {
+    expect(done(after(pair(), "A:warm-up"))).toEqual([]);
+  });
+
+  it("keeps one with nothing left to do, which the others no longer wait for", () => {
+    expect(done(after(pair(), "A", "B", "A"), ["B"])).toEqual(["B"]);
+    expect(done(after(pair(), "A"), ["A", "B"])).toEqual(["A", "B"]);
+  });
+
+  it("is, for every small Superset, never all of those with sets left, and always those without", () => {
+    const counts = [0, 1, 2, 3];
+    for (const size of [2, 3]) {
+      for (let code = 0; code < (counts.length * 2) ** size; code++) {
+        const members = Array.from({ length: size }, (_, i) => {
+          const digit = Math.floor(code / (counts.length * 2) ** i) % (counts.length * 2);
+          return { sets: digit % counts.length, toDo: digit >= counts.length, id: String(i) };
+        });
+        const exercises = members.map(({ id, sets }) => after([exercise(id, { superset: "s" })], ...Array(sets).fill(id))[0]);
+        const toDo = members.filter((m) => m.toDo);
+        const marked = done(
+          exercises,
+          members.filter((m) => !m.toDo).map((m) => m.id),
+        );
+        const fewest = Math.min(...toDo.map((m) => m.sets));
+        expect(marked).toEqual(members.filter((m) => !m.toDo || m.sets > fewest).map((m) => m.id));
+        // One with sets left is never marked, so that there is a half to light.
+        expect(toDo.length === 0 || toDo.some((m) => !marked.includes(m.id))).toBe(true);
+      }
+    }
   });
 });

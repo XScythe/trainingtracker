@@ -42,6 +42,7 @@ export {
   type ExerciseSetsRead,
   type GuidedSets,
   type NextSet,
+  type SupersetMemberRead,
 } from "./sessionSteps";
 export type { Past, SetLogChanges } from "./sessionStore";
 
@@ -158,6 +159,9 @@ export function liveSessionOf(api: AppDataApi, id: string) {
 
     read,
     around,
+    /** The Superset the set to do is in, with what follows that set; null where its Exercise is done by itself. */
+    superset: ({ exercises }: { exercises: readonly ExerciseSetsRead[] }, next: NextSet) =>
+      steps.supersetOnShow(store, active(), drafts(), exercises, next),
     /** What the set to do can be helped with: plates on a bar the Gym Profile has, warm-ups of an external weight before a first Hard Set. */
     helpers({ exercise, table, rows }: ExerciseSetsRead) {
       const profile = store.profile();
@@ -318,6 +322,8 @@ export function liveSessionOf(api: AppDataApi, id: string) {
      */
     skip(exercises: readonly SessionExercise[], { go }: { go: boolean }) {
       const skipped = exercises.map((e) => e.id);
+      // The one being done, which in a Superset need not be the first left out.
+      const doing = read().next?.exercise.id;
       let onward: SessionExercise | null = null;
       if (go) {
         const { leftOut, neighbours } = around(read(), false);
@@ -330,6 +336,7 @@ export function liveSessionOf(api: AppDataApi, id: string) {
       return () => {
         takeBack();
         steps.bringBack(api, id, skipped);
+        if (doing !== undefined && skipped.includes(doing)) store.pick(doing);
       };
     },
     /** Has a skipped Exercise to do again, in its place. One the user turned to stays the one to do. */

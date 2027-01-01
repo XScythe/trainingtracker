@@ -229,3 +229,12 @@ export function expectedExercise<T extends SequencedExercise>(
   const from = lastHard ? block.indexOf(lastHard) + 1 : 0;
   return [...block.slice(from), ...block.slice(0, from)].find(toDo)!;
 }
+
+/**
+ * The members of a Superset that are done with the round under way, in order: those with more sets done than another that has
+ * sets left, and those with none left. `toDo` says which have.
+ */
+export function doneThisRound<T extends SequencedExercise>(members: readonly T[], toDo: (member: T) => boolean): T[] {
+  const fewest = Math.min(...members.filter(toDo).map(setsDone));
+  return members.filter((member) => !toDo(member) || setsDone(member) > fewest);
+}

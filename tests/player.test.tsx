@@ -778,11 +778,11 @@ describe("going on without the planned sets left", () => {
     const { api, id } = await setup({ superset: true });
     await fill(1, "60", "8");
     await logSet("set 1 Bench");
-    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    expect(button(/^Done, set \d Row$/)).toBeTruthy();
     expect(screen.getByText("Logged Bench")).toBeTruthy();
     await press("Undo");
     expect(logs(api, id)).toEqual([]);
-    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Bench");
+    expect(button(/^Done, set \d Bench$/)).toBeTruthy();
     expect(load(1)).toHaveDisplayValue("60");
   });
 
@@ -864,7 +864,7 @@ describe("doing two Exercises back to back", () => {
     await logSet("set 1 Bench");
     // No rest between the two.
     expect(api.getSession(id)!.rest).toBeNull();
-    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    expect(button(/^Done, set \d Row$/)).toBeTruthy();
     await pass(1);
     await fill(1, "40", "10", "Row");
     await logSet("set 1 Row");
@@ -1219,14 +1219,14 @@ describe("what the rest never leaves out", () => {
     await setup({ superset: true });
     await fill(1, "60", "8");
     await logSet("set 1 Bench");
-    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    expect(button(/^Done, set \d Row$/)).toBeTruthy();
     await fireEvent.changeText(load(1, "Row"), "40");
     await press("Warm-ups Row");
     await press("Add warm-ups Row");
     expectPosition(/^Warm-up 1 of/);
     await logSet("set 1 Row");
     await fireEvent.press(screen.getByTestId("rest-next"));
-    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    expect(button(/^Row, Warm-up 2 of/)).toBeSelected();
     expectPosition(/^Warm-up 2 of/);
   });
 
