@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SIDES, type SetType, type Side } from "./set-log";
-import { expectedExercise, openSets, type SequencedExercise } from "./set-sequence";
+import { endsRound, expectedExercise, openSets, type RoundMember, type SequencedExercise } from "./set-sequence";
 
 /** An Exercise of a Session with a Set Prescription of `sets`; `sets: null` for one added freestyle. */
 const exercise = (
@@ -205,4 +205,56 @@ describe("the sets a Session Exercise still has to log", () => {
   it("takes turns without a Set Prescription too", () => {
     expect(open(exercise("A", { sets: null, unilateral: true }), { lastTime: 2, logged: ["A:left"] })).toEqual(["right"]);
   });
+});
+
+describe("the end of a Superset round", () => {
+  type Spec = "W" | "L" | "R" | "U" | "u";
+  /** "U" a working set without a side, "L" and "R" one of a side, "W" on a warm-up. */
+  const set = (spec: Spec) => ({
+    setType: spec === "u" ? ("warm-up" as const) : ("working" as const),
+    side: spec === "L" ? ("left" as const) : spec === "R" ? ("right" as const) : null,
+  });
+  const member = (id: string, logged: Spec[], open: Spec[]): RoundMember => ({ id, logged: logged.map(set), open: open.map(set) });
+
+  it("is any set of an Exercise in no Superset, the first side too", () => {
+    expect(endsRound([member("a", [], ["L", "R"])], "a", set("L"))).toBe(true);
+  });
+
+  it("is not reached while another member, or the other side, is behind", () => {
+    const behind = [member("a", [], ["U", "U"]), member("b", [], ["U"])];
+    expect(endsRound(behind, "a", set("U"))).toBe(false);
+    expect(endsRound([member("a", ["U"], []), member("b", [], ["U"])], "b", set("U"))).toBe(true);
+    expect(endsRound([member("a", ["U"], []), member("b", [], ["L", "R"])], "b", set("L"))).toBe(false);
+    expect(endsRound([member("a", ["U"], []), member("b", ["L"], ["R"])], "b", set("R"))).toBe(true);
+  });
+
+  it("does not wait for a member with no set left", () => {
+    expect(endsRound([member("a", ["U", "U"], ["U"]), member("b", ["U"], [])], "a", set("U"))).toBe(true);
+  });
+
+  it("counts a Set Log without a side on both sides, and a sided one of an Exercise no longer unilateral as a set", () => {
+    // Logged before sides were recorded: one set, then the second on both sides.
+    const unsided = [member("a", ["U"], ["L", "R"]), member("b", ["U", "U"], [])];
+    expect(endsRound(unsided, "a", set("L"))).toBe(false);
+    expect(endsRound([member("a", ["U", "L"], ["R"]), member("b", ["U", "U"], [])], "a", set("R"))).toBe(true);
+    // Logged by side before the Exercise stopped being unilateral.
+    const sided = [member("a", ["L", "R"], ["U"]), member("b", ["U", "U", "U"], [])];
+    expect(endsRound(sided, "a", set("U"))).toBe(true);
+  });
+
+  it("counts no warm-up toward a round", () => {
+    const warmed = [member("a", ["u"], ["U"]), member("b", [], ["U"])];
+    expect(endsRound(warmed, "a", set("U"))).toBe(false);
+    expect(endsRound([member("a", ["u"], ["U"]), member("b", ["u", "U"], [])], "a", set("U"))).toBe(true);
+  });
+
+  it("follows a warm-up of the last member only, and none between its sides", () => {
+    const members = [member("a", [], ["u", "U"]), member("b", [], ["u", "U"])];
+    expect(endsRound(members, "a", set("u"))).toBe(false);
+    expect(endsRound(members, "b", set("u"))).toBe(true);
+    const sided = [member("a", [], ["U"]), { id: "b", logged: [], open: [warmUp("right")] }];
+    expect(endsRound(sided, "b", warmUp("left"))).toBe(false);
+    expect(endsRound([member("a", [], ["U"]), { id: "b", logged: [warmUp("left")], open: [] }], "b", warmUp("right"))).toBe(true);
+  });
+  const warmUp = (side: "left" | "right") => ({ setType: "warm-up" as const, side });
 });

@@ -1,6 +1,6 @@
 /**
  * Supersets: two or more adjacent Exercise Slots of a Workout Template performed back to back; the
- * Rest Timer starts only after the last one. A slot belongs to a Superset by sharing its `supersetId`
+ * Rest Timer starts after the last set of each round (`endsRound`). A slot belongs to a Superset by sharing its `supersetId`
  * with its neighbours; a slot alone with its `supersetId` counts as a single slot.
  */
 export interface SupersetMember {
@@ -46,7 +46,10 @@ function blockOf<T extends SupersetMember>(blocks: SlotBlock<T>[], slotId: strin
   return { index, block };
 }
 
-/** Whether the Set Prescription's rest follows this slot: after a single slot, or after the last slot of a Superset. */
+/**
+ * Whether this slot's Set Prescription says the rest: that of a single slot, or of the last slot of a Superset, whose rest
+ * follows each of its rounds.
+ */
 export function restAppliesAfter(slots: readonly SupersetMember[], slotId: string): boolean {
   // Stryker disable next-line OptionalChaining: a block has at least one slot
   return blockSlots(blockOf(slotBlocks(slots), slotId).block).at(-1)?.id === slotId;

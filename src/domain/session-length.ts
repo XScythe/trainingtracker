@@ -30,7 +30,11 @@ export interface TimedExercise extends SupersetMember {
   left: number;
   setSeconds: number;
   restSeconds: number;
+  unilateral: boolean;
 }
+
+/** The rounds of a Superset that `count` sets of a member take: both sides of a unilateral Exercise are done in one. */
+const roundsOf = ({ unilateral }: TimedExercise, count: number) => Math.ceil(count / (unilateral ? 2 : 1));
 
 /** What `count` sets of each Exercise take: the sets, the rest after each round, and setting up what was not begun. */
 function secondsOf(exercises: readonly TimedExercise[], count: (exercise: TimedExercise) => number): number {
@@ -38,11 +42,12 @@ function secondsOf(exercises: readonly TimedExercise[], count: (exercise: TimedE
   let lastRest = 0;
   let total = 0;
   for (const block of blocks) {
-    const rounds = count(block.at(-1)!);
+    // By itself an Exercise rests after each set, each side's too; a Superset rests after each round, as its last member says.
+    const rounds = block.length === 1 ? count(block[0]!) : Math.max(...block.map((e) => roundsOf(e, count(e))));
     const sets = block.reduce((sum, e) => sum + count(e) * e.setSeconds, 0);
     if (block.every((e) => count(e) === 0)) continue;
     const setups = block.filter((e) => count(e) === e.sets).length;
-    lastRest = rounds > 0 ? block.at(-1)!.restSeconds : 0;
+    lastRest = block.at(-1)!.restSeconds;
     total += sets + rounds * lastRest + setups * SETUP_SECONDS;
   }
   // Nothing follows the last set to rest for.
@@ -57,8 +62,9 @@ export const slotsSeconds = (
 ) =>
   estimateSeconds(
     slots.map(({ id, supersetId, restSeconds, exerciseId, ...slot }) => {
-      const sets = slot.sets * (isUnilateral(exerciseId) ? 2 : 1);
-      return { id, supersetId, sets, left: sets, setSeconds: setSeconds(slot), restSeconds };
+      const unilateral = isUnilateral(exerciseId);
+      const sets = slot.sets * (unilateral ? 2 : 1);
+      return { id, supersetId, unilateral, sets, left: sets, setSeconds: setSeconds(slot), restSeconds };
     }),
   );
 export const estimateLeftSeconds = (exercises: readonly TimedExercise[]) => secondsOf(exercises, (e) => e.left);

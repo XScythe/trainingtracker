@@ -65,6 +65,38 @@ export function openSets(exercise: SequencedExercise, expected: number): (Side |
   return open;
 }
 
+/** A set, logged or still to log, as far as rounds go. */
+type RoundSet = Pick<SetLogInput, "setType" | "side">;
+
+/** A member of a Superset: the sets logged of it and those still to log. */
+export interface RoundMember {
+  id: string;
+  logged: readonly RoundSet[];
+  open: readonly RoundSet[];
+}
+
+/**
+ * Whether `set`, done of the Superset member `id`, is the last of its round, which a rest follows: no other member, and no other
+ * side of this set, still has a set to do in that round. A member's n-th set, on each side, belongs to round n. `members` are
+ * those of the Superset in order, and `set` is none of their `logged`; it may still be among the `open`. A single Exercise
+ * Slot is in no round, and every set of it is the last. A warm-up is in no round either: one ends it only on the last member,
+ * with both sides done.
+ */
+export function endsRound(members: readonly RoundMember[], id: string, set: RoundSet): boolean {
+  if (members.length < 2) return true;
+  const own = members.find((member) => member.id === id)!;
+  const hard = isHardSet(set);
+  if (!hard && members.at(-1) !== own) return false;
+  const alike = (other: RoundSet) => isHardSet(other) === hard;
+  // A Set Log without a side, from before sides were recorded, counts on both.
+  const done = (member: RoundMember, side: Side | null) =>
+    [...member.logged, ...(member === own ? [set] : [])].filter(
+      (log) => alike(log) && (side === null || log.side === null || log.side === side),
+    ).length;
+  const round = done(own, set.side);
+  return (hard ? members : [own]).every((member) => member.open.every((open) => !alike(open) || done(member, open.side) >= round));
+}
+
 /** One side of a set done and the other not. */
 const midSet = (e: SequencedExercise) => {
   const { left, right } = sides(e);

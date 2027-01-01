@@ -14,6 +14,7 @@ const timed = (id: string, over: Partial<TimedExercise> = {}): TimedExercise => 
   supersetId: null,
   sets: 3,
   left: 3,
+  unilateral: false,
   setSeconds: 40,
   restSeconds: 120,
   ...over,
@@ -37,6 +38,22 @@ describe("what sets take", () => {
   it("rests once a round in a Superset", () => {
     const pair = [timed("a", { supersetId: "s" }), timed("b", { supersetId: "s" })];
     expect(estimateSeconds(pair)).toBe(6 * 40 + 2 * 120 + 2 * 60);
+  });
+
+  it("counts the rounds of uneven sets by the member with the most", () => {
+    const of = (id: string, sets: number) => timed(id, { supersetId: "s", sets, left: sets });
+    // Rests after each of B's two sets and after A's third; none after the last set of all.
+    expect(estimateSeconds([of("a", 4), of("b", 2)])).toBe(6 * 40 + 3 * 120 + 2 * 60);
+    expect(estimateSeconds([of("a", 3), of("b", 2), of("c", 1)])).toBe(6 * 40 + 2 * 120 + 3 * 60);
+  });
+
+  it("rests once a round in a Superset with a unilateral Exercise, whose sets count each side", () => {
+    const uni = timed("b", { supersetId: "s", unilateral: true, sets: 4, left: 4 });
+    const other = timed("a", { supersetId: "s", sets: 2, left: 2 });
+    expect(estimateSeconds([other, uni])).toBe(6 * 40 + 120 + 2 * 60);
+    expect(estimateSeconds([uni, other])).toBe(6 * 40 + 120 + 2 * 60);
+    // By itself it rests between its sides too.
+    expect(estimateSeconds([timed("b", { unilateral: true, sets: 4, left: 4 })])).toBe(4 * 40 + 3 * 120 + 60);
   });
 
   it("counts only what is left, and sets up nothing that was begun", () => {

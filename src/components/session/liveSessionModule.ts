@@ -146,16 +146,18 @@ export function liveSessionOf(api: AppDataApi, id: string) {
     past: store.past,
     /** What a step of the load goes by. */
     loadSteps: (exercise: SessionExercise) => ({ profile: store.profile(), exercise: store.past(exercise).details }),
-    /** Whether a rest follows a set of the Exercise, by its place in its Superset. */
+    /** Whether the Exercise's Set Prescription says the rest, by its place in its Superset. */
     restsAfter: (exercise: SessionExercise) => restAppliesAfter(active(), exercise.id),
     /** The Hard Sets done of an Exercise, and those left. */
     progressOf: ({ exercise, rows, table }: ExerciseSetsRead) =>
       steps.hardSetsOf(exercise, rows, setsExpected(exercise, store.past(exercise), table)),
     /** The rest due after `row`, were it done as it reads; none within a round of a Superset. */
-    restAfter: ({ exercise, row }: NextSet) =>
-      restAppliesAfter(active(), exercise.id)
-        ? steps.restDue(api, exercise, { ...row.entry, side: row.side }, row.previous ?? null)
-        : { seconds: 0, reason: null },
+    restAfter({ exercise, row }: NextSet) {
+      const set = { ...row.entry, side: row.side };
+      return steps.roundOver(store, active(), drafts(), exercise.id, set)
+        ? steps.restDue(api, active(), exercise, set, row.previous ?? null)
+        : { seconds: 0, reason: null };
+    },
 
     // The sets still to log.
 
