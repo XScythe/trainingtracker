@@ -17,7 +17,7 @@ Blocking findings from review round {{round}}:
 
 1. {{checkout}}
 2. Fix exactly the findings above. Leave everything else as it is. Findings about the PR body are fixed with `gh pr edit --body-file`.
-   - **Test first, for every behaviour finding:** write a test that fails on the current code, then fix the code until it passes. The commit carries the test, so a later fix cannot bring the bug back unnoticed.
+   - **Test first, for every behaviour finding:** write a test that fails on the current code, then fix the code until it passes. The commit carries the test, so a later fix cannot bring the bug back unnoticed. Every case you count as fixed has its own test that went red, with values that differ from each other and from the default: a case that passes by coincidence is still broken.
    - **Fix the class, not the example:** a finding names a broken rule and an example. Find every case of that rule (`rg`, or run the generator over all its inputs) and fix them all. When you change a shared rule, such as a regex in a generator or a rounding helper, check what else it now changes (`git diff` on generated files) and add a test case for each case it touches.
    - **Look beside the finding:** also sweep the whole diff and your own commit, every other path into the same state, and every member of the group the example came from. An **Enumerated by** that only runs your new tests shows nothing beyond them: search code that exists without your fix.
    - **Break your own fix:** write at least three variants the reviewer has not named (other spellings, other inputs, the same rule in the next file over) and run them, each from a different one of those directions. Add each as a test.

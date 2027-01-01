@@ -243,6 +243,27 @@ export function copyPlacement(
   return { after: id, supersetId: block.kind === "slot" ? block.slot.supersetId : block.supersetId };
 }
 
+/** A Session Exercise as far as putting one back goes. */
+export interface SessionMember extends SupersetMember {
+  status: "active" | "skipped" | "swapped";
+}
+
+/**
+ * The order of a Session's Exercises once `removed` is put back among `rows`, those there are now, in order. `stood` is the order
+ * they had as it was removed. It goes after the nearest of those before it that is still there, past what has since been swapped in
+ * for that one, or else first. Where that would split a Superset of active ones, it goes to the nearest place that does not.
+ */
+export function orderRestoring(stood: readonly string[], rows: readonly SessionMember[], removed: SessionMember): string[] {
+  const before = stood.slice(0, stood.indexOf(removed.id)).findLast((id) => rows.some((row) => row.id === id));
+  let at = rows.findIndex((row) => row.id === before) + 1;
+  while (rows[at - 1]?.status === "swapped" && rows[at] && !stood.includes(rows[at]!.id)) at += 1;
+  const placed = (to: number) => [...rows.slice(0, to), removed, ...rows.slice(to)];
+  const fits = (to: number) => supersetsStayTogether(placed(to).filter((row) => row.status === "active"));
+  // The place itself first, then further from it, later before earlier.
+  const places = Array.from({ length: rows.length + 1 }, (_, to) => to).sort((a, b) => Math.abs(a - at) - Math.abs(b - at) || b - a);
+  return placed(places.find(fits) ?? at).map(({ id }) => id);
+}
+
 /** Whether every Superset's Exercise Slots are adjacent in this order. */
 export function supersetsStayTogether(slots: readonly SupersetMember[]): boolean {
   const seen = new Set<string>();

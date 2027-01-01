@@ -96,6 +96,7 @@ export function ExerciseSets({
   onUndoable,
   onResume,
   changes,
+  onRemove,
 }: {
   live: LiveSession;
   /** The Exercise and its sets as they read. */
@@ -126,6 +127,8 @@ export function ExerciseSets({
   onResume: (() => void) | null;
   /** Swap, skip and move, for an unfinished Session; null when the plan can no longer change. */
   changes: PlanChanges | null;
+  /** Takes the Exercise out of the Session; null once the plan can no longer change. */
+  onRemove: (() => void) | null;
 }) {
   const { exercise, rows } = sets;
   const name = exerciseNameOf(exercise);
@@ -275,6 +278,7 @@ export function ExerciseSets({
           onPlates={hasPlates ? () => setHelper(helper === "plates" ? null : "plates") : null}
           onWarmUp={canWarmUp ? () => setHelper(helper === "warm-up" ? null : "warm-up") : null}
           changes={changes}
+          onRemove={onRemove}
           onClose={() => setSheet(null)}
         />
       )}
@@ -321,19 +325,23 @@ export function ExerciseSets({
 
 /**
  * An Exercise skipped or swapped away: one quiet line at the end of the plan, that shows the sets already recorded on it when it is
- * pressed. A skipped one can be brought back.
+ * pressed. A skipped one can be brought back, or removed from its ⋮.
  */
 export function NotPerformedExercise({
   exercise,
   unit,
   onBringBack,
+  onRemove,
 }: {
   exercise: SessionExercise;
   unit: WeightUnit;
   /** Null where that cannot be done. */
   onBringBack: (() => void) | null;
+  /** Null where that cannot be done. */
+  onRemove: (() => void) | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
   const name = exerciseNameOf(exercise);
   const { setLogs } = exercise;
   const { text, icon } = NOT_PERFORMED[exercise.status as keyof typeof NOT_PERFORMED];
@@ -369,7 +377,19 @@ export function NotPerformedExercise({
           </View>
         </PressArea>
         {onBringBack && <RoundButton look="plain" icon="undo-variant" accessibilityLabel={`Bring back ${name}`} onPress={onBringBack} />}
+        {onRemove && <MoreButton accessibilityLabel={`Options ${name}`} onPress={() => setMenu(true)} />}
       </View>
+      {menu && (
+        <ExerciseMenu
+          name={name}
+          onDemo={null}
+          onPlates={null}
+          onWarmUp={null}
+          changes={null}
+          onRemove={onRemove}
+          onClose={() => setMenu(false)}
+        />
+      )}
       {open &&
         setLogs.map((log, i) => (
           <View key={log.id} className="flex-row flex-wrap items-baseline gap-x-3">

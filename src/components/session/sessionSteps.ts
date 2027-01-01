@@ -5,7 +5,17 @@ import { adaptRest, type AdaptedRest } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { setGuidance, type SetGuidance } from "../../domain/set-guidance";
 import { steppedLoad } from "../../domain/load-step";
-import { adjustRest, isResting, pauseRest, restAfterSet, restTimerAt, resumeRest, startRest, storedRest } from "../../domain/rest-timer";
+import {
+  adjustRest,
+  isResting,
+  pauseRest,
+  restAfterSet,
+  restTimerAt,
+  resumeRest,
+  startRest,
+  storedRest,
+  type Rest,
+} from "../../domain/rest-timer";
 import { setLogProblems, type SetLogInput } from "../../domain/set-log";
 import { estimateLeftSeconds, estimateSeconds, setSeconds, type SessionLength } from "../../domain/session-length";
 import { measured, type Measure } from "../../domain/set-prescription";
@@ -45,6 +55,16 @@ export interface ExerciseSetsRead {
 
 /** The set expected next, with the Exercise it is of. */
 export type NextSet = ExerciseSetsRead & { row: OpenRow };
+
+/**
+ * The moment of the set a rest follows, the one logged last by the time the rest began; undefined where none is left. A rest gone back
+ * to began after its set, and a set logged since without a rest of its own is not what it follows.
+ */
+const followedBy = ({ exercises }: Session, { startedAt }: Rest): number | undefined =>
+  exercises
+    .flatMap((e) => e.setLogs.map(({ recordedAt }) => recordedAt))
+    .filter((at) => at <= startedAt)
+    .sort((a, b) => b - a)[0];
 
 /** The Session Exercises still to do; those skipped or swapped out are shown apart. */
 export const activeOf = (session: Session): SessionExercise[] => session.exercises.filter((e) => e.status === "active");
@@ -318,8 +338,7 @@ export function sessionView(
 export function setsJustDone(store: SessionStore, session: Session, drafts: SessionDrafts, unit: WeightUnit, resting: boolean) {
   const { rest, exercises } = session;
   const doneAt = (moment: number) => exercises.find((e) => e.setLogs.some(({ recordedAt }) => recordedAt === moment));
-  // A rest gone back to began after the set it follows.
-  const at = resting && rest && doneAt(rest.startedAt) ? rest.startedAt : Math.max(...exercises.map(lastSetAt));
+  const at = (resting && rest ? followedBy(session, rest) : undefined) ?? Math.max(...exercises.map(lastSetAt));
   const done = doneAt(at);
   if (!done) return [];
   const closing = done.setLogs.findLast(({ recordedAt }) => recordedAt === at)!.id;
@@ -669,6 +688,49 @@ export function bringBack(api: AppDataApi, sessionId: string, ids: readonly stri
   store.saved();
 }
 
+/**
+ * Takes an Exercise out of the Session with its Set Logs, and with the rest that followed one of them. Where it was the one being
+ * done, what comes after it is; any other set to do stays the one. Returns what puts it back, the one being done again if it was.
+ */
+export function removeExercise(api: AppDataApi, sessionId: string, sessionExerciseId: string): () => void {
+  const store = sessionStoreOf(api);
+  const doingNow = (session: Session) => currentOf(store, activeOf(session), store.drafts(sessionId)) ?? openEnded(store, session);
+  const session = store.session(sessionId);
+  const exercise = session.exercises.find((e) => e.id === sessionExerciseId)!;
+  const doing = doingNow(session);
+
+  let onward: SessionExercise | null = null;
+  if (doing?.id === exercise.id) {
+    const active = activeOf(session);
+    const drafts = store.drafts(sessionId);
+    const turn = turnsOf(active).find((members) => members.includes(doing)) ?? [];
+    // What is left of its Superset first: that is still the same turn.
+    const others = turn.filter((e) => e !== doing);
+    onward = nextWhenPicked(store, others, drafts) ?? neighboursOf(store, active, drafts, doing).next;
+  }
+
+  const followsIt = (rest: Rest | null) => {
+    const at = rest && followedBy(session, rest);
+    return exercise.setLogs.some(({ recordedAt }) => recordedAt === at);
+  };
+  const [endsRest, dropsCut] = [followsIt(session.rest), followsIt(store.cutShort())];
+
+  const removed = api.removeSessionExercise(exercise.id);
+  if (endsRest) api.setRest(sessionId, null);
+  if (dropsCut) store.cut(null);
+  if (exercise.setLogs.some(({ recordedAt }) => recordedAt === store.begun())) store.begin(null);
+  store.renew();
+  if (doing?.id === exercise.id) store.pick(onward?.id ?? null);
+  else if (doing && doingNow(store.session(sessionId))?.id !== doing.id) store.pick(doing.id);
+  store.saved();
+
+  return () => {
+    api.restoreSessionExercise(removed);
+    if (doing?.id === exercise.id) store.pick(exercise.id);
+    store.saved();
+  };
+}
+
 /** Whether the Session holds nothing worth keeping: no set and no cardio. */
 export const nothingLogged = ({ exercises, cardioLogs }: Session): boolean =>
   cardioLogs.length === 0 && exercises.every(({ setLogs }) => setLogs.length === 0);
@@ -680,11 +742,16 @@ export const nothingLogged = ({ exercises, cardioLogs }: Session): boolean =>
 export const finishAsks = (session: Session, left: number): boolean =>
   left > 0 || nothingLogged(session) || activeOf(session).some(({ prescription }) => prescription === null);
 
-/** What a Session with no set to come is told as, wherever it shows. `done` is how many sets were logged. */
-export function endText({ exercises, cardioLogs }: Session, done: number): string {
-  if (exercises.length === 0 && cardioLogs.length === 0) return "No Exercises yet";
-  if (exercises.some(({ status }) => status === "skipped")) return "Nothing left to do";
-  return done === 0 ? "Cardio logged" : "All sets logged";
+/** Whether the Session has nothing done and nothing to do: what was swapped out before a set was logged on it counts as gone. */
+export const isBlank = ({ exercises, cardioLogs }: Session): boolean =>
+  cardioLogs.length === 0 && exercises.every(({ status, setLogs }) => status === "swapped" && setLogs.length === 0);
+
+/** What a Session with no set to come is told as, wherever it shows. `done` is how many Hard Sets were logged. */
+export function endText(session: Session, done: number): string {
+  if (isBlank(session)) return "No Exercises yet";
+  if (session.exercises.some(({ status }) => status === "skipped")) return "Nothing left to do";
+  if (done > 0) return "All sets logged";
+  return session.cardioLogs.length > 0 ? "Cardio logged" : "Nothing left to do";
 }
 
 /** Adds an Exercise to the Session; with `go` it is the one to do next. */
@@ -727,12 +794,13 @@ const typedOf = (log: SessionExercise["setLogs"][number], unit: WeightUnit) => {
 export function unlogSet(api: AppDataApi, sessionId: string, setLogId: string): () => void {
   const store = sessionStoreOf(api);
   const unit = api.getWeightUnit() ?? "kg";
-  const { exercises, rest } = api.getSession(sessionId)!;
+  const session = api.getSession(sessionId)!;
+  const { exercises, rest } = session;
   const exercise = exercises.find((e) => e.setLogs.some((log) => log.id === setLogId))!;
   const log = exercise.setLogs.find(({ id }) => id === setLogId)!;
   const { table } = setRows(exercise, store.past(exercise), store.drafts(sessionId)[exercise.id] ?? NO_DRAFT, unit);
   const deleted = api.deleteSetLog(setLogId);
-  if (rest?.startedAt === log.recordedAt) api.setRest(sessionId, null);
+  if (rest && followedBy(session, rest) === log.recordedAt) api.setRest(sessionId, null);
   store.setDraft(sessionId, exercise.id, reopened(table, setLogId, typedOf(log, unit)));
   store.saved();
   return () => {
