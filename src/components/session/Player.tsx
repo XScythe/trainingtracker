@@ -168,8 +168,7 @@ export function Player({
   const inOrder = [...justDone].sort((a, b) => a.row.log.recordedAt - b.row.log.recordedAt);
   const justLogged = justDone.length > 0 && (
     <View className="gap-2">
-      {inOrder.map(({ exercise, row, guided, follow }) => {
-        const last = exercise.id === doneLast?.id;
+      {inOrder.map(({ exercise, row, closing, guided, follow }) => {
         return (
           <JustLogged
             key={row.log.id}
@@ -180,12 +179,12 @@ export function Player({
             session={{ sessionId, startedAt: session.startedAt, bodyWeightKg }}
             unit={unit}
             named={justDone.length > 1}
-            brief={!last}
+            brief={!closing}
             onAmount={(amount) => live.noteAmount(exercise, row.log, amount, currentTime())}
             onRir={(rir) => live.noteRir(row.log, rir, currentTime())}
             onFollow={follow}
             // One swapped away is not come back to, so its set could not be logged again.
-            {...(last &&
+            {...(closing &&
               exercise.status !== "swapped" && {
                 onUndo: () => {
                   live.undoSet(exercise, row.log);

@@ -65,6 +65,119 @@ export function openSets(exercise: SequencedExercise, expected: number): (Side |
   return open;
 }
 
+/** A set, logged or still to log, as far as rounds go. */
+type RoundSet = Pick<SetLogInput, "setType" | "side">;
+
+/** A member of a Superset: the sets logged of it and the rows of it still to log. */
+export interface RoundMember {
+  id: string;
+  logged: readonly RoundSet[];
+  /** In its table's order; `extra` is one beside those planned or expected, which was asked for. */
+  open: readonly (RoundSet & { extra?: boolean })[];
+  /** The Hard Sets expected of it, each side counted, without a Set Prescription; null or absent with one. */
+  expected?: number | null;
+  /** Skipped: no round waits for it. */
+  skipped?: boolean;
+}
+
+/** One side's Hard Sets; a Set Log without a side, from before sides were recorded, counts on both. */
+const onSide = (sets: readonly RoundSet[], side: Side | null) =>
+  sets.filter((set) => side === null || set.side === null || set.side === side).length;
+
+/**
+ * The rows of a member that are still to be done. An Exercise nobody planned always has one more to log than is expected of it:
+ * that one is to be done only where it is the other side of a set already begun.
+ */
+export function setsToDo({ logged, open, expected = null, skipped = false }: RoundMember): readonly RoundSet[] {
+  if (skipped) return [];
+  if (expected === null) return open;
+  const done = logged.filter(isHardSet);
+  let hard = done.length;
+  return open.filter((set) => {
+    if (!isHardSet(set)) return true;
+    const at = hard++;
+    return set.extra === true || at < expected || (set.side !== null && onSide(done, set.side) < onSide(done, otherSide(set.side)));
+  });
+}
+
+/**
+ * Whether `set`, done of the Superset member `id`, is the last of its round, which a rest follows: no other member, and no other
+ * side of this set, still has a set to do in that round. A member's n-th set, on each side, belongs to round n. `members` are
+ * those of the Superset in order, and `set` is none of their `logged`; it may still be among the `open`. A single Exercise
+ * Slot, and the one Exercise of a Superset not skipped, is in no round, and every set of it is the last. A warm-up is in no
+ * round either: one ends it only on the last member, with both sides done.
+ */
+export function endsRound(members: readonly RoundMember[], id: string, set: RoundSet): boolean {
+  const own = members.find((member) => member.id === id)!;
+  const here = members.filter((member) => !member.skipped);
+  if (members.length < 2 || (here.length === 1 && here[0] === own)) return true;
+  const hard = isHardSet(set);
+  if (!hard && here.at(-1) !== own) return false;
+  const alike = (other: RoundSet) => isHardSet(other) === hard;
+  const done = (member: RoundMember, side: Side | null) => onSide([...member.logged, ...(member === own ? [set] : [])].filter(alike), side);
+  const round = done(own, set.side);
+  // Nobody planned a row for the other side of this set where no set was expected that far: it is to be done all the same.
+  const partnered = own.skipped || (own.expected ?? null) === null || set.side === null || done(own, otherSide(set.side)) >= round;
+  if (!partnered) return false;
+  return (hard ? members : [own]).every((member) => setsToDo(member).every((open) => !alike(open) || done(member, open.side) >= round));
+}
+
+/** A logged set as rounds tell it from the others. */
+type DatedSet = RoundSet & { id: string; recordedAt: number };
+
+/**
+ * The latest Hard Set of a Superset whose round was closed by a change that logged none: one skipped, taken away, or no longer
+ * waited for. Null where its round had ended already, or still has not. `before` and `after` are the members as they were and
+ * are, whose `logged` are the same.
+ */
+export function roundClosedBy<T extends Omit<RoundMember, "logged"> & { logged: readonly DatedSet[] }>(
+  before: readonly T[],
+  after: readonly T[],
+): { memberId: string; setLogId: string } | null {
+  const [last] = before
+    .flatMap((member) => member.logged.filter(isHardSet).map((log) => ({ member, log })))
+    .sort((a, b) => b.log.recordedAt - a.log.recordedAt);
+  if (!last) return null;
+  const { id } = last.member;
+  // As things stood when it was logged: it was still a row to log.
+  const ended = (members: readonly T[]) =>
+    endsRound(
+      members.map((member) =>
+        member.id === id
+          ? {
+              ...member,
+              logged: member.logged.filter((log) => log.id !== last.log.id),
+              open: [last.log, ...member.open],
+            }
+          : member,
+      ),
+      id,
+      last.log,
+    );
+  return !ended(before) && ended(after) ? { memberId: id, setLogId: last.log.id } : null;
+}
+
+/**
+ * The Set Logs of the round the Set Log `closing` is of, up to it: each member's n-th set, both sides of a unilateral one. Those
+ * `asked` about with an earlier round are not asked again. A warm-up's are those of its own Exercise, and an Exercise that is in
+ * no Superset has `closing` alone. `members` are all that are or were in the Superset.
+ */
+export function roundSets(members: readonly { logged: readonly DatedSet[] }[], closing: string, asked: ReadonlySet<string>): string[] {
+  const own = members.find((member) => member.logged.some((log) => log.id === closing))!;
+  const last = own.logged.find((log) => log.id === closing)!;
+  if (members.length < 2) return [closing];
+  const hard = isHardSet(last);
+  const upTo = (logs: typeof own.logged) =>
+    logs.filter((log) => isHardSet(log) === hard && log.recordedAt <= last.recordedAt).sort((a, b) => a.recordedAt - b.recordedAt);
+  const round = onSide(upTo(own.logged), last.side);
+  return (hard ? members : [own]).flatMap((member) => {
+    const logs = upTo(member.logged);
+    const each: (Side | null)[] = logs.some((log) => log.side !== null) ? ["left", "right"] : [null];
+    const ids = each.flatMap((side) => logs.filter((log) => side === null || log.side === null || log.side === side)[round - 1]?.id ?? []);
+    return [...new Set(ids)].filter((id) => id === closing || !asked.has(id));
+  });
+}
+
 /** One side of a set done and the other not. */
 const midSet = (e: SequencedExercise) => {
   const { left, right } = sides(e);
@@ -89,8 +202,15 @@ function latest<T extends SequencedExercise>(exercises: readonly T[], counts: (l
  * - the Exercise, or Superset, of the last Set Log, while it has Hard Sets left; else the first that has any;
  * - in it, the other side of a unilateral Exercise's set just started;
  * - else the member after the one of its last Hard Set, going round, so that a Superset alternates.
+ *
+ * `added` says of an Exercise that it has a set to log beside those: a member of a Superset takes its turn for it like for any
+ * other, and an Exercise, or Superset, with nothing else left is come to once every set planned is logged.
  */
-export function expectedExercise<T extends SequencedExercise>(exercises: readonly T[], expected: (exercise: T) => number): T | null {
+export function expectedExercise<T extends SequencedExercise>(
+  exercises: readonly T[],
+  expected: (exercise: T) => number,
+  added: (exercise: T) => boolean = () => false,
+): T | null {
   const hasSetsLeft = (e: T) => {
     if (e.prescription !== null) return setsDone(e) < e.prescription.sets;
     const before = expected(e);
@@ -99,10 +219,13 @@ export function expectedExercise<T extends SequencedExercise>(exercises: readonl
   const blocks = slotBlocks(exercises).map((block) => (block.kind === "slot" ? [block.slot] : block.slots));
   const last = latest(exercises, () => true);
   const lastBlock = blocks.find((block) => last !== null && block.includes(last));
-  const block = [...(lastBlock ? [lastBlock] : []), ...blocks].find((members) => members.some(hasSetsLeft));
+  const block =
+    [...(lastBlock ? [lastBlock] : []), ...blocks].find((members) => members.some(hasSetsLeft)) ??
+    blocks.find((members) => members.some(added));
   if (!block) return null;
+  const toDo = (e: T) => hasSetsLeft(e) || added(e);
   const lastHard = latest(block, isHardSet);
-  if (lastHard && midSet(lastHard) && hasSetsLeft(lastHard)) return lastHard;
+  if (lastHard && midSet(lastHard) && toDo(lastHard)) return lastHard;
   const from = lastHard ? block.indexOf(lastHard) + 1 : 0;
-  return [...block.slice(from), ...block.slice(0, from)].find(hasSetsLeft)!;
+  return [...block.slice(from), ...block.slice(0, from)].find(toDo)!;
 }

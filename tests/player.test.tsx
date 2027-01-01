@@ -1063,6 +1063,93 @@ describe("what the rest never leaves out", () => {
     expect(screen.getAllByTestId("just-logged")).toHaveLength(3);
   });
 
+  it("asks, after a round, for both sides of a unilateral Exercise and the set of the other", async () => {
+    const { api, id } = await setup({ superset: true, unilateral: true, before: false });
+    const [bench, row] = api.getSession(id)!.exercises;
+    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    await act(async () => {
+      api.recordSetLog(bench.id, { ...set, side: "left" }, START + 1);
+      api.recordSetLog(bench.id, { ...set, side: "right" }, START + 2);
+      api.recordSetLog(row.id, set, START + 3);
+      api.recordSetLog(bench.id, { ...set, side: "left" }, START + 4);
+      api.recordSetLog(bench.id, { ...set, side: "right" }, START + 5);
+      api.recordSetLog(row.id, set, START + 6);
+      api.setRest(id, { startedAt: START + 6, endsAt: START + 90_000, reason: null });
+      sessionStoreOf(api).saved();
+    });
+    expect(screen.getAllByTestId("just-logged")).toHaveLength(3);
+  });
+
+  it.each(["a shared round", "a round it does alone"])(
+    "offers Undo, and the whole card, only for the side that closed %s",
+    async (which) => {
+      const { api, id } = await setup({
+        superset: true,
+        unilateral: true,
+        before: false,
+      });
+      await act(async () => {
+        const [bench, row] = api.getSession(id)!.exercises;
+        const set = {
+          setType: "working",
+          measure: "reps",
+          amount: 8,
+          loadKg: kg(60),
+          rir: null,
+        } as const;
+        if (which === "a round it does alone") api.setPlannedSets(row.id, 1);
+        api.recordSetLog(bench.id, { ...set, side: "left" }, START + 1);
+        api.recordSetLog(bench.id, { ...set, side: "right" }, START + 2);
+        api.recordSetLog(row.id, set, START + 3);
+        if (which === "a round it does alone") {
+          api.recordSetLog(bench.id, { ...set, side: "left" }, START + 4);
+          api.recordSetLog(bench.id, { ...set, side: "right" }, START + 5);
+        } else {
+          // The round ends on the unilateral Exercise.
+          api.recordSetLog(row.id, set, START + 4);
+          api.recordSetLog(bench.id, { ...set, side: "left" }, START + 5);
+          api.recordSetLog(bench.id, { ...set, side: "right" }, START + 6);
+        }
+        const last = which === "a round it does alone" ? START + 5 : START + 6;
+        api.setRest(id, {
+          startedAt: last,
+          endsAt: START + 90_000,
+          reason: null,
+        });
+        sessionStoreOf(api).saved();
+      });
+      const undos = screen.getAllByRole("button", { name: /^Undo/ });
+      expect(undos).toHaveLength(1);
+      expect(
+        screen.getAllByRole("button", {
+          name: /^Decrease Reps done .*Bench, left$/,
+        }),
+      ).toHaveLength(1);
+      expect(
+        screen.getAllByRole("button", {
+          name: /^Decrease Reps done .*Bench, right$/,
+        }),
+      ).toHaveLength(1);
+      await fireEvent.press(undos[0]);
+      const sides = logs(api, id).map(({ side }) => side);
+      expect(sides.filter((side) => side === "right")).toHaveLength(which === "a round it does alone" ? 1 : 1);
+      expect(sides.at(-1)).toBe("left");
+    },
+  );
+
+  it("asks only for its own set after a round one Exercise of a Superset does alone", async () => {
+    const { api, id } = await setup({ superset: true, before: false });
+    const [bench, row] = api.getSession(id)!.exercises;
+    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    await act(async () => {
+      api.setPlannedSets(row.id, 2);
+      for (const [i, of] of [bench, row, bench, row, bench].entries()) api.recordSetLog(of.id, set, START + i + 1);
+      api.setRest(id, { startedAt: START + 5, endsAt: START + 90_000, reason: null });
+      sessionStoreOf(api).saved();
+    });
+    expect(screen.getAllByTestId("just-logged")).toHaveLength(1);
+  });
+
   it("still asks about the set of an Exercise skipped in its rest, and shows the change", async () => {
     const { api, id } = await setup();
     await fill(1, "60", "8");

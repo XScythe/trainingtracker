@@ -46,6 +46,19 @@ export interface TimedExercise extends SupersetMember {
   left: number;
   setSeconds: number;
   restSeconds: number;
+  unilateral: boolean;
+}
+
+/**
+ * The rounds of a Superset still to end in which the members have their last `count` sets , done in turn: those before them are
+ * done. Both sides of a unilateral Exercise are done in one. */
+function roundsOf(block: readonly TimedExercise[], count: (exercise: TimedExercise) => number): number {
+  const rounds = new Set<number>();
+  for (const exercise of block) {
+    const sides = exercise.unilateral ? 2 : 1;
+    for (let set = exercise.sets - count(exercise); set < exercise.sets; set++) rounds.add(Math.floor(set / sides));
+  }
+  return rounds.size;
 }
 
 /** What `count` sets of each Exercise take: the sets, the rest after each round, and setting up what was not begun. */
@@ -54,11 +67,12 @@ function secondsOf(exercises: readonly TimedExercise[], count: (exercise: TimedE
   let lastRest = 0;
   let total = 0;
   for (const block of blocks) {
-    const rounds = count(block.at(-1)!);
+    // By itself an Exercise rests after each set, each side's too; a Superset rests after each round.
+    const rounds = block.length === 1 ? count(block[0]!) : roundsOf(block, count);
     const sets = block.reduce((sum, e) => sum + count(e) * e.setSeconds, 0);
     if (block.every((e) => count(e) === 0)) continue;
     const setups = block.filter((e) => count(e) === e.sets).length;
-    lastRest = rounds > 0 ? block.at(-1)!.restSeconds : 0;
+    lastRest = block.at(-1)!.restSeconds;
     total += sets + rounds * lastRest + setups * SETUP_SECONDS;
   }
   // Nothing follows the last set to rest for.
@@ -73,8 +87,9 @@ export const slotsSeconds = (
 ) =>
   estimateSeconds(
     slots.map(({ id, supersetId, restSeconds, exerciseId, ...slot }) => {
-      const sets = slot.sets * (isUnilateral(exerciseId) ? 2 : 1);
-      return { id, supersetId, sets, left: sets, setSeconds: setSeconds(slot), restSeconds };
+      const unilateral = isUnilateral(exerciseId);
+      const sets = slot.sets * (unilateral ? 2 : 1);
+      return { id, supersetId, unilateral, sets, left: sets, setSeconds: setSeconds(slot), restSeconds };
     }),
   );
 export const estimateLeftSeconds = (exercises: readonly TimedExercise[]) => secondsOf(exercises, (e) => e.left);

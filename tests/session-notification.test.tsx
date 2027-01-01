@@ -344,6 +344,26 @@ describe("what the Session's notification says", () => {
     expect(mockSystem.shown!.next).toMatchObject({ exercise: "Bench Press", restSeconds: 0 });
   });
 
+  it("starts the same rest after a set logged there as in the app, once a Superset's last Exercise is done", async () => {
+    const { api, upper } = setup();
+    api.groupSuperset(
+      upper.id,
+      api.listExerciseSlots(upper.id).map((s) => s.id),
+    );
+    const { id, exercises } = api.startSession({ workoutTemplateId: upper.id });
+    // The last Exercise of the Superset has nothing left to do, so a set of the first is a round of its own.
+    for (let i = 1; i < exercises.length; i++) api.skipSessionExercise(exercises[i].id);
+    api.unskipSessionExercise(exercises[1].id);
+    for (let i = 0; i < exercises[1].prescription!.sets; i++)
+      api.recordSetLog(exercises[1].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null }, START + i);
+    launch(api);
+    const due = mockSystem.shown!.next!.restSeconds;
+    expect(due).toBeGreaterThan(0);
+    await tap(logAction());
+    const { rest } = api.getSession(id)!;
+    expect((rest!.endsAt - rest!.startedAt) / 1000).toBe(due);
+  });
+
   it("offers one more set of an Exercise nobody planned, in the rest after as many as last time and after it", async () => {
     const { api } = setup();
     const { id } = api.startSession();

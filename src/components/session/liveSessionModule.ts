@@ -5,7 +5,7 @@ import { helperTarget } from "../../domain/helper-target";
 import { platesApply } from "../../domain/plates";
 import { isHardSet } from "../../domain/progression";
 import { isResting, restTimerAt, type Rest } from "../../domain/rest-timer";
-import { restAppliesAfter } from "../../domain/superset";
+import { restSource } from "../../domain/superset";
 import type { WeightUnit } from "../../domain/units";
 import { probablyDoneSeconds } from "../../domain/session-length";
 import { warmUpSets, warmUpsLeft } from "../../domain/warm-up";
@@ -133,9 +133,11 @@ export function liveSessionOf(api: AppDataApi, id: string) {
       /** What going on would leave out. */
       leftOut: next ? steps.leftOf(store, doing, drafts(), next.exercise) : [],
       /** The set just done, with those of its round. */
-      justDone: justDone.map(({ of, row }) => ({
+      justDone: justDone.map(({ of, row, closing }) => ({
         exercise: of.exercise,
         row,
+        /** The set the rest follows, which alone is taken back with it. */
+        closing,
         guided: of.exercise.id === doneLast?.id ? steps.guidedSets(store, of, row, unit()) : null,
         follow: (guided: steps.GuidedSets) => steps.followGuidance(store, id, of, guided),
       })),
@@ -185,16 +187,18 @@ export function liveSessionOf(api: AppDataApi, id: string) {
     past: store.past,
     /** What a step of the load goes by. */
     loadSteps: (exercise: SessionExercise) => ({ profile: store.profile(), exercise: store.past(exercise).details }),
-    /** Whether a rest follows a set of the Exercise, by its place in its Superset. */
-    restsAfter: (exercise: SessionExercise) => restAppliesAfter(active(), exercise.id),
+    /** Whether the Exercise's Set Prescription says the rest, by its place in its Superset. */
+    restsAfter: (exercise: SessionExercise) => restSource(session().exercises, exercise.id).id === exercise.id,
     /** The Hard Sets done of an Exercise, and those left. */
     progressOf: ({ exercise, rows, table }: ExerciseSetsRead) =>
       steps.hardSetsOf(exercise, rows, setsExpected(exercise, store.past(exercise), table)),
     /** The rest due after `row`, were it done as it reads; none within a round of a Superset. */
-    restAfter: ({ exercise, row }: NextSet) =>
-      restAppliesAfter(active(), exercise.id)
-        ? steps.restDue(api, exercise, { ...row.entry, side: row.side }, row.previous ?? null)
-        : { seconds: 0, reason: null },
+    restAfter({ exercise, row }: NextSet) {
+      const set = { ...row.entry, side: row.side };
+      return steps.roundOver(store, session().exercises, drafts(), exercise.id, set)
+        ? steps.restDue(api, session().exercises, exercise, set, row.previous ?? null)
+        : { seconds: 0, reason: null };
+    },
 
     // The sets still to log.
 
@@ -314,15 +318,19 @@ export function liveSessionOf(api: AppDataApi, id: string) {
      */
     skip(exercises: readonly SessionExercise[], { go }: { go: boolean }) {
       const skipped = exercises.map((e) => e.id);
+      let onward: SessionExercise | null = null;
       if (go) {
         const { leftOut, neighbours } = around(read(), false);
         const alone = leftOut.some((e) => !skipped.includes(e.id));
-        steps.skipExercises(api, exercises, alone ? null : neighbours.next);
-      } else {
-        for (const exerciseId of skipped) api.skipSessionExercise(exerciseId);
-        store.saved();
+        onward = alone ? null : neighbours.next;
       }
-      return () => steps.bringBack(api, id, skipped);
+      const takeBack = steps.skipExercises(api, id, exercises);
+      if (go) store.pick(onward && onward.id);
+      store.saved();
+      return () => {
+        takeBack();
+        steps.bringBack(api, id, skipped);
+      };
     },
     /** Has a skipped Exercise to do again, in its place. One the user turned to stays the one to do. */
     bringBack(exerciseId: string) {

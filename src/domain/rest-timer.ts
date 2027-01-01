@@ -1,5 +1,4 @@
 import type { AdaptedRest, RestReason } from "./adaptive-rest";
-import { restAppliesAfter, type SupersetMember } from "./superset";
 
 /** A rest from its start to its end, in epoch milliseconds, and why it is not the prescribed one; what is stored of it. */
 export interface Rest {
@@ -91,16 +90,7 @@ export function restTimerAt(rest: Rest | null, now: number): RestTimer {
   return pausedAt === undefined ? settleRest({ status: "running", ...running }, now) : { status: "paused", ...running, pausedAt };
 }
 
-/**
- * The timer after a Set Log of `slotId`: a new rest after a single slot or the last slot of a Superset. After any other slot of a
- * Superset the timer is unchanged.
- */
-export function restAfterSet(
-  timer: RestTimer,
-  slots: readonly SupersetMember[],
-  slotId: string,
-  rest: AdaptedRest,
-  now: number,
-): RestTimer {
-  return restAppliesAfter(slots, slotId) ? startRest(rest, now) : timer;
+/** The timer after a Set Log: a new rest where it ended its round (`endsRound`), else unchanged. */
+export function restAfterSet(timer: RestTimer, roundOver: boolean, rest: AdaptedRest, now: number): RestTimer {
+  return roundOver ? startRest(rest, now) : timer;
 }
