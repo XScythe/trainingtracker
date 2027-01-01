@@ -20,6 +20,7 @@ import { useKeyboardHeight } from "../useKeyboardHeight";
 import { useWhileUndoable } from "../useUndoableDelete";
 import { ExerciseMenu } from "./ExerciseMenu";
 import { FinishSheet } from "./FinishSheet";
+import { RemoveExerciseSheet } from "./RemoveExerciseSheet";
 import { Ground, type Mode } from "./Ground";
 import { JustLogged } from "./JustLogged";
 import { endText, isHardRow, useLiveSession, type NextSet } from "./liveSessionModule";
@@ -31,6 +32,7 @@ import { Elapsed, SessionTimeSheet, useSessionTime } from "./SessionTime";
 import { SetSheet } from "./SetSheet";
 import { SetStage } from "./SetStage";
 import { SupersetSheet } from "./SupersetSheet";
+import { useRemoveExercise } from "./useRemoveExercise";
 import { Transport, type Turns } from "./Transport";
 import { useRestRunning } from "./useRestRunning";
 import { useSessionActions } from "./useSessionActions";
@@ -118,8 +120,9 @@ export function Player({
   const chip = mode === "look" ? rest : null;
   const settled = useSettled(mode);
   const turned = useSettled(next?.exercise.id);
-  // What was skipped or logged last, while that can be taken back.
-  const [undoable, setUndoable] = useWhileUndoable<{ message: string; undo: () => void; isSet?: true }>();
+  // What was skipped, removed or logged last, while that can be taken back.
+  const [undoable, setUndoable] = useWhileUndoable<{ message: string; undo: () => void; isSet?: true; isRemoval?: true }>();
+  const removal = useRemoveExercise(live, session, (message, undo) => setUndoable({ message, undo, isRemoval: true }));
   // Pause and Continue take each other's place.
   const held = useSettled(rest?.pausedAt);
   const { neighbours, leftOut, justDone, doneLast, comes, more, nothingPlanned } = live.around(view, running);
@@ -180,7 +183,7 @@ export function Player({
                 onUndo: () => {
                   live.undoSet(exercise, row.log);
                   // It brings back what was skipped since, so there is nothing of that left to take back.
-                  setUndoable(null);
+                  setUndoable((shown) => (shown?.isRemoval ? shown : null));
                 },
               })}
           />
@@ -322,6 +325,7 @@ export function Player({
               onSkip: () => skip([next.exercise]),
             }
           }
+          onRemove={next && (() => removal.ask(next.exercise))}
           onClose={close}
         >
           <ListRow
@@ -380,6 +384,9 @@ export function Player({
             }}
           />
         </BottomSheet>
+      )}
+      {removal.asked && (
+        <RemoveExerciseSheet exercise={removal.asked} onConfirm={() => removal.confirm(removal.asked!)} onClose={removal.close} />
       )}
       {sheet === "reorder" && <ReorderSheet exercises={active} onReorder={live.reorder} onClose={close} />}
       {sheet === "superset" && next && (

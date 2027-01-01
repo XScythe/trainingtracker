@@ -171,3 +171,123 @@ it("is finished once, with the edit that was not completed", () => {
   expect([live.finish(), live.finish()]).toEqual([true, false]);
   expect(logged("Bench")[0].amount).toBe(12);
 });
+
+describe("removing", () => {
+  const names = (live: ReturnType<typeof setup>["live"]) => live.read().session.exercises.map((e) => e.exerciseId);
+  const remove = (of: ReturnType<typeof setup>, name: string) =>
+    of.live.remove(of.api.getSession(of.id)!.exercises.find((e) => e.exerciseId === name)!);
+
+  it("goes on with what comes after the Exercise being done, and Undo comes back to it", () => {
+    const session = setup();
+    const { live, next, log } = session;
+    log("Row");
+    const undo = remove(session, "Row");
+    // Not back to Bench, which was passed over.
+    expect(next()).toBe("Curl");
+    expect(names(live)).toEqual(["Bench", "Curl"]);
+    undo();
+    expect(next()).toBe("Row");
+    expect(names(live)).toEqual(["Bench", "Row", "Curl"]);
+    expect(session.logged("Row")).toHaveLength(1);
+  });
+
+  it("goes back to what is left where the last one being done is removed", () => {
+    const session = setup();
+    session.live.turnTo(session.sets("Curl").exercise.id);
+    remove(session, "Curl");
+    expect(session.next()).toBe("Bench");
+  });
+
+  it("goes on with the other of a Superset, which is a single Exercise from then on", () => {
+    const session = setup({ superset: true });
+    const { live, next, log } = session;
+    log("Bench");
+    expect(next()).toBe("Row");
+    remove(session, "Row");
+    expect(next()).toBe("Bench");
+    expect(live.restsAfter(session.sets("Bench").exercise)).toBe(true);
+    expect(live.read().session.exercises.map((e) => e.exerciseId)).toEqual(["Bench", "Curl"]);
+  });
+
+  it("leaves the set to do alone where another is removed, also the one done last", () => {
+    const session = setup();
+    session.log("Row");
+    session.live.turnTo(session.sets("Curl").exercise.id);
+    remove(session, "Bench");
+    expect(session.next()).toBe("Curl");
+  });
+
+  it("ends the rest that followed a removed set, and no other", () => {
+    const session = setup();
+    const { live, log } = session;
+    log("Bench");
+    expect(live.read().session.rest).not.toBeNull();
+    remove(session, "Row");
+    expect(live.read().session.rest).not.toBeNull();
+    remove(session, "Bench");
+    expect(live.read().session.rest).toBeNull();
+  });
+
+  it("ends a rest gone back to after a removed set", () => {
+    const session = setup();
+    const { live, log } = session;
+    log("Bench");
+    const at = Date.now() + 10 * 60_000;
+    live.endRest(at);
+    live.restAgain(at + 1000);
+    expect(live.read().session.rest).not.toBeNull();
+    remove(session, "Bench");
+    expect(live.read().session.rest).toBeNull();
+  });
+
+  it("does not go back to a rest ended early after its set is removed", () => {
+    const session = setup();
+    const { live, log } = session;
+    log("Row");
+    log("Bench");
+    live.endRest(Date.now() + 120_000);
+    remove(session, "Bench");
+    live.restAgain(Date.now() + 121_000);
+    // A rest of its own, not what was left of the removed set's.
+    expect(live.read().session.rest?.startedAt).toBe(Date.now() + 121_000);
+  });
+
+  it("takes its sets and its time out of what the Session counts", () => {
+    const session = setup();
+    const { live, log } = session;
+    const whole = live.read();
+    log("Bench");
+    remove(session, "Bench");
+    const after = live.read();
+    expect([after.done, after.left]).toEqual([0, 6]);
+    expect(after.length.allSeconds).toBeLessThan(whole.length.allSeconds ?? 0);
+    expect(after.nothingLogged).toBe(true);
+  });
+
+  it("saves an edit of a logged set before it goes, so that Undo brings it back as edited", () => {
+    const session = setup();
+    const { live, sets, log } = session;
+    log("Bench", "60", "8");
+    const row = sets("Bench").rows[0];
+    if (row.kind !== "logged") throw new Error("no logged set");
+    live.edit(sets("Bench"), row.log, { amount: "11" });
+    const undo = remove(session, "Bench");
+    undo();
+    expect(session.logged("Bench").map((l) => l.amount)).toEqual([11]);
+  });
+
+  it("keeps what was typed into its sets for Undo", () => {
+    const session = setup();
+    const { live, sets, open } = session;
+    live.type(sets("Row"), open(sets("Row")), { load: "45" });
+    remove(session, "Row")();
+    expect(open(sets("Row")).load).toBe("45");
+  });
+
+  it("leaves nothing where the only one is removed", () => {
+    const session = setup();
+    for (const name of ["Bench", "Row", "Curl"]) remove(session, name);
+    expect(session.live.read().next).toBeNull();
+    expect(session.live.read().session.exercises).toEqual([]);
+  });
+});

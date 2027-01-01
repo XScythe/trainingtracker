@@ -8,11 +8,13 @@ import { useDeletedCardio } from "./useDeletedCardio";
 import { CardioLogRow } from "./session/CardioLogRow";
 import { NotPerformedExercise, type FocusRequest } from "./session/ExerciseSets";
 import { FinishSheet } from "./session/FinishSheet";
+import { RemoveExerciseSheet } from "./session/RemoveExerciseSheet";
 import { ReorderSheet } from "./session/ReorderSheet";
 import { RestBar } from "./session/RestBar";
 import { SessionProgress } from "./session/SessionProgress";
 import { SessionTimeSheet } from "./session/SessionTime";
 import { useSessionActions } from "./session/useSessionActions";
+import { useRemoveExercise } from "./session/useRemoveExercise";
 import { useSinglePress } from "./session/useSinglePress";
 import { SupersetSheet } from "./session/SupersetSheet";
 import { SessionTable, type TableActions } from "./session/SessionTable";
@@ -94,6 +96,9 @@ export function SessionScreen({
   const notPerformed = session.exercises.filter((e) => e.status !== "active");
   const joined = active.find((e) => e.id === joining);
   const setsOf = new Map(view.exercises.map((sets) => [sets.exercise.id, sets]));
+  const removed = useCallback((message: string, undo: () => void) => setDeleted({ message, undo }), [setDeleted]);
+  const removal = useRemoveExercise(live, session, removed);
+  const askRemoval = removal.ask;
   const current = next?.exercise ?? null;
   if (current && opened[current.id] === undefined) setOpened({ ...opened, [current.id]: true });
   const actions = useMemo<TableActions>(
@@ -121,6 +126,7 @@ export function SessionScreen({
       onSwap: (id) => router.push({ pathname: "/sessions/[id]/swap", params: { id: sessionId, sessionExerciseId: id } }),
       onReorder: () => setReordering(true),
       onSuperset: setJoining,
+      onRemove: askRemoval,
       onToggle: (id) => setOpened((all) => ({ ...all, [id]: !all[id] })),
       onPlay: (id) => {
         live.turnTo(id);
@@ -128,7 +134,7 @@ export function SessionScreen({
       },
       onResume: onPlay,
     }),
-    [onPlay, live, sessionId, router, fields, setFocus, setDeleted, setReordering, setJoining],
+    [onPlay, live, sessionId, router, fields, setFocus, setDeleted, setReordering, setJoining, askRemoval],
   );
   const table = (sets: ExerciseSetsRead) => {
     const { exercise } = sets;
@@ -265,9 +271,13 @@ export function SessionScreen({
           exercise={e}
           unit={unit}
           onBringBack={unfinished && e.status === "skipped" ? () => live.bringBack(e.id) : null}
+          onRemove={unfinished && e.status === "skipped" ? () => removal.ask(e) : null}
         />
       ))}
       {reordering && <ReorderSheet exercises={active} onReorder={live.reorder} onClose={() => setReordering(false)} />}
+      {removal.asked && (
+        <RemoveExerciseSheet exercise={removal.asked} onConfirm={() => removal.confirm(removal.asked!)} onClose={removal.close} />
+      )}
       {joined && (
         <SupersetSheet
           exercise={joined}

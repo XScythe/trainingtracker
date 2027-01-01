@@ -290,6 +290,15 @@ export function liveSessionOf(api: AppDataApi, id: string) {
       api.unskipSessionExercise(exerciseId);
       store.saved();
     },
+    /**
+     * Takes an Exercise out of this Session, done or not, with its Set Logs; the Workout Template keeps it. Returns what puts it
+     * back.
+     */
+    remove(exercise: SessionExercise) {
+      commitEdits();
+      store.forgetEdits();
+      return steps.removeExercise(api, id, exercise.id);
+    },
     addExercise: (exerciseId: string, options: { go: boolean }) => steps.addExercise(api, id, exerciseId, options),
     swap: (sessionExerciseId: string, exerciseId: string, options: { updateWorkoutTemplate: boolean }) =>
       steps.swapExercise(api, id, sessionExerciseId, exerciseId, options),

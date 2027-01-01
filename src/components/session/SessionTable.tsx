@@ -15,6 +15,8 @@ export interface TableActions {
   onReorder: () => void;
   /** Opens what the Exercise is done back to back with. */
   onSuperset: (id: string) => void;
+  /** Takes the Exercise out of the Session, asking first where it has sets. */
+  onRemove: (exercise: ExerciseSetsRead["exercise"]) => void;
   /** Shows the Exercise's sets, or only its name. */
   onToggle: (id: string) => void;
   /** Makes the Exercise the one to do next. */
@@ -91,6 +93,7 @@ export const SessionTable = memo(function SessionTable({
             }
           : null
       }
+      onRemove={unfinished ? () => actions.onRemove(exercise) : null}
     />
   );
 });

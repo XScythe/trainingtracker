@@ -5,7 +5,7 @@ import { adaptRest, type AdaptedRest } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { setGuidance, type SetGuidance } from "../../domain/set-guidance";
 import { steppedLoad } from "../../domain/load-step";
-import { adjustRest, isResting, pauseRest, restAfterSet, restTimerAt, resumeRest, storedRest } from "../../domain/rest-timer";
+import { adjustRest, isResting, pauseRest, restAfterSet, restTimerAt, resumeRest, storedRest, type Rest } from "../../domain/rest-timer";
 import { setLogProblems, type SetLogInput } from "../../domain/set-log";
 import { estimateLeftSeconds, estimateSeconds, setSeconds, type SessionLength } from "../../domain/session-length";
 import { measured, type Measure } from "../../domain/set-prescription";
@@ -543,6 +543,49 @@ export function bringBack(api: AppDataApi, sessionId: string, ids: readonly stri
   const store = sessionStoreOf(api);
   store.pick(ids[0] ?? null);
   store.saved();
+}
+
+/**
+ * Takes an Exercise out of the Session with its Set Logs, and with the rest that followed one of them. Where it was the one being
+ * done, what comes after it is; any other set to do stays the one. Returns what puts it back, the one being done again if it was.
+ */
+export function removeExercise(api: AppDataApi, sessionId: string, sessionExerciseId: string): () => void {
+  const store = sessionStoreOf(api);
+  const doingNow = (session: Session) => currentOf(store, activeOf(session), store.drafts(sessionId)) ?? openEnded(store, session);
+  const session = store.session(sessionId);
+  const exercise = session.exercises.find((e) => e.id === sessionExerciseId)!;
+  const doing = doingNow(session);
+
+  let onward: SessionExercise | null = null;
+  if (doing?.id === exercise.id) {
+    const active = activeOf(session);
+    const drafts = store.drafts(sessionId);
+    const turn = turnsOf(active).find((members) => members.includes(doing)) ?? [];
+    // What is left of its Superset first: that is still the same turn.
+    const others = turn.filter((e) => e !== doing);
+    onward = nextWhenPicked(store, others, drafts) ?? neighboursOf(store, active, drafts, doing).next;
+  }
+
+  const setAt = (moment: number) => session.exercises.find((e) => e.setLogs.some(({ recordedAt }) => recordedAt === moment));
+  // A rest gone back to began after the set it follows, which is the one logged last.
+  const followsIt = (rest: Rest | null) =>
+    rest !== null && (setAt(rest.startedAt) ?? setAt(Math.max(...session.exercises.map(lastSetAt))))?.id === exercise.id;
+  const [endsRest, dropsCut] = [followsIt(session.rest), followsIt(store.cutShort())];
+
+  const removed = api.removeSessionExercise(exercise.id);
+  if (endsRest) api.setRest(sessionId, null);
+  if (dropsCut) store.cut(null);
+  if (exercise.setLogs.some(({ recordedAt }) => recordedAt === store.begun())) store.begin(null);
+  store.renew();
+  if (doing?.id === exercise.id) store.pick(onward?.id ?? null);
+  else if (doing && doingNow(store.session(sessionId))?.id !== doing.id) store.pick(doing.id);
+  store.saved();
+
+  return () => {
+    api.restoreSessionExercise(removed);
+    if (doing?.id === exercise.id) store.pick(exercise.id);
+    store.saved();
+  };
 }
 
 /** Whether the Session holds nothing worth keeping: no set and no cardio. */

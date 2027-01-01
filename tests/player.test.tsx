@@ -1292,3 +1292,72 @@ describe("the end", () => {
     expect(textProblems()).toEqual([]);
   });
 });
+
+describe("removing an Exercise from the player", () => {
+  const remove = async () => {
+    await press("More options");
+    await press(/^Remove /);
+  };
+  const exercises = (api: AppDataApi, id: string) => api.getSession(id)!.exercises.map((e) => e.exerciseId);
+
+  it("has Remove last in the ⋮, and takes one with no sets out at once, on to the next, with Undo", async () => {
+    const { api, id } = await setup();
+    await press("More options");
+    const rows = screen.getAllByRole("button").map((row) => row.props.accessibilityLabel as string);
+    expect(rows.indexOf("Remove Bench")).toBeGreaterThan(rows.indexOf("Report a bug"));
+    await press("Remove Bench");
+    expect(exercises(api, id)).toEqual(["Row"]);
+    expect(load(1, "Row")).toBeTruthy();
+    expect(screen.getByText("Removed Bench")).toBeTruthy();
+    await press("Undo");
+    expect(exercises(api, id)).toEqual(["Bench", "Row"]);
+    expect(load(1, "Bench")).toBeTruthy();
+  });
+
+  it("says how many sets go with it, and does nothing until that is confirmed", async () => {
+    const { api, id } = await setup();
+    await logSet("set 1 Bench");
+    await remove();
+    expect(screen.getByText("1 set is deleted with it.")).toBeTruthy();
+    expect(exercises(api, id)).toEqual(["Bench", "Row"]);
+    await press("Keep Bench");
+    expect(exercises(api, id)).toEqual(["Bench", "Row"]);
+    expect(logs(api, id)).toHaveLength(1);
+    await remove();
+    await press("Remove Bench");
+    expect(exercises(api, id)).toEqual(["Row"]);
+    // Its rest went with it: the next set is on show, not a countdown.
+    expect(load(1, "Row")).toBeTruthy();
+    expect(api.getSession(id)!.rest).toBeNull();
+    await press("Undo");
+    expect(logs(api, id).map((l) => l.amount)).toEqual([9]);
+    expect(exercises(api, id)).toEqual(["Bench", "Row"]);
+  });
+
+  it("removes the Exercise asked about, also where another is on show by the time it is confirmed", async () => {
+    const { api, id } = await setup();
+    await logSet("set 1 Bench");
+    await remove();
+    const live = liveSessionOf(api, id);
+    await act(async () => live.turnTo(live.read().session.exercises[1].id));
+    await press("Remove Bench");
+    expect(exercises(api, id)).toEqual(["Row"]);
+  });
+
+  it("offers Undo for the usual moment", async () => {
+    await setup();
+    await remove();
+    await pass(7);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("leaves No Exercises yet after the only one, which Undo brings back", async () => {
+    const { api, id } = await setup();
+    await remove();
+    await remove();
+    expect(exercises(api, id)).toEqual([]);
+    expect(screen.getByText("No Exercises yet")).toBeTruthy();
+    await press("Undo");
+    expect(exercises(api, id)).toEqual(["Row"]);
+  });
+});
