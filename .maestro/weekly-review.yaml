@@ -10,4 +10,39 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Nothing logged.*"
     timeout: 15000
+- assertVisible: "Last week · .*"
 - takeScreenshot: weekly-review
+- tapOn: "Back"
+# A Weigh-in dated seven days back is of last week on any day: the review then has the body weight alone, and says why.
+- tapOn:
+    id: "tab-body"
+- tapOn: "Record Weigh-in"
+- extendedWaitUntil:
+    visible: "Weight \\(kg\\)"
+    timeout: 15000
+# The keyboard is open on the field already.
+- inputText: "80.4"
+- hideKeyboard
+- repeat:
+    times: 7
+    commands:
+      - tapOn: "Day before"
+- tapOn: "Save Weigh-in"
+- extendedWaitUntil:
+    visible: "Weekly change"
+    timeout: 15000
+- tapOn:
+    id: "tab-train"
+- scrollUntilVisible:
+    element: "Weekly Review, new"
+- runFlow: subflows/clear-of-bars.yaml
+- tapOn: "Weekly Review, new"
+- extendedWaitUntil:
+    visible: "No Session logged last week.*"
+    timeout: 15000
+- takeScreenshot: weekly-review-untrained
+- tapOn: "See this week"
+- extendedWaitUntil:
+    visible: "Insights this week"
+    timeout: 15000
+- takeScreenshot: weekly-review-this-week

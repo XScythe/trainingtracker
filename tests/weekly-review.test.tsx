@@ -118,7 +118,7 @@ describe("the badge on Home", () => {
     expect(screen.getByText("New")).toBeTruthy();
     await press("Weekly Review, new");
     expect(screen).toHavePathname("/weekly-review");
-    expect(screen.getByRole("header", { name: "2 Mar – 8 Mar" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Last week · 2 Mar – 8 Mar" })).toBeTruthy();
   });
 
   it("goes when the review is opened from Analytics instead of Home", async () => {
@@ -141,6 +141,14 @@ describe("the badge on Home", () => {
 
     expect(screen.queryByText("New")).toBeNull();
     expect(screen.getByRole("button", { name: "Weekly Review" })).toBeTruthy();
+  });
+});
+
+describe("the rows that lead to the Weekly Review", () => {
+  it.each(["/", "/analytics"])("say Last week with the dates, on %s", async (url) => {
+    const api = setup();
+    await openAt(api, url);
+    expect(screen.getByText("Last week · 2 Mar – 8 Mar")).toBeTruthy();
   });
 });
 
@@ -218,6 +226,8 @@ describe("the Weekly Review screen", () => {
     await openAt(api, "/weekly-review");
     expect(screen.getByText("Nothing logged")).toBeTruthy();
     expect(screen.queryByRole("header", { name: "Hard Sets" })).toBeNull();
+    await press("See this week");
+    expect(screen).toHavePathname("/analytics");
   });
 
   it("asks for a Goal Profile and Training Experience, which the ranges come from", async () => {
@@ -350,6 +360,64 @@ describe("a week with Weigh-ins and no Session", () => {
   });
 });
 
+describe("a week with no Session says why there is only body weight", () => {
+  const REASON = "No Session logged last week. This week's are reviewed once it is over.";
+
+  /** This week was trained, last week was not, and both have Weigh-ins. */
+  const trainedThisWeekOnly = () => {
+    const api = setup();
+    perform(api, at(3, 9), [[60, 8, null]]);
+    perform(api, at(3, 10), [[60, 8, null]]);
+    weighIns(api, [
+      [80, 3, 3],
+      [80.3, 3, 10],
+    ]);
+    return api;
+  };
+
+  it("says it is about last week, why there is only body weight, and leads to this week", async () => {
+    const api = trainedThisWeekOnly();
+    await openAt(api);
+    expect(screen.getByText("New")).toBeTruthy();
+    await press("Weekly Review, new");
+
+    expect(screen.getByRole("header", { name: "Last week · 2 Mar – 8 Mar" })).toBeTruthy();
+    expect(screen.getByText(REASON)).toBeTruthy();
+    expectTexts("review-trend", ["Trend Weight80kg"]);
+    expect(screen.queryByRole("header", { name: "Hard Sets" })).toBeNull();
+    expect(textProblems()).toEqual([]);
+
+    await press("See this week");
+    expect(screen).toHavePathname("/analytics");
+    expect(screen.getByRole("header", { name: "Insights this week" })).toBeTruthy();
+  });
+
+  it("says nothing of the kind for a trained week", async () => {
+    const api = setup();
+    perform(api, at(3, 3), [[60, 8, null]]);
+    await openAt(api, "/weekly-review");
+    expect(screen.queryByText(REASON)).toBeNull();
+    expect(screen.queryByRole("button", { name: "See this week" })).toBeNull();
+  });
+
+  it("says it too when last week's only Session has nothing logged", async () => {
+    const api = setup();
+    perform(api, at(3, 3), []);
+    weighIns(api, [[80, 3, 3]]);
+    await openAt(api, "/weekly-review");
+    expect(screen.getByText(REASON)).toBeTruthy();
+  });
+
+  it("does not say it of a week of cardio alone", async () => {
+    const api = setup();
+    perform(api, at(3, 3), [], 30);
+    weighIns(api, [[80, 3, 3]]);
+    await openAt(api, "/weekly-review");
+    expect(screen.queryByText(REASON)).toBeNull();
+    expectTexts("review-cardio", ["Total30min"]);
+  });
+});
+
 describe("a review opened empty is new once it has something to show", () => {
   it("shows New after a Session started last week is finished, though the empty review was open before", async () => {
     const api = setup();
@@ -399,10 +467,10 @@ describe("a screen left in focus over the end of the week", () => {
       [60, 8, null],
     ]);
     await openAt(api, "/weekly-review");
-    expect(screen.getByRole("header", { name: "2 Mar – 8 Mar" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Last week · 2 Mar – 8 Mar" })).toBeTruthy();
     passTime(new Date(2026, 2, 16, 8).getTime());
     await comeBack();
-    expect(screen.getByRole("header", { name: "9 Mar – 15 Mar" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Last week · 9 Mar – 15 Mar" })).toBeTruthy();
     expect(screen.getAllByTestId("review-hard-sets")[0]).toHaveAccessibleName(
       "chest: 2 Hard Sets last week, Hypertrophy target 10–20: add 8",
     );

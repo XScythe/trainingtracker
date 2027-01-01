@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { formatDuration } from "../domain/cardio-log";
@@ -20,7 +21,19 @@ import { NumberDisplay } from "./ui/NumberDisplay";
 import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { useFocusedRead } from "./useFocusedRead";
-import { weekRange } from "./week-range";
+import { lastWeekText } from "./week-range";
+
+/** To this week's Insights, for someone who came for what was trained since the week reviewed. */
+function SeeThisWeek() {
+  const router = useRouter();
+  return (
+    <Button
+      icon="chart-bar"
+      label="See this week"
+      onPress={() => router.dismissTo({ pathname: "/analytics", params: { view: "Overview" } })}
+    />
+  );
+}
 
 /** A muscle is low while a performed Exercise is missing from the library, which may have trained it: its count is a floor, not a verdict. */
 const UNKNOWN_STANDING = "Incomplete: an Exercise is unknown";
@@ -66,14 +79,14 @@ function Review({ review }: { review: WeeklyReview }) {
   const cardioInsight = insights.find((i) => i.check === "cardio");
   const trendInsight = insights.find((i) => i.check === "trend-weight");
   const others = insights.filter((i) => i.check === "reps" || i.check === "rest");
-  // A week with Weigh-ins alone has its Trend Weight, and what is judged from it, but no Hard Sets or cardio to show.
+  // A week with Weigh-ins alone has its Trend Weight, and what is judged from it; in place of Hard Sets and cardio it says why.
   return (
     <>
       <DeloadSuggestion suggestion={deload} />
       {(others.length > 0 || (trained && insights.length === 0)) && (
-        <Insights title="Insights" insights={others} empty="No Insights for this week." />
+        <Insights title="Insights" insights={others} empty="No Insights for last week." />
       )}
-      {trained && (
+      {trained ? (
         <>
           <Card>
             <IconHeader
@@ -126,6 +139,11 @@ function Review({ review }: { review: WeeklyReview }) {
             {cardioInsight && <InsightAction insight={cardioInsight} />}
           </Card>
         </>
+      ) : (
+        <View className="gap-2">
+          <EmptyState quiet title="No Session logged last week. This week's are reviewed once it is over." />
+          <SeeThisWeek />
+        </View>
       )}
       {trend && (
         <Card>
@@ -162,16 +180,16 @@ export function WeeklyReviewScreen() {
         <ChooseInSettings missing="Choose your Goal Profile and Training Experience in Settings to see the Weekly Review." />
       </Screen>
     );
-  const range = weekRange(review.weekStart);
   return (
     <Screen>
-      <SectionHeader title={range} />
+      <SectionHeader title={lastWeekText(review.weekStart)} />
       {review.ready ? (
         <Review review={review} />
       ) : (
         <EmptyState
           icon="calendar-blank"
           title="Nothing logged"
+          action={<SeeThisWeek />}
           message={`Each ${WEEKDAYS[(new Date(review.weekStart).getDay() + 6) % 7]} this shows the week before: Hard Sets, cardio, body weight and what to change.`}
         />
       )}

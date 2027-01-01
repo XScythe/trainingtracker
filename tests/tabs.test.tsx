@@ -126,6 +126,46 @@ describe("the three tabs", () => {
     expect(shown.getPathname()).toBe("/");
   });
 
+  /** A Weigh-in of last week and no Session in it, so that the review leads to this week. */
+  const untrainedLastWeek = () => {
+    const { api, template } = setup();
+    api.addWeighIn({ weightKg: kg(80), recordedAt: NOW - 7 * DAY });
+    perform(api, template.id, 1);
+  };
+  const seeThisWeekFromTrain = async () => {
+    await tab("Train");
+    await press(/^Weekly Review/);
+    await press("See this week");
+  };
+  const insightsShown = () => screen.queryByRole("header", { name: "Insights this week" }) !== null;
+
+  it("goes from the Weekly Review to this week's Insights, though Insights was never opened", async () => {
+    untrainedLastWeek();
+    const shown = await open();
+    await seeThisWeekFromTrain();
+
+    expect(shown.getPathname()).toBe("/analytics");
+    expect(headerTitle()).toEqual(["Insights"]);
+    expect(insightsShown()).toBe(true);
+  });
+
+  it("goes to this week's Insights each time it is asked, whatever view Insights was left on", async () => {
+    untrainedLastWeek();
+    const shown = await open();
+    await tab("Insights");
+    for (let time = 0; time < 2; time++) {
+      await press("Records", "radio");
+      await seeThisWeekFromTrain();
+      expect(shown.getPathname()).toBe("/analytics");
+      expect(insightsShown()).toBe(true);
+    }
+    // What was asked for once does not hold the screen there.
+    await press("Records", "radio");
+    await tab("Train");
+    await tab("Insights");
+    expect(insightsShown()).toBe(false);
+  });
+
   it("shows the Next Up with one Start button, and past Sessions newest first, each opening its Session Report", async () => {
     const { api, template } = setup();
     perform(api, template.id, 3);
