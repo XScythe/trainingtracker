@@ -22,6 +22,7 @@ export function ExerciseMenu({
   onWarmUp,
   changes,
   children,
+  onRemove,
   onClose,
 }: {
   name: string;
@@ -32,14 +33,17 @@ export function ExerciseMenu({
   changes: PlanChanges | null;
   /** Rows about the whole Session, after the Exercise's own. */
   children?: ReactNode;
+  /** Takes the Exercise out of the Session; null once the plan can no longer change. */
+  onRemove: (() => void) | null;
   onClose: () => void;
 }) {
-  const row = (icon: IconName, title: string, action: (() => void) | null) => (
+  const row = (icon: IconName, title: string, action: (() => void) | null, tone?: "danger") => (
     <ListRow
       chevron={false}
       icon={icon}
       title={title}
       name={name}
+      {...(tone && { tone })}
       disabled={action === null}
       onPress={() => {
         onClose();
@@ -62,6 +66,8 @@ export function ExerciseMenu({
           </>
         )}
         {children}
+        {/* Last of all, being the one that destroys. */}
+        {onRemove && row("trash-can-outline", "Remove", onRemove, "danger")}
       </View>
     </BottomSheet>
   );
