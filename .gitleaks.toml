@@ -1,0 +1,11 @@
+# gitleaks reads this file from the repository root. Its default rules stay on.
+[extend]
+useDefault = true
+
+# The Android emulator's Actions cache name ("key: avd-api361-x86_64") is public, and `generic-api-key` takes it for a
+# secret. CI scans every branch's history, so one such line on any branch fails every pull request.
+[[allowlists]]
+description = "AVD cache name"
+condition = "AND"
+paths = ['''^\.github/actions/emulator/action\.yml$''']
+regexes = ['''^avd-api[0-9]+-x86_64$''']
