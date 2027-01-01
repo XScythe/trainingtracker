@@ -9,6 +9,8 @@ import {
   moveWithinSuperset,
   normalizeSupersets,
   restAppliesAfter,
+  restSource,
+  everInSuperset,
   supersetGroupProblem,
   slotBlocks,
   supersetsStayTogether,
@@ -261,5 +263,17 @@ describe("edits while an Exercise Slot waits to be deleted", () => {
     expect(copyPlacement(slots("a:s", "h:s"), "a", "h")).toEqual({ after: "h", supersetId: null });
     expect(copyPlacement(slots("h:s", "a:s"), "a", "h")).toEqual({ after: "a", supersetId: null });
     expect(copyPlacement(slots("a", "h"), "a", "h")).toEqual({ after: "a", supersetId: null });
+  });
+});
+
+describe("the rest of a Superset in a Session", () => {
+  const of = (id: string, supersetId: string | null, status: "active" | "skipped" | "swapped" = "active") => ({ id, supersetId, status });
+
+  it("is the last Exercise's, also skipped, and never that of one swapped out", () => {
+    const session = [of("a", "s"), of("b", "s", "skipped"), of("c", "s", "swapped"), of("d", null)];
+    expect(restSource(session, "a").id).toBe("b");
+    expect(restSource(session, "c").id).toBe("b");
+    expect(restSource(session, "d").id).toBe("d");
+    expect(everInSuperset(session, "a").map(({ id }) => id)).toEqual(["a", "b", "c"]);
   });
 });

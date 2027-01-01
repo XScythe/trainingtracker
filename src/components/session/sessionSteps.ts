@@ -5,12 +5,12 @@ import { adaptRest, type AdaptedRest } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { setGuidance, type SetGuidance } from "../../domain/set-guidance";
 import { steppedLoad } from "../../domain/load-step";
-import { adjustRest, isResting, pauseRest, restAfterSet, restTimerAt, resumeRest, storedRest } from "../../domain/rest-timer";
+import { adjustRest, isResting, pauseRest, restAfterSet, restTimerAt, resumeRest, startRest, storedRest } from "../../domain/rest-timer";
 import { setLogProblems, type SetLogInput } from "../../domain/set-log";
 import { estimateLeftSeconds, estimateSeconds, setSeconds, type SessionLength } from "../../domain/session-length";
 import { measured, type Measure } from "../../domain/set-prescription";
-import { endsRound, expectedExercise } from "../../domain/set-sequence";
-import { slotBlocks } from "../../domain/superset";
+import { endsRound, expectedExercise, roundClosedBy, roundSets, setsToDo } from "../../domain/set-sequence";
+import { everInSuperset, restSource, slotBlocks } from "../../domain/superset";
 import { formatWeight, km, type Kg, type WeightUnit } from "../../domain/units";
 import { recordsBySet } from "../../domain/live-comparison";
 import { amountText } from "../SetLogForm";
@@ -49,11 +49,18 @@ export type NextSet = ExerciseSetsRead & { row: OpenRow };
 /** The Session Exercises still to do; those skipped or swapped out are shown apart. */
 export const activeOf = (session: Session): SessionExercise[] => session.exercises.filter((e) => e.status === "active");
 
-/** The one of `exercises` a set is expected on: of those planned, else where a set added by hand leaves one to log. */
+/**
+ * The one of `exercises` a set is expected on: of those planned, else where a set added by hand leaves one to log. A member of a
+ * Superset takes its turn for every set its round waits for. */
 const nextOf = (store: SessionStore, exercises: readonly SessionExercise[], drafts: SessionDrafts): SessionExercise | null =>
-  expectedExercise(exercises, (e) => setsExpected(e, store.past(e), drafts[e.id] ?? NO_DRAFT)) ??
-  exercises.find((e) => hasAddedToLog(e, drafts[e.id] ?? NO_DRAFT)) ??
-  null;
+  expectedExercise(
+    exercises,
+    (e) => setsExpected(e, store.past(e), drafts[e.id] ?? NO_DRAFT),
+    (e) =>
+      turnOf(exercises, e.id).length > 1
+        ? setsToDo(roundMember(store, e, drafts)).some(isHardSet)
+        : hasAddedToLog(e, drafts[e.id] ?? NO_DRAFT),
+  );
 
 /**
  * The same for one the user turns to: an Exercise without a Set Prescription has another set to do for as long as they like, however
@@ -184,34 +191,86 @@ function rowsOf(store: SessionStore, exercise: SessionExercise, drafts: SessionD
  */
 export function roundOver(
   store: SessionStore,
-  active: readonly SessionExercise[],
+  exercises: readonly SessionExercise[],
   drafts: SessionDrafts,
   id: string,
   set: Pick<SetLogInput, "setType" | "side">,
 ): boolean {
-  return endsRound(
-    turnOf(active, id).map((exercise) => roundMember(store, exercise, drafts)),
-    id,
-    set,
-  );
+  return endsRound(roundMembers(store, exercises, drafts, id), id, set);
 }
 
 /** The Exercises done in turn with `id`, itself among them: its Superset's, or it alone. */
 const turnOf = (active: readonly SessionExercise[], id: string): SessionExercise[] =>
   turnsOf(active).find((members) => members.some((e) => e.id === id)) ?? [];
 
+/** The members of the Superset of `id`, as its rounds are judged. */
+const roundMembers = (store: SessionStore, exercises: readonly SessionExercise[], drafts: SessionDrafts, id: string) =>
+  everInSuperset(exercises, id)
+    .filter((e) => e.status !== "swapped")
+    .map((e) => roundMember(store, e, drafts));
+
 function roundMember(store: SessionStore, exercise: SessionExercise, drafts: SessionDrafts) {
   const draft = drafts[exercise.id] ?? NO_DRAFT;
   const past = store.past(exercise);
   // The unit changes no row's place, Set Type or side.
   const { rows } = setRows(exercise, past, draft, "kg");
-  const expected = setsExpected(exercise, past, draft);
-  const hard = rows.filter(isHardRow);
-  // The one more an Exercise nobody planned always has beyond those expected is not one it has to do.
-  const open = rows.filter(
-    (row): row is OpenRow => row.kind === "open" && (exercise.prescription !== null || row.extra || hard.indexOf(row) < expected),
-  );
-  return { id: exercise.id, logged: exercise.setLogs, open };
+  return {
+    id: exercise.id,
+    logged: exercise.setLogs,
+    open: rows.filter((row): row is OpenRow => row.kind === "open"),
+    expected: exercise.prescription === null ? setsExpected(exercise, past, draft) : null,
+    skipped: exercise.status !== "active",
+  };
+}
+
+/** Keeps which Set Logs the round that `setLogId` ended held, to be asked about in its rest. */
+function keepRound(store: SessionStore, exercises: readonly SessionExercise[], setLogId: string): void {
+  const own = exercises.find((e) => e.setLogs.some((log) => log.id === setLogId))!;
+  store.keepRound(setLogId, roundSets(everInSuperset(exercises, own.id).map(logsOf), setLogId, askedBefore(store, exercises, setLogId)));
+}
+
+const logsOf = ({ setLogs }: SessionExercise) => ({ logged: setLogs });
+
+/** The Set Logs asked about with another round than the one `closing` ended. */
+function askedBefore(store: SessionStore, exercises: readonly SessionExercise[], closing: string): Set<string> {
+  const logged = new Set(exercises.flatMap((e) => e.setLogs.map((log) => log.id)));
+  // A round whose last set was taken back was not one.
+  return new Set([...store.rounds()].flatMap(([last, ids]) => (last !== closing && logged.has(last) ? ids : [])));
+}
+
+/**
+ * Makes a change that takes sets out of the rounds of the Exercises `ids` without logging one. Where that ends the round of a
+ * Superset's latest set, the rest that follows a round runs from that set, if it is not over already. Returns what takes that
+ * rest back.
+ */
+function closingRounds(api: AppDataApi, sessionId: string, ids: readonly string[], change: () => void, at: number): () => void {
+  const store = sessionStoreOf(api);
+  const read = () => api.getSession(sessionId)!;
+  const before = read();
+  const supersets = [...new Map(ids.map((id) => [everInSuperset(before.exercises, id)[0]!.id, id])).values()];
+  const were = supersets.map((id) => roundMembers(store, before.exercises, store.drafts(sessionId), id));
+  change();
+  const { exercises } = read();
+  let takeBack = () => {};
+  for (const [i, id] of supersets.entries()) {
+    const closed = roundClosedBy(were[i]!, roundMembers(store, exercises, store.drafts(sessionId), id));
+    if (!closed) continue;
+    keepRound(store, exercises, closed.setLogId);
+    const exercise = exercises.find((e) => e.id === closed.memberId)!;
+    const log = exercise.setLogs.find((l) => l.id === closed.setLogId)!;
+    const { rows } = setRows(exercise, store.past(exercise), store.drafts(sessionId)[exercise.id] ?? NO_DRAFT, "kg");
+    const lastTime = rows.find((row) => row.kind === "logged" && row.log.id === log.id)?.previous ?? null;
+    const earlier = exercise.setLogs.filter((l) => l.id !== log.id && l.recordedAt <= log.recordedAt);
+    const timer = startRest(restDue(api, exercises, exercise, log, lastTime, earlier), log.recordedAt);
+    const rest = storedRest(timer);
+    const started = rest !== null && rest.endsAt > at;
+    if (started) api.setRest(sessionId, rest);
+    takeBack = () => {
+      store.forgetRound(log.id);
+      if (started && read().rest?.startedAt === log.recordedAt) api.setRest(sessionId, before.rest);
+    };
+  }
+  return takeBack;
 }
 
 /**
@@ -252,44 +311,28 @@ export function sessionView(
 
 /**
  * The set just done, then the sets of the same round of its Superset, each with the Exercise and the rows it is in: those had no rest to
- * be asked about in. It is the one the rest follows, or with none under way the one logged last. Empty where it is not known. The
- * Exercise may have been skipped since.
+ * be asked about in. It is the one the rest follows, or with none under way the one logged last, and alone `closing`. Empty where
+ * it is not known. The Exercise may have been skipped since.
  */
 export function setsJustDone(store: SessionStore, session: Session, drafts: SessionDrafts, unit: WeightUnit, resting: boolean) {
-  const doneAt = (moment: number) => session.exercises.find((e) => e.setLogs.some(({ recordedAt }) => recordedAt === moment));
-  const { rest } = session;
+  const { rest, exercises } = session;
+  const doneAt = (moment: number) => exercises.find((e) => e.setLogs.some(({ recordedAt }) => recordedAt === moment));
   // A rest gone back to began after the set it follows.
-  const at = resting && rest && doneAt(rest.startedAt) ? rest.startedAt : Math.max(...session.exercises.map(lastSetAt));
+  const at = resting && rest && doneAt(rest.startedAt) ? rest.startedAt : Math.max(...exercises.map(lastSetAt));
   const done = doneAt(at);
   if (!done) return [];
-  const turn = turnOf(activeOf(session), done.id);
-  const members = turn.length > 0 ? turn : [done];
-  const roundBefore = lastRoundEnd(store, members, drafts, at);
-  return [done, ...members.filter((e) => e.id !== done.id)].flatMap((exercise) => {
-    const ofRound = exercise.setLogs.filter(({ recordedAt }) => recordedAt > roundBefore && recordedAt <= at);
-    const last = new Map(ofRound.sort((a, b) => a.recordedAt - b.recordedAt).map((log) => [log.side, log.id]));
+  const closing = done.setLogs.findLast(({ recordedAt }) => recordedAt === at)!.id;
+  // As it was when the round ended; after the app was opened again, as the Set Logs say.
+  const round = new Set(
+    store.rounds().get(closing) ??
+      roundSets(everInSuperset(exercises, done.id).map(logsOf), closing, askedBefore(store, exercises, closing)),
+  );
+  return [done, ...exercises.filter((e) => e.id !== done.id)].flatMap((exercise) => {
+    if (!exercise.setLogs.some(({ id }) => round.has(id))) return [];
     const of = rowsOf(store, exercise, drafts, unit);
-    const rows = of.rows.filter((r): r is LoggedRow => r.kind === "logged" && last.get(r.log.side) === r.log.id);
-    return rows.map((row) => ({ of, row }));
+    const rows = of.rows.filter((r): r is LoggedRow => r.kind === "logged" && round.has(r.log.id));
+    return rows.map((row) => ({ of, row, closing: row.log.id === closing }));
   });
-}
-
-/** When the last round of `members` before `at` ended; 0 where none had. Each earlier set is judged as things stood then. */
-function lastRoundEnd(store: SessionStore, members: readonly SessionExercise[], drafts: SessionDrafts, at: number): number {
-  const now = members.map((exercise) => ({ exercise, ...roundMember(store, exercise, drafts) }));
-  const earlier = members
-    .flatMap(({ id, setLogs }) => setLogs.filter(({ recordedAt }) => recordedAt < at).map((log) => ({ id, log })))
-    .sort((a, b) => b.log.recordedAt - a.log.recordedAt);
-  const ended = earlier.find(({ id, log }) => {
-    const then = now.map(({ exercise, open }) => ({
-      id: exercise.id,
-      logged: exercise.setLogs.filter(({ recordedAt }) => recordedAt < log.recordedAt),
-      // What was logged since was still to do then.
-      open: [...open, ...exercise.setLogs.filter(({ recordedAt }) => recordedAt > log.recordedAt)],
-    }));
-    return endsRound(then, id, log);
-  });
-  return ended?.log.recordedAt ?? 0;
 }
 
 /**
@@ -311,16 +354,19 @@ const UNPLANNED: Record<Measure, Parameters<typeof setSeconds>[0]> = {
 /** What the time of a Session is judged by, from the sets of its Exercises as `sessionView` counts them. */
 export function sessionLengthOf(api: AppDataApi, session: Session, sets: ReturnType<typeof sessionView>["sets"]): SessionLength {
   const defaultRest = api.getDefaultRestSeconds();
-  const exercises = sets.map(({ exercise: { id, supersetId, unilateral, prescription, measure, status }, done, left }) => ({
-    id,
-    unilateral,
-    // One left behind is no longer done in turns with the others.
-    supersetId: status === "active" ? supersetId : null,
-    sets: done + left,
-    left,
-    setSeconds: setSeconds(prescription ?? UNPLANNED[measure]),
-    restSeconds: prescription?.restSeconds ?? defaultRest,
-  }));
+  const exercises = sets.map(({ exercise, done, left }) => {
+    const { id, supersetId, unilateral, prescription, measure, status } = exercise;
+    return {
+      id,
+      unilateral,
+      // One left behind is no longer done in turns with the others.
+      supersetId: status === "active" ? supersetId : null,
+      sets: done + left,
+      left,
+      setSeconds: setSeconds(prescription ?? UNPLANNED[measure]),
+      restSeconds: prescribedRest(session.exercises, exercise) ?? defaultRest,
+    };
+  });
   // Cardio is planned nowhere, so what was done of it adds to what the sets take.
   const cardio = session.cardioLogs.reduce((sum, { durationSeconds }) => sum + durationSeconds, 0);
   const all = estimateSeconds(exercises);
@@ -385,20 +431,20 @@ export const liveRecords = (
   });
 
 /** The seconds the Set Prescriptions give the rest after a set of `exercise`: in a Superset, those of its last Exercise. */
-const prescribedRest = (active: readonly SessionExercise[], exercise: SessionExercise) =>
-  (turnOf(active, exercise.id).at(-1) ?? exercise).prescription?.restSeconds;
+const prescribedRest = (exercises: readonly SessionExercise[], { id }: SessionExercise) =>
+  restSource(exercises, id).prescription?.restSeconds;
 
-/** The rest due after `set`, done of `exercise`, one of `active`, after its Set Logs in `earlier`. */
+/** The rest due after `set`, done of `exercise`, one of the Session's `exercises`, after its Set Logs in `earlier`. */
 export function restDue(
   api: AppDataApi,
-  active: readonly SessionExercise[],
+  exercises: readonly SessionExercise[],
   exercise: SessionExercise,
   set: SetLogInput,
   lastTime: PreviousSet | null,
   earlier: SessionExercise["setLogs"] = exercise.setLogs,
 ): AdaptedRest {
   const { prescription, loadType } = exercise;
-  const baseSeconds = prescribedRest(active, exercise) ?? api.getDefaultRestSeconds();
+  const baseSeconds = prescribedRest(exercises, exercise) ?? api.getDefaultRestSeconds();
   if (!api.getRestSettings().adaptRest) return { seconds: baseSeconds, reason: null };
   const before = earlier
     .filter((log) => isHardSet(log) && log.side === set.side)
@@ -416,8 +462,9 @@ function record(api: AppDataApi, sessionId: string, exerciseId: string, entry: S
   const logged = api.recordSetLog(exerciseId, entry, at);
   const timer = restTimerAt(session.rest, at);
   const store = sessionStoreOf(api);
-  const ends = roundOver(store, active, store.drafts(sessionId), exerciseId, logged);
-  const next = restAfterSet(timer, ends, restDue(api, active, exercise, logged, lastTime), at);
+  const ends = roundOver(store, session.exercises, store.drafts(sessionId), exerciseId, logged);
+  if (ends) keepRound(store, api.getSession(sessionId)!.exercises, logged.id);
+  const next = restAfterSet(timer, ends, restDue(api, session.exercises, exercise, logged, lastTime), at);
   if (next !== timer) api.setRest(sessionId, storedRest(next));
   // From here the Session follows the set just logged; without a rest after it, the next one begins at once.
   store.begin(next === timer || next.status === "idle" ? at : null);
@@ -486,7 +533,7 @@ export function updateSet(api: AppDataApi, sessionId: string, setLogId: string, 
     const { rows } = setRows(exercise, store.past(exercise), store.drafts(sessionId)[exercise.id] ?? NO_DRAFT, api.getWeightUnit() ?? "kg");
     const lastTime = rows.find((row) => row.kind === "logged" && row.log.id === setLogId)?.previous ?? null;
     const earlier = exercise.setLogs.filter((log) => log.id !== setLogId && log.recordedAt <= before.recordedAt);
-    const [was, is] = [before, after].map((set) => restDue(api, activeOf(session), exercise, set, lastTime, earlier));
+    const [was, is] = [before, after].map((set) => restDue(api, session.exercises, exercise, set, lastTime, earlier));
     if (was!.seconds !== is!.seconds || was!.reason !== is!.reason) {
       api.setRest(sessionId, storedRest(adjustRest({ ...timer, reason: is!.reason }, is!.seconds - was!.seconds, at)));
     }
@@ -552,11 +599,21 @@ export function goOn(api: AppDataApi, sessionId: string, current: SessionExercis
   const store = sessionStoreOf(api);
   const drafts = store.drafts(sessionId);
   const turn = turnsOf(activeOf(store.session(sessionId))).find((members) => members.some((e) => e.id === current.id)) ?? [];
-  for (const e of turn) {
-    const draft = drafts[e.id] ?? NO_DRAFT;
-    if (hasAddedToLog(e, draft)) store.setDraft(sessionId, e.id, withoutAdded(draft));
-  }
+  const drop = () => {
+    for (const e of turn) {
+      const draft = drafts[e.id] ?? NO_DRAFT;
+      if (hasAddedToLog(e, draft)) store.setDraft(sessionId, e.id, withoutAdded(draft));
+    }
+  };
+  closingRounds(
+    api,
+    sessionId,
+    turn.map((e) => e.id),
+    drop,
+    Date.now(),
+  );
   store.pick(next.id);
+  store.saved();
 }
 
 /** Takes a set still to log away: one beside the plan by itself, a planned one by planning one less in this Session. */
@@ -569,8 +626,11 @@ export function removeSet(
 ): void {
   const store = sessionStoreOf(api);
   const { id, prescription } = exercise;
-  if (!extra && prescription) api.setPlannedSets(id, prescription.sets - 1);
-  store.setDraft(sessionId, id, !extra && prescription === null ? withoutExpected(table, key) : removeRow(table, key));
+  const remove = () => {
+    if (!extra && prescription) api.setPlannedSets(id, prescription.sets - 1);
+    store.setDraft(sessionId, id, !extra && prescription === null ? withoutExpected(table, key) : removeRow(table, key));
+  };
+  closingRounds(api, sessionId, [id], remove, Date.now());
   store.saved();
 }
 
@@ -587,12 +647,15 @@ export const supersetOf = (active: readonly SessionExercise[], exercise: Session
   return members.length > 1 ? members : [];
 };
 
-/** Leaves out what `exercises` still have to do, with the sets logged on them kept, and goes on with `next`. */
-export function skipExercises(api: AppDataApi, exercises: readonly SessionExercise[], next: SessionExercise | null): void {
-  for (const { id } of exercises) api.skipSessionExercise(id);
-  const store = sessionStoreOf(api);
-  store.pick(next && next.id);
-  store.saved();
+/**
+ * Leaves out what `exercises` still have to do, with the sets logged on them kept; where that ends a round, its rest starts.
+ * Returns what takes that rest back. */
+export function skipExercises(api: AppDataApi, sessionId: string, exercises: readonly SessionExercise[]): () => void {
+  const ids = exercises.map((e) => e.id);
+  const skip = () => {
+    for (const id of ids) api.skipSessionExercise(id);
+  };
+  return closingRounds(api, sessionId, ids, skip, Date.now());
 }
 
 /** Takes that back: they are to do again, from the first of them on. One that came back since, with a set undone, stays as it is. */

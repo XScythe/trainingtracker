@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { SIDES, type SetType, type Side } from "./set-log";
-import { endsRound, expectedExercise, openSets, type RoundMember, type SequencedExercise } from "./set-sequence";
+import {
+  endsRound,
+  roundClosedBy,
+  roundSets,
+  setsToDo,
+  expectedExercise,
+  openSets,
+  type RoundMember,
+  type SequencedExercise,
+} from "./set-sequence";
 
 /** An Exercise of a Session with a Set Prescription of `sets`; `sets: null` for one added freestyle. */
 const exercise = (
@@ -257,4 +266,82 @@ describe("the end of a Superset round", () => {
     expect(endsRound([member("a", [], ["U"]), { id: "b", logged: [warmUp("left")], open: [] }], "b", warmUp("right"))).toBe(true);
   });
   const warmUp = (side: "left" | "right") => ({ setType: "warm-up" as const, side });
+});
+
+describe("the rows of a Superset member still to do", () => {
+  const row = (side: "left" | "right" | null, extra = false) => ({ setType: "working" as const, side, extra });
+  const sides = (member: Partial<RoundMember>) => setsToDo({ id: "a", logged: [], open: [], ...member }).map(({ side }) => side);
+
+  it("is every row with a Set Prescription, and none once skipped", () => {
+    expect(sides({ open: [row(null), row(null)] })).toEqual([null, null]);
+    expect(sides({ open: [row(null)], skipped: true })).toEqual([]);
+  });
+
+  it("leaves out, without one, the row beyond the sets expected, unless it was added or is the other side of a set begun", () => {
+    const done = [row(null), row(null)];
+    expect(sides({ logged: done, open: [row(null)], expected: 2 })).toEqual([]);
+    expect(sides({ logged: done, open: [row(null)], expected: 3 })).toEqual([null]);
+    expect(sides({ logged: done, open: [row(null, true)], expected: 2 })).toEqual([null]);
+    expect(sides({ logged: [row("left")], open: [row("right")], expected: 1 })).toEqual(["right"]);
+    expect(sides({ logged: [row("left"), row("right")], open: [row("left")], expected: 2 })).toEqual([]);
+  });
+});
+
+type Dated = Omit<RoundMember, "logged"> & { logged: { id: string; recordedAt: number; setType: "working"; side: null }[] };
+
+describe("a round closed without a set logged", () => {
+  const working = { setType: "working" as const, side: null };
+  const log = (id: string, recordedAt: number) => ({ ...working, id, recordedAt });
+  const a: Dated = { id: "a", logged: [log("a1", 1)], open: [working] };
+  const b: Dated = { id: "b", logged: [], open: [working] };
+
+  it("is that of the latest set, once nothing waits in it any more", () => {
+    expect(roundClosedBy([a, b], [a, { ...b, skipped: true }])).toEqual({ memberId: "a", setLogId: "a1" });
+    expect(roundClosedBy([a, b], [a, { ...b, open: [] }])).toEqual({ memberId: "a", setLogId: "a1" });
+    expect(roundClosedBy([a, b], [{ ...a, skipped: true }, b])).toBeNull();
+    expect(
+      roundClosedBy(
+        [a, b],
+        [
+          { ...a, skipped: true },
+          { ...b, skipped: true },
+        ],
+      ),
+    ).toEqual({ memberId: "a", setLogId: "a1" });
+  });
+
+  it("is none before a first set, nor where the round had ended", () => {
+    expect(roundClosedBy([{ ...a, logged: [] }, b], [{ ...a, logged: [] }])).toBeNull();
+    const closed = { ...b, logged: [log("b1", 2)] };
+    expect(roundClosedBy([a, closed], [a, { ...closed, skipped: true }])).toBeNull();
+  });
+});
+
+describe("the sets of a round", () => {
+  const log = (id: string, side: "left" | "right" | null = null, setType: "working" | "warm-up" = "working") => ({
+    id,
+    side,
+    setType,
+    recordedAt: Number(id.replace(/\D/g, "")),
+  });
+  const a = { logged: [log("a1", "left"), log("a2", "right"), log("a4", "left"), log("a6", "right")] };
+  const b = { logged: [log("b3", null, "warm-up"), log("b5"), log("b7")] };
+  const of = (closing: string, asked: string[] = []) => roundSets([a, b], closing, new Set(asked)).sort();
+
+  it("is each member's n-th set up to the one that closed it, both sides of a unilateral one", () => {
+    expect(of("b5")).toEqual(["a1", "a2", "b5"]);
+    // b7 came after it.
+    expect(of("a6")).toEqual(["a4", "a6"]);
+    expect(of("b7")).toEqual(["a4", "a6", "b7"]);
+    expect(of("a4")).toEqual(["a4"]);
+  });
+
+  it("leaves out what was asked about before, but for the set that closed it", () => {
+    expect(of("b7", ["a4", "a6", "b7"])).toEqual(["b7"]);
+  });
+
+  it("is a warm-up's own Exercise alone, and one set of an Exercise in no Superset", () => {
+    expect(of("b3")).toEqual(["b3"]);
+    expect(roundSets([a], "a2", new Set())).toEqual(["a2"]);
+  });
 });

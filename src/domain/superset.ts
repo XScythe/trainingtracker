@@ -55,6 +55,24 @@ export function restAppliesAfter(slots: readonly SupersetMember[], slotId: strin
   return blockSlots(blockOf(slotBlocks(slots), slotId).block).at(-1)?.id === slotId;
 }
 
+/** The Exercises of a Session that are or were in the Superset of `id`, itself among them: those skipped and swapped out too. */
+export function everInSuperset<T extends SupersetMember>(exercises: readonly T[], id: string): T[] {
+  const own = exercises.find((e) => e.id === id)!;
+  return own.supersetId === null ? [own] : exercises.filter((e) => e.supersetId === own.supersetId);
+}
+
+/**
+ * The Session Exercise whose Set Prescription gives the rest after a set of `id`: the last of its Superset, which the Workout
+ * Template asks the rest of, also once it is skipped. A single Exercise gives its own.
+ */
+export function restSource<T extends SupersetMember & { status: "active" | "skipped" | "swapped" }>(
+  exercises: readonly T[],
+  id: string,
+): T {
+  // One swapped out has handed its place to another.
+  return everInSuperset(exercises, id).findLast((e) => e.status !== "swapped") ?? exercises.find((e) => e.id === id)!;
+}
+
 /**
  * The Superset each slot ends up in after an edit: a Superset left with one slot dissolves, and a
  * Superset split into separate runs keeps its id on the first run while each later run gets `newId()`.

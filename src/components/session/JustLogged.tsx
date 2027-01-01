@@ -87,7 +87,9 @@ export function JustLogged({
     [exercise, past, sessionId, startedAt, bodyWeightKg, log.id],
   );
   const { fontScale } = useWindowDimensions();
-  const name = `set ${row.number} ${exerciseNameOf(exercise)}`;
+  // Both sides of a round are asked about together, each in its own words.
+  const spokenName = [exerciseNameOf(exercise), log.side].filter(Boolean).join(", ");
+  const name = `set ${row.number} ${spokenName}`;
   // The last one stands for every RIR from it up, which the set's own sheet tells apart.
   const said = log.rir === null ? null : Math.min(log.rir, MOST_QUICK_RIR);
   const amount = amountText(log, unit);

@@ -2,6 +2,7 @@ import { liveSessionOf, type ExerciseSetsRead, type OpenRow } from "../src/compo
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
 import { presetSettings } from "../src/domain/gym-profile";
+import { kg } from "../src/domain/units";
 
 // The rest of a Superset follows the last set of a round, through the live Session's own interface.
 
@@ -34,11 +35,11 @@ interface Member {
 }
 
 /** One Superset of `members`, in order. */
-const setup = (members: readonly Member[]) => {
-  const api = createAppDataApi(
-    openTestDatabase(),
-    members.map(({ name, unilateral = false }) => exercise(name, unilateral)),
-  );
+const setup = (members: readonly Member[], others: readonly string[] = []) => {
+  const api = createAppDataApi(openTestDatabase(), [
+    ...members.map(({ name, unilateral = false }) => exercise(name, unilateral)),
+    ...others.map((name) => exercise(name, false)),
+  ]);
   api.setWeightUnit("kg");
   api.createGymProfile(presetSettings("commercial"));
   api.setRestSettings({ ...api.getRestSettings(), adaptRest: false });
@@ -216,5 +217,367 @@ describe("the rest of a Superset made while training", () => {
     log("A");
     live.changeSuperset(sets("A").exercise, sets("B").exercise);
     expect(["B", "A", "B", "B"].map(log)).toEqual([true, false, true, true]);
+  });
+});
+
+/** The Set Logs the rest is asked about, by id, and which of them it followed. */
+const askedOf = (live: ReturnType<typeof setup>["live"]) => live.around(live.read(), true).justDone;
+const idsOf = (live: ReturnType<typeof setup>["live"]) =>
+  askedOf(live)
+    .map(({ row }) => row.log.id)
+    .sort();
+/** The id of the n-th Set Log of `name`, from 1, by the time each was recorded. */
+const logId = (api: ReturnType<typeof setup>["api"], id: string, name: string, n: number) =>
+  api
+    .getSession(id)!
+    .exercises.filter((e) => e.exerciseId === name)
+    .flatMap((e) => e.setLogs)
+    .sort((a, b) => a.recordedAt - b.recordedAt)[n - 1].id;
+
+describe("an added set of a Superset takes its turn in the round it is waited for in", () => {
+  const plus = (members: readonly Member[], ...extra: string[]) => {
+    const session = setup(members);
+    for (const name of extra) session.live.addSet(session.sets(name));
+    return session.play();
+  };
+
+  it("when the shorter Exercise stands last, first or between", () => {
+    expect(plus(two({ sets: 4 }, { sets: 1 }), "B")).toBe("A B* A B* A* A*");
+    expect(plus(two({ sets: 1 }, { sets: 4 }), "A")).toBe("A B* A B* B* B*");
+    const three = [
+      { name: "A", sets: 4 },
+      { name: "B", sets: 1 },
+      { name: "C", sets: 2 },
+    ];
+    expect(plus(three, "B")).toBe("A B C* A B C* A* A*");
+  });
+
+  it("when both have more than one set added", () => {
+    expect(plus(two(), "A", "A", "B", "B")).toBe("A B* A B* A B* A B*");
+  });
+
+  it("when a unilateral Exercise gets one", () => {
+    expect(plus(two({ sets: 3 }, { sets: 1, unilateral: true }), "B", "B")).toBe("A Bl Br* A Bl Br* A*");
+  });
+
+  it("when a unilateral Exercise gets one and the other has fewer", () => {
+    expect(plus(two({ sets: 1 }, { sets: 3, unilateral: true }), "A")).toBe("A Bl Br* A Bl Br* Bl Br*");
+  });
+});
+
+describe("the rest of a Superset once its last Exercise is skipped", () => {
+  const uneven = (first: number, last: number) => two({ sets: 3, rest: first }, { sets: 3, rest: last });
+
+  it.each([0, 30])("is still the last one's, also where the one before says %i s, in the plan and in the player", (first) => {
+    for (const go of [false, true]) {
+      const { live, sets, log } = setup(uneven(first, 90));
+      live.skip([sets("B").exercise], { go });
+      expect([log("A"), log("A")]).toEqual([90, 90]);
+    }
+  });
+
+  it.each([0, 30])("follows the set whose round the skip closes, where the one before says %i s", (first) => {
+    for (const go of [false, true]) {
+      const { api, id, live, sets, log } = setup(uneven(first, 90));
+      log("A");
+      expect(api.getSession(id)!.rest).toBeNull();
+      jest.setSystemTime(START + 70_000);
+      live.skip([sets("B").exercise], { go });
+      expect(api.getSession(id)!.rest).toMatchObject({
+        startedAt: START + 60_000,
+        endsAt: START + 150_000,
+      });
+      expect(idsOf(live)).toEqual([logId(api, id, "A", 1)]);
+    }
+  });
+
+  it("starts none where the rest would be over already", () => {
+    const { api, id, live, sets, log } = setup(two());
+    log("A");
+    jest.setSystemTime(START + 600_000);
+    live.skip([sets("B").exercise], { go: false });
+    expect(api.getSession(id)!.rest).toBeNull();
+  });
+
+  it("starts none after a round already closed, which keeps its rest", () => {
+    const { api, id, live, sets, log } = setup(two({ sets: 3 }, { sets: 3 }));
+    log("A");
+    log("B");
+    const { rest } = api.getSession(id)!;
+    live.skip([sets("B").exercise], { go: false });
+    expect(api.getSession(id)!.rest).toEqual(rest);
+  });
+
+  it("takes the rest back with the skip", () => {
+    const { api, id, live, sets, log } = setup(two());
+    log("A");
+    jest.setSystemTime(START + 70_000);
+    live.skip([sets("B").exercise], { go: false })();
+    expect(api.getSession(id)!.rest).toBeNull();
+    // The round is open again: it closes, and is asked about whole, with B's set.
+    expect(log("B")).toBe(90);
+    expect(idsOf(live)).toEqual([logId(api, id, "A", 1), logId(api, id, "B", 1)].sort());
+  });
+
+  it("starts when the skipped one is a middle Exercise that was all the round waited for", () => {
+    const three = ["A", "B", "C"].map((name) => ({ name, sets: 2 }));
+    const { api, id, live, sets, log } = setup(three);
+    log("A");
+    log("C");
+    live.skip([sets("B").exercise], { go: false });
+    expect(api.getSession(id)!.rest).toMatchObject({
+      startedAt: START + 120_000,
+    });
+  });
+
+  it("starts when the sets a round waits for are taken away", () => {
+    const { api, id, live, sets, open, log } = setup(two({ sets: 2 }, { sets: 2 }));
+    log("A");
+    log("B");
+    log("A");
+    jest.setSystemTime(START + 190_000);
+    live.removeSet(sets("B"), open(sets("B")));
+    expect(api.getSession(id)!.rest).toMatchObject({
+      startedAt: START + 180_000,
+      endsAt: START + 270_000,
+    });
+  });
+
+  it("starts when going on drops the added set a round waits for", () => {
+    const { api, id, live, sets, log } = setup(two({ sets: 2 }, { sets: 1 }));
+    log("A");
+    log("B");
+    live.addSet(sets("B"));
+    log("A");
+    jest.setSystemTime(START + 190_000);
+    live.goOn(sets("A").exercise, sets("A").exercise);
+    expect(api.getSession(id)!.rest).toMatchObject({
+      startedAt: START + 180_000,
+    });
+  });
+
+  it("is what the Session is timed with and rested with again, and says its figure on the skipped one alone", () => {
+    const { api, id, live, sets, log } = setup(uneven(0, 90));
+    const before = live.read().length.allSeconds;
+    live.skip([sets("B").exercise], { go: false });
+    expect(live.restsAfter(sets("A").exercise)).toBe(false);
+    // Three sets of 42 s, setting up, and two rests between them.
+    expect(live.read().length.leftSeconds).toBe(3 * 42 + 60 + 2 * 90);
+    expect(before).toBeGreaterThan(0);
+    log("A");
+    live.endRest(START + 600_000);
+    live.restAgain(START + 600_000);
+    expect(api.getSession(id)!.rest).toMatchObject({ endsAt: START + 690_000 });
+  });
+});
+
+describe("what a round's rest asks about", () => {
+  it("is every set of the round, whatever warm-up stands between them", () => {
+    const { api, id, live, sets, open, log } = setup(two());
+    log("A");
+    live.warmUp(sets("B"), [{ loadKg: kg(20), reps: 5 }]);
+    live.log(sets("B"), open(sets("B")), START + 70_000);
+    log("B");
+    expect(idsOf(live)).toEqual([logId(api, id, "A", 1), logId(api, id, "B", 2)].sort());
+  });
+
+  it("is the round's own set of an Exercise that ran ahead, and the other at its own round", () => {
+    const { api, id, live, log } = setup(two());
+    for (const name of ["A", "A", "B"]) log(name);
+    expect(idsOf(live)).toEqual([logId(api, id, "A", 1), logId(api, id, "B", 1)].sort());
+    log("B");
+    expect(idsOf(live)).toEqual([logId(api, id, "A", 2), logId(api, id, "B", 2)].sort());
+  });
+
+  it("is no set asked about already, once a set is added beside a round that closed", () => {
+    const { api, id, live, sets, log } = setup(two({ sets: 2 }, { sets: 1 }));
+    for (const name of ["A", "B", "A"]) log(name);
+    expect(idsOf(live)).toEqual([logId(api, id, "A", 2)]);
+    live.addSet(sets("B"));
+    log("B");
+    expect(idsOf(live)).toEqual([logId(api, id, "B", 2)]);
+  });
+
+  it("keeps its sets when a member is skipped, swapped or split off during the rest", () => {
+    const changes = [
+      (s: ReturnType<typeof setup>) => s.live.skip([s.sets("A").exercise], { go: false }),
+      (s: ReturnType<typeof setup>) =>
+        s.live.swap(s.sets("A").exercise.id, "C", {
+          updateWorkoutTemplate: false,
+        }),
+      (s: ReturnType<typeof setup>) => s.live.changeSuperset(s.sets("A").exercise, null),
+    ];
+    for (const change of changes) {
+      const session = setup(two(), ["C"]);
+      session.log("A");
+      session.log("B");
+      const asked = idsOf(session.live);
+      change(session);
+      expect(idsOf(session.live)).toEqual(asked);
+      expect(asked).toHaveLength(2);
+    }
+  });
+
+  it("is each side of a unilateral Exercise once, also when it does a round alone after a skip", () => {
+    const { api, id, live, sets, log } = setup(two({ sets: 2, unilateral: true }, { sets: 2 }));
+    live.skip([sets("B").exercise], { go: false });
+    log("A");
+    expect(idsOf(live)).toEqual([logId(api, id, "A", 1)]);
+    log("A");
+    expect(idsOf(live)).toEqual([logId(api, id, "A", 2)]);
+  });
+
+  it("marks only the set the rest followed as the one to take back", () => {
+    const { api, id, live, log } = setup(two({ sets: 1 }, { sets: 1, unilateral: true }));
+    for (const name of ["A", "B", "B"]) log(name);
+    expect(
+      askedOf(live)
+        .filter(({ closing }) => closing)
+        .map(({ row }) => row.log.id),
+    ).toEqual([logId(api, id, "B", 2)]);
+  });
+});
+
+describe("the one set a rest takes back", () => {
+  const closing = (members: readonly Member[], names: readonly string[]) => {
+    const session = setup(members);
+    for (const name of names) session.log(name);
+    return {
+      ...session,
+      marked: askedOf(session.live)
+        .filter((set) => set.closing)
+        .map(({ row }) => row.log.id),
+    };
+  };
+
+  it("is the side that closed it, of a unilateral Exercise that stands first", () => {
+    const { api, id, marked } = closing(two({ sets: 1, unilateral: true }, { sets: 1 }), ["B", "A", "A"]);
+    expect(marked).toEqual([logId(api, id, "A", 2)]);
+  });
+
+  it("is the left side where that was done second", () => {
+    const { api, id, live, sets, open } = setup(two({ sets: 1 }, { sets: 1, unilateral: true }));
+    live.log(sets("A"), open(sets("A")), START + 1, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+    for (const [at, side] of [
+      [2, "right"],
+      [3, "left"],
+    ] as const)
+      live.logBeside(
+        sets("B").exercise.id,
+        { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null, side },
+        START + at,
+      );
+    expect(askedOf(live).filter((set) => set.closing)).toMatchObject([{ row: { log: { side: "left" } } }]);
+    expect(api.getSession(id)!.rest?.startedAt).toBe(START + 3);
+  });
+
+  it("is one of three Exercises' sets, each other of them only asked its reps", () => {
+    const members = ["A", "B", "C"].map((name) => ({ name, sets: 1, unilateral: true }));
+    const { live, marked } = closing(members, ["A", "A", "B", "B", "C", "C"]);
+    expect(askedOf(live)).toHaveLength(6);
+    expect(marked).toHaveLength(1);
+  });
+});
+
+describe("the time left partly through a Superset's round", () => {
+  const seconds = (members: readonly Member[], names: readonly string[]) => {
+    const session = setup(members);
+    for (const name of names) session.log(name);
+    return session.live.read().length.leftSeconds;
+  };
+
+  it("has the rest that ends the round, after the first Exercise, its first side, or an added set", () => {
+    // Sets of 42 s, rests of 90 s, a minute to set up what was not begun.
+    expect(seconds(two({ sets: 2 }, { sets: 1 }), ["A"])).toBe(2 * 42 + 90 + 60);
+    expect(seconds(two({ sets: 2, unilateral: true }, { sets: 1 }), ["A"])).toBe(4 * 42 + 90 + 60);
+    const added = setup(two({ sets: 1 }, { sets: 1 }));
+    added.live.addSet(added.sets("A"));
+    added.log("A");
+    expect(added.live.read().length.leftSeconds).toBe(2 * 42 + 90 + 60);
+  });
+});
+
+describe("a unilateral Exercise nobody planned, in a Superset", () => {
+  const freestyle = (unilateral: readonly string[], lastTime = 0) => {
+    const names = ["A", "B"];
+    const api = createAppDataApi(
+      openTestDatabase(),
+      names.map((name) => exercise(name, unilateral.includes(name))),
+    );
+    api.setWeightUnit("kg");
+    api.createGymProfile(presetSettings("commercial"));
+    api.setRestSettings({ ...api.getRestSettings(), adaptRest: false });
+    const entry = {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    } as const;
+    if (lastTime > 0) {
+      jest.setSystemTime(START - 7 * 86_400_000);
+      const before = api.startSession({});
+      for (const name of unilateral) {
+        const { id } = api.addSessionExercise(before.id, name);
+        for (let i = 0; i < lastTime; i++) api.recordSetLog(id, { ...entry, side: i % 2 ? "right" : "left" }, START - 1000 + i);
+      }
+      api.finishSession(before.id);
+      jest.setSystemTime(START);
+    }
+    const { id } = api.startSession({});
+    const live = liveSessionOf(api, id);
+    for (const name of names) live.addExercise(name, { go: false });
+    const sets = (name: string) => live.read().exercises.find((e) => e.exercise.exerciseId === name)!;
+    live.changeSuperset(sets("A").exercise, sets("B").exercise);
+    const row = (name: string) => sets(name).rows.find((r): r is OpenRow => r.kind === "open")!;
+    let at = START;
+    /** Logs the next set, and says the rest foretold of it and whether one started. */
+    const log = (name: string) => {
+      live.type(sets(name), row(name), { load: "60", amount: "8" });
+      live.endRest(at);
+      at += 60_000;
+      const foretold = live.restAfter({ ...sets(name), row: row(name) }).seconds > 0;
+      live.log(sets(name), row(name), at);
+      const rested = api.getSession(id)!.rest?.startedAt === at;
+      expect(rested).toBe(foretold);
+      return rested;
+    };
+    return { live, sets, log };
+  };
+  /** Each round: the sides of A, then B, then one more set of A, whose first side never rests. */
+  const beyond = (a: string[], lastTime = 0) => {
+    const { live, sets, log } = freestyle(a, lastTime);
+    const round = (name: string) => (a.includes(name) ? [log(name), log(name)] : [log(name)]);
+    for (let i = 0; i < 3; i++) {
+      round("A");
+      round("B");
+    }
+    live.anotherSet(sets("A").exercise);
+    return { log };
+  };
+
+  it("rests after neither first side beyond the sets expected", () => {
+    const { log } = beyond(["A"]);
+    expect([log("A"), log("A")]).toEqual([false, true]);
+    expect([log("A"), log("A")]).toEqual([false, true]);
+  });
+
+  it("rests after no first side where last time left an odd count", () => {
+    const { log } = freestyle(["A"], 3);
+    for (const name of ["A", "A", "B", "B"]) log(name);
+    // A's third side is the last expected of it: its partner still comes.
+    expect([log("A"), log("A")]).toEqual([false, true]);
+  });
+
+  it("waits for the other side of the other Exercise, beyond its sets too", () => {
+    const { log } = freestyle(["B"], 1);
+    expect([log("A"), log("B"), log("B")]).toEqual([false, false, true]);
+    expect([log("B"), log("A"), log("B")]).toEqual([false, false, true]);
+  });
+
+  it("rests after no first side where both are unilateral", () => {
+    const { log } = freestyle(["A", "B"], 1);
+    expect([log("A"), log("A"), log("B"), log("B")]).toEqual([false, false, false, true]);
+    expect([log("B"), log("B")]).toEqual([false, true]);
   });
 });

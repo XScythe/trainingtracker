@@ -33,8 +33,17 @@ export interface TimedExercise extends SupersetMember {
   unilateral: boolean;
 }
 
-/** The rounds of a Superset that `count` sets of a member take: both sides of a unilateral Exercise are done in one. */
-const roundsOf = ({ unilateral }: TimedExercise, count: number) => Math.ceil(count / (unilateral ? 2 : 1));
+/**
+ * The rounds of a Superset still to end in which the members have their last `count` sets , done in turn: those before them are
+ * done. Both sides of a unilateral Exercise are done in one. */
+function roundsOf(block: readonly TimedExercise[], count: (exercise: TimedExercise) => number): number {
+  const rounds = new Set<number>();
+  for (const exercise of block) {
+    const sides = exercise.unilateral ? 2 : 1;
+    for (let set = exercise.sets - count(exercise); set < exercise.sets; set++) rounds.add(Math.floor(set / sides));
+  }
+  return rounds.size;
+}
 
 /** What `count` sets of each Exercise take: the sets, the rest after each round, and setting up what was not begun. */
 function secondsOf(exercises: readonly TimedExercise[], count: (exercise: TimedExercise) => number): number {
@@ -42,8 +51,8 @@ function secondsOf(exercises: readonly TimedExercise[], count: (exercise: TimedE
   let lastRest = 0;
   let total = 0;
   for (const block of blocks) {
-    // By itself an Exercise rests after each set, each side's too; a Superset rests after each round, as its last member says.
-    const rounds = block.length === 1 ? count(block[0]!) : Math.max(...block.map((e) => roundsOf(e, count(e))));
+    // By itself an Exercise rests after each set, each side's too; a Superset rests after each round.
+    const rounds = block.length === 1 ? count(block[0]!) : roundsOf(block, count);
     const sets = block.reduce((sum, e) => sum + count(e) * e.setSeconds, 0);
     if (block.every((e) => count(e) === 0)) continue;
     const setups = block.filter((e) => count(e) === e.sets).length;

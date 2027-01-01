@@ -48,6 +48,10 @@ export interface SessionStore {
   /** The rest ended before its time, until another set is logged, so that the user can go back to it. */
   cutShort: () => Rest | null;
   cut: (rest: Rest | null) => void;
+  /** The Set Logs of each round that ended, by the one that ended it: as they were then, whatever changes since. */
+  rounds: () => ReadonlyMap<string, readonly string[]>;
+  keepRound: (closing: string, setLogIds: readonly string[]) => void;
+  forgetRound: (closing: string) => void;
   /** What logged sets being edited now read, by Set Log: what follows from them does so before the edit is saved. */
   held: () => ReadonlyMap<string, SetLogEntry>;
   /** What is typed over a logged set, until that is left; the same object until something is. */
@@ -112,6 +116,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
   let begun: number | null = null;
   let cutShort: Rest | null = null;
   let pasts = new Map<string, Past>();
+  let rounds = new Map<string, readonly string[]>();
   const screens = new Set<() => void>();
   const observers = new Set<(change: SessionChange) => void>();
   const tell = (change: SessionChange) => {
@@ -167,6 +172,13 @@ function createSessionStore(api: AppDataApi): SessionStore {
     cutShort: () => cutShort,
     cut(rest) {
       cutShort = rest;
+    },
+    rounds: () => rounds,
+    keepRound(closing, setLogIds) {
+      rounds.set(closing, setLogIds);
+    },
+    forgetRound(closing) {
+      rounds.delete(closing);
     },
     held: () => held,
     editOf: (setLogId) => edits.get(setLogId) ?? UNTOUCHED,
@@ -231,6 +243,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
       held = NONE_HELD;
       edits = NONE_EDITED;
       pasts = new Map();
+      rounds = new Map();
       tell("closed");
     },
     revision: () => revision,
