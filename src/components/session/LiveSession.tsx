@@ -11,15 +11,25 @@ import { liveSessionOf } from "./liveSessionModule";
 
 /**
  * The live Session: the player, and over it the whole plan while that is open. Back closes the plan first, then the Session, which
- * leads to where it was opened: `from` is the tab whose mini player was pressed.
+ * leads to where it was opened: `from` is the tab whose mini player was pressed. With `view` "plan" the address asks for the plan, as
+ * the notification's Whole plan does.
  */
-export function LiveSession({ sessionId, from }: { sessionId: string; from?: string | undefined }) {
+export function LiveSession({ sessionId, from, view }: { sessionId: string; from?: string | undefined; view?: string | undefined }) {
   const api = useAppData();
   const [live] = useState(() => liveSessionOf(api, sessionId));
   const router = useRouter();
   const navigation = useNavigation();
   const { top } = useSafeAreaInsets();
   const [planOpen, setPlanOpen] = useState(false);
+  const [asked, setAsked] = useState<string>();
+  if (view !== asked) {
+    setAsked(view);
+    if (view === "plan") setPlanOpen(true);
+  }
+  // Taken from the address once heard, so that it can be asked for again.
+  useEffect(() => {
+    if (view === "plan") router.setParams({ view: undefined });
+  }, [view, router]);
   const [discarded, setDiscarded] = useState(false);
   // History is edited only where this screen is not beneath, so what it says is read once, as the screen opens.
   useState(() => live.reread());

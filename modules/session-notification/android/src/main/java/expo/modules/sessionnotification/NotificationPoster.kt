@@ -6,16 +6,26 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 private const val NOTIFICATION_ID = 4110
 private const val QUIET_CHANNEL = "session"
 private const val ALERT_CHANNEL = "session-rest-over"
+
+// Not the launcher's or the reminder's, whose PendingIntents this one must not replace.
+private const val EDIT_REQUEST = 23
+
+// A name longer than this is set smaller, so that two lines hold the longest the app comes with, at a text size a step up.
+private const val LONG_NAME = 40
+private const val LONGEST_NAME = 54
 
 // The app's `accent` for a set and `info` for a rest. The system makes them legible on its own light or dark shade.
 private const val SET_COLOR = 0xFF8FB996.toInt()
@@ -25,10 +35,11 @@ private const val REST_COLOR = 0xFF8AB2D0.toInt()
  * Draws the content and posts it. There is one notification only: at a rest's end it moves to a channel of high importance, which
  * makes it a heads-up, and it moves back when the user goes on. So nothing is left over next to it.
  */
-internal class NotificationPoster(private val context: Context) {
+internal class NotificationPoster(private val context: Context, private val sdk: Int = Build.VERSION.SDK_INT) {
   private data class Posted(val content: NotificationContent, val channel: String)
 
   private val manager = context.getSystemService(NotificationManager::class.java)
+  private val photos = NotificationPhoto(context)
   private var posted: Posted? = null
 
   init {
@@ -98,21 +109,22 @@ internal class NotificationPoster(private val context: Context) {
       // Before channels, only a notification that vibrates becomes a heads-up. This one does so for no time.
       builder.setVibrate(longArrayOf(0))
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) drawLiveUpdate(builder, content) else drawCustom(builder, content)
+    if (sdk >= Build.VERSION_CODES.BAKLAVA) drawLiveUpdate(builder, content) else drawCustom(builder, content)
     return builder.build()
   }
 
   /**
    * A Live Update must use a standard template, and the system draws its buttons. It counts in the header and in the status bar's
    * chip; a paused time stands in the title and the chip as text. There is no progress bar: nothing would move it while the app
-   * does not run.
+   * does not run. The photo is the template's large icon, the one place it has for a picture: our own views would cost the chip.
    */
   private fun drawLiveUpdate(builder: NotificationCompat.Builder, content: NotificationContent) {
-    val lines = listOfNotNull(content.next, content.quiet).joinToString("\n")
+    val lines = listOfNotNull(content.next, content.note, content.previous).joinToString("\n")
     builder
       .setStyle(NotificationCompat.BigTextStyle().bigText(lines))
       .setRequestPromotedOngoing(true)
-    for (button in content.buttons) builder.addAction(action(button))
+      .setLargeIcon(photos.square(content.photo))
+    for (button in content.buttons) builder.addAction(action(button, content.link))
     when (val timer = content.timer) {
       is Timer.Counting -> builder
         .setWhen(timer.at)
@@ -127,75 +139,129 @@ internal class NotificationPoster(private val context: Context) {
     }
   }
 
-  private fun action(button: Button) = NotificationCompat.Action.Builder(
-    iconOf(button.sign),
-    button.label,
-    SessionNotificationReceiver.pendingTap(context, button.tap),
-  ).build()
+  private fun action(button: Button, link: String) =
+    NotificationCompat.Action.Builder(iconOf(button.sign), button.label, pending(button, link)).build()
 
-  /** The buttons are in the views, since the system would draw them as words alone. A watch, which has no views, gets them as actions. */
+  /** A button without a tap opens the app; an activity, as Android lets no receiver start one. */
+  private fun pending(button: Button, link: String): PendingIntent? {
+    button.tap?.let { return SessionNotificationReceiver.pendingTap(context, it) }
+    if (link.isEmpty()) return openApp()
+    val address = if (button.sign == Sign.PLAN) "$link?view=plan" else link
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(address)).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return PendingIntent.getActivity(context, EDIT_REQUEST, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+  }
+
+  /**
+   * Our own views, on the Exercise's photo. The buttons are in them, since the system would draw them as words alone; a watch, which
+   * has no views, gets them as actions.
+   */
   private fun drawCustom(builder: NotificationCompat.Builder, content: NotificationContent) {
-    val collapsed = views(R.layout.session_notification_collapsed, content, content.status)
-    collapsed.setIconButton(R.id.quick, content.quick, content.isRest)
-
-    val expanded = views(R.layout.session_notification_expanded, content, content.headline)
-    expanded.setTextOrHide(R.id.quiet, content.quiet)
-    val (main, others) = content.buttons.partition { it.sign == Sign.START || it.sign == Sign.DONE }
-    expanded.setMainButton(main.firstOrNull(), content.isRest)
-    expanded.setIconButton(R.id.first, others.getOrNull(0), content.isRest)
-    expanded.setIconButton(R.id.second, others.getOrNull(1), content.isRest)
-    expanded.setViewVisibility(R.id.buttons, if (content.buttons.isEmpty()) View.GONE else View.VISIBLE)
     builder
       .setShowWhen(false)
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-      .setCustomContentView(collapsed)
-      .setCustomBigContentView(expanded)
-      .extend(NotificationCompat.WearableExtender().addActions(content.buttons.map(::action)))
+      .setCustomContentView(collapsed(content))
+      .setCustomBigContentView(expanded(content))
+      .extend(NotificationCompat.WearableExtender().addActions(content.buttons.map { action(it, content.link) }))
+    // The heads-up at a rest's end would be the collapsed view, which has no word for what happened.
+    if (content.restOver) builder.setCustomHeadsUpContentView(headsUp(content))
   }
 
-  private fun views(layout: Int, content: NotificationContent, headline: String) = RemoteViews(context.packageName, layout).apply {
-    // One view for each colour: only a colour named in the layout follows the light or dark shade.
-    setTextOrHide(R.id.rest_headline, headline.takeIf { content.isRest })
-    setTextOrHide(R.id.set_headline, headline.takeIf { !content.isRest })
-    setTextViewText(R.id.next, content.next)
+  /**
+   * The one row: the clock and the Exercise in one text, which takes as many lines and as small a size as a long name needs, and
+   * one button.
+   */
+  private fun collapsed(content: NotificationContent) = views(R.layout.session_notification_collapsed, content).apply {
+    // The Exercise, and in one without a set to do how it stands: there is no room for both.
+    val name = content.exercise ?: content.status
+    when (val timer = content.timer) {
+      // The Chronometer writes the time where "%s" stands, and reads the rest as a format too.
+      is Timer.Counting -> {
+        val base = baseOf(timer)
+        setChronometer(R.id.timer, base, "%s · ${name.replace("%", "%%")}", true)
+        // Android writes the text as the base is set, which it did before it had the format: set again, the name is there at once.
+        setLong(R.id.timer, "setBase", base)
+      }
+      is Timer.Still -> setTextViewText(R.id.still, "${timer.text} · $name")
+      null -> setTextOrHide(R.id.still, name)
+    }
+    setButton(R.id.quick, R.id.quick_sign, R.id.quick_word, content.quick, content)
+  }
+
+  /** The collapsed view with "Rest over" where the clock is, which has counted nothing yet. */
+  private fun headsUp(content: NotificationContent) = collapsed(content).apply {
+    setViewVisibility(R.id.timer, View.GONE)
+    setTextOrHide(R.id.still, listOfNotNull(content.status, content.exercise).joinToString(" · "))
+  }
+
+  private fun expanded(content: NotificationContent) = views(R.layout.session_notification_expanded, content).apply {
+    setTextViewText(R.id.headline, content.headline)
+    setTextViewText(R.id.title, content.title)
+    setTextOrHide(R.id.amount, content.amount)
+    setTextOrHide(R.id.note, content.note)
+    setTextOrHide(R.id.previous, content.previous)
+    // With both lines under the amount, all above them is set smaller: at full size they would not fit the height there is.
+    val isFull = content.note != null && content.previous != null
+    setSize(R.id.timer, if (isFull) 24f else 28f)
+    setSize(R.id.still, if (isFull) 24f else 28f)
+    setSize(R.id.headline, if (isFull) 12f else 13f)
+    val length = content.title.length
+    setSize(R.id.title, if (length > LONGEST_NAME) 10f else if (length > LONG_NAME) 11f else if (isFull) 12f else 14f)
+    setSize(R.id.amount, if (isFull) 16f else 18f)
+    setViewVisibility(R.id.buttons, if (content.buttons.isEmpty()) View.GONE else View.VISIBLE)
+    setButton(R.id.first, R.id.first_sign, R.id.first_word, content.buttons.getOrNull(0), content)
+    setButton(R.id.second, R.id.second_sign, R.id.second_word, content.buttons.getOrNull(1), content)
+  }
+
+  private fun RemoteViews.setSize(id: Int, sp: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp)
+
+  private fun views(layout: Int, content: NotificationContent) = RemoteViews(context.packageName, layout).apply {
+    val ground = if (content.isRest) R.color.session_notification_rest_ground else R.color.session_notification_set_ground
+    setInt(
+      R.id.root,
+      "setBackgroundResource",
+      if (content.isRest) R.drawable.session_notification_ground_rest else R.drawable.session_notification_ground_set,
+    )
+    val photo = photos.on(ContextCompat.getColor(context, ground), content.photo)
+    setViewVisibility(R.id.photo, if (photo == null) View.GONE else View.VISIBLE)
+    photo?.let { setImageViewBitmap(R.id.photo, it) }
     val timer = content.timer
     setTextOrHide(R.id.still, (timer as? Timer.Still)?.text)
     setViewVisibility(R.id.timer, if (timer is Timer.Counting) View.VISIBLE else View.GONE)
     if (timer is Timer.Counting) {
-      // A Chronometer counts on the clock that starts with the phone.
-      val base = SystemClock.elapsedRealtime() + (timer.at - System.currentTimeMillis())
-      setChronometer(R.id.timer, base, null, true)
+      setChronometer(R.id.timer, baseOf(timer), null, true)
       setChronometerCountDown(R.id.timer, timer.down)
     }
   }
 
-  private fun RemoteViews.setMainButton(button: Button?, isRest: Boolean) {
-    setTextOrHide(R.id.main, button?.label)
-    if (button == null) return
-    setTextViewCompoundDrawablesRelative(R.id.main, if (button.sign == Sign.DONE) iconOf(button.sign) else 0, 0, 0, 0)
-    setBackground(R.id.main, isMain = true, isRest)
-    setOnClickPendingIntent(R.id.main, SessionNotificationReceiver.pendingTap(context, button.tap))
-  }
+  /** A Chronometer counts on the clock that starts with the phone. */
+  private fun baseOf(timer: Timer.Counting) = SystemClock.elapsedRealtime() + (timer.at - System.currentTimeMillis())
 
-  private fun RemoteViews.setIconButton(id: Int, button: Button?, isRest: Boolean) {
+  private fun RemoteViews.setButton(id: Int, sign: Int, word: Int, button: Button?, content: NotificationContent) {
     setViewVisibility(id, if (button == null) View.GONE else View.VISIBLE)
     if (button == null) return
-    setImageViewResource(id, iconOf(button.sign))
+    // Done and Start set are what the user came for, and stand out.
+    val isMain = button.sign == Sign.DONE || button.sign == Sign.START
+    setImageViewResource(sign, iconOf(button.sign))
+    setTextViewText(word, button.label)
+    setTextColor(
+      word,
+      ContextCompat.getColor(
+        context,
+        if (isMain) R.color.session_notification_on_main_button else R.color.session_notification_on_button,
+      ),
+    )
     setContentDescription(id, button.description)
-    setBackground(id, isMain = button.sign == Sign.DONE, isRest)
-    setOnClickPendingIntent(id, SessionNotificationReceiver.pendingTap(context, button.tap))
+    setInt(
+      id,
+      "setBackgroundResource",
+      when {
+        !isMain -> R.drawable.session_notification_button
+        content.isRest -> R.drawable.session_notification_button_rest_main
+        else -> R.drawable.session_notification_button_set_main
+      },
+    )
+    setOnClickPendingIntent(id, pending(button, content.link))
   }
-
-  private fun RemoteViews.setBackground(id: Int, isMain: Boolean, isRest: Boolean) = setInt(
-    id,
-    "setBackgroundResource",
-    when {
-      isMain && isRest -> R.drawable.session_notification_button_rest_main
-      isMain -> R.drawable.session_notification_button_set_main
-      isRest -> R.drawable.session_notification_button_rest
-      else -> R.drawable.session_notification_button_set
-    },
-  )
 
   private fun iconOf(sign: Sign) = when (sign) {
     Sign.PAUSE -> R.drawable.session_notification_pause
@@ -203,8 +269,8 @@ internal class NotificationPoster(private val context: Context) {
     Sign.CONTINUE -> R.drawable.session_notification_continue
     Sign.START -> R.drawable.session_notification_play
     Sign.DONE -> R.drawable.session_notification_check
-    Sign.LESS -> R.drawable.session_notification_minus
-    Sign.MORE -> R.drawable.session_notification_plus
+    Sign.EDIT -> R.drawable.session_notification_edit
+    Sign.PLAN -> R.drawable.session_notification_plan
   }
 
   private fun RemoteViews.setTextOrHide(id: Int, text: String?) {

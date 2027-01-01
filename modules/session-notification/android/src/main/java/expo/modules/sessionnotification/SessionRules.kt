@@ -1,6 +1,5 @@
 package expo.modules.sessionnotification
 
-import kotlin.math.max
 import kotlin.math.min
 
 /** A rest set to end sooner than this is over: the app ended it. */
@@ -70,7 +69,6 @@ internal fun Held.tapped(tap: Tap, untaken: List<Action>, now: Long): Pair<Held,
     rest.pausedAt?.takeIf { !justNow(it, now) }?.let { withRest(rest.copy(endsAt = rest.endsAt + (now - it), pausedAt = null), now) }
   }
   is Tap.EndRest -> restOf(tap.restStartedAt)?.takeIf { !justNow(it.startedAt, now) }?.let { endRest(it, now) }
-  is Tap.StepReps -> stepReps(tap, now)
   is Tap.LogSet -> logSet(tap, untaken, now)
 }
 
@@ -83,18 +81,6 @@ private fun Held.withRest(rest: Rest?, now: Long): Pair<Held, Action> =
 private fun Held.endRest(rest: Rest, now: Long): Pair<Held, Action> {
   val next = state.next?.let { it.copy(countsFrom = max(it.countsFrom ?: 0, rest.endedBy(now))) }
   return copy(state = state.copy(next = next)).withRest(null, now)
-}
-
-private fun Held.stepReps(tap: Tap.StepReps, now: Long): Pair<Held, Action>? {
-  val next = state.next?.takeIf { it.token == tap.token } ?: return null
-  val before = next.reps ?: return null
-  val reps = max(1, before + tap.step)
-  if (reps == before) return null
-  // Once asked, it goes on being asked, however the reps are then stepped.
-  val doneAfter = if (next.donePerRepSeconds == 0 || isProbablyDone(now)) next.doneAfterSeconds
-    else max(next.doneAtLeastSeconds, reps * next.donePerRepSeconds)
-  val stepped = next.copy(reps = reps, doneAfterSeconds = doneAfter)
-  return copy(state = state.copy(next = stepped)) to Action.Amount(next.token, reps, now)
 }
 
 /** Logs the set once: the state forgets it, and one the app has yet to hear of is not logged again if the app shows it still. */

@@ -19,10 +19,12 @@ class NotificationContentTest {
     assertEquals("Push A", content.session)
     assertEquals(Timer.Counting(NOW + 90_000, down = true), content.timer)
     assertEquals("60 kg × 8 · Bench Press", content.next)
-    assertEquals("Longer rest: fewer reps than last time", content.quiet)
+    assertEquals("Longer rest: fewer reps than last time", content.note)
+    assertEquals("Last time 60 × 8", content.previous)
     assertEquals(listOf("Pause", "Start set"), content.labels)
     assertEquals("Pause rest", content.quick?.description)
-    assertEquals("Last time 60 × 8", content(session()).quiet)
+    assertNull(content(session()).note)
+    assertEquals("Last time 60 × 8", content(session()).previous)
   }
 
   @Test
@@ -48,34 +50,37 @@ class NotificationContentTest {
     assertEquals("Set 2 of 3", content(session(rest = null)).headline)
     assertEquals(Timer.Counting(NOW + 90_000, down = false), content.timer)
     assertEquals("60 kg × 8 · Bench Press", content.next)
-    assertEquals("Last time 60 × 8", content.quiet)
-    assertEquals(listOf("Done", "−1 rep", "+1 rep"), content.labels)
+    assertNull(content.note)
+    assertEquals("Last time 60 × 8", content.previous)
+    assertEquals(listOf("Done", "Edit"), content.labels)
     assertEquals("Log 60 kg × 8", content.quick?.description)
   }
 
   @Test
-  fun `asks whether a set under way for long is done, in its quiet line`() {
+  fun `asks whether a set under way for long is done, in its note`() {
     val timed = bench.copy(doneAfterSeconds = 90, countsFrom = 0)
-    fun quiet(state: SessionState, at: Long) = content(state, now = at).quiet
+    fun asked(state: SessionState, at: Long) = content(state, now = at).note
     // Counted from the end of the rest.
-    assertEquals("Last time 60 × 8", quiet(session(next = timed), NOW + 179_999))
-    assertEquals("Done with this set?", quiet(session(next = timed), NOW + 180_000))
+    assertNull(asked(session(next = timed), NOW + 179_999))
+    assertEquals("Done with this set?", asked(session(next = timed), NOW + 180_000))
     // Or from when its Exercise was turned to.
     val turned = session(next = timed.copy(countsFrom = NOW + 100_000))
-    assertEquals("Last time 60 × 8", quiet(turned, NOW + 189_999))
-    assertEquals("Done with this set?", quiet(turned, NOW + 190_000))
+    assertNull(asked(turned, NOW + 189_999))
+    assertEquals("Done with this set?", asked(turned, NOW + 190_000))
     // Or from its begin, where no rest runs.
     val begun = session(rest = null, next = timed.copy(countsFrom = NOW))
-    assertEquals("Done with this set?", quiet(begun, NOW + 90_000))
+    assertEquals("Done with this set?", asked(begun, NOW + 90_000))
+    // The previous time stays beside it.
+    assertEquals("Last time 60 × 8", content(begun, now = NOW + 90_000).previous)
   }
 
   @Test
   fun `does not ask before the first set, of a paused rest, or once the set is logged`() {
     val timed = bench.copy(doneAfterSeconds = 90)
     val first = session(rest = null, next = timed, loggedAt = null)
-    assertEquals("Last time 60 × 8", content(first, now = NOW + 3_600_000).quiet)
+    assertNull(content(first, now = NOW + 3_600_000).note)
     val paused = session(rest = Rest(NOW - 30_000, NOW + 90_000, pausedAt = NOW), next = timed)
-    assertEquals("Last time 60 × 8", content(paused, now = NOW + 3_600_000).quiet)
+    assertNull(content(paused, now = NOW + 3_600_000).note)
     val logged = held(null, session(rest = null, next = timed.copy(countsFrom = NOW)), NOW)
       .tapped(Tap.LogSet(bench.token), emptyList(), NOW + 90_000)!!.first
     assertNull(logged.probablyDoneAt)
@@ -85,15 +90,13 @@ class NotificationContentTest {
   fun `draws the question into a notification that is shown, and brings no swiped one back`() {
     val timed = bench.copy(doneAfterSeconds = 90, countsFrom = NOW)
     val underWay = listOf(
-      // Begun, after a rest that ran out, and stepped to more reps there.
+      // Begun, and after a rest that ran out.
       held(null, session(rest = null, next = timed), NOW),
       held(null, session(rest = Rest(NOW - 90_000, NOW), next = timed), NOW),
-      held(null, session(rest = null, next = timed.copy(donePerRepSeconds = 8, doneAtLeastSeconds = 90)), NOW)
-        .tapped(Tap.StepReps(timed.token, 1), emptyList(), NOW + 1_000)!!.first,
     )
     for (held in underWay) {
       val due = held.probablyDoneAt!!
-      assertEquals("Done with this set?", held.redrawn(shown = true, now = due)?.quiet)
+      assertEquals("Done with this set?", held.redrawn(shown = true, now = due)?.note)
       for (at in listOf(due - 1, due, due + 3_600_000)) assertNull(held.redrawn(shown = false, now = at))
     }
   }
@@ -108,15 +111,36 @@ class NotificationContentTest {
   @Test
   fun `offers only what can be done with the set`() {
     fun of(next: NextSet) = content(session(rest = null, next = next))
-    assertEquals(listOf("Done"), of(bench.copy(load = "60 s", reps = null)).labels)
+    assertEquals(listOf("Done", "Edit"), of(bench.copy(load = "60 s", reps = null)).labels)
     assertEquals("Log 1 rep", of(bench.copy(load = null, reps = 1)).quick?.description)
     assertEquals("Log set", of(bench.copy(load = null, reps = null)).quick?.description)
 
     val unknown = of(bench.copy(load = null, reps = null, previous = null, canLog = false))
-    assertEquals(emptyList<String>(), unknown.labels)
-    assertNull(unknown.quick)
+    assertEquals(listOf("Edit", "Whole plan"), unknown.labels)
+    assertEquals("Edit set", unknown.quick?.description)
+    assertEquals(listOf(null, null), unknown.buttons.map { it.tap })
     assertEquals("Bench Press", unknown.next)
-    assertEquals("Open the app to enter the set", unknown.quiet)
+    assertEquals("Open the app to enter the set", unknown.note)
+  }
+
+  @Test
+  fun `has the Exercise, load × reps, which set and its photo apart for its own layout`() {
+    val next = bench.copy(photo = "bench_0", position = "Set 2 of 3 · Left")
+    val set = content(session(rest = null, next = next).copy(link = "trainingtracker://sessions/1"))
+    assertEquals("Bench Press", set.title)
+    assertEquals("60 kg × 8", set.amount)
+    assertEquals("Set 2 of 3 · Left", set.headline)
+    assertEquals("bench_0", set.photo)
+    assertEquals("trainingtracker://sessions/1", set.link)
+  }
+
+  @Test
+  fun `has no photo once the set is logged there, until the app gives the next`() {
+    val held = held(null, session(rest = null, next = bench.copy(photo = "bench_0")), NOW)
+    val logged = held.tapped(Tap.LogSet(bench.token), emptyList(), NOW)!!.first.content(NOW)
+    assertNull(logged.photo)
+    assertNull(logged.amount)
+    assertEquals("Logged 60 kg × 8. Open the app for the next set.", logged.title)
   }
 
   @Test
@@ -160,7 +184,8 @@ class NotificationContentTest {
     assertEquals("Logged 60 kg × 8. Open the app for the next set.", logged.content(NOW).next)
     assertEquals(listOf("Pause", "Start set"), logged.content(NOW).labels)
     assertEquals(emptyList<String>(), logged.content(NOW + 120_000).labels)
-    assertEquals("Set logged", logged.content(NOW + 120_000).headline)
+    assertEquals("Rest over", logged.content(NOW + 120_000).headline)
+    assertTrue(logged.content(NOW + 120_000).restOver)
     val paused = logged.tapped(Tap.PauseRest(NOW), emptyList(), NOW + 1_000)!!.first
     assertEquals("Logged 60 kg × 8. Open the app for the next set.", paused.content(NOW).next)
     assertEquals("Open the app for the next set", after(bench.copy(load = null, reps = null)).content(NOW).next)

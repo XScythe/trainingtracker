@@ -2,8 +2,8 @@
   android:color="@color/session_notification_ripple">
   <item>
     <shape android:shape="rectangle">
-      <corners android:radius="24dp" />
-      <solid android:color="@color/session_notification_rest" />
+      <corners android:radius="16dp" />
+      <solid android:color="@color/session_notification_button" />
     </shape>
   </item>
 </ripple>

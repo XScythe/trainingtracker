@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from "react-native";
+import { AppState, Image, PermissionsAndroid, Platform, type AppStateStatus } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import appConfig from "../app.json";
 import type { SessionNotificationAction, SessionNotificationState } from "../modules/session-notification";
@@ -77,15 +77,14 @@ const exercise = (name: string, changes: Partial<BundledExercise> = {}): Bundled
 });
 
 /** Upper A with Bench Press and Fly, three sets each, resting 2m 30s; last time Bench Press did 60 kg × 8. */
-const setup = () => {
+const setup = (images: Record<string, number[]> = {}) => {
   const db = openTestDatabase();
   const startApp = () =>
-    createAppDataApi(db, [
-      exercise("Bench Press"),
-      exercise("Fly"),
-      exercise("Curl"),
-      exercise("Rowing", { movementPattern: "cardio", loadType: "distance" }),
-    ]);
+    createAppDataApi(
+      db,
+      [exercise("Bench Press"), exercise("Fly"), exercise("Curl"), exercise("Rowing", { movementPattern: "cardio", loadType: "distance" })],
+      images,
+    );
   const api = startApp();
   api.setWeightUnit("kg");
   api.createGymProfile(presetSettings("home-dumbbells"));
@@ -198,7 +197,12 @@ describe("what the Session's notification says", () => {
     await type("Reps", "Bench Press", "6");
     await typingSettles();
     // Last time had 8, and the prescribed 2m 30s grows by a quarter.
-    expect(mockSystem.shown!.next).toMatchObject({ reps: 6, restSeconds: 195, restNote: "Longer rest: fewer reps than last time" });
+    expect(mockSystem.shown!.next).toMatchObject({
+      reps: 6,
+      restSeconds: 195,
+      restNote: "Longer rest: fewer reps",
+      previous: "Last time 60 × 8",
+    });
   });
 
   it("is the rest, why it is longer, and the next set once one is logged", async () => {
@@ -235,69 +239,6 @@ describe("what the Session's notification says", () => {
     await act(() => liveSessionOf(api, id).turnTo(fly.id));
     await typingSettles();
     expect(mockSystem.shown!.next).toMatchObject({ exercise: "Fly", countsFrom: START + 200_000 });
-  });
-
-  /** An Exercise without a Set Prescription, its first set of `reps` logged and the second under way from 30 s on. */
-  const unprescribed = async (reps: string) => {
-    const { api } = setup();
-    const { id } = api.startSession();
-    launch(api);
-    await openSession(api, id);
-    await act(() => liveSessionOf(api, id).addExercise("Curl", { go: true }));
-    await type("Load (kg)", "Curl", "10");
-    await type("Reps", "Curl", reps);
-    await tapLog("Curl");
-    jest.setSystemTime(START + 30_000);
-    await act(() => liveSessionOf(api, id).endRest(Date.now()));
-    await typingSettles();
-  };
-  const stepped = (reps: number, after: number): SessionNotificationAction => ({
-    kind: "amount",
-    token: mockSystem.shown!.next!.token,
-    reps,
-    at: START + 30_000 + after * 1000,
-  });
-
-  it("gives the notification what it takes to ask later or sooner as the reps are stepped there", async () => {
-    await unprescribed("11");
-    expect(mockSystem.shown!.next).toMatchObject({ doneAfterSeconds: 90, donePerRepSeconds: 8, doneAtLeastSeconds: 90 });
-  });
-
-  it("does not say how reps change it where a Set Prescription decides", async () => {
-    const { api, upper } = setup();
-    launch(api);
-    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
-    await type("Reps", "Bench Press", "9");
-    await typingSettles();
-    expect(mockSystem.shown!.next).toMatchObject({ donePerRepSeconds: 0 });
-  });
-
-  it.each([
-    // Stepped before it was due, and heard of by the app only after it would have been.
-    ["11", [[12, 50]], 92, 96],
-    ["12", [[11, 50]], 92, 90],
-    // Stepped after it asked: it goes on asking.
-    ["11", [[12, 91]], 92, 90],
-    // Two steps at once, one before and one after.
-    [
-      "11",
-      [
-        [12, 50],
-        [13, 100],
-      ],
-      101,
-      96,
-    ],
-  ] as const)("judges a set of %s reps stepped to %j in the notification as of each tap", async (reps, steps, heard, seconds) => {
-    await unprescribed(reps);
-    const actions = steps.map(([to, after]) => stepped(to, after));
-    jest.setSystemTime(START + 30_000 + heard * 1000);
-    await act(() => {
-      mockSystem.waiting.push(...actions);
-      for (const listener of mockSystem.listeners) listener();
-    });
-    await typingSettles();
-    expect(mockSystem.shown!.next).toMatchObject({ reps: steps.at(-1)![0], doneAfterSeconds: seconds });
   });
 
   it("follows the rest as it is paused, runs on and is ended in the app", async () => {
@@ -435,6 +376,57 @@ describe("what the Session's notification says", () => {
   });
 });
 
+describe("the photo and the way to the set", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  /** React Native's answer for a bundled image in a release build: the name of a drawable. */
+  const bundled = () =>
+    jest.spyOn(Image, "resolveAssetSource").mockReturnValue({ uri: "assets_bench_0", width: 850, height: 567, scale: 1 });
+
+  it("gives Android the photo of the Exercise to do: a bundled one by its name", () => {
+    bundled();
+    const { api, upper } = setup({ Bench_Press: [1, 2] });
+    api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    expect(mockSystem.shown!.next!.photo).toBe("assets_bench_0");
+  });
+
+  it("gives a Custom Exercise's own photo, and none for an Exercise without one", () => {
+    const { api } = setup();
+    const belt = { ...exercise("Belt Squat"), requiredEquipment: [], notes: "", photoUri: "file:///photos/belt.jpg" };
+    const { id: custom } = api.createCustomExercise(belt);
+    const session = api.startSession();
+    api.addSessionExercise(session.id, custom);
+    launch(api);
+    expect(mockSystem.shown!.next).toMatchObject({ exercise: "Belt Squat", photo: "file:///photos/belt.jpg" });
+    api.skipSessionExercise(api.getSession(session.id)!.exercises[0].id);
+    api.addSessionExercise(session.id, "Curl");
+    sessionStoreOf(api).changedElsewhere();
+    expect(mockSystem.shown!.next).toMatchObject({ exercise: "Curl", photo: null });
+  });
+
+  it("follows a set logged there to the photo of the next Exercise", async () => {
+    bundled();
+    const { api, upper } = setup({ Bench_Press: [1] });
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(20), rir: null } as const;
+    api.recordSetLog(session.exercises[0].id, set);
+    api.recordSetLog(session.exercises[0].id, set);
+    launch(api);
+    expect(mockSystem.shown!.next).toMatchObject({ exercise: "Bench Press", photo: "assets_bench_0" });
+    await tap(logAction());
+    // Fly has no photo.
+    expect(mockSystem.shown!.next).toMatchObject({ exercise: "Fly", photo: null });
+  });
+
+  it("gives the address of the Session, which Edit opens", () => {
+    const { api, upper } = setup();
+    const { id } = api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    expect(mockSystem.shown!.link).toBe(`trainingtracker://sessions/${id}`);
+  });
+});
+
 describe("what is done in the notification", () => {
   it("logs the set as it reads there, starts its rest and moves the screen on", async () => {
     const { api, upper } = setup();
@@ -488,18 +480,6 @@ describe("what is done in the notification", () => {
     expect(mockSystem.shows).toBe(shows + 1);
     expect(mockSystem.shown?.next?.token).toBe(token);
   });
-  it("types the reps stepped there into the row", async () => {
-    const { api, upper } = setup();
-    launch(api);
-    const session = api.startSession({ workoutTemplateId: upper.id });
-    await openSession(api, session.id);
-    await type("Load (kg)", "Bench Press", "65");
-    await typingSettles();
-    await tap({ kind: "amount", token: mockSystem.shown!.next!.token, reps: 11, at: Date.now() });
-    expect(screen.getByLabelText("Reps set 1 Bench Press")).toHaveDisplayValue("11");
-    expect(mockSystem.shown!.next!.reps).toBe(11);
-  });
-
   it("pauses the rest, lets it run on and ends it", async () => {
     const { api, upper } = setup();
     launch(api);
@@ -572,17 +552,6 @@ describe("what is done in the notification", () => {
     launch(api);
     expect(logged(api)).toMatchObject([{ amount: 3 }]);
     expect(api.getUnfinishedSession()!.rest).toMatchObject({ endsAt: START + 150_000 });
-  });
-
-  it("keeps its button good while the reps are stepped, so that quick taps all count", async () => {
-    const { api, upper } = setup();
-    api.startSession({ workoutTemplateId: upper.id });
-    launch(api);
-    const { token, reps } = mockSystem.shown!.next!;
-    await tap({ kind: "amount", token, reps: reps! - 1, at: START });
-    expect(mockSystem.shown!.next).toMatchObject({ token, reps: reps! - 1 });
-    await tap({ kind: "log", token, reps: reps! - 1, at: START });
-    expect(logged(api)).toMatchObject([{ amount: reps! - 1 }]);
   });
 
   it("does nothing to a Session that is over, or to an Exercise skipped since", async () => {

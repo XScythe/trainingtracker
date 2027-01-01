@@ -1,10 +1,17 @@
 <resources>
-  <!-- On a light shade: the app's blue for a rest and sage for a set, dark enough to read as text. -->
-  <color name="session_notification_rest_main">#2F5F82</color>
-  <color name="session_notification_set_main">#3B6B46</color>
-  <color name="session_notification_on_main_button">#FFFFFF</color>
-  <color name="session_notification_rest">#D9E6F0</color>
-  <color name="session_notification_set">#DDEBDF</color>
-  <color name="session_notification_on_button">#1A1F1D</color>
-  <color name="session_notification_ripple">#33000000</color>
+  <!--
+    The notification paints its own ground, the app's `set` and `rest`, under a darkened photo: what stands on it is the same on a light
+    and a dark shade.
+  -->
+  <color name="session_notification_set_ground">#20402D</color>
+  <color name="session_notification_rest_ground">#203C54</color>
+  <color name="session_notification_text">#EEF1EE</color>
+  <!-- `accent` for Done, `info` for Start set. -->
+  <color name="session_notification_set_main">#8FB996</color>
+  <color name="session_notification_rest_main">#8AB2D0</color>
+  <color name="session_notification_on_main_button">#0F1211</color>
+  <!-- `surface-raised`, which stands off either ground and any photo. -->
+  <color name="session_notification_button">#262D2A</color>
+  <color name="session_notification_on_button">#EEF1EE</color>
+  <color name="session_notification_ripple">#33FFFFFF</color>
 </resources>

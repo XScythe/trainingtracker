@@ -18,6 +18,7 @@ const mockRouter = {
   replace: jest.fn(),
   back: jest.fn(),
   dismissTo: jest.fn(),
+  setParams: jest.fn(),
   canGoBack: () => true,
 };
 jest.mock("expo-router", () => ({
@@ -70,8 +71,10 @@ const setup = async ({
   before: doneBefore = !freestyle,
   superset = false,
   unilateral = false,
+  view,
   loadType = "external",
 }: {
+  view?: string;
   loadType?: "external" | "time" | "distance";
   freestyle?: boolean;
   done?: boolean;
@@ -117,7 +120,7 @@ const setup = async ({
     rir: null,
   } as const;
   if (done) for (const { id } of session.exercises) for (let i = 0; i < 3; i++) api.recordSetLog(id, set);
-  await render(
+  const route = (asked: string | undefined) => (
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 360, height: 800 },
@@ -125,11 +128,12 @@ const setup = async ({
       }}
     >
       <AppDataProvider api={api}>
-        <LiveSession sessionId={session.id} />
+        <LiveSession sessionId={session.id} view={asked} />
       </AppDataProvider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
-  return { api, id: session.id };
+  const { rerender } = await render(route(view));
+  return { api, id: session.id, open: (next?: string) => rerender(route(next)) };
 };
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -165,6 +169,18 @@ const swipe = async (dy: number, dx = 0) => {
   await fireEvent(player, "startShouldSetResponderCapture", at(200, 300));
   await fireEvent(player, "responderRelease", at(200 + dx, 300 + dy));
 };
+
+describe("the address that asks for the whole plan", () => {
+  it("opens the Session with the plan over it, and again when asked again after it was closed", async () => {
+    const { open } = await setup({ view: "plan" });
+    expect(button("Close plan")).toBeTruthy();
+    expect(mockRouter.setParams).toHaveBeenCalledWith({ view: undefined });
+    await open();
+    await press("Close plan");
+    await open("plan");
+    expect(button("Close plan")).toBeTruthy();
+  });
+});
 
 describe("the set to do", () => {
   it("fills the screen, with last time's set and how this one stands against it", async () => {

@@ -14,8 +14,22 @@ internal data class NotificationContent(
   val timer: Timer?,
   /** What to do: the amount first, since the name of an Exercise may be long and its end cut off. */
   val next: String,
-  /** Why the rest is not the prescribed one, whether a set under way for long is done, or else what was done last time. */
-  val quiet: String?,
+  /** The same in parts, for a layout of our own: the Exercise, or what there is to say instead of one, */
+  val title: String,
+  /** the Exercise alone, null where there is no set to do, */
+  val exercise: String?,
+  /** and its load × reps. */
+  val amount: String?,
+  /** The photo of the Exercise to do, as NextSet.photo. */
+  val photo: String?,
+  /** The address that opens the app at this Session. */
+  val link: String,
+  /** Why the rest is not the prescribed one, whether a set under way for long is probably done, or else that it has to be entered. */
+  val note: String?,
+  /** What was done last time. */
+  val previous: String?,
+  /** Whether a rest has just ended and nothing was done since, which is what its alert is about. */
+  val restOver: Boolean,
   val buttons: List<Button>,
   /** The one of the buttons to have when there is room for one. */
   val quick: Button?,
@@ -29,10 +43,10 @@ internal sealed interface Timer {
   data class Still(val text: String) : Timer
 }
 
-internal enum class Sign { PAUSE, CONTINUE, START, DONE, LESS, MORE }
+internal enum class Sign { PAUSE, CONTINUE, START, DONE, EDIT, PLAN }
 
-/** `description` is what a screen reader says where the button shows only its sign. */
-internal data class Button(val sign: Sign, val label: String, val description: String, val tap: Tap)
+/** `description` is what a screen reader says. Without a `tap` the button opens the app: at the set, or at the whole plan. */
+internal data class Button(val sign: Sign, val label: String, val description: String, val tap: Tap?)
 
 /**
  * What to draw again once the set is probably done: nothing where the notification is not [shown]. Android 14 lets one be swiped
@@ -44,9 +58,11 @@ internal fun Held.content(now: Long): NotificationContent {
   val next = state.next
   // A rest is for the set after it: with none to come there is nothing to rest for.
   val rest = state.rest?.takeIf { (next != null || logged != null) && !restIsOver(now) }
+  val restOver = state.rest != null && rest == null && (next != null || logged != null)
   val status = when {
     rest != null -> if (rest.pausedAt == null) "Rest" else "Paused"
-    next != null -> if (state.rest == null) next.position else "Rest over"
+    restOver -> "Rest over"
+    next != null -> next.position
     logged != null -> "Set logged"
     state.loggedAt == null -> "No set yet"
     else -> state.done
@@ -68,12 +84,19 @@ internal fun Held.content(now: Long): NotificationContent {
       else -> Timer.Counting(setSince, down = false)
     },
     next = nextLine(),
-    quiet = state.restNote.takeIf { rest != null }
+    title = next?.exercise ?: nextLine(),
+    exercise = next?.exercise,
+    amount = next?.amount,
+    photo = next?.photo,
+    link = state.link,
+    note = state.restNote.takeIf { rest != null }
       ?: "Done with this set?".takeIf { rest == null && isProbablyDone(now) }
-      ?: next?.previous
-      ?: "Open the app to enter the set".takeIf { next?.canLog == false },
+      ?: "Open the app to enter the set".takeIf { next?.canLog == false && next.previous == null },
+    previous = next?.previous,
+    restOver = restOver,
     buttons = buttons,
-    quick = buttons.find { it.sign == Sign.PAUSE || it.sign == Sign.CONTINUE || it.sign == Sign.DONE },
+    // Pause or Continue in a rest, Done or else Edit during a set.
+    quick = buttons.firstOrNull(),
   )
 }
 
@@ -107,8 +130,7 @@ private fun restButtons(rest: Rest) = listOf(
 
 private fun setButtons(next: NextSet) = buildList {
   if (next.canLog) add(Button(Sign.DONE, "Done", "Log ${next.amount ?: "set"}", Tap.LogSet(next.token)))
-  if (next.reps != null) {
-    add(Button(Sign.LESS, "−1 rep", "−1 rep", Tap.StepReps(next.token, -1)))
-    add(Button(Sign.MORE, "+1 rep", "+1 rep", Tap.StepReps(next.token, 1)))
-  }
+  add(Button(Sign.EDIT, "Edit", "Edit set", tap = null))
+  // A set that cannot be logged as it reads has no Done: the other thing to do is to see the plan it stands in.
+  if (!next.canLog) add(Button(Sign.PLAN, "Whole plan", "Open the whole plan", tap = null))
 }
