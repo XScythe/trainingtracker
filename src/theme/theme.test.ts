@@ -148,16 +148,27 @@ describe("the Session notification", () => {
     for (const color of [COLORS.accent, COLORS.info]) expect(fs.readFileSync(kotlin, "utf8")).toContain(`0xFF${color.slice(1)}.toInt()`);
   });
 
-  it.each([
-    ["light", "values", "#F9F9FF"],
-    ["dark", "values-night", "#282A2F"],
-  ])("is legible on a %s shade", (_, folder, shade) => {
-    const xml = fs.readFileSync(path.join(root, `modules/session-notification/android/src/main/res/${folder}/colors.xml`), "utf8");
-    const color = (name: string) => new RegExp(`"session_notification_${name}">(#[0-9A-F]{6})<`).exec(xml)![1];
-    for (const name of ["rest", "set"]) {
-      expect(ratio(color(`${name}_main`), shade)).toBeGreaterThanOrEqual(4.5);
+  const xml = () => fs.readFileSync(path.join(root, "modules/session-notification/android/src/main/res/values/colors.xml"), "utf8");
+  const color = (name: string) => new RegExp(`"session_notification_${name}">(#[0-9A-F]{6})<`).exec(xml())![1];
+
+  // The same on a light shade and a dark one: it paints its own ground.
+  it("stands on the tokens of a set and a rest, which Android cannot read either", () => {
+    for (const [name, token] of [
+      ["set_ground", COLORS.set],
+      ["rest_ground", COLORS.rest],
+      ["set_main", COLORS.accent],
+      ["rest_main", COLORS.info],
+      ["button", COLORS["surface-raised"]],
+      ["text", COLORS.text],
+    ] as const)
+      expect(color(name)).toBe(token.toUpperCase());
+  });
+
+  it("is legible on its grounds and its buttons", () => {
+    for (const name of ["set", "rest"]) {
+      expect(ratio(color("text"), color(`${name}_ground`))).toBeGreaterThanOrEqual(4.5);
       expect(ratio(color("on_main_button"), color(`${name}_main`))).toBeGreaterThanOrEqual(4.5);
-      expect(ratio(color("on_button"), color(name))).toBeGreaterThanOrEqual(4.5);
     }
+    expect(ratio(color("on_button"), color("button"))).toBeGreaterThanOrEqual(4.5);
   });
 });

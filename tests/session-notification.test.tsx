@@ -344,7 +344,8 @@ describe("the photo and the way to the set", () => {
 
   it("gives a Custom Exercise's own photo, and none for an Exercise without one", () => {
     const { api } = setup();
-    const { id: custom } = api.createCustomExercise({ ...exercise("Belt Squat"), photoUri: "file:///photos/belt.jpg" });
+    const belt = { ...exercise("Belt Squat"), requiredEquipment: [], notes: "", photoUri: "file:///photos/belt.jpg" };
+    const { id: custom } = api.createCustomExercise(belt);
     const session = api.startSession();
     api.addSessionExercise(session.id, custom);
     launch(api);
