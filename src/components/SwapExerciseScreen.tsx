@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
-import { useRef, useState, type RefObject } from "react";
+import { useNavigation, usePreventRemove } from "expo-router/react-navigation";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { View } from "react-native";
 import type { Exercise } from "../data/api";
 import type { SessionExercise } from "../data/sessions";
@@ -14,11 +14,25 @@ import { Screen } from "./ui/Screen";
 import { SectionHeader } from "./ui/SectionHeader";
 import { SwitchRow } from "./ui/SwitchRow";
 
-/** Back from the search is back to the Alternatives; only a swap leaves the screen from there. */
+/** The actions of the phone's Back, the header's and a press on the tab already on show. */
+const BACK = ["GO_BACK", "POP", "POP_TO_TOP"];
+
+/**
+ * Back from the search is back to the Alternatives; only a swap leaves the screen from there. Anything else that closes it, as going back
+ * to the live Session does, goes through.
+ */
 function BackToAlternatives({ swapped, onBack }: { swapped: RefObject<boolean>; onBack: () => void }) {
-  usePreventRemove(true, ({ repeat }) => {
-    onBack();
-    if (swapped.current) repeat();
+  const navigation = useNavigation();
+  const [released, setReleased] = useState(false);
+  // Still here after all, because an editor over it was kept: it guards again once it is on show.
+  useEffect(() => navigation.addListener("focus", () => setReleased(false)), [navigation]);
+  usePreventRemove(!released, ({ data, repeat }) => {
+    if (!BACK.includes(data.action.type)) setReleased(true);
+    else {
+      onBack();
+      if (!swapped.current) return;
+    }
+    repeat();
   });
   return null;
 }

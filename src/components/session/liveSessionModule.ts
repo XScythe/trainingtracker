@@ -7,8 +7,10 @@ import { isHardSet } from "../../domain/progression";
 import { isResting, restTimerAt, type Rest } from "../../domain/rest-timer";
 import { restAppliesAfter } from "../../domain/superset";
 import type { WeightUnit } from "../../domain/units";
+import { probablyDoneSeconds } from "../../domain/session-length";
 import { warmUpSets, warmUpsLeft } from "../../domain/warm-up";
 import { useAppData } from "../AppDataProvider";
+import { exerciseNameOf } from "../sessionFormat";
 import { editedSetLog } from "../SetLogForm";
 import { sessionStoreOf, type SetLogChanges } from "./sessionStore";
 import * as steps from "./sessionSteps";
@@ -30,7 +32,17 @@ import {
 } from "./setRows";
 
 export { comparisonTexts, previousCell, previousText, type LoggedRow, type OpenRow, type RowDraft } from "./setRows";
-export { endText, isHardRow, liveRecords, placeOf, supersetOf, type ExerciseSetsRead, type GuidedSets, type NextSet } from "./sessionSteps";
+export {
+  endText,
+  isBlank,
+  isHardRow,
+  liveRecords,
+  placeOf,
+  supersetOf,
+  type ExerciseSetsRead,
+  type GuidedSets,
+  type NextSet,
+} from "./sessionSteps";
 export type { Past, SetLogChanges } from "./sessionStore";
 
 type SetLog = SessionExercise["setLogs"][number];
@@ -55,25 +67,52 @@ export function liveSessionOf(api: AppDataApi, id: string) {
     for (const [setLogId, entry] of store.takeHeld()) steps.updateSet(api, id, setLogId, entry, at);
   };
 
+  /** What asking whether the set to do is done goes by, as things stood at `at`. */
+  const doneHintOf = ({ exercise, row }: NextSet, begunAt: number | null, at: number) => {
+    /** That time counts no earlier than this: since when its Exercise has been the one to do. */
+    const countsFrom = store.onShowSince(exercise.id);
+    const seconds = probablyDoneSeconds(exercise.prescription, row.entry);
+    return {
+      countsFrom,
+      /** How long the set to do is under way before it is probably done. */
+      afterSeconds:
+        begunAt === null ? seconds : store.doneAfter({ exerciseId: exercise.id, since: Math.max(begunAt, countsFrom) }, seconds, at),
+    };
+  };
+
   /**
    * Where the Session stands. An Exercise nobody planned the sets of goes on for as long as the user likes, and is offered when nothing
    * else is left; with `planned`, for the whole plan, it is not.
    */
-  const read = ({ planned = false }: { planned?: boolean } = {}) => {
+  const read = ({ planned = false, at = Date.now() }: { planned?: boolean; at?: number } = {}) => {
     const now = session();
     const view = steps.sessionView(store, now, drafts(), unit(), { planned });
+    const begunAt = steps.setBegunAt(store, now);
+    // The whole plan offers no set of an Exercise nobody planned, so it does not say which one is on show.
+    const doneHint = planned || !view.next ? null : doneHintOf(view.next, begunAt, at);
     return {
       ...view,
+      doneHint,
+      /**
+       * When the set under way is probably done and was not logged; null for one without a clock. While a rest runs it is yet to
+       * come, and a paused one has no set under way.
+       */
+      probablyDoneAt:
+        doneHint && begunAt !== null && now.rest?.pausedAt === undefined
+          ? Math.max(begunAt, doneHint.countsFrom) + doneHint.afterSeconds * 1000
+          : null,
       session: now,
       unit: unit(),
       active: steps.activeOf(now),
       bodyWeightKg: store.bodyWeightKg(now),
       length: steps.sessionLengthOf(api, now, view.sets),
       nothingLogged: steps.nothingLogged(now),
+      /** The Exercise removed last, while that can be taken back. */
+      removal: store.removal()?.sessionId === id ? store.removal() : null,
       /** Whether Finish asks first. */
       finishAsks: steps.finishAsks(now, view.left),
       /** The moment the set under way was begun; null where nothing says it. */
-      begunAt: steps.setBegunAt(store, now),
+      begunAt,
       /** The sets logged so far beside last time's. */
       compared: steps.comparedSetsOf(view.counted),
     };
@@ -289,6 +328,21 @@ export function liveSessionOf(api: AppDataApi, id: string) {
     bringBack(exerciseId: string) {
       api.unskipSessionExercise(exerciseId);
       store.saved();
+    },
+    /**
+     * Takes an Exercise out of this Session, done or not, with its Set Logs; the Workout Template keeps it. Returns what puts it
+     * back, which `read` offers too, for a moment.
+     */
+    remove(exercise: SessionExercise) {
+      commitEdits();
+      store.forgetEdits();
+      const restore = steps.removeExercise(api, id, exercise.id);
+      const undo = () => {
+        store.offerRemoval(null);
+        restore();
+      };
+      store.offerRemoval({ sessionId: id, message: `Removed ${exerciseNameOf(exercise)}`, undo });
+      return undo;
     },
     addExercise: (exerciseId: string, options: { go: boolean }) => steps.addExercise(api, id, exerciseId, options),
     swap: (sessionExerciseId: string, exerciseId: string, options: { updateWorkoutTemplate: boolean }) =>

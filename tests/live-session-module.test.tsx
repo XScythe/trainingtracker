@@ -1,4 +1,4 @@
-import { liveSessionOf, type ExerciseSetsRead, type OpenRow } from "../src/components/session/liveSessionModule";
+import { endText, liveSessionOf, type ExerciseSetsRead, type OpenRow } from "../src/components/session/liveSessionModule";
 import { sessionStoreOf } from "../src/components/session/sessionStore";
 import { createAppDataApi, type BundledExercise } from "../src/data/api";
 import { openTestDatabase } from "../src/data/testing";
@@ -29,7 +29,8 @@ afterEach(() => void jest.useRealTimers());
 
 /** Bench, Row and Curl, three sets each; with `superset` Bench and Row in turn. */
 const setup = ({ superset = false } = {}) => {
-  const api = createAppDataApi(openTestDatabase(), ["Bench", "Row", "Curl"].map(exercise));
+  const run = { ...exercise("Run"), movementPattern: "cardio" as const, loadType: "distance" as const };
+  const api = createAppDataApi(openTestDatabase(), [...["Bench", "Row", "Curl"].map(exercise), run]);
   api.setWeightUnit("kg");
   api.createGymProfile(presetSettings("commercial"));
   const program = api.createProgram({ name: "Push Pull", goalProfile: "Hypertrophy" });
@@ -170,4 +171,247 @@ it("is finished once, with the edit that was not completed", () => {
   live.edit(sets("Bench"), logged("Bench")[0], { amount: "12" });
   expect([live.finish(), live.finish()]).toEqual([true, false]);
   expect(logged("Bench")[0].amount).toBe(12);
+});
+
+describe("removing", () => {
+  const names = (live: ReturnType<typeof setup>["live"]) => live.read().session.exercises.map((e) => e.exerciseId);
+  const remove = (of: ReturnType<typeof setup>, name: string) =>
+    of.live.remove(of.api.getSession(of.id)!.exercises.find((e) => e.exerciseId === name)!);
+
+  it("goes on with what comes after the Exercise being done, and Undo comes back to it", () => {
+    const session = setup();
+    const { live, next, log } = session;
+    log("Row");
+    const undo = remove(session, "Row");
+    // Not back to Bench, which was passed over.
+    expect(next()).toBe("Curl");
+    expect(names(live)).toEqual(["Bench", "Curl"]);
+    undo();
+    expect(next()).toBe("Row");
+    expect(names(live)).toEqual(["Bench", "Row", "Curl"]);
+    expect(session.logged("Row")).toHaveLength(1);
+  });
+
+  it("goes back to what is left where the last one being done is removed", () => {
+    const session = setup();
+    session.live.turnTo(session.sets("Curl").exercise.id);
+    remove(session, "Curl");
+    expect(session.next()).toBe("Bench");
+  });
+
+  it("goes on with the other of a Superset, which is a single Exercise from then on", () => {
+    const session = setup({ superset: true });
+    const { live, next, log } = session;
+    log("Bench");
+    expect(next()).toBe("Row");
+    remove(session, "Row");
+    expect(next()).toBe("Bench");
+    expect(live.restsAfter(session.sets("Bench").exercise)).toBe(true);
+    expect(live.read().session.exercises.map((e) => e.exerciseId)).toEqual(["Bench", "Curl"]);
+  });
+
+  it("leaves the set to do alone where another is removed, also the one done last", () => {
+    const session = setup();
+    session.log("Row");
+    session.live.turnTo(session.sets("Curl").exercise.id);
+    remove(session, "Bench");
+    expect(session.next()).toBe("Curl");
+  });
+
+  it("ends the rest that followed a removed set, and no other", () => {
+    const session = setup();
+    const { live, log } = session;
+    log("Bench");
+    expect(live.read().session.rest).not.toBeNull();
+    remove(session, "Row");
+    expect(live.read().session.rest).not.toBeNull();
+    remove(session, "Bench");
+    expect(live.read().session.rest).toBeNull();
+  });
+
+  it("ends a rest gone back to after a removed set", () => {
+    const session = setup();
+    const { live, log } = session;
+    log("Bench");
+    const at = Date.now() + 10 * 60_000;
+    live.endRest(at);
+    live.restAgain(at + 1000);
+    expect(live.read().session.rest).not.toBeNull();
+    remove(session, "Bench");
+    expect(live.read().session.rest).toBeNull();
+  });
+
+  it("does not go back to a rest ended early after its set is removed", () => {
+    const session = setup();
+    const { live, log } = session;
+    log("Row");
+    log("Bench");
+    live.endRest(Date.now() + 120_000);
+    remove(session, "Bench");
+    live.restAgain(Date.now() + 121_000);
+    // A rest of its own, not what was left of the removed set's.
+    expect(live.read().session.rest?.startedAt).toBe(Date.now() + 121_000);
+  });
+
+  it("takes its sets and its time out of what the Session counts", () => {
+    const session = setup();
+    const { live, log } = session;
+    const whole = live.read();
+    log("Bench");
+    remove(session, "Bench");
+    const after = live.read();
+    expect([after.done, after.left]).toEqual([0, 6]);
+    expect(after.length.allSeconds).toBeLessThan(whole.length.allSeconds ?? 0);
+    expect(after.nothingLogged).toBe(true);
+  });
+
+  it("saves an edit of a logged set before it goes, so that Undo brings it back as edited", () => {
+    const session = setup();
+    const { live, sets, log } = session;
+    log("Bench", "60", "8");
+    const row = sets("Bench").rows[0];
+    if (row.kind !== "logged") throw new Error("no logged set");
+    live.edit(sets("Bench"), row.log, { amount: "11" });
+    const undo = remove(session, "Bench");
+    undo();
+    expect(session.logged("Bench").map((l) => l.amount)).toEqual([11]);
+  });
+
+  it("keeps what was typed into its sets for Undo", () => {
+    const session = setup();
+    const { live, sets, open } = session;
+    live.type(sets("Row"), open(sets("Row")), { load: "45" });
+    remove(session, "Row")();
+    expect(open(sets("Row")).load).toBe("45");
+  });
+
+  it("leaves nothing where the only one is removed", () => {
+    const session = setup();
+    for (const name of ["Bench", "Row", "Curl"]) remove(session, name);
+    expect(session.live.read().next).toBeNull();
+    expect(session.live.read().session.exercises).toEqual([]);
+  });
+
+  it("keeps the removal to take back at the live Session, for any screen, until its moment passes", () => {
+    const session = setup();
+    const { live, log } = session;
+    remove(session, "Curl");
+    log("Bench");
+    expect(liveSessionOf(session.api, session.id).read().removal?.message).toBe("Removed Curl");
+    live.read().removal!.undo();
+    expect(live.read().removal).toBeNull();
+    expect(names(live)).toEqual(["Bench", "Row", "Curl"]);
+    remove(session, "Curl");
+    jest.advanceTimersByTime(6000);
+    expect(live.read().removal).toBeNull();
+  });
+
+  it("forgets the removal once the Session is finished", () => {
+    const session = setup();
+    remove(session, "Curl");
+    session.live.finish();
+    expect(session.live.read().removal).toBeNull();
+  });
+});
+
+describe("the rest that followed a removed set, where a set logged since started none", () => {
+  const rested = (how: "original" | "restarted" | "cut short" | "restarted and cut short") => {
+    const session = setup({ superset: true });
+    const { live, log } = session;
+    log("Bench");
+    log("Row");
+    const rest = () => live.read().session.rest;
+    const over = rest()!.endsAt + 60_000;
+    if (how === "cut short") live.endRest(rest()!.startedAt + 1000);
+    if (how === "restarted" || how === "restarted and cut short") {
+      live.endRest(over);
+      live.restAgain(over + 1000);
+    }
+    if (how === "restarted and cut short") live.endRest(over + 2000);
+    // Bench is first of the Superset: no rest follows its set, logged after the rest began.
+    live.type(session.sets("Bench"), session.open(session.sets("Bench")), { load: "60", amount: "8" });
+    const at = how === "original" ? rest()!.startedAt + 2000 : over + 3000;
+    live.log(session.sets("Bench"), session.open(session.sets("Bench")), at);
+    const remove = (name: string) => live.remove(session.api.getSession(session.id)!.exercises.find((e) => e.exerciseId === name)!);
+    return { ...session, rest, remove, at };
+  };
+
+  it.each(["original", "restarted"] as const)("ends the %s rest with the Exercise it followed, and no other", (how) => {
+    const kept = rested(how);
+    const running = kept.rest();
+    expect(running).not.toBeNull();
+    kept.remove("Bench");
+    expect(kept.rest()).toEqual(running);
+    const gone = rested(how);
+    gone.remove("Row");
+    expect(gone.rest()).toBeNull();
+  });
+
+  it.each(["cut short", "restarted and cut short"] as const)("keeps or drops the rest %s by the set it followed", (how) => {
+    // Logging a set forgets a rest ended early, so it is ended here after the last one.
+    const session = setup({ superset: true });
+    const { live, log } = session;
+    log("Bench");
+    log("Row");
+    let cut = live.read().session.rest!;
+    if (how === "restarted and cut short") {
+      live.endRest(cut.endsAt + 1000);
+      live.restAgain(cut.endsAt + 2000);
+      cut = live.read().session.rest!;
+    }
+    live.endRest(cut.startedAt + 1000);
+    live.remove(session.api.getSession(session.id)!.exercises[0]);
+    live.restAgain(cut.startedAt + 2000);
+    expect(live.read().session.rest).toEqual(cut);
+    live.endRest(cut.startedAt + 3000);
+    live.remove(session.api.getSession(session.id)!.exercises[0]);
+    live.restAgain(cut.startedAt + 4000);
+    expect(live.read().session.rest?.startedAt).toBe(cut.startedAt + 4000);
+  });
+
+  it("asks about the set the restarted rest follows, not one logged since", () => {
+    const session = rested("restarted");
+    const { justDone } = session.live.around(session.live.read(), true);
+    // The round the rest follows, each by its first set: not the one of Bench logged since.
+    expect(justDone.map((done) => done.row.log.id)).toEqual([session.logged("Row")[0].id, session.logged("Bench")[0].id]);
+  });
+
+  it("takes the restarted rest back with the set it follows, and not with one logged since", () => {
+    const session = rested("restarted");
+    const running = session.rest();
+    session.live.unlog(session.logged("Bench").at(-1)!.id);
+    expect(session.rest()).toEqual(running);
+    session.live.unlog(session.logged("Row")[0].id);
+    expect(session.rest()).toBeNull();
+  });
+});
+
+describe("what a Session with no set to come is told as", () => {
+  const told = (of: ReturnType<typeof setup>) => endText(of.live.read().session, of.live.read().done);
+  /** Only Bench, swapped for Curl, which is then removed. */
+  const swappedOnly = (setType?: "warm-up" | "working") => {
+    const session = setup();
+    const { api, id, live } = session;
+    for (const e of api.getSession(id)!.exercises.slice(1)) api.removeSessionExercise(e.id);
+    const [bench] = api.getSession(id)!.exercises;
+    if (setType) api.recordSetLog(bench.id, { setType, measure: "reps", amount: 5, loadKg: kg(40), rir: null });
+    live.swap(bench.id, "Curl", { updateWorkoutTemplate: false });
+    live.remove(live.read().session.exercises.find((e) => e.status === "active")!);
+    return session;
+  };
+
+  it("says no cardio was logged where there is none", () => {
+    expect(told(swappedOnly())).toBe("No Exercises yet");
+    expect(told(swappedOnly("warm-up"))).toBe("Nothing left to do");
+    expect(told(swappedOnly("working"))).toBe("All sets logged");
+  });
+
+  it("says Cardio logged where a Cardio Log is all that was done", () => {
+    for (const setType of [undefined, "warm-up"] as const) {
+      const session = swappedOnly(setType);
+      session.api.addCardioLog(session.id, { exerciseId: "Run", durationSeconds: 600, distanceKm: null, intensity: "easy" });
+      session.live.refresh();
+      expect(told(session)).toBe("Cardio logged");
+    }
+  });
 });

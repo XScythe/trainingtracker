@@ -1,0 +1,31 @@
+appId: app.trainingtracker
+---
+# Removing the only Exercise of a Session leaves it empty, in the player and in the whole plan.
+- runFlow: subflows/start.yaml
+- tapOn: "Start freestyle"
+- scrollUntilVisible:
+    element: "Add Exercise"
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Barbell Bench Press - Medium"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "session-exercise-name"
+    timeout: 15000
+- tapOn: "More options"
+- scrollUntilVisible:
+    element: "Remove Barbell Bench Press - Medium Grip"
+- tapOn: "Remove Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible: "Removed Barbell Bench Press - Medium Grip"
+    timeout: 15000
+- takeScreenshot: session-removed-last
+- tapOn: "Whole plan"
+- extendedWaitUntil:
+    visible: "No Exercises yet."
+    timeout: 15000
+- takeScreenshot: session-removed-last-plan

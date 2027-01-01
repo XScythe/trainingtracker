@@ -231,4 +231,62 @@ class SessionRulesTest {
     assertTrue(movedOn(resting, held(resting, session(rest = null), NOW)))
     assertTrue(movedOn(resting, held(resting, session(next = bench.copy(token = "set-3")), NOW)))
   }
+
+  @Test
+  fun `sets the alarm that asks whether the set is done, also where nothing is to be heard of the rest`() {
+    val timed = bench.copy(doneAfterSeconds = 90, countsFrom = 0)
+    val resting = held(null, session(next = timed), NOW)
+    assertEquals(AlarmChange.Set(NOW + 180_000), alarmPlan(null, resting, NOW).hint)
+    // Drawn again after it was due, it is left as it is.
+    assertEquals(AlarmChange.Leave, alarmPlan(resting, resting, NOW + 180_000).hint)
+    val begun = held(resting, session(rest = null, next = timed.copy(countsFrom = NOW)), NOW)
+    assertEquals(AlarmChange.Set(NOW + 90_000), alarmPlan(resting, begun, NOW).hint)
+    val done = held(begun, session(rest = null, next = null), NOW)
+    assertEquals(AlarmChange.Cancel, alarmPlan(begun, done, NOW).hint)
+  }
+
+  /** A set without a Set Prescription, begun at [NOW], which is judged by the reps it reads. */
+  private fun byReps(reps: Int) = bench.copy(
+    reps = reps,
+    doneAfterSeconds = maxOf(90, reps * 8),
+    donePerRepSeconds = 8,
+    doneAtLeastSeconds = 90,
+    countsFrom = NOW,
+  )
+
+  private fun Held.stepped(step: Int, at: Long) = tap(Tap.StepReps(state.next!!.token, step), now = at)!!.first
+
+  @Test
+  fun `asks later or sooner as the reps are stepped, without the app`() {
+    for ((reps, step, seconds) in listOf(Triple(11, 1, 96), Triple(12, -1, 90), Triple(30, -1, 232), Triple(11, -1, 90))) {
+      val begun = held(null, session(rest = null, next = byReps(reps)), NOW)
+      val after = begun.stepped(step, NOW + 50_000)
+      assertEquals(NOW + seconds * 1000L, after.probablyDoneAt)
+      assertEquals(AlarmChange.Set(NOW + seconds * 1000L), alarmPlan(begun, after, NOW + 50_000).hint)
+    }
+  }
+
+  @Test
+  fun `goes on asking as the reps are stepped once it asked`() {
+    val begun = held(null, session(rest = null, next = byReps(11)), NOW)
+    for (step in listOf(1, -1)) {
+      val after = begun.stepped(step, NOW + 90_000)
+      assertEquals(NOW + 90_000, after.probablyDoneAt)
+      assertEquals("Done with this set?", after.content(NOW + 90_000).quiet)
+    }
+  }
+
+  @Test
+  fun `counts steps before and during the rest before the set`() {
+    val resting = held(null, session(next = byReps(11).copy(countsFrom = 0)), NOW)
+    assertEquals(NOW + 90_000 + 96_000, resting.stepped(1, NOW + 1_000).probablyDoneAt)
+    val paused = resting.tap(Tap.PauseRest(resting.state.rest!!.startedAt))!!.first.stepped(1, NOW + 2_000)
+    assertEquals(96, paused.state.next!!.doneAfterSeconds)
+  }
+
+  @Test
+  fun `leaves the time of a set with a Set Prescription as its reps are stepped`() {
+    val begun = held(null, session(rest = null, next = bench.copy(doneAfterSeconds = 90, countsFrom = NOW)), NOW)
+    assertEquals(NOW + 90_000, begun.stepped(1, NOW + 50_000).probablyDoneAt)
+  }
 }

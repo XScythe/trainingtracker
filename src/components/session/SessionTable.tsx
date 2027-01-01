@@ -9,12 +9,14 @@ export interface TableActions {
   onFocused: () => void;
   onField: (id: string, key: number, field: FocusField | null) => void;
   onLog: (sets: ExerciseSetsRead, row: OpenRow) => void;
-  /** Says what was done to a logged set, while it can be taken back. */
-  onUndoable: (message: string, undo: () => void) => void;
+  /** Says what was done to a logged set of the Exercise, while it can be taken back. */
+  onUndoable: (id: string, message: string, undo: () => void) => void;
   onSwap: (id: string) => void;
   onReorder: () => void;
   /** Opens what the Exercise is done back to back with. */
   onSuperset: (id: string) => void;
+  /** Takes the Exercise out of the Session, asking first where it has sets. */
+  onRemove: (exercise: ExerciseSetsRead["exercise"]) => void;
   /** Shows the Exercise's sets, or only its name. */
   onToggle: (id: string) => void;
   /** Makes the Exercise the one to do next. */
@@ -79,7 +81,7 @@ export const SessionTable = memo(function SessionTable({
       onFocused={actions.onFocused}
       onField={(key, field) => actions.onField(id, key, field)}
       onLog={(row) => actions.onLog(sets, row)}
-      onUndoable={actions.onUndoable}
+      onUndoable={(message, undo) => actions.onUndoable(id, message, undo)}
       onResume={current ? (actions.onResume ?? null) : null}
       changes={
         unfinished
@@ -91,6 +93,7 @@ export const SessionTable = memo(function SessionTable({
             }
           : null
       }
+      onRemove={unfinished ? () => actions.onRemove(exercise) : null}
     />
   );
 });

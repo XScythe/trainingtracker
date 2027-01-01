@@ -5,6 +5,7 @@ import type { SetLogEntry } from "../../data/sessions";
 import type { RestReason } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { REST_WARNING_SECONDS, type Rest } from "../../domain/rest-timer";
+import { LEAST_BEFORE_PROBABLY_DONE_SECONDS, PROBABLY_DONE_SECONDS_PER_REP } from "../../domain/session-length";
 import { formatWeight } from "../../domain/units";
 import { askToNotify, onSessionActions, showSession, takeSessionActions } from "../../notifications/session-notification";
 import { exerciseNameOf } from "../sessionFormat";
@@ -56,10 +57,22 @@ function notifiedSet(live: LiveSession, view: ReturnType<LiveSession["read"]>): 
     previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
     restSeconds: rest.seconds,
     restNote: rest.reason && REST_REASON_TEXT[rest.reason],
+    ...countedOf(view),
+    // Without a Set Prescription the reps decide, and they are stepped there.
+    donePerRepSeconds: exercise.prescription === null && inReps ? PROBABLY_DONE_SECONDS_PER_REP : 0,
+    doneAtLeastSeconds: LEAST_BEFORE_PROBABLY_DONE_SECONDS,
     canLog,
     // An Exercise nobody planned the sets of has another after it for as long as the user likes.
     last: view.left === 1 && isHardSet(entry) && view.exercises.every((e) => e.exercise.prescription !== null),
   };
+}
+
+/** From when on the set to do counts as under way, and for how long until it is probably done. */
+function countedOf({ doneHint, begunAt, session }: ReturnType<LiveSession["read"]>): Pick<NotifiedSet, "doneAfterSeconds" | "countsFrom"> {
+  const { afterSeconds, countsFrom } = doneHint!;
+  // The notification follows a rest by itself, also one paused or ended there.
+  if (session.rest) return { doneAfterSeconds: afterSeconds, countsFrom };
+  return { doneAfterSeconds: afterSeconds, countsFrom: begunAt === null ? null : Math.max(begunAt, countsFrom) };
 }
 
 function unfinishedOf(api: AppDataApi): LiveSession | null {
@@ -111,7 +124,10 @@ function apply(api: AppDataApi, action: SessionNotificationAction): void {
   if (sets?.exercise.setLogs.length !== token.logged) return;
   const row = sets.rows.find((r) => r.kind === "open");
   if (action.kind === "amount") {
-    if (row) live.type(sets, row, { amount: String(action.reps) });
+    if (!row) return;
+    live.type(sets, row, { amount: String(action.reps) });
+    // Judged as of the tap, which may be heard of long after: whether the set was probably done by then.
+    live.read({ at: action.at });
     return;
   }
   const { entry } = token;

@@ -216,6 +216,90 @@ describe("what the Session's notification says", () => {
     expect(mockSystem.shown!.rest!.endsAt).toBeGreaterThan(START + 150_000);
   });
 
+  it("says when the set to do is probably done, counted from its clock, and not before the first set", async () => {
+    const { api, upper } = setup();
+    const { id } = api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    await openSession(api, id);
+    // Twice what 8 to 10 reps take is less than 90 s. The first set has no clock.
+    expect(mockSystem.shown!.next).toMatchObject({ doneAfterSeconds: 90, countsFrom: null });
+    await tapLog("Bench Press");
+    // Counted from the end of the rest, which the notification knows.
+    expect(mockSystem.shown!.next).toMatchObject({ doneAfterSeconds: 90, countsFrom: 0 });
+    jest.setSystemTime(START + 20_000);
+    await act(() => liveSessionOf(api, id).endRest(Date.now()));
+    expect(mockSystem.shown!.next).toMatchObject({ countsFrom: START + 20_000 });
+    // Another Exercise is counted from when it is turned to.
+    jest.setSystemTime(START + 200_000);
+    const [, fly] = api.getSession(id)!.exercises;
+    await act(() => liveSessionOf(api, id).turnTo(fly.id));
+    await typingSettles();
+    expect(mockSystem.shown!.next).toMatchObject({ exercise: "Fly", countsFrom: START + 200_000 });
+  });
+
+  /** An Exercise without a Set Prescription, its first set of `reps` logged and the second under way from 30 s on. */
+  const unprescribed = async (reps: string) => {
+    const { api } = setup();
+    const { id } = api.startSession();
+    launch(api);
+    await openSession(api, id);
+    await act(() => liveSessionOf(api, id).addExercise("Curl", { go: true }));
+    await type("Load (kg)", "Curl", "10");
+    await type("Reps", "Curl", reps);
+    await tapLog("Curl");
+    jest.setSystemTime(START + 30_000);
+    await act(() => liveSessionOf(api, id).endRest(Date.now()));
+    await typingSettles();
+  };
+  const stepped = (reps: number, after: number): SessionNotificationAction => ({
+    kind: "amount",
+    token: mockSystem.shown!.next!.token,
+    reps,
+    at: START + 30_000 + after * 1000,
+  });
+
+  it("gives the notification what it takes to ask later or sooner as the reps are stepped there", async () => {
+    await unprescribed("11");
+    expect(mockSystem.shown!.next).toMatchObject({ doneAfterSeconds: 90, donePerRepSeconds: 8, doneAtLeastSeconds: 90 });
+  });
+
+  it("does not say how reps change it where a Set Prescription decides", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await type("Reps", "Bench Press", "9");
+    await typingSettles();
+    expect(mockSystem.shown!.next).toMatchObject({ donePerRepSeconds: 0 });
+  });
+
+  it.each([
+    // Stepped before it was due, and heard of by the app only after it would have been.
+    ["11", [[12, 50]], 92, 96],
+    ["12", [[11, 50]], 92, 90],
+    // Stepped after it asked: it goes on asking.
+    ["11", [[12, 91]], 92, 90],
+    // Two steps at once, one before and one after.
+    [
+      "11",
+      [
+        [12, 50],
+        [13, 100],
+      ],
+      101,
+      96,
+    ],
+  ] as const)("judges a set of %s reps stepped to %j in the notification as of each tap", async (reps, steps, heard, seconds) => {
+    await unprescribed(reps);
+    const actions = steps.map(([to, after]) => stepped(to, after));
+    jest.setSystemTime(START + 30_000 + heard * 1000);
+    await act(() => {
+      mockSystem.waiting.push(...actions);
+      for (const listener of mockSystem.listeners) listener();
+    });
+    await typingSettles();
+    expect(mockSystem.shown!.next).toMatchObject({ reps: steps.at(-1)![0], doneAfterSeconds: seconds });
+  });
+
   it("follows the rest as it is paused, runs on and is ended in the app", async () => {
     const { api, upper } = setup();
     launch(api);
@@ -638,5 +722,25 @@ describe("the numbers of a set still to log", () => {
     expect(screen.getByLabelText("Load (kg) set 2 Bench Press")).toHaveDisplayValue("60");
     expect(screen.getByLabelText("Reps set 2 Bench Press")).toHaveDisplayValue("9");
     expect(screen.getByLabelText("Reps set 3 Bench Press")).toHaveDisplayValue("8");
+  });
+});
+
+describe("an Exercise removed from the Session", () => {
+  it("leaves the notification, with the rest that followed its set", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    await openSession(api, session.id);
+    const benchSet = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    await act(async () => {
+      liveSessionOf(api, session.id).logBeside(session.exercises[0].id, benchSet, Date.now());
+    });
+    expect(mockSystem.shown!.rest).not.toBeNull();
+    const live = liveSessionOf(api, session.id);
+    await act(async () => {
+      live.remove(live.read().session.exercises[0]);
+    });
+    expect(mockSystem.shown!.next!.exercise).toBe("Fly");
+    expect(mockSystem.shown!.rest).toBeNull();
   });
 });
