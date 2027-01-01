@@ -3,7 +3,7 @@ import { Keyboard } from "react-native";
 import type { LoadType } from "../src/domain/exercise-enrichment";
 import { focusedField, installPhone, keyboardIsUp, settle, tapField, typeOnKeyboard } from "./support/focus";
 import { accented } from "./support/set-table";
-import { choose, expectTable, field, fill, logLongPress, openLift, press, rowCount, type } from "./support/set-rows";
+import { choose, expectTable, field, fill, logLongPress, openLift, press, rowCount, show, type } from "./support/set-rows";
 
 jest.mock("react-native/Libraries/Components/TextInput/TextInput", () => require("./support/focus").focusableTextInput());
 jest.mock("expo-router", () => ({ useFocusEffect: () => undefined, useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
@@ -542,5 +542,79 @@ describe("the same rules in other places", () => {
     expect(rowCount()).toBe(2);
     expect(await offersRemove(2)).toBe(true);
     expect(await offersRemove(1)).toBe(false);
+  });
+});
+
+describe("last time's set of a unilateral Exercise", () => {
+  /** What each row's Last cell reads. */
+  const expectLast = (texts: string[]) => {
+    const shown = screen.getAllByTestId("previous-set");
+    expect(shown).toHaveLength(texts.length);
+    for (const [i, text] of texts.entries()) expect(shown[i]).toHaveTextContent(text, { exact: true });
+  };
+
+  it.each<{ loadType: LoadType; loadKg: number | null; same: string; other: string }>([
+    { loadType: "external", loadKg: 20, same: "20 × 8", other: "20 × 8, left" },
+    { loadType: "bodyweight", loadKg: null, same: "8 reps", other: "8 reps, left" },
+    { loadType: "bodyweight", loadKg: 5, same: "+5 × 8", other: "+5 × 8, left" },
+    { loadType: "assisted", loadKg: 10, same: "−10 × 8", other: "−10 × 8, left" },
+    { loadType: "time", loadKg: null, same: "8 s", other: "8 s, left" },
+  ])(
+    "leaves out the side of the set beside it, and names the other in a word: $loadType, $loadKg kg",
+    async ({ loadType, loadKg, same, other }) => {
+      await openLift({
+        loadType,
+        unilateral: true,
+        sets: 1,
+        history: [
+          [loadKg, 8],
+          [loadKg, 8],
+        ],
+      });
+      expectLast([same, same]);
+      await choose(1, "Right");
+      // The first Hard Set last time was the left's, and this row is now the right's.
+      expect(screen.getAllByTestId("previous-set")[0]).toHaveTextContent(other, { exact: true });
+      // A screen reader hears the side, and the rest of the set, in words.
+      expect(screen.getByRole("button", { name: /^Previous set 1 Lift: .* · left$/ })).toBeTruthy();
+    },
+  );
+
+  it("names the other side of a set already logged, over how it compares", async () => {
+    await openLift({
+      unilateral: true,
+      sets: 1,
+      history: [
+        [20, 8],
+        [20, 8],
+      ],
+    });
+    await choose(1, "Right");
+    await press("Log set 1 Lift");
+    expect(screen.getAllByTestId("previous-set")[0]).toHaveTextContent("20 × 8, left+1 rep", { exact: true });
+  });
+
+  it.each([
+    { unilateral: true, shown: ["8 reps", "8 reps"] },
+    // Of an Exercise no longer done a side at a time no set beside it says a side.
+    { unilateral: false, shown: ["8 reps, left", "8 reps, right"] },
+  ])("names it under another Load Type too, unilateral now: $unilateral", async ({ unilateral, shown }) => {
+    const { api, sessionId } = await openLift({
+      loadType: "bodyweight",
+      unilateral: true,
+      sets: 1,
+      history: [
+        [null, 8],
+        [null, 8],
+      ],
+    });
+    await screen.unmount();
+    api.discardSession(sessionId);
+    api.updateExercise("Lift", { ...api.getExercise("Lift")!, loadType: "external", unilateral });
+    const session = api.startSession();
+    api.addSessionExercise(session.id, "Lift");
+    await show(api, session.id);
+    expect(screen.getAllByTestId("previous-set")).toHaveLength(shown.length);
+    expectLast(shown);
   });
 });

@@ -125,7 +125,7 @@ function PreviousCell({
     <CellButton
       muted
       testID="previous-set"
-      text={previousCell(previous, exercise, unit)}
+      text={previousCell(previous, exercise, unit, row.kind === "logged" ? row.log.side : row.side)}
       detail={compared?.short}
       progress={comparison?.verdict === "better"}
       accessibilityLabel={`Previous ${name}: ${previousText(previous, unit)}${compared ? `, now ${compared.spoken}` : ""}`}

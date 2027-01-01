@@ -62,6 +62,9 @@
     ]
   },
   "factory/scripts/live-implementers.test.ts": {},
+  "factory/scripts/maestro-run.test.ts": {
+    "reads": ["scripts/ci/maestro-run.sh"]
+  },
   "factory/scripts/maestro-shards.test.ts": {
     "reads": [".github/workflows/apk.yml", ".github/workflows/maestro.yml", ".maestro", "scripts/ci"]
   },

@@ -1,0 +1,129 @@
+appId: app.trainingtracker
+---
+# An Exercise done a side at a time says its side in a word: on the pill of the set to do, and on last time's set where it
+# was the other side, on the set screen, in the set table and in the notification. Two freestyle Sessions of One-Arm Dumbbell
+# Row, the second with a set moved to the right.
+- runFlow: subflows/start.yaml
+- tapOn: "Start freestyle"
+- scrollUntilVisible:
+    element: "Add Exercise"
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "One-Arm Dumbbell Row"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible: "Set 1 · Left"
+    timeout: 15000
+- tapOn: "Load \\(kg\\) set 1 One-Arm Dumbbell Row"
+- inputText: "30"
+- tapOn: "Reps set 1 One-Arm Dumbbell Row"
+- inputText: "8"
+- hideKeyboard
+- tapOn: "Done, set 1 One-Arm Dumbbell Row"
+- extendedWaitUntil:
+    visible: "Start set"
+    timeout: 15000
+- tapOn: "Start set"
+- extendedWaitUntil:
+    visible: "Set 1 · Right"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: session-right-side
+- tapOn: "Done, set 2 One-Arm Dumbbell Row"
+- tapOn: "More options"
+- scrollUntilVisible:
+    element: "Finish Session"
+- tapOn: "Finish Session"
+- tapOn: "Finish now"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Start freestyle"
+    timeout: 15000
+- tapOn: "Start freestyle"
+- scrollUntilVisible:
+    element: "Add Exercise"
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "One-Arm Dumbbell Row"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+# Last time's set was of the same side, which the pill says.
+- extendedWaitUntil:
+    visible: "Set 1 · Left"
+    timeout: 15000
+- takeScreenshot: session-left-side
+- pressKey: Home
+# The status bar pulls the shade down; so does a swipe down the home screen, for when the first is missed.
+- retry:
+    maxRetries: 3
+    commands:
+      - swipe:
+          start: 50%, 1%
+          end: 50%, 90%
+          duration: 250
+      - runFlow:
+          when:
+            notVisible: ".* · One-Arm Dumbbell Row.*"
+          commands:
+            - swipe:
+                start: 50%, 30%
+                end: 50%, 90%
+                duration: 250
+      - extendedWaitUntil:
+          visible: ".* · One-Arm Dumbbell Row.*"
+          timeout: 5000
+- assertVisible: "Last time 30 × 8"
+- takeScreenshot: session-notification-same-side
+# The notification's own text opens the app, on the Session it was left on.
+- tapOn: ".* · One-Arm Dumbbell Row.*"
+- extendedWaitUntil:
+    visible: "Options set 1 One-Arm Dumbbell Row"
+    timeout: 30000
+- tapOn: "Options set 1 One-Arm Dumbbell Row"
+- tapOn: "Right set 1 One-Arm Dumbbell Row"
+- tapOn: "Done set 1 One-Arm Dumbbell Row"
+- extendedWaitUntil:
+    visible: "Previous set 1 One-Arm Dumbbell Row: .* · left.*"
+    timeout: 15000
+- takeScreenshot: session-other-side
+- pressKey: Home
+# The status bar pulls the shade down; so does a swipe down the home screen, for when the first is missed.
+- retry:
+    maxRetries: 3
+    commands:
+      - swipe:
+          start: 50%, 1%
+          end: 50%, 90%
+          duration: 250
+      - runFlow:
+          when:
+            notVisible: ".* · One-Arm Dumbbell Row.*"
+          commands:
+            - swipe:
+                start: 50%, 30%
+                end: 50%, 90%
+                duration: 250
+      - extendedWaitUntil:
+          visible: ".* · One-Arm Dumbbell Row.*"
+          timeout: 5000
+- assertVisible: "Last time 30 × 8, left"
+- takeScreenshot: session-notification-other-side
+# The notification's own text opens the app, on the Session it was left on.
+- tapOn: ".* · One-Arm Dumbbell Row.*"
+- extendedWaitUntil:
+    visible: "Whole plan"
+    timeout: 30000
+- tapOn: "Whole plan"
+- extendedWaitUntil:
+    visible: "Log set 1 One-Arm Dumbbell Row"
+    timeout: 15000
+- takeScreenshot: session-other-side-table

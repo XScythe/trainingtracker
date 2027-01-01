@@ -57,6 +57,17 @@ afterEach(() => {
 
 const pass = (seconds: number) => act(async () => void (await jest.advanceTimersByTimeAsync(seconds * 1000)));
 
+const show = (api: AppDataApi, sessionId: string) =>
+  render(
+    <SafeAreaProvider
+      initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 24, right: 0, bottom: 16, left: 0 } }}
+    >
+      <AppDataProvider api={api}>
+        <LiveSession sessionId={sessionId} />
+      </AppDataProvider>
+    </SafeAreaProvider>,
+  );
+
 /** Push A with three sets of Bench and of Row; Bench was done last week, 60 kg × 8 each time. */
 const setup = async ({
   freestyle = false,
@@ -80,7 +91,8 @@ const setup = async ({
     jest.setSystemTime(START - 7 * 86_400_000);
     const before = api.startSession({ workoutTemplateId: push.id });
     for (let i = 0; i < 3; i++) {
-      api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+      const side = unilateral ? "left" : null;
+      api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null, side });
     }
     api.finishSession(before.id);
     jest.setSystemTime(START);
@@ -88,15 +100,7 @@ const setup = async ({
   const session = api.startSession(freestyle ? {} : { workoutTemplateId: push.id });
   const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(62.5), rir: null } as const;
   if (done) for (const { id } of session.exercises) for (let i = 0; i < 3; i++) api.recordSetLog(id, set);
-  await render(
-    <SafeAreaProvider
-      initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 24, right: 0, bottom: 16, left: 0 } }}
-    >
-      <AppDataProvider api={api}>
-        <LiveSession sessionId={session.id} />
-      </AppDataProvider>
-    </SafeAreaProvider>,
-  );
+  await show(api, session.id);
   return { api, id: session.id };
 };
 
@@ -220,6 +224,110 @@ describe("the set to do", () => {
   ])("says of how many the set is on a screen %i dp wide that has no room for the others", async (width, text) => {
     Dimensions.set({ window: { width, height: 640, scale: 2, fontScale: 1 } });
     await setup();
+    expect(screen.getByTestId("set-position")).toHaveTextContent(text);
+  });
+
+  /** A set screen of a unilateral Bench whose last time's three sets were all of `side`. */
+  const doneLastTimeOn = async (side: "left" | "right") => {
+    const { api, id } = await setup({ unilateral: true, before: false });
+    await screen.unmount();
+    api.discardSession(id);
+    const workoutTemplateId = api.listWorkoutTemplates(api.listPrograms()[0].id)[0].id;
+    jest.setSystemTime(START - 7 * 86_400_000);
+    const before = api.startSession({ workoutTemplateId });
+    for (let i = 0; i < 3; i++) {
+      api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null, side });
+    }
+    api.finishSession(before.id);
+    jest.setSystemTime(START);
+    await show(api, api.startSession({ workoutTemplateId }).id);
+  };
+
+  /** Last time's set and the comparison, each as the whole of its text, and the whole of what a screen reader says. */
+  const expectPrevious = (set: number, shown: string, spoken: string, compared = "same") => {
+    expect(within(screen.getByTestId("previous-set")).getByText(shown, { exact: true })).toBeTruthy();
+    expect(screen.getByTestId("set-comparison")).toHaveTextContent(compared, { exact: true });
+    expect(screen.getByTestId("previous-set")).toHaveAccessibleName(`Previous set ${set} Bench: ${spoken}`);
+  };
+
+  it.each([
+    { last: "left", now: "Left", shown: "60 × 8", spoken: "60 kg × 8 reps · left, now the same" },
+    { last: "left", now: "Right", shown: "60 × 8, left", spoken: "60 kg × 8 reps · left, now the same" },
+    { last: "right", now: "Left", shown: "60 × 8, right", spoken: "60 kg × 8 reps · right, now the same" },
+    { last: "right", now: "Right", shown: "60 × 8", spoken: "60 kg × 8 reps · right, now the same" },
+  ] as const)(
+    "shows last time's set, of the $last side, beside a set of the $now: its side only where it is the other",
+    async ({ last, now, shown, spoken }) => {
+      await doneLastTimeOn(last);
+      if (now === "Right") {
+        await press("Options set 1 Bench");
+        await fireEvent.press(screen.getByRole("radio", { name: "Right set 1 Bench" }));
+        await press("Done set 1 Bench");
+      }
+      await fill(1, "60", "8");
+      expect(screen.getByTestId("set-position")).toHaveAccessibleName(`Set 1 of 3 · ${now}`);
+      expectPrevious(1, shown, spoken);
+    },
+  );
+
+  it("names the side of the set to do in a word, through the rest to the other side", async () => {
+    // Last time was the left side only.
+    const { api, id } = await setup({ unilateral: true });
+    expectPosition("Set 1 of 3 · Left");
+    expect(screen.getByTestId("set-position")).toHaveTextContent("Set 1 · Left");
+    await fill(1, "60", "8");
+    expectPrevious(1, "60 × 8", "60 kg × 8 reps · left, now the same");
+    await logSet("set 1 Bench");
+    // The rest's card says the side as a word too.
+    expect(screen.getByRole("button", { name: /^Next .*set 1 of 3 · right: / })).toBeTruthy();
+    await pass(1);
+    await press("Start set");
+    expect(screen.getByTestId("set-position")).toHaveTextContent("Set 1 · Right");
+    expectPrevious(2, "60 × 8, left", "60 kg × 8 reps · left, now +1 rep", "+1 rep");
+    expect(logs(api, id)).toHaveLength(1);
+  });
+
+  // Whether the pill is drawn whole is a matter of pixels: .maestro/unilateral-sets-large-text.yaml shows it at 320 dp and 1.3.
+  const smallAndLarge = { width: 320, height: 640, scale: 2, fontScale: 1.3 };
+
+  it("keeps Warm-ups and Options working where they stand under the marks", async () => {
+    Dimensions.set({ window: smallAndLarge });
+    await setup({ unilateral: true });
+    expect(screen.getByTestId("set-position")).toHaveTextContent("Set 1 of 3 · Left");
+    await press("Options set 1 Bench");
+    expect(screen.getByRole("radio", { name: "Right set 1 Bench" })).toBeTruthy();
+    await press("Done set 1 Bench");
+    await press("Warm-ups Bench");
+    await press("Add warm-ups Bench");
+    expect(screen.getByTestId("set-position")).toHaveTextContent("Warm-up 1 · Left");
+  });
+
+  it("keeps Add set working where it stands under the marks", async () => {
+    Dimensions.set({ window: smallAndLarge });
+    const { api, id } = await setup({ unilateral: true });
+    for (let set = 1; set <= 5; set++) {
+      await fill(set, "60", "8");
+      await logSet(`set ${set} Bench`);
+      await pass(1);
+      await press("Start set");
+    }
+    expect(screen.getByTestId("set-position")).toHaveTextContent(/^Set 3( of 3)? · Right$/);
+    await press("Add set Bench");
+    await logSet("set 6 Bench");
+    await pass(1);
+    await press("Start set");
+    expect(screen.getByTestId("set-position")).toHaveTextContent(/^Set 4( of 4)? · Left$/);
+    expect(logs(api, id)).toHaveLength(6);
+  });
+
+  it.each([
+    ["Drop", "Drop set · Left"],
+    ["Failure", "To failure · Left"],
+  ])("names the side of a set of type %s too", async (setType, text) => {
+    await setup({ unilateral: true });
+    await press("Options set 1 Bench");
+    await fireEvent.press(screen.getByRole("radio", { name: `${setType} set 1 Bench` }));
+    await press("Done set 1 Bench");
     expect(screen.getByTestId("set-position")).toHaveTextContent(text);
   });
 
