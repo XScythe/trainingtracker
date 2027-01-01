@@ -503,6 +503,111 @@ describe("a live Session", () => {
     expect(shown.getPathname()).toBe("/");
   });
 
+  it("saves nothing, and does not crash, when a Cardio Log is deleted from the Session opened again over its edit", async () => {
+    const { api } = setup();
+    const live = api.startSession({ workoutTemplateId: null });
+    const shown = await open(`/sessions/${live.id}`);
+    await press("Add cardio");
+    await press("Rowing, Stationary");
+    await press("20 min", "radio");
+    await press("Add Cardio Log");
+    await press("Whole plan");
+    await press("Edit Rowing, Stationary");
+    await tab("Insights");
+    await press(/^Continue Freestyle/);
+    // Back on the Session itself, with its plan still open.
+    await press("Delete Rowing, Stationary");
+    await press("Close plan");
+    await press("Minimise Session");
+    await tab("Train");
+    // The edit went as its Session was gone back to: nothing is left to save it from.
+    expect(shown.getPathname()).toBe("/");
+    expect(screen.queryByRole("button", { name: "Save Cardio Log" })).toBeNull();
+    expect(api.getSession(live.id)!.cardioLogs).toEqual([]);
+  });
+
+  it("asks before going back to it closes a Cardio Log with changes", async () => {
+    const { api } = setup();
+    const live = api.startSession({ workoutTemplateId: null });
+    const log = { exerciseId: ROWING, durationSeconds: 1200, distanceKm: null, intensity: "moderate" } as const;
+    api.addCardioLog(live.id, log);
+    const shown = await open(`/sessions/${live.id}`);
+    await press("Whole plan");
+    await press("Edit Rowing, Stationary");
+    await press("30 min", "radio");
+    await tab("Insights");
+    await press(/^Continue Freestyle/);
+    expect(screen.getByText("Discard changes?")).toBeTruthy();
+    await press("Keep editing");
+    await tab("Train");
+    await press("Save Cardio Log");
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+    expect(api.getSession(live.id)!.cardioLogs).toMatchObject([{ durationSeconds: 1800 }]);
+    await press("Edit Rowing, Stationary");
+    await press("45 min", "radio");
+    await tab("Insights");
+    await press(/^Continue Freestyle/);
+    await press("Discard changes");
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+    expect(api.getSession(live.id)!.cardioLogs).toMatchObject([{ durationSeconds: 1800 }]);
+  });
+
+  /** Each way into the live Session while it is already open further down Train's stack. Back once then reaching Train says it is once. */
+  it.each([
+    [
+      "the mini player on an Exercise's page",
+      async () => {
+        await press("Whole plan");
+        await press("Add Exercise");
+        await press(`Show ${BENCH_NAME}`);
+        await press(/^Continue Freestyle/);
+      },
+    ],
+    [
+      "the mini player on another tab",
+      async () => {
+        await press("Whole plan");
+        await press("Add Exercise");
+        await press(`Show ${BENCH_NAME}`);
+        await tab("Body");
+        await press(/^Continue Freestyle/);
+        // It still gives back the tab it was opened from.
+        await press("Close plan");
+        await press("Minimise Session");
+        await tab("Train");
+        await press("Continue Freestyle");
+      },
+    ],
+    [
+      "a workout reminder's link",
+      async () => {
+        await press("Whole plan");
+        await press("Add Exercise");
+        await act(async () => router.push("/sessions/start"));
+        await settle();
+        await press(/^Continue Freestyle/);
+      },
+    ],
+    [
+      "the Session's own address",
+      async (id: string) => {
+        await press("Add cardio");
+        await act(async () => router.push(`/sessions/${id}`));
+        await settle();
+      },
+    ],
+  ])("is not opened twice by %s", async (_way, openAgain) => {
+    const { api } = setup();
+    const live = api.startSession({ workoutTemplateId: null });
+    const shown = await open(`/sessions/${live.id}`);
+    await openAgain(live.id);
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  });
+
   it("is not reopened once it is finished elsewhere", async () => {
     const { api, shown, live } = await onLiveSession();
     await goBack();

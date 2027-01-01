@@ -14,6 +14,7 @@ interface Leaving {
 export const LeaveGuard = (props: Leaving) => use(NavigationContext) && <Guard {...props} />;
 
 function Guard({ unsaved, saved }: Leaving) {
+  const navigation = use(NavigationContext)!;
   // Goes the way that was held up. Sending the action again would only be held up again, without end.
   const [goOn, setGoOn] = useState<(() => void) | null>(null);
   const [released, setReleased] = useState(false);
@@ -22,8 +23,11 @@ function Guard({ unsaved, saved }: Leaving) {
     go();
   };
   usePreventRemove(unsaved && !released, ({ repeat }) => {
-    if (saved.current) release(repeat);
-    else setGoOn(() => repeat);
+    if (saved.current) return release(repeat);
+    setGoOn(() => repeat);
+    // Held up from another tab, by going back to the live Session from its mini player: the question is asked where it can be seen.
+    const tab = navigation.getParent() as { isFocused: () => boolean; navigate: (name: string) => void } | undefined;
+    if (tab && !tab.isFocused()) tab.navigate("(train)");
   });
   if (!goOn || released) return null;
   const stay = () => setGoOn(null);
