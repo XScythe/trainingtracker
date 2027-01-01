@@ -2,7 +2,7 @@
   "name": "trainingtracker",
   "version": "0.0.3",
   "private": true,
-  "main": "expo-router/entry",
+  "main": "./index.ts",
   "packageManager": "bun@1.5.0",
   "scripts": {
     "start": "expo start",
