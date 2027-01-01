@@ -23,7 +23,7 @@ Ticket: {{issueUrl}}
    - stopping half way: a failed write, a cancelled picker, leaving the screen while work is pending;
    - what a mock stands in for: check the real contract in `node_modules` or the service's docs;
    - for the live Session, each rule from the player, the plan and the notification, with an Exercise skipped, swapped out, removed or added; in a Superset, also with a member gone; a unilateral Exercise between its sides; sets logged out of turn; the rest restarted, paused, ended early or gone back to; the other view opened while something is pending. A rule over order, Superset membership or rounds also gets a domain test that generates every small Session;
-   - each test you rely on goes red with its rule broken: values that differ from each other and from the default (two rests, two Workout Templates in a rotation), the whole text and accessible name rather than a prefix.
+   - each test you rely on goes red with its rule broken: values that differ from each other and from the default (two rests, two Workout Templates in a rotation), the whole text and accessible name rather than a prefix;
    - for a screen: walk what you touched against the Layout and Primitives sections of `docs/design/style-guide.md`, and compose the primitive the guide names (some older screens still style their own, so neighbouring markup is no precedent).
 6. Push the branch (`bun {{factory}}/scripts/wip-branch.ts push <branch>`); the workflow opens the draft PR from what you submit. Write the PR body to a file following the `pr` skill, with `Closes #{{issueNumber}}`, and run `bun factory/scripts/pr-body-check.ts --local <body-file>` until it prints `"ok":true`. Submit `branch`, `title`, `body` (the file's text) and a short `summary`.
 
