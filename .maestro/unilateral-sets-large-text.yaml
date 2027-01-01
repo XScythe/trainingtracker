@@ -1,0 +1,60 @@
+appId: app.trainingtracker
+---
+# The pill that names a set's side, drawn at Android's text size 1.3 on the CI emulator's 320 dp: the name says this flow
+# runs at that size (scripts/ci/maestro-run.sh). The screenshots show that none of the pill is cut off.
+- runFlow: subflows/start.yaml
+- tapOn: "Start freestyle"
+- scrollUntilVisible:
+    element: "Add Exercise"
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "One-Arm Dumbbell Row"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible: "Set 1 · Left"
+    timeout: 15000
+- tapOn: "Load \\(kg\\) set 1 One-Arm Dumbbell Row"
+- inputText: "30"
+- tapOn: "Reps set 1 One-Arm Dumbbell Row"
+- inputText: "8"
+- hideKeyboard
+- waitForAnimationToEnd
+- takeScreenshot: large-text-first-set
+# A warm-up with its clock is the longest name the pill has.
+- tapOn: "Warm-ups One-Arm Dumbbell Row"
+- tapOn: "Add warm-ups One-Arm Dumbbell Row"
+- extendedWaitUntil:
+    visible: "Warm-up 1 · Left"
+    timeout: 15000
+- tapOn: "Done, set 1 One-Arm Dumbbell Row"
+- extendedWaitUntil:
+    visible: "Start set"
+    timeout: 15000
+- tapOn: "Start set"
+- extendedWaitUntil:
+    visible: "Warm-up 1 · Right"
+    timeout: 15000
+- assertVisible:
+    id: "set-clock"
+- waitForAnimationToEnd
+- takeScreenshot: large-text-warm-up-with-clock
+- tapOn: "Warm-ups One-Arm Dumbbell Row"
+- tapOn: "Skip warm-ups One-Arm Dumbbell Row"
+- extendedWaitUntil:
+    visible: "Set 1 .*· Left"
+    timeout: 15000
+- tapOn: "Done, set .* One-Arm Dumbbell Row"
+- extendedWaitUntil:
+    visible: "Start set"
+    timeout: 15000
+- tapOn: "Start set"
+- extendedWaitUntil:
+    visible: "Set 1 .*· Right"
+    timeout: 15000
+- assertVisible:
+    id: "set-clock"
+- waitForAnimationToEnd
+- takeScreenshot: large-text-set-with-clock

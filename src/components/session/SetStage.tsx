@@ -88,7 +88,7 @@ function SetSteps({
   const aloneWidth = side ? SIDED_ALONE_WIDTH : ALONE_WIDTH;
   const alone = !fits && shown.setType === "working" && across >= aloneWidth * scale ? position : named;
   const marks = (
-    <View testID="set-marks" className={`h-9 flex-row items-stretch gap-1 ${below ? "" : "flex-1"}`}>
+    <View className={`h-9 flex-row items-stretch gap-1 ${below ? "" : "flex-1"}`}>
       {(fits ? rows : [shown]).map((row) =>
         row === shown ? (
           <View key="shown" className="flex-row items-center gap-1.5 rounded-full bg-chosen px-3.5">

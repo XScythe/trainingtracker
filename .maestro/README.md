@@ -10,6 +10,8 @@ CI (`.github/workflows/maestro.yml`) reuses the APK any run, of any PR, built fo
 
 CI splits the flows across emulator jobs that run at once (`scripts/ci/maestro-shards.ts`). Each flow costs what it took in the last runs, and a new flow is estimated from its command count, so a flow needs no list or setting: add the file and the next run places it. A shard is added while it ends the run sooner, up to six; the longest flow is the floor, so splitting a long flow is what shortens a run past that. The shards boot their emulators while the APK is built and each takes it when it is uploaded (`scripts/ci/wait-for-apk.sh`). Flows must not depend on one another: each starts from cleared app data, and which flows share an emulator changes from run to run.
 
+A flow named `*-large-text.yaml` runs at Android's text size 1.3, which Maestro cannot set: `scripts/ci/maestro-run.sh` sets it over `adb` and runs such a shard's flows after the others. On a phone, run `adb shell settings put system font_scale 1.3` first, and `1.0` after.
+
 ## Run against a connected phone
 
 1. Install Maestro: `curl -fsSL "https://get.maestro.mobile.dev" | bash`

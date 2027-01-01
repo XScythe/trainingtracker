@@ -72,8 +72,6 @@ export type PlacedText = {
   line: number;
   /** The width of its longest word: with less, Android breaks the word apart. */
   needs: number;
-  /** The right edge of the nearest view with a `testID` above it, past which nothing of it is drawn in full. */
-  end: number;
 };
 
 const classesOf = (node: Node) => [node.props.className, node.props.contentContainerClassName].join(" ").split(/\s+/).filter(Boolean);
@@ -112,11 +110,10 @@ const naturalWidth = (node: Node): number => {
 /** Where every piece of text on screen goes when the screen is `screenWidth` dp wide. */
 export const placedText = (screenWidth: number): PlacedText[] => {
   const found: PlacedText[] = [];
-  const visit = (node: Node, left: number, width: number, testID: string | undefined, end: number) => {
+  const visit = (node: Node, left: number, width: number, testID: string | undefined) => {
     if (isIcon(node)) return;
     const classes = classesOf(node);
     const id = (node.props.testID as string | undefined) ?? testID;
-    const edge = node.type !== "Text" && node.props.testID !== undefined ? left + width : end;
     const padding = spacing(classes, "px") ?? spacing(classes, "p") ?? 0;
     // The indent of a group, as a Superset's: its border (in dp, not steps of the grid) and the padding beside it.
     const before = (spacing(classes, "pl") ?? padding) + borderLeft(classes);
@@ -126,13 +123,13 @@ export const placedText = (screenWidth: number): PlacedText[] => {
       const shown = ownText(node);
       if (shown) {
         const needs = Math.max(...shown.split(/\s+/).map((word) => textWidth(word, classes)));
-        found.push({ shown, testID: id, left: start, width: inner, line: textWidth(shown, classes), needs, end });
+        found.push({ shown, testID: id, left: start, width: inner, line: textWidth(shown, classes), needs });
       }
       return;
     }
     const children = elements(node);
     if (!classes.includes("flex-row") || classes.includes("flex-wrap")) {
-      for (const child of children) visit(child, start, inner, id, edge);
+      for (const child of children) visit(child, start, inner, id);
       return;
     }
     const gap = spacing(classes, "gap") ?? 0;
@@ -144,11 +141,11 @@ export const placedText = (screenWidth: number): PlacedText[] => {
     let at = start;
     for (const [i, child] of children.entries()) {
       const size = sizes[i] ?? share;
-      visit(child, at, size, id, edge);
+      visit(child, at, size, id);
       at += size + gap;
     }
   };
   const tree = screen.toJSON() as Node | Node[] | null;
-  for (const node of Array.isArray(tree) ? tree : tree ? [tree] : []) visit(node, 0, screenWidth, undefined, screenWidth);
+  for (const node of Array.isArray(tree) ? tree : tree ? [tree] : []) visit(node, 0, screenWidth, undefined);
   return found;
 };
