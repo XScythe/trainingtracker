@@ -240,8 +240,8 @@ function askedBefore(store: SessionStore, exercises: readonly SessionExercise[],
 
 /**
  * Makes a change that takes sets out of the rounds of the Exercises `ids` without logging one. Where that ends the round of a
- * Superset's latest set, the rest that follows a round runs from that set, if it is not over already. Returns what takes that
- * rest back.
+ * Superset's latest set, the rest that follows a round runs from that set, if it is not over already and no set of another
+ * Exercise was logged since: that one's rest stands. Returns what takes the rest back.
  */
 function closingRounds(api: AppDataApi, sessionId: string, ids: readonly string[], change: () => void, at: number): () => void {
   const store = sessionStoreOf(api);
@@ -263,7 +263,8 @@ function closingRounds(api: AppDataApi, sessionId: string, ids: readonly string[
     const earlier = exercise.setLogs.filter((l) => l.id !== log.id && l.recordedAt <= log.recordedAt);
     const timer = startRest(restDue(api, exercises, exercise, log, lastTime, earlier), log.recordedAt);
     const rest = storedRest(timer);
-    const started = rest !== null && rest.endsAt > at;
+    const latest = log.recordedAt >= Math.max(...exercises.map(lastSetAt));
+    const started = latest && rest !== null && rest.endsAt > at;
     if (started) api.setRest(sessionId, rest);
     takeBack = () => {
       store.forgetRound(log.id);
@@ -770,8 +771,10 @@ const REST_AGAIN_SECONDS = 60;
 export function restAgain(api: AppDataApi, sessionId: string, at: number): void {
   const store = sessionStoreOf(api);
   const cut = store.cutShort();
-  const last = [...api.getSession(sessionId)!.exercises].sort((a, b) => lastSetAt(b) - lastSetAt(a))[0];
-  const prescribed = last && prescribedRest(activeOf(api.getSession(sessionId)!), last);
+  // All of them, skipped and swapped out too: the Exercise done last may be one, and so may the one that says its Superset's rest.
+  const { exercises } = api.getSession(sessionId)!;
+  const last = [...exercises].sort((a, b) => lastSetAt(b) - lastSetAt(a))[0];
+  const prescribed = last && prescribedRest(exercises, last);
   const seconds = prescribed || api.getDefaultRestSeconds() || REST_AGAIN_SECONDS;
   api.setRest(sessionId, cut && isResting(restTimerAt(cut, at)) ? cut : { startedAt: at, endsAt: at + seconds * 1000, reason: null });
   store.cut(null);

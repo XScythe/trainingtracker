@@ -50,7 +50,7 @@ const setup = (members: readonly Member[], others: readonly string[] = []) => {
     api.updateSetPrescription(slot.id, { ...slot, sets, restSeconds: rest });
     return slot.id;
   });
-  api.groupSuperset(push.id, slots);
+  if (slots.length > 1) api.groupSuperset(push.id, slots);
   const { id } = api.startSession({ workoutTemplateId: push.id });
   const live = liveSessionOf(api, id);
   const sets = (name: string) => live.read().exercises.find((e) => e.exercise.exerciseId === name)!;
@@ -150,7 +150,10 @@ describe("the rest of a Superset", () => {
     live.endRest(START + 600_000);
     // Ended after its time, so there is nothing left of it to run on.
     live.restAgain(START + 600_000);
-    expect(api.getSession(id)!.rest).toMatchObject({ startedAt: START + 600_000, endsAt: START + 750_000 });
+    expect(api.getSession(id)!.rest).toMatchObject({
+      startedAt: START + 600_000,
+      endsAt: START + 750_000,
+    });
   });
 
   it("is said of the next set before it is logged", () => {
@@ -457,7 +460,13 @@ describe("the one set a rest takes back", () => {
 
   it("is the left side where that was done second", () => {
     const { api, id, live, sets, open } = setup(two({ sets: 1 }, { sets: 1, unilateral: true }));
-    live.log(sets("A"), open(sets("A")), START + 1, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+    live.log(sets("A"), open(sets("A")), START + 1, {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    });
     for (const [at, side] of [
       [2, "right"],
       [3, "left"],
@@ -579,5 +588,163 @@ describe("a unilateral Exercise nobody planned, in a Superset", () => {
     const { log } = freestyle(["A", "B"], 1);
     expect([log("A"), log("A"), log("B"), log("B")]).toEqual([false, false, false, true]);
     expect([log("B"), log("B")]).toEqual([false, true]);
+  });
+});
+
+describe("going back to the rest once the Exercise done last is no longer to do", () => {
+  const LATER = START + 600_000;
+  /** Goes back to resting, long after every rest, and says for how many seconds. */
+  const again = ({ api, id, live }: Pick<ReturnType<typeof setup>, "api" | "id" | "live">) => {
+    live.endRest(LATER);
+    live.restAgain(LATER);
+    return (api.getSession(id)!.rest!.endsAt - LATER) / 1000;
+  };
+  /** A, B in one Superset with rests that differ from each other and from the default of 90 s. */
+  const pair = (a: number, b: number) => setup(two({ sets: 3, rest: a }, { sets: 3, rest: b }), ["C"]);
+  const RESTS = [
+    [30, 120],
+    [120, 30],
+  ] as const;
+
+  it.each(RESTS)("lasts as long as the skipped last one says, A %i s and B %i s, in the plan and in the player", (a, b) => {
+    for (const go of [false, true]) {
+      const session = pair(a, b);
+      session.log("A");
+      session.live.skip([session.sets("B").exercise], { go });
+      expect(again(session)).toBe(b);
+    }
+  });
+
+  it.each(RESTS)("does so where the skipped one was done last, A %i s and B %i s", (a, b) => {
+    for (const name of ["A", "B"]) {
+      for (const go of [false, true]) {
+        const session = pair(a, b);
+        session.log("A");
+        session.log("B");
+        if (name === "A") session.log("A");
+        session.live.skip([session.sets(name).exercise], { go });
+        expect(again(session)).toBe(b);
+      }
+    }
+  });
+
+  it.each(RESTS)("does so where the whole Superset was skipped, A %i s and B %i s", (a, b) => {
+    const session = pair(a, b);
+    session.log("A");
+    session.live.skip([session.sets("A").exercise, session.sets("B").exercise], { go: true });
+    expect(again(session)).toBe(b);
+  });
+
+  it.each(["A", "B"])("does so where %s, done last, was swapped out", (name) => {
+    const session = pair(30, 120);
+    session.log("A");
+    if (name === "B") session.log("B");
+    session.live.swap(session.sets(name).exercise.id, "C", { updateWorkoutTemplate: false });
+    expect(again(session)).toBe(120);
+  });
+
+  it.each(["skipped", "swapped out"])("lasts as long as an Exercise in no Superset says, once it is %s", (how) => {
+    const session = setup([{ name: "A", sets: 3, rest: 150 }], ["C"]);
+    session.log("A");
+    const { id } = session.sets("A").exercise;
+    if (how === "skipped") session.live.skip([session.sets("A").exercise], { go: true });
+    else session.live.swap(id, "C", { updateWorkoutTemplate: false });
+    expect(again(session)).toBe(150);
+  });
+});
+
+describe("a round closed after a set was logged elsewhere", () => {
+  /** A and B of one Superset with 120 s rests, and C on its own, which rests for the default 90 s. */
+  const elsewhere = (b = 2) => {
+    const session = setup(two({ sets: 2, rest: 120 }, { sets: b, rest: 120 }), ["C"]);
+    session.live.addExercise("C", { go: false });
+    return session;
+  };
+  /** The rest and the Set Logs it asks about, before `act`, done five seconds after the last set, and after. */
+  const around = ({ api, id, live }: ReturnType<typeof setup>, act: () => void) => {
+    const held = () => ({ rest: api.getSession(id)!.rest, asked: idsOf(live) });
+    const before = held();
+    jest.setSystemTime(before.rest!.startedAt + 5000);
+    act();
+    return { before, after: held() };
+  };
+
+  it("leaves that set's rest on a skip, in the plan and in the player", () => {
+    for (const go of [false, true]) {
+      const session = elsewhere();
+      session.log("A");
+      session.log("C");
+      const { before, after } = around(session, () => session.live.skip([session.sets("B").exercise], { go }));
+      expect(after).toEqual(before);
+    }
+  });
+
+  it("leaves it when the sets the round waits for are taken away", () => {
+    const session = elsewhere();
+    const { live, sets, open, log } = session;
+    log("A");
+    log("B");
+    log("A");
+    log("C");
+    const { before, after } = around(session, () => live.removeSet(sets("B"), open(sets("B"))));
+    expect(after).toEqual(before);
+  });
+
+  it("leaves it when going on drops the added set the round waits for", () => {
+    const session = elsewhere(1);
+    const { live, sets, log } = session;
+    log("A");
+    log("B");
+    live.addSet(sets("B"));
+    log("A");
+    log("C");
+    const { before, after } = around(session, () => live.goOn(sets("A").exercise, sets("C").exercise));
+    expect(after).toEqual(before);
+  });
+
+  it("leaves the rest of a warm-up logged since, also one of the Superset's own", () => {
+    for (const name of ["B", "C"]) {
+      const session = elsewhere();
+      const { api, id, live, sets, log } = session;
+      log("A");
+      live.logBeside(
+        sets(name).exercise.id,
+        { setType: "warm-up", loadKg: kg(20), measure: "reps", amount: 8, rir: null, side: null },
+        START + 120_000,
+      );
+      const { rest } = api.getSession(id)!;
+      jest.setSystemTime(START + 125_000);
+      live.skip([sets("B").exercise], { go: false });
+      expect(api.getSession(id)!.rest).toEqual(rest);
+    }
+  });
+
+  it("starts none once that set's rest is over, and none where another Superset's set came after", () => {
+    const session = elsewhere();
+    const { api, id, live, sets, log } = session;
+    log("A");
+    log("C");
+    live.endRest(START + 600_000);
+    jest.setSystemTime(START + 125_000);
+    live.skip([sets("B").exercise], { go: false });
+    expect(api.getSession(id)!.rest).toBeNull();
+  });
+
+  it("takes nothing of that set's rest back with the skip", () => {
+    const session = elsewhere();
+    const { live, sets, log } = session;
+    log("A");
+    log("C");
+    const { before, after } = around(session, () => live.skip([sets("B").exercise], { go: false })());
+    expect(after).toEqual(before);
+  });
+
+  it("is still asked about whole once the later set is taken back", () => {
+    const { api, id, live, sets, log } = elsewhere();
+    log("A");
+    log("C");
+    live.skip([sets("B").exercise], { go: false });
+    live.unlog(logId(api, id, "C", 1));
+    expect(idsOf(live)).toEqual([logId(api, id, "A", 1)]);
   });
 });
