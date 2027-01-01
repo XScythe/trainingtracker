@@ -112,7 +112,7 @@ function SetSteps({
 }
 
 /** What the whole of it takes while a number is typed, in dp, with the bars of the system. */
-const ROOM_TO_TYPE = 470;
+const ROOM_TO_TYPE = 488;
 /** What a comparison takes, e.g. "+2.5 · +1", in dp at the usual text size: with each step it reads something else. */
 const COMPARISON_WIDTH = 72;
 /** The line that says what is wrong with a number, in dp at the usual text size. */
@@ -121,7 +121,7 @@ const PROBLEM_LINE = 18;
 /**
  * The set to do, filling the screen: the Exercise by its photo and name, which set it is and how long it has been under way, its load
  * and reps in two tiles, and Done, which logs it. Looked at while the rest before it still runs, it has Start in the place of Done.
- * While a number is typed only the numbers and the button stay, above the keyboard.
+ * While a number is typed only the numbers, the question whether it is done and the button stay, above the keyboard.
  */
 export function SetStage({
   live,
@@ -323,13 +323,12 @@ export function SetStage({
         </Arrival>
         {onFinish && !typing && <Button icon="flag-checkered" label="Finish" accessibilityLabel="Finish Session" onPress={onFinish} />}
         <View>
-          {/* Its room is kept, so that neither the numbers nor the button move as it appears; and it stays while a number is typed,
-              though out of sight, so that a screen reader hears it once. */}
+          {/* Its room is kept, so that neither the numbers nor the button move as it appears, also while a number is typed. */}
           <Text
             testID="probably-done"
             accessibilityLiveRegion="polite"
-            style={typing ? undefined : { minHeight: PROBLEM_LINE * fontScale }}
-            className={`text-center font-body text-caption text-warning ${typing ? "absolute opacity-0" : ""}`}
+            style={{ minHeight: PROBLEM_LINE * fontScale }}
+            className="text-center font-body text-caption text-warning"
           >
             {probablyDone ? "Done with this set?" : ""}
           </Text>

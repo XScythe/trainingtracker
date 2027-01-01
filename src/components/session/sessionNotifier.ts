@@ -5,6 +5,7 @@ import type { SetLogEntry } from "../../data/sessions";
 import type { RestReason } from "../../domain/adaptive-rest";
 import { isHardSet } from "../../domain/progression";
 import { REST_WARNING_SECONDS, type Rest } from "../../domain/rest-timer";
+import { LEAST_BEFORE_PROBABLY_DONE_SECONDS, PROBABLY_DONE_SECONDS_PER_REP } from "../../domain/session-length";
 import { formatWeight } from "../../domain/units";
 import { askToNotify, onSessionActions, showSession, takeSessionActions } from "../../notifications/session-notification";
 import { exerciseNameOf } from "../sessionFormat";
@@ -57,6 +58,9 @@ function notifiedSet(live: LiveSession, view: ReturnType<LiveSession["read"]>): 
     restSeconds: rest.seconds,
     restNote: rest.reason && REST_REASON_TEXT[rest.reason],
     ...countedOf(view),
+    // Without a Set Prescription the reps decide, and they are stepped there.
+    donePerRepSeconds: exercise.prescription === null && inReps ? PROBABLY_DONE_SECONDS_PER_REP : 0,
+    doneAtLeastSeconds: LEAST_BEFORE_PROBABLY_DONE_SECONDS,
     canLog,
     // An Exercise nobody planned the sets of has another after it for as long as the user likes.
     last: view.left === 1 && isHardSet(entry) && view.exercises.every((e) => e.exercise.prescription !== null),
@@ -120,7 +124,10 @@ function apply(api: AppDataApi, action: SessionNotificationAction): void {
   if (sets?.exercise.setLogs.length !== token.logged) return;
   const row = sets.rows.find((r) => r.kind === "open");
   if (action.kind === "amount") {
-    if (row) live.type(sets, row, { amount: String(action.reps) });
+    if (!row) return;
+    live.type(sets, row, { amount: String(action.reps) });
+    // Judged as of the tap, which may be heard of long after: whether the set was probably done by then.
+    live.read({ at: action.at });
     return;
   }
   const { entry } = token;

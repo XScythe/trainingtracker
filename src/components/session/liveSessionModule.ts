@@ -56,24 +56,29 @@ export function liveSessionOf(api: AppDataApi, id: string) {
     for (const [setLogId, entry] of store.takeHeld()) steps.updateSet(api, id, setLogId, entry, at);
   };
 
+  /** What asking whether the set to do is done goes by, as things stood at `at`. */
+  const doneHintOf = ({ exercise, row }: NextSet, begunAt: number | null, at: number) => {
+    /** That time counts no earlier than this: since when its Exercise has been the one to do. */
+    const countsFrom = store.onShowSince(exercise.id);
+    const seconds = probablyDoneSeconds(exercise.prescription, row.entry);
+    return {
+      countsFrom,
+      /** How long the set to do is under way before it is probably done. */
+      afterSeconds:
+        begunAt === null ? seconds : store.doneAfter({ exerciseId: exercise.id, since: Math.max(begunAt, countsFrom) }, seconds, at),
+    };
+  };
+
   /**
    * Where the Session stands. An Exercise nobody planned the sets of goes on for as long as the user likes, and is offered when nothing
    * else is left; with `planned`, for the whole plan, it is not.
    */
-  const read = ({ planned = false }: { planned?: boolean } = {}) => {
+  const read = ({ planned = false, at = Date.now() }: { planned?: boolean; at?: number } = {}) => {
     const now = session();
     const view = steps.sessionView(store, now, drafts(), unit(), { planned });
     const begunAt = steps.setBegunAt(store, now);
     // The whole plan offers no set of an Exercise nobody planned, so it does not say which one is on show.
-    const doneHint =
-      planned || !view.next
-        ? null
-        : {
-            /** How long the set to do is under way before it is probably done. */
-            afterSeconds: probablyDoneSeconds(view.next.exercise.prescription, view.next.row.entry),
-            /** That time counts no earlier than this: since when its Exercise has been the one to do. */
-            countsFrom: store.onShowSince(view.next.exercise.id),
-          };
+    const doneHint = planned || !view.next ? null : doneHintOf(view.next, begunAt, at);
     return {
       ...view,
       doneHint,

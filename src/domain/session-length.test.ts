@@ -9,7 +9,10 @@ import {
   setSeconds,
   type TimedExercise,
   probablyDoneSeconds,
+  LEAST_BEFORE_PROBABLY_DONE_SECONDS,
+  PROBABLY_DONE_SECONDS_PER_REP,
 } from "./session-length";
+import type { Measure } from "./set-prescription";
 
 const timed = (id: string, over: Partial<TimedExercise> = {}): TimedExercise => ({
   id,
@@ -119,5 +122,24 @@ describe("when a set is probably done", () => {
     expect(probablyDoneSeconds(null, { measure: "km", amount: km(0.4) })).toBe(288);
     expect(probablyDoneSeconds(null, reps(0))).toBe(90);
     expect(probablyDoneSeconds(null, reps(Number.NaN))).toBe(90);
+  });
+
+  it("takes an amount only as its measure counts it, and a distance only in km", () => {
+    const plain = [
+      // @ts-expect-error A plain number is not a distance.
+      probablyDoneSeconds(null, { measure: "km", amount: 40 }),
+      // @ts-expect-error Nor where the measure is not yet known to be another.
+      probablyDoneSeconds(null, { measure: "km" as Measure, amount: 40 }),
+      // @ts-expect-error The same with a Set Prescription to go by.
+      probablyDoneSeconds({ measure: "km", min: km(1), max: km(1) }, { measure: "km", amount: 40 }),
+    ];
+    expect(plain).toHaveLength(3);
+  });
+
+  it("grows by the same for each rep beyond the least, which the notification goes by as they are stepped", () => {
+    for (let n = 1; n <= 60; n++) {
+      const rule = Math.max(LEAST_BEFORE_PROBABLY_DONE_SECONDS, n * PROBABLY_DONE_SECONDS_PER_REP);
+      expect(probablyDoneSeconds(null, reps(n))).toBe(rule);
+    }
   });
 });

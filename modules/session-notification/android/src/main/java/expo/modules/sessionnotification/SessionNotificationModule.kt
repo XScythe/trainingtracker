@@ -103,10 +103,12 @@ internal class SetRecord : Record {
   @Field val last: Boolean = false
   @Field val doneAfterSeconds: Double = 0.0
   @Field val countsFrom: Double? = null
+  @Field val donePerRepSeconds: Double = 0.0
+  @Field val doneAtLeastSeconds: Double = 0.0
 
   fun toNextSet() = NextSet(
     token, exercise, position, load, reps?.toInt(), previous, restSeconds.toInt(), restNote, canLog, last,
-    doneAfterSeconds.toInt(), countsFrom?.toLong(),
+    doneAfterSeconds.toInt(), countsFrom?.toLong(), donePerRepSeconds.toInt(), doneAtLeastSeconds.toInt(),
   )
 }
 

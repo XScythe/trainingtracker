@@ -102,6 +102,20 @@ appId: app.trainingtracker
     visible: "Done with this set\\?"
     timeout: 150000
 - takeScreenshot: session-set-probably-done
+# The mini player's clock says so too.
+- tapOn: "Minimise Session"
+- tapOn:
+    id: "tab-body"
+- extendedWaitUntil:
+    visible:
+      id: "mini-player"
+    timeout: 15000
+- takeScreenshot: session-mini-player-probably-done
+- tapOn:
+    id: "mini-player"
+- extendedWaitUntil:
+    visible: "Whole plan"
+    timeout: 15000
 # The Session's time says how it is getting on, and why.
 - tapOn: ".*Session time.*"
 - extendedWaitUntil:

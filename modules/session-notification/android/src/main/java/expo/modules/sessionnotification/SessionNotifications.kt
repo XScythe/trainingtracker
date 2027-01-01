@@ -173,12 +173,16 @@ internal object SessionNotifications {
     redraw(context)
   }
 
-  /** Draws the notification again as it now reads, quietly: from the alarm that asks whether the set is done, or from its clock. */
+  /**
+   * Draws the notification that is shown again as it now reads, quietly: from the alarm that asks whether the set is done, or from
+   * its clock.
+   */
   @Synchronized
   private fun redraw(context: Context) {
     val parts = parts(context)
     val held = parts.store.held ?: return
-    parts.post(held, System.currentTimeMillis())
+    val content = held.redrawn(parts.poster.isShown(), System.currentTimeMillis()) ?: return
+    parts.post(held, content)
   }
 
   /** The end of a rest, from its alarm or from the clock, whichever is first: the other finds it settled. */
@@ -201,9 +205,11 @@ internal object SessionNotifications {
     parts.post(after, now, announce)
   }
 
-  private fun Parts.post(held: Held, now: Long, announce: Boolean = false) {
+  private fun Parts.post(held: Held, now: Long, announce: Boolean = false) = post(held, held.content(now), announce)
+
+  private fun Parts.post(held: Held, content: NotificationContent, announce: Boolean = false) {
     val rest = held.state.rest
-    poster.post(held.content(now), announced = rest != null && rest.endsAt == held.announcedEnd, announce)
+    poster.post(content, announced = rest != null && rest.endsAt == held.announcedEnd, announce)
   }
 
   private fun isInForeground(): Boolean {

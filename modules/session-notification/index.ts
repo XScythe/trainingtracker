@@ -24,6 +24,12 @@ export interface NotifiedSet {
    */
   doneAfterSeconds: number;
   /**
+   * What each rep adds to that time, so that it follows the reps as they are stepped there: it is then the reps times this, and
+   * `doneAtLeastSeconds` at least, until it has passed once. 0 where the reps do not decide it.
+   */
+  donePerRepSeconds: number;
+  doneAtLeastSeconds: number;
+  /**
    * That time counts no earlier than this: since when its Exercise has been the one to do, 0 where it always has. Without a rest it
    * is the moment the set was begun, and null where nothing says that, as before the first set, which is never asked about.
    */

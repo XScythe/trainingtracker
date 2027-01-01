@@ -53,6 +53,12 @@ export interface SessionStore {
    * 0 for the first one looked at. Every reader of the live Session says which one is.
    */
   onShowSince: (exerciseId: string) => number;
+  /**
+   * How long the set under way takes to be probably done: `seconds`, unless what it took before had passed by `at`, which then
+   * stays, so that a question once asked is not taken back or asked again as the numbers change. `set` names the set by its
+   * Session Exercise and the moment it is counted from, `since`, so that a set begun or turned to anew is judged anew.
+   */
+  doneAfter: (set: { exerciseId: string; since: number }, seconds: number, at: number) => number;
   /** What logged sets being edited now read, by Set Log: what follows from them does so before the edit is saved. */
   held: () => ReadonlyMap<string, SetLogEntry>;
   /** What is typed over a logged set, until that is left; the same object until something is. */
@@ -117,6 +123,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
   let begun: number | null = null;
   let cutShort: Rest | null = null;
   let onShow: { exerciseId: string; since: number } | null = null;
+  let judged: { exerciseId: string; since: number; seconds: number } | null = null;
   let pasts = new Map<string, Past>();
   const screens = new Set<() => void>();
   const observers = new Set<(change: SessionChange) => void>();
@@ -177,6 +184,11 @@ function createSessionStore(api: AppDataApi): SessionStore {
     onShowSince(exerciseId) {
       if (onShow?.exerciseId !== exerciseId) onShow = { exerciseId, since: onShow ? Date.now() : 0 };
       return onShow.since;
+    },
+    doneAfter({ exerciseId, since }, seconds, at) {
+      const passed = judged?.exerciseId === exerciseId && judged.since === since && since + judged.seconds * 1000 <= at;
+      if (!passed) judged = { exerciseId, since, seconds };
+      return judged!.seconds;
     },
     held: () => held,
     editOf: (setLogId) => edits.get(setLogId) ?? UNTOUCHED,
@@ -239,6 +251,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
       begun = null;
       cutShort = null;
       onShow = null;
+      judged = null;
       held = NONE_HELD;
       edits = NONE_EDITED;
       pasts = new Map();

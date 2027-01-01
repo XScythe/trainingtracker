@@ -90,7 +90,11 @@ private fun Held.stepReps(tap: Tap.StepReps, now: Long): Pair<Held, Action>? {
   val before = next.reps ?: return null
   val reps = max(1, before + tap.step)
   if (reps == before) return null
-  return copy(state = state.copy(next = next.copy(reps = reps))) to Action.Amount(next.token, reps, now)
+  // Once asked, it goes on being asked, however the reps are then stepped.
+  val doneAfter = if (next.donePerRepSeconds == 0 || isProbablyDone(now)) next.doneAfterSeconds
+    else max(next.doneAtLeastSeconds, reps * next.donePerRepSeconds)
+  val stepped = next.copy(reps = reps, doneAfterSeconds = doneAfter)
+  return copy(state = state.copy(next = stepped)) to Action.Amount(next.token, reps, now)
 }
 
 /** Logs the set once: the state forgets it, and one the app has yet to hear of is not logged again if the app shows it still. */

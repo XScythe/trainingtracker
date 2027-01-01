@@ -82,6 +82,23 @@ class NotificationContentTest {
   }
 
   @Test
+  fun `draws the question into a notification that is shown, and brings no swiped one back`() {
+    val timed = bench.copy(doneAfterSeconds = 90, countsFrom = NOW)
+    val underWay = listOf(
+      // Begun, after a rest that ran out, and stepped to more reps there.
+      held(null, session(rest = null, next = timed), NOW),
+      held(null, session(rest = Rest(NOW - 90_000, NOW), next = timed), NOW),
+      held(null, session(rest = null, next = timed.copy(donePerRepSeconds = 8, doneAtLeastSeconds = 90)), NOW)
+        .tapped(Tap.StepReps(timed.token, 1), emptyList(), NOW + 1_000)!!.first,
+    )
+    for (held in underWay) {
+      val due = held.probablyDoneAt!!
+      assertEquals("Done with this set?", held.redrawn(shown = true, now = due)?.quiet)
+      for (at in listOf(due - 1, due, due + 3_600_000)) assertNull(held.redrawn(shown = false, now = at))
+    }
+  }
+
+  @Test
   fun `counts the set from Start set pressed there`() {
     val resting = held(null, session(next = bench.copy(doneAfterSeconds = 90, countsFrom = 0)), NOW)
     val begun = resting.tapped(Tap.EndRest(NOW - 30_000), emptyList(), NOW + 1_000)!!.first

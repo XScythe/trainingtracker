@@ -234,6 +234,69 @@ describe("what the Session's notification says", () => {
     expect(mockSystem.shown!.next).toMatchObject({ exercise: "Fly", countsFrom: START + 200_000 });
   });
 
+  /** An Exercise without a Set Prescription, its first set of `reps` logged and the second under way from 30 s on. */
+  const unprescribed = async (reps: string) => {
+    const { api } = setup();
+    const { id } = api.startSession();
+    launch(api);
+    await openSession(api, id);
+    await act(() => liveSessionOf(api, id).addExercise("Curl", { go: true }));
+    await type("Load (kg)", "Curl", "10");
+    await type("Reps", "Curl", reps);
+    await tapLog("Curl");
+    jest.setSystemTime(START + 30_000);
+    await act(() => liveSessionOf(api, id).endRest(Date.now()));
+    await typingSettles();
+  };
+  const stepped = (reps: number, after: number): SessionNotificationAction => ({
+    kind: "amount",
+    token: mockSystem.shown!.next!.token,
+    reps,
+    at: START + 30_000 + after * 1000,
+  });
+
+  it("gives the notification what it takes to ask later or sooner as the reps are stepped there", async () => {
+    await unprescribed("11");
+    expect(mockSystem.shown!.next).toMatchObject({ doneAfterSeconds: 90, donePerRepSeconds: 8, doneAtLeastSeconds: 90 });
+  });
+
+  it("does not say how reps change it where a Set Prescription decides", async () => {
+    const { api, upper } = setup();
+    launch(api);
+    await openSession(api, api.startSession({ workoutTemplateId: upper.id }).id);
+    await type("Reps", "Bench Press", "9");
+    await typingSettles();
+    expect(mockSystem.shown!.next).toMatchObject({ donePerRepSeconds: 0 });
+  });
+
+  it.each([
+    // Stepped before it was due, and heard of by the app only after it would have been.
+    ["11", [[12, 50]], 92, 96],
+    ["12", [[11, 50]], 92, 90],
+    // Stepped after it asked: it goes on asking.
+    ["11", [[12, 91]], 92, 90],
+    // Two steps at once, one before and one after.
+    [
+      "11",
+      [
+        [12, 50],
+        [13, 100],
+      ],
+      101,
+      96,
+    ],
+  ] as const)("judges a set of %s reps stepped to %j in the notification as of each tap", async (reps, steps, heard, seconds) => {
+    await unprescribed(reps);
+    const actions = steps.map(([to, after]) => stepped(to, after));
+    jest.setSystemTime(START + 30_000 + heard * 1000);
+    await act(() => {
+      mockSystem.waiting.push(...actions);
+      for (const listener of mockSystem.listeners) listener();
+    });
+    await typingSettles();
+    expect(mockSystem.shown!.next).toMatchObject({ reps: steps.at(-1)![0], doneAfterSeconds: seconds });
+  });
+
   it("follows the rest as it is paused, runs on and is ended in the app", async () => {
     const { api, upper } = setup();
     launch(api);

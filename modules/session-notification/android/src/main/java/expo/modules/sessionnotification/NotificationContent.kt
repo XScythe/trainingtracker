@@ -34,6 +34,12 @@ internal enum class Sign { PAUSE, CONTINUE, START, DONE, LESS, MORE }
 /** `description` is what a screen reader says where the button shows only its sign. */
 internal data class Button(val sign: Sign, val label: String, val description: String, val tap: Tap)
 
+/**
+ * What to draw again once the set is probably done: nothing where the notification is not [shown]. Android 14 lets one be swiped
+ * away, and that quiet question is no reason to bring it back.
+ */
+internal fun Held.redrawn(shown: Boolean, now: Long): NotificationContent? = if (shown) content(now) else null
+
 internal fun Held.content(now: Long): NotificationContent {
   val next = state.next
   // A rest is for the set after it: with none to come there is nothing to rest for.

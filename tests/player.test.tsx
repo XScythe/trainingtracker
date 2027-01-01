@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
-import { AccessibilityInfo, Animated, Dimensions, StyleSheet } from "react-native";
+import { AccessibilityInfo, Animated, DeviceEventEmitter, Dimensions, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { LiveSession } from "../src/components/session/LiveSession";
@@ -338,14 +338,13 @@ describe("the rest", () => {
     expect(hint()).toHaveTextContent("");
   });
 
-  it("keeps the question's room above ✓, in a polite live region that is there before it asks", async () => {
+  it("has the question's line in a polite live region before it asks, so that a screen reader hears it", async () => {
     await secondSet();
-    // The same line before and after: nothing moves as it fills, and a screen reader hears only what changed in it.
-    const line = () => ({ region: hint().props.accessibilityLiveRegion, style: hint().props.style });
-    expect(line()).toEqual({ region: "polite", style: { minHeight: expect.any(Number) } });
-    const before = line();
+    const line = hint();
+    expect(line.props.accessibilityLiveRegion).toBe("polite");
     await pass(90);
-    expect(line()).toEqual(before);
+    // The same line, filled: a screen reader hears only what changed in it. That nothing moves with it is shown on a device.
+    expect(hint()).toBe(line);
   });
 
   it.each([
@@ -409,6 +408,99 @@ describe("the rest", () => {
     expect(hint()).toHaveTextContent("Done with this set?");
     await press("Previous Exercise: Bench");
     expect(hint()).toHaveTextContent("");
+  });
+
+  /** An Exercise without a Set Prescription, its first set logged and the second under way. */
+  const unprescribed = async (loadType: "external" | "time" | "distance", field: string, amount: string) => {
+    const { api, id } = await setup({ freestyle: true, loadType });
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
+    if (loadType === "external") await fireEvent.changeText(load(1), "60");
+    await fireEvent.changeText(screen.getByLabelText(`${field} set 1 Bench`), amount);
+    await logSet("set 1 Bench");
+    await pass(1);
+    await press("Start set");
+    return { api, id, type: (to: string) => fireEvent.changeText(screen.getByLabelText(`${field} set 2 Bench`), to) };
+  };
+
+  it.each([
+    ["external", "Reps", "11", "30"],
+    ["time", "Seconds", "45", "60"],
+    ["distance", "Distance (km)", "0.125", "0.2"],
+  ] as const)("goes on asking of a set of %s typed to take longer once it asked", async (loadType, field, amount, longer) => {
+    const { type } = await unprescribed(loadType, field, amount);
+    await pass(100);
+    expect(hint()).toHaveTextContent("Done with this set?");
+    await type(longer);
+    expect(hint()).toHaveTextContent("Done with this set?");
+    // Nor does a blank field, or one typed shorter, and then longer again.
+    await type("");
+    expect(hint()).toHaveTextContent("Done with this set?");
+    await type(amount);
+    await type(longer);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("goes on asking of a set stepped to more reps once it asked", async () => {
+    await unprescribed("external", "Reps", "11");
+    await pass(92);
+    await press("Increase Reps set 2 Bench");
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("goes on asking where the logged set its numbers come from is put right", async () => {
+    const { api, id } = await unprescribed("external", "Reps", "11");
+    await pass(92);
+    const live = liveSessionOf(api, id);
+    const [of] = live.read().exercises;
+    await act(async () => live.edit(of, of.exercise.setLogs[0], { amount: "30" }, { now: Date.now() }));
+    expect(screen.getByLabelText("Reps set 2 Bench")).toHaveDisplayValue("30");
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("goes on asking where a warm-up is put before the set under way", async () => {
+    const { api, id } = await unprescribed("external", "Reps", "30");
+    await pass(241);
+    const live = liveSessionOf(api, id);
+    const [of] = live.read().exercises;
+    await act(async () => live.warmUp(of, [{ reps: 40, loadKg: kg(20) }]));
+    expect(screen.getByTestId("set-position")).toHaveAccessibleName(/^Warm-up/);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("asks later of a set typed to take longer before it asked", async () => {
+    const { type } = await unprescribed("external", "Reps", "11");
+    await pass(50);
+    await type("30");
+    await pass(189);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  const keyboard = (height: number) =>
+    act(async () => DeviceEventEmitter.emit(height ? "keyboardDidShow" : "keyboardDidHide", { endCoordinates: { height } }));
+
+  /** Classes are how a thing is taken out of sight here: nothing else in a test says that it is. */
+  const outOfSight = () => String(hint().props.className).split(" ").includes("opacity-0");
+
+  it("stays in sight while a number is typed, and is the same line after it", async () => {
+    await secondSet();
+    await pass(90);
+    const line = hint();
+    await keyboard(300);
+    expect(outOfSight()).toBe(false);
+    expect(hint()).toHaveTextContent("Done with this set?");
+    expect(hint()).toBe(line);
+    await keyboard(0);
+    expect(hint()).toBe(line);
+  });
+
+  it("comes while a number is typed too", async () => {
+    await secondSet();
+    await keyboard(500);
+    await pass(90);
+    expect(outOfSight()).toBe(false);
+    expect(hint()).toHaveTextContent("Done with this set?");
   });
 
   it("is held where it is, says so, and runs on from there", async () => {
