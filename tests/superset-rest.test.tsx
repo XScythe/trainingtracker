@@ -161,4 +161,60 @@ describe("the rest of a Superset", () => {
     log("B");
     expect(due("A")).toBe(90);
   });
+
+  it("follows both sides of a unilateral Exercise that stands between others", () => {
+    const members = [
+      { name: "A", sets: 1 },
+      { name: "B", sets: 2, unilateral: true },
+      { name: "C", sets: 1 },
+    ];
+    expect(setup(members).play()).toBe("A Bl Br C* Bl Br*");
+  });
+
+  it("asks for every set of each round, both sides included, and none of the round before", () => {
+    const { live, log } = setup(two({ sets: 3, unilateral: true }, { sets: 1 }));
+    const asked: string[] = [];
+    for (const name of ["A", "A", "B", "A", "A", "A", "A"]) {
+      if (log(name) === 0) continue;
+      const sets = live.around(live.read(), true).justDone;
+      asked.push(sets.map(({ exercise: of, row }) => `${of.exerciseId}${row.log.side?.[0] ?? ""}`).join(" "));
+    }
+    expect(asked).toEqual(["B Al Ar", "Al Ar", "Al Ar"]);
+  });
+});
+
+describe("the rest of a Superset made while training", () => {
+  const freestyle = () => {
+    const api = createAppDataApi(openTestDatabase(), [exercise("A", false), exercise("B", false)]);
+    api.setWeightUnit("kg");
+    api.createGymProfile(presetSettings("commercial"));
+    const { id } = api.startSession({});
+    const live = liveSessionOf(api, id);
+    for (const name of ["A", "B"]) live.addExercise(name, { go: false });
+    const sets = (name: string) => live.read().exercises.find((e) => e.exercise.exerciseId === name)!;
+    let at = START;
+    const log = (name: string) => {
+      const row = () => sets(name).rows.find((r): r is OpenRow => r.kind === "open")!;
+      live.type(sets(name), row(), { load: "60", amount: "8" });
+      live.endRest(at);
+      at += 60_000;
+      live.log(sets(name), row(), at);
+      return api.getSession(id)!.rest?.startedAt === at;
+    };
+    return { live, sets, log };
+  };
+
+  it("follows each round of Exercises nobody planned the sets of", () => {
+    const { live, sets, log } = freestyle();
+    live.changeSuperset(sets("A").exercise, sets("B").exercise);
+    expect(["A", "B", "A", "B", "A", "B"].map(log)).toEqual([false, true, false, true, false, true]);
+  });
+
+  it("waits for an Exercise that joins behind until it has done as many sets", () => {
+    const { live, sets, log } = freestyle();
+    log("A");
+    log("A");
+    live.changeSuperset(sets("A").exercise, sets("B").exercise);
+    expect(["B", "A", "B", "B"].map(log)).toEqual([true, false, true, true]);
+  });
 });
