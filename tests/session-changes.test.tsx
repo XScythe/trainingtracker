@@ -498,3 +498,88 @@ it("offers no reordering when there is one Exercise", async () => {
   await press("Options Bench Press");
   expect(screen.getByRole("button", { name: "Reorder Bench Press" })).toBeDisabled();
 });
+
+describe("removing an Exercise from the plan", () => {
+  const remove = (name: string) => chooseExercise("Remove", name);
+
+  it("takes it out of the plan with no line left behind, and Undo brings it back in its place", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await remove("Fly");
+    expect(names()).toEqual(["Bench Press", "Pec Deck"]);
+    expect(screen.queryAllByTestId("not-performed")).toHaveLength(0);
+    expect(screen.getByText("Removed Fly")).toBeTruthy();
+    expect(api.listExerciseSlots(upper.id)).toHaveLength(3);
+    await press("Undo");
+    expect(names()).toEqual(["Bench Press", "Fly", "Pec Deck"]);
+  });
+
+  it("asks first with sets logged, and says how many go", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    const set = { setType: "working", measure: "reps", amount: 6, loadKg: kg(80), rir: 2 } as const;
+    api.recordSetLog(session.exercises[0].id, set);
+    api.recordSetLog(session.exercises[0].id, set);
+    await openAt(api, `/sessions/${session.id}`);
+    await remove("Bench Press");
+    expect(screen.getByText("2 sets are deleted with it.")).toBeTruthy();
+    expect(api.getSession(session.id)!.exercises).toHaveLength(3);
+    await press("Keep Bench Press");
+    expect(screen.queryByText("2 sets are deleted with it.")).toBeNull();
+    expect(api.getSession(session.id)!.exercises[0].setLogs).toHaveLength(2);
+    await remove("Bench Press");
+    await press("Remove Bench Press");
+    expect(names()).toEqual(["Fly", "Pec Deck"]);
+    await press("Undo");
+    await showAllSets();
+    expect(screen.getAllByTestId("set-log")).toHaveLength(2);
+  });
+
+  it("leaves a single Exercise of a Superset left with one, and Undo makes it a Superset again", async () => {
+    const { api, upper } = setup();
+    const [bench, fly] = api.listExerciseSlots(upper.id);
+    api.groupSuperset(upper.id, [bench.id, fly.id]);
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    await openAt(api, `/sessions/${session.id}`);
+    await remove("Fly");
+    expect(screen.queryByTestId("superset")).toBeNull();
+    await press("Undo");
+    expect(screen.getByTestId("superset")).toBeTruthy();
+  });
+
+  it("removes a skipped Exercise too, from its line, asking first where it has sets", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.recordSetLog(session.exercises[1].id, { setType: "working", measure: "reps", amount: 6, loadKg: kg(20), rir: 2 });
+    api.skipSessionExercise(session.exercises[1].id);
+    api.skipSessionExercise(session.exercises[2].id);
+    await openAt(api, `/sessions/${session.id}`);
+    await remove("Pec Deck");
+    expect(textOf("not-performed-name")).toEqual(["Fly"]);
+    await remove("Fly");
+    expect(screen.getByText("1 set is deleted with it.")).toBeTruthy();
+    await press("Remove Fly");
+    expect(screen.queryAllByTestId("not-performed")).toHaveLength(0);
+    await press("Undo");
+    expect(textOf("not-performed-name")).toEqual(["Fly"]);
+    expect(api.getSession(session.id)!.exercises.map((e) => e.status)).toEqual(["active", "skipped"]);
+  });
+
+  it("says No Exercises yet once the only one is gone", async () => {
+    const { api } = setup();
+    const session = api.startSession();
+    api.addSessionExercise(session.id, "Fly");
+    await openAt(api, `/sessions/${session.id}`);
+    await remove("Fly");
+    expect(screen.getByText("No Exercises yet.")).toBeTruthy();
+  });
+
+  it("is not offered once the Session is finished", async () => {
+    const { api, upper } = setup();
+    const session = api.startSession({ workoutTemplateId: upper.id });
+    api.finishSession(session.id);
+    await openAt(api, `/sessions/${session.id}`);
+    expect(await offers("Remove", "Bench Press")).toBe(false);
+  });
+});

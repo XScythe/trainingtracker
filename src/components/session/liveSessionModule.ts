@@ -9,6 +9,7 @@ import { restAppliesAfter } from "../../domain/superset";
 import type { WeightUnit } from "../../domain/units";
 import { warmUpSets, warmUpsLeft } from "../../domain/warm-up";
 import { useAppData } from "../AppDataProvider";
+import { exerciseNameOf } from "../sessionFormat";
 import { editedSetLog } from "../SetLogForm";
 import { sessionStoreOf, type SetLogChanges } from "./sessionStore";
 import * as steps from "./sessionSteps";
@@ -30,7 +31,17 @@ import {
 } from "./setRows";
 
 export { comparisonTexts, previousCell, previousText, type LoggedRow, type OpenRow, type RowDraft } from "./setRows";
-export { endText, isHardRow, liveRecords, placeOf, supersetOf, type ExerciseSetsRead, type GuidedSets, type NextSet } from "./sessionSteps";
+export {
+  endText,
+  isBlank,
+  isHardRow,
+  liveRecords,
+  placeOf,
+  supersetOf,
+  type ExerciseSetsRead,
+  type GuidedSets,
+  type NextSet,
+} from "./sessionSteps";
 export type { Past, SetLogChanges } from "./sessionStore";
 
 type SetLog = SessionExercise["setLogs"][number];
@@ -70,6 +81,8 @@ export function liveSessionOf(api: AppDataApi, id: string) {
       bodyWeightKg: store.bodyWeightKg(now),
       length: steps.sessionLengthOf(api, now, view.sets),
       nothingLogged: steps.nothingLogged(now),
+      /** The Exercise removed last, while that can be taken back. */
+      removal: store.removal()?.sessionId === id ? store.removal() : null,
       /** Whether Finish asks first. */
       finishAsks: steps.finishAsks(now, view.left),
       /** The moment the set under way was begun; null where nothing says it. */
@@ -289,6 +302,21 @@ export function liveSessionOf(api: AppDataApi, id: string) {
     bringBack(exerciseId: string) {
       api.unskipSessionExercise(exerciseId);
       store.saved();
+    },
+    /**
+     * Takes an Exercise out of this Session, done or not, with its Set Logs; the Workout Template keeps it. Returns what puts it
+     * back, which `read` offers too, for a moment.
+     */
+    remove(exercise: SessionExercise) {
+      commitEdits();
+      store.forgetEdits();
+      const restore = steps.removeExercise(api, id, exercise.id);
+      const undo = () => {
+        store.offerRemoval(null);
+        restore();
+      };
+      store.offerRemoval({ sessionId: id, message: `Removed ${exerciseNameOf(exercise)}`, undo });
+      return undo;
     },
     addExercise: (exerciseId: string, options: { go: boolean }) => steps.addExercise(api, id, exerciseId, options),
     swap: (sessionExerciseId: string, exerciseId: string, options: { updateWorkoutTemplate: boolean }) =>
