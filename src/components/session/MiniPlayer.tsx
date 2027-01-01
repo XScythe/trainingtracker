@@ -18,6 +18,7 @@ import { endText, placeOf, useLiveSession, useLiveSessionId } from "./liveSessio
 import { LiveDot, SetClock } from "./SetClock";
 import { useClockWidth } from "./clockWidth";
 import { useNow } from "./useNow";
+import { usePassed } from "./usePassed";
 import { useRestRunning } from "./useRestRunning";
 
 /** The clock, read when the user acts, never while rendering. */
@@ -73,7 +74,7 @@ function RunningSession({ id }: { id: string }) {
   // Leaving the Session comes back to the tab it is opened from.
   const [, tab] = useSegments() as string[];
   const blurTarget = useBlurTarget();
-  const { session, unit, next, done, begunAt } = live.read();
+  const { session, unit, next, done, begunAt, probablyDoneAt } = live.read();
   const title = next ? exerciseNameOf(next.exercise) : session.title;
   const detail = !next
     ? endText(session, done)
@@ -84,6 +85,7 @@ function RunningSession({ id }: { id: string }) {
   const rest = running && next ? session.rest : null;
   const paused = rest?.pausedAt !== undefined;
   const since = next && !running ? begunAt : null;
+  const overdue = usePassed(probablyDoneAt) && !running;
   return (
     <Glass target={blurTarget} className="flex-row items-center gap-2 rounded-card pr-2.5">
       <PressArea
@@ -102,7 +104,7 @@ function RunningSession({ id }: { id: string }) {
           </Text>
           <View className="flex-row items-center gap-1.5">
             {rest ? <RestLeft rest={rest} /> : next && <LiveDot />}
-            {since !== null && <SetClock since={since} />}
+            {since !== null && <SetClock since={since} overdue={overdue} />}
             <Text numberOfLines={1} className="shrink font-body text-caption text-text-muted">
               {paused ? `Paused · ${detail}` : detail}
             </Text>

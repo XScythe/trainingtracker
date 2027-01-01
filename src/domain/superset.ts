@@ -1,6 +1,6 @@
 /**
  * Supersets: two or more adjacent Exercise Slots of a Workout Template performed back to back; the
- * Rest Timer starts only after the last one. A slot belongs to a Superset by sharing its `supersetId`
+ * Rest Timer starts after the last set of each round (`endsRound`). A slot belongs to a Superset by sharing its `supersetId`
  * with its neighbours; a slot alone with its `supersetId` counts as a single slot.
  */
 export interface SupersetMember {
@@ -46,10 +46,31 @@ function blockOf<T extends SupersetMember>(blocks: SlotBlock<T>[], slotId: strin
   return { index, block };
 }
 
-/** Whether the Set Prescription's rest follows this slot: after a single slot, or after the last slot of a Superset. */
+/**
+ * Whether this slot's Set Prescription says the rest: that of a single slot, or of the last slot of a Superset, whose rest
+ * follows each of its rounds.
+ */
 export function restAppliesAfter(slots: readonly SupersetMember[], slotId: string): boolean {
   // Stryker disable next-line OptionalChaining: a block has at least one slot
   return blockSlots(blockOf(slotBlocks(slots), slotId).block).at(-1)?.id === slotId;
+}
+
+/** The Exercises of a Session that are or were in the Superset of `id`, itself among them: those skipped and swapped out too. */
+export function everInSuperset<T extends SupersetMember>(exercises: readonly T[], id: string): T[] {
+  const own = exercises.find((e) => e.id === id)!;
+  return own.supersetId === null ? [own] : exercises.filter((e) => e.supersetId === own.supersetId);
+}
+
+/**
+ * The Session Exercise whose Set Prescription gives the rest after a set of `id`: the last of its Superset, which the Workout
+ * Template asks the rest of, also once it is skipped. A single Exercise gives its own.
+ */
+export function restSource<T extends SupersetMember & { status: "active" | "skipped" | "swapped" }>(
+  exercises: readonly T[],
+  id: string,
+): T {
+  // One swapped out has handed its place to another.
+  return everInSuperset(exercises, id).findLast((e) => e.status !== "swapped") ?? exercises.find((e) => e.id === id)!;
 }
 
 /**
@@ -220,6 +241,27 @@ export function copyPlacement(
   const alone = members.length > 1 && members.every((s) => s.id === id || s.id === hiddenId);
   if (alone) return { after: members.at(-1)!.id, supersetId: null };
   return { after: id, supersetId: block.kind === "slot" ? block.slot.supersetId : block.supersetId };
+}
+
+/** A Session Exercise as far as putting one back goes. */
+export interface SessionMember extends SupersetMember {
+  status: "active" | "skipped" | "swapped";
+}
+
+/**
+ * The order of a Session's Exercises once `removed` is put back among `rows`, those there are now, in order. `stood` is the order
+ * they had as it was removed. It goes after the nearest of those before it that is still there, past what has since been swapped in
+ * for that one, or else first. Where that would split a Superset of active ones, it goes to the nearest place that does not.
+ */
+export function orderRestoring(stood: readonly string[], rows: readonly SessionMember[], removed: SessionMember): string[] {
+  const before = stood.slice(0, stood.indexOf(removed.id)).findLast((id) => rows.some((row) => row.id === id));
+  let at = rows.findIndex((row) => row.id === before) + 1;
+  while (rows[at - 1]?.status === "swapped" && rows[at] && !stood.includes(rows[at]!.id)) at += 1;
+  const placed = (to: number) => [...rows.slice(0, to), removed, ...rows.slice(to)];
+  const fits = (to: number) => supersetsStayTogether(placed(to).filter((row) => row.status === "active"));
+  // The place itself first, then further from it, later before earlier.
+  const places = Array.from({ length: rows.length + 1 }, (_, to) => to).sort((a, b) => Math.abs(a - at) - Math.abs(b - at) || b - a);
+  return placed(places.find(fits) ?? at).map(({ id }) => id);
 }
 
 /** Whether every Superset's Exercise Slots are adjacent in this order. */

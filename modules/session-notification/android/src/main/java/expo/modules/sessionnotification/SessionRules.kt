@@ -26,6 +26,24 @@ internal fun Held.restIsOver(now: Long): Boolean =
 internal val Held.setSince: Long
   get() = listOfNotNull(state.startedAt, state.loggedAt, restEndedAt, state.rest?.endsAt).max()
 
+/**
+ * When the set to do is probably done and was not logged. Null where that is not asked: without a set to do, before the first one,
+ * which has no clock, and while a rest is paused.
+ */
+internal val Held.probablyDoneAt: Long?
+  get() {
+    val next = state.next?.takeIf { it.doneAfterSeconds > 0 } ?: return null
+    val rest = state.rest
+    val since = when {
+      rest == null -> next.countsFrom
+      rest.pausedAt == null -> max(rest.endsAt, next.countsFrom ?: 0)
+      else -> null
+    } ?: return null
+    return since + next.doneAfterSeconds * 1000L
+  }
+
+internal fun Held.isProbablyDone(now: Long): Boolean = probablyDoneAt.let { it != null && now >= it }
+
 /** Holds a new state of the app. A rest that is over by the time it is first heard of gets no alert. */
 internal fun held(before: Held?, state: SessionState, now: Long): Held {
   val rest = state.rest ?: return Held(state, restEndedAt = before?.state?.rest?.endedBy(now) ?: before?.restEndedAt)
@@ -50,7 +68,7 @@ internal fun Held.tapped(tap: Tap, untaken: List<Action>, now: Long): Pair<Held,
   is Tap.ContinueRest -> restOf(tap.restStartedAt)?.let { rest ->
     rest.pausedAt?.takeIf { !justNow(it, now) }?.let { withRest(rest.copy(endsAt = rest.endsAt + (now - it), pausedAt = null), now) }
   }
-  is Tap.EndRest -> restOf(tap.restStartedAt)?.takeIf { !justNow(it.startedAt, now) }?.let { withRest(null, now) }
+  is Tap.EndRest -> restOf(tap.restStartedAt)?.takeIf { !justNow(it.startedAt, now) }?.let { endRest(it, now) }
   is Tap.LogSet -> logSet(tap, untaken, now)
 }
 
@@ -58,6 +76,12 @@ private fun Held.restOf(startedAt: Long): Rest? = state.rest?.takeIf { it.starte
 
 private fun Held.withRest(rest: Rest?, now: Long): Pair<Held, Action> =
   held(this, state.copy(rest = rest), now).copy(logged = logged) to Action.RestChanged(rest, now)
+
+/** The set after the rest is begun with its end. */
+private fun Held.endRest(rest: Rest, now: Long): Pair<Held, Action> {
+  val next = state.next?.let { it.copy(countsFrom = max(it.countsFrom ?: 0, rest.endedBy(now))) }
+  return copy(state = state.copy(next = next)).withRest(null, now)
+}
 
 /** Logs the set once: the state forgets it, and one the app has yet to hear of is not logged again if the app shows it still. */
 private fun Held.logSet(tap: Tap.LogSet, untaken: List<Action>, now: Long): Pair<Held, Action>? {
@@ -86,23 +110,27 @@ internal sealed interface AlarmChange {
   data object Cancel : AlarmChange
 }
 
-internal data class AlarmPlan(val end: AlarmChange, val warning: AlarmChange)
+/** What becomes of the alarms of a rest's end, of its warning, and of asking whether the set is done. */
+internal data class AlarmPlan(val end: AlarmChange, val warning: AlarmChange, val hint: AlarmChange = AlarmChange.Cancel)
 
 internal fun alarmPlan(before: Held?, after: Held, now: Long): AlarmPlan {
-  val rest = after.state.rest
-  if (rest == null || rest.pausedAt != null || after.restIsSettled) return AlarmPlan(AlarmChange.Cancel, AlarmChange.Cancel)
-  val alert = after.state.alert
-  val sameRest = before?.state?.rest?.endsAt == rest.endsAt
-  val change = { at: Long ->
+  val change = { at: Long, same: Boolean ->
     when {
       at > now -> AlarmChange.Set(at)
-      sameRest -> AlarmChange.Leave
+      same -> AlarmChange.Leave
       else -> AlarmChange.Cancel
     }
   }
+  val due = after.probablyDoneAt
+  val hint = if (due == null) AlarmChange.Cancel else change(due, before?.probablyDoneAt == due)
+  val rest = after.state.rest
+  if (rest == null || rest.pausedAt != null || after.restIsSettled) return AlarmPlan(AlarmChange.Cancel, AlarmChange.Cancel, hint)
+  val alert = after.state.alert
+  val sameRest = before?.state?.rest?.endsAt == rest.endsAt
   val warns = alert.vibrate && alert.warningSeconds > 0
   return AlarmPlan(
-    end = change(rest.endsAt),
-    warning = if (warns) change(rest.endsAt - alert.warningSeconds * 1000L) else AlarmChange.Cancel,
+    end = change(rest.endsAt, sameRest),
+    warning = if (warns) change(rest.endsAt - alert.warningSeconds * 1000L, sameRest) else AlarmChange.Cancel,
+    hint = hint,
   )
 }

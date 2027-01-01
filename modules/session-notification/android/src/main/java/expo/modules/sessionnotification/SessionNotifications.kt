@@ -27,12 +27,14 @@ internal object SessionNotifications {
     val alarms = RestAlarms(context)
     val alert = RestAlert(context)
     val clock = RestClock { endsAt -> restRanOut(context, endsAt) }
+    val hintClock = RestClock { redraw(context) }
 
     fun schedule(before: Held?, after: Held, now: Long) {
       val plan = alarmPlan(before, after, now)
       val endsAt = after.state.rest?.endsAt
       alarms.apply(plan, endsAt)
       if (plan.end != AlarmChange.Leave) clock.set(endsAt.takeIf { plan.end is AlarmChange.Set }, now)
+      if (plan.hint != AlarmChange.Leave) hintClock.set((plan.hint as? AlarmChange.Set)?.at, now)
     }
   }
 
@@ -75,6 +77,7 @@ internal object SessionNotifications {
     parts.alert.stop()
     parts.alarms.cancel()
     parts.clock.set(null, 0)
+    parts.hintClock.set(null, 0)
     parts.store.clear()
     parts.poster.cancel()
     finishBroadcasts()
@@ -137,6 +140,10 @@ internal object SessionNotifications {
         ended(context, endsAt)
         0L
       }
+      RestAlarms.Kind.HINT -> {
+        hintDue(context)
+        0L
+      }
     }
     if (waits == 0L) broadcast.finish() else Handler(Looper.getMainLooper()).postDelayed(broadcast::finish, waits)
   }
@@ -160,6 +167,24 @@ internal object SessionNotifications {
     restRanOut(context, endsAt)
   }
 
+  @Synchronized
+  private fun hintDue(context: Context) {
+    parts(context).alarms.wentOff(RestAlarms.Kind.HINT)
+    redraw(context)
+  }
+
+  /**
+   * Draws the notification that is shown again as it now reads, quietly: from the alarm that asks whether the set is done, or from
+   * its clock.
+   */
+  @Synchronized
+  private fun redraw(context: Context) {
+    val parts = parts(context)
+    val held = parts.store.held ?: return
+    val content = held.redrawn(parts.poster.isShown(), System.currentTimeMillis()) ?: return
+    parts.post(held, content)
+  }
+
   /** The end of a rest, from its alarm or from the clock, whichever is first: the other finds it settled. */
   @Synchronized
   private fun restRanOut(context: Context, endsAt: Long) {
@@ -180,9 +205,11 @@ internal object SessionNotifications {
     parts.post(after, now, announce)
   }
 
-  private fun Parts.post(held: Held, now: Long, announce: Boolean = false) {
+  private fun Parts.post(held: Held, now: Long, announce: Boolean = false) = post(held, held.content(now), announce)
+
+  private fun Parts.post(held: Held, content: NotificationContent, announce: Boolean = false) {
     val rest = held.state.rest
-    poster.post(held.content(now), announced = rest != null && rest.endsAt == held.announcedEnd, announce)
+    poster.post(content, announced = rest != null && rest.endsAt == held.announcedEnd, announce)
   }
 
   private fun isInForeground(): Boolean {

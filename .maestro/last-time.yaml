@@ -1,0 +1,147 @@
+appId: app.trainingtracker
+---
+# A second Session of an Exercise starts each set from last time's at its position: on the set screen, in the notification, in the
+# rest's next set and in the set table. Last time was 10, 10 and 8 reps at 60 kg, numbers that differ from set to set, so that a
+# picture tells them from one more rep than the fewest (9). It asserts none of them, so that it runs on an older build too.
+- runFlow: subflows/start.yaml
+- tapOn: "Programs"
+- tapOn: "New Program"
+- tapOn: "Program name"
+- inputText: "Push Pull"
+- hideKeyboard
+- tapOn: "Goal Profile.*"
+- tapOn: "Hypertrophy"
+- tapOn: "Create Program"
+- extendedWaitUntil:
+    visible: "Workout Templates"
+    timeout: 15000
+- tapOn: "Add Workout Template"
+- tapOn: "Workout Template name"
+- inputText: "Push A"
+- tapOn: "Add"
+- tapOn: "Add Workout Template"
+- tapOn: "Workout Template name"
+- inputText: "Pull A"
+- tapOn: "Add"
+- tapOn: "Push A"
+- extendedWaitUntil:
+    visible: "No Exercises yet"
+    timeout: 15000
+- tapOn: "Add Exercise"
+- tapOn: "Search exercises"
+- inputText: "Barbell Bench Press - Medium"
+- hideKeyboard
+- tapOn:
+    id: "picker-exercise"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "exercise-slot"
+    timeout: 15000
+# The picker has already closed: back from the Workout Template, the Program editor and Programs to Train.
+- back
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+- assertVisible: "Push A"
+- tapOn: "Start Push A"
+- extendedWaitUntil:
+    visible:
+      id: "session-exercise-name"
+    timeout: 15000
+- tapOn: "Load \\(kg\\) set 1 Barbell Bench Press - Medium Grip"
+- inputText: "60"
+- tapOn: "Reps set 1 Barbell Bench Press - Medium Grip"
+- inputText: "10"
+- hideKeyboard
+- tapOn: "Done, set 1 Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible: "Start set"
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn: "Start set"
+# Filled from the set just logged: 60 kg × 10 once more.
+- extendedWaitUntil:
+    visible: "Done, set 2 Barbell Bench Press - Medium Grip"
+    timeout: 15000
+- tapOn: "Done, set 2 Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible: "Start set"
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn: "Start set"
+- extendedWaitUntil:
+    visible: "Done, set 3 Barbell Bench Press - Medium Grip"
+    timeout: 15000
+- tapOn: "Reps set 3 Barbell Bench Press - Medium Grip"
+- inputText: "8"
+- hideKeyboard
+- tapOn: "Done, set 3 Barbell Bench Press - Medium Grip"
+- tapOn: "More options"
+- scrollUntilVisible:
+    element: "Finish Session"
+- tapOn: "Finish Session"
+- tapOn:
+    text: "Finish now"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+# Next Up is now Pull A: start Push A again from its Program.
+- tapOn: "Programs"
+- tapOn: "Push Pull, active"
+- extendedWaitUntil:
+    visible: "More options Push A"
+    timeout: 15000
+- tapOn: "More options Push A"
+- tapOn: "Start Session Push A"
+- extendedWaitUntil:
+    visible: "Done, set 1 Barbell Bench Press - Medium Grip"
+    timeout: 15000
+- takeScreenshot: last-time-set
+- pressKey: Home
+# The status bar pulls the shade down; so does a swipe down the home screen, for when the first is missed.
+- retry:
+    maxRetries: 3
+    commands:
+      - swipe:
+          start: 50%, 1%
+          end: 50%, 90%
+          duration: 250
+      - runFlow:
+          when:
+            notVisible: "Set 1 of 3"
+          commands:
+            - swipe:
+                start: 50%, 30%
+                end: 50%, 90%
+                duration: 250
+      - extendedWaitUntil:
+          visible: "Set 1 of 3"
+          timeout: 5000
+- takeScreenshot: last-time-notification
+# The notification's own text opens the app, on the Session.
+- tapOn: "Set 1 of 3"
+- extendedWaitUntil:
+    visible: "Done, set 1 Barbell Bench Press - Medium Grip"
+    timeout: 30000
+- tapOn: "Done, set 1 Barbell Bench Press - Medium Grip"
+- extendedWaitUntil:
+    visible: "Next set, set 2.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: last-time-rest
+- tapOn: "Whole plan"
+- extendedWaitUntil:
+    visible: "Logged set 1 Barbell Bench Press - Medium Grip: 60 kg × 10 reps.*"
+    timeout: 15000
+- takeScreenshot: last-time-set-table

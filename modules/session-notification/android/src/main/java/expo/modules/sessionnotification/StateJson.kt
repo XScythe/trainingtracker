@@ -63,6 +63,8 @@ internal object StateJson {
     .put("restNote", next.restNote)
     .put("canLog", next.canLog)
     .put("last", next.last)
+    .put("doneAfterSeconds", next.doneAfterSeconds)
+    .put("countsFrom", next.countsFrom)
     .put("photo", next.photo)
 
   private fun nextFromJson(json: JSONObject) = NextSet(
@@ -77,6 +79,8 @@ internal object StateJson {
     canLog = json.getBoolean("canLog"),
     // Written down by a version of the app that did not say it.
     last = json.optBoolean("last"),
+    doneAfterSeconds = json.optInt("doneAfterSeconds"),
+    countsFrom = json.longOrNull("countsFrom"),
     photo = json.stringOrNull("photo"),
   )
 

@@ -17,7 +17,7 @@ A position in a **Workout Template** that pairs one **Exercise** with a **Set Pr
 _Avoid_: Exercise entry, line
 
 **Superset**:
-Two or more **Exercise Slots** performed back to back; the **Rest Timer** starts only after the last one.
+Two or more **Exercise Slots** performed back to back, in rounds of one set of each (both sides of a unilateral **Exercise**); the **Rest Timer** starts after the last set of each round.
 _Avoid_: Circuit, giant set, pairing
 
 **Set Prescription**:
@@ -99,7 +99,7 @@ The progression rule: reach the top of the rep range on all **Hard Sets**, then 
 _Avoid_: Linear progression, overload rule
 
 **Progression Suggestion**:
-The load and reps the app proposes for an **Exercise Slot** in the next **Session**, derived by **Double Progression**.
+The load and reps **Double Progression** would try next for an **Exercise**, from its last **Session**. It fills no set: a set starts from last time's numbers.
 _Avoid_: Target, recommendation
 
 **Estimated 1RM**:

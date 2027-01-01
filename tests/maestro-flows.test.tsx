@@ -24,6 +24,8 @@ jest.mock("expo-router", () => ({
   useSegments: () => [],
   useGlobalSearchParams: () => ({}),
   useRouter: () => ({ push: mockPush }),
+  useLocalSearchParams: () => ({}),
+  useNavigation: () => ({ setParams: () => {} }),
   DarkTheme: { colors: {} },
   ThemeProvider: ({ children }: { children: unknown }) => children,
   Stack: Object.assign(

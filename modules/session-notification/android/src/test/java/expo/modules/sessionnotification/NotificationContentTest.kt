@@ -57,6 +57,58 @@ class NotificationContentTest {
   }
 
   @Test
+  fun `asks whether a set under way for long is done, in its note`() {
+    val timed = bench.copy(doneAfterSeconds = 90, countsFrom = 0)
+    fun asked(state: SessionState, at: Long) = content(state, now = at).note
+    // Counted from the end of the rest.
+    assertNull(asked(session(next = timed), NOW + 179_999))
+    assertEquals("Done with this set?", asked(session(next = timed), NOW + 180_000))
+    // Or from when its Exercise was turned to.
+    val turned = session(next = timed.copy(countsFrom = NOW + 100_000))
+    assertNull(asked(turned, NOW + 189_999))
+    assertEquals("Done with this set?", asked(turned, NOW + 190_000))
+    // Or from its begin, where no rest runs.
+    val begun = session(rest = null, next = timed.copy(countsFrom = NOW))
+    assertEquals("Done with this set?", asked(begun, NOW + 90_000))
+    // The previous time stays beside it.
+    assertEquals("Last time 60 × 8", content(begun, now = NOW + 90_000).previous)
+  }
+
+  @Test
+  fun `does not ask before the first set, of a paused rest, or once the set is logged`() {
+    val timed = bench.copy(doneAfterSeconds = 90)
+    val first = session(rest = null, next = timed, loggedAt = null)
+    assertNull(content(first, now = NOW + 3_600_000).note)
+    val paused = session(rest = Rest(NOW - 30_000, NOW + 90_000, pausedAt = NOW), next = timed)
+    assertNull(content(paused, now = NOW + 3_600_000).note)
+    val logged = held(null, session(rest = null, next = timed.copy(countsFrom = NOW)), NOW)
+      .tapped(Tap.LogSet(bench.token), emptyList(), NOW + 90_000)!!.first
+    assertNull(logged.probablyDoneAt)
+  }
+
+  @Test
+  fun `draws the question into a notification that is shown, and brings no swiped one back`() {
+    val timed = bench.copy(doneAfterSeconds = 90, countsFrom = NOW)
+    val underWay = listOf(
+      // Begun, and after a rest that ran out.
+      held(null, session(rest = null, next = timed), NOW),
+      held(null, session(rest = Rest(NOW - 90_000, NOW), next = timed), NOW),
+    )
+    for (held in underWay) {
+      val due = held.probablyDoneAt!!
+      assertEquals("Done with this set?", held.redrawn(shown = true, now = due)?.note)
+      for (at in listOf(due - 1, due, due + 3_600_000)) assertNull(held.redrawn(shown = false, now = at))
+    }
+  }
+
+  @Test
+  fun `counts the set from Start set pressed there`() {
+    val resting = held(null, session(next = bench.copy(doneAfterSeconds = 90, countsFrom = 0)), NOW)
+    val begun = resting.tapped(Tap.EndRest(NOW - 30_000), emptyList(), NOW + 1_000)!!.first
+    assertEquals(NOW + 91_000, begun.probablyDoneAt)
+  }
+
+  @Test
   fun `offers only what can be done with the set`() {
     fun of(next: NextSet) = content(session(rest = null, next = next))
     assertEquals(listOf("Done", "Edit"), of(bench.copy(load = "60 s", reps = null)).labels)

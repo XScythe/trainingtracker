@@ -5,10 +5,12 @@ import { helperTarget } from "../../domain/helper-target";
 import { platesApply } from "../../domain/plates";
 import { isHardSet } from "../../domain/progression";
 import { isResting, restTimerAt, type Rest } from "../../domain/rest-timer";
-import { restAppliesAfter } from "../../domain/superset";
+import { restSource } from "../../domain/superset";
 import type { WeightUnit } from "../../domain/units";
+import { probablyDoneSeconds } from "../../domain/session-length";
 import { warmUpSets, warmUpsLeft } from "../../domain/warm-up";
 import { useAppData } from "../AppDataProvider";
+import { exerciseNameOf } from "../sessionFormat";
 import { editedSetLog } from "../SetLogForm";
 import { sessionStoreOf, type SetLogChanges } from "./sessionStore";
 import * as steps from "./sessionSteps";
@@ -30,7 +32,17 @@ import {
 } from "./setRows";
 
 export { comparisonTexts, previousCell, previousText, type LoggedRow, type OpenRow, type RowDraft } from "./setRows";
-export { endText, isHardRow, liveRecords, placeOf, supersetOf, type ExerciseSetsRead, type GuidedSets, type NextSet } from "./sessionSteps";
+export {
+  endText,
+  isBlank,
+  isHardRow,
+  liveRecords,
+  placeOf,
+  supersetOf,
+  type ExerciseSetsRead,
+  type GuidedSets,
+  type NextSet,
+} from "./sessionSteps";
 export type { Past, SetLogChanges } from "./sessionStore";
 
 type SetLog = SessionExercise["setLogs"][number];
@@ -55,25 +67,52 @@ export function liveSessionOf(api: AppDataApi, id: string) {
     for (const [setLogId, entry] of store.takeHeld()) steps.updateSet(api, id, setLogId, entry, at);
   };
 
+  /** What asking whether the set to do is done goes by, as things stood at `at`. */
+  const doneHintOf = ({ exercise, row }: NextSet, begunAt: number | null, at: number) => {
+    /** That time counts no earlier than this: since when its Exercise has been the one to do. */
+    const countsFrom = store.onShowSince(exercise.id);
+    const seconds = probablyDoneSeconds(exercise.prescription, row.entry);
+    return {
+      countsFrom,
+      /** How long the set to do is under way before it is probably done. */
+      afterSeconds:
+        begunAt === null ? seconds : store.doneAfter({ exerciseId: exercise.id, since: Math.max(begunAt, countsFrom) }, seconds, at),
+    };
+  };
+
   /**
    * Where the Session stands. An Exercise nobody planned the sets of goes on for as long as the user likes, and is offered when nothing
    * else is left; with `planned`, for the whole plan, it is not.
    */
-  const read = ({ planned = false }: { planned?: boolean } = {}) => {
+  const read = ({ planned = false, at = Date.now() }: { planned?: boolean; at?: number } = {}) => {
     const now = session();
     const view = steps.sessionView(store, now, drafts(), unit(), { planned });
+    const begunAt = steps.setBegunAt(store, now);
+    // The whole plan offers no set of an Exercise nobody planned, so it does not say which one is on show.
+    const doneHint = planned || !view.next ? null : doneHintOf(view.next, begunAt, at);
     return {
       ...view,
+      doneHint,
+      /**
+       * When the set under way is probably done and was not logged; null for one without a clock. While a rest runs it is yet to
+       * come, and a paused one has no set under way.
+       */
+      probablyDoneAt:
+        doneHint && begunAt !== null && now.rest?.pausedAt === undefined
+          ? Math.max(begunAt, doneHint.countsFrom) + doneHint.afterSeconds * 1000
+          : null,
       session: now,
       unit: unit(),
       active: steps.activeOf(now),
       bodyWeightKg: store.bodyWeightKg(now),
       length: steps.sessionLengthOf(api, now, view.sets),
       nothingLogged: steps.nothingLogged(now),
+      /** The Exercise removed last, while that can be taken back. */
+      removal: store.removal()?.sessionId === id ? store.removal() : null,
       /** Whether Finish asks first. */
       finishAsks: steps.finishAsks(now, view.left),
       /** The moment the set under way was begun; null where nothing says it. */
-      begunAt: steps.setBegunAt(store, now),
+      begunAt,
       /** The sets logged so far beside last time's. */
       compared: steps.comparedSetsOf(view.counted),
     };
@@ -94,9 +133,11 @@ export function liveSessionOf(api: AppDataApi, id: string) {
       /** What going on would leave out. */
       leftOut: next ? steps.leftOf(store, doing, drafts(), next.exercise) : [],
       /** The set just done, with those of its round. */
-      justDone: justDone.map(({ of, row }) => ({
+      justDone: justDone.map(({ of, row, closing }) => ({
         exercise: of.exercise,
         row,
+        /** The set the rest follows, which alone is taken back with it. */
+        closing,
         guided: of.exercise.id === doneLast?.id ? steps.guidedSets(store, of, row, unit()) : null,
         follow: (guided: steps.GuidedSets) => steps.followGuidance(store, id, of, guided),
       })),
@@ -146,16 +187,18 @@ export function liveSessionOf(api: AppDataApi, id: string) {
     past: store.past,
     /** What a step of the load goes by. */
     loadSteps: (exercise: SessionExercise) => ({ profile: store.profile(), exercise: store.past(exercise).details }),
-    /** Whether a rest follows a set of the Exercise, by its place in its Superset. */
-    restsAfter: (exercise: SessionExercise) => restAppliesAfter(active(), exercise.id),
+    /** Whether the Exercise's Set Prescription says the rest, by its place in its Superset. */
+    restsAfter: (exercise: SessionExercise) => restSource(session().exercises, exercise.id).id === exercise.id,
     /** The Hard Sets done of an Exercise, and those left. */
     progressOf: ({ exercise, rows, table }: ExerciseSetsRead) =>
       steps.hardSetsOf(exercise, rows, setsExpected(exercise, store.past(exercise), table)),
     /** The rest due after `row`, were it done as it reads; none within a round of a Superset. */
-    restAfter: ({ exercise, row }: NextSet) =>
-      restAppliesAfter(active(), exercise.id)
-        ? steps.restDue(api, exercise, { ...row.entry, side: row.side }, row.previous ?? null)
-        : { seconds: 0, reason: null },
+    restAfter({ exercise, row }: NextSet) {
+      const set = { ...row.entry, side: row.side };
+      return steps.roundOver(store, session().exercises, drafts(), exercise.id, set)
+        ? steps.restDue(api, session().exercises, exercise, set, row.previous ?? null)
+        : { seconds: 0, reason: null };
+    },
 
     // The sets still to log.
 
@@ -275,20 +318,39 @@ export function liveSessionOf(api: AppDataApi, id: string) {
      */
     skip(exercises: readonly SessionExercise[], { go }: { go: boolean }) {
       const skipped = exercises.map((e) => e.id);
+      let onward: SessionExercise | null = null;
       if (go) {
         const { leftOut, neighbours } = around(read(), false);
         const alone = leftOut.some((e) => !skipped.includes(e.id));
-        steps.skipExercises(api, exercises, alone ? null : neighbours.next);
-      } else {
-        for (const exerciseId of skipped) api.skipSessionExercise(exerciseId);
-        store.saved();
+        onward = alone ? null : neighbours.next;
       }
-      return () => steps.bringBack(api, id, skipped);
+      const takeBack = steps.skipExercises(api, id, exercises);
+      if (go) store.pick(onward && onward.id);
+      store.saved();
+      return () => {
+        takeBack();
+        steps.bringBack(api, id, skipped);
+      };
     },
     /** Has a skipped Exercise to do again, in its place. One the user turned to stays the one to do. */
     bringBack(exerciseId: string) {
       api.unskipSessionExercise(exerciseId);
       store.saved();
+    },
+    /**
+     * Takes an Exercise out of this Session, done or not, with its Set Logs; the Workout Template keeps it. Returns what puts it
+     * back, which `read` offers too, for a moment.
+     */
+    remove(exercise: SessionExercise) {
+      commitEdits();
+      store.forgetEdits();
+      const restore = steps.removeExercise(api, id, exercise.id);
+      const undo = () => {
+        store.offerRemoval(null);
+        restore();
+      };
+      store.offerRemoval({ sessionId: id, message: `Removed ${exerciseNameOf(exercise)}`, undo });
+      return undo;
     },
     addExercise: (exerciseId: string, options: { go: boolean }) => steps.addExercise(api, id, exerciseId, options),
     swap: (sessionExerciseId: string, exerciseId: string, options: { updateWorkoutTemplate: boolean }) =>

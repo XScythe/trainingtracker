@@ -2,7 +2,7 @@ import { requireOptionalNativeModule, type NativeModule } from "expo";
 
 /** The set the user is expected to do next, as the notification shows it and logs it. */
 export interface NotifiedSet {
-  /** Says which set this is; a `log` or `amount` action gives it back. */
+  /** Says which set this is; a `log` action gives it back. */
   token: string;
   /** The Exercise, e.g. "Bench Press". */
   exercise: string;
@@ -18,6 +18,16 @@ export interface NotifiedSet {
   restSeconds: number;
   /** Why that rest is not the prescribed one, as `restNote` of the state says it; null for nothing to say. */
   restNote: string | null;
+  /**
+   * How long the set is under way before it is probably done and was not logged, when the notification asks whether it is, also
+   * without the app's JavaScript. It is under way from the end of the rest, and without one from `countsFrom`.
+   */
+  doneAfterSeconds: number;
+  /**
+   * That time counts no earlier than this: since when its Exercise has been the one to do, 0 where it always has. Without a rest it
+   * is the moment the set was begun, and null where nothing says that, as before the first set, which is never asked about.
+   */
+  countsFrom: number | null;
   /** Whether the set can be logged as it reads. */
   canLog: boolean;
   /** Whether nothing is left to do after it: native code then starts no rest, and says that all sets are logged. */

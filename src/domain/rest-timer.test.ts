@@ -14,7 +14,6 @@ import {
   startRest as startAdaptedRest,
   storedRest,
 } from "./rest-timer";
-import type { SupersetMember } from "./superset";
 
 const NOW = 1_000_000;
 const sec = (n: number) => n * 1000;
@@ -172,48 +171,26 @@ describe("how far the rest is", () => {
   });
 });
 
-/** Exercise Slots in order, written as "id" for a single slot and "id:superset" for a Superset member. */
-const slots = (...specs: string[]): SupersetMember[] =>
-  specs.map((spec) => {
-    const [id, supersetId] = spec.split(":");
-    return { id, supersetId: supersetId ?? null };
-  });
-
 describe("Rest Timer after a Set Log", () => {
-  it("starts the Exercise Slot's prescribed rest after a single slot's set", () => {
-    const timer = restAfterSet(IDLE_REST_TIMER, slots("a", "b"), "a", prescribed(75), NOW);
+  it("starts the rest due after a set that ends its round", () => {
+    const timer = restAfterSet(IDLE_REST_TIMER, true, prescribed(75), NOW);
     expect(timer).toEqual(timerOf("running", NOW + sec(75)));
   });
 
   it("restarts a running timer from the new set", () => {
     const running = startRest(30, NOW);
-    expect(restAfterSet(running, slots("a"), "a", prescribed(60), NOW + sec(10))).toEqual(timerOf("running", NOW + sec(70), NOW + sec(10)));
+    expect(restAfterSet(running, true, prescribed(60), NOW + sec(10))).toEqual(timerOf("running", NOW + sec(70), NOW + sec(10)));
   });
 
-  it("starts only after the set of the last slot of a Superset", () => {
-    const block = slots("a:s1", "b:s1", "c:s1", "d");
-    expect(restAfterSet(IDLE_REST_TIMER, block, "a", prescribed(60), NOW)).toEqual(IDLE_REST_TIMER);
-    expect(restAfterSet(IDLE_REST_TIMER, block, "b", prescribed(60), NOW)).toEqual(IDLE_REST_TIMER);
-    expect(restAfterSet(IDLE_REST_TIMER, block, "c", prescribed(60), NOW)).toEqual(timerOf("running", NOW + sec(60)));
-  });
-
-  it("leaves a running timer alone after a set that does not end a Superset round", () => {
+  it("leaves the timer alone after a set that does not end its round", () => {
     const running = startRest(90, NOW);
-    expect(restAfterSet(running, slots("a:s1", "b:s1"), "a", prescribed(60), NOW + sec(10))).toBe(running);
+    expect(restAfterSet(IDLE_REST_TIMER, false, prescribed(60), NOW)).toEqual(IDLE_REST_TIMER);
+    expect(restAfterSet(running, false, prescribed(60), NOW + sec(10))).toBe(running);
+    expect(restAfterSet(running, false, prescribed(0), NOW)).toBe(running);
   });
 
-  it("does not start for a prescribed rest of zero", () => {
-    expect(restAfterSet(IDLE_REST_TIMER, slots("a"), "a", prescribed(0), NOW)).toEqual(IDLE_REST_TIMER);
-  });
-
-  it("ends a running rest when a rest of zero is due, after a single slot or a Superset's last", () => {
-    const running = startRest(90, NOW);
-    expect(restAfterSet(running, slots("a"), "a", prescribed(0), NOW)).toEqual(IDLE_REST_TIMER);
-    expect(restAfterSet(running, slots("a:s1", "b:s1"), "b", prescribed(0), NOW)).toEqual(IDLE_REST_TIMER);
-  });
-
-  it("keeps a running rest after an earlier Superset slot whose own rest is zero", () => {
-    const running = startRest(90, NOW);
-    expect(restAfterSet(running, slots("a:s1", "b:s1"), "a", prescribed(0), NOW)).toBe(running);
+  it("does not start for a rest of zero, and ends a running one", () => {
+    expect(restAfterSet(IDLE_REST_TIMER, true, prescribed(0), NOW)).toEqual(IDLE_REST_TIMER);
+    expect(restAfterSet(startRest(90, NOW), true, prescribed(0), NOW)).toEqual(IDLE_REST_TIMER);
   });
 });

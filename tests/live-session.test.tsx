@@ -291,7 +291,7 @@ describe("the live Session in thumb reach", () => {
   });
 });
 
-/** A finished Upper A in which both Exercises did 40 kg × 8, so each has a Progression Suggestion. */
+/** A finished Upper A in which both Exercises did 40 kg × 8, so each has sets to start from. */
 const trainBoth = (api: AppDataApi, workoutTemplateId: string) => {
   const session = api.startSession({ workoutTemplateId });
   for (const { id } of session.exercises)
@@ -486,25 +486,25 @@ describe("the set expected next", () => {
 });
 
 describe("what to beat and what to aim for", () => {
-  it("has last Session's set beside each row in muted text, and the suggestion filled into the row", async () => {
+  it("has last Session's set beside each row in muted text, and the same numbers filled into the row", async () => {
     const { api, upper } = setup();
     trainOnce(api, upper.id);
     await open(api, api.startSession({ workoutTemplateId: upper.id }).id);
     const beside = ["Previous set 1 Bench Press: 60 kg × 8 reps · 2 reps left", "Previous set 2 Bench Press: 60 kg × 8 reps · 1 rep left"];
     expectNames("previous-set", beside);
     expect(screen.getByLabelText("Load (kg) set 1 Bench Press")).toHaveDisplayValue("60");
-    expect(screen.getByLabelText("Reps set 1 Bench Press")).toHaveDisplayValue("9");
+    expect(screen.getByLabelText("Reps set 1 Bench Press")).toHaveDisplayValue("8");
 
     await press(LOG);
     // The set just logged says how it compares; the one still to do keeps what to beat.
-    expectNames("previous-set", [`${beside[0]}, now +1 rep`, beside[1]]);
-    expect(screen.getByLabelText("Reps set 2 Bench Press")).toHaveDisplayValue("9");
+    expectNames("previous-set", [`${beside[0]}, now the same`, beside[1]]);
+    expect(screen.getByLabelText("Reps set 2 Bench Press")).toHaveDisplayValue("8");
     for (const cell of screen.getAllByTestId("previous-set")) {
       expect(within(cell).getByText("60 × 8").props.className).toContain("text-text-muted");
     }
   });
 
-  it("suggests nothing from sets logged under another Load Type, which still read as they were logged", async () => {
+  it("fills nothing from sets logged under another Load Type, which still read as they were logged", async () => {
     const { api, upper } = setup();
     trainOnce(api, upper.id);
     const bench = api.getExercise("Bench_Press")!;

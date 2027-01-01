@@ -24,7 +24,7 @@ internal data class NotificationContent(
   val photo: String?,
   /** The address that opens the app at this Session. */
   val link: String,
-  /** Why the rest is not the prescribed one, or that the set has to be entered in the app. */
+  /** Why the rest is not the prescribed one, whether a set under way for long is probably done, or else that it has to be entered. */
   val note: String?,
   /** What was done last time. */
   val previous: String?,
@@ -47,6 +47,12 @@ internal enum class Sign { PAUSE, CONTINUE, START, DONE, EDIT, PLAN }
 
 /** `description` is what a screen reader says. Without a `tap` the button opens the app: at the set, or at the whole plan. */
 internal data class Button(val sign: Sign, val label: String, val description: String, val tap: Tap?)
+
+/**
+ * What to draw again once the set is probably done: nothing where the notification is not [shown]. Android 14 lets one be swiped
+ * away, and that quiet question is no reason to bring it back.
+ */
+internal fun Held.redrawn(shown: Boolean, now: Long): NotificationContent? = if (shown) content(now) else null
 
 internal fun Held.content(now: Long): NotificationContent {
   val next = state.next
@@ -84,6 +90,7 @@ internal fun Held.content(now: Long): NotificationContent {
     photo = next?.photo,
     link = state.link,
     note = state.restNote.takeIf { rest != null }
+      ?: "Done with this set?".takeIf { rest == null && isProbablyDone(now) }
       ?: "Open the app to enter the set".takeIf { next?.canLog == false && next.previous == null },
     previous = next?.previous,
     restOver = restOver,

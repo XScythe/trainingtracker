@@ -20,9 +20,10 @@ import { useKeyboardHeight } from "../useKeyboardHeight";
 import { useWhileUndoable } from "../useUndoableDelete";
 import { ExerciseMenu } from "./ExerciseMenu";
 import { FinishSheet } from "./FinishSheet";
+import { RemoveExerciseSheet } from "./RemoveExerciseSheet";
 import { Ground, type Mode } from "./Ground";
 import { JustLogged } from "./JustLogged";
-import { endText, isHardRow, useLiveSession, type NextSet } from "./liveSessionModule";
+import { endText, isBlank, isHardRow, useLiveSession, type NextSet } from "./liveSessionModule";
 import { ReorderSheet } from "./ReorderSheet";
 import { RestChip } from "./RestChip";
 import { RestStage } from "./RestStage";
@@ -31,7 +32,9 @@ import { Elapsed, SessionTimeSheet, useSessionTime } from "./SessionTime";
 import { SetSheet } from "./SetSheet";
 import { SetStage } from "./SetStage";
 import { SupersetSheet } from "./SupersetSheet";
+import { useRemoveExercise } from "./useRemoveExercise";
 import { Transport, type Turns } from "./Transport";
+import { usePassed } from "./usePassed";
 import { useRestRunning } from "./useRestRunning";
 import { useSessionActions } from "./useSessionActions";
 import { useSettled } from "./useSettled";
@@ -105,6 +108,8 @@ export function Player({
   const helpers = next && live.helpers(next);
 
   const running = useRestRunning(rest);
+  // Not over a rest: the set after it is yet to be begun.
+  const probablyDone = usePassed(view.probablyDoneAt) && !running;
   // The rest whose screen was left for the set after it, by its start.
   const [peeking, setPeeking] = useState<number | null>(null);
   const resting = running && rest !== null && next !== null && peeking !== rest.startedAt;
@@ -118,13 +123,18 @@ export function Player({
   const chip = mode === "look" ? rest : null;
   const settled = useSettled(mode);
   const turned = useSettled(next?.exercise.id);
-  // What was skipped or logged last, while that can be taken back.
-  const [undoable, setUndoable] = useWhileUndoable<{ message: string; undo: () => void; isSet?: true }>();
+  // What was skipped or logged last, while that can be taken back, and the Exercises it was done to.
+  const [undoable, setUndoable] = useWhileUndoable<{ message: string; undo: () => void; of: readonly string[]; isSet?: true }>();
+  const removal = useRemoveExercise(live, session);
   // Pause and Continue take each other's place.
   const held = useSettled(rest?.pausedAt);
   const { neighbours, leftOut, justDone, doneLast, comes, more, nothingPlanned } = live.around(view, running);
   const skip = (exercises: readonly SessionExercise[]) =>
-    setUndoable({ message: `Skipped ${exercises.map(exerciseNameOf).join(" + ")}`, undo: live.skip(exercises, { go: true }) });
+    setUndoable({
+      message: `Skipped ${exercises.map(exerciseNameOf).join(" + ")}`,
+      undo: live.skip(exercises, { go: true }),
+      of: exercises.map((e) => e.id),
+    });
   // Another Exercise is on show already in the rest before it: on from there is past it, and leaves out nothing.
   const change = resting && comes === "another";
   const onAnotherSet = more && { of: more, go: () => live.anotherSet(more) };
@@ -152,14 +162,13 @@ export function Player({
     Keyboard.dismiss();
     // Within a round of a Superset no rest follows, whose screen would have the way back.
     const { resting: rests, undo } = live.log(set, set.row, currentTime());
-    setUndoable(rests ? null : { message: `Logged ${exerciseNameOf(set.exercise)}`, undo, isSet: true });
+    setUndoable(rests ? null : { message: `Logged ${exerciseNameOf(set.exercise)}`, undo, of: [set.exercise.id], isSet: true });
   };
 
   const inOrder = [...justDone].sort((a, b) => a.row.log.recordedAt - b.row.log.recordedAt);
   const justLogged = justDone.length > 0 && (
     <View className="gap-2">
-      {inOrder.map(({ exercise, row, guided, follow }) => {
-        const last = exercise.id === doneLast?.id;
+      {inOrder.map(({ exercise, row, closing, guided, follow }) => {
         return (
           <JustLogged
             key={row.log.id}
@@ -170,12 +179,12 @@ export function Player({
             session={{ sessionId, startedAt: session.startedAt, bodyWeightKg }}
             unit={unit}
             named={justDone.length > 1}
-            brief={!last}
+            brief={!closing}
             onAmount={(amount) => live.noteAmount(exercise, row.log, amount, currentTime())}
             onRir={(rir) => live.noteRir(row.log, rir, currentTime())}
             onFollow={follow}
             // One swapped away is not come back to, so its set could not be logged again.
-            {...(last &&
+            {...(closing &&
               exercise.status !== "swapped" && {
                 onUndo: () => {
                   live.undoSet(exercise, row.log);
@@ -226,6 +235,7 @@ export function Player({
         bodyWeightKg={bodyWeightKg}
         underWay={mode === "set"}
         since={view.begunAt}
+        probablyDone={probablyDone}
         turns={turns}
         onDemo={onDemo}
         onOptions={() => setSheet("set")}
@@ -238,7 +248,7 @@ export function Player({
       />
     );
   } else {
-    const nothing = session.exercises.length === 0 && session.cardioLogs.length === 0;
+    const nothing = isBlank(session);
     const ahead = volumeAheadKg(view.compared, bodyWeightKg);
     const add = () => actions.addExercise({ go: true });
     stage = (
@@ -286,6 +296,9 @@ export function Player({
     );
   }
 
+  // The last set of all is told with its own Undo, and what was done to an Exercise since removed cannot be taken back.
+  const offered = undoable && (next || !undoable.isSet) && session.exercises.some((e) => undoable.of.includes(e.id)) ? undoable : null;
+
   const close = () => setSheet(null);
   const name = next ? exerciseNameOf(next.exercise) : session.title;
   const details = next && live.past(next.exercise).details;
@@ -322,6 +335,7 @@ export function Player({
               onSkip: () => skip([next.exercise]),
             }
           }
+          onRemove={next && (() => removal.ask(next.exercise))}
           onClose={close}
         >
           <ListRow
@@ -380,6 +394,9 @@ export function Player({
             }}
           />
         </BottomSheet>
+      )}
+      {removal.asked && (
+        <RemoveExerciseSheet exercise={removal.asked} onConfirm={() => removal.confirm(removal.asked!)} onClose={removal.close} />
       )}
       {sheet === "reorder" && <ReorderSheet exercises={active} onReorder={live.reorder} onClose={close} />}
       {sheet === "superset" && next && (
@@ -451,18 +468,20 @@ export function Player({
           </View>
         </View>
       )}
-      {/* The last set of all is told with its own Undo. */}
-      {undoable && (next || !undoable.isSet) && keyboardHeight === 0 && (
+      {(view.removal || offered) && keyboardHeight === 0 && (
         // Under the buttons in the corners: at the bottom it would lie on what is pressed next.
-        <View style={{ top: top + 64 }} className="absolute left-4 right-4">
-          <Snackbar
-            message={undoable.message}
-            actionLabel="Undo"
-            onAction={() => {
-              undoable.undo();
-              setUndoable(null);
-            }}
-          />
+        <View style={{ top: top + 64 }} className="absolute left-4 right-4 gap-2">
+          {view.removal && <Snackbar message={view.removal.message} actionLabel="Undo" onAction={view.removal.undo} />}
+          {offered && (
+            <Snackbar
+              message={offered.message}
+              actionLabel="Undo"
+              onAction={() => {
+                offered.undo();
+                setUndoable(null);
+              }}
+            />
+          )}
         </View>
       )}
       {sheets}

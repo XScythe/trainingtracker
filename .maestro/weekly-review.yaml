@@ -10,4 +10,89 @@ appId: app.trainingtracker
 - extendedWaitUntil:
     visible: "Nothing logged.*"
     timeout: 15000
+- assertVisible: "Last week · .*"
 - takeScreenshot: weekly-review
+- tapOn: "Back"
+# Train's header left with the scroll; it returns on the way up.
+- swipe:
+    start: 50%, 40%
+    end: 50%, 75%
+    duration: 400
+- waitForAnimationToEnd
+# This week is trained, so that Insights is longer than the screen.
+- runFlow: subflows/perform-session.yaml
+- scrollUntilVisible:
+    element: "Finish Session"
+- tapOn: "Finish Session"
+- tapOn: "Finish now"
+- extendedWaitUntil:
+    visible:
+      id: "report-hard-sets"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible:
+      id: "next-up"
+    timeout: 15000
+# A Weigh-in dated seven days back is of last week on any day, and the Session is not: the review then has the body weight alone, and says why.
+- tapOn:
+    id: "tab-body"
+- tapOn: "Record Weigh-in"
+- extendedWaitUntil:
+    visible: "Weight \\(kg\\)"
+    timeout: 15000
+# The keyboard is open on the field already.
+- inputText: "80.4"
+- hideKeyboard
+- repeat:
+    times: 7
+    commands:
+      - tapOn: "Day before"
+- tapOn: "Save Weigh-in"
+- extendedWaitUntil:
+    visible: "Weekly change"
+    timeout: 15000
+# Insights is left scrolled past this week's Insights.
+- tapOn:
+    id: "tab-insights"
+- extendedWaitUntil:
+    visible: "Insights this week"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Weekly Review"
+- runFlow: subflows/clear-of-bars.yaml
+- assertNotVisible: "Insights this week"
+# The tab bar left with the scroll; it returns on the way up.
+- swipe:
+    start: 50%, 40%
+    end: 50%, 48%
+    duration: 400
+- waitForAnimationToEnd
+- tapOn:
+    id: "tab-train"
+- scrollUntilVisible:
+    element: "Weekly Review, new"
+- runFlow: subflows/clear-of-bars.yaml
+- tapOn: "Weekly Review, new"
+- extendedWaitUntil:
+    visible: "No sets or cardio.*"
+    timeout: 15000
+- takeScreenshot: weekly-review-untrained
+- tapOn: "See this week"
+- extendedWaitUntil:
+    visible: "Insights this week"
+    timeout: 15000
+- takeScreenshot: weekly-review-this-week
+# And from Insights' own row, scrolled again.
+- scrollUntilVisible:
+    element: "Weekly Review"
+- runFlow: subflows/clear-of-bars.yaml
+- assertNotVisible: "Insights this week"
+- tapOn: "Weekly Review"
+- extendedWaitUntil:
+    visible: "No sets or cardio.*"
+    timeout: 15000
+- tapOn: "See this week"
+- extendedWaitUntil:
+    visible: "Insights this week"
+    timeout: 15000

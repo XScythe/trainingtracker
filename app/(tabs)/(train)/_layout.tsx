@@ -1,5 +1,6 @@
 import { Stack, useRouter } from "expo-router";
 import { View } from "react-native";
+import { oneLiveSession } from "../../../src/components/liveSession";
 import { glassStack, headerActions } from "../../../src/components/navigation";
 import { useOpenSettings } from "../../../src/components/ReportBugMenu";
 import { HeaderRest } from "../../../src/components/session/RestChip";
@@ -64,7 +65,7 @@ const LIVE_TITLES = {
 /** @public Consumed by expo-router. */
 export default function TrainLayout() {
   return (
-    <Stack {...glassStack}>
+    <Stack {...glassStack} UNSTABLE_router={oneLiveSession}>
       <Stack.Screen name="index" options={{ title: "Train", headerRight: trainActions }} />
       {/* It fills the screen and comes up over it, as a player does; Report a bug is in its own menu. */}
       <Stack.Screen name="sessions/[id]/index" options={{ title: "Session", headerShown: false, animation: "slide_from_bottom" }} />

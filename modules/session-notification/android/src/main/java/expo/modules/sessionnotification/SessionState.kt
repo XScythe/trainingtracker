@@ -33,6 +33,10 @@ internal data class NextSet(
   val canLog: Boolean,
   /** Whether nothing is left to do after it, so that no rest follows. */
   val last: Boolean,
+  /** How long it is under way before it is probably done; 0 where the app did not say. */
+  val doneAfterSeconds: Int = 0,
+  /** That time counts no earlier than this; without a rest it is when the set was begun, and null where nothing says that. */
+  val countsFrom: Long? = null,
   /** The Exercise's photo: the address of a file, or the name of a bundled image; null without one. */
   val photo: String? = null,
 ) {

@@ -15,7 +15,7 @@ CI splits the flows across emulator jobs that run at once (`scripts/ci/maestro-s
 1. Install Maestro: `curl -fsSL "https://get.maestro.mobile.dev" | bash`
 2. Connect the phone with USB debugging and check `adb devices` lists it.
 3. Install a build with `adb install -r trainingtracker.apk` (the APK attached to a tagged GitHub Release), or build and install natively with `bunx expo run:android --device`. `bun run android` only starts the dev server and does not install the package.
-4. `lyfta-import.yaml` picks a file from the phone's Downloads, so put the synthetic export there: `adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/`.
+4. `lyfta-import.yaml` picks a file from the phone's Downloads, so put the synthetic export there: `adb push tests/fixtures/synthetic-lyfta-export.xlsx /sdcard/Download/`. `weekly-review-trained.yaml` picks the same export dated into last week: `python3 -I scripts/ci/redate-export.py tests/fixtures/synthetic-lyfta-export.xlsx /tmp/synthetic-lyfta-last-week.xlsx`, then push that file there too.
 5. From the repo root: `maestro test .maestro` (one flow: `maestro test .maestro/home.yaml`).
 
 Screenshots land in the working directory; CI stores them with 256 colours (`scripts/ci/shrink-shots.ts`: photos show slight bands) and uploads them as one `maestro-screenshots-<shard>` artifact per shard. `bun run shots <pr>` fetches those of a PR, says which flows passed and writes them as one page; names after the PR pick screenshots.

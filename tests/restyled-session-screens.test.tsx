@@ -319,7 +319,7 @@ describe("primary actions", () => {
     ],
     ["Done", (f: Fixture) => show(f.api, <SessionReportScreen sessionId={f.past} />)],
     [
-      "Log 62.5 kg × 9 reps",
+      "Log 62.5 kg × 8 reps",
       (f: Fixture) => show(f.api, <SessionScreen sessionId={f.api.startSession({ workoutTemplateId: f.upper.id }).id} />),
     ],
   ])("%s is pinned at the bottom", async (name, open) => {

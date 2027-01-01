@@ -70,7 +70,7 @@ internal class NotificationPoster(private val context: Context, private val sdk:
     posted = null
   }
 
-  private fun isShown() = manager.activeNotifications.any { it.id == NOTIFICATION_ID }
+  fun isShown() = manager.activeNotifications.any { it.id == NOTIFICATION_ID }
 
   private fun isBlocked(channel: String) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
     manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE

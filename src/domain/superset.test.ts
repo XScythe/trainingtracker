@@ -9,9 +9,13 @@ import {
   moveWithinSuperset,
   normalizeSupersets,
   restAppliesAfter,
+  restSource,
+  everInSuperset,
   supersetGroupProblem,
   slotBlocks,
   supersetsStayTogether,
+  orderRestoring,
+  type SessionMember,
   type SupersetMember,
 } from "./superset";
 
@@ -261,5 +265,72 @@ describe("edits while an Exercise Slot waits to be deleted", () => {
     expect(copyPlacement(slots("a:s", "h:s"), "a", "h")).toEqual({ after: "h", supersetId: null });
     expect(copyPlacement(slots("h:s", "a:s"), "a", "h")).toEqual({ after: "a", supersetId: null });
     expect(copyPlacement(slots("a", "h"), "a", "h")).toEqual({ after: "a", supersetId: null });
+  });
+});
+
+describe("the rest of a Superset in a Session", () => {
+  const of = (id: string, supersetId: string | null, status: "active" | "skipped" | "swapped" = "active") => ({ id, supersetId, status });
+
+  it("is the last Exercise's, also skipped, and never that of one swapped out", () => {
+    const session = [of("a", "s"), of("b", "s", "skipped"), of("c", "s", "swapped"), of("d", null)];
+    expect(restSource(session, "a").id).toBe("b");
+    expect(restSource(session, "c").id).toBe("b");
+    expect(restSource(session, "d").id).toBe("d");
+    expect(everInSuperset(session, "a").map(({ id }) => id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("putting a removed Session Exercise back", () => {
+  const statuses = ["active", "skipped", "swapped"] as const;
+  /** Every Session of up to `length` rows, each single or of one of two Supersets, whose active ones are each together. */
+  const sessions = (length: number): SessionMember[][] =>
+    length === 0
+      ? [[]]
+      : sessions(length - 1).flatMap((rows) =>
+          [null, "s", "t"].flatMap((supersetId) => statuses.map((status) => [...rows, { id: `e${rows.length}`, supersetId, status }])),
+        );
+  const together = (rows: readonly SessionMember[]) => supersetsStayTogether(rows.filter((row) => row.status === "active"));
+  const every = [1, 2, 3, 4].flatMap(sessions).filter(together);
+
+  it("is where it stood when nothing changed meanwhile, for every Session of up to four", () => {
+    const moved = every.filter((rows) => {
+      const stood = rows.map((row) => row.id);
+      return rows.some(
+        (removed) =>
+          orderRestoring(
+            stood,
+            rows.filter((row) => row !== removed),
+            removed,
+          ).join() !== stood.join(),
+      );
+    });
+    expect(moved).toEqual([]);
+  });
+
+  it("splits no Superset whatever order the others have taken, and moves none of them", () => {
+    const orders = <T>(all: readonly T[]): T[][] =>
+      all.length === 0 ? [[]] : all.flatMap((first) => orders(all.filter((other) => other !== first)).map((rest) => [first, ...rest]));
+    const broken = every.flatMap((rows) =>
+      rows.flatMap((removed) =>
+        orders(rows.filter((row) => row !== removed))
+          .filter(together)
+          .flatMap((since) => {
+            const order = orderRestoring(
+              rows.map((row) => row.id),
+              since,
+              removed,
+            );
+            const after = order.map((id) => [...since, removed].find((row) => row.id === id)!);
+            const others = order.filter((id) => id !== removed.id).join();
+            return together(after) && others === since.map((row) => row.id).join() ? [] : [{ rows, removed, since }];
+          }),
+      ),
+    );
+    expect(broken).toEqual([]);
+  });
+
+  it("goes after what was swapped in for the one before it", () => {
+    const row = (id: string, status: SessionMember["status"] = "active"): SessionMember => ({ id, supersetId: null, status });
+    expect(orderRestoring(["a", "b", "c"], [row("a", "swapped"), row("a2"), row("c")], row("b"))).toEqual(["a", "a2", "b", "c"]);
   });
 });

@@ -6,11 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 
-/** The two alarms of a rest: its end, and the warning before it. */
+/** The alarms of a rest, its end and the warning before it, and the one that asks whether the set after it is done. */
 internal class RestAlarms(private val context: Context) {
   enum class Kind(val action: String) {
     END("expo.modules.sessionnotification.REST_END"),
     WARNING("expo.modules.sessionnotification.REST_WARNING"),
+    HINT("expo.modules.sessionnotification.SET_PROBABLY_DONE"),
   }
 
   private data class Setting(val at: Long, val endsAt: Long, val exact: Boolean)
@@ -25,6 +26,8 @@ internal class RestAlarms(private val context: Context) {
   fun apply(plan: AlarmPlan, endsAt: Long?) {
     apply(Kind.END, plan.end, endsAt)
     apply(Kind.WARNING, plan.warning, endsAt)
+    // It is not of a rest: a set can be under way without one.
+    apply(Kind.HINT, plan.hint, (plan.hint as? AlarmChange.Set)?.at)
   }
 
   fun cancel() = apply(AlarmPlan(AlarmChange.Cancel, AlarmChange.Cancel), null)
@@ -59,6 +62,19 @@ internal class RestAlarms(private val context: Context) {
       intent(kind).putExtra(ENDS_AT, setting.endsAt),
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+    if (kind == Kind.HINT) {
+      // It only changes a line of the notification, so it wakes nothing: it comes with whatever wakes the phone, as a look at it does.
+      if (setting.exact) {
+        try {
+          manager.setExact(AlarmManager.RTC, setting.at, alarm)
+          return
+        } catch (_: SecurityException) {
+          // The permission was taken away just now.
+        }
+      }
+      manager.set(AlarmManager.RTC, setting.at, alarm)
+      return
+    }
     if (setting.exact) {
       try {
         manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, setting.at, alarm)

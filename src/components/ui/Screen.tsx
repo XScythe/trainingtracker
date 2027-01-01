@@ -1,4 +1,4 @@
-import { createContext, use, useState, type ReactNode, type Ref } from "react";
+import { createContext, use, useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import { Animated, FlatList, ScrollView, View, type FlatListProps } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaView } from "react-native-safe-area-context";
 import { colors } from "../../theme";
@@ -31,9 +31,9 @@ const useScrolled = () => {
   } as const;
 };
 
-function Scrolled({ children }: { children: ReactNode }) {
+function Scrolled({ children, scrollRef }: { children: ReactNode; scrollRef: Ref<ComponentRef<typeof ScrollView>> | undefined }) {
   return (
-    <ScrollView testID="screen-body" className="flex-1" contentContainerClassName="gap-4 px-4" {...useScrolled()}>
+    <ScrollView ref={scrollRef} testID="screen-body" className="flex-1" contentContainerClassName="gap-4 px-4" {...useScrolled()}>
       {children}
     </ScrollView>
   );
@@ -51,6 +51,8 @@ export function ScreenList<Item>(props: FlatListProps<Item> & { ref?: Ref<FlatLi
  *
  * Android draws the keyboard over the app without resizing it, so the screen ends above the open keyboard: the footer
  * stays in reach and what scrolls can be scrolled above it. Nothing then covers what scrolls, so that no field is typed into unseen.
+ *
+ * `scrollRef` is for a screen that is asked for its top while it keeps its scroll offset, as a tab does.
  */
 export function Screen({
   children,
@@ -59,6 +61,7 @@ export function Screen({
   footer,
   scroll = true,
   topInset = false,
+  scrollRef,
 }: {
   children: ReactNode;
   header?: ReactNode;
@@ -66,6 +69,7 @@ export function Screen({
   footer?: ReactNode;
   scroll?: boolean;
   topInset?: boolean;
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   const keyboardHeight = useKeyboardHeight();
   const insets = use(SafeAreaInsetsContext) ?? NO_INSETS;
@@ -92,7 +96,7 @@ export function Screen({
       {(!typing || headerStays) && header}
       <Covered value={covered}>
         {scroll ? (
-          <Scrolled>{children}</Scrolled>
+          <Scrolled scrollRef={scrollRef}>{children}</Scrolled>
         ) : (
           <View testID="screen-body" className="flex-1">
             {children}
