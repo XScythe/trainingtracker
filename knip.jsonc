@@ -27,8 +27,6 @@
     // Required peer of @testing-library/react-native and its types.
     "react-test-renderer",
     "@types/react-test-renderer",
-    // Installed by nativewind; a test loads the module of it that raises a startup warning.
-    "react-native-css-interop",
     // Run by git hooks (lefthook.yml), not imported.
     "lefthook",
   ],
