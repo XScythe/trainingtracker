@@ -46,12 +46,12 @@ class NotificationLayoutTest {
   private val mostExpanded = 252 - 70
   private val mostCollapsed = 48
 
-  private fun content(state: SessionState, now: Long = NOW) = timedFromNow(held(null, state, NOW).content(now))
+  private fun content(state: SessionState, now: Long = NOW) = timedFromNow(held(null, state, NOW).content(now), now)
 
   /** The clock counts on from the test's own time, so that it reads as long as on a phone: "01:30", not hundreds of hours. */
-  private fun timedFromNow(content: NotificationContent): NotificationContent {
+  private fun timedFromNow(content: NotificationContent, now: Long = NOW): NotificationContent {
     val timer = content.timer as? Timer.Counting ?: return content
-    return content.copy(timer = timer.copy(at = System.currentTimeMillis() + (timer.at - NOW)))
+    return content.copy(timer = timer.copy(at = System.currentTimeMillis() + (timer.at - now)))
   }
 
   private fun draw(views: RemoteViews, width: Int = this.width): ViewGroup {
@@ -107,6 +107,10 @@ class NotificationLayoutTest {
     val longest = next.copy(exercise = "Barbell Bench Press - Medium Grip", position = "Warm-up 2 of 4", load = "+102.5 kg", reps = 12)
     return rests.mapIndexed { i, note -> "rest-$i" to content(session(restNote = note, next = longest)) } + listOf(
       "paused" to content(session(rest = Rest(NOW - 30_000, NOW + 600_000, pausedAt = NOW), next = next)),
+      "long-set" to content(session(rest = null, next = longest)),
+      "long-rest-over" to content(session(next = longest), now = NOW + 90_000),
+      // A set left open past an hour, so that the clock is at its widest.
+      "hour" to content(session(rest = null, next = longest), now = NOW + 3_700_000),
       "set" to content(session(rest = null, next = next)),
       "rest-over" to content(session(next = next), now = NOW + 90_000),
       "unknown" to content(session(rest = null, next = next.copy(load = null, reps = null, previous = null, canLog = false))),
