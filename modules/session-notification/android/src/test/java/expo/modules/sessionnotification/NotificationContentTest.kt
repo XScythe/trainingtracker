@@ -64,9 +64,9 @@ class NotificationContentTest {
     assertEquals("Log set", of(bench.copy(load = null, reps = null)).quick?.description)
 
     val unknown = of(bench.copy(load = null, reps = null, previous = null, canLog = false))
-    assertEquals(listOf("Edit"), unknown.labels)
+    assertEquals(listOf("Edit", "Whole plan"), unknown.labels)
     assertEquals("Edit set", unknown.quick?.description)
-    assertNull(unknown.buttons.single().tap)
+    assertEquals(listOf(null, null), unknown.buttons.map { it.tap })
     assertEquals("Bench Press", unknown.next)
     assertEquals("Open the app to enter the set", unknown.note)
   }

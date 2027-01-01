@@ -211,26 +211,51 @@ class NotificationLayoutTest {
       for ((kind, view) in listOf("collapsed" to collapsed(content), "heads-up" to headsUp(content))) {
         png("$kind-$name", view)
         assertTrue("$kind $name is ${view.height} dp high", view.height <= mostCollapsed)
-        // A name or how it stands may end in "…": one row has no room for it. The clock and the button's word may not be cut.
-        assertEquals("$kind $name", emptyList<String>(), cut(view).filter { it != content.exercise && it != content.status })
+        assertEquals("$kind $name", emptyList<String>(), cut(view))
       }
     }
   }
 
   @Test
+  fun `the collapsed notification and the heads-up hold the name of every Exercise the app comes with, whole`() {
+    val dense = states("?").filter { (name, _) ->
+      name in listOf("rest, null", "paused, null", "set", "set to enter, first time", "hour", "rest over", "rest over to enter")
+    }
+    assertEquals(7, dense.size)
+    val cutOff = names.flatMap { exercise ->
+      dense.flatMap { (state, content) ->
+        val named = content.copy(title = exercise, exercise = exercise)
+        listOf("collapsed" to collapsed(named), "heads-up" to headsUp(named))
+          .filter { (_, view) -> view.height > mostCollapsed || cut(view).isNotEmpty() }
+          .map { (kind, _) -> "$kind $state: $exercise" }
+      }
+    }
+    File("build/cutoff-collapsed.txt").writeText(cutOff.joinToString("\n"))
+    assertEquals(emptyList<String>(), cutOff)
+  }
+
+  private fun says(view: View, part: String) = words(view).any { part in it }
+
+  @Test
+  fun `a name that reads as a format is shown as it is`() {
+    val name = "100% %s Press"
+    for ((state, content) in states(name).filter { it.second.exercise != null }) assertTrue(state, says(collapsed(content), name))
+  }
+
+  @Test
   fun `the collapsed notification names the Exercise in every state, with and without an amount`() {
     for ((name, content) in states("Mine Cart Haul").filter { it.second.exercise != null }) {
-      assertTrue(name, "Mine Cart Haul" in words(collapsed(content)))
+      assertTrue(name, says(collapsed(content), "Mine Cart Haul"))
     }
-    assertTrue("All sets logged" in words(collapsed(content(session(rest = null, next = null)))))
+    assertTrue(says(collapsed(content(session(rest = null, next = null))), "All sets logged"))
   }
 
   @Test
   fun `the heads-up at a rest's end says that the rest is over`() {
     for ((name, content) in states("Mine Cart Haul").filter { it.first.startsWith("rest over") || it.first == "logged, rest over" }) {
-      val said = words(headsUp(content))
-      assertTrue("$name: $said", "Rest over" in said)
-      content.exercise?.let { assertTrue("$name: $said", it in said) }
+      val view = headsUp(content)
+      assertTrue("$name: ${words(view)}", says(view, "Rest over"))
+      content.exercise?.let { assertTrue("$name: ${words(view)}", says(view, it)) }
     }
   }
 
@@ -240,7 +265,8 @@ class NotificationLayoutTest {
     assertTrue(words(view).containsAll(listOf("Set 2 of 3", "Bench Press", "60 kg × 8", "Last time 60 × 8", "Done", "Edit")))
     assertEquals("Log 60 kg × 8", view.findViewById<View>(R.id.first).contentDescription)
     assertTrue(words(expanded(content(session()))).containsAll(listOf("Pause", "Start set")))
-    assertTrue(words(collapsed(content(session(rest = null)))).containsAll(listOf("Bench Press", "Done")))
+    val row = collapsed(content(session(rest = null)))
+    assertTrue(says(row, "Bench Press") && says(row, "Done"))
   }
 
   @Test
@@ -273,7 +299,7 @@ class NotificationLayoutTest {
         }
       }
     }
-    assertEquals(setOf("Pause", "Continue", "Start set", "Done", "Edit"), seen)
+    assertEquals(setOf("Pause", "Continue", "Start set", "Done", "Edit", "Whole plan"), seen)
   }
 
   @Test

@@ -50,10 +50,27 @@ class ClosedAppTest {
   }
 
   @Test
+  fun `a set still to be entered has Edit and Whole plan, which open the app with it closed`() {
+    val now = System.currentTimeMillis()
+    val next = bench.copy(load = null, reps = null, previous = null, canLog = false)
+    val left = held(null, session(rest = null, next = next).copy(link = link), now)
+    StateStore(context).save(left)
+    NotificationPoster(context).post(left.content(now), announced = false, announce = false)
+
+    assertEquals("Edit" to "Whole plan", word(R.id.first_word) to word(R.id.second_word))
+    for ((id, address) in listOf(R.id.first to link, R.id.second to "$link?view=plan")) {
+      press(id)
+      val opened = shadowOf(context as Application).nextStartedActivity
+      assertEquals(Intent.ACTION_VIEW to address, opened.action to opened.dataString)
+    }
+    assertEquals(emptyList<Action>(), StateStore(context).actions)
+  }
+
+  @Test
   fun `Pause, Continue, Start set, Done and Edit do their work with the app closed`() {
     val now = System.currentTimeMillis()
     val next = bench.copy(photo = "session_notification_test_photo")
-    val state = session(rest = Rest(now - 30_000, now + 90_000), next = next, loggedAt = now - 30_000)
+    val state = session(rest = Rest(now - 30_000, now + 3_600_000), next = next, loggedAt = now - 30_000)
       .copy(startedAt = now - 600_000, link = link)
     val left = held(null, state, now)
     StateStore(context).save(left)

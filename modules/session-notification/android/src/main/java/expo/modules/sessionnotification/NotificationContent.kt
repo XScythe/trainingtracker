@@ -43,9 +43,9 @@ internal sealed interface Timer {
   data class Still(val text: String) : Timer
 }
 
-internal enum class Sign { PAUSE, CONTINUE, START, DONE, EDIT }
+internal enum class Sign { PAUSE, CONTINUE, START, DONE, EDIT, PLAN }
 
-/** `description` is what a screen reader says. Without a `tap` the button opens the app at the set. */
+/** `description` is what a screen reader says. Without a `tap` the button opens the app: at the set, or at the whole plan. */
 internal data class Button(val sign: Sign, val label: String, val description: String, val tap: Tap?)
 
 internal fun Held.content(now: Long): NotificationContent {
@@ -88,7 +88,8 @@ internal fun Held.content(now: Long): NotificationContent {
     previous = next?.previous,
     restOver = restOver,
     buttons = buttons,
-    quick = buttons.find { it.sign == Sign.PAUSE || it.sign == Sign.CONTINUE || it.sign == Sign.DONE } ?: buttons.singleOrNull(),
+    // Pause or Continue in a rest, Done or else Edit during a set.
+    quick = buttons.firstOrNull(),
   )
 }
 
@@ -123,4 +124,6 @@ private fun restButtons(rest: Rest) = listOf(
 private fun setButtons(next: NextSet) = buildList {
   if (next.canLog) add(Button(Sign.DONE, "Done", "Log ${next.amount ?: "set"}", Tap.LogSet(next.token)))
   add(Button(Sign.EDIT, "Edit", "Edit set", tap = null))
+  // A set that cannot be logged as it reads has no Done: the other thing to do is to see the plan it stands in.
+  if (!next.canLog) add(Button(Sign.PLAN, "Whole plan", "Open the whole plan", tap = null))
 }

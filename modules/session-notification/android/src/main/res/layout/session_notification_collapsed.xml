@@ -20,45 +20,49 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="8dp">
+    android:paddingStart="4dp">
 
-    <LinearLayout
+    <!-- The clock and the Exercise in one text, sized to the one row, so that a long name stands whole. -->
+    <FrameLayout
       android:layout_width="0dp"
       android:layout_height="wrap_content"
-      android:layout_weight="1"
-      android:orientation="vertical">
+      android:layout_weight="1">
 
       <Chronometer
         android:id="@+id/timer"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:autoSizeMaxTextSize="14sp"
+        android:autoSizeMinTextSize="7sp"
+        android:autoSizeTextType="uniform"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
         android:includeFontPadding="false"
-        android:singleLine="true"
-        android:textAppearance="@style/SessionNotification.Timer.Small" />
+        android:lineSpacingMultiplier="0.9"
+        android:maxLines="4"
+        android:fontFeatureSettings="tnum"
+        android:textAppearance="@style/SessionNotification.Exercise" />
 
       <TextView
         android:id="@+id/still"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:textAppearance="@style/SessionNotification.Timer.Small"
-        android:singleLine="true" />
-
-      <TextView
-        android:id="@+id/title"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="48dp"
+        android:autoSizeMaxTextSize="14sp"
+        android:autoSizeMinTextSize="7sp"
+        android:autoSizeTextType="uniform"
         android:ellipsize="end"
+        android:gravity="center_vertical"
         android:includeFontPadding="false"
-        android:textAppearance="@style/SessionNotification.Exercise"
-        android:maxLines="1" />
-    </LinearLayout>
+        android:lineSpacingMultiplier="0.9"
+        android:maxLines="4"
+        android:fontFeatureSettings="tnum"
+        android:textAppearance="@style/SessionNotification.Exercise" />
+    </FrameLayout>
 
     <LinearLayout
       android:id="@+id/quick"
       android:layout_width="wrap_content"
-      android:layout_marginStart="8dp"
+      android:layout_marginStart="4dp"
       android:layout_height="wrap_content"
       android:minWidth="48dp"
       android:minHeight="48dp"
@@ -79,7 +83,8 @@
         android:layout_height="wrap_content"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:textAppearance="@style/SessionNotification.Button" />
+        android:textAppearance="@style/SessionNotification.Button"
+        android:textSize="11sp" />
     </LinearLayout>
   </LinearLayout>
 </RelativeLayout>

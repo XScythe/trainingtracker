@@ -142,11 +142,12 @@ internal class NotificationPoster(private val context: Context, private val sdk:
   private fun action(button: Button, link: String) =
     NotificationCompat.Action.Builder(iconOf(button.sign), button.label, pending(button, link)).build()
 
-  /** A button without a tap opens the app at the set; an activity, as Android lets no receiver start one. */
+  /** A button without a tap opens the app; an activity, as Android lets no receiver start one. */
   private fun pending(button: Button, link: String): PendingIntent? {
     button.tap?.let { return SessionNotificationReceiver.pendingTap(context, it) }
     if (link.isEmpty()) return openApp()
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val address = if (button.sign == Sign.PLAN) "$link?view=plan" else link
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(address)).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     return PendingIntent.getActivity(context, EDIT_REQUEST, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
   }
 
@@ -165,16 +166,31 @@ internal class NotificationPoster(private val context: Context, private val sdk:
     if (content.restOver) builder.setCustomHeadsUpContentView(headsUp(content))
   }
 
+  /**
+   * The one row: the clock and the Exercise in one text, which takes as many lines and as small a size as a long name needs, and
+   * one button.
+   */
   private fun collapsed(content: NotificationContent) = views(R.layout.session_notification_collapsed, content).apply {
     // The Exercise, and in one without a set to do how it stands: there is no room for both.
-    setTextViewText(R.id.title, content.exercise ?: content.status)
+    val name = content.exercise ?: content.status
+    when (val timer = content.timer) {
+      // The Chronometer writes the time where "%s" stands, and reads the rest as a format too.
+      is Timer.Counting -> {
+        val base = baseOf(timer)
+        setChronometer(R.id.timer, base, "%s · ${name.replace("%", "%%")}", true)
+        // Android writes the text as the base is set, which it did before it had the format: set again, the name is there at once.
+        setLong(R.id.timer, "setBase", base)
+      }
+      is Timer.Still -> setTextViewText(R.id.still, "${timer.text} · $name")
+      null -> setTextOrHide(R.id.still, name)
+    }
     setButton(R.id.quick, R.id.quick_sign, R.id.quick_word, content.quick, content)
   }
 
   /** The collapsed view with "Rest over" where the clock is, which has counted nothing yet. */
   private fun headsUp(content: NotificationContent) = collapsed(content).apply {
     setViewVisibility(R.id.timer, View.GONE)
-    setTextOrHide(R.id.still, content.status)
+    setTextOrHide(R.id.still, listOfNotNull(content.status, content.exercise).joinToString(" · "))
   }
 
   private fun expanded(content: NotificationContent) = views(R.layout.session_notification_expanded, content).apply {
@@ -212,12 +228,13 @@ internal class NotificationPoster(private val context: Context, private val sdk:
     setTextOrHide(R.id.still, (timer as? Timer.Still)?.text)
     setViewVisibility(R.id.timer, if (timer is Timer.Counting) View.VISIBLE else View.GONE)
     if (timer is Timer.Counting) {
-      // A Chronometer counts on the clock that starts with the phone.
-      val base = SystemClock.elapsedRealtime() + (timer.at - System.currentTimeMillis())
-      setChronometer(R.id.timer, base, null, true)
+      setChronometer(R.id.timer, baseOf(timer), null, true)
       setChronometerCountDown(R.id.timer, timer.down)
     }
   }
+
+  /** A Chronometer counts on the clock that starts with the phone. */
+  private fun baseOf(timer: Timer.Counting) = SystemClock.elapsedRealtime() + (timer.at - System.currentTimeMillis())
 
   private fun RemoteViews.setButton(id: Int, sign: Int, word: Int, button: Button?, content: NotificationContent) {
     setViewVisibility(id, if (button == null) View.GONE else View.VISIBLE)
@@ -253,6 +270,7 @@ internal class NotificationPoster(private val context: Context, private val sdk:
     Sign.START -> R.drawable.session_notification_play
     Sign.DONE -> R.drawable.session_notification_check
     Sign.EDIT -> R.drawable.session_notification_edit
+    Sign.PLAN -> R.drawable.session_notification_plan
   }
 
   private fun RemoteViews.setTextOrHide(id: Int, text: String?) {
