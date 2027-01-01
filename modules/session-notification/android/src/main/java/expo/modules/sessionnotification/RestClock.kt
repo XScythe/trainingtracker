@@ -5,9 +5,9 @@ import android.os.Looper
 import kotlin.math.max
 
 /**
- * Tells of a rest's end while the process lives and the phone is awake. The alarm of the end does so too, but Android gives an app
- * one alarm a minute or so while the phone idles: after the one that warns, 10 seconds before, that of the end comes up to a minute
- * late, in the middle of the next set.
+ * Tells of a moment, a rest's end or when a set is probably done, while the process lives and the phone is awake. Their alarms do so
+ * too, but Android gives an app one alarm a minute or so while the phone idles: after the one that warns, 10 seconds before a rest's
+ * end, that of the end comes up to a minute late, in the middle of the next set.
  */
 internal class RestClock(private val onEnd: (endsAt: Long) -> Unit) {
   private val handler = Handler(Looper.getMainLooper())

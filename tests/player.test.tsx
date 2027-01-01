@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
-import { AccessibilityInfo, Animated, Dimensions, StyleSheet } from "react-native";
+import { AccessibilityInfo, Animated, DeviceEventEmitter, Dimensions, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppDataProvider } from "../src/components/AppDataProvider";
 import { LiveSession } from "../src/components/session/LiveSession";
@@ -13,7 +13,13 @@ import { textProblems } from "./support/rendered-text";
 
 // The live Session as a player: the set to do, the rest that follows it by itself, and the way to the whole plan.
 
-const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), dismissTo: jest.fn(), canGoBack: () => true };
+const mockRouter = {
+  push: jest.fn(),
+  replace: jest.fn(),
+  back: jest.fn(),
+  dismissTo: jest.fn(),
+  canGoBack: () => true,
+};
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   useRouter: () => mockRouter,
@@ -64,8 +70,19 @@ const setup = async ({
   before: doneBefore = !freestyle,
   superset = false,
   unilateral = false,
-}: { freestyle?: boolean; done?: boolean; before?: boolean; superset?: boolean; unilateral?: boolean } = {}) => {
-  const api = createAppDataApi(openTestDatabase(), [{ ...exercise("Bench", "barbell"), unilateral }, exercise("Row", "dumbbell")]);
+  loadType = "external",
+}: {
+  loadType?: "external" | "time" | "distance";
+  freestyle?: boolean;
+  done?: boolean;
+  before?: boolean;
+  superset?: boolean;
+  unilateral?: boolean;
+} = {}) => {
+  const api = createAppDataApi(openTestDatabase(), [
+    { ...exercise("Bench", "barbell"), unilateral, loadType },
+    exercise("Row", "dumbbell"),
+  ]);
   api.setWeightUnit("kg");
   api.createGymProfile(presetSettings("commercial"));
   const program = api.createProgram({ name: "Push Pull", goalProfile: "Hypertrophy" });
@@ -80,17 +97,32 @@ const setup = async ({
     jest.setSystemTime(START - 7 * 86_400_000);
     const before = api.startSession({ workoutTemplateId: push.id });
     for (let i = 0; i < 3; i++) {
-      api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null });
+      api.recordSetLog(before.exercises[0].id, {
+        setType: "working",
+        measure: "reps",
+        amount: 8,
+        loadKg: kg(60),
+        rir: null,
+      });
     }
     api.finishSession(before.id);
     jest.setSystemTime(START);
   }
   const session = api.startSession(freestyle ? {} : { workoutTemplateId: push.id });
-  const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(62.5), rir: null } as const;
+  const set = {
+    setType: "working",
+    measure: "reps",
+    amount: 8,
+    loadKg: kg(62.5),
+    rir: null,
+  } as const;
   if (done) for (const { id } of session.exercises) for (let i = 0; i < 3; i++) api.recordSetLog(id, set);
   await render(
     <SafeAreaProvider
-      initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 24, right: 0, bottom: 16, left: 0 } }}
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 360, height: 800 },
+        insets: { top: 24, right: 0, bottom: 16, left: 0 },
+      }}
     >
       <AppDataProvider api={api}>
         <LiveSession sessionId={session.id} />
@@ -301,6 +333,227 @@ describe("the rest", () => {
     expectPosition("Set 2 of 3");
     await pass(7);
     expect(screen.getByTestId("set-clock")).toHaveTextContent("7s");
+  });
+
+  const hint = () => screen.getByTestId("probably-done");
+  /** The first set logged and its rest ended by Start: the second is under way. */
+  const secondSet = async (options?: Parameters<typeof setup>[0]) => {
+    const context = await setup(options);
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    await pass(1);
+    await press("Start set");
+    return context;
+  };
+
+  it("asks whether the set is done once its clock passes 90 s, and no longer once it is logged", async () => {
+    await secondSet();
+    await pass(89);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+    expect(textProblems()).toEqual([]);
+    await logSet("set 2 Bench");
+    await pass(1);
+    await press("Start set");
+    expect(hint()).toHaveTextContent("");
+  });
+
+  it("has the question's line in a polite live region before it asks, so that a screen reader hears it", async () => {
+    await secondSet();
+    const line = hint();
+    expect(line.props.accessibilityLiveRegion).toBe("polite");
+    await pass(90);
+    // The same line, filled: a screen reader hears only what changed in it. That nothing moves with it is shown on a device.
+    expect(hint()).toBe(line);
+  });
+
+  it.each([
+    // The Set Prescription asks for 30 to 60 s, which take 45 s, and for 1 to 2 km, which take 9 minutes.
+    ["time", "Seconds", "45", 90],
+    ["distance", "Distance (km)", "1", 1080],
+  ] as const)("asks twice as long after as a set of %s should take, and of a rest that ran out", async (loadType, field, amount, after) => {
+    const { api, id } = await setup({ loadType, before: false });
+    await fireEvent.changeText(screen.getByLabelText(`${field} set 1 Bench`), amount);
+    await logSet("set 1 Bench");
+    const { rest } = api.getSession(id)!;
+    await pass((rest!.endsAt - Date.now()) / 1000);
+    await pass(after - 1);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("asks for an Exercise without a Set Prescription too", async () => {
+    const { api, id } = await setup({ freestyle: true });
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
+    await fill(1, "60", "30");
+    await logSet("set 1 Bench");
+    await pass(1);
+    await press("Start set");
+    // Goes by the 30 reps the set reads, which take two minutes.
+    await pass(239);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("never asks before the first set of a Session, which has no clock", async () => {
+    await setup();
+    await pass(3600);
+    expect(hint()).toHaveTextContent("");
+    await swipe(10, -120);
+    await pass(3600);
+    expect(hint()).toHaveTextContent("");
+  });
+
+  it("stops asking when the rest is gone back to, and asks again of the set begun after it", async () => {
+    await secondSet();
+    await pass(90);
+    await press("Back to rest");
+    expect(screen.queryByTestId("probably-done")).toBeNull();
+    await pass(1);
+    await press("Start set");
+    expect(hint()).toHaveTextContent("");
+  });
+
+  it("stops asking when another Exercise is turned to, and counts that one's set from then", async () => {
+    await secondSet();
+    await pass(90);
+    await swipe(10, -120);
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    expect(hint()).toHaveTextContent("");
+    await pass(89);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+    await press("Previous Exercise: Bench");
+    expect(hint()).toHaveTextContent("");
+  });
+
+  /** The classes of the ground the set's clock stands on. */
+  const clockGround = () => String(screen.getByTestId("set-clock-ground").props.className).split(" ");
+
+  it.each([
+    ["a numbered set", async () => undefined],
+    [
+      "a warm-up",
+      async (api: AppDataApi, id: string) => {
+        const live = liveSessionOf(api, id);
+        await act(async () => live.warmUp(live.read().exercises[0], [{ reps: 5, loadKg: kg(20) }]));
+      },
+    ],
+    [
+      "the one mark that stands alone",
+      async () => {
+        await act(async () => Dimensions.set({ window: { ...dimensions.window, width: 320, fontScale: 2 } }));
+      },
+    ],
+  ] as const)("keeps the guide's corners and grid as the clock of %s turns to warning", async (_, arrange) => {
+    const { api, id } = await secondSet();
+    await arrange(api, id);
+    await pass(90);
+    const ground = clockGround();
+    expect(ground).toContain("bg-warning");
+    expect(ground).not.toContain("rounded-full");
+    expect(ground.filter((name) => /\d\.5$/.test(name))).toEqual([]);
+  });
+
+  /** An Exercise without a Set Prescription, its first set logged and the second under way. */
+  const unprescribed = async (loadType: "external" | "time" | "distance", field: string, amount: string) => {
+    const { api, id } = await setup({ freestyle: true, loadType });
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
+    if (loadType === "external") await fireEvent.changeText(load(1), "60");
+    await fireEvent.changeText(screen.getByLabelText(`${field} set 1 Bench`), amount);
+    await logSet("set 1 Bench");
+    await pass(1);
+    await press("Start set");
+    return {
+      api,
+      id,
+      type: (to: string) => fireEvent.changeText(screen.getByLabelText(`${field} set 2 Bench`), to),
+    };
+  };
+
+  it.each([
+    ["external", "Reps", "11", "30"],
+    ["time", "Seconds", "45", "60"],
+    ["distance", "Distance (km)", "0.125", "0.2"],
+  ] as const)("goes on asking of a set of %s typed to take longer once it asked", async (loadType, field, amount, longer) => {
+    const { type } = await unprescribed(loadType, field, amount);
+    await pass(100);
+    expect(hint()).toHaveTextContent("Done with this set?");
+    await type(longer);
+    expect(hint()).toHaveTextContent("Done with this set?");
+    // Nor does a blank field, or one typed shorter, and then longer again.
+    await type("");
+    expect(hint()).toHaveTextContent("Done with this set?");
+    await type(amount);
+    await type(longer);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("goes on asking of a set stepped to more reps once it asked", async () => {
+    await unprescribed("external", "Reps", "11");
+    await pass(92);
+    await press("Increase Reps set 2 Bench");
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("goes on asking where the logged set its numbers come from is put right", async () => {
+    const { api, id } = await unprescribed("external", "Reps", "11");
+    await pass(92);
+    const live = liveSessionOf(api, id);
+    const [of] = live.read().exercises;
+    await act(async () => live.edit(of, of.exercise.setLogs[0], { amount: "30" }, { now: Date.now() }));
+    expect(screen.getByLabelText("Reps set 2 Bench")).toHaveDisplayValue("30");
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("goes on asking where a warm-up is put before the set under way", async () => {
+    const { api, id } = await unprescribed("external", "Reps", "30");
+    await pass(241);
+    const live = liveSessionOf(api, id);
+    const [of] = live.read().exercises;
+    await act(async () => live.warmUp(of, [{ reps: 40, loadKg: kg(20) }]));
+    expect(screen.getByTestId("set-position")).toHaveAccessibleName(/^Warm-up/);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("asks later of a set typed to take longer before it asked", async () => {
+    const { type } = await unprescribed("external", "Reps", "11");
+    await pass(50);
+    await type("30");
+    await pass(189);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  const keyboard = (height: number) =>
+    act(async () =>
+      DeviceEventEmitter.emit(height ? "keyboardDidShow" : "keyboardDidHide", {
+        endCoordinates: { height },
+      }),
+    );
+
+  it("goes on asking while a number is typed, in the same line as after it", async () => {
+    await secondSet();
+    await pass(90);
+    const line = hint();
+    await keyboard(300);
+    // That it is in sight above the keyboard, Jest cannot say: `.maestro/session.yaml` does.
+    expect(hint()).toHaveTextContent("Done with this set?");
+    expect(hint()).toBe(line);
+    await keyboard(0);
+    expect(hint()).toBe(line);
+  });
+
+  it("comes while a number is typed too", async () => {
+    await secondSet();
+    await keyboard(500);
+    await pass(90);
+    expect(hint()).toHaveTextContent("Done with this set?");
   });
 
   it("is held where it is, says so, and runs on from there", async () => {
@@ -767,7 +1020,13 @@ describe("what the rest never leaves out", () => {
 
   it("goes on with an Exercise added once every planned set is done, and can still finish", async () => {
     const { api, id } = await setup();
-    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    const set = {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    } as const;
     await act(async () => {
       const [bench, row] = api.getSession(id)!.exercises;
       api.addSessionExercise(id, "Row");
@@ -787,7 +1046,13 @@ describe("what the rest never leaves out", () => {
   it("asks for both sides of a Superset's round that ends with a set of both", async () => {
     const { api, id } = await setup({ superset: true, unilateral: true, before: false });
     const [bench, row] = api.getSession(id)!.exercises;
-    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    const set = {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    } as const;
     await act(async () => {
       api.recordSetLog(bench.id, { ...set, side: "left" }, START + 1);
       api.recordSetLog(bench.id, { ...set, side: "right" }, START + 2);
@@ -896,7 +1161,13 @@ describe("what the rest never leaves out", () => {
   it("asks at the end about the set logged last, not the one a rest followed", async () => {
     const { api, id } = await setup({ superset: true });
     const [bench, row] = api.getSession(id)!.exercises;
-    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    const set = {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    } as const;
     await act(async () => {
       for (const at of [1, 2, 3]) api.recordSetLog(row.id, set, START + at);
       for (const at of [4, 5]) api.recordSetLog(bench.id, set, START + at);
@@ -959,7 +1230,13 @@ describe("what the rest never leaves out", () => {
   it("offers no more of an Exercise once the one done after it is skipped", async () => {
     const { api, id } = await setup({ freestyle: true, before: true });
     await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
-    const set = { setType: "working", measure: "reps", amount: 8, loadKg: kg(60), rir: null } as const;
+    const set = {
+      setType: "working",
+      measure: "reps",
+      amount: 8,
+      loadKg: kg(60),
+      rir: null,
+    } as const;
     await act(async () => {
       const [bench] = api.getSession(id)!.exercises;
       for (const at of [1, 2, 3]) api.recordSetLog(bench.id, set, START + at);
@@ -1158,7 +1435,9 @@ describe("what the reps left say of the next set", () => {
     await answer(4);
     expect(screen.getByTestId("set-guidance")).toBeTruthy();
     const countdownIn = async (height: number) => {
-      await fireEvent(screen.getByTestId("rest-room"), "layout", { nativeEvent: { layout: { height } } });
+      await fireEvent(screen.getByTestId("rest-room"), "layout", {
+        nativeEvent: { layout: { height } },
+      });
       return StyleSheet.flatten(within(screen.getByTestId("rest-timer")).getByText("m").props.style).fontSize / 0.36;
     };
     expect(await countdownIn(300)).toBeCloseTo(112);

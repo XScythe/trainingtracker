@@ -14,7 +14,7 @@ internal data class NotificationContent(
   val timer: Timer?,
   /** What to do: the amount first, since the name of an Exercise may be long and its end cut off. */
   val next: String,
-  /** Why the rest is not the prescribed one, or else what was done last time. */
+  /** Why the rest is not the prescribed one, whether a set under way for long is done, or else what was done last time. */
   val quiet: String?,
   val buttons: List<Button>,
   /** The one of the buttons to have when there is room for one. */
@@ -33,6 +33,12 @@ internal enum class Sign { PAUSE, CONTINUE, START, DONE, LESS, MORE }
 
 /** `description` is what a screen reader says where the button shows only its sign. */
 internal data class Button(val sign: Sign, val label: String, val description: String, val tap: Tap)
+
+/**
+ * What to draw again once the set is probably done: nothing where the notification is not [shown]. Android 14 lets one be swiped
+ * away, and that quiet question is no reason to bring it back.
+ */
+internal fun Held.redrawn(shown: Boolean, now: Long): NotificationContent? = if (shown) content(now) else null
 
 internal fun Held.content(now: Long): NotificationContent {
   val next = state.next
@@ -63,6 +69,7 @@ internal fun Held.content(now: Long): NotificationContent {
     },
     next = nextLine(),
     quiet = state.restNote.takeIf { rest != null }
+      ?: "Done with this set?".takeIf { rest == null && isProbablyDone(now) }
       ?: next?.previous
       ?: "Open the app to enter the set".takeIf { next?.canLog == false },
     buttons = buttons,

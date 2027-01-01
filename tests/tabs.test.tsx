@@ -422,6 +422,16 @@ describe("a live Session", () => {
     expect(screen.getByTestId("set-clock")).toHaveTextContent(/^\d+s$/);
   });
 
+  it("turns the set's clock to warning in the mini player too, once the set is probably done", async () => {
+    const { api, template } = setup();
+    const { id } = api.startSession({ workoutTemplateId: template.id });
+    // A rest over for longer than the 90 s a set is given.
+    api.setRest(id, { startedAt: Date.now() - 300_000, endsAt: Date.now() - 91_000, reason: null });
+    await open("/body-weight");
+    expect(screen.getByTestId("set-clock").props.className).toContain("text-warning");
+    expect(textProblems()).toEqual([]);
+  });
+
   it("shows the Exercise just swapped in or added", async () => {
     const { shown, live } = await onLiveSession();
     await press("More options");

@@ -31,6 +31,13 @@ internal data class NextSet(
   val canLog: Boolean,
   /** Whether nothing is left to do after it, so that no rest follows. */
   val last: Boolean,
+  /** How long it is under way before it is probably done; 0 where the app did not say. */
+  val doneAfterSeconds: Int = 0,
+  /** That time counts no earlier than this; without a rest it is when the set was begun, and null where nothing says that. */
+  val countsFrom: Long? = null,
+  /** What each rep adds to [doneAfterSeconds], for a set whose reps decide it; 0 for any other. */
+  val donePerRepSeconds: Int = 0,
+  val doneAtLeastSeconds: Int = 0,
 ) {
   /** What to do, as "60 kg × 8", "8 reps" or "60 s"; null when there is nothing to say. */
   val amount: String?
