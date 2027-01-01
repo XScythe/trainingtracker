@@ -1,6 +1,10 @@
 package expo.modules.sessionnotification
 
+import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.os.Looper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.View
@@ -19,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.max
@@ -185,6 +190,34 @@ class NotificationLayoutTest {
     val square = NotificationPhoto(context).square(photo(Color.WHITE))!!
     assertEquals(192 to 192, square.width to square.height)
     assertNull(NotificationPhoto(context).square(null))
+  }
+
+  @Test
+  fun `Edit opens the app at the Session, and Done reaches the receiver with the app closed`() {
+    val link = "trainingtracker://sessions/1"
+    val view = draw(poster.expanded(content(session(rest = null).copy(link = link))))
+    val system = shadowOf(context as Application)
+
+    view.findViewById<View>(R.id.second).performClick()
+    shadowOf(Looper.getMainLooper()).idle()
+    val opened = system.nextStartedActivity
+    assertEquals(Intent.ACTION_VIEW to link, opened.action to opened.dataString)
+    assertEquals(context.packageName, opened.`package`)
+
+    view.findViewById<View>(R.id.first).performClick()
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(SessionNotificationReceiver::class.java.name, system.broadcastIntents.single().component?.className)
+  }
+
+  @Test
+  fun `the rest's end still comes as a heads-up, and stays quiet otherwise`() {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    fun posted(announce: Boolean): android.app.Notification {
+      poster.post(content(session(), now = NOW + 90_000), announced = announce, announce = announce)
+      return shadowOf(manager).allNotifications.single()
+    }
+    assertEquals(NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel(posted(false).channelId).importance)
+    assertEquals(NotificationManager.IMPORTANCE_HIGH, manager.getNotificationChannel(posted(true).channelId).importance)
   }
 
   @Test
