@@ -29,6 +29,8 @@ The Delivery Gate report goes in the PR body under Evidence, in a `<details>` bl
 
 The owner reviews a UI change by looking at it, so the body of every PR that changes how a screen looks or what it says has a table under "Before and after": one row for each changed screen or state, "new" where there was none.
 
+Build the rows from the diff: for each changed component, every caller and every state it draws (sheet or menu open, confirmation, Undo, empty, each view it shows in, the notification, large text where the ticket names it), each with a `takeScreenshot` in a flow. A state the base can already reach is not "new": its Before is a picture of the base, `pending Maestro: <flow>` until taken.
+
 ```md
 |                   | Before                                                                                                    | After                                                                                                    |
 | ----------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
