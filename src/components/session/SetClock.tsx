@@ -24,7 +24,7 @@ export function SetClock({ since, chosen = false, overdue = false }: { since: nu
   const minWidth = useClockWidth(60, chosen ? LARGEST : undefined);
   return (
     // The warning's ground reaches a step of the grid into the gaps around the clock, so that nothing moves as it appears.
-    <View className={chosen ? (overdue ? "-mx-1 rounded-cell bg-warning px-1" : "bg-chosen") : ""}>
+    <View testID="set-clock-ground" className={chosen ? (overdue ? "-mx-1 rounded-cell bg-warning px-1" : "bg-chosen") : ""}>
       <Text
         testID="set-clock"
         accessibilityLabel={`Set under way for ${spokenDuration(seconds)}`}

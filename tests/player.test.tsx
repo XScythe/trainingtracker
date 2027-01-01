@@ -432,7 +432,7 @@ describe("the rest", () => {
   });
 
   /** The classes of the ground the set's clock stands on. */
-  const clockGround = () => String(screen.getByTestId("set-clock").parent!.props.className).split(" ");
+  const clockGround = () => String(screen.getByTestId("set-clock-ground").props.className).split(" ");
 
   it.each([
     ["a numbered set", async () => undefined],
