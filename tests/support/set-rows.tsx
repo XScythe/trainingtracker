@@ -33,7 +33,7 @@ export interface Plan {
   /** Hard Sets already logged in the Session, on each side when unilateral. */
   done?: number;
   /** Last Session's sets as `[loadKg, amount]`, for PREVIOUS. */
-  history?: readonly [number, number][];
+  history?: readonly [number | null, number][];
   /** A second Exercise, "Other", after it in a freestyle Session. */
   other?: boolean;
   /** "Lift" in a Superset with "Other"; needs a Set Prescription. */
@@ -55,11 +55,11 @@ export const openLift = async ({
   api.createGymProfile(presetSettings("home-dumbbells"));
   const measure = measureFor(loadType);
   const sides = unilateral ? (["left", "right"] as const) : [null];
-  const record = (id: string, loadKg: number, amount: number, side: "left" | "right" | null) =>
+  const record = (id: string, loadKg: number | null, amount: number, side: "left" | "right" | null) =>
     api.recordSetLog(id, {
       setType: "working",
       ...measured(measure, { amount }),
-      loadKg: loadType === "distance" ? null : kg(loadKg),
+      loadKg: loadType === "distance" || loadKg === null ? null : kg(loadKg),
       rir: null,
       side,
     });

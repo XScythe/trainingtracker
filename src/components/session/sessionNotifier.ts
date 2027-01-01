@@ -53,7 +53,7 @@ function notifiedSet(live: LiveSession, view: ReturnType<LiveSession["read"]>): 
     position: [placeOf(next), row.side].filter(Boolean).join(" · "),
     load: !canLog ? null : inReps ? load : loadAndAmountText(entry, loadType, unit),
     reps: canLog && inReps ? entry.amount : null,
-    previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
+    previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit, row.side)}` : null,
     restSeconds: rest.seconds,
     restNote: rest.reason && REST_REASON_TEXT[rest.reason],
     canLog,

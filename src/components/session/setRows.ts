@@ -270,11 +270,14 @@ export function previousText(previous: PreviousSet, unit: WeightUnit): string {
 
 /**
  * The PREVIOUS column: short under columns that say what the numbers are, e.g. "60 × 8"; with its units when it was measured
- * another way than the Exercise's sets are now.
+ * another way than the Exercise's sets are now. `beside` is the side of the set it stands beside, which already says it: only
+ * the other side is named, in a word, e.g. "8 reps, right".
  */
-export function previousCell(previous: PreviousSet, exercise: SessionExercise, unit: WeightUnit): string {
-  if (!isSameKind(previous, exercise)) return loadAndAmountText(previous, previous.loadType, unit);
-  const { loadKg, amount, measure, loadType, side } = previous;
+export function previousCell(previous: PreviousSet, exercise: SessionExercise, unit: WeightUnit, beside: Side | null): string {
+  const { side } = previous;
+  const sided = (text: string) => (side === null || side === beside ? text : `${text}, ${side}`);
+  if (!isSameKind(previous, exercise)) return sided(loadAndAmountText(previous, previous.loadType, unit));
+  const { loadKg, amount, measure, loadType } = previous;
   const amountOf = measure === "km" ? formatDistance(amount, unit) : measure === "seconds" ? `${amount} s` : String(amount);
   const shown =
     loadKg === null
@@ -282,7 +285,7 @@ export function previousCell(previous: PreviousSet, exercise: SessionExercise, u
         ? `${amount} reps`
         : amountOf
       : `${LOAD_SIGN[loadType] ?? ""}${formatWeight(loadKg, unit)} × ${amountOf}`;
-  return side ? `${shown} ${SIDE_LETTER[side]}` : shown;
+  return sided(shown);
 }
 
 /**

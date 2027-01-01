@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Text, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { movedBodyWeightKg } from "../../domain/body-weight-share";
@@ -33,45 +34,61 @@ const fadeTo = (ground: string) => `linear-gradient(to bottom, ${ground}00 45%, 
 /** What stands beside the marks of the sets, a button and its gap for each beside them, and what the pill of the set on show takes, in dp at the usual text size. */
 const BESIDE_MARKS = 36;
 const BUTTON_ROOM = TOUCH_TARGET + 8;
-/** The bright mark with its clock: "Set 1", or a longer name such as "Warm-up 1". */
+/**
+ * The bright mark with its clock: "Set 1", or a longer name such as "Warm-up 1"; on an Exercise done a side at a time it names
+ * the side too, "Set 1 · Right".
+ */
 const PILL_WIDTH = { set: 136, named: 174 };
-/** What the bright mark takes where it stands alone and says of how many it is: "Set 3 of 3". */
+const SIDED_PILL_WIDTH = { set: 188, named: 232 };
+/** What the bright mark takes where it stands alone and says of how many it is: "Set 3 of 3", "Set 3 of 3 · Right". */
 const ALONE_WIDTH = 160;
+const SIDED_ALONE_WIDTH = 232;
+/** The most buttons that stand beside the marks. */
+const MOST_BUTTONS = 3;
 /** What a mark needs for its number, for one with a side, "2 R", and for its ✓. */
 const LABEL_ROOM = { short: 18, long: 28 };
 const CHECK_ROOM = 18;
 /** What the set on show is called where it is not one of the Exercise's numbered sets. */
 const SET_TYPE_TEXT = { working: null, "warm-up": "Warm-up", drop: "Drop set", failure: "To failure" };
+const SIDE_TEXT = { left: "Left", right: "Right" };
 
 /**
  * The Exercise's sets in a row, as its table numbers them: a ✓ for each one done, the one on show bright, named and with its clock,
  * and those to come dim. Where they do not all fit with their ✓ or number, the one on show stands alone and says of how many it is.
+ * `children` are the buttons beside them, which go under them where the name with its side would be cut off beside them.
  */
 function SetSteps({
   next: { rows, row: shown },
   position,
   since,
   buttons,
+  children,
 }: {
   next: NextSet;
   position: string;
   since: number | null;
   /** How many buttons stand beside them. */
   buttons: number;
+  children: ReactNode;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const scale = Math.min(fontScale, 1.1);
-  const pill = SET_TYPE_TEXT[shown.setType] === null ? PILL_WIDTH.set : PILL_WIDTH.named;
+  const side = shown.side && SIDE_TEXT[shown.side];
+  const pill = (side ? SIDED_PILL_WIDTH : PILL_WIDTH)[SET_TYPE_TEXT[shown.setType] === null ? "set" : "named"];
+  // By the most buttons there can be, so that the row does not move as one comes and goes.
+  const below = side !== null && width - BESIDE_MARKS - MOST_BUTTONS * BUTTON_ROOM < pill * scale;
   // Each mark follows a gap of 4 dp.
-  const across = width - BESIDE_MARKS - buttons * BUTTON_ROOM;
+  const across = width - BESIDE_MARKS - (below ? 0 : buttons * BUTTON_ROOM);
   const room = rows.length > 1 ? (across - pill * scale) / (rows.length - 1) - 4 : 0;
   const needs = (row: (typeof rows)[number]) =>
     row.kind === "logged" ? CHECK_ROOM : (row.label.length > 2 ? LABEL_ROOM.long : LABEL_ROOM.short) * scale;
   const fits = rows.every((row) => row === shown || room >= needs(row));
-  const named = SET_TYPE_TEXT[shown.setType] ?? `Set ${shown.label}`;
-  const alone = !fits && shown.setType === "working" && across >= ALONE_WIDTH * scale ? position.replace(/ · .*$/, "") : named;
-  return (
-    <View className="h-9 flex-1 flex-row items-stretch gap-1">
+  // Without the side's letter, which the pill says as a word.
+  const named = [SET_TYPE_TEXT[shown.setType] ?? `Set ${shown.label.split(" ")[0]}`, side].filter(Boolean).join(" · ");
+  const aloneWidth = side ? SIDED_ALONE_WIDTH : ALONE_WIDTH;
+  const alone = !fits && shown.setType === "working" && across >= aloneWidth * scale ? position : named;
+  const marks = (
+    <View testID="set-marks" className={`h-9 flex-row items-stretch gap-1 ${below ? "" : "flex-1"}`}>
       {(fits ? rows : [shown]).map((row) =>
         row === shown ? (
           <View key="shown" className="flex-row items-center gap-1.5 rounded-full bg-chosen px-3.5">
@@ -84,7 +101,7 @@ function SetSteps({
               className="font-strong text-body text-on-chosen"
             >
               {/* Which warm-up it is, as the marks are numbered among all the sets. */}
-              {shown.setType === "warm-up" ? position.replace(/ (of|·) .*$/, "") : alone}
+              {shown.setType === "warm-up" ? position.replace(/ of \d+/, "") : alone}
             </Text>
             {since !== null && <SetClock since={since} chosen />}
           </View>
@@ -105,6 +122,12 @@ function SetSteps({
           </View>
         ),
       )}
+    </View>
+  );
+  return (
+    <View className={`gap-2 pt-1 ${below ? "" : "flex-row items-center"}`}>
+      {marks}
+      <View className="flex-row justify-end gap-2">{children}</View>
     </View>
   );
 }
@@ -192,7 +215,7 @@ export function SetStage({
     const at = typedNumber(row.amount);
     type({ amount: String(steppedBy(Number.isNaN(at) ? 0 : at, AMOUNT_STEP[measure], direction)) });
   };
-  const position = [placeOf(next), row.side && (row.side === "left" ? "Left" : "Right")].filter(Boolean).join(" · ");
+  const position = [placeOf(next), row.side && SIDE_TEXT[row.side]].filter(Boolean).join(" · ");
   const loadLabel = LOAD_LABEL[loadType];
   // With the room of a half kilogram also where there is none, so that a step to one changes no size.
   const wholeDigits = row.load.search(/[.,]|$/);
@@ -233,32 +256,29 @@ export function SetStage({
           {exerciseName}
         </Text>
         {!typing && (
-          <>
-            <View className="flex-row items-center gap-2 pt-1">
-              <SetSteps
-                next={next}
-                position={position}
-                since={underWay ? since : null}
-                buttons={1 + Number(warmUps !== null) + Number(onAddSet !== null)}
-              />
-              {onAddSet && <RoundButton look="plain" icon="plus" accessibilityLabel={`Add set ${exerciseName}`} onPress={onAddSet} />}
-              {warmUps && (
-                <RoundButton
-                  look={warmUps.underWay ? "chosen" : "plain"}
-                  icon="fire"
-                  accessibilityLabel={`Warm-ups ${exerciseName}`}
-                  onPress={warmUps.onOpen}
-                />
-              )}
+          <SetSteps
+            next={next}
+            position={position}
+            since={underWay ? since : null}
+            buttons={1 + Number(warmUps !== null) + Number(onAddSet !== null)}
+          >
+            {onAddSet && <RoundButton look="plain" icon="plus" accessibilityLabel={`Add set ${exerciseName}`} onPress={onAddSet} />}
+            {warmUps && (
               <RoundButton
-                look={row.rir !== null || row.note.trim() !== "" ? "chosen" : "plain"}
-                icon="tune-variant"
-                accessibilityLabel={`Options ${name}`}
-                {...(row.rir !== null && { accessibilityHint: leaveRepsText(row.rir) })}
-                onPress={onOptions}
+                look={warmUps.underWay ? "chosen" : "plain"}
+                icon="fire"
+                accessibilityLabel={`Warm-ups ${exerciseName}`}
+                onPress={warmUps.onOpen}
               />
-            </View>
-          </>
+            )}
+            <RoundButton
+              look={row.rir !== null || row.note.trim() !== "" ? "chosen" : "plain"}
+              icon="tune-variant"
+              accessibilityLabel={`Options ${name}`}
+              {...(row.rir !== null && { accessibilityHint: leaveRepsText(row.rir) })}
+              onPress={onOptions}
+            />
+          </SetSteps>
         )}
       </View>
       <View className="gap-2 px-4 pb-3 pt-3">
@@ -279,7 +299,7 @@ export function SetStage({
             className="flex-row items-center justify-center gap-2"
           >
             <Icon name="history" size={18} color={colors["text-muted"]} />
-            <Text className="font-body text-body text-text-muted">{previousCell(previous, exercise, unit)}</Text>
+            <Text className="font-body text-body text-text-muted">{previousCell(previous, exercise, unit, row.side)}</Text>
             <Text
               testID={compared ? "set-comparison" : undefined}
               style={{ minWidth: COMPARISON_WIDTH * fontScale }}

@@ -596,3 +596,34 @@ describe("leave to notify and exact alarms", () => {
     expect(notice()).toBeNull();
   });
 });
+
+describe("the notification's set of a unilateral Exercise", () => {
+  /** Split Squat, bodyweight, done last time on both sides, each set from the left. */
+  const sided = async () => {
+    const api = createAppDataApi(openTestDatabase(), [exercise("Split Squat", { loadType: "bodyweight", unilateral: true })]);
+    api.setWeightUnit("kg");
+    api.createGymProfile(presetSettings("home-dumbbells"));
+    const start = () => {
+      const { id } = api.startSession();
+      api.addSessionExercise(id, "Split_Squat");
+      return api.getSession(id)!;
+    };
+    jest.setSystemTime(START - 2 * 86_400_000);
+    const before = start();
+    for (const side of ["right", "right"] as const) {
+      api.recordSetLog(before.exercises[0].id, { setType: "working", measure: "reps", amount: 8, loadKg: null, rir: null, side });
+    }
+    api.finishSession(before.id);
+    jest.setSystemTime(START);
+    const { id } = start();
+    launch(api);
+    await openSession(api, id);
+  };
+
+  it("says the side in a word, and last time's only where it was the other one", async () => {
+    await sided();
+    expect(mockSystem.shown!.next).toMatchObject({ position: "Set 1 · left", previous: "Last time 8 reps, right" });
+    await tap(logAction());
+    expect(mockSystem.shown!.next).toMatchObject({ position: "Set 1 · right", previous: "Last time 8 reps" });
+  });
+});
