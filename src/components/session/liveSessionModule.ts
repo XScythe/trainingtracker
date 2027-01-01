@@ -7,6 +7,7 @@ import { isHardSet } from "../../domain/progression";
 import { isResting, restTimerAt, type Rest } from "../../domain/rest-timer";
 import { restAppliesAfter } from "../../domain/superset";
 import type { WeightUnit } from "../../domain/units";
+import { probablyDoneSeconds } from "../../domain/session-length";
 import { warmUpSets, warmUpsLeft } from "../../domain/warm-up";
 import { useAppData } from "../AppDataProvider";
 import { editedSetLog } from "../SetLogForm";
@@ -62,8 +63,28 @@ export function liveSessionOf(api: AppDataApi, id: string) {
   const read = ({ planned = false }: { planned?: boolean } = {}) => {
     const now = session();
     const view = steps.sessionView(store, now, drafts(), unit(), { planned });
+    const begunAt = steps.setBegunAt(store, now);
+    // The whole plan offers no set of an Exercise nobody planned, so it does not say which one is on show.
+    const doneHint =
+      planned || !view.next
+        ? null
+        : {
+            /** How long the set to do is under way before it is probably done. */
+            afterSeconds: probablyDoneSeconds(view.next.exercise.prescription, view.next.row.entry),
+            /** That time counts no earlier than this: since when its Exercise has been the one to do. */
+            countsFrom: store.onShowSince(view.next.exercise.id),
+          };
     return {
       ...view,
+      doneHint,
+      /**
+       * When the set under way is probably done and was not logged; null for one without a clock. While a rest runs it is yet to
+       * come, and a paused one has no set under way.
+       */
+      probablyDoneAt:
+        doneHint && begunAt !== null && now.rest?.pausedAt === undefined
+          ? Math.max(begunAt, doneHint.countsFrom) + doneHint.afterSeconds * 1000
+          : null,
       session: now,
       unit: unit(),
       active: steps.activeOf(now),
@@ -73,7 +94,7 @@ export function liveSessionOf(api: AppDataApi, id: string) {
       /** Whether Finish asks first. */
       finishAsks: steps.finishAsks(now, view.left),
       /** The moment the set under way was begun; null where nothing says it. */
-      begunAt: steps.setBegunAt(store, now),
+      begunAt,
       /** The sets logged so far beside last time's. */
       compared: steps.comparedSetsOf(view.counted),
     };

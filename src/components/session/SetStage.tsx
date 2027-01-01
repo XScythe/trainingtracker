@@ -51,11 +51,13 @@ function SetSteps({
   next: { rows, row: shown },
   position,
   since,
+  overdue,
   buttons,
 }: {
   next: NextSet;
   position: string;
   since: number | null;
+  overdue: boolean;
   /** How many buttons stand beside them. */
   buttons: number;
 }) {
@@ -86,7 +88,7 @@ function SetSteps({
               {/* Which warm-up it is, as the marks are numbered among all the sets. */}
               {shown.setType === "warm-up" ? position.replace(/ (of|·) .*$/, "") : alone}
             </Text>
-            {since !== null && <SetClock since={since} chosen />}
+            {since !== null && <SetClock since={since} chosen overdue={overdue} />}
           </View>
         ) : (
           <View
@@ -128,6 +130,7 @@ export function SetStage({
   bodyWeightKg,
   underWay,
   since,
+  probablyDone,
   turns,
   onDemo,
   onOptions,
@@ -145,6 +148,8 @@ export function SetStage({
   underWay: boolean;
   /** The moment it was begun; null where nothing says it. */
   since: number | null;
+  /** Whether it has been under way for so long that it is probably done, and was not logged. */
+  probablyDone: boolean;
   turns: Turns;
   onDemo: (() => void) | null;
   /** Opens the set's sheet. */
@@ -239,6 +244,7 @@ export function SetStage({
                 next={next}
                 position={position}
                 since={underWay ? since : null}
+                overdue={probablyDone}
                 buttons={1 + Number(warmUps !== null) + Number(onAddSet !== null)}
               />
               {onAddSet && <RoundButton look="plain" icon="plus" accessibilityLabel={`Add set ${exerciseName}`} onPress={onAddSet} />}
@@ -316,7 +322,17 @@ export function SetStage({
           </View>
         </Arrival>
         {onFinish && !typing && <Button icon="flag-checkered" label="Finish" accessibilityLabel="Finish Session" onPress={onFinish} />}
-        <View className="pt-1">
+        <View>
+          {/* Its room is kept, so that neither the numbers nor the button move as it appears; and it stays while a number is typed,
+              though out of sight, so that a screen reader hears it once. */}
+          <Text
+            testID="probably-done"
+            accessibilityLiveRegion="polite"
+            style={typing ? undefined : { minHeight: PROBLEM_LINE * fontScale }}
+            className={`text-center font-body text-caption text-warning ${typing ? "absolute opacity-0" : ""}`}
+          >
+            {probablyDone ? "Done with this set?" : ""}
+          </Text>
           <Transport left={<PreviousExercise {...turns} />} right={<NextExercise {...turns} />}>
             {underWay ? (
               <Button

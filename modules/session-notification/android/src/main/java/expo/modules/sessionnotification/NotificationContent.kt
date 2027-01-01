@@ -14,7 +14,7 @@ internal data class NotificationContent(
   val timer: Timer?,
   /** What to do: the amount first, since the name of an Exercise may be long and its end cut off. */
   val next: String,
-  /** Why the rest is not the prescribed one, or else what was done last time. */
+  /** Why the rest is not the prescribed one, whether a set under way for long is done, or else what was done last time. */
   val quiet: String?,
   val buttons: List<Button>,
   /** The one of the buttons to have when there is room for one. */
@@ -63,6 +63,7 @@ internal fun Held.content(now: Long): NotificationContent {
     },
     next = nextLine(),
     quiet = state.restNote.takeIf { rest != null }
+      ?: "Done with this set?".takeIf { rest == null && isProbablyDone(now) }
       ?: next?.previous
       ?: "Open the app to enter the set".takeIf { next?.canLog == false },
     buttons = buttons,

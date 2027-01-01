@@ -64,8 +64,19 @@ const setup = async ({
   before: doneBefore = !freestyle,
   superset = false,
   unilateral = false,
-}: { freestyle?: boolean; done?: boolean; before?: boolean; superset?: boolean; unilateral?: boolean } = {}) => {
-  const api = createAppDataApi(openTestDatabase(), [{ ...exercise("Bench", "barbell"), unilateral }, exercise("Row", "dumbbell")]);
+  loadType = "external",
+}: {
+  loadType?: "external" | "time" | "distance";
+  freestyle?: boolean;
+  done?: boolean;
+  before?: boolean;
+  superset?: boolean;
+  unilateral?: boolean;
+} = {}) => {
+  const api = createAppDataApi(openTestDatabase(), [
+    { ...exercise("Bench", "barbell"), unilateral, loadType },
+    exercise("Row", "dumbbell"),
+  ]);
   api.setWeightUnit("kg");
   api.createGymProfile(presetSettings("commercial"));
   const program = api.createProgram({ name: "Push Pull", goalProfile: "Hypertrophy" });
@@ -301,6 +312,93 @@ describe("the rest", () => {
     expectPosition("Set 2 of 3");
     await pass(7);
     expect(screen.getByTestId("set-clock")).toHaveTextContent("7s");
+  });
+
+  const hint = () => screen.getByTestId("probably-done");
+  /** The first set logged and its rest ended by Start: the second is under way. */
+  const secondSet = async (options?: Parameters<typeof setup>[0]) => {
+    const context = await setup(options);
+    await fill(1, "60", "8");
+    await logSet("set 1 Bench");
+    await pass(1);
+    await press("Start set");
+    return context;
+  };
+
+  it("asks whether the set is done once its clock passes 90 s, and no longer once it is logged", async () => {
+    await secondSet();
+    await pass(89);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+    expect(textProblems()).toEqual([]);
+    await logSet("set 2 Bench");
+    await pass(1);
+    await press("Start set");
+    expect(hint()).toHaveTextContent("");
+  });
+
+  it.each([
+    // The Set Prescription asks for 30 to 60 s, which take 45 s, and for 1 to 2 km, which take 9 minutes.
+    ["time", "Seconds", "45", 90],
+    ["distance", "Distance (km)", "1", 1080],
+  ] as const)("asks twice as long after as a set of %s should take, and of a rest that ran out", async (loadType, field, amount, after) => {
+    const { api, id } = await setup({ loadType, before: false });
+    await fireEvent.changeText(screen.getByLabelText(`${field} set 1 Bench`), amount);
+    await logSet("set 1 Bench");
+    const { rest } = api.getSession(id)!;
+    await pass((rest!.endsAt - Date.now()) / 1000);
+    await pass(after - 1);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("asks for an Exercise without a Set Prescription too", async () => {
+    const { api, id } = await setup({ freestyle: true });
+    await act(async () => liveSessionOf(api, id).addExercise("Bench", { go: true }));
+    await fill(1, "60", "30");
+    await logSet("set 1 Bench");
+    await pass(1);
+    await press("Start set");
+    // Goes by the 30 reps the set reads, which take two minutes.
+    await pass(239);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+  });
+
+  it("never asks before the first set of a Session, which has no clock", async () => {
+    await setup();
+    await pass(3600);
+    expect(hint()).toHaveTextContent("");
+    await swipe(10, -120);
+    await pass(3600);
+    expect(hint()).toHaveTextContent("");
+  });
+
+  it("stops asking when the rest is gone back to, and asks again of the set begun after it", async () => {
+    await secondSet();
+    await pass(90);
+    await press("Back to rest");
+    expect(screen.queryByTestId("probably-done")).toBeNull();
+    await pass(1);
+    await press("Start set");
+    expect(hint()).toHaveTextContent("");
+  });
+
+  it("stops asking when another Exercise is turned to, and counts that one's set from then", async () => {
+    await secondSet();
+    await pass(90);
+    await swipe(10, -120);
+    expect(screen.getByTestId("session-exercise-name")).toHaveTextContent("Row");
+    expect(hint()).toHaveTextContent("");
+    await pass(89);
+    expect(hint()).toHaveTextContent("");
+    await pass(1);
+    expect(hint()).toHaveTextContent("Done with this set?");
+    await press("Previous Exercise: Bench");
+    expect(hint()).toHaveTextContent("");
   });
 
   it("is held where it is, says so, and runs on from there", async () => {

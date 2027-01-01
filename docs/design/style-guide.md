@@ -26,7 +26,7 @@ The only colors Tailwind knows (`src/theme/tokens.json`). Where a prop needs a v
 | `tonal`          | `#24352A` | What is on or done: the tab shown, a chosen stage of a Scale, a logged set's ✓ |
 | `on-tonal`       | `#C4DFC9` | Text and icons on `tonal`                                                      |
 | `chosen`         | `#C4DFC9` | The fill of a chosen Chip, told from the others at a glance                    |
-| `on-chosen`      | `#0F1211` | Text and icons on `chosen`                                                     |
+| `on-chosen`      | `#0F1211` | Text and icons on `chosen`, and on a `warning` ground                          |
 | `rest`           | `#203C54` | The ground of a running rest, wherever it shows, and of nothing else           |
 | `set`            | `#20402D` | The ground of a set under way, wherever it shows, and of nothing else          |
 | `danger`         | `#EC9089` | Destructive actions and errors                                                 |
@@ -55,7 +55,7 @@ A disabled control gets no exception: its label, its body text and its read-only
 | `info`        | `bg`, `surface`, `surface-raised`                         | any   |
 | `on-accent`   | `accent`                                                  | any   |
 | `on-tonal`    | `tonal`                                                   | any   |
-| `on-chosen`   | `chosen`                                                  | any   |
+| `on-chosen`   | `chosen`, `warning`                                       | any   |
 | `danger`      | `danger-tonal`                                            | any   |
 
 ## Type

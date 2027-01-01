@@ -54,6 +54,41 @@ class NotificationContentTest {
   }
 
   @Test
+  fun `asks whether a set under way for long is done, in its quiet line`() {
+    val timed = bench.copy(doneAfterSeconds = 90, countsFrom = 0)
+    fun quiet(state: SessionState, at: Long) = content(state, now = at).quiet
+    // Counted from the end of the rest.
+    assertEquals("Last time 60 × 8", quiet(session(next = timed), NOW + 179_999))
+    assertEquals("Done with this set?", quiet(session(next = timed), NOW + 180_000))
+    // Or from when its Exercise was turned to.
+    val turned = session(next = timed.copy(countsFrom = NOW + 100_000))
+    assertEquals("Last time 60 × 8", quiet(turned, NOW + 189_999))
+    assertEquals("Done with this set?", quiet(turned, NOW + 190_000))
+    // Or from its begin, where no rest runs.
+    val begun = session(rest = null, next = timed.copy(countsFrom = NOW))
+    assertEquals("Done with this set?", quiet(begun, NOW + 90_000))
+  }
+
+  @Test
+  fun `does not ask before the first set, of a paused rest, or once the set is logged`() {
+    val timed = bench.copy(doneAfterSeconds = 90)
+    val first = session(rest = null, next = timed, loggedAt = null)
+    assertEquals("Last time 60 × 8", content(first, now = NOW + 3_600_000).quiet)
+    val paused = session(rest = Rest(NOW - 30_000, NOW + 90_000, pausedAt = NOW), next = timed)
+    assertEquals("Last time 60 × 8", content(paused, now = NOW + 3_600_000).quiet)
+    val logged = held(null, session(rest = null, next = timed.copy(countsFrom = NOW)), NOW)
+      .tapped(Tap.LogSet(bench.token), emptyList(), NOW + 90_000)!!.first
+    assertNull(logged.probablyDoneAt)
+  }
+
+  @Test
+  fun `counts the set from Start set pressed there`() {
+    val resting = held(null, session(next = bench.copy(doneAfterSeconds = 90, countsFrom = 0)), NOW)
+    val begun = resting.tapped(Tap.EndRest(NOW - 30_000), emptyList(), NOW + 1_000)!!.first
+    assertEquals(NOW + 91_000, begun.probablyDoneAt)
+  }
+
+  @Test
   fun `offers only what can be done with the set`() {
     fun of(next: NextSet) = content(session(rest = null, next = next))
     assertEquals(listOf("Done"), of(bench.copy(load = "60 s", reps = null)).labels)

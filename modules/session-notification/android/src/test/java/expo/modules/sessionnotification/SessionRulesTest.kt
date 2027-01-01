@@ -231,4 +231,17 @@ class SessionRulesTest {
     assertTrue(movedOn(resting, held(resting, session(rest = null), NOW)))
     assertTrue(movedOn(resting, held(resting, session(next = bench.copy(token = "set-3")), NOW)))
   }
+
+  @Test
+  fun `sets the alarm that asks whether the set is done, also where nothing is to be heard of the rest`() {
+    val timed = bench.copy(doneAfterSeconds = 90, countsFrom = 0)
+    val resting = held(null, session(next = timed), NOW)
+    assertEquals(AlarmChange.Set(NOW + 180_000), alarmPlan(null, resting, NOW).hint)
+    // Drawn again after it was due, it is left as it is.
+    assertEquals(AlarmChange.Leave, alarmPlan(resting, resting, NOW + 180_000).hint)
+    val begun = held(resting, session(rest = null, next = timed.copy(countsFrom = NOW)), NOW)
+    assertEquals(AlarmChange.Set(NOW + 90_000), alarmPlan(resting, begun, NOW).hint)
+    val done = held(begun, session(rest = null, next = null), NOW)
+    assertEquals(AlarmChange.Cancel, alarmPlan(begun, done, NOW).hint)
+  }
 }

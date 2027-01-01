@@ -32,6 +32,7 @@ import { SetSheet } from "./SetSheet";
 import { SetStage } from "./SetStage";
 import { SupersetSheet } from "./SupersetSheet";
 import { Transport, type Turns } from "./Transport";
+import { usePassed } from "./usePassed";
 import { useRestRunning } from "./useRestRunning";
 import { useSessionActions } from "./useSessionActions";
 import { useSettled } from "./useSettled";
@@ -105,6 +106,8 @@ export function Player({
   const helpers = next && live.helpers(next);
 
   const running = useRestRunning(rest);
+  // Not over a rest: the set after it is yet to be begun.
+  const probablyDone = usePassed(view.probablyDoneAt) && !running;
   // The rest whose screen was left for the set after it, by its start.
   const [peeking, setPeeking] = useState<number | null>(null);
   const resting = running && rest !== null && next !== null && peeking !== rest.startedAt;
@@ -226,6 +229,7 @@ export function Player({
         bodyWeightKg={bodyWeightKg}
         underWay={mode === "set"}
         since={view.begunAt}
+        probablyDone={probablyDone}
         turns={turns}
         onDemo={onDemo}
         onOptions={() => setSheet("set")}

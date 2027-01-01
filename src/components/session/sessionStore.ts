@@ -48,6 +48,11 @@ export interface SessionStore {
   /** The rest ended before its time, until another set is logged, so that the user can go back to it. */
   cutShort: () => Rest | null;
   cut: (rest: Rest | null) => void;
+  /**
+   * Since when the Session Exercise has been the one to do next, so that a set's time can be counted from when it was turned to;
+   * 0 for the first one looked at. Every reader of the live Session says which one is.
+   */
+  onShowSince: (exerciseId: string) => number;
   /** What logged sets being edited now read, by Set Log: what follows from them does so before the edit is saved. */
   held: () => ReadonlyMap<string, SetLogEntry>;
   /** What is typed over a logged set, until that is left; the same object until something is. */
@@ -111,6 +116,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
   let picked: string | null = null;
   let begun: number | null = null;
   let cutShort: Rest | null = null;
+  let onShow: { exerciseId: string; since: number } | null = null;
   let pasts = new Map<string, Past>();
   const screens = new Set<() => void>();
   const observers = new Set<(change: SessionChange) => void>();
@@ -167,6 +173,10 @@ function createSessionStore(api: AppDataApi): SessionStore {
     cutShort: () => cutShort,
     cut(rest) {
       cutShort = rest;
+    },
+    onShowSince(exerciseId) {
+      if (onShow?.exerciseId !== exerciseId) onShow = { exerciseId, since: onShow ? Date.now() : 0 };
+      return onShow.since;
     },
     held: () => held,
     editOf: (setLogId) => edits.get(setLogId) ?? UNTOUCHED,
@@ -228,6 +238,7 @@ function createSessionStore(api: AppDataApi): SessionStore {
       picked = null;
       begun = null;
       cutShort = null;
+      onShow = null;
       held = NONE_HELD;
       edits = NONE_EDITED;
       pasts = new Map();

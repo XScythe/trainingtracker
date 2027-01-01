@@ -61,6 +61,8 @@ internal object StateJson {
     .put("restNote", next.restNote)
     .put("canLog", next.canLog)
     .put("last", next.last)
+    .put("doneAfterSeconds", next.doneAfterSeconds)
+    .put("countsFrom", next.countsFrom)
 
   private fun nextFromJson(json: JSONObject) = NextSet(
     token = json.getString("token"),
@@ -74,6 +76,8 @@ internal object StateJson {
     canLog = json.getBoolean("canLog"),
     // Written down by a version of the app that did not say it.
     last = json.optBoolean("last"),
+    doneAfterSeconds = json.optInt("doneAfterSeconds"),
+    countsFrom = json.longOrNull("countsFrom"),
   )
 
   fun writeActions(actions: List<Action>): String = JSONArray(

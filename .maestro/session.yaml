@@ -97,6 +97,11 @@ appId: app.trainingtracker
     visible: "Done, set 3 Barbell Bench Press - Medium Grip"
     timeout: 15000
 - takeScreenshot: session-live
+# A set left unlogged for 90 s is asked about over ✓, its clock turned to warning.
+- extendedWaitUntil:
+    visible: "Done with this set\\?"
+    timeout: 150000
+- takeScreenshot: session-set-probably-done
 # The Session's time says how it is getting on, and why.
 - tapOn: ".*Session time.*"
 - extendedWaitUntil:

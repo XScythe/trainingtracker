@@ -56,10 +56,19 @@ function notifiedSet(live: LiveSession, view: ReturnType<LiveSession["read"]>): 
     previous: row.previous ? `Last time ${previousCell(row.previous, exercise, unit)}` : null,
     restSeconds: rest.seconds,
     restNote: rest.reason && REST_REASON_TEXT[rest.reason],
+    ...countedOf(view),
     canLog,
     // An Exercise nobody planned the sets of has another after it for as long as the user likes.
     last: view.left === 1 && isHardSet(entry) && view.exercises.every((e) => e.exercise.prescription !== null),
   };
+}
+
+/** From when on the set to do counts as under way, and for how long until it is probably done. */
+function countedOf({ doneHint, begunAt, session }: ReturnType<LiveSession["read"]>): Pick<NotifiedSet, "doneAfterSeconds" | "countsFrom"> {
+  const { afterSeconds, countsFrom } = doneHint!;
+  // The notification follows a rest by itself, also one paused or ended there.
+  if (session.rest) return { doneAfterSeconds: afterSeconds, countsFrom };
+  return { doneAfterSeconds: afterSeconds, countsFrom: begunAt === null ? null : Math.max(begunAt, countsFrom) };
 }
 
 function unfinishedOf(api: AppDataApi): LiveSession | null {

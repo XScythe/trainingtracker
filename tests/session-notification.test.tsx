@@ -213,6 +213,27 @@ describe("what the Session's notification says", () => {
     expect(mockSystem.shown!.rest!.endsAt).toBeGreaterThan(START + 150_000);
   });
 
+  it("says when the set to do is probably done, counted from its clock, and not before the first set", async () => {
+    const { api, upper } = setup();
+    const { id } = api.startSession({ workoutTemplateId: upper.id });
+    launch(api);
+    await openSession(api, id);
+    // Twice what 8 to 10 reps take is less than 90 s. The first set has no clock.
+    expect(mockSystem.shown!.next).toMatchObject({ doneAfterSeconds: 90, countsFrom: null });
+    await tapLog("Bench Press");
+    // Counted from the end of the rest, which the notification knows.
+    expect(mockSystem.shown!.next).toMatchObject({ doneAfterSeconds: 90, countsFrom: 0 });
+    jest.setSystemTime(START + 20_000);
+    await act(() => liveSessionOf(api, id).endRest(Date.now()));
+    expect(mockSystem.shown!.next).toMatchObject({ countsFrom: START + 20_000 });
+    // Another Exercise is counted from when it is turned to.
+    jest.setSystemTime(START + 200_000);
+    const [, fly] = api.getSession(id)!.exercises;
+    await act(() => liveSessionOf(api, id).turnTo(fly.id));
+    await typingSettles();
+    expect(mockSystem.shown!.next).toMatchObject({ exercise: "Fly", countsFrom: START + 200_000 });
+  });
+
   it("follows the rest as it is paused, runs on and is ended in the app", async () => {
     const { api, upper } = setup();
     launch(api);
