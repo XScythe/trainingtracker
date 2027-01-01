@@ -51,11 +51,13 @@ function SetSteps({
   next: { rows, row: shown },
   position,
   since,
+  overdue,
   buttons,
 }: {
   next: NextSet;
   position: string;
   since: number | null;
+  overdue: boolean;
   /** How many buttons stand beside them. */
   buttons: number;
 }) {
@@ -86,7 +88,7 @@ function SetSteps({
               {/* Which warm-up it is, as the marks are numbered among all the sets. */}
               {shown.setType === "warm-up" ? position.replace(/ (of|·) .*$/, "") : alone}
             </Text>
-            {since !== null && <SetClock since={since} chosen />}
+            {since !== null && <SetClock since={since} chosen overdue={overdue} />}
           </View>
         ) : (
           <View
@@ -110,7 +112,7 @@ function SetSteps({
 }
 
 /** What the whole of it takes while a number is typed, in dp, with the bars of the system. */
-const ROOM_TO_TYPE = 470;
+const ROOM_TO_TYPE = 488;
 /** What a comparison takes, e.g. "+2.5 · +1", in dp at the usual text size: with each step it reads something else. */
 const COMPARISON_WIDTH = 72;
 /** The line that says what is wrong with a number, in dp at the usual text size. */
@@ -119,7 +121,7 @@ const PROBLEM_LINE = 18;
 /**
  * The set to do, filling the screen: the Exercise by its photo and name, which set it is and how long it has been under way, its load
  * and reps in two tiles, and Done, which logs it. Looked at while the rest before it still runs, it has Start in the place of Done.
- * While a number is typed only the numbers and the button stay, above the keyboard.
+ * While a number is typed only the numbers, the question whether it is done and the button stay, above the keyboard.
  */
 export function SetStage({
   live,
@@ -128,6 +130,7 @@ export function SetStage({
   bodyWeightKg,
   underWay,
   since,
+  probablyDone,
   turns,
   onDemo,
   onOptions,
@@ -145,6 +148,8 @@ export function SetStage({
   underWay: boolean;
   /** The moment it was begun; null where nothing says it. */
   since: number | null;
+  /** Whether it has been under way for so long that it is probably done, and was not logged. */
+  probablyDone: boolean;
   turns: Turns;
   onDemo: (() => void) | null;
   /** Opens the set's sheet. */
@@ -239,6 +244,7 @@ export function SetStage({
                 next={next}
                 position={position}
                 since={underWay ? since : null}
+                overdue={probablyDone}
                 buttons={1 + Number(warmUps !== null) + Number(onAddSet !== null)}
               />
               {onAddSet && <RoundButton look="plain" icon="plus" accessibilityLabel={`Add set ${exerciseName}`} onPress={onAddSet} />}
@@ -316,7 +322,16 @@ export function SetStage({
           </View>
         </Arrival>
         {onFinish && !typing && <Button icon="flag-checkered" label="Finish" accessibilityLabel="Finish Session" onPress={onFinish} />}
-        <View className="pt-1">
+        <View>
+          {/* Its room is kept, so that neither the numbers nor the button move as it appears, also while a number is typed. */}
+          <Text
+            testID="probably-done"
+            accessibilityLiveRegion="polite"
+            style={{ minHeight: PROBLEM_LINE * fontScale }}
+            className="text-center font-body text-caption text-warning"
+          >
+            {probablyDone ? "Done with this set?" : ""}
+          </Text>
           <Transport left={<PreviousExercise {...turns} />} right={<NextExercise {...turns} />}>
             {underWay ? (
               <Button

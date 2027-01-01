@@ -41,6 +41,11 @@ appId: app.trainingtracker
     timeout: 15000
 - assertVisible: "\\+1 rep"
 - takeScreenshot: session-notification-next-set
+# Left like that for 90 s, with the app in the background, the set is asked about in the notification's quiet line.
+- extendedWaitUntil:
+    visible: ".*Done with this set\\?.*"
+    timeout: 150000
+- takeScreenshot: session-notification-done-hint
 - tapOn: "Done"
 - extendedWaitUntil:
     visible: "All sets logged"

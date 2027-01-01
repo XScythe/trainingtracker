@@ -1,4 +1,4 @@
-import type { SetPrescription } from "./set-prescription";
+import { measured, type Measured, type SetPrescription } from "./set-prescription";
 import { slotBlocks, type SupersetMember } from "./superset";
 
 /**
@@ -22,6 +22,22 @@ export function setSeconds({ measure, min, max }: Range): number {
   const amount = (min + max) / 2;
   if (measure === "seconds") return amount;
   return amount * (measure === "km" ? SECONDS_PER_KM : SECONDS_PER_REP);
+}
+
+/** A set under way for less than this may well still be going, however short it is. */
+export const LEAST_BEFORE_PROBABLY_DONE_SECONDS = 90;
+
+/** What each rep adds to that time beyond it, for a set judged by the reps it reads: twice what a rep should take. */
+export const PROBABLY_DONE_SECONDS_PER_REP = 2 * SECONDS_PER_REP;
+
+/**
+ * How long a set is under way before it is probably done and was not logged: twice what it should take, and 90 s at least. It is
+ * judged by its Set Prescription, and without one by the `amount` it reads.
+ */
+export function probablyDoneSeconds(prescription: Range | null, { measure, amount }: Measured<"amount">): number {
+  // A field left blank reads as no number, which takes no time.
+  const takes = setSeconds(prescription ?? measured(measure, { min: amount, max: amount })) || 0;
+  return Math.max(LEAST_BEFORE_PROBABLY_DONE_SECONDS, Math.ceil(2 * takes));
 }
 
 /** An Exercise as it takes time: its sets in all, counting each side, and those still to do. */
