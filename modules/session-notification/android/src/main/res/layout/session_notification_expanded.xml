@@ -34,6 +34,7 @@
         android:id="@+id/timer"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginEnd="8dp"
         android:includeFontPadding="false"
         android:singleLine="true"
         android:textAppearance="@style/SessionNotification.Timer" />
@@ -42,6 +43,7 @@
         android:id="@+id/still"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginEnd="8dp"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:textAppearance="@style/SessionNotification.Timer"
@@ -54,7 +56,6 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:textAppearance="@style/SessionNotification.Headline"
-        android:layout_marginStart="8dp"
         android:layout_weight="1"
         android:maxLines="2" />
     </LinearLayout>

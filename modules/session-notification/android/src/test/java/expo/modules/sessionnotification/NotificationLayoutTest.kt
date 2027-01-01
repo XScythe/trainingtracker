@@ -146,6 +146,13 @@ class NotificationLayoutTest {
     assertTrue(words(draw(poster.collapsed(content(session(rest = null))))).containsAll(listOf("Bench Press", "Done")))
   }
 
+  @Test
+  fun `without a clock the first line starts where the lines under it do`() {
+    val view = draw(poster.expanded(content(session(rest = null, next = null))))
+    val left = { id: Int -> android.graphics.Rect().also { view.offsetDescendantRectToMyCoords(view.findViewById(id), it) }.left }
+    assertEquals(left(R.id.title), left(R.id.headline))
+  }
+
   private fun photoOf(view: View) = view.findViewById<ImageView>(R.id.photo).takeIf { it.visibility == View.VISIBLE }
 
   @Test
