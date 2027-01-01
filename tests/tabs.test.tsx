@@ -608,6 +608,206 @@ describe("a live Session", () => {
     expect(shown.getPathname()).toBe("/");
   });
 
+  /** Goes back to the live Session while something stands over it. */
+  const push = async (url: string) => {
+    await act(async () => router.push(url));
+    await settle();
+  };
+  const resumes = {
+    "the mini player on Body": async () => {
+      await tab("Body");
+      await press(/^Continue /);
+    },
+    "the mini player on Insights": async () => {
+      await tab("Insights");
+      await press(/^Continue /);
+    },
+    "the workout reminder's Continue": async () => {
+      await push("/sessions/start");
+      await press(/^Continue /);
+    },
+    "the Session's own address": async (id: string) => push(`/sessions/${id}`),
+  };
+  const ways = Object.keys(resumes) as (keyof typeof resumes)[];
+
+  /** The Alternatives of the Session's Bench Press, searched. */
+  const onSwapSearch = async () => {
+    const { api, template } = setup();
+    const live = api.startSession({ workoutTemplateId: template.id });
+    const shown = await open(`/sessions/${live.id}`);
+    await push(`/sessions/${live.id}/swap?sessionExerciseId=${live.exercises[0].id}`);
+    await press("Another Exercise");
+    await fireEvent.changeText(screen.getByLabelText("Search exercises"), "Barbell Squat");
+    await settle();
+    return { api, live, shown };
+  };
+
+  /** Back once from the Session reaches Train: it is open once. */
+  const backToTrain = async (shown: { getPathname: () => string }) => {
+    await goBack();
+    expect(shown.getPathname()).toBe("/");
+  };
+
+  // The search fills the screen: no tab bar, and so no mini player, until a page is opened from it.
+  it.each(["the workout reminder's Continue", "the Session's own address"] as const)(
+    "goes back over a swap's search by %s",
+    async (way) => {
+      const { live, shown } = await onSwapSearch();
+      await resumes[way](live.id);
+      expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+      await backToTrain(shown);
+    },
+  );
+
+  it.each([...ways, "the mini player on the page" as const])("goes back over an Exercise previewed in that search by %s", async (way) => {
+    const { live, shown } = await onSwapSearch();
+    await press("Show Barbell Squat");
+    if (way === "the mini player on the page") await press(/^Continue /);
+    else await resumes[way](live.id);
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+    await backToTrain(shown);
+  });
+
+  it("keeps Back from a swap's search going to the Alternatives", async () => {
+    const { live, shown } = await onSwapSearch();
+    await goBack();
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}/swap`);
+    expect(screen.queryByLabelText("Search exercises")).toBeNull();
+  });
+
+  type Seeded = ReturnType<typeof setup> & { done: string; cardioLog: string };
+  /** Each editor that asks before it is left, with a change made in it: its address, and the change. */
+  const editors: Record<
+    string,
+    {
+      url: (s: Seeded, live: string) => string;
+      change: () => Promise<void>;
+      kept: () => void;
+    }
+  > = {
+    "a Cardio Log": {
+      url: (s, live) => `/sessions/${live}/edit-cardio?cardioLogId=${s.cardioLog}`,
+      change: () => press("30 min", "radio"),
+      kept: () => expect(screen.getByRole("radio", { name: "30 min", checked: true })).toBeTruthy(),
+    },
+    "a new Custom Exercise": {
+      url: () => "/exercises/new",
+      change: async () => {
+        await fireEvent.changeText(screen.getByLabelText("Name"), "Sled Push");
+      },
+      kept: () => expect(screen.getByLabelText("Name").props.value).toBe("Sled Push"),
+    },
+    "an Exercise": {
+      url: () => `/exercises/edit/${BENCH}`,
+      change: async () => {
+        await fireEvent.changeText(screen.getByLabelText("Name"), "Sled Push");
+      },
+      kept: () => expect(screen.getByLabelText("Name").props.value).toBe("Sled Push"),
+    },
+    "a Gym Profile": {
+      url: (s) => `/gym-profiles/${s.gym.id}`,
+      change: async () => {
+        await fireEvent.changeText(screen.getByLabelText("Name"), "Cellar");
+      },
+      kept: () => expect(screen.getByLabelText("Name").props.value).toBe("Cellar"),
+    },
+    "a past Session's set": {
+      url: (s) => `/history/${s.done}`,
+      change: async () => {
+        await press(`Edit set 1 ${BENCH_NAME}`);
+        await fireEvent.changeText(screen.getByLabelText(`Load (kg) set 1 ${BENCH_NAME}`), "70");
+      },
+      kept: () => expect(screen.getByLabelText(`Load (kg) set 1 ${BENCH_NAME}`).props.value).toBe("70"),
+    },
+  };
+
+  const onDirtyEditor = async (editor: keyof typeof editors) => {
+    const seeded = setup();
+    const done = perform(seeded.api, seeded.template.id);
+    const live = seeded.api.startSession({
+      workoutTemplateId: seeded.template.id,
+    });
+    const cardioLog = seeded.api.addCardioLog(live.id, {
+      exerciseId: ROWING,
+      durationSeconds: 1200,
+      distanceKm: null,
+      intensity: "easy",
+    }).id;
+    const shown = await open(`/sessions/${live.id}`);
+    await push(editors[editor].url({ ...seeded, done, cardioLog }, live.id));
+    await editors[editor].change();
+    await settle();
+    return { live, shown, path: shown.getPathname() };
+  };
+
+  const cases = Object.keys(editors).flatMap((editor) =>
+    ways.flatMap((way) => [
+      [editor, way, "on top"] as const,
+      // The reminder's way already puts Start Session over the editor.
+      ...(way === "the workout reminder's Continue" ? [] : [[editor, way, "under Start Session"] as const]),
+    ]),
+  );
+
+  it.each(cases)("shows %s's question, going back by %s with it %s", async (editor, way, place) => {
+    const { live, shown, path: editing } = await onDirtyEditor(editor);
+    const resume = async () => {
+      if (place === "under Start Session") await push("/sessions/start");
+      await resumes[way](live.id);
+    };
+    await resume();
+    expect(screen.getByText("Discard changes?")).toBeTruthy();
+    await press("Keep editing");
+    expect(shown.getPathname()).toBe(editing);
+    editors[editor].kept();
+    await resume();
+    await press("Discard changes");
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+    await backToTrain(shown);
+  });
+
+  it.each([
+    ["Programs", "/programs"],
+    ["Settings", "/settings"],
+  ])("shows a Cardio Log's question from under %s", async (_name, url) => {
+    const { live, shown, path: editing } = await onDirtyEditor("a Cardio Log");
+    await push(url);
+    await push(`/sessions/${live.id}`);
+    expect(screen.getByText("Discard changes?")).toBeTruthy();
+    await press("Keep editing");
+    expect(shown.getPathname()).toBe(editing);
+    editors["a Cardio Log"].kept();
+  });
+
+  it("asks about two editors in turn, the top one first", async () => {
+    const { live, shown, path: editing } = await onDirtyEditor("a Cardio Log");
+    await push("/exercises/new");
+    await editors["a new Custom Exercise"].change();
+    await push(`/sessions/${live.id}`);
+    await press("Discard changes");
+    expect(screen.getByText("Discard changes?")).toBeTruthy();
+    await press("Keep editing");
+    expect(shown.getPathname()).toBe(editing);
+    editors["a Cardio Log"].kept();
+    await push(`/sessions/${live.id}`);
+    await press("Discard changes");
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}`);
+    await backToTrain(shown);
+  });
+
+  it("still guards a swap's search after an editor over it is kept", async () => {
+    const { live, shown } = await onSwapSearch();
+    await push("/exercises/new");
+    await editors["a new Custom Exercise"].change();
+    await push(`/sessions/${live.id}`);
+    await press("Keep editing");
+    await goBack();
+    await press("Discard changes");
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}/swap`);
+    await goBack();
+    expect(shown.getPathname()).toBe(`/sessions/${live.id}/swap`);
+    expect(screen.queryByLabelText("Search exercises")).toBeNull();
+  });
+
   it("is not reopened once it is finished elsewhere", async () => {
     const { api, shown, live } = await onLiveSession();
     await goBack();
